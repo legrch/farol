@@ -171,6 +171,48 @@ func TestACancelWritesNothingAfterASuccessorRanAndEnded(t *testing.T) {
 	is(t, r, Idle)
 }
 
+// A Cancel of no turn: a page's own work, before the first turn or after one
+// ended.
+func TestACancelOfNoTurn(t *testing.T) {
+	ended := ok(t)(began(t, running(t), "t", 1).Settle("t", 1, TurnCompleted))
+	ended = ok(t)(ended.Observe("t", ActivityRunning))
+	given := cancel(t, ended, 0)
+	if given != (Ticket{TaskID: "t", TurnID: "turn-t", After: 1}) {
+		t.Fatalf("%+v", given)
+	}
+	cancelled := ok(t)(ended.FinishCancel(given, 0, CancelConfirmed))
+	is(t, cancelled, Cancelled)
+	// It recorded nothing of a turn: the ended one still refuses a late end of
+	// another, and the next one starts clean.
+	if cancelled.entries[0].turn != ended.entries[0].turn {
+		t.Fatalf("%+v", cancelled.entries[0].turn)
+	}
+	next := began(t, cancelled, "t", 2)
+	is(t, next, Running)
+	is(t, ok(t)(next.Settle("t", 2, TurnCompleted)), Idle)
+	is(t, ok(t)(ended.FinishCancel(given, 0, CancelUnknown)), Unknown)
+}
+
+func TestACancelOfNoTurnLeavesAnOpenTurnAlone(t *testing.T) {
+	marked := ok(t)(running(t).Open("t", 1))
+	for _, open := range []Registry{marked, ok(t)(marked.Launch("t", 1))} {
+		if _, err := open.StartCancel("t", 0); err != ErrStale {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestACancelOfNoTurnWritesNothingOnceATurnWasOpened(t *testing.T) {
+	ended := ok(t)(began(t, running(t), "t", 1).Settle("t", 1, TurnCompleted))
+	given := cancel(t, ok(t)(ended.Observe("t", ActivityRunning)), 0)
+	open := began(t, ended, "t", 2)
+	over := ok(t)(open.Settle("t", 2, TurnCompleted))
+	for _, later := range []Registry{open, over} {
+		refused(t, later, ErrStale)(later.FinishCancel(given, 0, CancelConfirmed))
+		refused(t, later, ErrStale)(later.FinishCancel(given, 0, CancelUnknown))
+	}
+}
+
 // The route advances its epoch before the admission ends: a Cancel started
 // before is stale already, and one started during it is for the new turn.
 func TestTheEpochOfAnAdmissionThatHasNotFinished(t *testing.T) {

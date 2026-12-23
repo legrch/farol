@@ -159,6 +159,7 @@ function transport(fault?: Fault) {
   let stopPoll: (() => void) | undefined;
   let closeStorePoll: (() => void) | undefined;
   let stopStorePoll: (() => void) | undefined;
+  let endRoutePoll: (() => void) | undefined;
   let quiesced = false;
   const request = vi.fn<Client["request"]>(
     async (method, body, options = {}) => {
@@ -175,6 +176,16 @@ function transport(fault?: Fault) {
             closePoll = () =>
               reject(new BridgeError("unavailable", "client_closed"));
             stopPoll = () =>
+              resolve({
+                status: "ok",
+                requestId: options.id!,
+                context,
+                data: {},
+              });
+          });
+        case "chat.route.next":
+          return new Promise<Outcome>((resolve) => {
+            endRoutePoll = () =>
               resolve({
                 status: "ok",
                 requestId: options.id!,
@@ -378,7 +389,15 @@ function transport(fault?: Fault) {
       "chat.archive.read",
     ]),
   } as unknown as Client;
-  return { client, request, close, closeAndObserve, events, replies };
+  return {
+    client,
+    request,
+    close,
+    closeAndObserve,
+    events,
+    replies,
+    endRoutePoll: () => endRoutePoll?.(),
+  };
 }
 
 let settings: ProductSettings;
@@ -503,6 +522,29 @@ describe("normal Go host startup", () => {
     internal.selfTestBinding = { generation: 1 };
     internal.connector = { availableBinding: { generation: 2 } };
     expect(internal.selfTestManager()).not.toBe(old);
+  });
+
+  it("hands out one route turn bridge, whose polling ends with the core", async () => {
+    const f = transport();
+    const host = new DesktopGoCore(f.client, () => settings);
+    const turns = {
+      stop: async () => "cancelled" as const,
+      ended: () => undefined,
+      tasksChanged: () => undefined,
+      lost: () => undefined,
+    };
+    const bridge = host.connectRouteTurns(turns);
+    expect(() => host.connectRouteTurns(turns)).toThrow(
+      "ROUTE_TURNS_ALREADY_CONNECTED",
+    );
+    const polling = bridge.poll();
+    await host.close();
+    // The poll that was out is answered and no further one leaves.
+    f.endRoutePoll();
+    await polling;
+    expect(f.events.filter((name) => name === "chat.route.next")).toHaveLength(
+      1,
+    );
   });
 
   it("keeps an unresolved self-test manager on a connector binding change", () => {

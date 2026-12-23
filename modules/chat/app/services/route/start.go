@@ -66,8 +66,10 @@ type RefuseResult struct {
 	Code turn.Code
 }
 
-// Refuse ends a begun turn whose task page was not admitted. The task registry
-// receives nothing: its task stays running with nothing in flight.
+// Refuse ends a begun turn whose task page was not admitted. Nothing was
+// submitted, so the task its Begin admitted settles idle; a Cancel's result
+// already written stands, by the registry's rule. The host's answer does not
+// depend on either write.
 func (s *Service) Refuse(ctx context.Context, cmd RefuseCommand) (*RefuseResult, error) {
 	s.parts.Gate.Lock()
 	kept := s.at(cmd.Turn, begun)
@@ -75,12 +77,15 @@ func (s *Service) Refuse(ctx context.Context, cmd RefuseCommand) (*RefuseResult,
 		s.parts.Gate.Unlock()
 		return nil, turn.TurnState
 	}
+	task := peer.TaskTurn{Thread: kept.thread, Admission: kept.task, Epoch: kept.epoch}
 	settlement, alarm := s.refuse(cmd.Turn, cmd.Code)
+	write := s.slot(kept.thread)
 	s.parts.Gate.Unlock()
 	s.stop(alarm)
 	if settlement.Release {
 		s.release(ctx, kept.key)
 	}
+	write.run(func() { s.settleTask(ctx, task, turn.TaskIdle) })
 	return &RefuseResult{Host: settlement.Host, Code: settlement.Code}, nil
 }
 

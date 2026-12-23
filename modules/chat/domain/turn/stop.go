@@ -31,11 +31,16 @@ type Cancellation struct {
 // grant.
 //
 // At most one Stop of a turn is out: as the page's canceller shares one run per
-// epoch, a second Cancel joins it, also after the turn settled.
+// epoch, a second Cancel joins it, also after the turn settled. A Stop whose
+// click may have run is the turn's only one: a later Cancel answers unknown,
+// since a second click could land on what followed the first.
 func (r Route) Cancel(thread string, epoch uint64) (Route, Cancellation) {
 	l := r.threads[thread]
 	if l.asked != 0 && epoch == l.epoch {
 		return r, Cancellation{Stop: StopJoin, Request: l.asked}
+	}
+	if l.clicked && epoch == l.epoch && l.stop != StopCancelled {
+		return r, Cancellation{Stop: StopUnknown}
 	}
 	// Another turn's epoch, an ended turn and one still being admitted have no
 	// page of their own to stop.
@@ -47,8 +52,8 @@ func (r Route) Cancel(thread string, epoch uint64) (Route, Cancellation) {
 		return r, Cancellation{Stop: StopIdle}
 	}
 	next := r.clone()
-	// After an unknown Stop a click may have run, whatever has been reported of
-	// the Send since: only the page can say that the turn was cancelled.
+	// A Send that undid a Stop made here, with no click, leaves the turn unknown
+	// whatever is reported after it: only the page can say it was cancelled.
 	if l.stop == StopUnknown || r.MayHaveSent(id) {
 		l.asked = StopID(next.number())
 		next.threads[thread] = l
@@ -76,10 +81,10 @@ func (r Route) Stopped(thread string, request StopID, evidence Stop) (Route, Sto
 	answer, write := evidence, TaskUntouched
 	switch evidence {
 	case StopCancelled:
-		l.stop, write = StopCancelled, TaskCancelled
+		l.stop, l.clicked, write = StopCancelled, true, TaskCancelled
 	case StopChanged, StopUnbound, StopIdle:
 	default:
-		answer = StopUnknown
+		answer, l.clicked = StopUnknown, true
 		if _, e, found := r.current(thread); found && e.epoch == l.epoch {
 			l.stop, write = StopUnknown, TaskUnknown
 		}

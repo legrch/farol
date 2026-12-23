@@ -210,6 +210,7 @@ export function assembleQuit(ports: QuitPorts): void {
     // stop, never a skipped drain.
     onClaim: quitClaim({
       desktopAdmission: ports.desktopAdmission,
+      stopTaskAdmission: ports.stopTaskAdmission,
       cancelConnectorResume: ports.cancelConnectorResume,
       connectorStartCancellation: ports.connectorStartCancellation,
       processAuditObserver: ports.processAuditObserver,
@@ -277,7 +278,6 @@ export function assembleQuit(ports: QuitPorts): void {
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
       savedBridge: ports.savedBridge,
-      stopTaskAdmission: ports.stopTaskAdmission,
       closeTaskSaves: ports.closeTaskSaves,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,

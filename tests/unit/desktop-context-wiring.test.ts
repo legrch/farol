@@ -87,10 +87,8 @@ describe("Route B and context host wiring in main", () => {
       "contextOwnerId",
       "contextProviderProfileId",
       "contextModel",
-      "taskMutations",
       "owner",
       "liveTaskRoutes",
-      "routeBTaskSurfaces",
       "publishTasksState",
       "openLiveTaskSurface",
       "createLiveChatGptRoute",
@@ -104,6 +102,8 @@ describe("Route B and context host wiring in main", () => {
     expect(block).toContain(
       " createExecutionFence: ports.createExecutionFence,",
     );
+    expect(block).toContain(" routeBTaskSurfaces: routeBTaskLifecycle,");
+    expect(block).toContain(" routeTurnOwner: routeTurns.owner,");
     expect(composition("tasks")).toContain(
       "createExecutionFence: parts.createExecutionFence,",
     );
@@ -150,13 +150,23 @@ describe("Route B and context host wiring in main", () => {
     expect(all.match(/createContextHost\(/g)).toHaveLength(1);
   });
 
-  it("reaches the one owner for the binding and the admission", async () => {
+  it("reaches the one owner for the binding, the admission and Go's turns", async () => {
     const { threadFlat, assemblyFlat } = await read();
     expect(assemblyFlat).toContain(
       " contextBinding: thread.contextHost.binding,",
     );
     expect(threadFlat).toContain(
-      " return contextHost.admitRouteBTask(threadId); },",
+      " openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),",
+    );
+    // Go's turns come over the core's one bridge; what they wrote is read by
+    // the task owner, and Quit waits for them before it seals the tasks.
+    expect(threadFlat).toContain(" connect: ports.connectRouteTurns,");
+    expect(assemblyFlat).toContain(
+      " connectRouteTurns: (callbacks) => ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,",
+    );
+    expect(assemblyFlat).toContain(" tasksChanged: taskOwner.refresh,");
+    expect(assemblyFlat).toContain(
+      "return taskOwner.seal(deadlineAt, thread.routeTurns.close());",
     );
   });
 
@@ -166,7 +176,7 @@ describe("Route B and context host wiring in main", () => {
       "\n  const contextHost = createContextHost({",
     );
     const surfaces = thread.indexOf(
-      "\n  const routeBTaskSurfaces: RouteBTaskSurfaces = {",
+      "\n  const routeBTaskLifecycle = createRouteBTaskLifecycle({",
     );
     expect(surfaces).toBeGreaterThanOrEqual(0);
     expect(created).toBeGreaterThan(surfaces);

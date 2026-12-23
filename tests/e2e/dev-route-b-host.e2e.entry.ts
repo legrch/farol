@@ -16,3 +16,6 @@ export {
   ROUTE_B_MODEL,
   startRouteBRuntime,
 } from "../../apps/desktop/runtime/route";
+// The product's turns are Go's, which this host check does not start: the
+// turn owner in this process stands in, over a surface that admits no task.
+export { claimedSurfaces, testOwner } from "../support/owner";

@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces, testOwner } from "../../../tests/support/owner";
 
 import type { ChatGptContextSummaryRoute } from "../../../src/apps/desktop/chatgpt/summary";
 import type {
@@ -341,9 +342,11 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
     runtime = await startRouteBRuntime({
       ready: () => true,
       stateRoot: root,
-      surfaces: {
-        surfaceFor: async () => ({ ok: true, surface: firstLife }),
-      },
+      surfaces: claimedSurfaces(async () => ({
+        ok: true,
+        surface: firstLife,
+      })),
+      owner: testOwner(root),
       compaction: first.continuity,
     });
 
@@ -436,9 +439,11 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
       runtime = await startRouteBRuntime({
         ready: () => true,
         stateRoot: root,
-        surfaces: {
-          surfaceFor: async () => ({ ok: true, surface: secondLife }),
-        },
+        surfaces: claimedSurfaces(async () => ({
+          ok: true,
+          surface: secondLife,
+        })),
+        owner: testOwner(root),
         compaction: second.continuity,
       });
       const repeated = await post(

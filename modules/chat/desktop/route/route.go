@@ -1,7 +1,6 @@
 // Package route is the desktop adapter of the Route B turns: the chat.route.*
 // methods over the one owner of their state, and the queue that owner asks the
 // desktop through. The methods carry IDs, digests, counts and closed words only.
-// The desktop app does not call them yet.
 //
 // A method that writes to the disk or waits for the desktop runs beside the pipe
 // reader; its refusal under backpressure ran nothing.
@@ -22,10 +21,9 @@
 //	            unknown under a turn code: nothing.
 //	abandon     nothing
 //	begin       the claimed turn and its task marked running: refuse ends the
-//	            turn; the task stays running with nothing in flight, as after
-//	            any refusal. Answered unknown under a turn code: no turn. A task
-//	            admitted late is left idle by Go, and its thread takes no turn
-//	            until then.
+//	            turn and leaves the task idle. Answered unknown under a turn
+//	            code: no turn. A task admitted late is left idle by Go, and its
+//	            thread takes no turn until then.
 //	start       the launched turn: settle. Answered unknown under a turn code:
 //	            nothing.
 //	refuse      nothing

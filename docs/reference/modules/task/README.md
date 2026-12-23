@@ -83,27 +83,29 @@ Every change of a task in the desktop goes through one interface, `TaskOwner`
 (`apps/desktop/task/owner.ts`), and `apps/desktop/task/remote.ts` implements the
 desktop's owner of it over that client. A caller names a task by the `taskId`
 and `turnId` it took before its first await and handles all four answers. The
-remote owner keeps no rule of its own:
+turn of a Codex thread is not written through it: Chat's turn service admits,
+begins, launches and settles it in the Go process (see
+[Route B turns](../chat/README.md#route-b-turns)), and this process reads the
+tasks again when that service says they may have changed. The wire methods for
+those steps stay. The remote owner keeps no rule of its own:
 
 - One command is sent at a time, in call order; a display read does not wait.
   A command asked for after the client is lost, or after Quit took the last one,
   is answered `unavailable` and never sent.
 - What it shows is what Go last answered, published after the answer, never
   before.
-- A turn's end, a Cancel's result, or an observed window, activity or
+- A Cancel's result, or an observed window, activity or
   conversation that certainly was not stored (refused with
   `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
   order and in the same queue, before the next command of that task, before an
   update's read and before Quit's drain, until Go stores it or refuses it as no
   longer of the task. A later conversation report replaces the owed one. A
   later activity or window report replaces owed ones only after the last owed
-  turn end or Cancel result: `running`, `outcome_unknown` and a failed window
+  Cancel result: `running`, `outcome_unknown` and a failed window
   every one of its kind, an idle or opened one only one like it. So a task owes
-  few reports. While it owes any, a new report joins behind them and no turn of
-  it begins. While a Cancel's result is owed, no other Cancel of the task is
+  few reports. While it owes any, a new report joins behind them. While a Cancel's result is owed, no other Cancel of the task is
   asked for: it is answered `TASK_STATE_UNAVAILABLE` and nothing is clicked.
-- A task that owes a report, or whose report or turn start was answered
-  unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
+- A task that owes a report, or whose report was answered unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
   is for display only and makes no command legal. The revision it publishes is
   Go's plus one for every such change. Closing the task forgets both.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
@@ -121,12 +123,14 @@ sends no change and does not hold an update, so that a build which cannot open
 the tasks can be replaced; `update/obligations.ts` still reads the file for
 owed work.
 
-Quit admits no further Route B turn, then waits, within one deadline, for each
-admitted turn to report its end and for the queued commands, sends
+Quit claims and starts no further Route B turn, then waits, within one deadline,
+for Go to answer the end of each claimed one and for the queued commands, sends
 `task.registry.drain` as the last one, and only then closes the core. A save that
 did not end, a lost answer and a report still owed are recorded as unconfirmed,
-`live-task-saves`. A Cancel names the page-turn epoch its ticket was taken for,
-and the route clicks nothing at another one, nor, where no turn names the
+`live-task-saves`. A Cancel of a thread's running turn is Chat's
+`chat.route.cancel`. One of a page's own work takes a ticket of epoch 0 here; the
+route is asked for the page-turn epoch the Cancel saw and clicks nothing at
+another one, nor, where no turn names the
 conversation, on a page that replaced the one it was asked on. While the ticket is out, the route
 holds that turn's Send if it has not left yet: a ticket stops the turn unsent,
 and a refused or unanswered one lets it go on.
@@ -252,7 +256,9 @@ service refuses it. Its other facts take no lease and are still recorded.
 
 A change answer carries only the changed task. A pin can reorder the list, which
 `read` shows. `close` removes the task; ending the service is not on the wire.
-The epoch is Chat's: the service compares and stores it. A ticket
+The epoch is Chat's: the service compares and stores it. Epoch 0 names no turn:
+a ticket of it is refused while a turn is open, records nothing of a turn, and its
+result is stale once a turn was opened since it was issued. A ticket
 names one `cancel`, is bound to the task, its admission and the epoch, is replaced
 by the next one, is used up by the result it wrote and dies with the process.
 `drain` is not reversible in the process; it answers once the running save has

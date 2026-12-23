@@ -37,6 +37,8 @@ type Queue struct {
 	polling bool
 	// changed: one changed item is queued.
 	changed bool
+	// quiet: the turns are sealed, so a poll does not wait for an item.
+	quiet bool
 
 	stopWait, pollWait time.Duration
 }
@@ -120,6 +122,17 @@ func (q *Queue) Changed() {
 	q.add(wire.ChatRouteNext{Changed: &yes})
 }
 
+// quiesce answers the poll that is out, and every later one, as soon as nothing
+// is queued: a process that is about to close its pipe must not have to wait out
+// a poll, and nothing more will be asked of it.
+func (q *Queue) quiesce() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.quiet = true
+	close(q.arrived)
+	q.arrived = make(chan struct{})
+}
+
 // take hands out the oldest item, waiting for one no longer than pollWait. busy
 // says that another poll is waiting.
 func (q *Queue) take(ctx context.Context) (item wire.ChatRouteNext, busy bool) {
@@ -143,6 +156,9 @@ func (q *Queue) take(ctx context.Context) (item wire.ChatRouteNext, busy bool) {
 				q.changed = false
 			}
 			return item, false
+		}
+		if q.quiet {
+			break
 		}
 		arrived := q.arrived
 		q.mu.Unlock()

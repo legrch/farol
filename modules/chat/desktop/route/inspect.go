@@ -17,6 +17,9 @@ func (t *Turns) inspect(ctx context.Context, body wire.ChatRouteThread) (*deskto
 }
 
 func (t *Turns) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
-	_, err := t.service.Drain(ctx, owner.DrainCommand{})
-	return done(err)
+	result, err := t.service.Drain(ctx, owner.DrainCommand{})
+	if err != nil {
+		return refusal(err)
+	}
+	return answer("ChatRouteDrained", wire.ChatRouteDrained{Owing: result.Owing})
 }

@@ -3,7 +3,7 @@
 // Go: the real turn service, its records and the real task registry, as the
 // tests/fixtures/route-turn command serves them. What the table calls a task
 // write is read from that registry. The page, the caller relay and context
-// preparation are stand-ins; the desktop app does not use this owner yet.
+// preparation are stand-ins.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -24,25 +24,20 @@ import {
 import { spawnCore } from "../../apps/desktop/bridge/client.ts";
 import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry.ts";
 import { RouteTurnBridge } from "../../apps/desktop/bridge/route.ts";
-import type {
-  SendGrant,
-  SendPermit,
-} from "../../apps/desktop/chat/conversation.ts";
+import type { SendPermit } from "../../apps/desktop/chat/conversation.ts";
 import { canonicalJson } from "../../apps/desktop/provider/registry.ts";
 import { remoteOwner } from "../../apps/desktop/provider/remote.ts";
 import {
   startRouteBRuntime,
+  type RouteBTaskSurfaces,
   type RouteBToolRelay,
 } from "../../apps/desktop/runtime/route.ts";
-import { createTurnLifecycle } from "../../apps/desktop/task/turns.ts";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route.ts";
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
 import stricter from "../fixtures/route-turn-stricter.json" with { type: "json" };
-import { wrapped } from "../support/owner.ts";
-import { turnOwner } from "../support/tasks.ts";
 
 type Channel = "status" | "commentary" | "answer";
 
@@ -331,7 +326,6 @@ async function startHarness(expiryMs?: number) {
   };
 
   const turns = new Map<string, Turn>();
-  const epochs = new Map<string, number>();
   const tickets = new Map<
     string,
     {
@@ -349,9 +343,6 @@ async function startHarness(expiryMs?: number) {
   const pageStarts = new Map<string, () => void>();
   let refusal: string | null = null;
   let toolOutput: (() => void) | null = null;
-  // The grant port of the page run that is about to start.
-  let sends: SendGrant | undefined;
-
   const recordFile = (name: string, thread: string) =>
     path.join(
       state,
@@ -398,7 +389,7 @@ async function startHarness(expiryMs?: number) {
       turn.page = "running";
       // The stand-in page takes its grant as it starts, so a Send counts as
       // possible from here.
-      turn.permit = await sends!.ask();
+      turn.permit = await observer.grant!.ask();
       expect(turn.permit.kind).toBe("go");
       const result = new Promise<ChatGptReadonlyTaskResult>(
         (resolve, reject) => {
@@ -410,22 +401,26 @@ async function startHarness(expiryMs?: number) {
       return result;
     },
   };
-  const lifecycle = createTurnLifecycle({
-    ended: () => undefined,
-    surfaceFor: async (thread) => {
-      taskAdmissions += 1;
+  // The task's page as the product opens it. A case that refuses the admission
+  // is refused before the claim, where the product checks.
+  const surfaces: RouteBTaskSurfaces = {
+    admit: async () => {
       if (refusal !== null) {
         const code = refusal;
         refusal = null;
+        taskAdmissions += 1;
         return { ok: false, code };
       }
-      epochs.set(thread, (epochs.get(thread) ?? 0) + 1);
-      return { ok: true, surface };
+      return {
+        ok: true,
+        open: async () => {
+          taskAdmissions += 1;
+          return { ok: true, surface };
+        },
+        release: () => undefined,
+      };
     },
-    owner: turnOwner({ apply: () => undefined }).owner,
-    epoch: (thread) => epochs.get(thread) ?? 0,
-    endAdmission: () => undefined,
-  });
+  };
   const relay: RouteBToolRelay = {
     openTurn: (input) => {
       turns.get(input.identity.turnId)!.invoke = input.invoke;
@@ -439,15 +434,9 @@ async function startHarness(expiryMs?: number) {
   const runtime = await startRouteBRuntime({
     ready: () => true,
     stateRoot: path.join(root, "desktop"),
-    surfaces: lifecycle.surfaces,
+    surfaces,
     relay,
-    wrapOwner: () =>
-      wrapped(owner, async (method, question, args) => {
-        const answer = await question(...args);
-        const start = answer as { kind?: string; sends?: SendGrant };
-        if (method === "start" && start.kind === "started") sends = start.sends;
-        return answer;
-      }),
+    owner,
     compaction: {
       compact: vi.fn(),
       prepareTurn: async ({ body }) => {

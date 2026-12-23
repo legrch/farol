@@ -411,6 +411,7 @@ export const unknownCodes = [
   "RELEASE_UNKNOWN_WORK",
   "ROUTE_B_CHECK_OUTCOME_UNKNOWN",
   "ROUTE_B_OUTCOME_UNKNOWN",
+  "route_turn_channel_lost",
   "RUNTIME_EXITED",
   "RUNTIME_PROCESS_EXITED",
   "RUNTIME_START_TIMEOUT",

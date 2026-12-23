@@ -109,6 +109,8 @@ type walk struct {
 	// has an unknown one, both until the next turn is numbered.
 	stops   map[string]StopID
 	unknown map[string]bool
+	// clicked: the thread's turn had a Stop that may have clicked.
+	clicked map[string]bool
 	calls   map[ID][]Echo
 	rounds  map[ID]RoundID
 	epochs  map[string]uint64
@@ -239,10 +241,6 @@ func (w *walk) report(id ID, epoch uint64, grant GrantID) {
 
 func (w *walk) stop(thread string, request StopID) {
 	evidence := []Stop{StopCancelled, StopUnknown, StopUnknown, StopChanged, StopUnbound, StopIdle}[w.random.IntN(6)]
-	// A second Stop after an unknown one is proven often enough to be seen.
-	if w.unknown[thread] && w.random.IntN(2) == 0 {
-		evidence = StopCancelled
-	}
 	w.ask("stop", request, func(w *walk) {
 		out := w.stops[thread] == request
 		next, _, write := w.route.Stopped(thread, request, evidence)
@@ -252,6 +250,10 @@ func (w *walk) stop(thread string, request StopID) {
 		}
 		if out {
 			delete(w.stops, thread)
+			// Anything but a refusal may have clicked.
+			if evidence == StopCancelled || evidence == StopUnknown {
+				w.clicked[thread] = true
+			}
 		}
 		w.wrote(thread, write, out && evidence == StopCancelled)
 		if write == TaskUnknown {
@@ -296,8 +298,14 @@ func (w *walk) cancel(thread string, epoch uint64) {
 	case answer.Stop == StopJoin:
 		w.t.Fatal("joined no Stop", thread)
 	case answer.Stop == StopAsk:
+		if w.clicked[thread] {
+			w.t.Fatal("a second click of one turn", thread)
+		}
 		w.stops[thread] = answer.Request
 		w.stop(thread, answer.Request)
+	}
+	if current && w.clicked[thread] && answer.Stop == StopUnknown {
+		w.reached["one click"]++
 	}
 	if w.unknown[thread] && answer.Stop == StopCancelled {
 		w.t.Fatal("cancelled locally after an unknown Stop", thread)
@@ -352,6 +360,7 @@ func (w *walk) advance(id ID, thread string) bool {
 	w.epochs[thread] = step.Epoch
 	delete(w.stops, thread)
 	delete(w.unknown, thread)
+	delete(w.clicked, thread)
 	return true
 }
 
@@ -563,7 +572,7 @@ func TestRandomEventsKeepTheRules(t *testing.T) {
 	for seed := range uint64(walks) {
 		w := &walk{t: t, random: rand.New(rand.NewPCG(20261222, seed)), now: now, answered: map[string]bool{},
 			sent: map[ID]bool{}, left: map[ID]bool{}, reported: map[GrantID]bool{}, stops: map[string]StopID{},
-			unknown: map[string]bool{}, calls: map[ID][]Echo{}, rounds: map[ID]RoundID{},
+			unknown: map[string]bool{}, clicked: map[string]bool{}, calls: map[ID][]Echo{}, rounds: map[ID]RoundID{},
 			epochs: map[string]uint64{}, reached: reached}
 		w.begin()
 		// The snapshot is taken again only after a step that changed something.
@@ -587,7 +596,7 @@ func TestRandomEventsKeepTheRules(t *testing.T) {
 	}
 	// A walk that never gets somewhere proves nothing about it.
 	for _, event := range []string{"", string(ProviderBusy), "granted", "called", "answered", "unfenced",
-		string(StopAsk), string(StopJoin), string(StopCancelled), "stop unknown", "unknown proven",
+		string(StopAsk), string(StopJoin), string(StopCancelled), "stop unknown", "one click",
 		"again admit", "again admission", "again settle", "again report", "again stop", "again output",
 		"again deliver", "again lost", "again summary"} {
 		if reached[event] < 10 {

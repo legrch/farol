@@ -4,9 +4,6 @@
 // provider of either language reads every record the other one wrote;
 // tests/fixtures/provider-turn-records.json states them. Records hold digests
 // only, never request text.
-//
-// Nothing opens this repository yet: the TypeScript provider still admits every
-// Route B turn.
 package admission
 
 import (

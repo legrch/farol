@@ -248,28 +248,31 @@ func TestALaunchDoesNotPassAnOwedWrite(t *testing.T) {
 func TestNoTicketIsAskedWhileACancelResultIsOwed(t *testing.T) {
 	w := newWorld(t)
 	w.strict = false
-	r := w.sent("t", "a")
-	w.page.stop = func(context.Context, string, uint64) turn.Stop { return turn.StopUnknown }
+	r := w.started("t", "a")
+	granted := w.grant(r)
+	w.report(r, granted.Grant, turn.SendNothing)
 	w.fail("finish")
-	if stop := w.cancel("t", r.epoch); stop != turn.StopUnknown || w.owes("t") != 1 {
+	// Nothing was sent: cancelled without the page, and the result is owed.
+	if stop := w.cancel("t", r.epoch); stop != turn.StopCancelled || w.owes("t") != 1 {
 		t.Fatal(stop, w.owes("t"))
 	}
+	// The press is found to have happened: only the page can stop it now.
+	w.report(r, granted.Grant, turn.SendPressed)
 	before := len(w.tasks.seen())
-	if stop := w.cancel("t", r.epoch); stop != turn.StopChanged || w.page.asked() != 1 {
+	if stop := w.cancel("t", r.epoch); stop != turn.StopChanged || w.page.asked() != 0 {
 		t.Fatal(stop, w.page.asked())
 	}
-	if !slices.Equal(w.since(before), []string{"finish t 1 outcome_unknown"}) || w.owes("t") != 1 {
+	if !slices.Equal(w.since(before), []string{"finish t 1 cancelled"}) || w.owes("t") != 1 {
 		t.Fatal(w.since(before), w.owes("t"))
 	}
-	// Once it can be stored it goes first, and the Stop is asked again.
+	// Once it can be stored it goes first, and the page is asked.
 	w.heal()
 	before = len(w.tasks.seen())
-	w.page.stop = nil
-	if stop := w.cancel("t", r.epoch); stop != turn.StopCancelled || w.page.asked() != 2 {
+	if stop := w.cancel("t", r.epoch); stop != turn.StopCancelled || w.page.asked() != 1 {
 		t.Fatal(stop, w.page.asked())
 	}
-	want := []string{"finish t 1 outcome_unknown", "start t 1", "finish t 1 cancelled"}
-	if !slices.Equal(w.since(before), want) || w.tasks.wrote("t") != "outcome_unknown,cancelled" {
+	want := []string{"finish t 1 cancelled", "start t 1", "finish t 1 cancelled"}
+	if !slices.Equal(w.since(before), want) || w.tasks.wrote("t") != "cancelled,cancelled" {
 		t.Fatal(w.since(before), w.tasks.wrote("t"))
 	}
 	w.close()

@@ -10,22 +10,18 @@
 // the rule it encodes is a decision a test can drive rather than a module
 // variable nothing can reach.
 //
-// Three callers read it (`runProductTaskCommand`'s refusal, the Route B
-// lifecycle's `mutationInFlight` port, and both Product Agent expiry
-// verdicts) and five claim it.
+// The task commands and both Product Agent expiry verdicts read it, and the
+// Route B lifecycle claims it for a thread's first turn.
 //
-// A bare boolean was not enough for either half of that. Reading it free and
-// claiming it are not one step for every caller: the Route B lifecycle reads
-// `mutationInFlight`, then removes any Agent-input residue and deletes any
-// retained context — two filesystem round trips — before it calls
-// `admitTask`. A task command that claims the gate in that window used to be
-// invisible to the admission, which then ran on the stale reading; and, worse,
-// the admission's own `finally` cleared the flag the task command was holding,
-// so the *next* command was admitted concurrently with a mutation still in
-// flight. The two Product Agent expiry verdicts read the same cleared flag and
-// take the `expire` branch, cancelling a live Agent session mid-mutation —
-// exactly the race `productAgentSessionExpiryVerdict` documents as
-// must-reschedule.
+// A bare boolean is not enough for either. Reading it free and claiming it are
+// not one step for a caller that awaits between the two: a thread's first turn
+// removes any Agent-input residue and deletes any retained context, two
+// filesystem round trips, before its claim admits the task, so it holds the
+// gate from its first check until its page opened. A claimant that cleared a
+// flag another still held would let the next command in while a mutation is
+// still in flight, and the expiry verdicts would read it free and cancel a
+// live Agent session mid-mutation, the race
+// `productAgentSessionExpiryVerdict` documents as must-reschedule.
 //
 // So a claim is a handle, as in `AuthorityTransitionReservation`: `tryEnter`
 // refuses rather than overwriting a live claim, and a handle frees only the
@@ -55,24 +51,5 @@ export class TaskMutationGate {
         if (this.holder === token) this.holder = null;
       },
     };
-  }
-}
-
-/**
- * Run `work` as the process's one task mutation, releasing the gate however
- * `work` ends. `refused` supplies the caller's own busy result for the case
- * where another mutation already holds the gate.
- */
-export async function underTaskMutation<T>(
-  gate: TaskMutationGate,
-  refused: () => T,
-  work: () => Promise<T>,
-): Promise<T> {
-  const handle = gate.tryEnter();
-  if (!handle) return refused();
-  try {
-    return await work();
-  } finally {
-    handle.release();
   }
 }

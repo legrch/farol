@@ -3,8 +3,6 @@ import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { initial } from "./snapshot";
 import { unresolvedActions } from "./actions";
 
-const REPEATABLE =
-  "Farol could not confirm the Cancel. It may have taken effect. Cancel can be tried again while the turn runs, or use Stop in the ChatGPT window.";
 const DEFAULT =
   "Farol could not confirm the result. The action may have taken effect; do not repeat it.";
 
@@ -44,10 +42,10 @@ const causeOf = (snapshot: WindowSnapshot) =>
   unresolvedActions(snapshot).map((row) => row.cause);
 
 describe("unresolved actions", () => {
-  it("says an unconfirmed Cancel can be tried again while its turn runs", () => {
+  it("does not invite a second Cancel of a turn that still runs", () => {
     const cancel = unknown("cancel:task-1", "TASK_CANCEL_FAILED");
     expect(causeOf(snapshotOf(cancel, { turnInFlight: true }))).toEqual([
-      REPEATABLE,
+      DEFAULT,
     ]);
   });
 
@@ -71,7 +69,7 @@ describe("unresolved actions", () => {
         }),
       ),
     ).toEqual([DEFAULT]);
-    // A Cancel of another task's turn does not make this one repeatable.
+    // Nor does a Cancel of another task's turn.
     expect(
       causeOf(
         snapshotOf(unknown("cancel:task-2", "TASK_CANCEL_FAILED"), {

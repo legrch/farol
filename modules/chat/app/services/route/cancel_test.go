@@ -68,6 +68,49 @@ func TestCancelAsksThePageBetweenTheTwoRegistryCalls(t *testing.T) {
 	}
 }
 
+// A click may have run where the page's answer was unreadable, or where the one
+// who asked heard none: the turn's page is not asked again.
+func TestAClickThatMayHaveRunIsTheTurnsOnlyOne(t *testing.T) {
+	for name, waits := range map[string]bool{"unreadable": true, "lost": false} {
+		w := newWorld(t)
+		w.strict = false
+		r := w.sent("t", "a")
+		arrived, answer := w.page.held()
+		asking, give := context.WithCancel(ctx)
+		first := make(chan turn.Stop, 1)
+		go func() {
+			result, _ := w.service.Cancel(asking, CancelCommand{"t", r.epoch})
+			first <- result.Stop
+		}()
+		got(t, arrived)
+		if !waits {
+			give()
+		}
+		if waits {
+			answer <- turn.StopUnknown
+		}
+		if stop := got(t, first); stop != turn.StopUnknown {
+			t.Fatal(name, stop)
+		}
+		if !waits {
+			answer <- turn.StopUnknown
+		}
+		w.eventually("the Stop was answered", func() bool {
+			w.gate.Lock()
+			defer w.gate.Unlock()
+			return len(w.service.stops) == 0
+		})
+		if stop := w.cancel("t", r.epoch); stop != turn.StopUnknown || w.page.asked() != 1 {
+			t.Fatal(name, stop, w.page.asked())
+		}
+		give()
+		w.close()
+		if w.tasks.wrote("t") != "outcome_unknown" {
+			t.Fatal(name, w.tasks.wrote("t"))
+		}
+	}
+}
+
 // watched says when a Cancel has come to wait for an answer.
 type watched struct {
 	context.Context

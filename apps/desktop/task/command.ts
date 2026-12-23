@@ -10,6 +10,8 @@ import { resolveProductAgentScope } from "./scope";
 import type { PrivateProductAgentStore, ProductAgentInput } from "./inputs";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { RouteBTaskLifecycle } from "../runtime/lifecycle";
+import type { RouteCancellation } from "../provider/remote";
+import type { RouteTurns } from "./turns";
 import type {
   ShellOverlay,
   SurfaceSection,
@@ -79,6 +81,20 @@ type TaskRoute = Pick<
   "setTitle" | "cancelActiveTask" | "holdSend"
 >;
 
+// What a Cancel that did not prove the stop answers.
+const TURN_CANCEL_FAILURES: Readonly<
+  Record<Exclude<RouteCancellation, "cancelled">, TaskCommandError>
+> = {
+  not_running: "TASK_NOT_RUNNING",
+  // The page is not the one this Cancel is bound to: nothing was clicked.
+  page_changed: "TASK_CANCEL_PAGE_CHANGED",
+  // The turn's own message has not been seen on its conversation yet: nothing
+  // was clicked, and the owner can ask again.
+  not_yet_bound: "TASK_CANCEL_NOT_YET_BOUND",
+  outcome_unknown: "TASK_CANCEL_FAILED",
+  unavailable: "TASK_STATE_UNAVAILABLE",
+};
+
 export type TaskCommandsPorts<Result> = Readonly<{
   parseCommand: (value: unknown) => TaskCommandParse;
   taskFailure: (error: TaskCommandError) => Result;
@@ -91,12 +107,21 @@ export type TaskCommandsPorts<Result> = Readonly<{
   }>;
   owner: Pick<
     TaskOwner,
-    "state" | "ref" | "admit" | "cancel" | "cancelled" | "observe" | "edit"
+    | "state"
+    | "ref"
+    | "read"
+    | "admit"
+    | "cancel"
+    | "cancelled"
+    | "observe"
+    | "edit"
   >;
   // The owner can save a change.
   writable: () => boolean;
   // The task route's page-turn epoch, read now; null when it has no route.
   turnEpoch: (taskId: string) => number | null;
+  // The Route B turns Go decides, which are also what cancels one.
+  routeTurns: Pick<RouteTurns, "turn" | "cancel">;
   liveTaskRoutes: Map<string, TaskRoute>;
   selectedTaskId: () => string;
   setSelectedTaskId: (value: string) => void;
@@ -156,6 +181,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     owner,
     writable,
     turnEpoch,
+    routeTurns,
     liveTaskRoutes,
     selectedTaskId,
     setSelectedTaskId,
@@ -461,14 +487,33 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const route = liveTaskRoutes.get(command.data.taskId);
         if (!route) return taskFailure("TASK_NOT_FOUND");
         // The turn this Cancel is for is taken now, before anything is awaited
-        // between the admission of this command and here.
+        // between the admission of this command and here: the page's epoch,
+        // and the turn Go runs for the task's thread, if one does.
         const epoch = turnEpoch(command.data.taskId);
-        // Held in that same tick: a turn not sent yet must not be sent while
-        // the owner answers. A ticket stops it below, still unsent; without one
-        // the release lets it go on.
+        const turn = routeTurns.turn(command.data.taskId);
+        // Held in that same tick, on every path: a turn not sent yet must not
+        // be sent while the answer is out, and the Cancel is for the page shown
+        // now. What stops it then does so with it still unsent; otherwise the
+        // release lets it go on.
         const release = route.holdSend(epoch ?? -1);
         try {
-          const admitted = await owner.cancel(ref, epoch ?? 0);
+          // Go has not said which turn it is admitting, so none can be named.
+          if (turn === "admitting") {
+            return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
+          }
+          if (turn !== "none") {
+            // Go's turn: it takes the ticket, asks this process to stop the
+            // page and writes the result.
+            const result = await routeTurns.cancel(command.data.taskId, turn);
+            // What it wrote is shown with this answer.
+            await owner.read();
+            return result === "cancelled"
+              ? taskSuccess(command.data.taskId)
+              : taskFailure(TURN_CANCEL_FAILURES[result]);
+          }
+          // A page's own work (a Browser task, a summary, a manual or restored
+          // page): a ticket of no turn.
+          const admitted = await owner.cancel(ref, 0);
           if (admitted.status !== "done") {
             // Nothing was clicked, whatever became of the ticket.
             if (admitted.status === "unknown") {
@@ -488,26 +533,23 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           // The route checks the epoch again before it clicks. Only a missing
           // route has none, and that was refused above.
           const result = await route.cancelActiveTask(epoch ?? -1);
-          if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
-          // The page is not the one this Cancel is bound to: nothing was
-          // clicked, so the task and its record stay exactly as they were.
-          if (result === "page_changed") {
-            return taskFailure("TASK_CANCEL_PAGE_CHANGED");
+          // Nothing was clicked, so the task and its record stay exactly as
+          // they were.
+          if (
+            result === "not_running" ||
+            result === "page_changed" ||
+            result === "not_yet_bound"
+          ) {
+            return taskFailure(TURN_CANCEL_FAILURES[result]);
           }
-          // The turn's own message has not been seen on its conversation yet:
-          // nothing was clicked, the task and its record stay as they were, and
-          // the owner can ask again.
-          if (result === "not_yet_bound") {
-            return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
-          }
-          const now = turnEpoch(command.data.taskId);
-          // A route that is gone leaves no turn to write to. The receipt below is
-          // the click's own, never a refusal: the page was touched. So the
-          // owner's answer, a failed save it surfaces included, changes nothing.
-          if (now !== null) {
+          // A route that is gone, or on another turn by now, leaves nothing to
+          // write to. The receipt below is the click's own, never a refusal:
+          // the page was touched. So the owner's answer, a failed save it
+          // surfaces included, changes nothing.
+          if (turnEpoch(command.data.taskId) === epoch) {
             await owner.cancelled(
               admitted.value.ticket,
-              now,
+              0,
               result === "cancelled" ? "cancelled" : "outcome_unknown",
             );
           }

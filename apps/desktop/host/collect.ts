@@ -47,8 +47,6 @@ export type CollectPorts = Readonly<{
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   savedBridge: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
-  /** No task turn is admitted from this call on. */
-  stopTaskAdmission: () => void;
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
@@ -103,9 +101,6 @@ export function quitCollect(
         closers.push({ name, close: () => Promise.reject(failure) });
       }
     };
-    // Before any owner is touched, so that nothing is admitted behind the
-    // wait for the admitted turns.
-    step("task-admission", ports.stopTaskAdmission);
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
       // Tracked like every other discard; the closer below reports a failure.

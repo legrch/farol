@@ -50,7 +50,9 @@ export type Receipt =
         | "FAROL_CONTINUATION_NOT_FOUND"
         | "FAROL_PROVIDER_BUSY"
         | "FAROL_PROVIDER_CLOSED"
-        | "FAROL_TURN_STATE_INVALID";
+        | "FAROL_TURN_STATE_INVALID"
+        // The tasks are not open: nothing was taken or held.
+        | "TASK_STATE_UNAVAILABLE";
     }>;
 
 export type AdmissionRefusal =

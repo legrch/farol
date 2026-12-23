@@ -3,16 +3,13 @@ import type { InstalledUpdaterPorts } from "../../../src/modules/release/contrac
 import { UpdateChannel } from "../bridge/channel";
 import { UpdateDriver } from "../bridge/update";
 import type { Outcome } from "../bridge/wire";
+import { admitted, scriptedLink, started } from "../../../tests/support/link";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
 import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
-import { createTurnLifecycle } from "../task/turns";
-import {
-  remoteOwner,
-  TestRegistry,
-  turnOwner,
-} from "../../../tests/support/tasks";
+import { createRouteTurns } from "../task/turns";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
 const discard = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
@@ -55,7 +52,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
     ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
-    stopTaskAdmission: () => {},
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
     coreCloseReserveMs: 0,
@@ -414,33 +410,32 @@ describe("quitCollect and the live task saves", () => {
       page = page === "idle" ? "running" : "idle";
       void owner.observe(owner.ref("task")!, { activity: page });
     };
-    const admissions = vi.fn(async () => ({
-      ok: true as const,
-      surface: {} as never,
-    }));
-    // The real turn lifecycle; a turn's end writes the task as main does.
-    const turns = createTurnLifecycle({
-      ended: () => undefined,
-      surfaceFor: admissions,
-      owner: turnOwner({
-        apply: (_taskId, lifecycle) => {
-          log.push(`turn-ended:${lifecycle}`);
-          save();
-        },
-      }).owner,
-      epoch: () => 1,
-      endAdmission: () => {},
+    // The real tracker over Go's turns, which write their tasks in Go.
+    const link = scriptedLink();
+    const turns = createRouteTurns({
+      connect: () => link.link,
+      desktop: {
+        stop: async () => "cancelled",
+        tasksChanged: () => undefined,
+      },
     });
+    const turnsOwner = turns.owner();
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
       deadlineMs: 2_000,
-      collect: quitCollect(
-        ports(log, {
-          stopTaskAdmission: () => {
+      // As Quit's claim does, before anything is collected.
+      onClaim: [
+        {
+          name: "task-admission",
+          run: () => {
             log.push("admission-stopped");
             void turns.close();
           },
+        },
+      ],
+      collect: quitCollect(
+        ports(log, {
           closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
@@ -475,14 +470,24 @@ describe("quitCollect and the live task saves", () => {
     });
     const beforeQuit = () => drain.onBeforeQuit({ preventDefault: () => {} });
     const finished = () => vi.waitFor(() => expect(quit).toHaveBeenCalled());
-    if (options.turn) await turns.surfaces.surfaceFor("thread");
+    // A turn whose page runs; `endTurn` reports its page to Go.
+    const running = options.turn ? await started(turnsOwner) : null;
+    const endTurn = async () => {
+      log.push("turn-ended");
+      await turnsOwner.settle(running!, {
+        state: "completed",
+        code: null,
+        matches: true,
+      });
+    };
     return {
       log,
       saves,
       // Each command the owner sent to the registry, in order.
       sent: go.sent,
-      turns,
-      admissions,
+      link,
+      turnsOwner,
+      endTurn,
       save,
       beforeQuit,
       finished,
@@ -566,19 +571,20 @@ describe("quitCollect and the live task saves", () => {
     });
   });
 
-  it("holds an idle queue for an admitted turn's end, saves it, then closes the core", async () => {
+  it("holds the drain for a claimed turn until Go answered its end, then closes the core", async () => {
     const h = await harness({ turn: true });
+    const answer = h.link.hold("settle");
     h.beforeQuit();
+    const ending = h.endTurn();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(h.saves).toHaveLength(0);
+    expect(h.sent).not.toContain("drain");
     expect(h.log).not.toContain("core-close");
     expect(h.quit).not.toHaveBeenCalled();
-    await h.turns.surfaces.settled?.("thread", "completed");
-    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
-    expect(h.log).not.toContain("core-close");
-    h.saves[0]!.resolve();
+    answer();
+    await ending;
     await h.finished();
-    before(h.log, "save-end:1", "core-close");
+    expect(h.sent.at(-1)).toBe("drain");
+    before(h.log, "turn-ended", "core-close");
     expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
   });
 
@@ -591,21 +597,24 @@ describe("quitCollect and the live task saves", () => {
       drained: false,
       unconfirmed: ["live-task-saves"],
     });
-    await h.turns.surfaces.settled?.("thread", "completed");
+    const sent = [...h.sent];
+    await h.endTurn();
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.sent).toEqual(sent);
     expect(h.saves).toHaveLength(0);
   });
 
-  it("admits no turn once collection began, before any route is disposed", async () => {
+  it("claims no turn once Quit is claimed, before any route is disposed", async () => {
     const h = await harness();
+    const late = await admitted(h.turnsOwner, "late");
     h.beforeQuit();
     await h.finished();
     before(h.log, "admission-stopped", "dispose-routes");
-    expect(await h.turns.surfaces.surfaceFor("late")).toEqual({
-      ok: false,
+    await expect(h.turnsOwner.claim(late)).resolves.toEqual({
+      kind: "refused",
       code: "TASK_ROUTE_UNAVAILABLE",
     });
-    expect(h.admissions).not.toHaveBeenCalled();
+    expect(h.link.sent).not.toContain("begin");
   });
 });
 

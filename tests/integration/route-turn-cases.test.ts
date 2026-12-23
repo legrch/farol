@@ -1,6 +1,8 @@
-// Replays tests/fixtures/route-turn-cases.json against the Route B composition
-// the product starts: the provider with its private journal, the conversation
-// runner and the task turn lifecycle. The page, the caller relay and context
+// Replays tests/fixtures/route-turn-cases.json against the Route B provider and
+// conversation runner over an owner in this process: today's rules with their
+// private journal, writing each turn's task as Go does. The product's owner is
+// Go's, which tests/contract/remote-turn.test.ts replays. The page, the caller
+// relay and context
 // preparation are stand-ins, so this is no evidence about ChatGPT, a relay
 // socket or a stored checkpoint. What each event and field means is stated in
 // the table, for a runner in another language.
@@ -23,12 +25,12 @@ import { canonicalJson } from "../../apps/desktop/provider/registry";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
+  type RouteBTaskSurfaces,
   type RouteBToolRelay,
 } from "../../apps/desktop/runtime/route";
-import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
-import { delayedOwner } from "../support/owner";
-import { turnOwner } from "../support/tasks";
+import { delayedOwner, testOwner, writingOwner } from "../support/owner";
+import { createTurnTable } from "../support/table";
 
 type Sync = "file" | "directory";
 type Channel = "status" | "commentary" | "answer";
@@ -263,7 +265,7 @@ async function startHarness(seed: number | null) {
   const writes = new Map<string, string[]>();
   const tickets = new Map<
     string,
-    ReturnType<ReturnType<typeof turnOwner>["table"]["startCancel"]>
+    ReturnType<ReturnType<typeof createTurnTable>["startCancel"]>
   >();
   const acknowledged: string[] = [];
   const toolRefusals: Record<string, string> = {};
@@ -330,28 +332,30 @@ async function startHarness(seed: number | null) {
       return result;
     },
   };
-  // The turn lifecycle over the turn table the task owner holds.
-  const { owner, table: turnTable } = turnOwner({
-    apply: (thread, value) => written(thread).push(value),
-  });
+  // The turn table of the tasks, written where Go writes them.
+  const turnTable = createTurnTable();
   const epochOf = (thread: string) => epochs.get(thread) ?? 0;
-  const lifecycle = createTurnLifecycle({
-    ended: () => undefined,
-    surfaceFor: async (thread) => {
-      taskAdmissions += 1;
+  // The task's page as the product opens it. A case that refuses the admission
+  // is refused before the claim, where the product checks.
+  const surfaces: RouteBTaskSurfaces = {
+    admit: async () => {
       if (refusal !== null) {
         const code = refusal;
         refusal = null;
+        taskAdmissions += 1;
         return { ok: false, code };
       }
-      if (admitting) admissions.set(admitting.name, [...syncs.done]);
-      epochs.set(thread, (epochs.get(thread) ?? 0) + 1);
-      return { ok: true, surface };
+      return {
+        ok: true,
+        open: async () => {
+          taskAdmissions += 1;
+          if (admitting) admissions.set(admitting.name, [...syncs.done]);
+          return { ok: true, surface };
+        },
+        release: () => undefined,
+      };
     },
-    owner,
-    epoch: epochOf,
-    endAdmission: () => undefined,
-  });
+  };
   const relay: RouteBToolRelay = {
     openTurn: (input) => {
       turns.get(input.identity.turnId)!.invoke = input.invoke;
@@ -373,13 +377,22 @@ async function startHarness(seed: number | null) {
       return released;
     },
   };
+  const decided = testOwner(root, journal);
   const runtime: RouteBRuntime = await startRouteBRuntime({
     ready: () => true,
     stateRoot: root,
-    surfaces: lifecycle.surfaces,
+    surfaces,
     relay,
-    journal,
-    ...(late ? { wrapOwner: late.wrap } : {}),
+    owner: writingOwner(late ? late.wrap(decided) : decided, {
+      claimed: (thread) => {
+        epochs.set(thread, epochOf(thread) + 1);
+        turnTable.open(thread, epochOf(thread));
+      },
+      ended: (thread, result) => {
+        const value = turnTable.settle(thread, epochOf(thread), result);
+        if (value) written(thread).push(value);
+      },
+    }),
     compaction: {
       compact: vi.fn(),
       prepareTurn: async ({ body }) => {

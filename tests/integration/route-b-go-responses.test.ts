@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces } from "../support/owner.ts";
 import {
   createGoChatResponses,
   type GoChatResponsesOptions,
@@ -369,7 +370,7 @@ describe("startup-selected Go Responses transport with controlled peers", () => 
     const runtime = await startRouteBRuntime({
       ready: () => true,
       stateRoot: root,
-      surfaces: { surfaceFor: legacy },
+      surfaces: claimedSurfaces(legacy),
       compaction,
       journal,
       goResponses: transport,
@@ -1022,7 +1023,7 @@ describe("ordinary Responses HTTP joined to the actual Go CPU peer", () => {
       const route = await startRouteBRuntime({
         ready: () => true,
         stateRoot: root,
-        surfaces: { surfaceFor: legacy },
+        surfaces: claimedSurfaces(legacy),
         journal,
         compaction: {
           compact: async () => {

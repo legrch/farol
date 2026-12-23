@@ -71,9 +71,8 @@ export function keepsUnconfirmedCancel(
 
 /**
  * A settled result keeps its latch only while its outcome is unknown, except
- * for a Cancel whose click is unconfirmed: the main process admits a repeat
- * only while the task's turn is still in flight and refuses it otherwise
- * without touching the page, so a repeat is safe to dispatch. The result
+ * for a Cancel whose click is unconfirmed: a repeat that is dispatched clicks
+ * nothing, since a turn gets one Stop. The window offers none, and the result
  * itself stays unknown and retained either way.
  */
 export function releasesLatch(
