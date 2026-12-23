@@ -171,8 +171,8 @@ export class RuledConfigurationService extends ProductConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
-  /** Another build of the engine than the one of this file. */
-  engine: Engine | undefined;
+  /** What the core is started with, where this file's default does not do. */
+  engine: Parameters<typeof startSettingsCore>[2];
   /** Stands in for the core's write of a stop's record. */
   stop: SettingsLink["stopped"] | undefined;
   /** Set to lose or spoil the answers of chosen changes. */

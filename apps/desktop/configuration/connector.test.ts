@@ -26,6 +26,7 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
 } from "./connector";
+import { ConnectorHostBridge } from "../bridge/connector-host";
 import { ConnectionBridge } from "../bridge/connection";
 import { createConnectorCommands } from "../connector/command";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
@@ -239,7 +240,9 @@ async function harness({ recovered = false } = {}) {
   services.push(service);
   // A tunnel is started only by an engine of a hex build, the window's own.
   const buildId = "a".repeat(64);
-  if (recovered) service.engine = buildEngine(base, buildId);
+  // Go shows the owner's Stop only in a profile whose ledger it can settle.
+  if (recovered)
+    service.engine = { ...buildEngine(base, buildId), mutations: true };
   await service.initialize();
   const asked = vi.spyOn(service, "custody");
   const facts = { running: false, unresolved: false };
@@ -263,10 +266,11 @@ async function harness({ recovered = false } = {}) {
         refresh: () => core.documents.refresh(),
       }),
     };
+    // Newer than what the core was told as it was opened.
     await core.client.request(
       "computer.desktop.facts",
       {
-        counter: "1",
+        counter: "2",
         quit: false,
         update: false,
         agent: false,
@@ -429,24 +433,24 @@ describe("a connector key change over the real core", () => {
     expect(h.recoveryChanged).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["without the desktop's reservation", {}, "AUTHORITY_CHANGE_IN_PROGRESS"],
-    ["while the desktop runs it", { running: true }, "CONNECTOR_STOP_REQUIRED"],
-    [
-      "over a lost answer of the process",
-      { unresolved: true },
-      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    ],
-  ] as const)("is refused %s and writes no key", async (name, facts, error) => {
+  // Go judges this from what it holds itself, not from what a request says.
+  // That a connector which runs or lost an answer keeps its key is Go's
+  // TestTheProcessIsWhatItsOwnersHold; the running one is also tried below.
+  it("is refused while another holds the authority and writes no key", async () => {
     const h = await harness();
-    Object.assign(h.facts, facts);
+    const held = await h.service.core!.client.request(
+      "computer.authority.hold",
+      { kind: "update" },
+      { id: randomUUID(), operationId: randomUUID() },
+    );
+    expect(held.data).toMatchObject({ status: "done" });
     const before = h.service.snapshot();
 
-    const reply = name.startsWith("without")
-      ? await h.configure(NEW_KEY)
-      : await h.reserved(NEW_KEY);
+    expect(await h.reserved(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
 
-    expect(reply).toMatchObject({ ok: false, error });
     await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
     expect(h.service.snapshot()).toEqual(before);
   });
@@ -493,6 +497,33 @@ describe("a connector key change over the real core", () => {
       running: true,
       unresolved: false,
       starting: false,
+      session: { open: true },
+    });
+    // A running connector keeps its key, though the desktop's own state here
+    // says that nothing runs.
+    expect(await h.reserved(`${NEW_KEY}-second`)).toMatchObject({
+      ok: false,
+      error: "CONNECTOR_STOP_REQUIRED",
+    });
+    expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
+    // What the window reads of the connector, over the session Go shows.
+    const client = h.service.core!.client;
+    const views = new ConnectorHostBridge(
+      client,
+      client.verifiedContext,
+      connected(reply.snapshot).runtime!.buildId,
+      () => h.connection()!.session,
+    );
+    const open = views.currentBinding!;
+    expect(open).toBeDefined();
+    await expect(views.observeHealth(open.runtimeId)).resolves.toMatchObject({
+      binding: open,
+    });
+    await expect(views.observePolling({ cycles: "1" })).resolves.toMatchObject({
+      binding: open,
+    });
+    await expect(views.verification()).resolves.toMatchObject({
+      binding: open,
     });
 
     expect(await h.commands.stop()).toMatchObject({ ok: true });
@@ -500,8 +531,13 @@ describe("a connector key change over the real core", () => {
     expect(await h.connection()!.read()).toMatchObject({
       running: false,
       unresolved: false,
+      session: { open: false, ended: "owner" },
     });
     expect(connected(h.service.snapshot()).runtime).toBeNull();
+    expect(views.currentBinding).toBeUndefined();
+    await expect(
+      views.observeOwnerStoppedHealth(views.ownerStoppedBinding!),
+    ).resolves.toMatchObject({ state: "stopped", reason: "owner_stopped" });
   }, 300_000);
 
   it("asks Go's start and stop and reads what Go shows", async () => {
