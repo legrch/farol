@@ -28,6 +28,7 @@ type faults struct {
 	keep                bool // Clear answers done and removes nothing
 	sync, release, seal error
 	same                []bool // what Same answers, in order; then true
+	read                func() // runs once, after the held root was first read
 }
 
 type root struct {
@@ -42,6 +43,22 @@ func (r root) Same() bool {
 	answer := r.owner.same[0]
 	r.owner.same = r.owner.same[1:]
 	return answer
+}
+
+func (r root) Read() (*domain.Receipt, error) {
+	value, err := r.ReceiptRoot.Read()
+	if hook := r.owner.read; hook != nil {
+		r.owner.read = nil
+		hook()
+	}
+	return value, err
+}
+
+func (r root) Clear() error {
+	if r.owner.keep {
+		return nil
+	}
+	return r.ReceiptRoot.Clear()
 }
 
 func (r root) Sync() error {
@@ -59,13 +76,6 @@ func (f *faults) Hold() (repo.ReceiptRoot, error) {
 		return nil, err
 	}
 	return root{held, f}, nil
-}
-
-func (f *faults) Clear() error {
-	if f.keep {
-		return nil
-	}
-	return f.Repo.Clear()
 }
 
 func (f *faults) Seal(proof domain.Proof, prior *domain.Receipt) (domain.Proof, error) {
@@ -165,5 +175,27 @@ func TestCheckNeverAttachesWhatIsAbsentOrUnreadable(t *testing.T) {
 	}
 	if read, err := s.Read(ctx, ReadQuery{}); err != nil || read.Receipt != nil {
 		t.Fatal(read, err)
+	}
+}
+
+// The removal is made in the directory that was read: a root that took its name
+// meanwhile keeps its receipt.
+func TestAReplacedRootKeepsItsReceipt(t *testing.T) {
+	s, repo, named := fixture(t)
+	dir := filepath.Dir(named)
+	stored := []byte(`{"not":"read"}`)
+	write := func() error { return os.WriteFile(named, stored, 0o600) }
+	record(t, named)
+	repo.read = func() {
+		if err := errors.Join(os.Rename(dir, dir+".held"), os.Mkdir(dir, 0o700), write()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := s.Confirm(ctx, ConfirmCommand{ParentOperationID: operation, EffectID: operation})
+	if !errors.Is(err, domain.ErrMoved) || failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+	if left, err := os.ReadFile(named); err != nil || string(left) != string(stored) {
+		t.Fatal("the replacement lost its receipt", err)
 	}
 }

@@ -9,6 +9,10 @@ type ReceiptRoot interface {
 	// Same reports whether the root's name still leads to the held, private
 	// directory.
 	Same() bool
+	// Read and Clear are Receipt's, made in the held directory whatever its
+	// name leads to by now.
+	Read() (*receipt.Receipt, error)
+	Clear() error
 	Sync() error
 	Release() error
 }

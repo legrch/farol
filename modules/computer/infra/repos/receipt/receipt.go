@@ -82,17 +82,25 @@ func (r *Repo) Read() (*domain.Receipt, error) {
 	if err != nil {
 		return nil, err
 	}
+	value, err := readIn(dir)
+	if err = errors.Join(err, unix.Close(dir)); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// readIn reads the receipt of an open root, and nil when it has none.
+func readIn(dir int) (*domain.Receipt, error) {
 	fd, err := unix.Openat(dir, domain.Name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	closed := unix.Close(dir)
-	if errors.Is(err, unix.ENOENT) && closed == nil {
+	if errors.Is(err, unix.ENOENT) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, errors.Join(err, closed)
+		return nil, err
 	}
 	file := os.NewFile(uintptr(fd), domain.Name)
 	value, err := read(file, fd)
-	if err = errors.Join(closed, err, file.Close()); err != nil {
+	if err = errors.Join(err, file.Close()); err != nil {
 		return nil, err
 	}
 	return value, nil
@@ -131,27 +139,29 @@ func (r *Repo) Clear() error {
 	if err != nil {
 		return err
 	}
-	remove := func() error {
-		var info unix.Stat_t
-		if err := unix.Fstatat(dir, domain.Name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return err
-		}
-		if !private(info) {
-			return domain.ErrUnsafe
-		}
-		if err := unix.Unlinkat(dir, domain.Name, 0); err != nil {
-			return err
-		}
-		if err := r.sync(dir); err != nil {
-			return domain.Doubtful(err)
-		}
-		return nil
-	}
-	err = remove()
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
-	}
+	err = r.clearIn(dir)
 	return errors.Join(err, unix.Close(dir))
+}
+
+// clearIn removes the private receipt file of an open root, if it has one.
+func (r *Repo) clearIn(dir int) error {
+	var info unix.Stat_t
+	if err := unix.Fstatat(dir, domain.Name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if !private(info) {
+		return domain.ErrUnsafe
+	}
+	if err := unix.Unlinkat(dir, domain.Name, 0); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return domain.Doubtful(r.sync(dir))
 }
 
 // held is the root directory a cleanup is proven in.
@@ -193,6 +203,10 @@ func (h *held) Same() bool {
 	}
 	return true
 }
+
+func (h *held) Read() (*domain.Receipt, error) { return readIn(h.fd) }
+
+func (h *held) Clear() error { return h.repo.clearIn(h.fd) }
 
 func (h *held) Sync() error { return h.repo.sync(h.fd) }
 

@@ -97,15 +97,15 @@ func (s *Service) confirm(root repo.ReceiptRoot, cmd ConfirmCommand) (domain.Pro
 	if !root.Same() {
 		return none, domain.ErrMoved
 	}
-	prior, err := s.files.Read()
+	prior, err := root.Read()
 	if err != nil {
 		return none, domain.Refused(err)
 	}
-	if err := s.files.Clear(); err != nil {
+	if err := root.Clear(); err != nil {
 		return none, domain.Refused(err)
 	}
 	for _, step := range []func() error{
-		func() error { return s.gone(root) }, root.Sync, func() error { return s.gone(root) },
+		func() error { return gone(root) }, root.Sync, func() error { return gone(root) },
 	} {
 		if err := step(); err != nil {
 			return none, domain.Doubtful(err)
@@ -121,11 +121,11 @@ func (s *Service) confirm(root repo.ReceiptRoot, cmd ConfirmCommand) (domain.Pro
 }
 
 // gone holds that the held root is still the named one and has no receipt.
-func (s *Service) gone(root repo.ReceiptRoot) error {
+func gone(root repo.ReceiptRoot) error {
 	if !root.Same() {
 		return domain.ErrMoved
 	}
-	value, err := s.files.Read()
+	value, err := root.Read()
 	if err == nil && value != nil {
 		err = domain.ErrMoved
 	}
