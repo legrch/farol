@@ -7,9 +7,9 @@ import type {
 } from "electron";
 import type { DesktopAuthority } from "../host/authority";
 import type {
+  CodexDiscoveryLink,
   DiscoveryCandidate,
-  DiscoveryResult,
-  ExecutableKind,
+  discoverExecutables,
 } from "../host/discovery";
 import {
   UNTRUSTED_CANDIDATE_DIALOG,
@@ -53,7 +53,8 @@ export type WorkspaceHostPorts = Readonly<{
     window: BrowserWindow,
     options: MessageBoxOptions,
   ) => Promise<Readonly<{ response: number }>>;
-  discoverExecutables: (kind: ExecutableKind) => Promise<DiscoveryResult>;
+  desktopGoCore: () => CodexDiscoveryLink | null;
+  discoverExecutables: typeof discoverExecutables;
   env: Readonly<Record<string, string | undefined>>;
 }>;
 
@@ -64,6 +65,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     window,
     showOpenDialog,
     showMessageBox,
+    desktopGoCore,
     discoverExecutables,
     env,
   } = ports;
@@ -182,7 +184,8 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     requestedPath: string,
   ): Promise<DiscoveryCandidate | "stale" | "declined"> {
     return reverifyDiscoveredCandidateImpl(kind, requestedPath, {
-      discover: (discoverKind) => discoverExecutables(discoverKind),
+      discover: (discoverKind) =>
+        discoverExecutables(discoverKind, desktopGoCore()),
       // Resolved lazily: the helper reads this only after discovery has
       // finished, so it asks about the window that exists at that moment. A
       // window destroyed while discovery ran yields null here, and a missing

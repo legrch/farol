@@ -93,7 +93,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, end := s.turned(a.ctx, order{source: capability.LogFarol}, &a.seen)
+	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: capability.LogFarol}, &a.seen)
 	if end == haltYielded {
 		return a.end(connector.RefusedAuthority)
 	}

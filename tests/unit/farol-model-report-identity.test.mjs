@@ -135,7 +135,7 @@ describe("real-host report identity", () => {
   // S35-TA-13. THE FIXTURE I SHOULD HAVE WRITTEN. Every row above gives
   // every phase a host, so none of them could see that the real journey has
   // a phase which runs NO binary: `app-host-discovery` calls
-  // `discoverExecutables` and `detectCodexHostPresence` and never executes
+  // `discoverCodex` and `detectCodexHostPresence` and never executes
   // the host. The rule "every phase is claimed by exactly one binary" was a
   // guarantee the journey cannot satisfy, and it killed the run in
   // writeReport before any report was written.

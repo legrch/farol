@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
 import type { OperationsLink } from "../../apps/desktop/operations/store";
 import {
@@ -9,7 +9,8 @@ import {
 
 // The operations log as the recording client sees it, held in memory. It keeps
 // entries and answers reads; it is not the log's rules. Those live in Go and are
-// tested there (modules/computer, `audit` packages).
+// tested there (modules/computer, `audit` packages). A row here holds what a
+// sender stated; a row of a report says only that no statement was made.
 
 export type FakeLogCall = Readonly<{ method: string; body: any }>;
 
@@ -26,7 +27,7 @@ export type FakeLog = {
   /** Replaces the answer of a call; undefined takes the call as usual. */
   intercept:
     ((method: string, body: any) => Promise<Outcome> | undefined) | undefined;
-  /** Entries as they were sent, in order. */
+  /** Items as they were sent, in order. */
   sent: () => any[];
   take: (method: string, body: any) => Outcome;
   readonly link: OperationsLink;
@@ -37,6 +38,37 @@ export function fakeOperationsLog(): FakeLog {
   const calls: FakeLogCall[] = [];
   const counters = new Map<string, any>();
   let labels: { id: string; label: string }[] = [];
+  const row = (event: any) => ({
+    id: randomUUID(),
+    at: event.at,
+    source: event.source,
+    kind: event.kind,
+    target: event.target,
+    ...(event.requestId === undefined ? {} : { requestId: event.requestId }),
+    outcome: event.stated?.outcome ?? "unknown",
+    // A code outside the vocabulary would not be a row; the owner's word for
+    // one stands in.
+    code:
+      event.stated?.code === "?"
+        ? "provider_error"
+        : (event.stated?.code ?? null),
+    durationMs: event.durationMs,
+    ...(event.lifecycle ? { lifecycle: event.lifecycle } : {}),
+    ...(event.execution
+      ? {
+          schema: "farol.operation/2",
+          operationRef: event.execution.operationRef,
+          subjectRef: event.execution.subjectRef,
+          timing: {
+            requestedAt: event.execution.requestedAt,
+            startedAt: null,
+            endedAt: null,
+          },
+          exit: null,
+          executionFacts: null,
+        }
+      : {}),
+  });
   const resolved = (entry: any, workspaceId: string | undefined) => {
     const { workspace: _, relativePath, ...target } = entry.target;
     const known = labels.filter(({ id }) => id === workspaceId);
@@ -70,10 +102,12 @@ export function fakeOperationsLog(): FakeLog {
       .sort((a, b) => a.at - b.at || 0);
   };
   const answer = (method: string, body: any): Outcome => {
+    if (method === "operation.log.interrupted")
+      return answered({ recorded: false });
     if (method === "operation.log.append") {
       if (body.diagnostics) counters.set(body.writer, body.diagnostics);
       for (const item of body.entries)
-        entries.push(resolved(item.entry, item.workspaceId));
+        entries.push(resolved(row(item.event), item.workspaceId));
       return answered({
         entries: body.entries.map(() => "kept"),
         saved: true,

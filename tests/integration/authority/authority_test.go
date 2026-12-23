@@ -296,6 +296,10 @@ type session struct {
 }
 
 func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Last() connector.Session {
+	binding, open := s.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return s.d.close()
 }

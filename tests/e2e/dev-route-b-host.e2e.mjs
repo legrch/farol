@@ -201,7 +201,7 @@ async function main() {
   });
   const production = await import(bundlePath);
 
-  const discovered = await production.discoverExecutables("codex");
+  const discovered = await production.discoverCodex(repositoryRoot);
   const offered = discovered.candidates.filter(
     (candidate) => candidate.verdict === "offer",
   );

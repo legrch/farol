@@ -13,10 +13,10 @@ const (
 	Unknown = "unknown"
 )
 
-// Item is one entry a writer recorded and the workspace identifier its caller
+// Item is one event a writer recorded and the workspace identifier its caller
 // used, nil where the operation named none.
 type Item struct {
-	Entry     []byte
+	Event     []byte
 	Workspace *string
 }
 
@@ -33,8 +33,10 @@ type AppendResult struct {
 	Saved   bool
 }
 
-// Append stores the entries that fit the schema, once. A failed write leaves
-// every one of them unknown.
+// Append makes the row of each event and stores those that fit the schema, once.
+// A failed write leaves every one of them unknown. What a row could not be, or
+// could not be kept as, is counted here, for the writer that handed it in only
+// said what happened.
 func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
 	if err := s.open(); err != nil {
 		return nil, err
@@ -49,20 +51,32 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	defer s.Gate.Unlock()
 	result := &AppendResult{Entries: make([]string, len(command.Items))}
 	labels := s.current()
+	var counted audit.Counters
 	var entries []audit.Entry
 	var admitted []int
+	var uncertain int64
 	for n, item := range command.Items {
-		entry, ok := audit.Recorded(item.Entry, item.Workspace, labels)
+		event, ok := audit.Observed(item.Event, item.Workspace, labels, s.Repository.NewID())
+		if event.Unmapped {
+			counted.UnmappedCodes++
+		}
 		if !ok {
 			result.Entries[n] = Refused
+			counted.Add(audit.Unfit(event))
 			continue
 		}
-		entries, admitted = append(entries, entry), append(admitted, n)
+		if event.Uncertain {
+			uncertain++
+		}
+		entries, admitted = append(entries, event.Row), append(admitted, n)
 	}
 	outcome := Kept
 	if len(entries) > 0 {
 		if s.Repository.Append(entries) != nil {
 			outcome = Unknown
+			counted.WriteFailures++
+			counted.DroppedEntries += int64(len(entries))
+			counted.UnrecordedUncertainEntries += uncertain
 		}
 		for _, n := range admitted {
 			result.Entries[n] = outcome
@@ -70,7 +84,18 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 		s.prune()
 	}
 	result.Saved = s.keep(command.Writer, command.Counters)
+	s.count(counted)
 	return result, nil
+}
+
+// count adds to the log's own counters and publishes them. A disk that will not
+// take them keeps them in memory, with no retry of its own.
+func (s *Service) count(counted audit.Counters) {
+	if counted.Empty() {
+		return
+	}
+	s.own.Add(counted)
+	_ = s.Repository.SaveCounters(s.Repository.Writer(), s.own)
 }
 
 // Workspace is one approved workspace as its owner named it.

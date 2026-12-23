@@ -110,7 +110,7 @@ try {
   }
   report.bundleSha256 = hash(await fs.readFile(bundle));
   const production = await import(bundle);
-  const discovered = await production.discoverExecutables("codex");
+  const discovered = await production.discoverCodex(root);
   const offered = discovered.candidates.filter(
     (item) => item.verdict === "offer",
   );

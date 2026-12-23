@@ -26,8 +26,8 @@ type look struct {
 // WatchQuery asks for a state later than After.
 type WatchQuery struct{ After uint64 }
 
-// WatchResult is that state: the connector process, whether somebody holds its
-// slot or the authority, what the window says about an unknown file mark, and
+// WatchResult is that state: the connector process with its session, whether
+// somebody holds its slot or the authority, what the window says about an unknown file mark, and
 // the last recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64

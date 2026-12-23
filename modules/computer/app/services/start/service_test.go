@@ -68,6 +68,7 @@ type world struct {
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
+	ended      connector.Session
 	stops      int
 	prepared   capability.StartRevision
 	ids        int
@@ -341,6 +342,15 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	return *s.w.binding, true
 }
 
+func (s sessions) Last() connector.Session {
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	if s.w.binding != nil {
+		return connector.Session{Binding: *s.w.binding, Open: true}
+	}
+	return s.w.ended
+}
+
 func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.w.mu.Lock()
 	s.w.orders = append(s.w.orders, order)
@@ -359,6 +369,9 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capabil
 		} else if answer != "" {
 			closure.Recovery = answer
 		}
+	}
+	if s.w.binding != nil {
+		s.w.ended = connector.Session{Binding: *s.w.binding, Ended: order.Ended}
 	}
 	s.w.binding = nil
 	return closure, nil
@@ -436,8 +449,12 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
-	defer c.w.mu.Unlock()
-	return client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}
+	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	c.w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return seen
 }
 
 func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {

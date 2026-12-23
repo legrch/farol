@@ -22,3 +22,26 @@ func RecoveryRefusal(recovery string) error {
 	}
 	return RefusedRecovery
 }
+
+// SessionEnd is why Farol closed a connector session.
+type SessionEnd string
+
+const (
+	EndedByOwner  SessionEnd = "owner"
+	EndedByQuit   SessionEnd = "quit"
+	EndedByUpdate SessionEnd = "update"
+	// EndedByChange: a change of the authority, a drain or a repair replaced it.
+	EndedByChange SessionEnd = "change"
+	// EndedByLoss: its transport was lost, or its start could not be kept.
+	EndedByLoss SessionEnd = "lost"
+)
+
+// Session is the connector session of this run as others may name it: the open
+// one, or the last one with why it was closed. The zero value is none. It
+// carries no endpoint and no secret.
+type Session struct {
+	Binding Binding
+	// Open until its close is acknowledged: a close of unknown outcome leaves it.
+	Open  bool
+	Ended SessionEnd
+}

@@ -69,6 +69,10 @@ func (r *racing) Binding() (connector.Binding, bool) {
 	}
 	return *r.binding, true
 }
+func (r *racing) Last() connector.Session {
+	binding, open := r.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (r *racing) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	closure := capability.SessionClosure{}
 	r.set(func() {

@@ -111,8 +111,13 @@ describe("Computer connector drain", () => {
       ).rejects.toMatchObject({ code, state: "outcome_unknown", cause: error });
       expect(recorder.record).toHaveBeenCalledExactlyOnceWith(
         metadata,
-        "unknown",
-        code,
+        {
+          answered: {
+            value: { code, state: "outcome_unknown" },
+            rejected: true,
+          },
+        },
+        null,
         expect.any(Number),
       );
       expect(JSON.stringify(recorder.record.mock.calls)).not.toContain(
@@ -153,10 +158,12 @@ describe("Computer connector drain", () => {
         code: "CONNECTOR_STOP_UNCONFIRMED",
         cause: error,
       });
-      expect(recorder.record.mock.calls[0]?.slice(1, 3)).toEqual([
-        "unknown",
-        "CONNECTOR_STOP_UNCONFIRMED",
-      ]);
+      expect(recorder.record.mock.calls[0]?.[1]).toMatchObject({
+        answered: {
+          value: { code: "CONNECTOR_STOP_UNCONFIRMED" },
+          rejected: true,
+        },
+      });
       expect(f.ports[stage]).toHaveBeenCalledOnce();
       expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     },
@@ -183,10 +190,9 @@ describe("Computer connector drain", () => {
           () => drainComputerConnector(f.ports),
         ),
       ).rejects.toBe(error);
-      expect(recorder.record.mock.calls[0]?.slice(1, 3)).toEqual([
-        "unknown",
-        "OPERATION_OUTCOME_UNKNOWN",
-      ]);
+      expect(recorder.record.mock.calls[0]?.[1]).toEqual({
+        answered: { value: {}, rejected: true },
+      });
       expect(JSON.stringify(recorder.record.mock.calls)).not.toContain(message);
       expect(f.ports.confirmStop).not.toHaveBeenCalled();
     },
