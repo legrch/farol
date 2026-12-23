@@ -2619,6 +2619,34 @@ it("sends counts the log did not save again", async () => {
   ).toMatchObject({ droppedEntries: 1, writeFailures: 1 });
 });
 
+it("sends no flush while a batch that another waiter began is in flight", async () => {
+  const entered = deferred(),
+    release = deferred();
+  const { store, log } = setup();
+  let attempts = 0;
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.append" || !body.entries.length)
+      return undefined;
+    if (++attempts === 1)
+      return Promise.reject(new RequestNotSentError("backpressure"));
+    entered.resolve();
+    return release.promise.then(() => {
+      throw new BridgeError("unknown", "transport_closed");
+    });
+  };
+  store.record(metadata, "done", null, 1);
+  const waiters = [store.flush(5000), store.flush(5000)];
+  await entered.promise;
+  await pause(100);
+  const flushed = log.calls.filter(
+    ({ method }) => method === "operation.log.flush",
+  );
+  release.resolve();
+  expect(flushed).toHaveLength(0);
+  expect(await Promise.all(waiters)).toEqual([false, false]);
+  expect(attempts).toBe(2);
+});
+
 it("keeps a name change until the log accepts it, with what follows it behind", async () => {
   const { store, log } = setup();
   store.setWorkspaceLabels([{ workspaceId: "ws", label: "Docs" }]);

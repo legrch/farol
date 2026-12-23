@@ -585,11 +585,15 @@ export class OperationsStore implements OperationsRecorder {
   /** Sends what waits and has the log owner store this writer's counts. */
   private async settleAll(closing: boolean, until: number): Promise<boolean> {
     const before = this.failures();
+    // Left only when, in one look after every wait, no batch is being sent and
+    // nothing waits: another waiter may have begun one meanwhile.
     for (;;) {
-      // The batch under way is joined, also with nothing queued behind it.
-      await this.sending;
-      if (!this.unsent) break;
-      if (!(await this.send()) && !(this.link() && (await this.again(until))))
+      if (this.sending) await this.sending;
+      else if (!this.unsent) break;
+      else if (
+        !(await this.send()) &&
+        !(this.link() && (await this.again(until)))
+      )
         return false;
     }
     if (!this.link()) return !closing || this.failures() === before;
