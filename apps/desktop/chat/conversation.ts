@@ -533,8 +533,6 @@ export function createTaskCanceller<
       // page shown is not a turn of this task. Its Stop belongs to whatever
       // the page now shows, so nothing is touched and nothing is recorded.
       if (routeB && turn === null) return "page_changed";
-      // Only the page shown names what is cancelled, and it is another one now.
-      if (turn === null && moved) return "page_changed";
       if (
         !candidate ||
         startUrl === null ||
@@ -543,6 +541,9 @@ export function createTaskCanceller<
       ) {
         return "not_running";
       }
+      // Only the page shown names what is cancelled, and it is another one now,
+      // or it was still loading when the Cancel was asked for.
+      if (turn === null && moved) return "page_changed";
       const expectedPath = cancelBindingPath(
         turn === null
           ? startUrl

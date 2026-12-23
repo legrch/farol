@@ -342,14 +342,16 @@ describe.each(points)("a change whose save is %s", (point) => {
     expect(await h.owes()).toEqual([]);
   };
 
-  it("admit by the owner: the task is refused and never shown", async () => {
+  it("admit by the owner: the task is never shown, and unknown unless nothing was stored", async () => {
     const h = await started([task("a")]);
     h.fail(point);
     await expect(
       h.commands.run({ kind: "task.create-chatgpt" }),
     ).resolves.toMatchObject({
       ok: false,
-      error: "TASK_STATE_UNAVAILABLE",
+      error: unconfirmed(point)
+        ? "TASK_OUTCOME_UNKNOWN"
+        : "TASK_STATE_UNAVAILABLE",
     });
     await untouched(h);
   });
@@ -366,7 +368,7 @@ describe.each(points)("a change whose save is %s", (point) => {
     expect(await h.owes()).toEqual([]);
   });
 
-  it("native Agent start: refused; its input goes only when nothing was stored", async () => {
+  it("native Agent start: not started; its input goes only when nothing was stored", async () => {
     const h = await started([task("a")]);
     h.fail(point);
     await expect(
@@ -379,7 +381,9 @@ describe.each(points)("a change whose save is %s", (point) => {
       }),
     ).resolves.toMatchObject({
       ok: false,
-      error: "TASK_STATE_UNAVAILABLE",
+      error: unconfirmed(point)
+        ? "TASK_OUTCOME_UNKNOWN"
+        : "TASK_STATE_UNAVAILABLE",
     });
     expect(h.executeProductAgent).not.toHaveBeenCalled();
     await untouched(h);
@@ -433,14 +437,16 @@ describe.each(points)("a change whose save is %s", (point) => {
     );
   });
 
-  it("close: the task is refused and stays", async () => {
+  it("close: the task stays, and is unknown unless nothing was stored", async () => {
     const h = await started([task("a")]);
     h.fail(point);
     await expect(
       h.commands.run({ kind: "task.close", taskId: "a" }),
     ).resolves.toMatchObject({
       ok: false,
-      error: "TASK_STATE_UNAVAILABLE",
+      error: unconfirmed(point)
+        ? "TASK_OUTCOME_UNKNOWN"
+        : "TASK_STATE_UNAVAILABLE",
     });
     await untouched(h);
   });
