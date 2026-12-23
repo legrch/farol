@@ -315,6 +315,75 @@ the connector writers of `configuration/product.ts`. The native consent, the
 ChatGPT page, its admissions and the 45 second app receipt wait
 (`connector/wait.ts`) stay.
 
+## The Go owner of a start (not yet called)
+
+`app/services/start` owns the start of the connector, its repair, the recovery of
+a lost transport and the supervision that decides one. Nothing composes it yet:
+the desktop still does all of it. Its ports are in
+`app/ports/capability/start.go`; `desktop/start` answers the record port over
+`app/services/settings`.
+
+- `Start` runs the desktop's sequence in its order: the refusals, the stop of a
+  repair, the withdrawal of the live proof, the shipped client, the executable,
+  the key reference, the receipt, the open, the preparation, configure, doctor,
+  start, the runtime record, the challenge and the restarted app choice. It asks
+  whether it may go on right before each effect. One runs at a time, under the
+  authority reservation and the connector's slot, which a key change passes in
+  (`Held`); a second is refused at once.
+- `Withdraw` ends the waiting of what is under way and keeps the ownership: what
+  was dispatched is waited for and recorded.
+- `Recover` proves the old session closed, records it stopped at the expected
+  revision and starts from the old binding. Sleep may pause it only between that
+  record and the open.
+- `Observe` and `Signal` are the supervision: the samples and their delays are a
+  rule of `domain/connector`, the timer and the power events are the caller's.
+
+An answer is done, refused (nothing was sent or written) or unknown, which also
+covers a start that failed after it had an effect. Nothing is retried. The package
+comment states the lock order.
+
+`tests/integration/connector-start-cases.test.ts` records each path of the desktop
+with its answer, its calls in order and the digest of the settings, a crash after
+each step of a repair included; `tests/integration/start` replays them. The rows
+are recorded again while the desktop still does this, and are frozen at the
+switch.
+
+Where Go differs, on purpose:
+
+- A start that was sent and then withdrawn answers
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop answers
+  `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
+- An unknown runtime that could not be recorded restricts every later start of
+  the process, whatever refused the record. The desktop keeps it only where the
+  settings were unavailable.
+
+### The switch
+
+| Desktop today                                                                     | Becomes                            |
+| --------------------------------------------------------------------------------- | ---------------------------------- |
+| `connector.start` and `connector.repair` (`configuration/connector.ts`)           | `Start`                            |
+| The start of save-and-connect, under its own reservation                          | `Start` with `Held`                |
+| The resume of a launch (`configuration/assembly.ts`)                              | The resume owner's call of `Start` |
+| `startCancellation` and the start in flight (`boot/quit.ts`, `connector/stop.ts`) | `Withdraw` and its `Settled`       |
+| The 30 s watch and the power events (`connector/supervisor.ts`)                   | `Observe` and `Signal`             |
+| `recoverConnectorTransport`                                                       | Inside `Observe`                   |
+
+The switch deletes `connector/{start,recovery,watch}.ts`, the capture and
+recovery functions of `connector/supervisor.ts`, and their tests.
+`connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
+without an owner in Go, or with one that lacks a call:
+
+- the authority reservation has no question whether it is held;
+- the lifecycle owner, with its stop count and a preparation that names it;
+- an in-process session: the publication and lifecycle root of an open, the
+  classification of its failure, and a close that closes the saved chat and
+  answers the closure;
+- the tunnel owner of `desktop/tunnel`, reached in process, and its sample;
+- the key file's `Reference` and a plain removal of the receipt;
+- the desktop's facts: closed, configuration requests, agent turn, fresh
+  session, fence recovery and the recheck of the installed image;
+- the operation log rows of a start, a repair and a health change.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
