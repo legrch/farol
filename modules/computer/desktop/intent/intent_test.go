@@ -159,21 +159,19 @@ func TestMethodsRefuseAMissingOperationOrAForeignBody(t *testing.T) {
 	}
 }
 
-// Without an owner every method is unavailable and reaches nothing.
+// Without an owner every method is unavailable and reaches nothing. For the
+// admission that is a clean refusal.
 func TestMethodsWithoutAnOwner(t *testing.T) {
 	f := newFixture()
 	f.adapter = ForOwner(nil, f.adapter.publication, f.adapter.catalogue)
 	for method, body := range methodBodies() {
 		out, err := f.call(t, method, "operation", body)
-		if out != nil || err == nil {
-			t.Fatal(method, out, err)
-		}
-		want := "read_intent_unavailable"
 		if method == "chat.turn" {
-			want = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-		}
-		if !strings.Contains(err.Error(), want) {
-			t.Fatal(method, err)
+			if err != nil || out.Status != "refused" || out.Code != "COMPUTER_ADMISSION_REFUSED" {
+				t.Fatal(method, out, err)
+			}
+		} else if out != nil || err == nil || !strings.Contains(err.Error(), "read_intent_unavailable") {
+			t.Fatal(method, out, err)
 		}
 	}
 	if ForOwner(&intentsvc.Service{}, nil, nil).owner == nil {

@@ -29,6 +29,7 @@ type world struct {
 
 	effects, state    heldGate
 	unknown, retiring bool
+	unpublished       bool
 	active            bool
 	fence             uint64
 	poisoned          int
@@ -63,7 +64,7 @@ var publication = connector.Publication{Fence: "7", StoreRevision: "4", Generati
 // Root.
 func (w *world) Known() (connector.Publication, authority.Approval, bool) {
 	_ = w.at("known")
-	return publication, w.approval(), true
+	return publication, w.approval(), !w.unpublished
 }
 func (w *world) Unknown() bool  { return w.unknown }
 func (w *world) Retiring() bool { return w.retiring }

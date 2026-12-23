@@ -38,6 +38,7 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -606,7 +607,8 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	if current == nil || got.out != nil || !reflect.DeepEqual(got.err, workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
+	var refused *workspacect.Failure
+	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
 	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.rootState().Active() {

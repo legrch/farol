@@ -658,6 +658,7 @@ COLD_MACHINE_RESTART_NOT_OBSERVED
 COMPACTION_BUDGET_EXCEEDED
 COMPLETED
 COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED
+COMPUTER_ADMISSION_REFUSED
 COMPUTER_ADMISSION_UNKNOWN
 COMPUTER_APPROVAL_INPUT_INVALID
 COMPUTER_APPROVAL_INVALID
@@ -2665,6 +2666,7 @@ settings_delivery_context_invalid
 settings_delivery_offer_missing
 settings_delivery_retention_full
 settings_delivery_timeout
+settings_document_crossed
 settings_intent
 settings_policy_request_invalid
 settings_policy_response_context

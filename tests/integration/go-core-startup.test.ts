@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
@@ -167,6 +168,50 @@ it("starts the normal host with fresh default settings before any workspace is c
       status: "ok",
       data: { text: "Configured Go read.\n" },
     });
+    // A settings change reaches Go between the publication and the admission,
+    // and the desktop has not heard of it: Go refuses the admission, which
+    // changed nothing, so the next read is served.
+    const second = path.join(root, "second");
+    fs.mkdirSync(second, { mode: 0o700 });
+    const other = fs.lstatSync(second, { bigint: true });
+    const { authority } = host as unknown as { authority: GoComputerAuthority };
+    const publishCurrent = host.publishCurrent.bind(host);
+    const crossed = vi
+      .spyOn(host, "publishCurrent")
+      .mockImplementationOnce(async () => {
+        await publishCurrent();
+        const unheard = vi
+          .spyOn(authority, "serve")
+          .mockImplementation(() => {});
+        try {
+          const changed = await configuration.addReadonlyWorkspace({
+            root: second,
+            label: "Second workspace",
+            rootIdentity: {
+              device: String(other.dev),
+              inode: String(other.ino),
+            },
+          });
+          expect(changed.ok).toBe(true);
+        } finally {
+          unheard.mockRestore();
+        }
+      });
+    await expect(
+      host.readForIntent("crossed-change", workspaceId, "note.md"),
+    ).rejects.toMatchObject({
+      state: "refused",
+      code: "COMPUTER_ADMISSION_REFUSED",
+    });
+    crossed.mockRestore();
+    expect(
+      (await host.readForIntent("after-change", workspaceId, "note.md")).result,
+    ).toMatchObject({
+      status: "ok",
+      data: { text: "Configured Go read.\n" },
+    });
+    const secondId = settings().computer.workspaces[1]!.workspaceId;
+    expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
       host.readForIntent("after-removal", workspaceId, "note.md"),

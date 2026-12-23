@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
@@ -44,39 +47,90 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 	}
 }
 
+// refusedAdmission reports whether err is the clean refusal of an admission
+// that claimed nothing, with cause still reachable.
+func refusedAdmission(err, cause error) bool {
+	var coded *failure.Error
+	return failure.Of(err) == failure.Refused && errors.As(err, &coded) && coded.Code() == "COMPUTER_ADMISSION_REFUSED" && errors.Is(err, cause)
+}
+
 func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, change := range map[string]func(*world, *intentsvc.AdmitCommand, *context.Context){
-		"retiring":   func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { w.retiring = true },
-		"no context": func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = nil },
-		"cancelled":  func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = cancelled },
-		"invalid":    func(_ *world, c *intentsvc.AdmitCommand, _ *context.Context) { c.Invalid = true },
-		"stale":      func(_ *world, c *intentsvc.AdmitCommand, _ *context.Context) { c.Publication.StoreRevision = "3" },
-		"active":     func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { w.active = true },
-		"workspace": func(_ *world, c *intentsvc.AdmitCommand, _ *context.Context) {
-			c.WorkspaceIDs = []string{"other"}
-		},
-		"store moved": func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { w.revision = 5 },
-		"store": func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) {
-			w.fail["status"] = errors.New("status")
-		},
-		"id": func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { w.fail["id"] = errors.New("id") },
-		"claim": func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) {
-			w.fail["claim"] = errors.New("claim")
-		},
+	broken := errors.New("broken")
+	type change func(*world, *intentsvc.AdmitCommand, *context.Context)
+	root := func(set func(*world)) change {
+		return func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { set(w) }
+	}
+	command := func(set func(*intentsvc.AdmitCommand)) change {
+		return func(_ *world, c *intentsvc.AdmitCommand, _ *context.Context) { set(c) }
+	}
+	for name, c := range map[string]struct {
+		change change
+		cause  error
+	}{
+		"no chat": {root(func(w *world) {
+			service, err := intentsvc.New(w.dependencies())
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.service = service
+		}), errUnavailable},
+		"retiring":          {root(func(w *world) { w.retiring = true }), errUnavailable},
+		"no context":        {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = nil }, errUnavailable},
+		"cancelled":         {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = cancelled }, errUnavailable},
+		"invalid":           {command(func(c *intentsvc.AdmitCommand) { c.Invalid = true }), errUnavailable},
+		"unpublished":       {root(func(w *world) { w.unpublished = true }), errUnavailable},
+		"other publication": {command(func(c *intentsvc.AdmitCommand) { c.Publication.StoreRevision = "3" }), errUnavailable},
+		"active":            {root(func(w *world) { w.active = true }), errUnavailable},
+		"policy":            {command(func(c *intentsvc.AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), errUnavailable},
+		"first id":          {root(func(w *world) { w.fail["id"] = broken }), broken},
+		"second id": {root(func(w *world) {
+			w.hooks["id"] = func() {
+				if w.ids == 2 {
+					w.fail["id"] = broken
+				}
+			}
+		}), broken},
+		// The Store's own failure is not passed on.
+		"store":       {root(func(w *world) { w.fail["status"] = broken }), errUnavailable},
+		"store moved": {root(func(w *world) { w.revision = 5 }), errUnavailable},
 	} {
 		w := newWorld(t)
 		cmd, ctx := admitCommand("admit"), context.Background()
-		change(w, &cmd, &ctx)
+		c.change(w, &cmd, &ctx)
 		out, err := w.service.Admit(ctx, cmd)
+		if out != nil || !refusedAdmission(err, c.cause) {
+			t.Fatal(name, err, failure.Of(err))
+		}
 		tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
-		if out != nil || err == nil || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
-			t.Fatal(name, err, w.log)
+		if w.logged("claim") != 0 || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
+			t.Fatal(name, "had an effect", w.log)
 		}
-		if name != "claim" && w.logged("claim") != 0 {
-			t.Fatal(name, "claimed")
-		}
+	}
+}
+
+func TestAdmitKeepsTheGrantFailureAsTheRefusalsCause(t *testing.T) {
+	w := newWorld(t)
+	// The published approval expires while the Store is asked for its state.
+	w.hooks["status"] = func() { w.now = w.now.Add(2 * time.Hour) }
+	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	var grant *authority.Failure
+	if out != nil || !errors.As(err, &grant) || grant.Code != "AUTHORITY_EXPIRED" || !refusedAdmission(err, grant) || w.logged("claim") != 0 {
+		t.Fatal(err, w.log)
+	}
+}
+
+// The claim refuses an operation ID that was used before, so what became of
+// that operation is not known here: its failure is passed on as it is.
+func TestAdmitPassesAClaimFailureOnUnclassified(t *testing.T) {
+	broken := errors.New("broken")
+	w := newWorld(t)
+	w.fail["claim"] = broken
+	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
+	if out != nil || err != broken || failure.Of(err) != failure.Unknown || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
+		t.Fatal(err, w.log)
 	}
 }
 
@@ -90,19 +144,19 @@ func TestAdmitRefusesAConsumedTaskOrTurn(t *testing.T) {
 		} else {
 			cmd.TaskID = "fresh"
 		}
-		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !errors.Is(err, errUnavailable) || w.logged("claim") != 0 {
+		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, errUnavailable) || w.logged("claim") != 0 {
 			t.Fatal(reuse, err, w.log)
 		}
 	}
 }
 
-// Every failure after Chat was asked is unknown and closes the root; the IDs
+// Every failure after Chat was asked is unknown, never a refusal, and closes the root; the IDs
 // stay consumed and nothing usable is published.
 func TestAdmitFailuresAfterChatStayUnknown(t *testing.T) {
-	failure := errors.New("failure")
+	broken := errors.New("failure")
 	type change func(*world, context.CancelFunc)
 	fail := func(at string) change {
-		return func(w *world, _ context.CancelFunc) { w.fail[at] = failure }
+		return func(w *world, _ context.CancelFunc) { w.fail[at] = broken }
 	}
 	cancel := func(at string) change {
 		return func(w *world, stop context.CancelFunc) { w.hooks[at] = stop }
@@ -129,7 +183,7 @@ func TestAdmitFailuresAfterChatStayUnknown(t *testing.T) {
 		c.change(w, stop)
 		out, err := w.service.Admit(ctx, admitCommand("admit"))
 		stop()
-		if out != nil || outcome(err) != c.want {
+		if out != nil || outcome(err) != c.want || failure.Of(err) == failure.Refused {
 			t.Fatal(name, err)
 		}
 		// The commit owns its own crossed outcome.
