@@ -40,6 +40,7 @@ function fixture() {
     connectorStart: () => state.startInFlight.get() !== null,
   });
   const lifecycle = {
+    untouched: () => false,
     prepare: async () => {},
     hasUnconfirmedStop: async () => false,
     confirmedOriginalStop: async () => null,

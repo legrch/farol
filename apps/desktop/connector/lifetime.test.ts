@@ -111,7 +111,7 @@ describe("the hold on the launch root", () => {
     await expect(hold().lifetime.confirmedOriginalStop()).resolves.toBeNull();
   });
 
-  it("asks nothing of no core: it refuses every change, and a Stop has nobody to stop", async () => {
+  it("asks nothing of no core: it refuses every change and proves no Stop", async () => {
     const { lifetime } = hold(null);
     await expect(lifetime.prepare("a".repeat(64))).rejects.toThrow(unavailable);
     await expect(lifetime.clearReceipt()).rejects.toThrow(unavailable);
@@ -123,11 +123,35 @@ describe("the hold on the launch root", () => {
     expect(work).not.toHaveBeenCalled();
     await lifetime.beginStop();
     await lifetime.waitForStop();
-    await lifetime.confirmStop();
-    await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(false);
+    await expect(lifetime.confirmStop()).rejects.toThrow(unavailable);
+    await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
+    expect(lifetime.untouched()).toBe(true);
     await expect(lifetime.confirmedOriginalStop()).resolves.toBeNull();
     await expect(lifetime.hasInterruptedShellHistory()).resolves.toBe(false);
   });
+
+  it.each(["gone", "replaced"])(
+    "refuses every change once the asked core is %s",
+    async (how) => {
+      const first = core();
+      const { current, lifetime } = hold(first);
+      await lifetime.clearReceipt();
+      expect(lifetime.untouched()).toBe(false);
+      const next = core();
+      current.core = how === "gone" ? null : next;
+      expect(lifetime.untouched()).toBe(false);
+      const work = vi.fn(async () => {});
+      await expect(lifetime.prepare("a".repeat(64))).rejects.toThrow(
+        unavailable,
+      );
+      await expect(lifetime.drained(work)).rejects.toThrow(unavailable);
+      await expect(lifetime.clearReceipt()).rejects.toThrow(unavailable);
+      expect(work).not.toHaveBeenCalled();
+      expect(next.observe).not.toHaveBeenCalled();
+      expect(next.drain).not.toHaveBeenCalled();
+      expect(next.clearReceipt).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["gone", "replaced"])(
     "leaves a Stop unconfirmed for the run once the asked core is %s",

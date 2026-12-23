@@ -32,6 +32,14 @@ export class ComputerLifetime {
     await this.ask((owner) => owner.prepare(digest, now), link);
   }
 
+  /**
+   * Whether there is no core to ask and none was ever asked: nothing of this run
+   * can be a member of the root.
+   */
+  untouched(): boolean {
+    return this.bound === null && this.core() === null;
+  }
+
   async beginStop(): Promise<void> {
     const link = this.stoppable();
     if (link) this.seen = await this.ask((owner) => owner.stop(), link, true);
@@ -42,19 +50,23 @@ export class ComputerLifetime {
     if (link) await this.ask((owner) => owner.wait(), link, true);
   }
 
+  /** A Stop is proven by a core that looked at the root, or it is not. */
   async confirmStop(): Promise<void> {
     const link = this.stoppable();
-    if (!link) return;
+    if (!link) throw new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE");
     // A later Stop than the one this desktop knows of is not confirmed by it.
     const seen = this.seen ?? (await this.observed(link));
     await this.ask((owner) => owner.confirm(seen), link, true);
   }
 
-  /** A Stop that nobody proved. One whose core is gone never will be. */
+  /**
+   * A Stop that nobody proved. One whose core is gone never will be, and
+   * without a core nobody looked at what an earlier run left.
+   */
   async hasUnconfirmedStop(): Promise<boolean> {
     if (this.gone()) return true;
     const link = this.core();
-    if (!link) return false;
+    if (!link) return true;
     return (await this.observed(link)).unconfirmed;
   }
 
@@ -127,17 +139,18 @@ export class ComputerLifetime {
     return this.lost;
   }
 
-  /** The core a change is asked of. Without one it is refused. */
+  /**
+   * The core a change is asked of. Without one it is refused, and so it is once
+   * the core that was asked is gone: another one is not asked in its place.
+   */
   private effect(): LifetimeBridge {
     const link = this.core();
-    if (!link) throw new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE");
+    if (!link || (this.bound && link !== this.bound))
+      throw new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE");
     return link;
   }
 
-  /**
-   * The core a Stop is asked of. Nothing was ever asked of any when there is
-   * none, so no member of this run exists.
-   */
+  /** The core a Stop is asked of, or none when none was ever asked. */
   private stoppable(): LifetimeBridge | null {
     if (this.gone()) throw new Error("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
     return this.core();

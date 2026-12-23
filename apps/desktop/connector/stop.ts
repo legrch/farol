@@ -13,9 +13,10 @@ import type { OperationsStore } from "../operations/store";
 // here retries a stop or reinterprets a
 // failure: an unconfirmed stop is thrown, never acknowledged.
 
-// The three calls the stop path makes on the hold. It has more, which consumers
+// The calls the stop path makes on the hold. It has more, which consumers
 // outside this path still call.
 export type StopLifecycle = Readonly<{
+  untouched: () => boolean;
   beginStop: () => Promise<void>;
   waitForStop: () => Promise<void>;
   confirmStop: () => Promise<void>;
@@ -73,6 +74,18 @@ export function createConnectorStop<L extends StopLifecycle>(
       return;
     }
     const lifecycle = computerMcpLifecycle();
+    // No core ever started and no connector runs: nothing of this run is there
+    // to stop, so a Quit ends cleanly. Nothing is confirmed by leaving, and the
+    // owner's Stop, which carries a reason, is still asked and fails.
+    if (
+      !core &&
+      reason === undefined &&
+      originalStopParent === undefined &&
+      inFlightStart === null &&
+      !connector.isRunning() &&
+      lifecycle.untouched()
+    )
+      return;
     await observeOperation(
       operationsStore(),
       { source: "You", kind: "connection.stop", target: {} },
