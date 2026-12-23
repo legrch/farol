@@ -214,7 +214,24 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 		return nil, err
 	}
 	result.Fence = *fence
+	c.recorded(ctx, *fence)
 	return result, nil
+}
+
+// recorded keeps what a start concluded, after the fence follows it. A record
+// that cannot be written decides nothing.
+func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
+	if c.deps.Records == nil {
+		return
+	}
+	recovery := repo.Recovery{At: c.deps.Clock.Now(), Status: string(fence.Status), Code: fence.Code}
+	switch {
+	case fence.Status == FenceReconciled:
+		recovery.Unresolved = &fence.Unresolved
+	case fence.Code == fenceUnreconciled:
+		recovery.Held = &fence.Held
+	}
+	_ = c.deps.Records.PutRecovery(context.WithoutCancel(ctx), recovery)
 }
 
 // DeleteCommand names a closed task.

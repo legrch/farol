@@ -146,7 +146,8 @@ export type CodexChatGptCompactionErrorCode =
   | "FAROL_COMPACTION_STATE_FAILED"
   | "FAROL_COMPACTION_RECONCILIATION_FAILED"
   | "FAROL_COMPACTION_TURN_ACTIVE"
-  | "TASK_STATE_UNAVAILABLE";
+  | "TASK_STATE_UNAVAILABLE"
+  | "TASK_CLOSING";
 
 export type CodexChatGptCompaction = Readonly<{
   compact(
@@ -858,6 +859,14 @@ async function handleResponses(
     return;
   }
   if (receipt.kind === "refused") {
+    // A closing task reaches the host as a failed response, as where the
+    // task's own admission refuses one.
+    if (receipt.code === "TASK_CLOSING") {
+      const round = new ResponseRound(response, options.model);
+      await round.open();
+      await round.fail(receipt.code);
+      return;
+    }
     refusal(
       response,
       receipt.code === "FAROL_PROVIDER_BUSY" ||

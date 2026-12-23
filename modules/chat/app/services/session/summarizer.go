@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -20,17 +21,21 @@ import (
 
 // Why a summary or a retirement did not finish.
 const (
-	summaryStoreFailed    = "CONTEXT_SUMMARY_STORE_FAILED"
-	summaryCleanupFailed  = "CONTEXT_SUMMARY_CLEANUP_FAILED"
-	summarySourceAbsent   = "SUMMARY_SOURCE_UNAVAILABLE"
-	summarySourceMoved    = "SUMMARY_SOURCE_MOVED"
-	summaryFenceAbsent    = "SUMMARY_FENCE_UNAVAILABLE"
-	summaryNotSubmitted   = "SUMMARY_NOT_SUBMITTED"
-	summarySignIn         = "SUMMARY_SIGN_IN_REQUIRED"
-	summaryUsageLimited   = "SUMMARY_USAGE_LIMITED_AFTER_SEND"
-	summaryCapability     = "SUMMARY_CAPABILITY_INVALID"
-	summaryCursorMissing  = "SUMMARY_SOURCE_CURSOR_MISSING"
-	summaryMismatch       = "SUMMARY_SOURCE_MISMATCH"
+	summaryStoreFailed   = "CONTEXT_SUMMARY_STORE_FAILED"
+	summaryCleanupFailed = "CONTEXT_SUMMARY_CLEANUP_FAILED"
+	summarySourceAbsent  = "SUMMARY_SOURCE_UNAVAILABLE"
+	summarySourceMoved   = "SUMMARY_SOURCE_MOVED"
+	summaryFenceAbsent   = "SUMMARY_FENCE_UNAVAILABLE"
+	summaryNotSubmitted  = "SUMMARY_NOT_SUBMITTED"
+	summarySignIn        = "SUMMARY_SIGN_IN_REQUIRED"
+	summaryUsageLimited  = "SUMMARY_USAGE_LIMITED_AFTER_SEND"
+	summaryCapability    = "SUMMARY_CAPABILITY_INVALID"
+	summaryCursorMissing = "SUMMARY_SOURCE_CURSOR_MISSING"
+	summaryMismatch      = "SUMMARY_SOURCE_MISMATCH"
+	// The checkpoint a completed turn's answer brought with it is refused.
+	summaryCheckpointRefused = "SUMMARY_CHECKPOINT_REFUSED"
+	// The desktop's check refused with a code that only a completed turn gives.
+	summaryCheckRefused   = "SUMMARY_CHECK_REFUSED"
 	retirementStoreFailed = "CONTEXT_RETIREMENT_STORE_FAILED"
 	retirementSuperseded  = "SOURCE_RETIREMENT_SUPERSEDED"
 )
@@ -38,8 +43,10 @@ const (
 // SummaryDependencies are what the summary turns need of the outside.
 type SummaryDependencies struct {
 	Traces repo.ContextTraces
-	Pages  client.ContextPages
-	Fence  client.ContextFence
+	// Checkpoints is where an earlier checkpoint's own record is read.
+	Checkpoints repo.ContextCheckpoints
+	Pages       client.ContextPages
+	Fence       client.ContextFence
 	// Gate guards the maps of these turns only. Nothing is called under it.
 	Gate owner.Gate
 }
@@ -105,6 +112,15 @@ func (s *SummaryTurns) Select(ctx context.Context, binding session.Binding, _ se
 
 func blocked(code string) (session.SummaryReceipt, error) {
 	return session.SummaryReceipt{Outcome: session.ReceiptBlocked, Code: code}, nil
+}
+
+// refusedCheck is a compaction the desktop's check refused. The check sees no
+// turn, so what it says is never stored as a code that says one is over.
+func refusedCheck(code string) (session.SummaryReceipt, error) {
+	if turnOver(code) {
+		code = summaryCheckRefused
+	}
+	return blocked(code)
 }
 
 func unsettled(code string) (session.SummaryReceipt, error) {
@@ -225,7 +241,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	case err != nil:
 		return unsent(summarySourceAbsent)
 	case refusal != "":
-		return blocked(refusal)
+		return refusedCheck(refusal)
 	}
 
 	held, ok := s.page(key)
@@ -402,7 +418,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		case refusal != "":
 			// A prompt over its budget still leaves the sent one unresolved.
 			if refusal != string(BudgetExceeded) {
-				return blocked(refusal)
+				return refusedCheck(refusal)
 			}
 		case recorded && attempt.TurnUserID != nil:
 			recordedURL := stated(attempt.ConversationURL)
@@ -455,7 +471,10 @@ func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original sess
 	case !agrees:
 		return unsettled(unresolved)
 	}
-	receipt := s.accept(ctx, key, original, answer)
+	receipt, err := s.accept(ctx, key, original, answer)
+	if err != nil {
+		return session.SummaryReceipt{}, err
+	}
 	// An unusable output keeps its attempt and its fence until the caller has
 	// stored that the compaction is blocked: see Conclude.
 	if receipt.Outcome == session.ReceiptCompleted {
@@ -517,15 +536,48 @@ func digestText(value string) string {
 
 func sourceCursor(url string) string { return "conversation:" + digestText(url) }
 
+// carried is the content of the checkpoint a history brings with it, or nil.
+// What came with the answer counts only where the stored history names that
+// checkpoint; a history that names none carries none. One bound elsewhere, or
+// another than the history names, is refused. The store's own record of that checkpoint, where it has one, outweighs what
+// came back over the host's wire, which is used only once that record is proven
+// absent. A record that cannot be read is ErrSummaryUnread.
+func (s *SummaryTurns) carried(ctx context.Context, original session.Original, brought any) (*session.Content, error) {
+	if brought == nil {
+		return nil, nil
+	}
+	envelope, err := session.ValidateEnvelope(brought, contentBytes)
+	if err != nil {
+		return nil, err
+	}
+	named := session.Checkpoints(original.History)
+	switch {
+	case envelope.Binding != original.Binding:
+		return nil, session.BindingMismatch
+	case len(named) == 0:
+		return nil, nil
+	case !slices.Contains(named, envelope.CheckpointID):
+		return nil, session.SourceMismatch
+	}
+	kept, found, err := s.deps.Checkpoints.Checkpoint(context.WithoutCancel(ctx), original.Binding, envelope.CheckpointID)
+	switch {
+	case err != nil:
+		return nil, client.ErrSummaryUnread
+	case found:
+		return &kept.Content, nil
+	}
+	return &envelope.Content, nil
+}
+
 // accept judges the output of a completed turn and keeps it. The conversation
 // it is bound to is the one the turn ended in; no later read of the page is.
-func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
-	refuse := func(code string) session.SummaryReceipt {
+// An error concludes nothing: the turn is to be observed again.
+func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) (session.SummaryReceipt, error) {
+	refuse := func(code string) (session.SummaryReceipt, error) {
 		if !s.released(ctx, key) {
 			code = summaryCleanupFailed
 		}
-		receipt, _ := blocked(code)
-		return receipt
+		return blocked(code)
 	}
 	candidate, ok := session.Parse([]byte(answer.Output))
 	if !ok {
@@ -541,7 +593,21 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	for i := range content.AttachmentRefs {
 		content.AttachmentRefs[i].Availability = "unavailable"
 	}
-	if content, err = session.Reconcile(content, answer.Facts, contentBytes); err != nil {
+	carried, err := s.carried(ctx, original, answer.Carried)
+	switch {
+	case errors.Is(err, client.ErrSummaryUnread):
+		// The page stays held, and its turn is asked for again.
+		if answer.Turn.UserID != "" {
+			release := s.lock()
+			s.pending[key] = answer.Turn
+			release()
+		}
+		return session.SummaryReceipt{}, err
+	case err != nil:
+		return refuse(summaryCheckpointRefused)
+	}
+	facts := session.Proven(original.History, carried)
+	if content, err = session.Reconcile(content, facts, contentBytes); err != nil {
 		return refuse(err.Error())
 	}
 	url := answer.Turn.URL
@@ -560,8 +626,7 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	if s.deps.Traces.PutSummary(context.WithoutCancel(ctx), summary) == nil {
 		_ = s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), original.Binding, original.OperationID)
 	}
-	receipt, _ := completedReceipt(summary, original.SourceBoundary)
-	return receipt
+	return completedReceipt(summary, original.SourceBoundary)
 }
 
 // Retire detaches the conversation a finished compaction replaced. A newer

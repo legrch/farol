@@ -5,7 +5,9 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -378,5 +380,26 @@ func TestNamesBindingsAndOperationsAsTypeScriptDoes(t *testing.T) {
 	// node -p 'require("crypto").createHash("sha256").update(JSON.stringify(["t","u","<b>\u2028"])).digest("hex").slice(0,40)'
 	if got := operationID("t", "u", "<b>\u2028"); got != "compact-80224c0ca10e867c63c5fc3dcc6afb83ca4bbf1f" {
 		t.Error(got)
+	}
+}
+
+// The desktop applies the same limits; its test reads the same file.
+func TestHandoffLimitsAreThoseBothSidesShare(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../tests/fixtures/handoff-limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Content      int `json:"maximumCheckpointContentBytes"`
+		RetainedTail int `json:"retainedTailMaximumBytes"`
+		Handoff      int `json:"maximumHandoffBytes"`
+		NextPrompt   int `json:"maximumNextPromptCharacters"`
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	got, err := (&Continuity{}).Limits(context.Background(), LimitsQuery{})
+	if err != nil || got.Limits != session.HandoffLimits(shared) {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

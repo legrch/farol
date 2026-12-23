@@ -41,6 +41,25 @@ func record(d *document.Object) (connector.Settings, error) {
 	return out, json.Unmarshal(document.Compact(facts), &out)
 }
 
+// Held is the connector record of a document with the Computer facts it is
+// judged against.
+func Held(d *document.Object) (connector.Settings, error) { return record(d) }
+
+// Recorded is the change one connector rule makes of the document.
+func Recorded(rule func(connector.Settings) (connector.Delta, error)) Change {
+	return func(before *document.Object) (*document.Object, error) {
+		held, err := record(before)
+		if err != nil {
+			return nil, err
+		}
+		delta, err := rule(held)
+		if err != nil {
+			return nil, err
+		}
+		return recorded(before, delta)
+	}
+}
+
 // Facts is one revision as the Computer and connector rules are given it: the
 // names the file stores, without what has an owner of its own.
 func Facts(d *document.Object) *document.Object {

@@ -99,7 +99,7 @@ func (d desk) turn(ctx context.Context, out *question) (client.PageAnswer, error
 	if !ok {
 		return client.PageAnswer{}, errLost
 	}
-	if said.Output, said.Facts, ok = readOutput(data); !ok {
+	if said.Output, said.Carried, ok = readOutput(data); !ok {
 		return client.PageAnswer{}, errLost
 	}
 	return said, nil
@@ -179,56 +179,17 @@ func (d desk) Build(_ session.HostCompaction, checkpoint session.Envelope, _ ses
 	return value, text(answer.Code), nil
 }
 
-// readOutput reads the upload of a completed turn.
-func readOutput(data []byte) (string, session.Facts, bool) {
-	var facts session.Facts
+// readOutput reads the upload of a completed turn: what the page wrote, and the
+// checkpoint the history brought with it when it brought one.
+func readOutput(data []byte) (string, any, bool) {
 	value, ok := session.Parse(data)
 	if !ok {
-		return "", facts, false
+		return "", nil, false
 	}
-	top, ok := session.Fields(value, "output", "facts")
+	top, ok := session.Fields(value, "output", "checkpoint?")
 	if !ok {
-		return "", facts, false
+		return "", nil, false
 	}
 	output, ok := top["output"].(string)
-	if !ok {
-		return "", facts, false
-	}
-	f, ok := session.Fields(top["facts"], "receipts", "carriedWork", "unresolved")
-	if !ok {
-		return "", facts, false
-	}
-	valid := true
-	list := func(value any) []any {
-		items, ok := value.([]any)
-		valid = valid && ok
-		return items
-	}
-	word := func(value any) string {
-		text, ok := value.(string)
-		valid = valid && ok
-		return text
-	}
-	words := func(value any) []string {
-		var out []string
-		for _, item := range list(value) {
-			out = append(out, word(item))
-		}
-		return out
-	}
-	record := func(value any, first, second string) (any, any) {
-		fields, ok := session.Fields(value, first, second)
-		valid = valid && ok
-		return fields[first], fields[second]
-	}
-	facts.Receipts = words(f["receipts"])
-	for _, item := range list(f["carriedWork"]) {
-		description, refs := record(item, "description", "evidenceRefs")
-		facts.CarriedWork = append(facts.CarriedWork, session.Evidence{Description: word(description), EvidenceRefs: words(refs)})
-	}
-	for _, item := range list(f["unresolved"]) {
-		operation, description := record(item, "operationRef", "description")
-		facts.Unresolved = append(facts.Unresolved, session.Unresolved{OperationRef: word(operation), Description: word(description)})
-	}
-	return output, facts, valid
+	return output, top["checkpoint"], ok
 }

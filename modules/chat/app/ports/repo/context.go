@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
@@ -31,6 +32,27 @@ type ContextStore interface {
 	PutSource(ctx context.Context, original session.Original) error
 	// DeleteSource is refused while the operation is not proven over.
 	DeleteSource(ctx context.Context, binding session.Binding, operationID string) error
+}
+
+// Recovery is what one start's reconciliation concluded about the execution
+// fence. Unresolved and Held are absent where a start has nothing to say of
+// them.
+type Recovery struct {
+	At         time.Time
+	Status     string
+	Code       string
+	Unresolved *int
+	Held       *bool
+}
+
+// ContextRecoveries keeps what the last start concluded, for diagnostics.
+type ContextRecoveries interface {
+	PutRecovery(ctx context.Context, recovery Recovery) error
+}
+
+// ContextCheckpoints reads the checkpoints a context keeps.
+type ContextCheckpoints interface {
+	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
 }
 
 // ContextTraces is what the summary requests of one task leave beside its

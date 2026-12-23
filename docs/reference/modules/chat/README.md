@@ -93,16 +93,34 @@ page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, and any lost before the submit, leaves the summary unsent and the
 session open; a submit it took stays unknown. A completed turn with no usable
-output is stored blocked first, then its attempt goes, then its fence. A source
-is retired only once the desktop says the stored conversation address is
-cleared.
+output is stored blocked first, then its attempt goes, then its fence. Only a
+completed turn stores a code that says so: the desktop's check of a history sees
+no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
+in its place. A source is retired only once the desktop says the stored
+conversation address is cleared.
+
+What a summary may claim is read from the original history the store holds
+(`domain/session/evidence.go`): the receipts, the calls with no result and what
+the checkpoint the history carries had proven. The desktop reads that checkpoint
+off the host's wire and uploads it beside the page's answer. It counts only where
+the stored history names its id in a transport marker: a history that names none
+carries none, as the replaced TypeScript had it, and one bound elsewhere or
+another than the history names blocks the compaction with
+`SUMMARY_CHECKPOINT_REFUSED`, as an unreadable one does. Where the store has
+its own record of it, that record counts, and the uploaded copy only once the
+store has proven it has none. A record that cannot be read concludes nothing: the
+turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
+holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
+too: `chat.session.open` answers them and the desktop's codec applies them.
 
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
 fence that cannot be reconciled is held by a sentinel record. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
-and only once every task, attempt and session was read. `Shown` is what a
-restored task shows. The orphan sweep removes only contexts whose every
+and only once every task, attempt and session was read. After the fence follows
+the store, the start writes what it concluded to `summary-fence-recovery.json`
+in the state directory, for diagnostics only; a write that fails decides
+nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
 `desktop/continuity` serves this as `chat.session.*`. The desktop keeps what

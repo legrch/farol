@@ -148,21 +148,6 @@ export type CheckpointEnvelope =
       }
     >;
 
-// Facts the host's own record proves, independent of any model summary: the
-// receipts that may be cited, completed work an earlier validated checkpoint
-// already proved, and calls whose result never arrived.
-export type AuthoritativeContextFacts = Readonly<{
-  receipts: readonly string[];
-  carriedWork: readonly Readonly<{
-    description: string;
-    evidenceRefs: readonly string[];
-  }>[];
-  unresolved: readonly Readonly<{
-    operationRef: string;
-    description: string;
-  }>[];
-}>;
-
 export type CheckpointErrorCode =
   | "CHECKPOINT_CONTENT_INVALID"
   | "CHECKPOINT_CONTENT_OVERSIZED"
