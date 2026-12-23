@@ -12,15 +12,9 @@ import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
-import type { Cleanups } from "../host/cleanups";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { authorityCells, connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
-import {
-  discardChatGptAttachments,
-  stageChatGptAttachments,
-  verifyStagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../provider/route";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
@@ -95,8 +89,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "setGoReadonlyConversation"
       | "setPendingChatGptReadonlyTask"
       | "setPendingChatGptAttachmentTask"
-      | "attachmentStagingReady"
-      | "setAttachmentStagingReady"
       | "chatGptSignInBlocked"
       | "readonlyAccountConfirmations"
       | "applyLayout"
@@ -106,13 +98,12 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "chatGptAppPreSubmitObservation"
       | "chatGptAttachmentTaskPreview"
       | "chatGptReadonlyTaskPreview"
-      | "attachmentStagingFailure"
-      | "discardPreparedChatGptTask"
       | "discardPreparedReadonlyTask"
       | "withdrawGoReadonlyAdmission"
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
       | "operationLedger"
+      | "preparedTasks"
       | "retainedConversation"
     > &
     Pick<
@@ -178,11 +169,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "productTasksState"
       | "runtime"
       | "runtimeState"
-      | "runtimeError"
       | "productAgentCapabilityAvailable"
-      | "taskCountsBeforeRuntimeExit"
-      | "streamControllers"
-      | "pendingComputer"
       | "taskSurfaceFailures"
       | "openExternal"
     > &
@@ -228,8 +215,6 @@ export type ConfigurationAssemblyPorts = Readonly<
         Support["buildIdentity"];
       runtimeEnvironment: Chatgpt["runtimeEnvironment"];
       activeDesktopIdentity: Chatgpt["activeDesktopIdentity"];
-      /** The workspace read the ChatGPT commands take: the result, unhosted. */
-      chatGptWorkspace: Chatgpt["nativeWorkspace"];
       operationsStore: () => OperationsStore;
       statePaths: () => ReturnType<typeof desktopStatePaths>;
       configurationFailure: (
@@ -242,8 +227,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       transitionRefusal: () => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
       chatGptTaskAdmissionReady: () => boolean;
-      /** Where Quit learns of every attachment discard; see host/cleanups. */
-      stagingCleanups: Cleanups;
       embeddedBrowserEnabled: () => boolean;
       chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
     }
@@ -517,13 +500,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       writeSupportExport,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
-      runtimeError: ports.runtimeError,
       runtime: ports.runtime,
       productAgentCapabilityAvailable: ports.productAgentCapabilityAvailable,
       routeBRuntime: ports.routeBRuntime,
-      taskCountsBeforeRuntimeExit: ports.taskCountsBeforeRuntimeExit,
-      streamControllers: ports.streamControllers,
-      pendingComputer: ports.pendingComputer,
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
@@ -597,6 +576,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         recovery.observationPersisted.set,
       retainedConversation: ports.retainedConversation,
       operationLedger: ports.operationLedger,
+      preparedTasks: ports.preparedTasks,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,
       chatGptSignInOpenGeneration: signIn.openGeneration.get,
@@ -606,8 +586,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       browserHomeSurfaceOpen: ports.browserHomeSurfaceOpen,
       setBrowserHomeSurfaceOpen: ports.setBrowserHomeSurfaceOpen,
       setSetupSignInCheck: signIn.check.set,
-      attachmentStagingReady: ports.attachmentStagingReady,
-      setAttachmentStagingReady: ports.setAttachmentStagingReady,
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
@@ -615,10 +593,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,
       runtimeEnvironment: ports.runtimeEnvironment,
-      compiledGoCore: ports.compiledGoCore(),
-      nativeWorkspace: ports.chatGptWorkspace,
       SIGN_IN_WINDOW_TITLE: ports.SIGN_IN_WINDOW_TITLE,
-      statePaths,
       configurationFailure,
       embeddedBrowserEnabled: ports.embeddedBrowserEnabled,
       applyLayout: ports.applyLayout,
@@ -630,8 +605,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptAppPreSubmitObservation: ports.chatGptAppPreSubmitObservation,
       chatGptAttachmentTaskPreview: ports.chatGptAttachmentTaskPreview,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
-      attachmentStagingFailure: ports.attachmentStagingFailure,
-      discardPreparedChatGptTask: ports.discardPreparedChatGptTask,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
       withdrawGoReadonlyAdmission: ports.withdrawGoReadonlyAdmission,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,
@@ -639,13 +612,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       selectedWorkspaceFile: ports.selectedWorkspaceFile,
       workspaceReadFailure: ports.workspaceReadFailure,
       captureChatStartupProfile,
-      stageChatGptAttachments,
-      verifyStagedChatGptAttachments,
-      // Tracked: the handlers clear their slot before they discard.
-      discardChatGptAttachments: (root, operationId) =>
-        ports.stagingCleanups.track(() =>
-          discardChatGptAttachments(root, operationId),
-        ),
       ReadConversationClient,
       AccountObservationConfirmation,
       ReadAccountConfirmation,

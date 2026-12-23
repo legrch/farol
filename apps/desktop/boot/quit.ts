@@ -56,6 +56,7 @@ export function armQuit(
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
+    preparedTasks: done.preparedTasks,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,
@@ -81,6 +82,8 @@ export function armQuit(
           ),
         ),
       ),
+    commandsEnded: (deadlineAt) =>
+      done.operationLedger.ended(deadlineAt, Promise.resolve()),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
@@ -89,7 +92,6 @@ export function armQuit(
     relay: done.bridge.relay,
     disposeChatGptRoutes: done.disposeChatGptRoutes,
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
-    ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
 }

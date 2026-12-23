@@ -21,7 +21,7 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
-      statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
+      preparedTasks: { drop: () => undefined },
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
@@ -33,6 +33,7 @@ export function collectFromContext(
       desktopGoCore: () => context.desktopGoCore,
       closeTaskSaves: async (deadlineAt) =>
         context.closeTaskSaves?.(deadlineAt),
+      commandsEnded: () => Promise.resolve(),
       taskSaveQuitBudgetMs: 8_000,
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
@@ -54,7 +55,6 @@ export function collectFromContext(
       },
       disposeChatGptRoutes: () => context.disposeChatGptRoutes(),
       disposeRuntimeTaskViews: () => context.disposeTaskViews("runtime"),
-      ownedLocalRuntimes: context.ownedLocalRuntimes,
       stopRuntime: () => context.stopRuntime(),
       now: () => Date.now(),
     })(value);

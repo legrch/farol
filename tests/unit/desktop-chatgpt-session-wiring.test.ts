@@ -57,7 +57,6 @@ describe("ChatGPT session wiring in main", () => {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
     }
-    expect(body).toContain(" operationLedger: ports.operationLedger,");
     expect(owner).toContain("let chatGptSessionCache");
     expect(lent).toContain(" chatTask: cells.chatTask,");
   });
@@ -109,9 +108,7 @@ describe("ChatGPT session wiring in main", () => {
       "preSubmitObservation(code)",
       "retain(operationId, taskState)",
       "journalObservation(result)",
-      "discardPrepared(operationId)",
       "selectedAttachmentPaths()",
-      "attachmentStagingFailure(error)",
     ])
       expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
     // Each keeps the name main binds, over that call.
@@ -122,9 +119,7 @@ describe("ChatGPT session wiring in main", () => {
       ["chatGptAppPreSubmitObservation", "preSubmitObservation"],
       ["retainChatGptConversation", "retain"],
       ["chatGptJournalObservation", "journalObservation"],
-      ["discardPreparedChatGptTask", "discardPrepared"],
       ["selectedChatGptAttachmentPaths", "selectedAttachmentPaths"],
-      ["attachmentStagingFailure", "attachmentStagingFailure"],
     ]) {
       const at = flatOwner.indexOf(` ${name}(`);
       expect(at, name).toBeGreaterThanOrEqual(0);
@@ -177,8 +172,6 @@ describe("ChatGPT session wiring in main", () => {
       "retainChatGptConversation",
       "chatGptJournalObservation",
       "chatGptAppPreSubmitObservation",
-      "attachmentStagingFailure",
-      "discardPreparedChatGptTask",
       "selectedChatGptAttachmentPaths",
     ]) {
       expect(composition("configuration").replace(/\s+/g, " ")).toContain(

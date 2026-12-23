@@ -136,6 +136,7 @@ var legacyMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }
 
 // retiringMethods is the sorted native method set of one startup graph.
@@ -283,6 +284,7 @@ var retiringMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }
 
 // freshMethods is the sorted native method set of one startup graph.
@@ -430,4 +432,5 @@ var freshMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }

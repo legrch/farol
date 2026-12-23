@@ -7,7 +7,6 @@ function fixture() {
     directChatStart: false,
     chatGptAttachmentTask: false,
     workspaceEdit: false,
-    computer: false,
     codexAgent: false,
     hostCheck: false,
     connectorStart: false,
@@ -102,7 +101,6 @@ describe("DesktopAdmission", () => {
     "directChatStart",
     "chatGptAttachmentTask",
     "workspaceEdit",
-    "computer",
     "codexAgent",
     "hostCheck",
   ] as const)("prioritizes pending %s over connector activity", (key) => {

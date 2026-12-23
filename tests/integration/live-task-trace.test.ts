@@ -265,7 +265,7 @@ vi.mock("../../apps/desktop/host/features", () => ({
 
 import { createPromotionFence } from "../../apps/desktop/host/fence";
 import { admissionLease } from "../../apps/desktop/host/lease";
-import { agentCells, taskCells } from "../../apps/desktop/host/state";
+import { agentCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,
   type TaskAssemblyPorts,
@@ -433,7 +433,6 @@ function main(
   root: string,
   { core = true, go: real }: { core?: boolean; go?: RealCore } = {},
 ) {
-  const taskState = taskCells();
   const agent = agentCells();
   agent.store.set(
     new PrivateProductAgentStore({ root: path.join(root, "agent-inputs") }),
@@ -471,7 +470,6 @@ function main(
   });
   const desk = real ?? goOverRegistry(go);
   const ports = {
-    taskState,
     agent,
     desktopGoCore: () => (core ? desk : null),
     env: {},
@@ -480,7 +478,6 @@ function main(
       state: path.join(root, "state"),
       secureMcpLaunch: path.join(root, "launch"),
       contextContinuity: path.join(root, "context"),
-      summaryFenceRecovery: path.join(root, "recovery", "fence.json"),
       codexAgentAssignments: path.join(root, "assignments"),
       codexHostProbe: path.join(root, "probe"),
     }),
@@ -713,7 +710,6 @@ function main(
   return {
     tasks,
     agent,
-    taskState,
     idle,
     run,
     start,

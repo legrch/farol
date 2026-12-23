@@ -48,7 +48,7 @@ export function emitStartupStage(
 }
 
 export function primaryStartupReady(state: {
-  runtimeState: "starting" | "ready" | "offline" | "failed";
+  runtimeState: "starting" | "ready";
   windowReady: boolean;
   taskViewCount: number;
   expectedTaskViewCount: number;

@@ -15,7 +15,6 @@ import { createRouteTurns, type RouteTurnsPorts } from "./turns";
 
 export type ThreadAssemblyPorts = Pick<
   ContextHostPorts,
-  | "statePaths"
   | "contextOwnerId"
   | "contextProviderProfileId"
   | "contextModel"
@@ -28,7 +27,10 @@ export type ThreadAssemblyPorts = Pick<
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
-    owner: Pick<TaskOwner, "state" | "ref" | "read" | "observe" | "close">;
+    owner: Pick<
+      TaskOwner,
+      "state" | "ref" | "read" | "observe" | "close" | "steps"
+    >;
     // The one bridge to Go's Route B turns; null while there is no Go core.
     connectRouteTurns: RouteTurnsPorts["connect"];
     // Go may have changed the tasks: read them again and publish.
@@ -42,7 +44,6 @@ export type ThreadAssemblyPorts = Pick<
 
 export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const {
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
@@ -61,11 +62,12 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
+    holdsTask: (taskId) => owner.ref(taskId) !== null,
     beginTurn: (taskId, epoch) =>
       liveTaskRoutes.get(taskId)?.admitRouteBTurn(epoch),
     endTurn: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
     writable: ports.writable,
-    liveTask: (taskId) => owner.ref(taskId) !== null,
+    steps: (query) => owner.steps(query),
     holdMutations: () => taskMutations.tryEnter(),
     admissionReady: ports.admissionReady,
     openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),
@@ -96,6 +98,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // the page of one it cancels, on the route that runs it.
   const routeTurns = createRouteTurns({
     connect: ports.connectRouteTurns,
+    closeUnderWay: (thread) => routeBTaskLifecycle.closeUnderWay(thread),
     desktop: {
       stop: async (thread, epoch, bound) =>
         (await liveTaskRoutes
@@ -109,7 +112,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // the Route B runtime own their handles; main reads and clears them through
   // the cells the owner exposes.
   const contextHost = createContextHost({
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,

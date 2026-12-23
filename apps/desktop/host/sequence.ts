@@ -8,12 +8,6 @@ export type Sequence = Readonly<{
   /** Between steps: throws once Quit has begun, which ends startup there. */
   proceed: () => void;
   /**
-   * For a step that handles its own failure and resolves: once Quit has begun,
-   * such a failure leaves startup unconfirmed. Without a Quit the app stays up
-   * with that part degraded, and a later Quit is not affected.
-   */
-  handled: (failed: boolean) => void;
-  /**
    * Runs the steps. A stop by `proceed` ends them quietly, also when a startup
    * boundary wrapped what it threw; any other failure is rethrown.
    */
@@ -23,8 +17,8 @@ export type Sequence = Readonly<{
   /** Resolves once no step is in flight; never rejects. */
   settled: () => Promise<void>;
   /**
-   * False while a step is in flight, and for good after one failed, thrown or
-   * handled: a failed start does not prove that it left nothing behind.
+   * False while a step is in flight, and for good after one failed: a failed
+   * start does not prove that it left nothing behind.
    */
   confirmed: () => boolean;
 }>;
@@ -32,16 +26,12 @@ export type Sequence = Readonly<{
 export function createSequence(quitting: () => boolean): Sequence {
   let state: "idle" | "running" | "ended" | "failed" = "idle";
   let stopped = false;
-  let unproven = false;
   let settled = Promise.resolve();
   return {
     proceed: () => {
       if (!quitting()) return;
       stopped = true;
       throw new Error("startup_stopped_by_quit");
-    },
-    handled: (failed) => {
-      if (failed && quitting()) unproven = true;
     },
     run: async (steps) => {
       let settle!: () => void;
@@ -61,6 +51,6 @@ export function createSequence(quitting: () => boolean): Sequence {
     },
     running: () => state === "running",
     settled: () => settled,
-    confirmed: () => !unproven && (state === "idle" || state === "ended"),
+    confirmed: () => state === "idle" || state === "ended",
   };
 }

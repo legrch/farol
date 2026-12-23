@@ -39,12 +39,10 @@ export const integrationUnitFiles = Object.freeze([
   "src/ui/root.test.ts",
   "apps/desktop/bridge/continuity.test.ts",
   "apps/desktop/bridge/selected.test.ts",
-  "apps/desktop/bridge/task.test.ts",
   "apps/desktop/connector/attempt.test.ts",
   "apps/desktop/connector/contract.test.ts",
   "apps/desktop/connector/key.test.ts",
   "src/apps/desktop/chatgpt/route.test.ts",
-  "src/apps/desktop/chatgpt/staging.test.ts",
   "apps/desktop/configuration/document.test.ts",
   "apps/desktop/configuration/owner.test.ts",
   "apps/desktop/configuration/product.test.ts",
@@ -111,7 +109,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);
 export const fastIntegrationFiles = Object.freeze([
-  "tests/integration/chat-turn.test.ts",
   "tests/integration/agent-delivery.test.ts",
   "tests/unit/codex-caller-relay-receipt.test.ts",
 ]);

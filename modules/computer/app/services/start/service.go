@@ -1,0 +1,217 @@
+// Package start owns the start of the connector, its repair, the recovery of a
+// lost transport and the supervision that decides one. One command runs the
+// whole sequence to its recorded end. Every answer is done, refused (nothing was
+// sent or written) or unknown, which also covers a start that failed after it
+// had an effect: the code says how it ended. Nothing is retried by itself.
+//
+// Cancelling a command, or Withdraw, ends the waiting and not the ownership:
+// what was dispatched gets a context the cancellation does not end and is waited
+// for within its owner's bound. What it came to is recorded, save for a
+// withdrawn start that did not end ready: the Stop that withdrew it decides
+// closure.
+//
+// One start runs at a time, under the reservation of the authority owner and
+// the connector's one slot; a second is refused at once. The order is the
+// reservation, then the slot, neither ever waited for, then one at a time the
+// locks of the ports: the settings owner's turn, the stop journal's, the
+// lifecycle's, the session's, the tunnel's, the key's or the receipt's. mu
+// guards this service's own memory and is held across no port call. No lock is
+// held over an effect except the slot.
+package start
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// Status is what became of one command.
+type Status = capability.RecordStatus
+
+const (
+	Done    = capability.RecordDone
+	Refused = capability.RecordRefused
+	Unknown = capability.RecordUnknown
+)
+
+// The codes of the answers that no connector rule spells.
+const (
+	codeUnavailable  = "SETTINGS_UNAVAILABLE"
+	codeWrite        = "SETTINGS_WRITE_FAILED"
+	codeAppUnknown   = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
+	codeStopRequired = "CONNECTOR_STOP_REQUIRED"
+)
+
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock()   { g <- struct{}{} }
+func (g gate) unlock() { <-g }
+
+// Attempt names an open the backend was asked for, where its answer was lost or
+// said that nothing was published. It is never permission to open again.
+type Attempt struct {
+	RequestID, OperationID string
+	Unknown                bool
+}
+
+// Evidence is the runtime a done start left ready.
+type Evidence struct {
+	RuntimeGeneration  string
+	ComputerGeneration uint64
+	BuildID            string
+}
+
+// Outcome is the answer to one command, with the document as it then stands.
+type Outcome struct {
+	Status   Status
+	Code     string
+	Document *document.Object
+	Attempt  *Attempt
+	Evidence *Evidence
+}
+
+// Dependencies are the owners around a start.
+type Dependencies struct {
+	Records     capability.StartRecords
+	Reservation capability.StartReservation
+	Slot        capability.StartSlot
+	Stops       capability.StartStops
+	Lifecycle   capability.StartLifecycle
+	Session     capability.StartSession
+	Tunnel      capability.StartTunnel
+	Samples     capability.StartSamples
+	Keys        capability.StartKeys
+	Receipts    capability.StartReceipts
+	Desktop     capability.StartDesktop
+	// Shipped is the tunnel client this app carries, to which a saved choice
+	// that differs is rebound; nil where a test fixture chooses the client.
+	Shipped *client.TunnelExecutable
+	// BuildID is the build this process is.
+	BuildID string
+	Now     func() time.Time
+	// NewID names a runtime, its challenge and an open.
+	NewID func() string
+	// Wait is a timer, injected because this layer reads no clock of its own.
+	Wait func(context.Context, time.Duration) error
+}
+
+// Service is the one owner of a start of the connector.
+type Service struct {
+	deps Dependencies
+	// mu guards the rest.
+	mu gate
+	// running is the start or recovery under way.
+	running *underway
+	// lost says that an unknown runtime could not be recorded: no later start of
+	// this process may read the settings as clean.
+	lost bool
+	// The supervision: its counting, the check under way with the epoch it began
+	// in, whether one more is owed, and what a sleeping recovery waits on.
+	supervision connector.Supervision
+	checking    chan struct{}
+	checkingAt  connector.Epoch
+	again       bool
+	wake        chan struct{}
+}
+
+type underway struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// New composes the owner. Nothing is read or written.
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps, mu: make(gate, 1), wake: make(chan struct{})}
+}
+
+// WithdrawCommand ends the waiting of what is under way: a Quit, or the owner's
+// Stop.
+type WithdrawCommand struct{}
+
+// WithdrawResult closes Settled once nothing is under way.
+type WithdrawResult struct{ Settled <-chan struct{} }
+
+// Withdraw cancels what is under way: a start, a recovery or the record of an
+// unknown transport. It sends nothing itself: whoever withdraws stops the
+// connector afterwards, and until then a tunnel still running refuses a plain
+// start.
+func (s *Service) Withdraw(context.Context, WithdrawCommand) (*WithdrawResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.running == nil {
+		settled := make(chan struct{})
+		close(settled)
+		return &WithdrawResult{Settled: settled}, nil
+	}
+	s.running.cancel()
+	return &WithdrawResult{Settled: s.running.done}, nil
+}
+
+// begin registers the one attempt, before it is admitted, so that Withdraw
+// finds it; false where there is one. The returned function ends it.
+func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.running != nil {
+		return nil, nil, false
+	}
+	own, cancel := context.WithCancel(ctx)
+	run := &underway{cancel: cancel, done: make(chan struct{})}
+	s.running = run
+	return &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx)}, func() {
+		s.mu.lock()
+		s.running = nil
+		s.mu.unlock()
+		cancel()
+		close(run.done)
+	}, true
+}
+
+func (s *Service) starting() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.running != nil
+}
+
+func (s *Service) lose() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.lost = true
+}
+
+// unresolved reports an earlier effect whose outcome nothing recorded or ended.
+func (s *Service) unresolved() bool {
+	if s.deps.Tunnel.State().Unresolved {
+		return true
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.lost
+}
+
+// held is the connector record of the shown document, false where none is.
+func (s *Service) held(ctx context.Context) (connector.Settings, *document.Object, bool) {
+	shown := s.deps.Records.Current(ctx)
+	if shown == nil {
+		return connector.Settings{}, nil, false
+	}
+	record, err := settings.Held(shown)
+	if err != nil {
+		return connector.Settings{}, nil, false
+	}
+	return record, shown, true
+}
+
+func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
+	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
+}
+
+func (s *Service) refused(ctx context.Context, code connector.Refusal) Outcome {
+	return s.answer(ctx, Refused, string(code))
+}

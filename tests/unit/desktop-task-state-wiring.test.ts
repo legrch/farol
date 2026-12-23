@@ -31,13 +31,11 @@ describe("task state in the composition", () => {
     );
   });
 
-  it("marks attachment staging unready when its startup cleanup fails", async () => {
-    expect(composition("startup").replace(/\s+/g, " ")).toContain(
-      "await settleAttachmentStaging( () => cells.chatTask.stagingCleanups.track(() => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging), ), () => cells.chatTask.stagingReady.set(false), );",
-    );
-    expect(await flatSource(owned("chat/staging.ts"))).toContain(
-      "if (!(await cleanupAttachmentStaging(cleanup))) markUnready();",
-    );
+  it("has Go remove earlier attachment copies before the route opens", () => {
+    const source = composition("recover");
+    const cleaned = source.indexOf("await done.preparedTasks.recover();");
+    expect(cleaned).toBeGreaterThan(-1);
+    expect(cleaned).toBeLessThan(source.indexOf("createManagedChatGptRoute("));
   });
 
   it("lets Quit read and clear each claimed owner in one step", () => {

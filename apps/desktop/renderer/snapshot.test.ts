@@ -189,7 +189,7 @@ describe("install-on-quit eligibility", () => {
     ["dev environment", { environment: "dev" as const }],
     ["owner preview", { environment: "owner-preview" as const }],
     ["stale status", { status: "stale" as const }],
-    ["offline runtime", { runtime: "offline" as const }],
+    ["unready runtime", { runtime: "starting" as const }],
     ["no build", { buildId: null }],
     [
       "unconfirmed preference",

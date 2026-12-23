@@ -171,8 +171,8 @@ func (r *Repo) clearIn(dir int) (bool, error) {
 	return true, domain.Doubtful(r.sync(dir))
 }
 
-// held is the root directory a cleanup is proven in.
-type held struct {
+// heldRoot is the root directory a cleanup is proven in.
+type heldRoot struct {
 	repo     *Repo
 	fd       int
 	original unix.Stat_t
@@ -190,14 +190,14 @@ func (r *Repo) Hold() (repo.ReceiptRoot, error) {
 	if err != nil {
 		return nil, errors.Join(err, unix.Close(fd))
 	}
-	return &held{repo: r, fd: fd, original: original}, nil
+	return &heldRoot{repo: r, fd: fd, original: original}, nil
 }
 
-func (h *held) Identity() (string, string) {
+func (h *heldRoot) Identity() (string, string) {
 	return strconv.FormatUint(uint64(h.original.Dev), 10), strconv.FormatUint(h.original.Ino, 10)
 }
 
-func (h *held) Same() bool {
+func (h *heldRoot) Same() bool {
 	var named unix.Stat_t
 	current, err := descriptor.Stat(h.fd)
 	if err != nil || unix.Lstat(h.repo.root, &named) != nil {
@@ -211,13 +211,13 @@ func (h *held) Same() bool {
 	return true
 }
 
-func (h *held) Read() (*domain.Receipt, error) { return readIn(h.fd) }
+func (h *heldRoot) Read() (*domain.Receipt, error) { return readIn(h.fd) }
 
-func (h *held) Clear() error {
+func (h *heldRoot) Clear() error {
 	_, err := h.repo.clearIn(h.fd)
 	return err
 }
 
-func (h *held) Sync() error { return h.repo.sync(h.fd) }
+func (h *heldRoot) Sync() error { return h.repo.sync(h.fd) }
 
-func (h *held) Release() error { return unix.Close(h.fd) }
+func (h *heldRoot) Release() error { return unix.Close(h.fd) }

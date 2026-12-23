@@ -33,7 +33,6 @@ describe("desktopStatePaths", () => {
     expect(desktopStatePaths({ userData, tmpdir: "/var/folders/t" })).toEqual({
       state: s,
       private: p,
-      attachmentStaging: `${s}/attachment-staging`,
       chatGptTaskJournal: `${s}/chatgpt-task-journal`,
       chatGptConversation: `${s}/chatgpt-conversation`,
       liveTasks: `${s}/live-tasks`,
@@ -47,7 +46,6 @@ describe("desktopStatePaths", () => {
       codexAgentAssignments: `${s}/native-agent-assignments`,
       productAgentInputs: `${s}/product-agent-inputs`,
       workspaceMutations: `${s}/workspace-mutations`,
-      summaryFenceRecovery: `${s}/summary-fence-recovery.json`,
       callerRelay: `/var/folders/t/farol-relay-${relay}`,
     });
   });

@@ -144,15 +144,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
-      "desktop.preview-runtime",
-      "apps/desktop/runtime/host.ts",
-      "createPreviewRuntime.startRuntime",
-      "spawn",
-      "resources.executable",
-      "app-bundled-electron",
-      ["runtime.cjs"],
-    ),
-    launch(
       "desktop.run-marker",
       desktop + "run-marker.ts",
       "readProcessStart",

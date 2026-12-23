@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { RouteTurnOwner } from "../provider/owner";
@@ -34,10 +32,6 @@ import { createCell } from "../host/cell";
 // a late getter here, and the concrete constructors are ports.
 
 export type ContextHostPorts = Readonly<{
-  statePaths: () => Readonly<{
-    state: string;
-    summaryFenceRecovery: string;
-  }>;
   contextOwnerId: string;
   contextProviderProfileId: string;
   contextModel: string;
@@ -70,7 +64,6 @@ export type ContextHostPorts = Readonly<{
 
 export function createContextHost(ports: ContextHostPorts) {
   const {
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
@@ -120,21 +113,6 @@ export function createContextHost(ports: ContextHostPorts) {
       return { ok: false, code: "TASK_SURFACE_UNREACHABLE" };
     }
     return { ok: true, surface: route };
-  }
-
-  // What the start did with the connector's execution fence, kept privately
-  // for diagnostics: whether the store was read and how many summaries it
-  // still holds as possibly running.
-  async function recordSummaryFenceRecovery(
-    recovery: SummaryFenceRecovery,
-  ): Promise<void> {
-    const file = statePaths().summaryFenceRecovery;
-    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    await writeFile(
-      file,
-      `${JSON.stringify({ schema: 1, at: new Date().toISOString(), ...recovery })}\n`,
-      { mode: 0o600 },
-    );
   }
 
   async function initializeRouteBRuntime(): Promise<void> {
@@ -256,9 +234,8 @@ export function createContextHost(ports: ContextHostPorts) {
       publishTasksState();
     }
     if (answer.status !== "done") return;
-    const recovered = fenceRecovery(answer.value);
-    summaryFenceRecovery.set(recovered);
-    await recordSummaryFenceRecovery(recovered).catch(() => undefined);
+    // Go keeps the record of it in the state directory.
+    summaryFenceRecovery.set(fenceRecovery(answer.value));
   }
 
   return {

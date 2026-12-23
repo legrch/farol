@@ -1,6 +1,11 @@
 package repo
 
-import "github.com/legrch/farol/modules/computer/domain/receipt"
+import (
+	"context"
+
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/receipt"
+)
 
 // ReceiptRoot is a launch root held open while a cleanup is proven.
 type ReceiptRoot interface {
@@ -29,4 +34,12 @@ type Receipt interface {
 	// Seal fills in the digests of a cleanup proof from the receipt that was
 	// there before it, if any.
 	Seal(proof receipt.Proof, prior *receipt.Receipt) (receipt.Proof, error)
+}
+
+// VerificationReceipt is the private file of the connector's verification
+// receipt.
+type VerificationReceipt interface {
+	// Remove removes it once and reads it back absent; the answer certifies
+	// exactly that. Any failure leaves unknown whether it is there.
+	Remove(ctx context.Context, parentOperationID, effectID string) (journal.Removal, error)
 }

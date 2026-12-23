@@ -56,7 +56,7 @@ export type InstancePorts = Readonly<{
   instanceRequest: InstanceRequest;
   primaryStartup: Pick<PrimaryStartup, "whenReady">;
   runtimeStopping: () => boolean;
-  runtimeState: () => "starting" | "ready" | "offline" | "failed";
+  runtimeState: () => "starting" | "ready";
   window: () => Readonly<{ isDestroyed: () => boolean }> | null;
   taskViewKinds: Pick<Map<string, "runtime" | "chatgpt">, "values">;
   expectedTasks: Readonly<{ length: number }>;

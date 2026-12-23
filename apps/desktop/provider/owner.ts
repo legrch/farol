@@ -52,7 +52,9 @@ export type Receipt =
         | "FAROL_PROVIDER_CLOSED"
         | "FAROL_TURN_STATE_INVALID"
         // The tasks are not open: nothing was taken or held.
-        | "TASK_STATE_UNAVAILABLE";
+        | "TASK_STATE_UNAVAILABLE"
+        // The thread's task is closing: nothing was taken or held.
+        | "TASK_CLOSING";
     }>;
 
 export type AdmissionRefusal =
@@ -149,7 +151,10 @@ export type Settlement = Readonly<{
 
 export type Summarized =
   | Readonly<{ kind: "taken" }>
-  | Readonly<{ kind: "refused"; code: "FAROL_COMPACTION_TURN_ACTIVE" }>;
+  | Readonly<{
+      kind: "refused";
+      code: "FAROL_COMPACTION_TURN_ACTIVE" | "TASK_CLOSING";
+    }>;
 
 export type RouteTurnOwner = Readonly<{
   // Go `Receive`: routes a request to a continuation or a new turn, checks the

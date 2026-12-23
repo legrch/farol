@@ -1,9 +1,13 @@
 package operation
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	ledger "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // A restart makes of an intent an unknown result, for the shared journal and for
@@ -11,8 +15,8 @@ import (
 func TestARestartAnswersWhatWaitsForDelivery(t *testing.T) {
 	directory := private(t)
 	h := started(t, directory)
-	h.record("chat.operation.prepare", previews)
-	h.intent(key)
+	h.preview()
+	h.sent()
 	attempt := `{"attempt":"` + other + `","operationId":"` + other + `"}`
 	h.record("chat.operation.prepare", `{"attempt":"`+other+`","operationId":"`+other+`","kind":"readonly"}`)
 	h.intent(attempt)
@@ -42,9 +46,9 @@ func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			directory := private(t)
 			h := started(t, directory)
-			h.record("chat.operation.prepare", previews)
+			h.preview()
 			if row.sent {
-				h.intent(key)
+				h.sent()
 			}
 			fresh := serve(t, directory)
 			var answer wire.ChatOperationRecovered
@@ -52,7 +56,11 @@ func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
 			if len(answer.Records) != 0 {
 				t.Fatal(answer)
 			}
-			fresh.refused("chat.operation.intent", key, row.code)
+			_, err := fresh.ledger.Intent(context.Background(), ledger.IntentCommand{ID: one})
+			var own *failure.Error
+			if !errors.As(err, &own) || own.Code() != row.code {
+				t.Fatal(err)
+			}
 		})
 	}
 }

@@ -51,7 +51,6 @@ export type QuitPorts = Readonly<
       | "installedUpdates"
       | "now"
       | "startupConfirmed"
-      | "statePaths"
       | "takeRelay"
       | "takeRouteB"
       | "taskSaveQuitBudgetMs"
@@ -73,7 +72,7 @@ export type QuitPorts = Readonly<
         chatGptPartition: string;
         runtimePartition: string;
       }>;
-      statePaths: () => Readonly<{ state: string; attachmentStaging: string }>;
+      statePaths: () => Readonly<{ state: string }>;
       windowMode: string;
       selectedVisibleTestPlacement: (
         size: typeof QUIT_PANEL_SIZE,
@@ -262,7 +261,7 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      statePaths,
+      preparedTasks: ports.preparedTasks,
       takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
@@ -272,6 +271,7 @@ export function assembleQuit(ports: QuitPorts): void {
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
       closeTaskSaves: ports.closeTaskSaves,
+      commandsEnded: ports.commandsEnded,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
@@ -296,7 +296,6 @@ export function assembleQuit(ports: QuitPorts): void {
       },
       disposeChatGptRoutes: ports.disposeChatGptRoutes,
       disposeRuntimeTaskViews: ports.disposeRuntimeTaskViews,
-      ownedLocalRuntimes: ports.ownedLocalRuntimes,
       stopRuntime: ports.stopRuntime,
       now: () => Date.now(),
     }),

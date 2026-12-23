@@ -18,14 +18,3 @@ func acknowledge(service *ledger.Service) desktop.Method {
 		return done(record(answer.Record))
 	})
 }
-
-// discard is chat.operation.discard: it gives up a preview that was never sent.
-func discard(service *ledger.Service) desktop.Method {
-	return effect("ChatOperationKey", func(ctx context.Context, body wire.ChatOperationKey) (*desktop.Outcome, error) {
-		answer, err := service.Discard(ctx, ledger.DiscardCommand{Journal: journal(body.Attempt), ID: body.OperationId})
-		if err != nil {
-			return refusal(err)
-		}
-		return done(record(answer.Record))
-	})
-}

@@ -287,7 +287,6 @@ describe("actual MCP stop over the live connector owners", () => {
       contextHost: { routeB: createCell<unknown>(null) },
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
-      ownedLocalRuntimes: new Map(),
       stopRuntime() {},
     });
     // The stop lives in the connector module now; the same live owners are read
@@ -432,7 +431,6 @@ describe("actual desktop Quit collection", () => {
       stopAndConfirmComputerMcp: stop,
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
-      ownedLocalRuntimes: new Map(),
       stopRuntime() {},
     });
     const collect = collectFromContext(context);
@@ -447,27 +445,6 @@ describe("actual desktop Quit collection", () => {
       events,
     };
   }
-
-  it("retains the exact local runtime lifetime in the actual Quit collection", async () => {
-    const h = harness(false);
-    const original = deferred<void>();
-    const close = vi.fn(() => original.promise);
-    h.context.ownedLocalRuntimes.set({ close }, "local-runtime-1");
-    const closers = h.collect({ deadlineAt: Date.now() + 1000 });
-    const runtimeCloser = closers.find(
-      (closer) => closer.name === "local-runtime-1",
-    )!;
-    expect(runtimeCloser).toBeDefined();
-    h.context.ownedLocalRuntimes.clear();
-    const receipt = drainOwnedChildren(closers, 5);
-    expect(await receipt).toEqual({
-      drained: false,
-      unconfirmed: ["local-runtime-1"],
-    });
-    expect(close).toHaveBeenCalledOnce();
-    original.resolve();
-    await original.promise;
-  });
 
   it("keeps the original core until the connector has stopped", async () => {
     const h = harness(true);

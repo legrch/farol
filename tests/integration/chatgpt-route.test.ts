@@ -6112,7 +6112,6 @@ describe("ChatGPT embedded task surface", () => {
         onConfigurationChanged: noopSubscription,
         onTasksState: noopSubscription,
         onRuntimeEvent: noopSubscription,
-        onRuntimeState: noopSubscription,
         onInstalledUpdateState: noopSubscription,
         onTaskSurfaceState: noopSubscription,
         onLayout: noopSubscription,

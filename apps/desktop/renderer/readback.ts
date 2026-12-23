@@ -29,7 +29,7 @@ import { BootstrapProjectionSchema } from "./snapshot";
  * exact native witness it started from.
  *
  * The controller keeps every counter that fences a reply (the configuration
- * request order and the runtime, route and stale revisions), the lifecycle
+ * request order and the route and stale revisions), the lifecycle
  * flag and every other piece of window state. They reach this module as the
  * same shared instance or as getters, never as copies, and every side effect
  * that writes other controller state goes back through the ports below.
@@ -49,7 +49,6 @@ export type ReadbackPorts = Readonly<{
    */
   counters: Readonly<{
     order: ConfigurationRequestOrder;
-    runtime: () => number;
     browserRoute: () => number;
     stale: () => number;
   }>;
@@ -119,7 +118,6 @@ const bufferedEventLimit = 256;
 
 type Source = Readonly<{
   order: number;
-  runtimeRevision: number;
   staleRevision: number;
   configuration: WindowSnapshot["configuration"];
   intents: WindowSnapshot["intents"];
@@ -205,7 +203,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
   async function refresh(): Promise<NativeRefreshResult> {
     if (ports.disposed()) return { status: "unqualified", reason: "disposed" };
     const order = counters.order.begin();
-    const runtimeRevision = counters.runtime();
     const browserRouteRevision = counters.browserRoute();
     const staleRevision = counters.stale();
     try {
@@ -242,10 +239,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
         revision: parsed.data.taskRevision,
         tasks: parsed.data.tasks,
       });
-      const runtime =
-        runtimeRevision === counters.runtime()
-          ? parsed.data.runtimeState
-          : ports.snapshot().runtime;
+      const runtime = parsed.data.runtimeState;
       effects.adoptHistoryContext(parsed.data.chatHistoryContext ?? null);
       if (parsed.data.connectionStatus !== undefined)
         effects.connection.adopt(parsed.data, connectionRead);
@@ -275,7 +269,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
         return { status: "unqualified", reason: "not-adopted" };
       if (
         status !== "current" ||
-        runtimeRevision !== counters.runtime() ||
         adoptedConfiguration?.status !== "ready" ||
         ports.snapshot().evidence !== null
       )
@@ -291,7 +284,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
       });
       sources.set(receipt, {
         order,
-        runtimeRevision,
         staleRevision,
         configuration: adoptedConfiguration,
         intents: ports.snapshot().intents,
@@ -322,7 +314,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
       !source ||
       !command ||
       !counters.order.isLatest(source.order) ||
-      counters.runtime() !== source.runtimeRevision ||
       counters.stale() !== source.staleRevision ||
       state.status !== "current" ||
       state.runtime !== "ready" ||

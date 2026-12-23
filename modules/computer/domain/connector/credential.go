@@ -1,5 +1,70 @@
 package connector
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+)
+
+// Secret is the control plane key while it is held in memory. It prints, logs
+// and encodes as a placeholder; only Reveal gives the value, and only the key
+// file asks for it. The value sits behind a pointer, so that a value holding a
+// Secret in an unexported field prints an address.
+type Secret struct{ value *string }
+
+const redacted = "[redacted]"
+
+// NewSecret holds one key.
+func NewSecret(value string) Secret { return Secret{value: &value} }
+
+// Reveal is the value.
+func (s Secret) Reveal() string {
+	if s.value == nil {
+		return ""
+	}
+	return *s.value
+}
+
+// MaxSecretBytes is the longest a key may be.
+const MaxSecretBytes = 512
+
+// Valid reports a key of 20 to MaxSecretBytes printable ASCII characters
+// without a space.
+func (s Secret) Valid() bool {
+	value := s.Reveal()
+	if len(value) < 20 || len(value) > MaxSecretBytes {
+		return false
+	}
+	for i := range len(value) {
+		if value[i] < 33 || value[i] > 126 {
+			return false
+		}
+	}
+	return true
+}
+
+// Digest identifies a key without keeping it: it proves that the key file still
+// holds the value a completed write put there.
+func (s Secret) Digest() string {
+	sum := sha256.Sum256([]byte(s.Reveal()))
+	return hex.EncodeToString(sum[:])
+}
+
+// String is the placeholder.
+func (Secret) String() string { return redacted }
+
+// Format answers every verb with the placeholder.
+func (Secret) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redacted)) }
+
+// MarshalText keeps the value out of every encoding and structured log.
+func (Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+
+var tunnelID = regexp.MustCompile(`^[0-9A-Za-z._:-]{1,160}$`)
+
+// ValidTunnelID reports a tunnel ID the desktop accepts.
+func ValidTunnelID(value string) bool { return tunnelID.MatchString(value) }
+
 // The key file is a separate durable writer. Connector use is fenced as
 // outcome-unknown before it is replaced, and only the step that proves what
 // happened to the file releases the fence.

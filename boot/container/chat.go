@@ -298,10 +298,11 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		}
 		build = func(owner, profile string, ports contextdesktop.Ports) (contextdesktop.Contexts, error) {
 			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{
-				Traces: store, Pages: ports.Pages, Fence: fenced, Gate: gate.New()})
+				Traces: store, Checkpoints: store, Pages: ports.Pages, Fence: fenced, Gate: gate.New()})
 			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
 				Store: store, Tasks: store, Fences: fenced, Engine: turns, Codec: ports.Codec,
-				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted})
+				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted,
+				Records: contextrepo.NewRecovery(directory)})
 		}
 		return nil
 	})

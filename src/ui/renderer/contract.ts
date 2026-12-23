@@ -35,7 +35,6 @@ export type PreloadApi = Readonly<{
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
   bootstrap(): Promise<unknown>;
-  snapshot(): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
@@ -62,7 +61,6 @@ export type PreloadApi = Readonly<{
   onTasksState(listener: (value: unknown) => void): () => void;
   onRuntimeEvent(listener: (value: unknown) => void): () => void;
   onConnectionStatus?(listener: (value: unknown) => void): () => void;
-  onRuntimeState(listener: (value: unknown) => void): () => void;
   onInstalledUpdateState(listener: (value: unknown) => void): () => void;
   onBrowserRouteState(listener: (value: unknown) => void): () => void;
   browserHistory?(request: {
@@ -232,7 +230,7 @@ export type WindowSnapshot = Readonly<{
     unmappedCodes?: number;
     rejectedMetadata?: number;
   }>;
-  runtime: "starting" | "ready" | "offline" | "failed";
+  runtime: "starting" | "ready";
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /**

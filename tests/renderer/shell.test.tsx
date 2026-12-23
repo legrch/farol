@@ -1254,15 +1254,7 @@ it("Updates uses only supplied notes and confirmed installed version", async () 
   expect(host.querySelector("dialog")?.textContent).not.toContain(
     "install when you quit",
   );
-  await act(async () =>
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    }),
-  );
+  await act(async () => f.emit("tasks", {}));
   expect(host.querySelector("dialog .update-installed")).toBeNull();
   expect(host.querySelector("dialog")?.textContent).not.toContain("0.1.8");
 });
@@ -1288,15 +1280,7 @@ it("offers version-scoped Skip only for an available release", async () => {
 });
 it("R13 R14 R23 disconnected and incompatible displays retain inspection and classified feedback", async () => {
   const { host, c, f } = await mount();
-  await act(async () =>
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    }),
-  );
+  await act(async () => f.emit("tasks", {}));
   expect(host.textContent).toContain("State is stale");
   await act(async () => button(host, "Refresh state").click());
   expect(c.getSnapshot().status).toBe("current");
@@ -2037,13 +2021,7 @@ it("Diagnostics keeps predecessor evidence read-only when the snapshot becomes s
       rollbackVersion: "0.9",
     });
     c.overlay("update-recovery");
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    });
+    f.emit("tasks", {});
   });
   expect(c.getSnapshot().status).toBe("stale");
   const dialog = host.querySelector("dialog")!;
@@ -2591,7 +2569,7 @@ it.each([
     const selected = before.activity.at(-1)!;
     let latest: WindowSnapshot = before;
     if (change === "stale") latest = { ...before, status: "stale" };
-    else if (change === "offline") latest = { ...before, runtime: "offline" };
+    else if (change === "offline") latest = { ...before, runtime: "starting" };
     else if (change === "event-removed") latest = { ...before, activity: [] };
     else if (change === "event-rebound")
       latest = {
@@ -3418,62 +3396,57 @@ it.each([false, true])(
   },
 );
 
-it.each(["starting", "offline", "failed"] as const)(
-  "retains the permanent ChatGPT rail and browser layout while Computer is %s",
-  async (runtime) => {
-    const { host, c, f, root } = await mount();
-    await act(async () => {
-      f.emit("runtime", {
-        state: runtime,
-        error: null,
-        identity: null,
-        embeddedNode: null,
-        embeddedElectron: null,
-      });
-      button(host, "ChatGPT").click();
-    });
-    expect(
-      host.querySelector('.rail [aria-label="ChatGPT"][aria-current="page"]'),
-    ).not.toBeNull();
-    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.slice(0, 3)).toEqual([
-      "browser",
-      "",
-      false,
-    ]);
-    await act(async () => {
-      f.emit("route", { state: "failed" });
-      root.render(null);
-    });
-    await act(async () =>
-      root.render(
-        <StrictMode>
-          <Services value={c}>
-            <Shell />
-          </Services>
-        </StrictMode>,
-      ),
-    );
-    expect(host.querySelector("header")?.textContent).toContain(
-      "ChatGPT page load failed",
-    );
-    expect(host.textContent).not.toContain("Sign-in checked");
-    expect(host.textContent).not.toContain(
-      "Connected — ChatGPT can reach this Mac",
-    );
-    expect(f.api.configure).toHaveBeenCalledExactlyOnceWith({
-      kind: "chatgpt.present-browser",
-    });
-    expect(f.api.task).not.toHaveBeenCalled();
-    await act(async () => c.overlay("update"));
-    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
-    await act(async () => c.dismissOverlay());
-    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("none");
-    await act(async () => c.navigate({ area: "home" }));
-    await act(async () => c.travel(-1));
-    expect(c.getSnapshot().destination.area).toBe("chatgpt");
-    expect(f.api.configure).toHaveBeenCalledTimes(1);
-  },
-);
+it("retains the permanent ChatGPT rail and browser layout while Computer is unready", async () => {
+  const { host, c, f, root } = await mount();
+  vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
+    ...bootstrap(),
+    runtimeState: "starting",
+  });
+  await act(async () => c.refresh());
+  await act(async () => {
+    button(host, "ChatGPT").click();
+  });
+  expect(
+    host.querySelector('.rail [aria-label="ChatGPT"][aria-current="page"]'),
+  ).not.toBeNull();
+  expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.slice(0, 3)).toEqual([
+    "browser",
+    "",
+    false,
+  ]);
+  await act(async () => {
+    f.emit("route", { state: "failed" });
+    root.render(null);
+  });
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <Services value={c}>
+          <Shell />
+        </Services>
+      </StrictMode>,
+    ),
+  );
+  expect(host.querySelector("header")?.textContent).toContain(
+    "ChatGPT page load failed",
+  );
+  expect(host.textContent).not.toContain("Sign-in checked");
+  expect(host.textContent).not.toContain(
+    "Connected — ChatGPT can reach this Mac",
+  );
+  expect(f.api.configure).toHaveBeenCalledExactlyOnceWith({
+    kind: "chatgpt.present-browser",
+  });
+  expect(f.api.task).not.toHaveBeenCalled();
+  await act(async () => c.overlay("update"));
+  expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
+  await act(async () => c.dismissOverlay());
+  expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("none");
+  await act(async () => c.navigate({ area: "home" }));
+  await act(async () => c.travel(-1));
+  expect(c.getSnapshot().destination.area).toBe("chatgpt");
+  expect(f.api.configure).toHaveBeenCalledTimes(1);
+});
 
 it("shows a connected local tunnel separately from an uncertain app check", async () => {
   const data = completedBootstrap();

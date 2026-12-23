@@ -1,14 +1,4 @@
-import {
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import { createContextHost, type ContextHostPorts } from "./context";
@@ -16,28 +6,11 @@ import { createContextHost, type ContextHostPorts } from "./context";
 // The Route B and context host over scripted owners. Main's `let`s are fields
 // the ports read afresh; the controller, the Route B starter and the
 // routes are fakes that record what they were given; the local task owner, its
-// registry and the mutation gate are the real ones, and the state directory is a real private
-// temporary directory so the recovery record is written on a real file system.
+// registry and the mutation gate are the real ones.
 // No provider, window, account, connector or Browser route runs.
 
 function fake<T>(value: unknown): T {
   return value as T;
-}
-
-const roots: string[] = [];
-afterEach(async () => {
-  while (roots.length > 0) {
-    const root = roots.pop();
-    if (root) await rm(root, { recursive: true, force: true });
-  }
-});
-
-async function privateTemp(): Promise<string> {
-  const root = await realpath(
-    await mkdtemp(path.join(os.tmpdir(), "context-host-")),
-  );
-  roots.push(root);
-  return root;
 }
 
 const threadA = "0199c0de-0000-7000-8000-00000000d001";
@@ -45,7 +18,6 @@ const threadB = "0199c0de-0000-7000-8000-00000000d002";
 
 function build(
   options: Readonly<{
-    root: string;
     registry?: TestRegistry;
     persist?: () => Promise<void>;
     open?: (taskId: string) => Promise<boolean>;
@@ -56,7 +28,6 @@ function build(
     unreachable?: boolean;
     registryRestored?: boolean;
     storeLoaded?: boolean;
-    recoveryFile?: string;
   }>,
 ) {
   const events: string[] = [];
@@ -135,12 +106,6 @@ function build(
 
   const writable = () => true;
   const ports: ContextHostPorts = {
-    statePaths: () => ({
-      state: path.join(options.root, "state"),
-      summaryFenceRecovery:
-        options.recoveryFile ??
-        path.join(options.root, "state", "context", "fence-recovery.json"),
-    }),
     contextOwnerId: "owner-desktop",
     contextProviderProfileId: "profile-isolated-farol",
     contextModel: "chatgpt",
@@ -238,7 +203,7 @@ describe("Route B task surface", () => {
   }
 
   it("builds the route of the claimed turn, then opens its surface, and writes nothing", async () => {
-    const h = build({ root: await privateTemp(), registry: claimed() });
+    const h = build({ registry: claimed() });
     await expect(h.host.openRouteBTask(threadA, claim)).resolves.toEqual({
       ok: true,
       surface: h.surface,
@@ -264,7 +229,7 @@ describe("Route B task surface", () => {
       { epoch: 7, admission: "turn-another" },
     ],
   ])("builds nothing for a task %s", async (_name, registry, given) => {
-    const h = build({ root: await privateTemp(), registry: registry() });
+    const h = build({ registry: registry() });
     await expect(h.host.openRouteBTask(threadA, given)).resolves.toEqual({
       ok: false,
       code: "TASK_STATE_UNAVAILABLE",
@@ -276,7 +241,6 @@ describe("Route B task surface", () => {
 
   it("refuses with TASK_SURFACE_UNREACHABLE when the surface does not open, keeping the admitted task", async () => {
     const h = build({
-      root: await privateTemp(),
       registry: claimed(),
       open: async () => false,
     });
@@ -291,8 +255,7 @@ describe("Route B task surface", () => {
 
 describe("context controller start", () => {
   it("builds the controller over Go's context owner", async () => {
-    const root = await privateTemp();
-    const h = build({ root });
+    const h = build({});
     expect(h.host.controller.get()).toBeNull();
     await h.host.initializeCodexContextController();
     expect(h.host.controller.get()).toBe(h.controller);
@@ -309,7 +272,7 @@ describe("context controller start", () => {
   });
 
   it("keeps no controller where Go's context owner cannot be reached", async () => {
-    const h = build({ root: await privateTemp(), unreachable: true });
+    const h = build({ unreachable: true });
     await h.host.initializeCodexContextController();
     await h.host.initializeRouteBRuntime();
     await h.host.reconcileContextAfterRestart();
@@ -319,7 +282,7 @@ describe("context controller start", () => {
   });
 
   it("reads retained routes and live tasks afresh", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     await h.host.initializeCodexContextController();
     const given = h.controllerOptions[0] as unknown as {
       liveTask(taskId: string): boolean;
@@ -334,7 +297,7 @@ describe("context controller start", () => {
   });
 
   it("calls a stored address cleared only once the owner wrote it", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     await h.host.initializeCodexContextController();
     const given = h.controllerOptions[0] as unknown as {
       summaryRoutes: { forget(task: { taskId: string }): Promise<boolean> };
@@ -357,7 +320,7 @@ describe("context controller start", () => {
   });
 
   it("publishes a changed context of a live task after saving it, and ignores an unknown task", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     await h.host.initializeCodexContextController();
     const given = h.controllerOptions[0] as unknown as {
       onContextView(taskId: string, context: unknown): Promise<void>;
@@ -379,15 +342,14 @@ describe("context controller start", () => {
 
 describe("Route B runtime start", () => {
   it("does nothing without a controller", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     await h.host.initializeRouteBRuntime();
     expect(h.startRouteBRuntime).not.toHaveBeenCalled();
     expect(h.host.routeB.get()).toBeNull();
   });
 
   it("starts once over the surfaces and the continuity", async () => {
-    const root = await privateTemp();
-    const h = build({ root });
+    const h = build({});
     await h.host.initializeCodexContextController();
     await h.host.initializeRouteBRuntime();
     expect(h.host.routeB.get()).toBe(h.runtime);
@@ -405,7 +367,7 @@ describe("Route B runtime start", () => {
   });
 
   it("hands the runtime the relay read at the start when there is one", async () => {
-    const h = build({ root: await privateTemp(), relay: true });
+    const h = build({ relay: true });
     await h.host.initializeCodexContextController();
     await h.host.initializeRouteBRuntime();
     expect(h.runtimeStarts[0]?.relay).toBe(h.relayHandle);
@@ -413,7 +375,6 @@ describe("Route B runtime start", () => {
 
   it("leaves Route B unavailable when the start fails, and does not retry", async () => {
     const h = build({
-      root: await privateTemp(),
       start: async () => {
         throw new Error("PORT_IN_USE");
       },
@@ -434,23 +395,16 @@ describe("restart reconciliation", () => {
     code: "CONTEXT_OUTCOME_UNKNOWN",
     ...more,
   });
-  const record = (root: string) =>
-    path.join(root, "state", "context", "fence-recovery.json");
-
   it("does nothing without a controller", async () => {
-    const root = await privateTemp();
-    const h = build({ root });
+    const h = build({});
     await h.host.reconcileContextAfterRestart();
     expect(h.persistLiveTaskState).not.toHaveBeenCalled();
     expect(h.restore).not.toHaveBeenCalled();
     expect(h.host.recovery.get()).toBeNull();
-    await expect(stat(record(root))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("tells Go the live tasks and whether the registry was read, and records its answer once", async () => {
-    const root = await privateTemp();
+  it("tells Go the live tasks and whether the registry was read, and keeps its answer", async () => {
     const h = build({
-      root,
       restore: async () => restored({ unresolved: 1 }),
     });
     h.registry.admit(task(threadA, "Task"));
@@ -465,23 +419,12 @@ describe("restart reconciliation", () => {
       status: "reconciled",
       unresolved: 1,
     });
-    const written = JSON.parse(await readFile(record(root), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    expect(written).toMatchObject({
-      schema: 1,
-      status: "reconciled",
-      unresolved: 1,
-    });
-    expect(typeof written.at).toBe("string");
-    expect(((await stat(record(root))).mode & 0o777).toString(8)).toBe("600");
   });
 
   it.each([{ storeLoaded: false }, { registryRestored: false }])(
     "says the registry was not read with %o",
     async (unread) => {
-      const h = build({ root: await privateTemp(), ...unread });
+      const h = build({ ...unread });
       await h.host.initializeCodexContextController();
       await h.host.reconcileContextAfterRestart();
       expect(h.restore.mock.calls[0]?.[1]).toBe(false);
@@ -506,21 +449,16 @@ describe("restart reconciliation", () => {
       { status: "kept", code: "EXECUTION_FENCE_UNRECONCILED", held: false },
     ],
   ])("keeps the recovery of %o", async (answer, recovery) => {
-    const root = await privateTemp();
-    const h = build({ root, restore: async () => restored(answer) });
+    const h = build({ restore: async () => restored(answer) });
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
     expect(h.host.recovery.get()).toEqual(recovery);
-    expect(JSON.parse(await readFile(record(root), "utf8"))).toMatchObject(
-      recovery,
-    );
   });
 
   it.each(["lost", "refused"])(
     "shows stored context as blocked and recovers nothing when the answer is %s",
     async (status) => {
-      const root = await privateTemp();
-      const h = build({ root, restore: async () => ({ status, code: "X" }) });
+      const h = build({ restore: async () => ({ status, code: "X" }) });
       h.registry.admit(task(threadA, "A"));
       h.registry.admit(task(threadB, "Quiet"));
       h.registry.setContext(threadA, {
@@ -540,33 +478,11 @@ describe("restart reconciliation", () => {
       expect(h.registry.get(threadB)?.context ?? null).toBeNull();
       // The connector stays closed: nothing was proved.
       expect(h.host.recovery.get()).toBeNull();
-      await expect(stat(record(root))).rejects.toMatchObject({
-        code: "ENOENT",
-      });
     },
   );
 
-  it("keeps the recovery result when it cannot be recorded", async () => {
-    const root = await privateTemp();
-    const blocker = path.join(root, "blocker");
-    await writeFile(blocker, "file");
-    const h = build({
-      root,
-      recoveryFile: path.join(blocker, "sub", "fence-recovery.json"),
-    });
-    await h.host.initializeCodexContextController();
-    await expect(
-      h.host.reconcileContextAfterRestart(),
-    ).resolves.toBeUndefined();
-    expect(h.host.recovery.get()).toEqual({
-      status: "reconciled",
-      unresolved: 0,
-    });
-  });
-
   it("replaces a restored task's context by what Go holds, and saves only a change", async () => {
     const h = build({
-      root: await privateTemp(),
       restore: async () => restored({ views: [view(threadA)] }),
     });
     h.registry.admit(task(threadA, "Unknown"));
@@ -593,7 +509,7 @@ describe("restart reconciliation", () => {
   });
 
   it("neither saves nor publishes when no context changed", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     h.registry.admit(task(threadA, "Task"));
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
@@ -603,7 +519,6 @@ describe("restart reconciliation", () => {
 
   it("keeps the stored context when saving a changed one fails", async () => {
     const h = build({
-      root: await privateTemp(),
       persist: async () => {
         throw new Error("disk");
       },
@@ -622,7 +537,7 @@ describe("restart reconciliation", () => {
 
 describe("cells", () => {
   it("reflect the state the owner holds and what main writes back", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     expect(h.host.controller.get()).toBeNull();
     expect(h.host.recovery.get()).toBeNull();
     expect(h.host.routeB.get()).toBeNull();
@@ -645,7 +560,7 @@ describe("cells", () => {
   });
 
   it("a second controller start builds a fresh controller over the cells", async () => {
-    const h = build({ root: await privateTemp() });
+    const h = build({});
     await h.host.initializeCodexContextController();
     await h.host.initializeCodexContextController();
     expect(h.createCodexContextController).toHaveBeenCalledTimes(2);

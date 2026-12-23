@@ -52,8 +52,7 @@ export type TaskAssemblyPorts = Pick<
     | "callerRelay"
   > &
   Readonly<{
-    statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
-      ReturnType<ThreadAssemblyPorts["statePaths"]>;
+    statePaths: NativeAssemblyPorts["statePaths"];
     // The Go core, which owns the live tasks and the Route B turns; null while
     // there is none.
     desktopGoCore: () => Pick<
@@ -64,7 +63,6 @@ export type TaskAssemblyPorts = Pick<
     env: Readonly<Record<string, string | undefined>>;
     demoMode: boolean;
     expectedTasks: DemoPorts["expectedTasks"];
-    runtimeTasks: DemoPorts["runtimeTasks"];
     activeDesktopIdentity: RoutePorts["activeDesktopIdentity"];
     displayProductName: string;
     runtimeEnvironment: string;
@@ -167,7 +165,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
 
   function productTasksState() {
     return (productTasksCache ??= createProductTasksState({
-      runtimeTasks: ports.runtimeTasks,
       expectedTasks: ports.expectedTasks,
       demoMode,
       liveSnapshot: () => tasksOf(taskOwner),
@@ -275,7 +272,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   });
 
   const thread = assembleTaskThread({
-    statePaths,
     contextOwnerId: ports.contextOwnerId,
     contextProviderProfileId: ports.contextProviderProfileId,
     contextModel: ports.contextModel,

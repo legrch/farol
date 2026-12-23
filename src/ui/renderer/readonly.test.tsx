@@ -456,7 +456,6 @@ describe("ChatReadonly bounded component", () => {
     await h.render("remounted");
     expect(h.calls()).toEqual([]);
     expect(h.f.api.task).not.toHaveBeenCalled();
-    expect(h.f.api.snapshot).not.toHaveBeenCalled();
     expect(h.host.textContent).not.toMatch(/sign.in|Open ChatGPT/iu);
     expect(
       [...h.host.querySelectorAll("button")].some((button) =>
@@ -671,13 +670,7 @@ describe("ChatReadonly bounded component", () => {
     const h = await mount();
     await h.select();
     await act(async () => {
-      h.f.emit("runtime", {
-        state: "offline",
-        error: null,
-        identity: null,
-        embeddedNode: null,
-        embeddedElectron: null,
-      });
+      h.f.emit("tasks", {});
       h.button("Choose file…").click();
     });
     expect(h.calls()).toEqual([]);

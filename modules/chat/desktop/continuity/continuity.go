@@ -32,6 +32,7 @@ type Contexts interface {
 	Confirm(context.Context, app.ConfirmCommand) (*app.ConfirmResult, error)
 	Restore(context.Context, app.RestoreCommand) (*app.RestoreResult, error)
 	Delete(context.Context, app.DeleteCommand) (*app.DeleteResult, error)
+	Limits(context.Context, app.LimitsQuery) (*app.LimitsResult, error)
 }
 
 // Ports are what the desktop answers for the owner it is given to.
@@ -195,7 +196,7 @@ func (a *Adapter) leave() {
 }
 
 // open names the provider profile whose contexts this launch owns.
-func (a *Adapter) open(_ context.Context, body wire.ChatSessionOwner) (*desktop.Outcome, error) {
+func (a *Adapter) open(ctx context.Context, body wire.ChatSessionOwner) (*desktop.Outcome, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.shut {
@@ -212,7 +213,17 @@ func (a *Adapter) open(_ context.Context, body wire.ChatSessionOwner) (*desktop.
 	if a.name != body.Owner || a.profile != body.Profile {
 		return refused("context_session_owner_mismatch")
 	}
-	return answer("Empty", wire.Empty{})
+	result, err := a.owner.Limits(ctx, app.LimitsQuery{})
+	if err != nil {
+		return refused("context_session_open_failed")
+	}
+	limits := result.Limits
+	return answer("ChatSessionOpened", wire.ChatSessionOpened{
+		MaximumCheckpointContentBytes: uint32(limits.Content),
+		RetainedTailMaximumBytes:      uint32(limits.RetainedTail),
+		MaximumHandoffBytes:           uint32(limits.Handoff),
+		MaximumNextPromptCharacters:   uint32(limits.NextPrompt),
+	})
 }
 
 func (a *Adapter) persisted(s session.Session) {

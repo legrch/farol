@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { agentCells, taskCells } from "../host/state";
+import { agentCells } from "../host/state";
+import { TaskMutationGate } from "./gate";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 
 // Only a command that parses is recorded as an operation; both reach the same
@@ -18,7 +19,18 @@ function fixture() {
     taskFailure: (error: string) => ({ ok: false, error }),
     desktopAdmission,
     operationsStore,
-    taskState: taskCells(),
+    // What a command reads before its refusal: Go judges it, and here refuses
+    // it as a closed desktop's.
+    taskMutations: new TaskMutationGate(),
+    writable: () => true,
+    chatGptTaskAdmissionReady: () => true,
+    chatGptRoute: () => ({}),
+    owner: {
+      steps: async () => ({
+        status: "refused",
+        code: "TASK_OPERATION_IN_PROGRESS",
+      }),
+    },
     agent: agentCells(),
     buildIdentity: { buildId: "build" },
     native: {},
@@ -51,7 +63,9 @@ describe("task dispatch assembly", () => {
 
   it("asks for the operations store for a command that parses", async () => {
     const { runProductTaskCommand, operationsStore } = fixture();
-    await runProductTaskCommand({ kind: "task.create-chatgpt" });
+    await expect(
+      runProductTaskCommand({ kind: "task.create-chatgpt" }),
+    ).resolves.toEqual({ ok: false, error: "TASK_OPERATION_IN_PROGRESS" });
     expect(operationsStore).toHaveBeenCalledTimes(1);
   });
 });

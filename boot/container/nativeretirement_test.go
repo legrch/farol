@@ -1705,7 +1705,7 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 		"fresh-claim": {fault: func(t *testing.T, launch *NativeLaunch, _ *startProbe) {
 			fresh(launch)
 			write(t, filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.claim"), "", 0644)
-		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim"}},
+		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim"}},
 		"fresh-journal": {fault: func(t *testing.T, launch *NativeLaunch, probe *startProbe) {
 			fresh(launch)
 			probe.cancel = "journal"

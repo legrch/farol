@@ -7,14 +7,14 @@ import "testing"
 func TestAnIntentIsGrantedOnce(t *testing.T) {
 	directory := private(t)
 	h := started(t, directory)
-	h.record("chat.operation.prepare", previews)
-	if first := h.intent(key); !first.Granted || first.Record.Phase != "dispatch_intent" {
+	h.record("chat.operation.prepare", attempted)
+	if first := h.intent(attemptKey); !first.Granted || first.Record.Phase != "dispatch_intent" {
 		t.Fatal(first)
 	}
-	if h.intent(key).Granted {
+	if h.intent(attemptKey).Granted {
 		t.Fatal("a repeated intent permits a second Send")
 	}
 	again := serve(t, directory)
-	again.refused("chat.operation.intent", key, "CHATGPT_TASK_JOURNAL_FAILED")
-	h.refused("chat.operation.intent", `{"operationId":"`+other+`"}`, "CHATGPT_TASK_JOURNAL_NOT_FOUND")
+	again.refused("chat.operation.intent", attemptKey, "CHATGPT_TASK_JOURNAL_FAILED")
+	h.refused("chat.operation.intent", `{"attempt":"`+other+`","operationId":"`+other+`"}`, "CHATGPT_TASK_JOURNAL_NOT_FOUND")
 }

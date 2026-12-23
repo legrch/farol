@@ -72,7 +72,6 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
       contextHost: { routeB: createCell<unknown>(null) },
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
-      ownedLocalRuntimes: new Map(),
       stopRuntime() {},
     }),
   );

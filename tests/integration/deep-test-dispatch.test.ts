@@ -8,6 +8,9 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { ledgerBridge } from "../support/ledger";
+import { preparedBridge } from "../support/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { createCleanups } from "../../apps/desktop/host/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 
 // Exercises the production deep-test host module against a ledger in memory and
@@ -216,27 +219,30 @@ it("retains an unknown result without re-sending", async () => {
   });
 });
 
-// The production ChatGPT command handler with a controlled ledger refusal: no Send.
+// The production ChatGPT command handler with a controlled refusal by Go: the
+// permit of an attachment task, the judgement of a read-only one. No Send.
 it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
-  "reserves the chat lane before dispatch-intent preparation for %s",
+  "reserves the chat lane before Go is asked for %s",
   async (kind) => {
     let reached!: () => void;
-    const intentReached = new Promise<void>((resolve) => {
+    const asked = new Promise<void>((resolve) => {
       reached = resolve;
     });
     let answer!: () => void;
-    const intentAnswered = new Promise<void>((resolve) => {
+    const answered = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    const verification = { controlled: true };
+    const refusal = async () => {
+      reached();
+      await answered;
+      return {
+        status: "refused",
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      } as const;
+    };
     const pending = {
       operationId: "controlled-operation",
-      expiresAt: Date.now() + 60_000,
       conversationMark: 0,
-      chatGptVerification: verification,
-      workspaceId: "controlled-workspace",
-      computerGeneration: 1,
-      prompt: "controlled prompt",
       attachments: { attachments: [] },
     };
     const route = { runReadonlyTask: vi.fn() };
@@ -246,32 +252,11 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
       pendingChatGptReadonlyTask:
         kind === "chatgpt.submit-readonly-task" ? pending : null,
     });
-    const snapshot = {
-      status: "ready",
-      settings: {
-        setup: {
-          chatgpt: { outcomeUnknown: false, verified: verification },
-          computer: {
-            verified: {
-              workspaceId: pending.workspaceId,
-              configRevision: 1,
-            },
-          },
-        },
-        computer: {
-          generation: 1,
-          workspaces: [{ workspaceId: pending.workspaceId }],
-        },
-      },
-    };
-    const operationLedger = createOperationLedger(() =>
-      ledgerBridge({
-        intent: async () => {
-          reached();
-          await intentAnswered;
-          return { status: "refused", code: "CHATGPT_TASK_JOURNAL_FAILED" };
-        },
-      }),
+    const operationLedger = createOperationLedger(() => ledgerBridge());
+    const go = preparedBridge(
+      kind === "chatgpt.submit-attachment-task"
+        ? { submit: refusal }
+        : { current: refusal },
     );
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
@@ -283,9 +268,14 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
           (kind === "chatgpt.submit-attachment-task" ? pending : null) as never,
         pendingChatGptReadonlyTask: () =>
           (kind === "chatgpt.submit-readonly-task" ? pending : null) as never,
-        configuration: () => ({ snapshot: () => snapshot }) as never,
-        verifyStagedChatGptAttachments: async () => {},
+        configuration: () => ({ snapshot: () => undefined }) as never,
+        buildIdentity: { buildId: "controlled-build" },
         operationLedger,
+        preparedTasks: createPreparedTasks(
+          () => go,
+          operationLedger,
+          createCleanups(),
+        ),
         configurationFailure: (error: string) =>
           ({ ok: false, error }) as never,
       }),
@@ -294,9 +284,9 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
       handler.configureAdmittedChatgpt(command as never);
     const first = submit({ kind, operationId: pending.operationId });
     await Promise.race([
-      intentReached,
+      asked,
       first.then(() => {
-        throw Error("Journal barrier not reached");
+        throw Error("Barrier not reached");
       }),
     ]);
     const competingCheck = context.desktopAdmission.acquire("chatgpt-task");
