@@ -282,7 +282,7 @@ describe("context session bridge", () => {
     const bridge = new ContextSessionBridge(go.client, seen);
     void bridge.poll();
     const waiting = bridge.restore([], true, "m");
-    go.push({ ask: { ask: "1", kind: "lower" } });
+    go.push({ ask: { ask: "1", kind: "dispose" } });
     await expect(waiting).resolves.toEqual({
       status: "lost",
       code: "context_session_channel_lost",
@@ -299,7 +299,7 @@ describe("context session bridge", () => {
     const seen = callbacks();
     const bridge = new ContextSessionBridge(go.client, seen);
     void bridge.poll();
-    go.push({ ask: { ask: "1", kind: "lower" } });
+    go.push({ ask: { ask: "1", kind: "dispose" } });
     await vi.waitFor(() => expect(go.calls).toHaveLength(1));
     await expect(bridge.deliver("c")).resolves.toMatchObject({
       status: "done",
