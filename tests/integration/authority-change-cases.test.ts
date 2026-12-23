@@ -519,7 +519,7 @@ const rows: [string, unknown, Plan][] = [];
 const row = (name: string, command: unknown, plan: Plan = {}) =>
   rows.push([name, command, plan]);
 
-const rename_ = { kind: "computer.rename", name: "Another" };
+const renaming = { kind: "computer.rename", name: "Another" };
 const access = {
   kind: "computer.update-access",
   workspaceId,
@@ -546,7 +546,7 @@ const key = {
 
 // The pipeline: admission and the changes that never drain.
 row("an unknown command", { kind: "computer.unheard-of" });
-row("no settings service", rename_, { unconfigured: true });
+row("no settings service", renaming, { unconfigured: true });
 row(
   "the browser is shown",
   { kind: "chatgpt.present-browser" },
@@ -561,13 +561,13 @@ row("a free command beside everything", general, {
   held: true,
 });
 row("a free command the change refuses", general, { apply: "refused" });
-row("an Agent runs", rename_, { agent: true });
-row("an Agent is named before the connector", rename_, {
+row("an Agent runs", renaming, { agent: true });
+row("an Agent is named before the connector", renaming, {
   agent: true,
   running: true,
 });
-row("the connector runs", rename_, { running: true });
-row("a task of the connector runs", rename_, { busy: true });
+row("the connector runs", renaming, { running: true });
+row("a task of the connector runs", renaming, { busy: true });
 row(
   "a host change beside a running connector",
   { kind: "host.verify-codex" },
@@ -603,22 +603,22 @@ row("the key change over an unfinished stop", key, { custody: "pending" });
 row("the key change over an unreadable journal", key, { custody: "throws" });
 row("the key change that is refused", key, { apply: "refused" });
 row("the key change that throws", key, { apply: "throws" });
-row("a change while the authority is held", rename_, { held: true });
-row("a stopped change", rename_);
-row("a stopped change over an unfinished stop", rename_, {
+row("a change while the authority is held", renaming, { held: true });
+row("a stopped change", renaming);
+row("a stopped change over an unfinished stop", renaming, {
   custody: "pending",
 });
-row("a stopped change over an unreadable journal", rename_, {
+row("a stopped change over an unreadable journal", renaming, {
   custody: "throws",
 });
-row("the lifecycle cannot begin a stop", rename_, {
+row("the lifecycle cannot begin a stop", renaming, {
   on: [["lifecycle:begin", "throw"]],
 });
-row("the lifecycle cannot confirm a stop", rename_, {
+row("the lifecycle cannot confirm a stop", renaming, {
   on: [["lifecycle:confirm", "throw"]],
 });
-row("a stopped change that is refused", rename_, { apply: "refused" });
-row("a stopped change that throws", rename_, { apply: "throws" });
+row("a stopped change that is refused", renaming, { apply: "refused" });
+row("a stopped change that throws", renaming, { apply: "throws" });
 row("a folder change with the connector stopped", access);
 row("a folder change over an unconfirmed stop", access, {
   unconfirmed: [true],

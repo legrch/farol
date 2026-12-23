@@ -291,8 +291,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 				moved && entry.SettingsIntent.NextDigest != now {
 				t.Fatal("settings", moved, now, before)
 			}
-			// The reopened journal admits no step of the old stop and, until it
-			// is complete, no new change.
+			// Until the stop is complete no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
 			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
 				!pending && got.Status != service.Done {
