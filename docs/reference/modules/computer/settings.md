@@ -47,6 +47,9 @@ The desktop writes nothing and judges nothing about the file.
 | `stop`    | Publish the one stopped document of an original stop, after its journal intent.          |
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
+The desktop no longer asks `clear` or `release`: the
+[folder commands](folder.md) acknowledge and give up a guarded edit in Go.
+
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered
 `settings_document_repeated`, which the desktop reads as unknown.
