@@ -23,7 +23,9 @@ export type TaskCloseResult =
       code:
         | "TASK_OPERATION_IN_PROGRESS"
         | "TASK_NOT_FOUND"
-        | "TASK_STATE_UNAVAILABLE";
+        | "TASK_STATE_UNAVAILABLE"
+        // The removal may be saved; private state is kept.
+        | "TASK_OUTCOME_UNKNOWN";
     }>;
 
 // What the lifecycle needs from the product. The task registry, the task
@@ -173,9 +175,11 @@ export function createRouteBTaskLifecycle(
           return {
             ok: false,
             code:
-              removed.code === "TASK_NOT_FOUND"
-                ? "TASK_NOT_FOUND"
-                : "TASK_STATE_UNAVAILABLE",
+              removed.status === "unknown"
+                ? "TASK_OUTCOME_UNKNOWN"
+                : removed.code === "TASK_NOT_FOUND"
+                  ? "TASK_NOT_FOUND"
+                  : "TASK_STATE_UNAVAILABLE",
           };
         }
         // Only once the removal is saved is private state removed: a removal

@@ -1608,9 +1608,28 @@ describe("task.start-agent", () => {
     const h = await build({ tasks: [only] });
     h.go.loseNext();
     expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_STATE_UNAVAILABLE"),
+      h.failure("TASK_OUTCOME_UNKNOWN"),
     );
     expect(await h.agentStore.load(only.taskId)).not.toBeNull();
+  });
+});
+
+describe("a change that may be stored", () => {
+  it.each([
+    { kind: "task.rename", label: "Renamed" },
+    { kind: "task.pin", pinned: true },
+    { kind: "task.create-chatgpt" },
+  ])("$kind is not answered as refused", async (command) => {
+    const only = task(1);
+    const h = await build({ tasks: [only] });
+    h.go.loseNext();
+    expect(
+      await h.run(
+        command.kind === "task.create-chatgpt"
+          ? command
+          : { ...command, taskId: only.taskId },
+      ),
+    ).toEqual(h.failure("TASK_OUTCOME_UNKNOWN"));
   });
 });
 

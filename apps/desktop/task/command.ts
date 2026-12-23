@@ -41,6 +41,7 @@ export type TaskCommandError =
   | "TASK_SURFACE_UNREACHABLE"
   | "TASK_OPERATION_IN_PROGRESS"
   | "TASK_STATE_UNAVAILABLE"
+  | "TASK_OUTCOME_UNKNOWN"
   | "TASK_NOT_RUNNING"
   | "TASK_CANCEL_FAILED"
   | "TASK_CANCEL_PAGE_CHANGED"
@@ -248,9 +249,13 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   }
 
   // What a rename or a pin that was not kept answers.
-  const editFailure = (code: string): Result =>
+  const editFailure = (answer: { status: string; code: string }): Result =>
     taskFailure(
-      code === "TASK_NOT_FOUND" ? "TASK_NOT_FOUND" : "TASK_STATE_UNAVAILABLE",
+      answer.status === "unknown"
+        ? "TASK_OUTCOME_UNKNOWN"
+        : answer.code === "TASK_NOT_FOUND"
+          ? "TASK_NOT_FOUND"
+          : "TASK_STATE_UNAVAILABLE",
     );
 
   // A Cancel is never queued behind another and never takes another's result.
@@ -371,6 +376,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           });
           if (started.status !== "done") {
             const { code } = started;
+            if (started.status === "unknown") {
+              return taskFailure("TASK_OUTCOME_UNKNOWN");
+            }
             return taskFailure(
               started.status === "refused" &&
                 (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
@@ -420,7 +428,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const ref = owner.ref(command.data.taskId);
         if (!ref) return taskFailure("TASK_NOT_FOUND");
         const renamed = await owner.edit(ref, { label: command.data.label });
-        if (renamed.status !== "done") return editFailure(renamed.code);
+        if (renamed.status !== "done") return editFailure(renamed);
         liveTaskRoutes
           .get(command.data.taskId)
           ?.setTitle(`${command.data.label.trim()} · Farol`);
@@ -431,7 +439,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const ref = owner.ref(command.data.taskId);
         if (!ref) return taskFailure("TASK_NOT_FOUND");
         const pinned = await owner.edit(ref, { pinned: command.data.pinned });
-        if (pinned.status !== "done") return editFailure(pinned.code);
+        if (pinned.status !== "done") return editFailure(pinned);
         publishTasksState();
         return taskSuccess(command.data.taskId);
       }
@@ -560,6 +568,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       const admitted = await owner.admit({ origin: "owner" });
       if (admitted.status !== "done") {
         const { code } = admitted;
+        if (admitted.status === "unknown") {
+          return taskFailure("TASK_OUTCOME_UNKNOWN");
+        }
         return taskFailure(
           admitted.status === "refused" &&
             (code === "TASK_CAPACITY_REACHED" ||
