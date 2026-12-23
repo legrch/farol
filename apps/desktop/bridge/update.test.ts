@@ -7,7 +7,7 @@ import {
 import { InstalledUpdateViewSchema } from "../../../src/modules/release/contract/installed";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import type { Client } from "./client.ts";
-import { RequestNotSentError } from "./errors.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { UpdateDriver } from "./update.ts";
 import type { Outcome } from "./wire.ts";
 
@@ -502,6 +502,48 @@ describe("release updater scenario table through the driver", () => {
     for (const [index, step] of all.entries()) await run(step, `step ${index}`);
   });
 
+  // The rows below compare every view with the one the TypeScript class gives
+  // for them, so parity holds in each state only if the rows reach it.
+  it("reaches every state the renderer can show", () => {
+    const views = table.cases
+      .filter((row) => !differing.includes(row.name))
+      .flatMap((row) => [
+        ...(row.given ? table.givens[row.given]!.steps : []),
+        ...row.steps,
+      ])
+      .map((step) => resolve(step.view) as Fields);
+    const seen = (read: (view: Fields) => unknown) =>
+      [...new Set(views.map(read).filter((value) => value !== undefined))]
+        .map(String)
+        .sort();
+    const nested = (name: string, field: string) => (view: Fields) =>
+      (view[name] as Fields | undefined)?.[field];
+    expect(seen((view) => view.phase)).toStrictEqual([
+      "applying",
+      "available",
+      "checking",
+      "downloading",
+      "failed",
+      "idle",
+      "ready",
+      "recovery",
+    ]);
+    expect(seen(nested("progress", "stage"))).toStrictEqual([
+      "transferring",
+      "verifying",
+    ]);
+    expect(seen(nested("notice", "seen"))).toStrictEqual(["false", "true"]);
+    for (const choice of [
+      "automaticUpdatePreference",
+      "installOnQuitPreference",
+    ])
+      expect(seen(nested(choice, "status"))).toStrictEqual([
+        "blocked",
+        "confirmed",
+        "unknown",
+      ]);
+  });
+
   it("names only rows that exist as differing or recorded", () => {
     const names = table.cases.map((row) => row.name);
     for (const name of differing) expect(names).toContain(name);
@@ -700,6 +742,35 @@ describe("release update driver over a pipe", () => {
     }
   });
 
+  // What each port answers when it does what it was asked.
+  const given: Record<string, unknown> = {
+    recover: { ok: true, update: null },
+    discover: { ok: true, available: false },
+    download: { ok: true, update: ready },
+    retain: undefined,
+    prepareLocal: { ok: true, update: ready },
+    skip: { ok: true },
+    defer: { ok: true },
+    restart: { status: "accepted" },
+    restore: { status: "accepted" },
+    applyOnQuit: { status: "accepted" },
+    notice: { key: "version:2.0.0", seen: false, blockedBy: null },
+    noticeSeen: { ok: true },
+    noticeFailureResolved: { ok: true },
+    readAutomaticUpdatePreference: { status: "confirmed", enabled: false },
+    readInstallOnQuitPreference: {
+      status: "confirmed",
+      scope: "install-on-normal-quit",
+      enabled: false,
+    },
+    writeAutomaticUpdatePreference: { status: "confirmed", enabled: true },
+    writeInstallOnQuitPreference: {
+      status: "confirmed",
+      scope: "install-on-normal-quit",
+      enabled: true,
+    },
+  };
+
   const choice = (status: string, code: string) => ({
     status,
     enabled: false,
@@ -865,6 +936,42 @@ describe("release update driver over a pipe", () => {
         "UPDATE_NOTICE_OUTCOME_UNKNOWN",
       );
       expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(lostAt)(
+    "performs %s once when the reply to its answer is lost",
+    async (kind, port, fields) => {
+      const wire = pipe();
+      wire.ports.recover!.mockImplementationOnce(async () => ({
+        ok: true,
+        update: ready,
+      }));
+      await wire.ready(choices);
+      await wire.effect({ effect: "1", kind: "recover" });
+      await wire.answered("1");
+      const before = wire.ports[port]!.mock.calls.length;
+      wire.ports[port]!.mockImplementation(async () => given[port]);
+      const effect = {
+        effect: "3",
+        kind,
+        ...(kind === "notice" ? { view: offered } : {}),
+        ...(kind.startsWith("write") ? { enabled: true } : {}),
+        ...fields,
+      };
+      await wire.effect(effect);
+      const answer = await wire.take("answer");
+      expect(answer.body.body).not.toStrictEqual({ result: "lost" });
+      const next = await wire.take("next");
+      answer.fail(new BridgeError("unknown", "response_timeout"));
+      await settle();
+      const requests = wire.log.length;
+      // Go may still have the effect: it is not performed or answered again.
+      next.reply(ok({ effect }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(wire.ports[port]!.mock.calls).toHaveLength(before + 1);
+      expect(wire.sent("answer")).toHaveLength(2);
+      expect(wire.log).toHaveLength(requests);
     },
   );
 
@@ -1321,6 +1428,56 @@ describe("release update driver over a pipe", () => {
     (await wire.take("close")).reply(closeUnconfirmed);
     await rejected;
   });
+
+  // Each of these is what Quit can find under way. The close must not end
+  // before the port did, or the core goes before the answer reaches Go and the
+  // process before a choice is written.
+  it.each([
+    ["a check", { kind: "discover" }, "discover"],
+    ["a download", { kind: "download" }, "download"],
+    [
+      "a consent write",
+      { kind: "writeAutomaticUpdatePreference", enabled: true },
+      "writeAutomaticUpdatePreference",
+    ],
+    [
+      "an apply",
+      { kind: "applyOnQuit", package: named, deadlineAt: "5000" },
+      "applyOnQuit",
+    ],
+  ] as const)(
+    "waits on close for %s under way and answers it",
+    async (_stage, effect, port) => {
+      const wire = pipe();
+      let finish!: (value: unknown) => void;
+      wire.ports.recover!.mockImplementationOnce(async () => ({
+        ok: true,
+        update: ready,
+      }));
+      await wire.ready(choices);
+      await wire.effect({ effect: "1", kind: "recover" });
+      await wire.answered("1");
+      wire.ports[port]!.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      await wire.effect({ effect: "3", ...effect });
+      let closed = false;
+      const closing = wire.driver.close().then(() => {
+        closed = true;
+      });
+      (await wire.take("close")).reply(ok());
+      await settle();
+      expect(closed).toBe(false);
+      expect(wire.sent("answer")).toHaveLength(1);
+      finish(given[port]);
+      await wire.answered("3");
+      await closing;
+      expect(wire.ports[port]).toHaveBeenCalledOnce();
+    },
+  );
 
   it("confirms nothing after a notice write it abandoned", async () => {
     const wire = pipe({
