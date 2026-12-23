@@ -90,6 +90,14 @@ export function createConfigurationPipeline(
   ): Promise<ProductConfigurationResult> {
     if (desktopAdmission.closed())
       return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+    // A support export needs no settings and no authority, and fences nothing:
+    // it is no configuration request an update or the connection waits for.
+    const parsed = ProductConfigurationCommandSchema.safeParse(value);
+    if (parsed.success && parsed.data.kind === "support.export")
+      return deliverConfigurationReply(
+        parsed.data.kind,
+        await configureAdmittedProduct(parsed.data),
+      );
     return desktopAdmission.withConfigurationRequest(async () => {
       return await configureUnfencedProduct(value);
     });

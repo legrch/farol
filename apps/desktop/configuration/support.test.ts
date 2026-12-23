@@ -618,12 +618,27 @@ describe("support.export", () => {
     expect(s.exportSupport).toHaveBeenCalledTimes(1);
   });
 
+  it("says nothing of a missing core where the core wrote", async () => {
+    const result = await scene().run(exportCommand);
+    expect(result).toMatchObject({ ok: true });
+    expect(result).not.toHaveProperty("evidence.withoutCore");
+  });
+
+  it("answers without settings where main holds no settings object", async () => {
+    const s = scene({ configuration: () => null, desktopGoCore: () => null });
+    await expect(s.run(exportCommand)).resolves.toMatchObject({
+      ok: true,
+      snapshot: errorSnapshot,
+      evidence: { kind: "support.exported", fileName: "support.json" },
+    });
+  });
+
   it("has the bundled executable write where there is no core", async () => {
     const s = scene({ desktopGoCore: () => null });
     const result = await s.run(exportCommand);
     expect(result).toMatchObject({
       ok: true,
-      evidence: { kind: "support.exported" },
+      evidence: { kind: "support.exported", withoutCore: true },
     });
     expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
     expect(s.exportSupport).not.toHaveBeenCalled();
@@ -632,7 +647,10 @@ describe("support.export", () => {
   it("has it write what never left for the core, and only that", async () => {
     const s = scene();
     s.exportSupport.mockRejectedValueOnce(new ExportUnsentError());
-    await expect(s.run(exportCommand)).resolves.toMatchObject({ ok: true });
+    await expect(s.run(exportCommand)).resolves.toMatchObject({
+      ok: true,
+      evidence: { withoutCore: true },
+    });
     expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
     expect(s.supportWithoutCore.mock.calls[0]![0]).toBe(
       s.exportSupport.mock.calls[0]![0],

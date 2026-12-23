@@ -8,9 +8,22 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { exportSupport } from "../../apps/desktop/bridge/evidence";
+import {
+  createConfigurationDispatch,
+  type ConfigurationDispatchPorts,
+} from "../../apps/desktop/configuration/dispatch";
+import {
+  createConfigurationPipeline,
+  type ConfigurationPipelinePorts,
+} from "../../apps/desktop/configuration/pipeline";
+import { DesktopAdmission } from "../../apps/desktop/host/admission";
+import { configurationFailures } from "../../apps/desktop/host/failure";
 import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
 import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import {
+  ProductConfigurationService,
+  ProductSettingsStore,
+} from "../../apps/desktop/configuration/product";
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
@@ -89,7 +102,14 @@ async function bundled(root: string) {
   return { artifactRoot, write };
 }
 
-async function scene(core: "running" | "none" | "gone" = "running") {
+type Core = "running" | "none" | "gone";
+
+// What main holds as its settings: the running service, one over a file it
+// cannot read, or nothing at all.
+async function scene(
+  core: Core = "running",
+  held: "read" | "unreadable" | "absent" = "read",
+) {
   const root = realpathSync(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
   );
@@ -98,6 +118,20 @@ async function scene(core: "running" | "none" | "gone" = "running") {
     new ProductSettingsStore({ root: path.join(root, "state") }),
   );
   await configuration.initialize();
+  let shown: ProductConfigurationService | null = configuration;
+  if (held === "absent") shown = null;
+  if (held === "unreadable") {
+    const state = path.join(root, "unreadable");
+    await fs.mkdir(state, { mode: 0o700 });
+    await fs.writeFile(path.join(state, "config.json"), "{", {
+      mode: 0o600,
+    });
+    shown = new ProductConfigurationService(
+      new ProductSettingsStore({ root: state }),
+    );
+    await shown.initialize();
+  }
+  const { configurationFailure } = configurationFailures(() => shown);
   const store = new OperationsStore(() => configuration.core!.client);
   stores.push(store);
   const sent: SupportExportRequest[] = [];
@@ -105,12 +139,8 @@ async function scene(core: "running" | "none" | "gone" = "running") {
   const chosen = { target: path.join(root, "Farol-Support.json") };
   const handler = createConfigurationSupport(
     scriptedSupportPorts({
-      configuration: () => configuration,
-      configurationFailure: (error) => ({
-        ok: false,
-        error,
-        snapshot: configuration.snapshot(),
-      }),
+      configuration: () => shown,
+      configurationFailure,
       selectedSupportExportTarget: async () => chosen.target,
       productTasksState: () => ({ tasks: [{}, {}] }),
       operationsStore: () => store,
@@ -135,8 +165,32 @@ async function scene(core: "running" | "none" | "gone" = "running") {
       taskSurfaceFailures: new Map(),
     }),
   );
-  const run = () =>
-    handler.configureAdmittedSupport({ kind: "support.export" });
+  // The window's command through every guard main has on its way.
+  const dispatch = createConfigurationDispatch({
+    configuration: () => shown,
+    configurationFailure,
+    operationsStore: () => store,
+    configurationSupport: () => handler,
+    configurationReplyFault: () => "deliver",
+    configureProductObserved: (value: unknown) =>
+      pipeline.configureNewProductRequest(value),
+  } as unknown as ConfigurationDispatchPorts);
+  const pipeline = createConfigurationPipeline({
+    configuration: () => shown,
+    configurationFailure,
+    desktopAdmission: new DesktopAdmission({
+      chatGptReadonlyTask: () => false,
+      directChatStart: () => false,
+      chatGptAttachmentTask: () => false,
+      workspaceEdit: () => false,
+      codexAgent: () => false,
+      hostCheck: () => false,
+      connectorStart: () => false,
+    }),
+    deliverConfigurationReply: dispatch.deliverConfigurationReply,
+    configureAdmittedProduct: dispatch.configureAdmittedProduct,
+  } as unknown as ConfigurationPipelinePorts);
+  const run = () => dispatch.configureProduct({ kind: "support.export" });
   const written = async () => {
     const content = await fs.readFile(chosen.target);
     return { content, report: JSON.parse(content.toString("utf8")) };
@@ -303,12 +357,18 @@ describe("content-free support export", () => {
         .digest("hex"),
       relativePath: "original.txt",
     });
-    // The operation still under way is named by the desktop, which alone knows.
-    expect(operations.activeLifecycleIds).toEqual([
-      operations.entries.find(
-        (entry: { kind: string }) => entry.kind === "general.update",
-      ).lifecycle.id,
-    ]);
+    // The operations still under way, the export among them, are named by the
+    // desktop, which alone knows.
+    expect(operations.activeLifecycleIds.slice().sort()).toEqual(
+      ["general.update", "support.export"]
+        .map(
+          (kind) =>
+            operations.entries.find(
+              (entry: { kind: string }) => entry.kind === kind,
+            ).lifecycle.id,
+        )
+        .sort(),
+    );
     // The label names operations, as in the Activity view; nothing else of the
     // owner leaves.
     const { operations: _, ...rest } = report;
@@ -420,6 +480,41 @@ describe("content-free support export", () => {
     });
     expect(content.toString("utf8")).not.toContain("OWNER-TOKEN-CANARY");
   });
+
+  it.each([
+    ["the settings cannot be read", "none", "unreadable"],
+    ["main holds no settings object", "none", "absent"],
+    // A core that fails to start ends startup; this is a window without one.
+    ["no core was ever started", "none", "read"],
+    ["the core was lost while running", "running", "read"],
+  ] as const)(
+    "gives a file through the one-shot run when %s",
+    async (_label, core, held) => {
+      const s = await scene(core, held);
+      if (core === "running") await s.configuration.stopCore();
+
+      const result = await s.run();
+
+      const { content, report } = await s.written();
+      expect(result).toMatchObject({
+        ok: true,
+        snapshot: {
+          status: held === "read" ? "ready" : "error",
+        },
+        evidence: {
+          kind: "support.exported",
+          bytes: content.length,
+          withoutCore: true,
+        },
+      });
+      expect(report).toMatchObject({
+        build: buildIdentity,
+        operations: { entries: [], readIncomplete: true },
+      });
+      // Lost, the core is asked once and never got the command.
+      expect(s.sent).toHaveLength(core === "running" ? 2 : 1);
+    },
+  );
 
   it("keeps the writer's refusals and starts nothing that fails the recheck", async () => {
     const s = await scene("none");

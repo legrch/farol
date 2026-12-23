@@ -714,7 +714,7 @@ describe("unresolved operation boundaries", () => {
       "unknown",
     );
   });
-  it("does not repeat an export whose result is unknown after reopening", async () => {
+  it("may save again after an export whose result is unknown", async () => {
     const value = readySettings();
     value.setup.chatgpt.outcomeUnknown = true;
     const h = await mount({ page: "appearance", shell: true, value });
@@ -726,11 +726,10 @@ describe("unresolved operation boundaries", () => {
     await h.click("Close");
     await act(async () => h.c.refresh());
     await act(async () => h.c.overlay("unresolved-actions"));
-    expect(h.button("Save support file…")?.disabled).toBe(true);
+    expect(h.button("Save support file…")?.disabled).toBe(false);
     await h.click("Save support file…");
-    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
-      kind: "support.export",
-    });
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.host.textContent).not.toContain("support export");
   });
 });
 

@@ -93,15 +93,16 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
   // there.
   async function written(
     body: SupportExportRequest,
-  ): Promise<SupportExportResponse> {
+  ): Promise<SupportExportResponse & { withoutCore?: true }> {
     const core = desktopGoCore();
-    if (!core) return supportWithoutCore(body);
-    try {
-      return await core.exportSupport(body);
-    } catch (error) {
-      if (error instanceof ExportUnsentError) return supportWithoutCore(body);
-      throw error;
+    if (core) {
+      try {
+        return await core.exportSupport(body);
+      } catch (error) {
+        if (!(error instanceof ExportUnsentError)) throw error;
+      }
     }
+    return { ...(await supportWithoutCore(body)), withoutCore: true };
   }
 
   // The file is written by now: an answer that cannot be shown leaves the owner
@@ -110,7 +111,10 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     try {
       return ProductConfigurationResultSchema.parse({
         ok: true,
-        snapshot: configuration()!.snapshot(),
+        snapshot: configuration()?.snapshot() ?? {
+          status: "error",
+          error: "SETTINGS_READ_FAILED",
+        },
         evidence: { kind: "support.exported", ...(receipt as object) },
       });
     } catch {
@@ -119,7 +123,8 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
   }
 
   // Main retains parsed-command admission and its settings-availability guard,
-  // so `configuration()` is present for every command that reaches here.
+  // so `configuration()` is present for every command that reaches here but the
+  // support export.
   async function configureAdmittedSupport(
     command: SupportConfigurationCommand,
   ): Promise<ProductConfigurationResult> {

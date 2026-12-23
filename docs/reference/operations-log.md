@@ -437,6 +437,12 @@ is lost or does not fit it. Desktop says then that the file may already be there
 and to look in the chosen folder before saving again, and never sends the command
 again. No path or content of a report is logged.
 
+An export changes no state of Farol and a second one is harmless. So a pending or
+unknown one holds up no other action, setup, connection or update and is listed as
+no unresolved action; only a pending one holds up the next export. Save support
+file… works whenever the window has heard its build from main, whether or not the
+settings can be read and the core runs.
+
 A report is wanted most when no core runs. `farol export-support` is one run of
 the bundled executable: it reads the same request from stdin, builds the report
 with the same domain code and writes it through the same writer, then answers one
@@ -444,7 +450,8 @@ line, the receipt with exit 0 or a code with exit 1. It opens no log, no setting
 no state and no network and starts nothing, so its report says
 `SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
 entries. Desktop runs it only where there is no core or the command never left for
-it, never after any other failure. It rechecks the declaration, the resources and
+it, never after any other failure, and says after it that the report holds no log
+and no settings. It rechecks the declaration, the resources and
 the executable as a launch does, passes no environment and stops the run after 25
 seconds, which is unknown: Go answers by itself after 20, and a kill at that same
 moment would turn its clear answer into an unknown one.

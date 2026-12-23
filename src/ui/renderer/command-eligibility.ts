@@ -24,6 +24,28 @@ const browserCommands = new Set<Kind>([
   "chatgpt.toggle-sidebar",
 ]);
 
+/**
+ * A support export changes no state of Farol, and a second one is harmless:
+ * whatever became of it, its intention fences no other command, setup,
+ * connection or update and is no unresolved action.
+ */
+export function fencesNothing(id: string): boolean {
+  return id.startsWith("settings:support.export:");
+}
+
+/** The window's intentions that may hold something else up. */
+export function fencingIntents(snapshot: WindowSnapshot): Intent[] {
+  return Object.values(snapshot.intents).filter(
+    (intent) => !fencesNothing(intent.id),
+  );
+}
+
+// The report is wanted when something is broken, so settings, runtime and core
+// need not be well: the window must only have heard its build from main.
+export function supportExportAdmitted(snapshot: WindowSnapshot): boolean {
+  return Boolean(snapshot.buildId) && snapshot.status !== "incompatible";
+}
+
 // This is presentation admission, never owner authority. Dependency proof:
 // configuration/dispatch.ts configureAdmittedProduct's model cases touch the model endpoint or
 // Codex config only; browser presentation/toggle do not save ProductSettings.
@@ -187,6 +209,7 @@ export function dependencyFences(
       (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
+    if (fencesNothing(intent.id)) return;
     if (attemptOutgrown(intent, snapshot, local)) return;
     if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
@@ -296,6 +319,17 @@ export function commandAllowed(
           (intent.state === "pending" || intent.state === "unknown"),
       )
     );
+  // Only a pending export stops a second one. After an unknown one the owner
+  // looks in the folder and may save again.
+  if (kind === "support.export") {
+    const id = "settings:support.export:";
+    return (
+      supportExportAdmitted(snapshot) &&
+      ![snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
+        (intent) => intent?.state === "pending",
+      )
+    );
+  }
   if (
     !kinds.has(kind) ||
     snapshot.status !== "current" ||

@@ -3,6 +3,7 @@ import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
+import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
 import type {
   Destination,
   Intent,
@@ -108,13 +109,27 @@ export function useSettingsAttention(
   return Boolean(
     feedback.unretained ||
     Object.values(feedback.intents).some(
-      (intent) => intent.state === "unknown" && !settledEdit(intent, snapshot),
+      (intent) =>
+        intent.state === "unknown" &&
+        !fencesNothing(intent.id) &&
+        !settledEdit(intent, snapshot),
     ),
   );
 }
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
-  if (result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN")
+  if (result.supportFile)
+    return (
+      `Saved ${result.supportFile.fileName} · ${result.supportFile.bytes} bytes.` +
+      (result.supportFile.withoutCore
+        ? " Farol's core was not running, so the report holds no log and no settings."
+        : "")
+    );
+  // However an export's answer was lost, it may be saved again after a look.
+  if (
+    result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN" ||
+    (result.state === "unknown" && fencesNothing(result.id))
+  )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";

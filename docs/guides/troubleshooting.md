@@ -62,6 +62,6 @@ A missing or mismatched accepted baseline blocks update preparation. Manual app 
 
 ## Share useful diagnostics
 
-Open **Settings → General** to read **Version** and choose **Save support file…** when available. **Setup status** and **Open Setup** lead back to the setup checks. Review **Activity** for available diagnostic events and inspect what you share. Include version/build, the visible symptom, classified code and whether the original action is pending, refused, confirmed or unknown. Keep runtime keys, credentials, browser state, prompts, answers, file contents and personal paths out of public reports. [Technical references](../reference/README.md) are for the maintainer's deeper investigation.
+Open **Settings → General** to read **Version** and choose **Save support file…**; it also works when the settings cannot be read or Farol's core is not running, and the report then holds no log and no settings. **Setup status** and **Open Setup** lead back to the setup checks. Review **Activity** for available diagnostic events and inspect what you share. Include version/build, the visible symptom, classified code and whether the original action is pending, refused, confirmed or unknown. Keep runtime keys, credentials, browser state, prompts, answers, file contents and personal paths out of public reports. [Technical references](../reference/README.md) are for the maintainer's deeper investigation.
 
 [User guides](README.md) · [Documentation](../README.md)
