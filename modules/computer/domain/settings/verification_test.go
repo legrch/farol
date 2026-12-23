@@ -6,8 +6,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-// Only the owner's verification or a new owner choice ends an unknown file
-// effect; refreshed evidence does not.
+// Refreshed evidence keeps an unknown file effect; only Confirm ends it.
 func TestEvidenceKeepsAnUnknownFileEffect(t *testing.T) {
 	state := bound(3)
 	state.Step.OutcomeUnknown = true

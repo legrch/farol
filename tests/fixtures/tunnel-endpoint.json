@@ -1,0 +1,114 @@
+[
+  {
+    "content": "http://127.0.0.1:43123",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "http://127.0.0.1:43123\n",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "  http://127.0.0.1:43123/ \r\n",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "﻿http://127.0.0.1:43123",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "HTTP://127.0.0.1:43123",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "http://127.0.0.1:043123",
+    "base": "http://127.0.0.1:43123"
+  },
+  {
+    "content": "http://127.0.0.1:1",
+    "base": "http://127.0.0.1:1"
+  },
+  {
+    "content": "http://127.0.0.1:65535",
+    "base": "http://127.0.0.1:65535"
+  },
+  {
+    "content": "http://127.0.0.1:65536",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:0",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:80",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:080",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:443",
+    "base": "http://127.0.0.1:443"
+  },
+  {
+    "content": "http://127.0.0.1",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:",
+    "base": null
+  },
+  {
+    "content": "https://127.0.0.1:43123",
+    "base": null
+  },
+  {
+    "content": "http://localhost:43123",
+    "base": null
+  },
+  {
+    "content": "http://10.0.0.1:43123",
+    "base": null
+  },
+  {
+    "content": "http://[::1]:43123",
+    "base": null
+  },
+  {
+    "content": "http://user@127.0.0.1:43123",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:43123/path",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:43123/?a=1",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:43123/#a",
+    "base": null
+  },
+  {
+    "content": "http://127.0.0.1:43123\nhttp://127.0.0.1:43124",
+    "base": null
+  },
+  {
+    "content": "not a url",
+    "base": null
+  },
+  {
+    "content": " ",
+    "base": null
+  },
+  {
+    "content": "",
+    "code": "CONNECTOR_RUNTIME_UNSAFE"
+  },
+  {
+    "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "code": "CONNECTOR_RUNTIME_UNSAFE"
+  }
+]

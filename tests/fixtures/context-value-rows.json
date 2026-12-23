@@ -1,0 +1,59 @@
+{
+"texts": [
+{"input":"\"\"","json":"\"\"","digest":"12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"},
+{"input":"\"plain\"","json":"\"plain\"","digest":"945603a8f587786b463c3f94fce115c0fae88fac2728cc96ddf5981cf7f61741"},
+{"input":"\"é ü 漢 😀 𝔽\"","json":"\"é ü 漢 😀 𝔽\"","digest":"2542734aa43127cac218c7843d6034b95b8964607732b100c701b495f652e956"},
+{"input":"\"\\u00e9\\u6f22\\ud83d\\ude00\"","json":"\"é漢😀\"","digest":"ad54b2b788dc3af48bbe8916989dc922cabcba031d873ab81ce8c7b9ea5173aa"},
+{"input":"\"q \\\" b \\\\ s \\/ \\b \\f \\n \\r \\t\"","json":"\"q \\\" b \\\\ s / \\b \\f \\n \\r \\t\"","digest":"2fd66d03c0cf92ae6f0c9113923c8cca301858b88890573171e3d1ae4f5f6118"},
+{"input":"\"\\u0000\\u0001\\u000b\\u001f\\u007f\\u0080\\u009f\"","json":"\"\\u0000\\u0001\\u000b\\u001f\"","digest":"f2dd25abfb66deacb15bf7bb2cee367d9bb504c60fd7036eccfc5617b30fe2f4"},
+{"input":"\"</script><&> \\u2028\\u2029    ﻿ \\ufffd\"","json":"\"</script><&>       ﻿ �\"","digest":"eeb5bf4422bc691b79cac8f3ef519465dc70c97b370e3c126724b09b05bede87"},
+{"input":"\"\\ud800\"","json":"\"\\ud800\"","digest":"8c0c59dd0d275aadcd462a5fe12eb352cbdfeaf961eae4f85a4660521df7d2f5"},
+{"input":"\"\\udfff x \\udbff\\ud800 \\udc00\\ud800\"","json":"\"\\udfff x \\udbff\\ud800 \\udc00\\ud800\"","digest":"bc1425b86d59685cf200cf2a1bce6e99ccb5c8ce109d3f893d1f4dbf0770a651"},
+{"input":"\"\\ud800\\u0041\\ud800\\n\\ud83dx\"","json":"\"\\ud800A\\ud800\\n\\ud83dx\"","digest":"ef559cc553a8b25313a9b71dae51a93f3e1e3850f2975e3ab07a2c002ed068d8"},
+{"input":"{\"\\ud800\":\"\\udc00\"}","json":"{\"\\ud800\":\"\\udc00\"}","digest":"a9b5ebaf2e06f2c0a804b4570e4ac76a08e02a3a2b4b8c5c8e8828f3ba138867"},
+{"input":"[0,-0,0.0,-0.0,1,-1,1.5,100,1e2,1E+2,10e-1]","json":"[0,0,0,0,1,-1,1.5,100,100,100,1]","digest":"39a6b96c5180c74fe89207ade6d24d94852acf20ad2342ab3a4882031e1fede3"},
+{"input":"[0.1,0.2,0.30000000000000004,3.141592653589793,-2.5e-3]","json":"[0.1,0.2,0.30000000000000004,3.141592653589793,-0.0025]","digest":"1f443e38ac9c889783b72aefc2b4d94506e3735aca3cc28ceee8f8f592aa5753"},
+{"input":"[1e20,1e21,-1e21,1.2345e22,100000000000000000000,1000000000000000000000]","json":"[100000000000000000000,1e+21,-1e+21,1.2345e+22,100000000000000000000,1e+21]","digest":"a0eb70cde034cb844a9ac32808ec5ef3a6ec0d9ebdd5978787e63324c6044bb8"},
+{"input":"[1e-6,1e-7,0.0000012,0.00000012,-1.5e-7,123e-20]","json":"[0.000001,1e-7,0.0000012,1.2e-7,-1.5e-7,1.23e-18]","digest":"8fd3827a4ffdea8b7d15bba8a27a73a1d183a84a41fb527866aa76ef7be5b158"},
+{"input":"[9007199254740991,9007199254740992,9007199254740993,12345678901234567890]","json":"[9007199254740991,9007199254740992,9007199254740992,12345678901234567000]","digest":"31e1bdfd9cafcfb3b0eb3d7455efb922fcfa2240cc0856c0d2a8c18c97418eb3"},
+{"input":"[1.7976931348623157e308,1e400,-1e400,5e-324,1e-400,2.2250738585072014e-308]","json":"[1.7976931348623157e+308,null,null,5e-324,0,2.2250738585072014e-308]","digest":"146d7cb0338f93303e1b1fd1eb8c4fa63f1cad7622a54514fb4b5b81ff1410be"},
+{"input":"[4294967295,4294967296,0.1e1,6.02e23,1.0000000000000002]","json":"[4294967295,4294967296,1,6.02e+23,1.0000000000000002]","digest":"c93b9209e8c3a3b30fc073028f9b64ad3c6dcd518078f02a0d6ab80d885a089e"},
+{"input":"[true,false,null,[],{},[[[]]],{\"a\":{}}]","json":"[true,false,null,[],{},[[[]]],{\"a\":{}}]","digest":"06243b8011e7ecccaf497283a771aae8b52c8dc0e9a4c40d804e0d74e13d6695"},
+{"input":" \t\r\n{ \"b\" : 1 , \"a\" : [ 1 , 2 ] } \n","json":"{\"b\":1,\"a\":[1,2]}","digest":"fcfeeb3dc4dffb4fbd7ba71c9f727f9ce2bf0d387b53787f34c28386d5b8b319"},
+{"input":"{\"b\":1,\"a\":2,\"b\":3}","json":"{\"b\":3,\"a\":2}","digest":"86a4bed90b917128cc6c12807038d357121bb54adf0dda423ecb5cc271919d90"},
+{"input":"{\"b\":1,\"10\":2,\"2\":3,\"a\":4,\"0\":5,\"01\":6,\"-1\":7,\"1.0\":8,\" 1\":9}","json":"{\"0\":5,\"2\":3,\"10\":2,\"b\":1,\"a\":4,\"01\":6,\"-1\":7,\"1.0\":8,\" 1\":9}","digest":"7a2f66792d666f712c2911447aac020c08b1c81a7c20d48de335ae9dab99a0f6"},
+{"input":"{\"4294967295\":1,\"4294967294\":2,\"x\":3,\"4294967296\":4,\"9\":5}","json":"{\"9\":5,\"4294967294\":2,\"4294967295\":1,\"x\":3,\"4294967296\":4}","digest":"702e2e896024cee5eab55d0e2ca194d285bff154f313e3d74da9ff7462627d5b"},
+{"input":"{\"__proto__\":{\"b\":2},\"constructor\":1,\"toString\":2,\"\":3}","json":"{\"__proto__\":{\"b\":2},\"constructor\":1,\"toString\":2,\"\":3}","digest":"640708ab6249a06b4978cd3a6638a2813750124295a6ac491e38360ad98ac2a5"},
+{"input":"{\"a\":{\"2\":1,\"1\":{\"z\":1,\"y\":2}},\"c\":[{\"3\":1,\"k\":2}]}","json":"{\"a\":{\"1\":{\"z\":1,\"y\":2},\"2\":1},\"c\":[{\"3\":1,\"k\":2}]}","digest":"32e984d5412d695556898a1007c8515c45960f59761413fec9c948e396adc09f"},
+{"input":"","refused":true},
+{"input":"{","refused":true},
+{"input":"[1,]","refused":true},
+{"input":"{\"a\":1,}","refused":true},
+{"input":"'a'","refused":true},
+{"input":"01","refused":true},
+{"input":"1.","refused":true},
+{"input":".5","refused":true},
+{"input":"+1","refused":true},
+{"input":"NaN","refused":true},
+{"input":"Infinity","refused":true},
+{"input":"undefined","refused":true},
+{"input":"\"\u0001\"","refused":true},
+{"input":"\"\\x41\"","refused":true},
+{"input":"\"\\u12\"","refused":true},
+{"input":"{} {}","refused":true},
+{"input":"﻿{}","refused":true},
+{"input":" {}","refused":true},
+{"input":"{\"a\" 1}","refused":true}
+],
+"bytes": [
+{"input":[34,255,34],"json":"\"�\"","digest":"568601070314e0f4489c9944b3c151d5251d379330008293bb7e1a826a22a845"},
+{"input":[34,195,34],"json":"\"�\"","digest":"568601070314e0f4489c9944b3c151d5251d379330008293bb7e1a826a22a845"},
+{"input":[34,192,175,34],"json":"\"��\"","digest":"c2307176792dac65f571010f041ad4b51fa22b1e20f55d8a7890d10b6a42258c"},
+{"input":[34,226,128,34],"json":"\"�\"","digest":"568601070314e0f4489c9944b3c151d5251d379330008293bb7e1a826a22a845"},
+{"input":[34,224,128,65,34],"json":"\"��A\"","digest":"bff01e5279638b63e7e63b90834a640b21cc82b291a513a60f96d50fbeb3cd21"},
+{"input":[34,237,160,128,34],"json":"\"���\"","digest":"5f5c8136874d2445406d69f767117803c2d79bbb3b826c02389760e45ec4ae99"},
+{"input":[34,240,159,152,34],"json":"\"�\"","digest":"568601070314e0f4489c9944b3c151d5251d379330008293bb7e1a826a22a845"},
+{"input":[34,244,144,128,128,34],"json":"\"����\"","digest":"d8a8bf6e299c4de6f06293a2bb8bf35a40c0bf39a71485b2c54a511239d8a8c7"},
+{"input":[34,128,191,34],"json":"\"��\"","digest":"c2307176792dac65f571010f041ad4b51fa22b1e20f55d8a7890d10b6a42258c"}
+]
+}

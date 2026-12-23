@@ -4,6 +4,9 @@ export const refusedCodes = [
   "not_dispatched",
   "provider_not_dispatched",
   // Proven admission/validation refusals and known pre-effect terminals.
+  "CONTEXT_RECORD_EXISTS",
+  "CONTEXT_STORE_UNSUPPORTED",
+  "CONTEXT_WRITE_REFUSED",
   "WORKSPACE_IDENTITY_INVALID",
   "WORKSPACE_IDENTITY_UNSUPPORTED",
   "WORKSPACE_TRANSITION_REFUSED",

@@ -476,7 +476,7 @@ At base `1eb30bd23df22c9581d277280f8e0699612786b5`:
 | Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control      | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
 | `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                           | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
 | `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Staged parent thread/turn/child lineage, same-assignment correlation, retained delegation and separate parent acknowledgement | Independent Agent host; no saved-project binding; production start/rejoin gate is false                          |
-| `ensureCodexProject`                                 | Foundation and private journal exist                                                                                          | No production consumer/registration; not an exported capability                                                  |
+| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                              | No production consumer/registration; not an exported capability                                                  |
 
 Retain the existing physical-authority, catalogue completeness, deadline/revoke,
 full bounded Codex final-item scan, read-only adoption, journal crash-window,

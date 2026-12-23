@@ -2,8 +2,7 @@
 // This file drives the current TypeScript settings service over a case table and
 // records each answer as a refusal, "unchanged" or the changed fields, in
 // tests/fixtures/computer-settings-cases.json, which the Go test replays. Never
-// edit the fixture by hand: regenerate it with
-// `npx vitest run tests/unit/computer-settings-rows.test.ts -u`.
+// edit the fixture by hand: a run with FAROL_WRITE_FIXTURES=1 records it.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,6 +27,7 @@ import {
 } from "../../src/pkg/product-settings/setup";
 import { ApprovedProductWorkspaceSchema } from "../../src/pkg/product-settings/workspace";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import { expectGoldenTable } from "../support/golden";
 
 type Saved = ProductSettings["computer"]["workspaces"][number];
 type Json = Record<string, unknown>;
@@ -200,15 +200,35 @@ const history_ = (value: boolean | undefined): Change =>
 const linkedSaved: Change = (s) => void (first(s).gitMetadata = linked);
 const primary = metadata("/synthetic/work");
 
+// Where Go answers otherwise than the desktop on purpose. The row keeps the
+// desktop's answer, and settings_test.go of the Go rules holds Go's.
+type Difference =
+  // A new owner choice or verification drops an unknown file effect on the
+  // desktop. Go keeps it until the original operation's outcome is confirmed.
+  | "change-keeps-unknown-effect"
+  // So the desktop's verification also makes Shell available again and moves
+  // the generation, and Go's does neither.
+  | "unknown-effect-withholds-shell";
+
 const cases: ReadonlyArray<
-  readonly [name: string, input: Command | Drift, change?: Change]
+  readonly [
+    name: string,
+    input: Command | Drift,
+    change?: Change,
+    difference?: Difference,
+  ]
 > = [
   ["add a first read folder", add("/synthetic/new"), empty],
   [
     "add a write folder with its identity",
     add("/synthetic/new", { access: "write", rootIdentity: identity }),
   ],
-  ["add keeps the unavailable reason", add("/synthetic/new"), unknownEffect],
+  [
+    "add keeps the unavailable reason",
+    add("/synthetic/new"),
+    unknownEffect,
+    "change-keeps-unknown-effect",
+  ],
   ["add an approved root again", add("/synthetic/work")],
   ["add with an unknown access", add("/synthetic/new", { access: "admin" })],
   [
@@ -244,12 +264,14 @@ const cases: ReadonlyArray<
     "remove the last folder",
     { kind: "remove", workspaceId: work },
     all((s) => void s.computer.workspaces.pop(), unknownEffect),
+    "change-keeps-unknown-effect",
   ],
   ["remove an unknown folder", { kind: "remove", workspaceId: absent }],
   [
     "new restrictions",
     exclude(["/synthetic/work/a", "/synthetic/work/b"]),
     all(history_(true), unknownEffect),
+    "change-keeps-unknown-effect",
   ],
   ["the same restrictions", exclude(["/synthetic/work/private"])],
   [
@@ -304,6 +326,7 @@ const cases: ReadonlyArray<
     "write access",
     { kind: "access", workspaceId: work, access: "write" },
     all(history_(true), unknownEffect),
+    "change-keeps-unknown-effect",
   ],
   ["read access", { kind: "access", workspaceId: other, access: "read" }],
   ["the same access", { kind: "access", workspaceId: work, access: "read" }],
@@ -349,16 +372,18 @@ const cases: ReadonlyArray<
   ["withdraw a history never granted", history(false)],
   ["withdraw an unstated history", history(false), history_(undefined)],
   [
-    "a history grant clears an unknown file effect",
+    "a history grant over an unknown file effect",
     history(true),
     all(shell, unknownEffect),
+    "change-keeps-unknown-effect",
   ],
   [
-    "a history withdrawal clears an unknown file effect",
+    "a history withdrawal over an unknown file effect",
     history(false),
     all(history_(true), unknownEffect, (s) => {
       s.setup.computer.verified = null;
     }),
+    "change-keeps-unknown-effect",
   ],
   [
     "a held history grant keeps an unknown file effect",
@@ -374,6 +399,7 @@ const cases: ReadonlyArray<
     "rename with folders",
     { kind: "rename", name: "Studio Mac" },
     unknownEffect,
+    "change-keeps-unknown-effect",
   ],
   ["rename without folders", { kind: "rename", name: "Studio Mac" }, empty],
   ["rename to the same name", { kind: "rename", name: "Fixture computer" }],
@@ -381,6 +407,7 @@ const cases: ReadonlyArray<
     "workspace commands",
     { kind: "commands", commands: "workspace" },
     all(history_(true), unknownEffect),
+    "change-keeps-unknown-effect",
   ],
   ["no commands", { kind: "commands", commands: "none" }],
   [
@@ -394,6 +421,7 @@ const cases: ReadonlyArray<
     "root scoped file policy",
     { kind: "policy", filePolicy: "approved-roots-v1" },
     unknownEffect,
+    "change-keeps-unknown-effect",
   ],
   [
     "root scoped file policy without folders",
@@ -467,7 +495,12 @@ const cases: ReadonlyArray<
   ["bind another root", bind({ expectedRoot: "/synthetic/else" }), unbound],
   ["bind a bound folder", bind()],
   ["bind an unknown folder", bind({ workspaceId: absent })],
-  ["verify a bound folder", verify(), unknownEffect],
+  [
+    "verify a bound folder",
+    verify(),
+    unknownEffect,
+    "change-keeps-unknown-effect",
+  ],
   [
     "verify keeps the saved pair",
     verify({ rootIdentity: { device: "9", inode: "9" }, checkId: id(41) }),
@@ -567,6 +600,14 @@ const cases: ReadonlyArray<
     }),
   ],
   ["verify again with Shell already available", verify(), shell],
+  [
+    "verify with Shell configured over an unknown file effect",
+    verify(),
+    all(shell, unknownEffect, (s) => {
+      s.setup.computer.verified = null;
+    }),
+    "unknown-effect-withholds-shell",
+  ],
   ["an uncertain file effect", { kind: "uncertain", workspaceId: work }, shell],
   [
     "an uncertain effect in an unknown folder",
@@ -656,6 +697,7 @@ const cases: ReadonlyArray<
     drift([work, other], (s) => void (second(s).root = "/synthetic/else")),
   ],
   ["load bound settings", { kind: "load" }],
+  ["load keeps an unknown file effect", { kind: "load" }, unknownEffect],
   [
     "load a verification of an unbound folder",
     { kind: "load" },
@@ -969,12 +1011,25 @@ function run(service: ProductConfigurationService, c: Command) {
 
 describe("Computer settings golden rows", () => {
   it("are what the current TypeScript decides", async () => {
-    const rows: Awaited<ReturnType<typeof row>>[] = [];
-    for (const entry of cases) rows.push(await row(entry));
-    expect(new Set(rows.map((value) => value.name)).size).toBe(rows.length);
-    await expect(
-      `[\n${rows.map((value) => JSON.stringify(value)).join(",\n")}\n]\n`,
-    ).toMatchFileSnapshot("../fixtures/computer-settings-cases.json");
+    const rows: (Awaited<ReturnType<typeof row>> & {
+      difference?: Difference;
+    })[] = [];
+    for (const entry of cases) {
+      const answered = await row(entry);
+      const difference = entry[3];
+      // Every row where the desktop drops the mark names Go's difference.
+      const step = ("patch" in answered ? answered.patch?.step : undefined) as
+        Json | undefined;
+      expect(step?.outcomeUnknown === false, answered.name).toBe(
+        difference !== undefined,
+      );
+      rows.push(difference ? { ...answered, difference } : answered);
+    }
+    expectGoldenTable(
+      "computer-settings-cases",
+      "farol.computer-settings-cases/1",
+      rows,
+    );
 
     // Exhaustiveness. Every refusal these rules can give is in a row; a new
     // workspace refusal fails to type-check here until it is added.
