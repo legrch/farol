@@ -4,6 +4,11 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract.ts";
 import {
+  advanceMarkedGeneration,
+  carriedConnectorRuntime,
+} from "../../../src/apps/desktop/settings/rules";
+import { withLastVerifiedAttachmentKept } from "./legacy";
+import {
   validate,
   type SettingsStoreChange,
   type SettingsStorePending,
@@ -156,6 +161,13 @@ export function settingsStoreReplacement(
       unavailable: null,
       outcomeUnknown: true,
     };
+    const marked = carriedConnectorRuntime(
+      before,
+      advanceMarkedGeneration(before, candidate),
+    );
+    return ProductSettingsSchema.parse(
+      withLastVerifiedAttachmentKept(before, marked),
+    );
   }
   return ProductSettingsSchema.parse(candidate);
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../../pkg/product-settings/contract";
 import {
+  advanceMarkedGeneration,
+  carriedConnectorRuntime,
   connectorConfigured,
   defaultSettings,
   invalidateStaleAgentVerification,
@@ -361,5 +363,85 @@ describe("connector rules", () => {
     expect(next.setup.connect.needsAction).toBe(
       "Restart the connector after changing Computer authority.",
     );
+  });
+});
+
+describe("the generation of a new file mark", () => {
+  // A verified folder with Shell and a connector that was ready for it.
+  const shell = (
+    commands: "workspace" | "verification" = "workspace",
+  ): ProductSettings => {
+    const identity = { device: "1", inode: "2" };
+    const base = withComputerVerification(withWorkspace(fresh(), identity));
+    const generation = base.computer.generation;
+    return {
+      ...base,
+      computer: {
+        ...base.computer,
+        commands,
+        filePolicy: "approved-roots-v1",
+        workspaces: base.computer.workspaces.map((folder) => ({
+          ...folder,
+          accessCheck: {
+            checkId: "00000000-0000-4000-8000-000000000040",
+            buildId: sha("c"),
+            computerGeneration: generation,
+            verifiedAt: "2026-09-01T00:00:00.000Z",
+            rootIdentity: identity,
+          },
+        })),
+      },
+      connectors: {
+        ...base.connectors,
+        secureMcp: {
+          ...base.connectors.secureMcp,
+          runtime: {
+            state: "ready",
+            runtimeGeneration: sha("b"),
+            connectorGeneration: base.connectors.secureMcp.generation,
+            computerGeneration: generation,
+            buildId: sha("c"),
+            observedAt: "2026-09-01T00:00:00.000Z",
+          },
+        },
+      },
+    };
+  };
+  const mark = (settings: ProductSettings): ProductSettings => ({
+    ...settings,
+    setup: {
+      ...settings.setup,
+      computer: {
+        ...settings.setup.computer,
+        reachable: "unknown",
+        verified: null,
+        outcomeUnknown: true,
+      },
+    },
+  });
+
+  it("moves where Shell goes away, carrying the folder checks and the runtime", () => {
+    const before = shell();
+    const generation = before.computer.generation;
+    const after = carriedConnectorRuntime(
+      before,
+      advanceMarkedGeneration(before, mark(before)),
+    );
+    expect(after.computer.generation).toBe(generation + 1);
+    expect(after.computer.workspaces[0]!.accessCheck?.computerGeneration).toBe(
+      generation + 1,
+    );
+    expect(after.connectors.secureMcp.runtime).toMatchObject({
+      state: "ready",
+      computerGeneration: generation + 1,
+    });
+    expect(invalidateStaleConnectorRuntime(after)).toBe(after);
+  });
+
+  it("stays where the mark approves the same", () => {
+    const before = shell("verification");
+    const marked = mark(before);
+    expect(advanceMarkedGeneration(before, marked)).toBe(marked);
+    expect(carriedConnectorRuntime(before, marked)).toBe(marked);
   });
 });

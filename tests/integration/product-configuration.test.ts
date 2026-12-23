@@ -756,6 +756,81 @@ async function computerEvidenceFixture(
   };
 }
 
+// A mark takes Shell away, so it moves the approval generation. The owner did
+// not choose that, so the connector keeps what it owes.
+describe("unknown file mark and the saved connector", () => {
+  async function running(state: "ready" | "outcome_unknown") {
+    const fixture = await computerEvidenceFixture();
+    const { service, workspaceId, rootIdentity, verification } = fixture;
+    await service.recordSecureMcpTunnelClient({
+      executablePath: "/opt/homebrew/bin/tunnel-client",
+      executableSha256: "a".repeat(64),
+      version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
+      protocol: "openai-tunnel-client/v1",
+    });
+    await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
+    await service.recordSecureMcpCredential("stored");
+    const verified = await service.recordComputerVerification(
+      workspaceId,
+      verification,
+      { rootIdentity },
+    );
+    if (!verified.ok || verified.snapshot.status !== "ready")
+      throw new Error("verification missing");
+    const before = verified.snapshot.settings;
+    expect(approval(verified.snapshot).capabilities).toContain(
+      "workspace.shell",
+    );
+    const recorded = await service.recordSecureMcpRuntime({
+      state,
+      runtimeGeneration: "b".repeat(64),
+      computerGeneration: before.computer.generation,
+      buildId: "c".repeat(64),
+    });
+    expect(recorded.ok).toBe(true);
+    return { ...fixture, before };
+  }
+
+  it.each(["ready", "outcome_unknown"] as const)(
+    "carries a %s runtime to the generation of the mark",
+    async (state) => {
+      const { service, workspaceId, before } = await running(state);
+      const connector = service.snapshot();
+      if (connector.status !== "ready") throw new Error("settings missing");
+      const marked =
+        await service.recordComputerMutationOutcomeUnknown(workspaceId);
+      expect(marked).toMatchObject({
+        ok: true,
+        snapshot: {
+          settings: {
+            computer: { generation: before.computer.generation + 1 },
+            setup: { computer: { outcomeUnknown: true } },
+            connectors: {
+              secureMcp: {
+                generation: connector.settings.connectors.secureMcp.generation,
+                runtime: {
+                  state,
+                  computerGeneration: before.computer.generation + 1,
+                },
+              },
+            },
+          },
+        },
+      });
+    },
+  );
+
+  it("keeps an owner's own authority change withdrawing the runtime", async () => {
+    const { service } = await running("ready");
+    expect(await service.updateComputerCommands("verification")).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: { connectors: { secureMcp: { runtime: null } } },
+      },
+    });
+  });
+});
+
 describe("launch drift withdrawal", () => {
   it("withdraws a verified folder's check and the saved ready runtime so resume skips", async () => {
     const { service, workspaceId, rootIdentity, verification } =

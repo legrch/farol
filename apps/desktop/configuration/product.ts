@@ -8,6 +8,8 @@ import {
   invalidateStaleAgentVerification,
   invalidateStaleCodexTaskSource,
   invalidateStaleConnectorRuntime,
+  advanceMarkedGeneration,
+  carriedConnectorRuntime,
   invalidateUnboundComputerVerification,
   settingsError,
 } from "../../../src/apps/desktop/settings/rules";
@@ -1008,13 +1010,14 @@ export class ProductConfigurationService {
     await this.keepUnknown(
       result,
       (settings) => settings.setup.computer.outcomeUnknown,
-      (settings) => ({
-        ...settings,
-        setup: {
-          ...settings.setup,
-          computer: { ...settings.setup.computer, outcomeUnknown: true },
-        },
-      }),
+      (settings) =>
+        advanceMarkedGeneration(settings, {
+          ...settings,
+          setup: {
+            ...settings.setup,
+            computer: { ...settings.setup.computer, outcomeUnknown: true },
+          },
+        }),
     );
     return result;
   }
@@ -1425,7 +1428,10 @@ export class ProductConfigurationService {
     try {
       const transformed = ProductSettingsSchema.parse(transform(before));
       const connectorInvalidated = invalidateStaleConnectorRuntime(
-        invalidateUnboundComputerVerification(transformed),
+        carriedConnectorRuntime(
+          before,
+          invalidateUnboundComputerVerification(transformed),
+        ),
       );
       const sourceInvalidated = invalidateStaleCodexTaskSource(
         invalidateStaleAgentVerification(connectorInvalidated),
@@ -1448,9 +1454,18 @@ export class ProductConfigurationService {
     // authority generation change must not erase an uncertain connector write
     // as a side effect of normal stale-runtime invalidation after restart.
     const originalRuntime = before.connectors.secureMcp.runtime;
+    // A new file mark moves only the runtime's computer generation: the same
+    // uncertain write is still recorded, so it must not refuse the mark.
+    const marked =
+      !before.setup.computer.outcomeUnknown &&
+      candidate.setup.computer.outcomeUnknown;
+    const identity = (runtime: typeof originalRuntime) =>
+      JSON.stringify(
+        marked && runtime ? { ...runtime, computerGeneration: 0 } : runtime,
+      );
     const runtimeChanged =
-      JSON.stringify(candidate.connectors.secureMcp.runtime) !==
-      JSON.stringify(originalRuntime);
+      identity(candidate.connectors.secureMcp.runtime) !==
+      identity(originalRuntime);
     const pendingCleared =
       before.setup.connect.outcomeUnknown &&
       !candidate.setup.connect.outcomeUnknown;
