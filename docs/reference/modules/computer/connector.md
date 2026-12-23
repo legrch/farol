@@ -357,6 +357,9 @@ Where Go differs, on purpose:
 - A start that was sent and then withdrawn answers
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop answers
   `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
+- A plain start is refused while a Stop of the lifecycle is unconfirmed, or
+  cannot be read; a repair stops and confirms again, and a fresh session then
+  stops the whole way. The desktop asks before a recovery only.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.

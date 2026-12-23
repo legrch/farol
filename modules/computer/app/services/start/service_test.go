@@ -57,6 +57,7 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
+	pending                                                bool
 	reserved, claimed                                      bool
 	binding                                                *connector.Binding
 	stops, prepared                                        uint64
@@ -221,11 +222,28 @@ func (w *world) Prepare(_ context.Context, _ string, stops uint64) error {
 	return w.port("prepare")
 }
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
-	return w.call("unconfirmed") != "", nil
+	w.asked("unconfirmed")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch w.answers["unconfirmed"] {
+	case "":
+		return w.pending, nil
+	case "pending":
+		return true, nil
+	}
+	return false, errors.New("unreadable")
 }
-func (w *world) BeginStop(context.Context) error   { w.stops++; return w.port("begin-stop") }
+func (w *world) BeginStop(context.Context) error {
+	w.stops++
+	w.pending = true
+	return w.port("begin-stop")
+}
 func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
-func (w *world) ConfirmStop(context.Context) error { return w.port("confirm-stop") }
+func (w *world) ConfirmStop(context.Context) error {
+	err := w.port("confirm-stop")
+	w.pending = w.pending && err != nil
+	return err
+}
 
 type sessions struct{ w *world }
 

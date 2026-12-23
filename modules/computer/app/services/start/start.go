@@ -183,6 +183,11 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if !a.permitted() {
 		return a.withdrawn()
 	}
+	// A Stop that nobody confirmed restricts a new start; a repair stops and
+	// confirms again. A recovery asked before its own stop.
+	if !repair && a.from == nil && !s.confirmed(a.kept) {
+		return a.end(connector.RefusedStopUnconfirmed)
+	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
 		OriginalStopClear: true, Unresolved: s.unresolved(), Fence: deps.Desktop.Fence(),

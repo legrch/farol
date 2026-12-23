@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"testing"
+
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
@@ -41,5 +43,37 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 		if _, stopped := s.halt(context.Background()); !stopped || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
+	}
+}
+
+// A Stop that nobody confirmed restricts every start but a repair, which
+// confirms it: the fresh session's short way is closed until then.
+func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		w, s := newWorld(t, "ready")
+		w.running, w.fresh = true, fresh
+		w.answers["wait-stop"] = "fail"
+		repair := run(t, s, StartCommand{Repair: true})
+		if repair.Code != string(connector.RefusedStopUnconfirmed) || w.running || w.binding != nil {
+			t.Fatal(fresh, repair.Code, w.calls())
+		}
+		clear(w.answers)
+		for _, command := range []StartCommand{{}, {Resume: true}} {
+			w.events = nil
+			next := run(t, w.service(), command)
+			if next.Status != Refused || next.Code != string(connector.RefusedStopUnconfirmed) ||
+				!slices.Equal(w.calls(), []string{"original-stop"}) {
+				t.Fatal(fresh, next.Status, next.Code, w.calls())
+			}
+		}
+		w.events = nil
+		if again := run(t, s, StartCommand{Repair: true}); again.Status != Done || !w.called("confirm-stop") {
+			t.Fatal(fresh, again.Status, again.Code, w.calls())
+		}
+	}
+	w, s := newWorld(t, "stopped")
+	w.answers["unconfirmed"] = "unreadable"
+	if next := run(t, s, StartCommand{}); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
+		t.Fatal(next.Code, w.calls())
 	}
 }

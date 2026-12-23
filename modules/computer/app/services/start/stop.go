@@ -14,6 +14,13 @@ func (s *Service) stopClear(ctx context.Context) bool {
 	return err == nil && !ledger.Pending()
 }
 
+// confirmed reports that no Stop of the lifecycle awaits its confirmation. One
+// that cannot be read does.
+func (s *Service) confirmed(ctx context.Context) bool {
+	pending, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+	return err == nil && !pending
+}
+
 // halt stops the connector and confirms that it stopped, as the owner's Stop
 // does: the lifecycle, then the tunnel, then the session with what it serves. A
 // step that fails still closes the session, and then nothing is confirmed. No
@@ -23,8 +30,9 @@ func (s *Service) halt(ctx context.Context) (capability.SessionClosure, bool) {
 		return capability.SessionClosure{}, false
 	}
 	// A fresh session never owned the tunnel an earlier run left: only its own
-	// session is closed, and the old lifecycle marks stay history.
-	if s.deps.Desktop.Fresh() && !s.deps.Tunnel.State().Running {
+	// session is closed, and the old lifecycle marks stay history. A Stop of this
+	// lifetime that nobody confirmed still has to be.
+	if s.deps.Desktop.Fresh() && !s.deps.Tunnel.State().Running && s.confirmed(ctx) {
 		closure, err := s.deps.Session.Close(ctx)
 		return closure, err == nil
 	}

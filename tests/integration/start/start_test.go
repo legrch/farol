@@ -92,13 +92,14 @@ func must(t *testing.T, err error) {
 
 // desktop is one process over one folder, scripted by one row.
 type desktop struct {
-	t       *testing.T
-	root    string
-	row     row
-	owner   *owner.Service
-	service *service.Service
-	events  []string
-	ids     int
+	recovering bool
+	t          *testing.T
+	root       string
+	row        row
+	owner      *owner.Service
+	service    *service.Service
+	events     []string
+	ids        int
 
 	save, readback, unreadable bool
 	closed, running            bool
@@ -268,7 +269,13 @@ func (d *desktop) Prepare(context.Context, string, uint64) error {
 	}
 	return errors.New("SYNTHETIC_PORT_FAILURE")
 }
+
+// A start asks too, which the desktop does not: only a recovery's question is in
+// the rows.
 func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
+	if !d.recovering {
+		return false, nil
+	}
 	return d.note("unconfirmed", "") == "pending", nil
 }
 func (d *desktop) BeginStop(context.Context) error   { d.stops++; return d.port("begin-stop") }
@@ -490,7 +497,8 @@ func open(t *testing.T, script row, text string) *desktop {
 // captured before anything happened.
 func (d *desktop) run(op string) (outcome service.Outcome) {
 	ctx := context.Background()
-	if op == "recover" {
+	d.recovering = op == "recover"
+	if d.recovering {
 		snapshot, err := d.owner.Snapshot(ctx, owner.SnapshotQuery{})
 		must(d.t, err)
 		held, err := settings.Held(snapshot.Document)
