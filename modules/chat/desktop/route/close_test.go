@@ -37,6 +37,23 @@ func TestSealWhileAStopIsOutDoesNotWaitForTheDesktop(t *testing.T) {
 	}
 }
 
+// The desktop joins its poll before it closes the pipe, so a sealed launch must
+// not leave one waiting.
+func TestSealAnswersThePollThatIsOutAndEveryLaterOne(t *testing.T) {
+	h := newHarness(t)
+	h.turns.queue.pollWait = time.Hour
+	polled := make(chan string, 1)
+	go func() { polled <- h.call("next", `{}`) }()
+	if err := h.turns.Seal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []string{<-polled, h.call("next", `{}`)} {
+		if got != `{}` {
+			t.Fatal(got)
+		}
+	}
+}
+
 func TestSealWithoutAService(t *testing.T) {
 	for _, turns := range []*Turns{nil, New(nil, NewQueue(), nil)} {
 		if err := turns.Seal(ctx); err != nil {
