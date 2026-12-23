@@ -3,6 +3,7 @@
 package session
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
@@ -82,4 +83,125 @@ func TestARetirementOnlyMovesToALaterEpoch(t *testing.T) {
 		t.Errorf("%v %+v", found, got)
 	}
 	refusal(t, s.PutRetirement(ctx, Retirement{}), "CONTEXT_RETIREMENT_INVALID")
+}
+
+// raced runs second while first stands between what it read and what it is
+// about to publish, and returns both answers.
+func raced(t *testing.T, dir string, first, second func(*Store) error) (error, error) {
+	t.Helper()
+	a, b := opened(t, dir), opened(t, dir)
+	paused, resume, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var once, told sync.Once
+	a.disk.around = func(step string, do func() error) error {
+		if step == "create" {
+			once.Do(func() { close(paused); <-resume })
+		}
+		return do()
+	}
+	b.contended = func() { told.Do(func() { close(waiting) }) }
+	one, two := make(chan error, 1), make(chan error, 1)
+	go func() { one <- first(a) }()
+	<-paused
+	go func() { two <- second(b) }()
+	// Either second waits for first, or it has run beside it.
+	select {
+	case <-waiting:
+	case err := <-two:
+		two <- err
+	}
+	close(resume)
+	return <-one, <-two
+}
+
+// Two writers of one context never leave less evidence than the further one
+// recorded.
+func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
+	text := func(v string) *string { return &v }
+	prepared := attemptAt("operation-1", Prepared)
+	sent := prepared
+	sent.Phase, sent.ConversationURL = PossibleSend, text("url")
+	unresolved := sent
+	unresolved.Phase, unresolved.TurnUserID = Unresolved, text("user")
+	summary := Summary{"operation-1", binding, "provider-1", "cursor-1", content("goal")}
+	other := summary
+	other.SourceCursor = "cursor-2"
+	put := func(a Attempt) func(*Store) error { return func(s *Store) error { return s.PutAttempt(ctx, a) } }
+	stored := func(t *testing.T, s *Store) (Attempt, bool) {
+		t.Helper()
+		got, found, err := s.Attempt(ctx, binding, "operation-1")
+		check(t, err)
+		return got, found
+	}
+
+	t.Run("summary attempt", func(t *testing.T) {
+		dir := root(t)
+		check(t, put(prepared)(opened(t, dir)))
+		one, two := raced(t, dir, put(sent), put(unresolved))
+		check(t, one)
+		check(t, two)
+		if got, _ := stored(t, opened(t, dir)); got.Phase != Unresolved || got.TurnUserID == nil {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("retirement", func(t *testing.T) {
+		dir := root(t)
+		retire := func(epoch int64) func(*Store) error {
+			return func(s *Store) error {
+				return s.PutRetirement(ctx, Retirement{"operation-1", binding, epoch, "cursor-1"})
+			}
+		}
+		one, two := raced(t, dir, retire(2), retire(3))
+		check(t, one)
+		check(t, two)
+		got, _, err := opened(t, dir).Retirement(ctx, binding)
+		check(t, err)
+		if got.Epoch != 3 {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("received summary", func(t *testing.T) {
+		dir := root(t)
+		keep := func(v Summary) func(*Store) error { return func(s *Store) error { return s.PutSummary(ctx, v) } }
+		one, two := raced(t, dir, keep(summary), keep(other))
+		check(t, one)
+		refusal(t, two, "CONTEXT_SUMMARY_ID_CONFLICT")
+		got, _, err := opened(t, dir).Summary(ctx, binding, "operation-1")
+		check(t, err)
+		if got.SourceCursor != "cursor-1" {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("deleted attempt", func(t *testing.T) {
+		dir := root(t)
+		check(t, put(prepared)(opened(t, dir)))
+		one, two := raced(t, dir, put(sent), func(s *Store) error { return s.DeleteAttempt(ctx, binding, "operation-1") })
+		check(t, one)
+		check(t, two)
+		if got, found := stored(t, opened(t, dir)); found {
+			t.Errorf("came back: %+v", got)
+		}
+	})
+	t.Run("deleted summary", func(t *testing.T) {
+		dir := root(t)
+		one, two := raced(t, dir, func(s *Store) error { return s.PutSummary(ctx, summary) },
+			func(s *Store) error { return s.DeleteSummary(ctx, binding, "operation-1") })
+		check(t, one)
+		check(t, two)
+		if _, found, err := opened(t, dir).Summary(ctx, binding, "operation-1"); found || err != nil {
+			t.Error("came back", err)
+		}
+	})
+	t.Run("deleted task", func(t *testing.T) {
+		dir := root(t)
+		var admitted session.Admitted
+		one, two := raced(t, dir, func(s *Store) (err error) {
+			admitted, err = s.Admit(ctx, binding, 1, asked)
+			return err
+		}, func(s *Store) error { return s.DeleteTask(ctx, binding) })
+		check(t, one)
+		if admitted.Grant == nil {
+			t.Errorf("%+v", admitted)
+		}
+		refusal(t, two, "CONTEXT_PUBLICATION_TASK_RETAINED")
+	})
 }

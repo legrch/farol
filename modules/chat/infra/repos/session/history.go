@@ -38,6 +38,7 @@ func (s *Store) PutAttempt(ctx context.Context, attempt Attempt) error {
 	if err != nil {
 		return refused(err)
 	}
+	defer s.owner(attempt.Binding)()
 	if err := s.directory(s.layout.Attempts(attempt.Binding)); err != nil {
 		return err
 	}
@@ -118,6 +119,7 @@ func (s *Store) DeleteAttempt(ctx context.Context, binding session.Binding, oper
 	if !session.Named(operationID) {
 		return refused(attemptIDInvalid)
 	}
+	defer s.owner(binding)()
 	return s.remove(Keyed(s.layout.Attempts(binding), operationID))
 }
 
@@ -131,6 +133,7 @@ func (s *Store) PutRetirement(ctx context.Context, retirement Retirement) error 
 	if err != nil {
 		return refused(err)
 	}
+	defer s.owner(retirement.Binding)()
 	if err := s.directory(s.layout.Task(retirement.Binding)); err != nil {
 		return err
 	}

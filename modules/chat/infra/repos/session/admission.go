@@ -38,6 +38,8 @@ func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch 
 	if sourceEpoch < 1 || sourceEpoch > largest {
 		return none, refused(admissionEpoch)
 	}
+	// Deletion of the task reads and removes what is written here.
+	defer s.owner(binding)()
 	if err := s.directory(s.layout.Task(binding)); err != nil {
 		return none, err
 	}
@@ -122,7 +124,7 @@ func (s *Store) Release(ctx context.Context, grant session.Grant) error {
 	if err != nil {
 		return refused(err)
 	}
-	defer locked(filepath.Join(filepath.Dir(path), ".context-owner"))()
+	defer locked(filepath.Join(filepath.Dir(path), ".context-owner"), s.contended)()
 	return s.release(ctx, grant)
 }
 

@@ -132,6 +132,7 @@ func (s *Store) PutSummary(ctx context.Context, summary Summary) error {
 	if summary.Content, err = session.ValidateContent(summary.Content.Value(), s.limits.Content); err != nil {
 		return refused(err)
 	}
+	defer s.owner(summary.Binding)()
 	if err := s.directory(s.layout.Summaries(summary.Binding)); err != nil {
 		return err
 	}
@@ -178,5 +179,6 @@ func (s *Store) DeleteSummary(ctx context.Context, binding session.Binding, oper
 	if !session.Named(operationID) {
 		return refused(summaryIDInvalid)
 	}
+	defer s.owner(binding)()
 	return s.remove(Keyed(s.layout.Summaries(binding), operationID))
 }

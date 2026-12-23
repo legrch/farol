@@ -29,14 +29,20 @@ const (
 // instance names this process in the leases it holds, as long as it runs.
 var instance = sync.OnceValues(func() (string, error) { return descriptor.Name("", identifierBytes, "") })
 
-// owners serializes the operations of one session inside this process, as the
-// TypeScript store does. Across processes the admission lease does it.
+// owners serializes, inside this process, the operations of one session that
+// read records and then write or remove them. Across processes the admission
+// lease does it. The helpers under these operations take no lock.
 var owners sync.Map
 
-func locked(key string) func() {
+func locked(key string, contended func()) func() {
 	lock, _ := owners.LoadOrStore(key, &sync.Mutex{})
 	mutex := lock.(*sync.Mutex)
-	mutex.Lock()
+	if !mutex.TryLock() {
+		if contended != nil {
+			contended()
+		}
+		mutex.Lock()
+	}
 	return mutex.Unlock
 }
 
@@ -54,6 +60,8 @@ type Store struct {
 	// reread runs after the last read of a stale lease, before its removal.
 	// Tests use it.
 	reread func()
+	// contended runs before a call waits for the owner lock. Tests use it.
+	contended func()
 	// patience bounds the wait for the lock of the state root.
 	patience time.Duration
 	// durable holds the directories whose name this store has synced.
@@ -108,7 +116,7 @@ func failureOf(code Code, cause error) error {
 func begin(ctx context.Context) error { return refused(ctx.Err()) }
 
 func (s *Store) owner(binding session.Binding) func() {
-	return locked(filepath.Join(s.layout.Task(binding), ".context-owner"))
+	return locked(filepath.Join(s.layout.Task(binding), ".context-owner"), s.contended)
 }
 
 func (s *Store) read(path string, class Class) (Stored, bool, error) {

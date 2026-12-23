@@ -70,10 +70,11 @@ func TestADelayedReclaimerDoesNotRemoveALiveSuccessor(t *testing.T) {
 	successor.patience = 50 * time.Millisecond
 	delayed.staleRead = func() {
 		delayed.staleRead = nil
-		got, err := successor.Admit(ctx, binding, 1, asked)
+		// Past the owner lock, which another process does not share.
+		grant, err := successor.acquire(ctx, binding)
 		check(t, err)
-		if got.Grant != nil || got.Conflict != "" {
-			t.Errorf("overtook the reclaimer: %+v", got)
+		if grant != nil {
+			t.Errorf("overtook the reclaimer: %+v", grant)
 		}
 	}
 	current := granted(t, delayed)
