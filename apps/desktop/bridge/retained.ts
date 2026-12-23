@@ -1,6 +1,6 @@
 import type { Client } from "./client.ts";
 import { askOnce, type LedgerAnswer } from "./operation.ts";
-import type { ChatSaved, ChatSavedRetain, Json } from "./wire.ts";
+import type { ChatSaved, Json } from "./wire.ts";
 
 /** One call's answer, in the ledger's three kinds. */
 export type RetainedAnswer = LedgerAnswer<ChatSaved>;
@@ -8,7 +8,8 @@ export type RetainedAnswer = LedgerAnswer<ChatSaved>;
 /**
  * The desktop's client of Go's saved ChatGPT conversation. It keeps nothing:
  * every call is sent once and its answer classified. No call says where the
- * record is kept.
+ * record is kept. What a finished task leaves goes with that task: see
+ * bridge/prepared.ts.
  */
 export class RetainedConversationBridge {
   constructor(
@@ -24,16 +25,12 @@ export class RetainedConversationBridge {
     );
   }
 
-  retain(body: ChatSavedRetain): Promise<RetainedAnswer> {
-    return this.send("retain", "ChatSavedRetain", { ...body });
-  }
-
   remove(): Promise<RetainedAnswer> {
     return this.send("remove", "Empty", {});
   }
 
   private send(
-    name: "recover" | "retain" | "remove",
+    name: "recover" | "remove",
     shape: string,
     body: Json,
   ): Promise<RetainedAnswer> {
@@ -51,7 +48,7 @@ export class RetainedConversationBridge {
 
 // An answer that contradicts itself or its call proves nothing: it is taken as
 // unknown.
-function coherent(
+export function coherent(
   call: "recover" | "retain" | "remove",
   answer: ChatSaved,
 ): ChatSaved | null {

@@ -15,6 +15,7 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/modules/chat/app/services/task"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	preparedtask "github.com/legrch/farol/modules/chat/domain/task"
@@ -300,7 +301,7 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	if err != nil {
 		return err
 	}
-	r.prepared, err = preparedTask(state, r.operations)
+	r.prepared, err = preparedTask(state, r.operations, r.savedChat)
 	if err != nil {
 		return err
 	}
@@ -308,8 +309,7 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	return err
 }
 
-// taskLedger is the ledger's owner as the prepared task records an attachment
-// operation in the shared journal.
+// taskLedger is the shared journal as the prepared task records its operation.
 type taskLedger struct{ ledger *chatoperation.Service }
 
 func (l taskLedger) Prepare(ctx context.Context, id string) error {
@@ -330,16 +330,35 @@ func (l taskLedger) Discard(ctx context.Context, id string) error {
 	return err
 }
 
+func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
+	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
+	if err != nil {
+		return operation.Record{}, err
+	}
+	return got.Record, nil
+}
+
+// taskSaved keeps the conversation that a finished task leaves.
+type taskSaved struct{ saved *chatsaved.Service }
+
+func (t taskSaved) Retain(ctx context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+	if err != nil {
+		return client.Known{}, err
+	}
+	return got.Known, nil
+}
+
 // preparedTask is the one owner of the prepared ChatGPT task, with its private
 // copies in the state directory. It touches nothing until the host asks; a
 // launch without a state directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service) (owned *chattask.Service, err error) {
+func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
 	err = state(func(directory string) error {
 		copies, err := stagingrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
 		return err
 	})
 	return owned, err

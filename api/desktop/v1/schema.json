@@ -209,13 +209,13 @@
     "chat.task.current": "read",
     "chat.task.prepare": "effect",
     "chat.task.submit": "effect",
+    "chat.task.finish": "effect",
     "chat.task.cancel": "effect",
     "chat.readonly.prepare": "effect",
     "chat.readonly.approve": "effect",
     "chat.readonly.discard": "effect",
     "chat.readonly.submit": "effect",
     "chat.conversation.recover": "effect",
-    "chat.conversation.retain": "effect",
     "chat.conversation.remove": "effect",
     "release.update.open": "effect",
     "release.update.status": "read",
@@ -8572,31 +8572,6 @@
         }
       }
     },
-    "ChatSavedRetain": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "outcome": {
-          "type": "string",
-          "values": [
-            "completed",
-            "not_authenticated",
-            "failed_before_submit",
-            "outcome_unknown"
-          ]
-        },
-        "routed": {
-          "type": "boolean",
-          "description": "The page that ran the task is still there."
-        },
-        "address": {
-          "type": "string",
-          "maxBytes": 8192,
-          "optional": true,
-          "description": "What that page gave; absent for none."
-        }
-      }
-    },
     "ChatSaved": {
       "type": "object",
       "fields": {
@@ -8926,20 +8901,106 @@
       "type": "object",
       "fields": {
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "facts": { "type": "ChatTaskFacts" }
+        "facts": { "type": "ChatTaskFacts" },
+        "saved": {
+          "type": "boolean",
+          "description": "The saved conversation is still the one the preview was made beside."
+        }
+      }
+    },
+    "ChatTaskSend": {
+      "type": "object",
+      "fields": {
+        "prompt": { "type": "string", "minBytes": 1, "maxBytes": 8192 },
+        "files": { "type": "ChatTaskFile[]", "minItems": 1, "maxItems": 4 }
       }
     },
     "ChatTaskSubmitted": {
       "type": "object",
       "fields": {
         "granted": { "type": "boolean" },
+        "send": {
+          "type": "ChatTaskSend",
+          "optional": true,
+          "description": "What the page is given; present where granted."
+        },
         "code": {
           "type": "string",
           "minBytes": 1,
           "maxBytes": 120,
           "optional": true
         },
-        "drop": { "type": "boolean" }
+        "dropped": {
+          "type": "ChatTaskCancelled",
+          "optional": true,
+          "description": "The preview was given up, and what became of it."
+        }
+      }
+    },
+    "ChatTaskPage": {
+      "type": "object",
+      "fields": {
+        "routed": {
+          "type": "boolean",
+          "description": "The page that ran the task is still there."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "What that page gave; absent for none."
+        }
+      }
+    },
+    "ChatTaskFinish": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "state": {
+          "type": "string",
+          "values": [
+            "completed",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "deltaCount": { "type": "decimal" },
+        "observedCharacters": { "type": "decimal" },
+        "page": {
+          "type": "ChatTaskPage",
+          "optional": true,
+          "description": "Absent where the saved conversation may not be changed."
+        }
+      }
+    },
+    "ChatTaskFinished": {
+      "type": "object",
+      "fields": {
+        "removed": {
+          "type": "boolean",
+          "description": "The private copies are gone."
+        },
+        "saved": { "type": "ChatSaved", "optional": true },
+        "savedFailure": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The conversation was not kept, and whether it may have been written."
+        },
+        "record": { "type": "ChatOperationRecord", "optional": true },
+        "recordFailure": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The result was not kept, and whether it may have been written."
+        }
       }
     },
     "ChatTaskCancel": {

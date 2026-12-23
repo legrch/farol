@@ -1,5 +1,4 @@
 import type { ReadAccountConfirmation } from "./verification";
-import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt/readonly";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
@@ -18,6 +17,9 @@ import type { DesktopGoCore } from "../core/host";
 // second try.
 
 export type { ReadonlyDiscard };
+
+// How much of a file Go puts in a message: modules/chat/domain/read.
+const MAX_CHATGPT_CONTEXT_CHARACTERS = 24_000;
 
 type ReadonlyCore = Readonly<{
   readonlyTask: Pick<DesktopGoCore["readonlyTask"], "discard">;

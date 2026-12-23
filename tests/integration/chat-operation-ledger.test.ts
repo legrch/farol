@@ -20,6 +20,7 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
 import { createCleanups } from "../../apps/desktop/host/cleanups";
 import {
   ProductConfigurationService,
@@ -262,7 +263,54 @@ function attach(
 }
 
 const submit = (host: DesktopGoCore, operationId: string) =>
-  host.preparedTasks.submit({ operationId, facts });
+  host.preparedTasks.submit({ operationId, facts, saved: true });
+
+// The page of a permitted Send ended: the desktop's one command over it.
+const ends = (
+  ledger: OperationLedger,
+  host: DesktopGoCore,
+  operationId: string,
+  page?: ChatTaskPage,
+) =>
+  createPreparedTasks(
+    () => host.preparedTasks,
+    ledger,
+    createCleanups(),
+  ).finish({
+    operationId,
+    state: "completed",
+    deltaCount: String(completed.deltaCount),
+    observedCharacters: String(completed.observedCharacters),
+    ...(page ? { page } : {}),
+  });
+
+// A whole task that leaves its conversation at this address.
+async function converses(
+  ledger: OperationLedger,
+  host: DesktopGoCore,
+  at: Profile,
+  owner: ReturnType<typeof createRetainedConversation>,
+  address: string,
+) {
+  const operationId = randomUUID();
+  done(await attach(host, at, operationId));
+  expect(done(await submit(host, operationId)).granted).toBe(true);
+  await expect(
+    owner.retain(
+      "completed",
+      async (keep) =>
+        (
+          await ends(
+            ledger,
+            host,
+            operationId,
+            keep ? { routed: true, address } : undefined,
+          )
+        ).saved,
+    ),
+  ).resolves.toBe("retained");
+  done(await ledger.acknowledge(null, operationId));
+}
 
 /** Whether any call of the desktop still grants a Send of a stored operation. */
 async function granted(
@@ -371,7 +419,7 @@ it.each([
         expect(await granted(ledger, host, operationId)).toBe(false);
         done(await attach(host, at, next));
         expect(done(await submit(host, next)).granted).toBe(true);
-        done(await ledger.retain(null, next, completed, false));
+        done((await ends(ledger, host, next)).record);
         done(await ledger.acknowledge(null, next));
       },
       true,
@@ -447,7 +495,9 @@ it.each([false, true])(
           });
         else expect(done(await submit(host, operationId)).granted).toBe(true);
         if (stoppedIn === "dispatch_intent") return;
-        done(await ledger.retain(attempt, operationId, completed, false));
+        if (deep)
+          done(await ledger.retain(attempt, operationId, completed, false));
+        else done((await ends(ledger, host, operationId)).record);
         if (stoppedIn === "result_retained") return;
         done(await ledger.acknowledge(attempt, operationId));
       });
@@ -534,6 +584,7 @@ it.each(["quit", "lost"])(
           current: (query) => go.current(query),
           prepare: (command) => go.prepare(command),
           cancel: (id, keepRecord) => go.cancel(id, keepRecord),
+          finish: (command) => go.finish(command),
           submit: async (command) => {
             const answer = await go.submit(command);
             return how === "lost"
@@ -544,7 +595,7 @@ it.each(["quit", "lost"])(
         ledger,
         createCleanups(),
       );
-      const permit = tasks.submit(operationId, facts);
+      const permit = tasks.submit(operationId, facts, true);
       if (how === "quit") {
         ledger.stop();
         expect(await permit).toMatchObject({ status: "unknown" });
@@ -567,17 +618,11 @@ it.each(["quit", "lost"])(
 it("keeps the saved conversation across core processes", async () => {
   const at = profile();
   const address = "https://chatgpt.com/c/12345678-abcd";
-  await run(at, async (_ledger, _bridge, host) => {
+  await run(at, async (ledger, _bridge, host) => {
+    await recover(ledger);
     const owner = createRetainedConversation(() => host.retainedConversation);
     await expect(owner.recover(null)).resolves.toBeNull();
-    await expect(
-      owner.retain({
-        operationId: randomUUID(),
-        outcome: "completed",
-        routed: true,
-        address,
-      }),
-    ).resolves.toBe("retained");
+    await converses(ledger, host, at, owner, address);
   });
   await run(at, async (_ledger, _bridge, host) => {
     const owner = createRetainedConversation(() => host.retainedConversation);
@@ -607,12 +652,7 @@ async function lostBeforeTheRecord(at: Profile): Promise<string> {
     await recover(ledger, true);
     const owner = conversation(host);
     await owner.recover(null);
-    await owner.retain({
-      operationId: randomUUID(),
-      outcome: "completed",
-      routed: true,
-      address: older,
-    });
+    await converses(ledger, host, at, owner, older);
     done(await attach(host, at, operationId));
     expect(done(await submit(host, operationId)).granted).toBe(true);
     const core = host as unknown as {
@@ -720,7 +760,7 @@ it("forgets a finished result that a reset dismissed", async () => {
     const operationId = randomUUID();
     done(await attach(host, at, operationId));
     expect(done(await submit(host, operationId)).granted).toBe(true);
-    const kept = done(await ledger.retain(null, operationId, completed, false));
+    const kept = done((await ends(ledger, host, operationId)).record);
     let waiting: ChatGptTaskJournalRecord | null = kept;
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({

@@ -1,7 +1,8 @@
 import type { LedgerAnswer } from "../bridge/operation.ts";
-import type { PreparedTaskBridge } from "../bridge/prepared.ts";
+import type { PreparedTaskBridge, TaskFinished } from "../bridge/prepared.ts";
 import type {
   ChatTaskFacts,
+  ChatTaskFinish,
   ChatTaskPrepare,
   ChatTaskPrepared,
   ChatTaskSubmitted,
@@ -20,7 +21,7 @@ import { ledgerFailure, type OperationLedger } from "./ledger";
 
 export type PreparedBridge = Pick<
   PreparedTaskBridge,
-  "recover" | "current" | "prepare" | "submit" | "cancel"
+  "recover" | "current" | "prepare" | "submit" | "finish" | "cancel"
 >;
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
@@ -78,11 +79,17 @@ export type PreparedTasks = Readonly<{
   recover(): Promise<void>;
   current(query: ChatTaskCurrent): Promise<LedgerAnswer<ChatTaskVerdict>>;
   prepare(command: ChatTaskPrepare): Promise<LedgerAnswer<ChatTaskPrepared>>;
-  /** Only a done, granted answer permits the one Send. */
+  /**
+   * Only a done, granted answer permits the one Send. `saved`: the saved
+   * conversation is still the one the preview was made beside.
+   */
   submit(
     operationId: string,
     facts: ChatTaskFacts,
+    saved: boolean,
   ): Promise<LedgerAnswer<ChatTaskSubmitted>>;
+  /** What the page left of the permitted Send. Sent once, whatever came of it. */
+  finish(command: ChatTaskFinish): Promise<TaskFinished>;
   /** `keepRecord` leaves the ledger's record to the next start. */
   cancel(
     operationId: string,
@@ -94,7 +101,7 @@ export type PreparedTasks = Readonly<{
 
 export function createPreparedTasks(
   bridge: () => PreparedBridge | null,
-  ledger: Pick<OperationLedger, "owed" | "open">,
+  ledger: Pick<OperationLedger, "owed" | "kept" | "open">,
   cleanups: Cleanups,
   // The preview on screen, of either kind. Go gives up a held one, not sent,
   // that differs: its cancel never arrived.
@@ -115,6 +122,12 @@ export function createPreparedTasks(
     const shownId = shown();
     return shownId === undefined ? body : { ...body, shownId };
   };
+
+  // A copy that stayed is what Quit reports.
+  const stayed = () =>
+    void cleanups
+      .track(() => Promise.reject(new Error(FAILED)))
+      .catch(() => undefined);
 
   // The removal of copies is tracked until it is answered; one that is not
   // confirmed is what Quit reports. A record that was not discarded is the
@@ -183,14 +196,59 @@ export function createPreparedTasks(
       // is to be kept.
       return answer.status === "done" && !ledger.open() ? unknown : answer;
     },
-    submit: async (operationId, facts) => {
+    submit: async (operationId, facts, saved) => {
       if (!ledger.open()) return none;
-      const answer = await ledger.owed(() =>
-        asked((go) => go.submit({ operationId, facts })),
-      );
+      let answer = none as LedgerAnswer<ChatTaskSubmitted>;
+      await ledger.owed<unknown>(async () => {
+        answer = await asked((go) => go.submit({ operationId, facts, saved }));
+        const dropped = answer.status === "done" ? answer.value.dropped : null;
+        // Of a preview that was given up its copies are Quit's to report, and
+        // its record is the ledger's.
+        if (dropped && !dropped.removed) stayed();
+        return dropped?.discard
+          ? { status: dropped.discard, code: FAILED }
+          : answer;
+      });
       return answer.status === "done" && answer.value.granted && !ledger.open()
         ? unknown
         : answer;
+    },
+    finish: async (command) => {
+      let finished: TaskFinished = {
+        removed: false,
+        saved: command.page ? none : null,
+        record: none,
+      };
+      let sent = false;
+      await cleanups
+        .track(async () => {
+          await ledger.kept(async () => {
+            sent = true;
+            const answer = await asked((go) => go.finish(command));
+            finished =
+              answer.status === "done"
+                ? answer.value
+                : {
+                    removed: false,
+                    saved: command.page ? answer : null,
+                    record: answer,
+                  };
+            return finished.record;
+          });
+          // The ledger takes no more: the copies are still asked away.
+          if (!sent) {
+            const got = await asked((go) =>
+              go.cancel(command.operationId, true),
+            );
+            finished = {
+              ...finished,
+              removed: got.status === "done" && got.value.removed,
+            };
+          }
+          if (!finished.removed) throw new Error(FAILED);
+        })
+        .catch(() => undefined);
+      return finished;
     },
     cancel,
     drop: (operationId) => void cancel(operationId, true),

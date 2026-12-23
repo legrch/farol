@@ -61,7 +61,6 @@ function pending(): PendingChatGptAttachmentTask {
   return {
     operationId,
     attachments: { operationId, attachments: [] } as never,
-    prompt: "prompt",
     expiresAt: "2026-12-23T00:10:00.000Z",
     conversationMark: 0,
   };
@@ -115,14 +114,14 @@ describe("attachment slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND");
   });
 
-  it("clears a preview Go calls expired, then has Go cancel it", async () => {
+  it("clears a preview Go gave up and asks nothing more", async () => {
     const s = scene();
     s.state.pending = pending();
-    s.go.current.mockResolvedValue(
+    s.go.submit.mockResolvedValue(
       done({
-        ...stands,
+        granted: false,
         code: "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
-        drop: true,
+        dropped: { removed: true },
       }),
     );
     const result = await s.handler.configureAttachment({
@@ -130,11 +129,9 @@ describe("attachment slice", () => {
       operationId,
     });
     expect(failureOf(result)).toBe("CHATGPT_ATTACHMENT_PREVIEW_EXPIRED");
-    expect(s.events).toEqual([
-      "pending:null",
-      `go.cancel:${operationId}:discard`,
-    ]);
-    expect(s.go.submit).not.toHaveBeenCalled();
+    expect(s.events).toEqual(["pending:null"]);
+    expect(s.go.submit).toHaveBeenCalledTimes(1);
+    expect(s.go.current).not.toHaveBeenCalled();
   });
 
   it("cancels by clearing the preview, then asking Go", async () => {

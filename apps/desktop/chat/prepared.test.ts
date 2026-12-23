@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { done, preparedBridge, stands } from "../../../tests/support/prepared";
+import {
+  done,
+  finished,
+  permitted,
+  preparedBridge,
+  stands,
+} from "../../../tests/support/prepared";
 import { createCleanups } from "../host/cleanups";
 import { createOperationLedger } from "./ledger";
 import { createPreparedTasks, taskFailure, taskReason } from "./prepared";
@@ -25,7 +31,7 @@ const calls = {
     t.current({ kind: "attachment", facts: { buildId: "b" } }),
   prepare: (t: ReturnType<typeof make>["tasks"]) => t.prepare(command as never),
   submit: (t: ReturnType<typeof make>["tasks"]) =>
-    t.submit(operationId, { buildId: "b" }),
+    t.submit(operationId, { buildId: "b" }, true),
   cancel: (t: ReturnType<typeof make>["tasks"]) => t.cancel(operationId, false),
 };
 
@@ -86,7 +92,7 @@ describe("the desktop's side of the prepared task", () => {
   it("keeps a refused permit a refusal after Quit claimed", async () => {
     const go = preparedBridge();
     const { ledger, tasks } = make(go);
-    const verdict = done({ granted: false, drop: false, code: "X" });
+    const verdict = done({ granted: false, code: "X" });
     go.submit.mockImplementation(async () => {
       ledger.stop();
       return verdict;
@@ -147,6 +153,127 @@ describe("the desktop's side of the prepared task", () => {
       else await sealed;
     },
   );
+
+  it("sends the facts and what it knows of the conversation once", async () => {
+    const go = preparedBridge();
+    const { tasks } = make(go);
+    expect(await tasks.submit(operationId, { buildId: "b" }, false)).toEqual(
+      done(permitted),
+    );
+    expect(go.submit).toHaveBeenCalledExactlyOnceWith({
+      operationId,
+      facts: { buildId: "b" },
+      saved: false,
+    });
+  });
+
+  // Go gave the preview up in the same command.
+  it.each([
+    ["a copy that stayed", { removed: false }, true, false],
+    [
+      "a record that may be written",
+      { removed: true, discard: "unknown", code: FAILED },
+      false,
+      true,
+    ],
+    [
+      "a refused discard",
+      { removed: true, discard: "refused", code: FAILED },
+      false,
+      false,
+    ],
+  ] as const)(
+    "has Quit report %s of a dropped preview",
+    async (_name, dropped, copies, record) => {
+      const go = preparedBridge();
+      const answer = done({ granted: false, code: "X", dropped });
+      go.submit.mockResolvedValue(answer);
+      const { cleanups, ledger, tasks } = make(go);
+      expect(await calls.submit(tasks)).toEqual(answer);
+      if (copies) await expect(cleanups.settled()).rejects.toThrow();
+      else await cleanups.settled();
+      const sealed = ledger.seal(Date.now() + 1_000, Promise.resolve());
+      if (record) await expect(sealed).rejects.toThrow(FAILED);
+      else await sealed;
+    },
+  );
+
+  const ended = {
+    operationId,
+    state: "completed",
+    deltaCount: "3",
+    observedCharacters: "42",
+    page: { routed: true },
+  } as const;
+
+  it("finishes a sent task with one command, also after Quit claimed", async () => {
+    const go = preparedBridge();
+    const { cleanups, ledger, tasks } = make(go);
+    ledger.stop();
+    expect(await tasks.finish(ended)).toEqual(finished(ended));
+    expect(go.finish).toHaveBeenCalledExactlyOnceWith(ended);
+    expect(go.cancel).not.toHaveBeenCalled();
+    await cleanups.settled();
+    await ledger.seal(Date.now() + 1_000, Promise.resolve());
+  });
+
+  it.each([
+    ["lost", () => Promise.reject(new Error("lost")), unknown],
+    ["refused", async () => refused as never, refused],
+  ])(
+    "takes a %s finish for all three parts and never repeats it",
+    async (_name, answer, part) => {
+      const go = preparedBridge();
+      go.finish.mockImplementation(answer);
+      const { cleanups, ledger, tasks } = make(go);
+      expect(await tasks.finish(ended)).toEqual({
+        removed: false,
+        saved: part,
+        record: part,
+      });
+      expect(go.finish).toHaveBeenCalledTimes(1);
+      await expect(cleanups.settled()).rejects.toThrow();
+      // The ledger still holds only the intent.
+      await expect(
+        ledger.seal(Date.now() + 1_000, Promise.resolve()),
+      ).rejects.toThrow(FAILED);
+    },
+  );
+
+  it.each([
+    ["a copy", { removed: false }, true, false],
+    ["the result", { record: refused as never }, false, true],
+  ])(
+    "has Quit report %s that a finished task did not settle",
+    async (_name, over, copies, record) => {
+      const go = preparedBridge();
+      go.finish.mockImplementation(async (command) =>
+        done(finished(command, over)),
+      );
+      const { cleanups, ledger, tasks } = make(go);
+      expect(await tasks.finish(ended)).toMatchObject(over);
+      if (copies) await expect(cleanups.settled()).rejects.toThrow();
+      else await cleanups.settled();
+      const sealed = ledger.seal(Date.now() + 1_000, Promise.resolve());
+      if (record) await expect(sealed).rejects.toThrow(FAILED);
+      else await sealed;
+    },
+  );
+
+  it("only asks the copies away of a task that ends after the last command", async () => {
+    const go = preparedBridge();
+    const { cleanups, ledger, tasks } = make(go);
+    await ledger.seal(Date.now() + 1_000, Promise.resolve());
+    const { page: _page, ...pageless } = ended;
+    expect(await tasks.finish(pageless)).toEqual({
+      removed: true,
+      saved: null,
+      record: refused,
+    });
+    expect(go.finish).not.toHaveBeenCalled();
+    expect(go.cancel).toHaveBeenCalledExactlyOnceWith(operationId, true);
+    await cleanups.settled();
+  });
 
   it("asks the copies away after the ledger took its last command", async () => {
     const go = preparedBridge();

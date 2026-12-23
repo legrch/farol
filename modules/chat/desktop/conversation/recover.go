@@ -8,8 +8,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// Saved exposes the owner of the saved conversation: what a start reads, what a
-// finished task keeps and what a reset removes. None of them is concurrent, so
+// Saved exposes the owner of the saved conversation: what a start reads and
+// what a reset removes; what a finished task keeps is chat.task.finish. None of them is concurrent, so
 // the answers leave in the order of the changes. The desktop app shows the last
 // one and sends nothing over an unknown one.
 //
@@ -18,7 +18,6 @@ import (
 func Saved(service *saved.Service) map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.conversation.recover": recovery(service),
-		"chat.conversation.retain":  retain(service),
 		"chat.conversation.remove":  remove(service),
 	}
 }
@@ -34,7 +33,7 @@ func recovery(service *saved.Service) desktop.Method {
 		if err != nil {
 			return refusal(err)
 		}
-		out := told(answer.Known)
+		out := Told(answer.Known)
 		if answer.Address != "" {
 			out.Address = &answer.Address
 		}

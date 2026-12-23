@@ -380,7 +380,9 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
 		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
-		desktop.When(r.prepared != nil, func() map[string]desktop.Method { return taskdesktop.Methods(r.prepared) }),
+		desktop.When(r.prepared != nil, func() map[string]desktop.Method {
+			return taskdesktop.Methods(r.prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationdesktop.Record})
+		}),
 		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),

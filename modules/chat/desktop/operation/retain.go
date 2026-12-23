@@ -18,6 +18,6 @@ func retain(service *ledger.Service) desktop.Method {
 		if err != nil {
 			return refusal(err)
 		}
-		return done(record(answer.Record))
+		return done(Record(answer.Record))
 	})
 }

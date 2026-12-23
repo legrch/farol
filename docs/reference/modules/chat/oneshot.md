@@ -83,23 +83,30 @@ sent once, and a repeat is answered with what came of the first.
 | cancel a preview that no longer stands                  | Go      | its record acknowledged, or prepared; its copies gone     |
 | the file picker, then the lane and the mark again       | desktop | nothing                                                   |
 | copy the picked files, then record the operation        | Go      | copies, and with the record `prepared`; the start removes |
-| write the prompt                                        | desktop | the same                                                  |
 
 ## Attachment Send
 
-`chatgpt.submit-attachment-task`.
+`chatgpt.submit-attachment-task`. The desktop asks Go before the page and once
+after it: the steps marked `submit` are `chat.task.submit` and those marked
+`finish` are `chat.task.finish`.
 
-| step                                                    | owner   | a kill after it leaves                                          |
-| ------------------------------------------------------- | ------- | --------------------------------------------------------------- |
-| judge the preview; drop one that is over                | Go      | `prepared`, or acknowledged                                     |
-| the mark and the running conversation                   | desktop | `prepared`: the start gives it up                               |
-| record the intent (`chat.task.submit`)                  | Go      | `dispatch_intent`: unknown, the journal stays closed            |
-| drive the page; the last look directly before the click | desktop | `dispatch_intent`, sent or not: unknown                         |
-| remove the copies (`chat.task.cancel`)                  | desktop | `dispatch_intent`; the copies go at the next start              |
-| retain the address of the conversation                  | desktop | `dispatch_intent` and the saved address                         |
-| retain the result (`chat.operation.retain`)             | desktop | `result_retained`: shown again by the next start, not delivered |
-| record what was seen of ChatGPT in the settings         | desktop | the same                                                        |
-| the owner acknowledges: the settings, then the ledger   | desktop | `delivery_acknowledged`                                         |
+| step                                                     | owner       | a kill after it leaves                                          |
+| -------------------------------------------------------- | ----------- | --------------------------------------------------------------- |
+| the mark and the running conversation                    | desktop     | `prepared`: the start gives it up                               |
+| judge the preview and the mark; give up one that is over | Go `submit` | `prepared`, or acknowledged                                     |
+| record the intent, then write the message                | Go `submit` | `dispatch_intent`: unknown, the journal stays closed            |
+| drive the page; the last look directly before the click  | desktop     | `dispatch_intent`, sent or not: unknown                         |
+| remove the copies                                        | Go `finish` | `dispatch_intent`; copies that stayed go at the next start      |
+| keep the address of the conversation                     | Go `finish` | `dispatch_intent` and the saved address                         |
+| keep the result                                          | Go `finish` | `result_retained`: shown again by the next start, not delivered |
+| record what was seen of ChatGPT in the settings          | desktop     | the same                                                        |
+| the owner acknowledges: the settings, then the ledger    | desktop     | `delivery_acknowledged`                                         |
+
+Go does not ask for the page itself: a page run takes minutes, and what the core
+may ask of the host is answered within seconds. The permit is the answer to
+`submit`, and what the page did is the body of `finish`. Neither is sent twice.
+Where `finish` is lost, the ledger holds the intent, or the result, and the next
+start reads it.
 
 ## Deep test and connection test
 

@@ -44,9 +44,9 @@ func optional(value string) *string {
 	return &value
 }
 
-// record spells a stored record as its file does. Every stored time has such a
+// Record spells a stored record as its file does. Every stored time has such a
 // spelling, or the record was not read or saved.
-func record(r operation.Record) wire.ChatOperationRecord {
+func Record(r operation.Record) wire.ChatOperationRecord {
 	created, _ := clock.Stamp(r.Created)
 	updated, _ := clock.Stamp(r.Updated)
 	out := wire.ChatOperationRecord{

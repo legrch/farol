@@ -18,6 +18,6 @@ func intent(service *ledger.Service) desktop.Method {
 		if err != nil {
 			return refusal(err)
 		}
-		return done(wire.ChatOperationIntent{Record: record(answer.Record), Granted: answer.Granted})
+		return done(wire.ChatOperationIntent{Record: Record(answer.Record), Granted: answer.Granted})
 	})
 }

@@ -310,6 +310,19 @@ export async function askOnce<T>(
   const value = parse(out.data);
   return value === null ? unknown(failed) : { status: "done", value };
 }
+/** The record that keeps how this operation ended; null where it is another. */
+export function retainedRecord(
+  record: ChatOperationRecord,
+  attempt: OperationAttempt,
+  operationId: string,
+  state: OperationResult["state"],
+): OperationRecord | null {
+  const held = parseRecord(record, attempt, operationId);
+  return held?.phase === "result_retained" && held.result?.state === state
+    ? held
+    : null;
+}
+
 // The phase, with no result yet.
 const inPhase = (held: OperationRecord, phase: OperationRecord["phase"]) =>
   held.phase === phase && held.result === null;

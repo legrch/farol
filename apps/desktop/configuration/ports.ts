@@ -23,6 +23,8 @@ import type {
   ReadConversationClient,
   ReadConversationProjection,
 } from "../bridge/conversation";
+import type { RetainedAnswer } from "../bridge/retained";
+import type { ChatTaskPage } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import type { DesktopAdmission } from "../host/admission";
@@ -57,7 +59,6 @@ export type PendingChatGptReadonlyTask = Readonly<{
 export type PendingChatGptAttachmentTask = Readonly<{
   operationId: string;
   attachments: StagedChatGptAttachments;
-  prompt: string;
   expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
@@ -181,8 +182,8 @@ export type ConfigurationChatgptPorts = Readonly<{
   chatGptConversationContinuity: () => ConversationContinuity;
   chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
   retainChatGptConversation: (
-    operationId: string,
     taskState: ConversationTaskState,
+    finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ) => Promise<ConversationContinuity>;
   chatGptJournalObservation: (result: ChatGptTaskJournalResult) => unknown;
   chatGptAppPreSubmitObservation: (code: string | null) => unknown;

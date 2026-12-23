@@ -2,6 +2,8 @@ package task
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -10,9 +12,13 @@ import (
 
 func TestOneSubmitIsGranted(t *testing.T) {
 	h := started(t, private(t))
-	h.prepared(one)
-	if got := h.submitted(one); !got.Granted {
+	copies := h.prepared(one).Files
+	got := h.submitted(one)
+	if !got.Granted || got.Dropped != nil || got.Send == nil || !slices.Equal(got.Send.Files, copies) {
 		t.Fatal(got)
+	}
+	if !strings.Contains(got.Send.Prompt, "- note.txt · text/plain · 7 bytes") {
+		t.Fatal(got.Send.Prompt)
 	}
 	if held := h.record(); held.Phase != "dispatch_intent" {
 		t.Fatal(held)
@@ -27,10 +33,10 @@ func TestACopyChangedOnDiskIsNotUploaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := h.submitted(one)
-	if got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_REFERENCE_MISSING" || !got.Drop {
+	if got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_REFERENCE_MISSING" || got.Send != nil || got.Dropped == nil || !got.Dropped.Removed {
 		t.Fatal(got)
 	}
-	if held := h.record(); held.Phase != "prepared" {
+	if held := h.record(); held.Phase != "delivery_acknowledged" || held.HasResult {
 		t.Fatal(held)
 	}
 }
@@ -40,7 +46,7 @@ func TestAnExpiredPreviewGetsNoIntent(t *testing.T) {
 	h.prepared(one)
 	h.clock.by = service.Lifetime
 	got := h.submitted(one)
-	if got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED" || h.record().Phase != "prepared" {
+	if got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED" || h.record().Phase != "delivery_acknowledged" {
 		t.Fatal(got)
 	}
 }

@@ -92,16 +92,9 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       return chatGptSession().preSubmitObservation(code);
     },
     retainChatGptConversation(
-      operationId: string,
-      taskState:
-        | "completed"
-        | "not_authenticated"
-        | "failed_before_submit"
-        | "outcome_unknown",
-    ): Promise<
-      "retained" | "not_observed" | "review_required" | "unavailable"
-    > {
-      return chatGptSession().retain(operationId, taskState);
+      ...task: Parameters<ReturnType<typeof chatGptSession>["retain"]>
+    ): ReturnType<ReturnType<typeof chatGptSession>["retain"]> {
+      return chatGptSession().retain(...task);
     },
     chatGptJournalObservation(result: ChatGptTaskJournalResult) {
       return chatGptSession().journalObservation(result);

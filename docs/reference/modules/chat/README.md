@@ -202,8 +202,8 @@ to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
 until the next start, so the write is not repeated.
 
 The desktop asks `chat.conversation.recover` once at start, after the core is
-attached, `chat.conversation.retain` for each finished task and
-`chat.conversation.remove` for the owner's reset. Each is answered `ok`,
+attached and `chat.conversation.remove` for the owner's reset; what a finished
+task leaves goes with that task (`chat.task.finish`). Each is answered `ok`,
 `refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
 the last answer and shows it without asking again: the view, what a task reports
 and why a new task is not admitted. A task's own continuity is returned to that
@@ -725,7 +725,8 @@ A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). `app/services/read` takes its steps in order,
 from the admission to the Send, and `desktop/read` serves them as
 `chat.readonly.*`; `app/services/dispatch` sends a queued turn once
-(`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps. An attachment task has both:
+(`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
+An attachment task has both:
 
 - `prepare` copies the picked files, then records the operation; a record that
   was not stored keeps no copy. Of two preparations one is held. `current` and
@@ -738,10 +739,17 @@ from the admission to the Send, and `desktop/read` serves them as
   recorded. A copy that takes more than 4 seconds is refused; what it brings is
   removed when the read returns, and no other file is taken in until then. A
   core that is shut down does not wait for it;
-- `submit` judges the task again, reads its copies again and records the intent.
-  The permit is of the moment it was asked. A refused intent leaves the preview;
+- `submit` judges the task again, reads its copies again and records the intent;
+  only then it answers the message, written from the copies, and the copies. The
+  permit is of the moment it was asked. A preview that is over, or that was made
+  beside another saved conversation, is given up in the same command, and the
+  answer says what of it stayed. A refused intent leaves the preview;
   an intent that may be stored is answered unknown, its copies are removed and no
   later call of this process grants it;
+- `finish` ends a permitted Send, once: it removes the copies, keeps the
+  conversation and then the result, which counts the files Go staged. One of the
+  three that fails does not stop the next, and each has its own answer. Without a
+  page the saved conversation is left as it is;
 - `cancel` removes the copies and discards a record that was never sent, or
   leaves the record to the next start (`keepRecord`). It answers whether the
   copies are gone and, beside that, a discard that was refused or unproven: the
@@ -759,14 +767,14 @@ file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
 `apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
-opens the picker, builds the prompt of an attachment task and drives its page. It
-asks `current` before the picker and before the permit, counts the calls that write the ledger with its
-own, keeps no preview and permits no click from the Quit claim on, and lets Quit
+opens the picker and drives the page of an attachment task with the message Go
+wrote. It asks `current` before the picker, counts the calls that write the
+ledger with its own, keeps no preview and permits no click from the Quit claim on, and lets Quit
 wait for every removal of copies (`attachment-staging`): first for the admitted
 commands, which may still start one, then for the removals, so that a late
 failure is in the drain receipt. The core is closed all the same. The saved
-conversation is still asked at the same three points: after the picker, before
-the permit and directly before the click.
+conversation is still asked at the same three points: after the picker, with the
+submit and directly before the click.
 
 ## Turn and five-slot scheduling
 

@@ -655,7 +655,7 @@ async function attest(selected) {
   if (selected.chatTwoTurn) {
     conversationInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/chatgpt/readonly.ts",
+      "apps/desktop/chat/readonly.ts",
       "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "src/ui/renderer/readonly.tsx",

@@ -8,7 +8,10 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { ledgerBridge } from "../support/ledger";
+import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { preparedBridge } from "../support/prepared";
+import { ReadConversationClient } from "../../apps/desktop/bridge/conversation";
+import type { GoReadonlyConversation } from "../../apps/desktop/configuration/ports";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import { createCleanups } from "../../apps/desktop/host/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
@@ -254,10 +257,10 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
     });
     const operationLedger = createOperationLedger(() => ledgerBridge());
     const go = preparedBridge(
-      kind === "chatgpt.submit-attachment-task"
-        ? { submit: refusal }
-        : { current: refusal },
+      kind === "chatgpt.submit-attachment-task" ? { submit: refusal } : {},
     );
+    const profile = { snapshot: { configSHA256: "a".repeat(64) } } as never;
+    let conversation: GoReadonlyConversation | null = null;
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
         retainedConversation: steadyRecord(),
@@ -268,7 +271,24 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
           (kind === "chatgpt.submit-attachment-task" ? pending : null) as never,
         pendingChatGptReadonlyTask: () =>
           (kind === "chatgpt.submit-readonly-task" ? pending : null) as never,
-        configuration: () => ({ snapshot: () => undefined }) as never,
+        configuration: () =>
+          ({
+            snapshot: () => ({
+              status: "ready",
+              settings: guidedSettingsFixture(),
+            }),
+          }) as never,
+        chatGptE2eOrigin: () => null,
+        readonlyAccountConfirmations: new WeakMap(),
+        desktopGoCore: () =>
+          ({ chat: {}, readonlyTask: { submit: refusal } }) as never,
+        goChatStartupProfile: () => profile,
+        captureChatStartupProfile: () => profile,
+        goReadonlyConversation: () => conversation,
+        setGoReadonlyConversation: (value) => {
+          conversation = value;
+        },
+        ReadConversationClient,
         buildIdentity: { buildId: "controlled-build" },
         operationLedger,
         preparedTasks: createPreparedTasks(

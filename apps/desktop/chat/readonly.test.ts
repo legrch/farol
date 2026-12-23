@@ -54,7 +54,6 @@ function attachmentTask(): PendingChatGptAttachmentTask {
         },
       ],
     },
-    prompt: "prompt text",
     expiresAt,
     conversationMark: 0,
   };

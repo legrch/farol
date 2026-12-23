@@ -42,6 +42,8 @@ export type OperationLedger = Readonly<
      * for as one of its own. Refused unsent once nothing more is taken.
      */
     owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
+    /** An owed call that keeps a known result: a refusal of it is lost. */
+    kept<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
     /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
@@ -184,6 +186,11 @@ export function createOperationLedger(
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
     owed: (send) => count(send, true),
+    kept: async (send) => {
+      const answer = await count(send, true);
+      lost ||= answer.status === "refused";
+      return answer;
+    },
     recover: (deep, fresh) =>
       call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
     read: (attempt) => call((go) => go.read(attempt), false),
