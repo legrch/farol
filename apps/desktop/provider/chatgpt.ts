@@ -56,10 +56,7 @@ import type {
   Verdict,
 } from "./owner.ts";
 import { ANSWER_MS, ask, type Answer } from "./ask.ts";
-import {
-  continuationCode,
-  toolCatalogueCode,
-} from "./outcome.ts";
+import { continuationCode, toolCatalogueCode } from "./outcome.ts";
 import {
   bindingFingerprint,
   identityFromRequest,
@@ -1186,9 +1183,7 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
-  options.owner.watch((ref, round, code) =>
-    turns.get(ref)?.ended(round, code),
-  );
+  options.owner.watch((ref, round, code) => turns.get(ref)?.ended(round, code));
   // Turn requests being handled; those without a response yet are refused by
   // a close.
   const requests = new Set<ServerResponse>();

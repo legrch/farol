@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  admissionCode,
-  continuationCode,
-  toolCatalogueCode,
-} from "./outcome";
+import { admissionCode, continuationCode, toolCatalogueCode } from "./outcome";
 
 describe("provider outcome codes", () => {
   it("passes a tool code through and collapses anything else", () => {
