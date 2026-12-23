@@ -1,0 +1,44 @@
+package session
+
+// The traces a compaction leaves beside its session: the content of a summary
+// until its checkpoint, how far the request for it came, and which
+// conversation was committed to detach.
+
+// Summary is validated content waiting for its checkpoint.
+type Summary struct {
+	OperationID         string
+	Binding             Binding
+	ProviderOperationID string
+	SourceCursor        string
+	Content             Content
+}
+
+// Progress is how far a summary request has come.
+type Progress string
+
+const (
+	// Prepared: nothing can have reached the conversation.
+	Prepared     Progress = "prepared"
+	PossibleSend Progress = "possible_send"
+	SentUnknown  Progress = "outcome_unknown"
+)
+
+// Attempt is the durable trace of one summary request.
+type Attempt struct {
+	OperationID     string
+	Binding         Binding
+	Source          Source
+	SourceBoundary  string
+	Phase           Progress
+	ConversationURL *string
+	TurnUserID      *string
+	TurnAssistantID *string
+}
+
+// Retirement proves which conversation an operation committed to detach.
+type Retirement struct {
+	OperationID  string
+	Binding      Binding
+	Epoch        int64
+	SourceCursor string
+}

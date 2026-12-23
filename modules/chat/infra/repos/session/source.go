@@ -142,7 +142,7 @@ func (s *Store) PutSummary(ctx context.Context, summary Summary) error {
 		return err
 	}
 	if found {
-		if string(session.Encode(existing.value())) != string(session.Encode(summary.value())) {
+		if string(session.Encode(summaryValue(existing))) != string(session.Encode(summaryValue(summary))) {
 			return refused(summaryConflict)
 		}
 		return s.settled(path)
