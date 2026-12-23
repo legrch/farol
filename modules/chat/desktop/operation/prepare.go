@@ -9,9 +9,12 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// prepare is chat.operation.prepare.
+// prepare is chat.operation.prepare, of a deep test attempt.
 func prepare(service *ledger.Service) desktop.Method {
 	return effect("ChatOperationPrepare", func(ctx context.Context, body wire.ChatOperationPrepare) (*desktop.Outcome, error) {
+		if body.Attempt == nil {
+			return desktop.InvalidRequest()
+		}
 		answer, err := service.Prepare(ctx, ledger.PrepareCommand{
 			Journal: journal(body.Attempt), ID: body.OperationId, Kind: operation.Kind(body.Kind),
 		})

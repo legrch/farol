@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   scriptedChatgptPorts,
   steadyRecord,
@@ -8,10 +8,16 @@ import {
   sliceScene,
 } from "../../../tests/support/chatgpt-configuration-slice";
 import { createChatgptAttachment } from "./attachment";
+import {
+  done,
+  preparedBridge,
+  preparedPorts,
+  stands,
+} from "../../../tests/support/prepared";
 import type { PendingChatGptAttachmentTask } from "./ports";
 
-// Refusal order, expiry and cleanup order only; no real picker, staging
-// directory or private journal is involved.
+// Refusal order and the order of the desktop's effects only; no real picker,
+// Go core or private copy is involved.
 const operationId = "00000000-0000-4000-8000-000000000001";
 
 function scene() {
@@ -20,14 +26,16 @@ function scene() {
     route: {} as unknown,
     pending: null as PendingChatGptAttachmentTask | null,
     pendingReadonly: null as unknown,
-    stagingReady: true,
     conversationFailure: null as ReturnType<typeof base.failure> | null,
-    journalDiscards: true,
   };
-  const discard = vi.fn(async (_root: string, id: string) => {
-    base.events.push(`discard:${id}`);
+  const go = preparedBridge({
+    cancel: async (id, keepRecord) => {
+      base.events.push(`go.cancel:${id}:${keepRecord ? "keep" : "discard"}`);
+      return done({ removed: true });
+    },
   });
   const ports = scriptedChatgptPorts({
+    ...preparedPorts(go),
     retainedConversation: steadyRecord(),
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
@@ -37,38 +45,24 @@ function scene() {
       state.pending = value;
       base.events.push(`pending:${value === null ? "null" : "value"}`);
     },
-    attachmentStagingReady: () => state.stagingReady,
-    setAttachmentStagingReady: (value) => {
-      state.stagingReady = value;
-      base.events.push(`staging:${value}`);
-    },
     desktopAdmission: base.admission,
-    statePaths: () => ({ attachmentStaging: "/staging" }),
     configurationFailure: base.failure,
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
-    discardPreparedChatGptTask: async (id) => {
-      base.events.push(`journal.discard:${id}`);
-      return state.journalDiscards
-        ? { status: "done" }
-        : { status: "refused", code: "CHATGPT_TASK_JOURNAL_FAILED" };
-    },
-    discardChatGptAttachments: discard as never,
   });
   return {
     ...base,
     state,
-    discard,
+    go,
     handler: createChatgptAttachment(ports),
   };
 }
 
-function pending(expiresAt: number): PendingChatGptAttachmentTask {
+function pending(): PendingChatGptAttachmentTask {
   return {
     operationId,
     attachments: { operationId, attachments: [] } as never,
     prompt: "prompt",
-    chatGptVerification: {} as never,
-    expiresAt,
+    expiresAt: "2026-12-23T00:10:00.000Z",
     conversationMark: 0,
   };
 }
@@ -94,25 +88,22 @@ describe("attachment slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_TASK_IN_PROGRESS");
   });
 
-  it("refuses unavailable staging, then a pending readonly preview", async () => {
+  it("tells Go's refusal, then refuses over a pending readonly preview", async () => {
     const s = scene();
-    s.state.stagingReady = false;
+    const prepare = () =>
+      s.handler.configureAttachment({
+        kind: "chatgpt.prepare-attachment-task",
+      });
     s.state.pendingReadonly = { operationId };
-    expect(
-      failureOf(
-        await s.handler.configureAttachment({
-          kind: "chatgpt.prepare-attachment-task",
-        }),
-      ),
-    ).toBe("CHATGPT_ATTACHMENT_STAGING_FAILED");
-    s.state.stagingReady = true;
-    expect(
-      failureOf(
-        await s.handler.configureAttachment({
-          kind: "chatgpt.prepare-attachment-task",
-        }),
-      ),
-    ).toBe("CHATGPT_ATTACHMENT_PREVIEW_PENDING");
+    s.go.current.mockResolvedValueOnce(
+      done({ ...stands, refusal: "CHATGPT_ATTACHMENT_STAGING_FAILED" }),
+    );
+    expect(failureOf(await prepare())).toBe(
+      "CHATGPT_ATTACHMENT_STAGING_FAILED",
+    );
+    expect(failureOf(await prepare())).toBe(
+      "CHATGPT_ATTACHMENT_PREVIEW_PENDING",
+    );
   });
 
   it("refuses a submit without a matching preview", async () => {
@@ -124,9 +115,16 @@ describe("attachment slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND");
   });
 
-  it("clears an expired preview, its staging and its journal entry on submit", async () => {
+  it("clears a preview Go calls expired, then has Go cancel it", async () => {
     const s = scene();
-    s.state.pending = pending(Date.now() - 1);
+    s.state.pending = pending();
+    s.go.current.mockResolvedValue(
+      done({
+        ...stands,
+        code: "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
+        drop: true,
+      }),
+    );
     const result = await s.handler.configureAttachment({
       kind: "chatgpt.submit-attachment-task",
       operationId,
@@ -134,14 +132,14 @@ describe("attachment slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_ATTACHMENT_PREVIEW_EXPIRED");
     expect(s.events).toEqual([
       "pending:null",
-      `discard:${operationId}`,
-      `journal.discard:${operationId}`,
+      `go.cancel:${operationId}:discard`,
     ]);
+    expect(s.go.submit).not.toHaveBeenCalled();
   });
 
-  it("cancels by clearing the preview, then staging, then the journal entry", async () => {
+  it("cancels by clearing the preview, then asking Go", async () => {
     const s = scene();
-    s.state.pending = pending(Date.now() + 60_000);
+    s.state.pending = pending();
     const result = await s.handler.configureAttachment({
       kind: "chatgpt.cancel-attachment-task",
       operationId,
@@ -149,20 +147,19 @@ describe("attachment slice", () => {
     expect(result).toMatchObject({ ok: true });
     expect(s.events).toEqual([
       "pending:null",
-      `discard:${operationId}`,
-      `journal.discard:${operationId}`,
+      `go.cancel:${operationId}:discard`,
     ]);
   });
 
-  it("marks staging unusable when its discard fails on cancel", async () => {
+  it("reports a copy that stayed on cancel", async () => {
     const s = scene();
-    s.state.pending = pending(Date.now() + 60_000);
-    s.discard.mockRejectedValue(new Error("disk"));
+    s.state.pending = pending();
+    s.go.cancel.mockResolvedValue(done({ removed: false }));
     const result = await s.handler.configureAttachment({
       kind: "chatgpt.cancel-attachment-task",
       operationId,
     });
     expect(failureOf(result)).toBe("CHATGPT_ATTACHMENT_STAGING_FAILED");
-    expect(s.state.stagingReady).toBe(false);
+    expect(s.state.pending).toBeNull();
   });
 });

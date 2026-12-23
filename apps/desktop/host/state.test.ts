@@ -93,11 +93,10 @@ describe("agent cells", () => {
 });
 
 describe("chat task cells", () => {
-  it("starts with nothing pending and staging ready", () => {
+  it("starts with nothing pending", () => {
     const chatTask = chatTaskCells();
     expect(chatTask.readonlyTask.get()).toBeNull();
     expect(chatTask.attachmentTask.take()).toBeNull();
-    expect(chatTask.stagingReady.get()).toBe(true);
   });
 });
 

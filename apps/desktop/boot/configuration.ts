@@ -1,5 +1,4 @@
 import { app, shell } from "electron";
-import { chatGptWorkspace } from "../chat/workspace";
 import { assembleConfiguration } from "../configuration/assembly";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
@@ -50,6 +49,7 @@ export function composeConfiguration(
     chatGptRoute: cells.chat.route.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
     operationLedger: done.operationLedger,
+    preparedTasks: done.preparedTasks,
     retainedConversation: done.retainedConversation,
     goChatStartupProfile: cells.chat.startupProfile.get,
     directChatStart: cells.chat.directStart.get,
@@ -60,9 +60,6 @@ export function composeConfiguration(
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
     pendingChatGptAttachmentTask: cells.chatTask.attachmentTask.get,
     setPendingChatGptAttachmentTask: cells.chatTask.attachmentTask.set,
-    attachmentStagingReady: cells.chatTask.stagingReady.get,
-    setAttachmentStagingReady: cells.chatTask.stagingReady.set,
-    stagingCleanups: cells.chatTask.stagingCleanups,
     getPendingWorkspacePick: cells.work.pick.get,
     setPendingWorkspacePick: cells.work.pick.set,
     getPendingWorkspaceEdit: cells.work.edit.get,
@@ -89,7 +86,6 @@ export function composeConfiguration(
     statePaths,
     operationsStore: done.operationsStore,
     nativeWorkspace: done.nativeWorkspace,
-    chatGptWorkspace: chatGptWorkspace(done.nativeWorkspace),
     verificationWorkspaceAction: done.verificationWorkspaceAction,
     liveTaskRoutes: done.liveTaskRoutes,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
@@ -142,8 +138,6 @@ export function composeConfiguration(
     chatGptAppPreSubmitObservation: done.chatGptAppPreSubmitObservation,
     chatGptAttachmentTaskPreview: done.chatGptAttachmentTaskPreview,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
-    attachmentStagingFailure: done.attachmentStagingFailure,
-    discardPreparedChatGptTask: done.discardPreparedChatGptTask,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,

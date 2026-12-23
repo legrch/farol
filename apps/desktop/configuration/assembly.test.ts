@@ -15,6 +15,8 @@ import {
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationPipeline } from "./pipeline";
 import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
+import { done, preparedBridge } from "../../../tests/support/prepared";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 // The real factories, observed: how often each part is built, and from what.
@@ -38,7 +40,8 @@ function fixture(
     settings?: boolean;
     /** A staged attachment the owner has not sent yet. */
     attachment?: string;
-    attachmentStaging?: string;
+    /** Go's prepared task; a removal that leaves a copy. */
+    copiesStay?: boolean;
   }> = {},
 ) {
   const stagingCleanups = createCleanups();
@@ -83,18 +86,21 @@ function fixture(
     desktopAdmission,
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
-    statePaths:
-      options.attachmentStaging === undefined
-        ? unused
-        : () => ({ attachmentStaging: options.attachmentStaging }),
-    stagingCleanups,
+    statePaths: unused,
+    preparedTasks: createPreparedTasks(
+      () =>
+        preparedBridge({
+          cancel: async () => done({ removed: !options.copiesStay }),
+        }),
+      createOperationLedger(() => null),
+      stagingCleanups,
+    ),
     compiledGoCore: () => null,
     pendingChatGptAttachmentTask: () =>
       options.attachment === undefined
         ? null
         : { operationId: options.attachment },
     setPendingChatGptAttachmentTask: () => {},
-    setAttachmentStagingReady: () => {},
     configurationFailure: (error: string) => ({ ok: false, error }),
     transitionRefusal: () => ({
       ok: false,
@@ -134,11 +140,7 @@ describe("configuration assembly", () => {
 
   it("tells Quit of a discard that fails after its slot is cleared", async () => {
     const operationId = "00000000-0000-4000-8000-000000000001";
-    // A relative root is refused by the real discard before it touches a file.
-    const made = fixture({
-      attachment: operationId,
-      attachmentStaging: "staging",
-    });
+    const made = fixture({ attachment: operationId, copiesStay: true });
     expect(
       await made.host.configureProduct({
         kind: "chatgpt.cancel-attachment-task",

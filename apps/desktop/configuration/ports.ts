@@ -2,15 +2,9 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
   ApprovedProductWorkspace,
-  ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type {
-  discardChatGptAttachments,
-  stageChatGptAttachments,
-  verifyStagedChatGptAttachments,
-  StagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt/staging";
+import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
@@ -20,10 +14,10 @@ import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
-import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
+import type { OperationLedger } from "../chat/ledger";
+import type { PreparedTasks } from "../chat/prepared";
 import type { RetainedConversation } from "../chat/retained";
 import type { ProductConfigurationService } from "./product";
-import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import type {
   ReadConversationClient,
@@ -45,24 +39,21 @@ export type ChatgptConfigurationCommand = Exclude<
   }
 >;
 
-type ChatGptVerification = NonNullable<
-  ProductSettings["setup"]["chatgpt"]["verified"]
->;
-
+// The previews on screen: what each shows and what drives the page. Go holds the
+// task itself and alone says whether it may still be sent.
 export type PendingChatGptReadonlyTask = Readonly<{
-  goAdmission?: ChatComputerAdmissionResponse;
+  goAdmission: ChatComputerAdmissionResponse;
   operationId: string;
   workspaceId: string;
   workspaceLabel: string;
-  computerGeneration: number;
   relativePath: string;
   bytes: number;
   contextCharacters: number;
   contextTruncated: boolean;
   excludedPaths: readonly string[];
   prompt: string;
-  chatGptVerification: ChatGptVerification;
-  expiresAt: number;
+  /** As Go said it, for the preview only. */
+  expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
 }>;
@@ -71,8 +62,7 @@ export type PendingChatGptAttachmentTask = Readonly<{
   operationId: string;
   attachments: StagedChatGptAttachments;
   prompt: string;
-  chatGptVerification: ChatGptVerification;
-  expiresAt: number;
+  expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
 }>;
@@ -113,23 +103,12 @@ type ConversationTaskState =
   | "outcome_unknown";
 type ChatStartupProfile = ReturnType<typeof captureChatStartupProfile>;
 
-// The legacy native workspace as the explicit legacy read uses it. Main adapts
-// the real owner to this closed shape.
-type NativeWorkspaceReadResult =
-  | Readonly<{ ok: false; error: Readonly<{ code: string }> }>
-  | Readonly<{
-      ok: true;
-      value:
-        | Readonly<{ kind: "workspace.text"; text: string; bytes: number }>
-        | Readonly<{ kind: "workspace.other" }>;
-    }>;
-
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
 /** kept: Go did not take its admission back, so the preview stays. */
-export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
+export type ReadonlyDiscard = Readonly<{ status: "done" | "kept" }>;
 
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
@@ -169,8 +148,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   browserHomeSurfaceOpen: () => boolean;
   setBrowserHomeSurfaceOpen: (value: boolean) => void;
   setSetupSignInCheck: (value: SetupCompletionContext["signInCheck"]) => void;
-  attachmentStagingReady: () => boolean;
-  setAttachmentStagingReady: (value: boolean) => void;
   desktopAdmission: Pick<
     DesktopAdmission,
     | "occupied"
@@ -191,17 +168,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   runtimeEnvironment: Parameters<
     typeof captureChatStartupProfile
   >[0]["environment"];
-  compiledGoCore: unknown;
-  nativeWorkspace: Readonly<{
-    execute: (
-      request: Readonly<{
-        workspace: ReturnType<typeof workspaceDescriptor>;
-        operation: Readonly<{ kind: "workspace.read"; relativePath: string }>;
-      }>,
-    ) => Promise<NativeWorkspaceReadResult>;
-  }>;
   SIGN_IN_WINDOW_TITLE: string;
-  statePaths: () => Readonly<{ attachmentStaging: string }>;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
@@ -221,8 +188,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   chatGptReadonlyTaskPreview: (
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
-  attachmentStagingFailure: (error: unknown) => ProductConfigurationResult;
-  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
   discardPreparedReadonlyTask: (
     pending: PendingChatGptReadonlyTask,
   ) => Promise<ReadonlyDiscard>;
@@ -233,7 +198,7 @@ export type ConfigurationChatgptPorts = Readonly<{
     pending: PendingChatGptReadonlyTask,
     route: ChatGptRoute,
     core: DesktopGoCore,
-  ) => boolean;
+  ) => Promise<boolean>;
   selectedChatGptAttachmentPaths: () => Promise<
     readonly string[] | "cancelled" | "invalid"
   >;
@@ -243,9 +208,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   ) => Promise<string | "cancelled" | "invalid">;
   workspaceReadFailure: (code: string) => ProductConfigurationResult;
   captureChatStartupProfile: typeof captureChatStartupProfile;
-  stageChatGptAttachments: typeof stageChatGptAttachments;
-  verifyStagedChatGptAttachments: typeof verifyStagedChatGptAttachments;
-  discardChatGptAttachments: typeof discardChatGptAttachments;
+  preparedTasks: PreparedTasks;
   ReadConversationClient: typeof ReadConversationClient;
   AccountObservationConfirmation: typeof AccountObservationConfirmation;
   ReadAccountConfirmation: typeof ReadAccountConfirmation;
