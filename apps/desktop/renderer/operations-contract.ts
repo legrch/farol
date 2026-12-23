@@ -320,6 +320,21 @@ export const OperationsSnapshotSchema = z.strictObject({
   corruptLines: z.number().int().nonnegative().safe(),
 });
 export type OperationsSnapshot = z.infer<typeof OperationsSnapshotSchema>;
+/** What an action answered or threw, or the terminal frames of a model stream,
+ * each as its closed view (operations/answer). The log owner reads from it how
+ * the operation ended. */
+export type OperationReport =
+  | Readonly<{ answered: Readonly<{ value: unknown; rejected?: true }> }>
+  | Readonly<{ thrown: true }>
+  | Readonly<{
+      stream: Readonly<{
+        first?: unknown;
+        repeated: boolean;
+        broken: boolean;
+      }>;
+    }>;
+/** How an operation ended: the caller's own statement, or a report. */
+export type OperationStatement = OperationEntry["outcome"] | OperationReport;
 /** Injected at the adapter which owns the operation. Never accepts payloads.
  * Implementations must be total observers: use createTotalOperationsRecorder
  * at the recorder boundary so no method or finish handle throws or rejects. */
@@ -328,7 +343,7 @@ export interface OperationsRecorder {
     metadata: OperationMetadata,
     references: ExecutionReferences,
   ): (
-    outcome: OperationEntry["outcome"],
+    said: OperationStatement,
     code: string | null,
     durationMs: number,
     nativeRefusalReason?: NativeRefusalReason,
@@ -336,13 +351,13 @@ export interface OperationsRecorder {
   begin?(
     metadata: OperationMetadata,
   ): (
-    outcome: OperationEntry["outcome"],
+    said: OperationStatement,
     code: string | null,
     durationMs: number,
   ) => void;
   record(
     metadata: OperationMetadata,
-    outcome: OperationEntry["outcome"],
+    said: OperationStatement,
     code: string | null,
     durationMs: number,
   ): void;

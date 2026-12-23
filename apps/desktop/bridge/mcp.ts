@@ -1,10 +1,11 @@
-import { nativeRefusalReason } from "../renderer/native-refusal";
+import { NativeRefusalReasonSchema } from "../renderer/native-refusal";
 import type {
   OperationMetadata,
   OperationsRecorder,
+  OperationStatement,
 } from "../renderer/operations-contract";
 import { WorkspaceReadDiagnosticSchema } from "../renderer/operations-contract";
-import { observedOperationResult } from "../operations/observe";
+import { answered } from "../operations/observe";
 import { randomUUID } from "node:crypto";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -174,11 +175,8 @@ export function createGoComputerMcpServer(
       (references &&
         options.operations?.beginExecution?.(metadata, references)) ??
       options.operations?.begin?.(metadata) ??
-      ((
-        outcome: "done" | "refused" | "failed" | "unknown" | "pending",
-        code: string | null,
-        durationMs: number,
-      ) => options.operations?.record(metadata, outcome, code, durationMs));
+      ((said: OperationStatement, code: string | null, durationMs: number) =>
+        options.operations?.record(metadata, said, code, durationMs));
     const failure = (status: "refused" | "unknown", code: string) =>
       encode(
         {
@@ -271,55 +269,45 @@ export function createGoComputerMcpServer(
         retainUnknown();
       }
     }
-    const recorded = observedOperationResult(
-      metadata.kind,
-      result.structuredContent,
-    );
+    const content = result.structuredContent;
+    // The log owner keeps the diagnostic only for the read's own path refusal.
     if (
       metadata.kind === "computer_workspace_read" &&
-      recorded.outcome === "refused" &&
-      recorded.code === "WORKSPACE_PATH_REFUSED"
+      content &&
+      typeof content === "object" &&
+      "refusal" in content &&
+      content.refusal &&
+      typeof content.refusal === "object"
     ) {
-      const content = result.structuredContent;
+      const refusal = content.refusal as {
+        stage?: unknown;
+        reason?: unknown;
+        diagnosticBinding?: unknown;
+      };
+      const diagnostic = WorkspaceReadDiagnosticSchema.safeParse({
+        stage: refusal.stage,
+        reason: refusal.reason,
+      });
       if (
-        content &&
-        typeof content === "object" &&
-        "refusal" in content &&
-        content.refusal &&
-        typeof content.refusal === "object"
+        diagnostic.success &&
+        typeof refusal.diagnosticBinding === "string" &&
+        /^[a-f0-9]{64}$/u.test(refusal.diagnosticBinding)
       ) {
-        const refusal = content.refusal as {
-          stage?: unknown;
-          reason?: unknown;
-          diagnosticBinding?: unknown;
-        };
-        const diagnostic = WorkspaceReadDiagnosticSchema.safeParse({
-          stage: refusal.stage,
-          reason: refusal.reason,
-        });
-        if (
-          diagnostic.success &&
-          typeof refusal.diagnosticBinding === "string" &&
-          /^[a-f0-9]{64}$/u.test(refusal.diagnosticBinding)
-        ) {
-          metadata.readDiagnostic = diagnostic.data;
-          metadata.diagnosticBinding = refusal.diagnosticBinding;
-        }
+        metadata.readDiagnostic = diagnostic.data;
+        metadata.diagnosticBinding = refusal.diagnosticBinding;
       }
     }
-    const content = result.structuredContent;
     finish(
-      recorded.outcome,
-      recorded.code,
+      answered(content),
+      null,
       performance.now() - started,
-      nativeRefusalReason(
-        recorded.code,
+      NativeRefusalReasonSchema.safeParse(
         content &&
           typeof content === "object" &&
           "nativeRefusalReason" in content
           ? content.nativeRefusalReason
           : undefined,
-      ),
+      ).data,
     );
     return result;
   };

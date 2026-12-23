@@ -549,8 +549,12 @@ describe("selected Go process MCP projection", () => {
       readDiagnostic: { stage: "policy", reason: "policy_denied" },
     });
     expect(record.mock.calls[0]!.slice(1, 3)).toEqual([
-      "refused",
-      "WORKSPACE_PATH_REFUSED",
+      {
+        answered: {
+          value: { status: "refused", code: "WORKSPACE_PATH_REFUSED" },
+        },
+      },
+      null,
     ]);
   });
 
@@ -2010,11 +2014,13 @@ it.each([
       // The log owner names the workspace from this ID as it stores the entry.
       target: { workspace: "workspace", relativePath },
     });
-    expect(record.mock.calls[0]![1]).toBe("refused");
+    expect(record.mock.calls[0]![1]).toMatchObject({
+      answered: { value: { status: "refused" } },
+    });
   },
 );
 
-it("records an unlisted MCP refusal code as counted unknown without changing the reply", async () => {
+it("hands over an unlisted MCP refusal code as no word of the vocabulary without changing the reply", async () => {
   const record = vi.fn();
   const recorder = createTotalOperationsRecorder({ record });
   const { client, request } = await setup({
@@ -2033,10 +2039,9 @@ it("records an unlisted MCP refusal code as counted unknown without changing the
   });
   expect(request).toHaveBeenCalledOnce();
   expect(record.mock.calls[0]!.slice(1, 3)).toEqual([
-    "unknown",
-    "OPERATION_CODE_UNMAPPED",
+    { answered: { value: { status: "refused", code: "?" } } },
+    null,
   ]);
-  expect(recorder.diagnostics().unmappedCodes).toBe(1);
 });
 
 it.each(
@@ -2157,15 +2162,21 @@ it.each(
           }
         : {}),
     });
-    expect(outcome).toBe(name === "computer_shell_start" ? "done" : "refused");
-    expect(code).toBe(
-      (reply.structuredContent as Record<string, unknown> | undefined)?.code ??
-        null,
-    );
+    // The answer the client got, as far as the log owner reads it.
+    const replied = (reply.structuredContent ?? {}) as Record<string, unknown>;
+    expect(outcome).toMatchObject({
+      answered: {
+        value: {
+          status: name === "computer_shell_start" ? "ok" : "refused",
+          ...(replied.code === undefined ? {} : { code: replied.code }),
+        },
+      },
+    });
+    expect(code).toBeNull();
     expect(durationMs).toEqual(expect.any(Number));
     const entry = OperationEntrySchema.parse({
       ...metadata,
-      outcome,
+      outcome: "done",
       code,
       durationMs: Math.round(durationMs),
       id: "00000000-0000-4000-8000-000000000000",
@@ -2185,7 +2196,7 @@ it.each(
 );
 
 it.each(["computer_shell_read", "computer_shell_cancel"] as const)(
-  "records the completed %s handler without promoting process state",
+  "hands over the completed %s handler without promoting process state",
   async (name) => {
     const record = vi.fn();
     const processes: NonNullable<GoComputerMcpOptions["processes"]> = {
@@ -2252,7 +2263,17 @@ it.each(["computer_shell_read", "computer_shell_cancel"] as const)(
       },
     });
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record.mock.calls[0]?.slice(1, 3)).toEqual(["done", null]);
+    expect(record.mock.calls[0]?.[1]).toMatchObject({
+      answered: {
+        value: {
+          status: "ok",
+          data:
+            name === "computer_shell_read"
+              ? { state: "running", rootState: "running" }
+              : { status: "requested" },
+        },
+      },
+    });
     expect(result.structuredContent).toMatchObject({
       status: "ok",
       data:
@@ -2331,19 +2352,19 @@ it.each([
       });
       expect(processRequest).toHaveBeenCalledOnce();
       await store.flush(5000);
-      const snapshot = await store.snapshot(5000);
-      expect(snapshot.entries).toEqual([
-        expect.objectContaining({
-          schema: "farol.operation/2",
-          outcome: "refused",
-          code: "PROCESS_NATIVE_REFUSED",
-          nativeRefusalReason:
-            reason === "runtime_integrity" ? reason : "unclassified",
-          executionFacts: null,
-        }),
+      expect(log.sent().map(({ event }) => event)).toMatchObject([
+        { lifecycle: { phase: "started" }, execution: {} },
+        {
+          lifecycle: { phase: "observed" },
+          execution: {},
+          answered: {
+            value: { status: "refused", code: "PROCESS_NATIVE_REFUSED" },
+          },
+          reason: reason === "runtime_integrity" ? reason : "unclassified",
+        },
       ]);
-      expect(JSON.stringify(snapshot)).not.toContain("PRIVATE-CANARY");
-      expect(snapshot.writeFailures).toBe(0);
+      expect(JSON.stringify(log.calls)).not.toContain("PRIVATE-CANARY");
+      expect((await store.snapshot(5000)).writeFailures).toBe(0);
     } finally {
       await store.shutdown(5000);
     }

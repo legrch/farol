@@ -36,14 +36,14 @@ func NewConnector(log *app.Service, newID func() string, now func() time.Time) *
 func (c *Connector) write(ctx context.Context, operation capability.ConnectorOperation, outcome, code string,
 	took time.Duration, lifecycle *audit.Lifecycle) {
 	milliseconds := max(took.Round(time.Millisecond).Milliseconds(), 0)
-	entry := audit.Entry{ID: c.newID(), At: c.now().UnixMilli(), Source: operation.Source, Kind: operation.Kind,
-		Outcome: outcome, DurationMs: &milliseconds, Lifecycle: lifecycle}
+	event := audit.Event{At: c.now().UnixMilli(), DurationMs: milliseconds, Source: operation.Source, Kind: operation.Kind,
+		Stated: audit.Statement{Outcome: outcome}, Lifecycle: lifecycle}
 	if code != "" {
-		entry.Code = &code
+		event.Stated.Code = &code
 	}
 	// An answer that is lost or a disk that refuses is counted by the log's
 	// owner; the row is never written again.
-	_, _ = c.log.Append(context.WithoutCancel(ctx), app.AppendCommand{Items: []app.Item{{Entry: audit.Marshal(entry)}}})
+	_, _ = c.log.Append(context.WithoutCancel(ctx), app.AppendCommand{Items: []app.Item{{Event: audit.Marshal(event)}}})
 }
 
 // Begin writes the pending row and answers what writes the observed one, once.

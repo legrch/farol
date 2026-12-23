@@ -13,10 +13,10 @@ const (
 	Unknown = "unknown"
 )
 
-// Item is one entry a writer recorded and the workspace identifier its caller
+// Item is one event a writer recorded and the workspace identifier its caller
 // used, nil where the operation named none.
 type Item struct {
-	Entry     []byte
+	Event     []byte
 	Workspace *string
 }
 
@@ -25,6 +25,9 @@ type AppendCommand struct {
 	Writer   string
 	Items    []Item
 	Counters []byte
+	// GivenUp reports that the writer was answered that this batch is stalled,
+	// so that it counts the batch itself. Nil where it cannot happen.
+	GivenUp func() bool
 }
 
 // AppendResult answers each item, and whether the counters were stored.
@@ -33,8 +36,10 @@ type AppendResult struct {
 	Saved   bool
 }
 
-// Append stores the entries that fit the schema, once. A failed write leaves
-// every one of them unknown.
+// Append makes the row of each event and stores those that fit the schema, once.
+// A failed write leaves every one of them unknown. What a row could not be, or
+// could not be kept as, is counted here, for the writer that handed it in only
+// said what happened.
 func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
 	if err := s.open(); err != nil {
 		return nil, err
@@ -49,20 +54,32 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	defer s.Gate.Unlock()
 	result := &AppendResult{Entries: make([]string, len(command.Items))}
 	labels := s.current()
+	var counted audit.Counters
 	var entries []audit.Entry
 	var admitted []int
+	var uncertain int64
 	for n, item := range command.Items {
-		entry, ok := audit.Recorded(item.Entry, item.Workspace, labels)
+		event, ok := audit.Observed(item.Event, item.Workspace, labels, s.Repository.NewID())
+		if event.Unmapped {
+			counted.UnmappedCodes++
+		}
 		if !ok {
 			result.Entries[n] = Refused
+			counted.Add(audit.Unfit(event))
 			continue
 		}
-		entries, admitted = append(entries, entry), append(admitted, n)
+		if event.Uncertain {
+			uncertain++
+		}
+		entries, admitted = append(entries, event.Row), append(admitted, n)
 	}
 	outcome := Kept
 	if len(entries) > 0 {
 		if s.Repository.Append(entries) != nil {
 			outcome = Unknown
+			counted.WriteFailures++
+			counted.DroppedEntries += int64(len(entries))
+			counted.UnrecordedUncertainEntries += uncertain
 		}
 		for _, n := range admitted {
 			result.Entries[n] = outcome
@@ -70,7 +87,36 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 		s.prune()
 	}
 	result.Saved = s.keep(command.Writer, command.Counters)
+	// One batch has one counter. Asked here, under the Gate and after every wait
+	// for the disk that the batch makes: a writer that was given up on counts
+	// what this batch lost, and only it cannot see a code the log has no place
+	// for.
+	if command.GivenUp != nil && command.GivenUp() {
+		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
+	}
+	s.count(counted)
+	s.publish()
 	return result, nil
+}
+
+// count adds to the log's own counters and publishes them.
+func (s *Service) count(counted audit.Counters) {
+	if counted.Empty() {
+		return
+	}
+	s.own.Add(counted)
+	s.unsaved = true
+	s.publish()
+}
+
+// publish stores the log's own counters where they are owed, and reports that
+// none are. Every later turn of the log's work asks again, so that a loss the
+// disk would not take for a moment is still there after a restart.
+func (s *Service) publish() bool {
+	if s.unsaved && s.Repository.SaveCounters(s.Repository.Writer(), s.own) == nil {
+		s.unsaved = false
+	}
+	return !s.unsaved
 }
 
 // Workspace is one approved workspace as its owner named it.
@@ -144,5 +190,8 @@ func (s *Service) Flush(ctx context.Context, command FlushCommand) (*FlushResult
 	}
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
-	return &FlushResult{Saved: s.keep(command.Writer, command.Counters)}, nil
+	// Both are tried: the writer's counts and the log's own, which may be owed.
+	kept := s.keep(command.Writer, command.Counters)
+	published := s.publish()
+	return &FlushResult{Saved: kept && published}, nil
 }

@@ -159,10 +159,13 @@ it("records the MCP process into the log Desktop reads, under the owner's names"
       {
         source: "ChatGPT",
         kind: "computer_workspace_list",
-        outcome: "done",
         target: { workspace: "Owner Docs", relativePath: "." },
       },
     ]);
+    // The answer it got goes with it, for the log owner to read.
+    expect(log.sent().at(-1)!.event).toMatchObject({
+      answered: { value: { status: "ok" } },
+    });
     // A workspace added after the MCP process started must be visible to its
     // next read and diagnostic lookup without restarting that process.
     desktop.setWorkspaceLabels([

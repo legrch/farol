@@ -19,6 +19,12 @@ type disk struct {
 	repo.Audit
 	entries []audit.Entry
 	full    bool
+	ids     int
+}
+
+func (d *disk) NewID() string {
+	d.ids++
+	return "00000000-0000-4000-8000-" + strconv.Itoa(200000000000+d.ids)
 }
 
 func (d *disk) Append(entries []audit.Entry) error {
