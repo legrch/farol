@@ -1,0 +1,99 @@
+package session
+
+// identity bounds the identities the session accepts, in UTF-16 units.
+const identity = 160
+
+func named(value string) bool { return value != "" && units(value) <= identity }
+
+// Binding names the one conversation context a session belongs to.
+type Binding struct {
+	OwnerID, TaskID, HostThreadID, SessionID, ProviderProfileID, ModelID, Mode string
+}
+
+func (b Binding) Valid() bool {
+	return named(b.OwnerID) && named(b.TaskID) && named(b.HostThreadID) && named(b.SessionID) &&
+		named(b.ProviderProfileID) && named(b.ModelID) && named(b.Mode)
+}
+
+// SameSession ignores the provider selection, which may change within a session.
+func (b Binding) SameSession(other Binding) bool {
+	return b.OwnerID == other.OwnerID && b.TaskID == other.TaskID &&
+		b.HostThreadID == other.HostThreadID && b.SessionID == other.SessionID
+}
+
+// Value is the binding in the key order of its records.
+func (b Binding) Value() Object {
+	return Object{
+		{"ownerId", b.OwnerID}, {"taskId", b.TaskID}, {"hostThreadId", b.HostThreadID},
+		{"sessionId", b.SessionID}, {"providerProfileId", b.ProviderProfileID},
+		{"modelId", b.ModelID}, {"mode", b.Mode},
+	}
+}
+
+// ReadBinding reads the record schema of a binding.
+func ReadBinding(value any) (Binding, bool) {
+	f, ok := Fields(value, "ownerId", "taskId", "hostThreadId", "sessionId", "providerProfileId", "modelId", "mode")
+	if !ok {
+		return Binding{}, false
+	}
+	var b Binding
+	for _, field := range []struct {
+		name string
+		into *string
+	}{
+		{"ownerId", &b.OwnerID}, {"taskId", &b.TaskID}, {"hostThreadId", &b.HostThreadID},
+		{"sessionId", &b.SessionID}, {"providerProfileId", &b.ProviderProfileID},
+		{"modelId", &b.ModelID}, {"mode", &b.Mode},
+	} {
+		if *field.into, ok = Text(f[field.name], identity); !ok {
+			return Binding{}, false
+		}
+	}
+	return b, true
+}
+
+// Source is where a compaction takes its history from.
+type Source string
+
+const (
+	RetainedAgent    Source = "retained_agent"
+	CanonicalHistory Source = "canonical_history"
+)
+
+func (s Source) Valid() bool { return s == RetainedAgent || s == CanonicalHistory }
+
+// Request is one compaction the caller asks for. All three fields are its
+// identity.
+type Request struct {
+	OperationID    string
+	Source         Source
+	SourceBoundary string
+}
+
+func (r Request) Valid() bool {
+	return named(r.OperationID) && named(r.SourceBoundary) && r.Source.Valid()
+}
+
+// Value is the request in the key order of its records.
+func (r Request) Value() Object {
+	return Object{
+		{"operationId", r.OperationID}, {"source", string(r.Source)}, {"sourceBoundary", r.SourceBoundary},
+	}
+}
+
+// ReadRequest reads the record schema of a request.
+func ReadRequest(value any) (Request, bool) {
+	f, ok := Fields(value, "operationId", "source", "sourceBoundary")
+	if !ok {
+		return Request{}, false
+	}
+	return readRequest(f)
+}
+
+func readRequest(f map[string]any) (Request, bool) {
+	operation, first := Text(f["operationId"], identity)
+	source, _ := f["source"].(string)
+	boundary, second := Text(f["sourceBoundary"], identity)
+	r := Request{operation, Source(source), boundary}
+	return r, first && second && r.Source.Valid()
+}

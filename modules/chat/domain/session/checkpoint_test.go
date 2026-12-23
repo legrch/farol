@@ -1,0 +1,118 @@
+package session
+
+import (
+	"maps"
+	"slices"
+	"testing"
+)
+
+// spelled compares an accepted value with a row, which holds a long one as its
+// digest.
+func spelled(t *testing.T, name string, row any, value Object, err error) {
+	t.Helper()
+	want := members(row)
+	switch code := str(want["code"]); {
+	case code != "" || err != nil:
+		if err == nil || err.Error() != code {
+			t.Errorf("%s: %v want %q", name, err, code)
+		}
+		return
+	}
+	got := Encode(value)
+	if text, ok := want["json"].(string); ok {
+		if string(got) != text {
+			t.Errorf("%s:\n%s\nwant %s", name, got, text)
+		}
+		return
+	}
+	if digestOf(got) != str(want["sha256"]) || float64(len(got)) != want["bytes"] {
+		t.Errorf("%s: %d bytes %.300s want %v", name, len(got), got, want)
+	}
+}
+
+func checkpointRows(t *testing.T, section string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, raw := range elements(t, rows(t, "checkpoint")[section]) {
+		out = append(out, members(raw))
+	}
+	return out
+}
+
+func TestContentRows(t *testing.T) {
+	for i, row := range checkpointRows(t, "contents") {
+		content, err := ValidateContent(parsed(t, row["candidate"]), int(row["maximum"].(float64)))
+		name := str(row["candidate"])
+		spelled(t, string(Encode(float64(i)))+" "+name[:min(len(name), 200)], row["verdict"], content.Value(), err)
+	}
+}
+
+func TestEnvelopeRows(t *testing.T) {
+	for i, row := range checkpointRows(t, "envelopes") {
+		envelope, err := ValidateEnvelope(parsed(t, row["candidate"]), int(row["maximum"].(float64)))
+		name := str(row["candidate"])
+		spelled(t, string(Encode(float64(i)))+" "+name[:min(len(name), 300)], row["verdict"], envelope.Value(), err)
+		if err != nil {
+			continue
+		}
+		identity := envelope.Identity()
+		if identity != (CheckpointIdentity{envelope.CheckpointID, envelope.OperationID, envelope.Binding, envelope.Epoch, envelope.Source, envelope.SourceBoundary}) {
+			t.Errorf("%d: identity %+v", i, identity)
+		}
+	}
+}
+
+func rowInput(t *testing.T) (Content, Metadata) {
+	t.Helper()
+	input := checkpointRows(t, "inputs")[0]
+	content, err := ValidateContent(parsed(t, input["content"]), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := members(input["metadata"])
+	return content, Metadata{
+		str(m["checkpointId"]), str(m["providerOperationId"]), optional(m["parentCheckpointId"]),
+		str(m["sourceCursor"]), m["createdAt"].(float64),
+	}
+}
+
+func TestNewEnvelopeRows(t *testing.T) {
+	content, metadata := rowInput(t)
+	for i, row := range checkpointRows(t, "created") {
+		envelope, err := NewEnvelope(rowSession(row["session"]), content, metadata)
+		spelled(t, string(Encode(row["session"])), row["verdict"], envelope.Value(), err)
+		if err == nil && envelope.SchemaVersion != 1 {
+			t.Errorf("%d: a new envelope is schema 1", i)
+		}
+	}
+}
+
+func TestRowsCoverEveryCheckpointCode(t *testing.T) {
+	seen := map[string]bool{}
+	document := rows(t, "checkpoint")
+	for _, section := range document {
+		for _, raw := range section.([]any) {
+			if code := str(members(members(raw)["verdict"])["code"]); code != "" {
+				seen[code] = true
+			}
+		}
+	}
+	want := declared(t, "Code", "checkpoint.go")
+	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
+		t.Errorf("rows %v declared %v", got, want)
+	}
+}
+
+// The budget is checked before the schema, and an unusable budget refuses.
+func TestContentBudget(t *testing.T) {
+	content, _ := rowInput(t)
+	size := len(Encode(content.Value()))
+	for maximum, want := range map[int]error{size: nil, size - 1: ContentOversized, 0: ContentOversized, -1: ContentOversized, largest: nil, largest + 1: ContentOversized} {
+		if _, err := ValidateContent(content.Value(), maximum); err != want {
+			t.Errorf("%d: %v", maximum, err)
+		}
+	}
+	if _, err := ValidateContent(nil, 3); err != ContentOversized {
+		t.Error("size comes first")
+	}
+}

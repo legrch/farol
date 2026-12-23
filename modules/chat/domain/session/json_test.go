@@ -1,0 +1,232 @@
+package session
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The rows are computed by the TypeScript in tests/unit/context-*-rows.test.ts.
+// They hold lone surrogates, so this package's own Parse reads them.
+func rows(t *testing.T, name string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile("../../../../tests/fixtures/context-" + name + "-rows.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, ok := Parse(data)
+	if !ok {
+		t.Fatalf("%s rows do not parse", name)
+	}
+	return members(value)
+}
+
+func members(value any) map[string]any {
+	out := map[string]any{}
+	object, _ := value.(Object)
+	for _, member := range object {
+		out[member.Name] = member.Value
+	}
+	return out
+}
+
+func elements(t *testing.T, value any) []any {
+	t.Helper()
+	out, ok := value.([]any)
+	if !ok || len(out) == 0 {
+		t.Fatalf("no rows: %v", value)
+	}
+	return out
+}
+
+func str(value any) string {
+	s, _ := value.(string)
+	return s
+}
+
+func optional(value any) *string {
+	if s, ok := value.(string); ok {
+		return &s
+	}
+	return nil
+}
+
+// declared returns the values of every constant of a type in this package, so
+// that a new code or phase cannot go without a row.
+func declared(t *testing.T, kind string, files ...string) []string {
+	t.Helper()
+	var out []string
+	for _, name := range files {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			group, ok := decl.(*ast.GenDecl)
+			if !ok || group.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range group.Specs {
+				value := spec.(*ast.ValueSpec)
+				if ident, ok := value.Type.(*ast.Ident); !ok || ident.Name != kind {
+					continue
+				}
+				text, err := strconv.Unquote(value.Values[0].(*ast.BasicLit).Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, text)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+var macro = regexp.MustCompile(`~([RL])«([^«»]*)»(\d+)~`)
+
+func expand(text string) string {
+	for {
+		found := macro.FindStringSubmatchIndex(text)
+		if found == nil {
+			return text
+		}
+		count, _ := strconv.Atoi(text[found[6]:found[7]])
+		unit := text[found[4]:found[5]]
+		separator := ""
+		if text[found[2]:found[3]] == "L" {
+			separator = ","
+		}
+		value := strings.TrimSuffix(strings.Repeat(unit+separator, count), separator)
+		text = text[:found[0]] + value + text[found[1]:]
+	}
+}
+
+func parsed(t *testing.T, text any) any {
+	t.Helper()
+	value, ok := Parse([]byte(expand(str(text))))
+	if !ok {
+		t.Fatalf("row input does not parse: %v", text)
+	}
+	return value
+}
+
+func digestOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestParseAndEncodeAsJavaScriptDoes(t *testing.T) {
+	document := rows(t, "value")
+	inputs := map[string][]map[string]any{}
+	for _, raw := range elements(t, document["texts"]) {
+		inputs["texts"] = append(inputs["texts"], members(raw))
+	}
+	for _, raw := range elements(t, document["bytes"]) {
+		inputs["bytes"] = append(inputs["bytes"], members(raw))
+	}
+	for section, list := range inputs {
+		for i, row := range list {
+			var data []byte
+			if section == "texts" {
+				data = []byte(str(row["input"]))
+			} else {
+				for _, b := range row["input"].([]any) {
+					data = append(data, byte(b.(float64)))
+				}
+			}
+			value, ok := Parse(data)
+			if ok == (row["refused"] == true) {
+				t.Errorf("%s %d %q: parsed=%v", section, i, data, ok)
+				continue
+			}
+			if !ok {
+				continue
+			}
+			got := Encode(value)
+			if string(got) != str(row["json"]) || digestOf(got) != str(row["digest"]) {
+				t.Errorf("%s %d %q: %q want %q", section, i, data, got, row["json"])
+			}
+		}
+	}
+}
+
+func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
+	lone := string(surrogate(nil, 0xD800))
+	for text, want := range map[string][2]int{
+		"": {0, 0}, "a": {1, 1}, "é": {1, 1}, "漢": {1, 1}, "😀": {1, 2}, "a😀b": {3, 4}, lone: {1, 1}, lone + "a": {2, 2},
+	} {
+		if points(text) != want[0] || units(text) != want[1] {
+			t.Errorf("%q: points %d units %d", text, points(text), units(text))
+		}
+	}
+	high := string(surrogate(nil, 0xD83D))
+	for _, c := range []struct {
+		text  string
+		limit int
+		want  string
+	}{
+		{"abc", 4, "abc"}, {"abc", 3, "abc"}, {"abc", 2, "ab"}, {"abc", 0, ""},
+		{"a😀b", 4, "a😀b"}, {"a😀b", 3, "a😀"}, {"a😀b", 2, "a" + high}, {"a😀b", 1, "a"},
+		{"é漢", 1, "é"}, {lone + "a", 1, lone},
+	} {
+		if got := head(c.text, c.limit); got != c.want {
+			t.Errorf("head(%q, %d) = %q want %q", c.text, c.limit, got, c.want)
+		}
+	}
+	for _, r := range "\t\n\v\f\r \u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff" {
+		if !space(r) {
+			t.Errorf("%U is trimmed by JavaScript", r)
+		}
+	}
+	for _, r := range "\u0085\u180e\u200b\u001ca" {
+		if space(r) {
+			t.Errorf("%U is kept by JavaScript", r)
+		}
+	}
+	if got := trim("\ufeff" + lone + " \u0085 "); got != lone+" \u0085" {
+		t.Errorf("trim: %q", got)
+	}
+}
+
+func TestReadsStrictSchemaFields(t *testing.T) {
+	object := Object{{"a", 1.0}, {"b", nil}}
+	for _, c := range []struct {
+		names []string
+		ok    bool
+	}{
+		{[]string{"a", "b"}, true}, {[]string{"a", "b", "c?"}, true}, {[]string{"a?", "b?"}, true},
+		{[]string{"a"}, false}, {[]string{"a", "b", "c"}, false}, {[]string{"a", "c?"}, false},
+	} {
+		if _, ok := Fields(object, c.names...); ok != c.ok {
+			t.Errorf("%v: %v", c.names, ok)
+		}
+	}
+	if _, ok := Fields([]any{}); ok {
+		t.Error("a list is not an object")
+	}
+	for value, ok := range map[any]bool{1.0: true, 9007199254740991.0: true, 0.0: false, -1.0: false, 1.5: false, 9007199254740992.0: false, "1": false, nil: false} {
+		if _, got := Positive(value); got != ok {
+			t.Errorf("Positive(%v) = %v", value, got)
+		}
+	}
+	for _, c := range []struct {
+		value any
+		ok    bool
+	}{{"ab", true}, {"😀😀", true}, {"abc", false}, {"", false}, {nil, false}, {1.0, false}} {
+		if _, ok := Text(c.value, 2); ok != c.ok {
+			t.Errorf("Text(%v) = %v", c.value, ok)
+		}
+		if got, ok := Nullable(c.value, 2); ok != (c.ok || c.value == nil) || (c.value == nil && got != nil) {
+			t.Errorf("Nullable(%v) = %v %v", c.value, got, ok)
+		}
+	}
+}

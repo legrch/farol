@@ -32,6 +32,25 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Context sessions
+
+`domain/session` is the Go port of the TypeScript context model
+(`src/modules/chat/domain/{context-continuity,checkpoint}.ts`): the binding of a
+task conversation, the phases of one compaction, the refusals of each transition
+and the validation and reconciliation of a checkpoint. It is pure; identities and
+times are passed in. A transition returns a new session, and none takes an
+`outcome_unknown` operation back to a phase a summary could be sent from. Nothing
+calls it yet: the desktop app still runs the TypeScript model, and
+`services/checkpoint` is a different, unconnected design.
+
+Budgets and stored text are JavaScript's, so the package reads and spells JSON as
+`JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
+rules bound an identity by 160 UTF-16 units; the record schemas bound the same
+fields by code points, as the TypeScript schemas do.
+`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts:
+`tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
+rewrites them) and the Go tests replay them.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
