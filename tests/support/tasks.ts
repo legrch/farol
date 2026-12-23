@@ -7,6 +7,7 @@ import type {
   RegistryAnswer,
   TaskFact,
   TaskOwner,
+  TaskQuery,
   TaskRef,
 } from "../../apps/desktop/task/owner";
 import {
@@ -19,6 +20,7 @@ import {
   type PromotionFence,
   type PromotionLeaseFence,
 } from "../../apps/desktop/host/fence";
+import { orderAnswer, orderTable } from "./order";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -231,6 +233,79 @@ export type FakeRegistry = Omit<TaskOwner, "admit"> &
     // closed unless it is told to live on.
     loseNext(options?: Readonly<{ keepClient?: boolean }>): void;
   }>;
+
+// What a query and the held task are called in the frozen table.
+function judgedFacts(
+  query: TaskQuery,
+  task: ProductTask | null,
+): Record<string, string> {
+  const facts: Record<string, string> = {
+    turn: query.turn ?? "none",
+    task: !task
+      ? "none"
+      : task.agent?.phase === "running"
+        ? "running"
+        : pending(task.agent)
+          ? "undelivered"
+          : task.agent?.phase === "outcome_unknown"
+            ? "unresolved"
+            : "idle",
+  };
+  for (const name of [
+    "closed",
+    "demo",
+    "pending",
+    "writable",
+    "busy",
+    "ready",
+    "page",
+    "route",
+    "closing",
+    "surface",
+  ] as const) {
+    facts[name] = query[name] ? "1" : "0";
+  }
+  if (query.command === "thread") {
+    const length = query.task?.length ?? 0;
+    facts.identity = length >= 1 && length <= 120 ? "1" : "0";
+    facts.live = task ? "1" : "0";
+  }
+  return facts;
+}
+
+const NAMED_STEPS: Readonly<Record<string, readonly string[]>> = {
+  close: ["remove", "input", "context", "route"],
+  clean: ["input", "context", "open"],
+  create: [],
+  activate: [],
+  rename: [],
+  pin: [],
+  pass: [],
+};
+export const orderSteps = (
+  command: string,
+  answer: string,
+): readonly string[] =>
+  command === "agent" ? [] : (NAMED_STEPS[answer] ?? [answer]);
+
+/**
+ * Go's judgement of a command, answered from the frozen table over the tasks a
+ * test holds.
+ */
+export function judge(
+  held: (taskId: string) => ProductTask | null,
+): TaskOwner["steps"] {
+  return async (query) => {
+    const answer = orderAnswer(
+      orderTable(),
+      query.command,
+      judgedFacts(query, held(query.task ?? "")),
+    );
+    return /^[A-Z_]+$/.test(answer)
+      ? { status: "refused", code: answer }
+      : { status: "done", value: orderSteps(query.command, answer) };
+  };
+}
 
 // As the wire carries a task: a cleared summary is left out.
 const wired = (task: ProductTask): ProductTask => {
@@ -501,6 +576,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           : { status: "refused", code: "TASK_STATE_UNAVAILABLE" },
       );
     },
+    steps: async (query) =>
+      dead ? lost() : judge((id) => registry.get(id))(query),
     admit: (request) => {
       const thread = request.origin === "thread" ? request : null;
       let taskId = "";

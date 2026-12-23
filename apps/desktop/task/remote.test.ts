@@ -854,6 +854,41 @@ describe("Quit", () => {
     expect(h.go.sent).toHaveLength(3);
   });
 
+  const click = {
+    command: "activate",
+    demo: false,
+    pending: false,
+    writable: true,
+  } as const;
+
+  it.each(["sealed", "given up"])(
+    "asks Go no judgement once %s",
+    async (when) => {
+      const h = await build();
+      const steps = vi.spyOn(h.go, "steps");
+      const query = { ...click, task: h.ref.taskId };
+      let running: Promise<unknown> = Promise.resolve();
+      let release = (): void => {};
+      if (when === "sealed") await seal(h);
+      else {
+        release = h.hold();
+        running = h.owner.edit(h.ref, { pinned: true });
+        await expect(seal(h, 20)).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
+      }
+      await expect(h.owner.steps({ ...query, closed: false })).resolves.toEqual(
+        unavailable,
+      );
+      // A desktop that takes no command says so, as Go would have.
+      await expect(h.owner.steps({ ...query, closed: true })).resolves.toEqual({
+        status: "refused",
+        code: "TASK_OPERATION_IN_PROGRESS",
+      });
+      expect(steps).not.toHaveBeenCalled();
+      release();
+      await running;
+    },
+  );
+
   it("repays nothing for an update that waits beside its drain", async () => {
     const h = await build();
     const release = h.hold();

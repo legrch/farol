@@ -345,6 +345,24 @@ async function script(registry: TaskRegistryClient & WireTurns) {
   await step("agent start", owner.observe(mine, { agentStart: agent }));
   await step("second agent", owner.observe(other, { agentStart: agent }));
   await step("close agent", owner.close(mine));
+  // Go judges a command over the same tasks and changes none of them.
+  const asked = { writable: true, task: mine.taskId } as const;
+  await step(
+    "steps of a held close",
+    registry.steps({ ...asked, command: "close" }),
+  );
+  await step(
+    "steps of an agent cancel",
+    registry.steps({ ...asked, command: "cancel", route: true }),
+  );
+  await step(
+    "steps of a close",
+    registry.steps({ writable: true, task: other.taskId, command: "close" }),
+  );
+  await step(
+    "steps of a gone task",
+    registry.steps({ writable: true, task: "gone", command: "pin" }),
+  );
   await step("cancel agent", owner.cancel(mine, 3));
   await step("agent gone", owner.observe(mine, { agent: null }));
   await step("rename", owner.edit(mine, { label: "  Renamed  " }));

@@ -5,6 +5,7 @@ import type {
   ContextSessionCallbacks,
 } from "../bridge/session";
 import type { ChatSessionAsk, ChatSessionView } from "../bridge/wire";
+import limits from "../../../tests/fixtures/handoff-limits.json";
 import {
   createCodexContextController,
   taskContextView,
@@ -34,7 +35,7 @@ async function build(
     poll: vi.fn(async () => void events.push("poll")),
     open: vi.fn(async (owner: string, profile: string) => {
       events.push(`open:${owner}:${profile}`);
-      return { status: more.open ?? "done", value: null };
+      return { status: more.open ?? "done", value: limits };
     }),
     restore: vi.fn(async () => ({ status: "done", value: {} })),
     delete: vi.fn(async () => more.remove),

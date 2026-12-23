@@ -8,6 +8,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	app "github.com/legrch/farol/modules/chat/app/services/session"
+	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -50,6 +51,10 @@ func (c *contexts) Restore(_ context.Context, cmd app.RestoreCommand) (*app.Rest
 func (c *contexts) Delete(_ context.Context, cmd app.DeleteCommand) (*app.DeleteResult, error) {
 	c.cmds = append(c.cmds, cmd)
 	return &app.DeleteResult{}, c.remove
+}
+
+func (c *contexts) Limits(context.Context, app.LimitsQuery) (*app.LimitsResult, error) {
+	return &app.LimitsResult{Limits: session.HandoffLimits{Content: 1, RetainedTail: 2, Handoff: 3, NextPrompt: 4}}, nil
 }
 
 type desktopSide struct {
@@ -106,7 +111,12 @@ func (d *desktopSide) open() {
 func TestAdapterLifetime(t *testing.T) {
 	d := serve(t)
 	d.want("chat.session.deliver", wire.ChatSessionDeliver{Checkpoint: "c"}, "refused", "context_session_not_open")
-	d.open()
+	var opened wire.ChatSessionOpened
+	d.call("chat.session.open", wire.ChatSessionOwner{Owner: "owner", Profile: "profile"}, &opened)
+	if opened != (wire.ChatSessionOpened{MaximumCheckpointContentBytes: 1, RetainedTailMaximumBytes: 2,
+		MaximumHandoffBytes: 3, MaximumNextPromptCharacters: 4}) {
+		t.Fatalf("%+v", opened)
+	}
 	d.open()
 	d.want("chat.session.open", wire.ChatSessionOwner{Owner: "other", Profile: "profile"}, "refused", "context_session_owner_mismatch")
 	d.want("chat.session.deliver", wire.ChatSessionDeliver{Checkpoint: "c"}, "ok", "")

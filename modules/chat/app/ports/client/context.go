@@ -101,13 +101,14 @@ const (
 )
 
 // PageAnswer is what a page says of a summary turn. Output is the text of a
-// completed one, and Facts what the host's own record proves beside it.
+// completed one, and Carried the checkpoint the original history brings with
+// it, as the desktop read it off the host's wire, or nil.
 type PageAnswer struct {
-	State  PageState
-	Code   string
-	Turn   PageTurn
-	Output string
-	Facts  session.Facts
+	State   PageState
+	Code    string
+	Turn    PageTurn
+	Output  string
+	Carried any
 }
 
 // ContextPages drives the pages summaries are asked on. It decides nothing:

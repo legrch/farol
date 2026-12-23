@@ -18,6 +18,7 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import {
+  ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
@@ -29,6 +30,11 @@ import {
   type TaskCommandError,
   type TaskCommandsPorts,
 } from "./command";
+import { taskSteps } from "./owner";
+import { BridgeError } from "../bridge/client";
+import { TaskRegistryBridge } from "../bridge/registry";
+import type { Context, Outcome } from "../bridge/wire";
+import type { TaskCloseRefusal } from "../runtime/lifecycle";
 
 // Only the cases over the real route need it; no window is opened.
 vi.mock("electron", () => ({
@@ -357,7 +363,17 @@ async function build(
     productAgentStore: () => state.agentStore,
     chatGptRoute: () => state.route,
     routeBTaskLifecycle: {
-      close: async (taskId) => {
+      // As the lifecycle does: Go judges the close, then the task goes.
+      close: async (taskId, desktop, admitted) => {
+        const judged = await taskSteps(owner, {
+          ...desktop,
+          command: "close",
+          task: taskId,
+          busy: false,
+        });
+        if (!judged.ok)
+          return { ok: false, code: judged.code as TaskCloseRefusal };
+        admitted?.();
         log(`close:${taskId}`);
         registry.remove(taskId);
         return { ok: true, contextDeletion: "deleted", agentInput: "removed" };
@@ -498,30 +514,247 @@ describe("the refusal guards at the top", () => {
     expect(busy.events).toEqual(["admission"]);
   });
 
-  it("never claims the gate for a refusal made before it", async () => {
+  it("holds nothing after a refusal", async () => {
     const h = await build({ overrides: { demoMode: true } });
-    const tryEnter = vi.spyOn(h.gate, "tryEnter");
     await h.run({ kind: "task.create-chatgpt" });
-    expect(tryEnter).not.toHaveBeenCalled();
+    expect(h.gate.inFlight()).toBe(false);
   });
 
-  it("refuses a command that needs the store when the store is gone, without claiming the gate", async () => {
+  it("refuses a command that needs the store when the store is gone, holding nothing", async () => {
     const h = await build({ withStore: false, tasks: [task(1)] });
-    const tryEnter = vi.spyOn(h.gate, "tryEnter");
     for (const command of [
       { kind: "task.create-chatgpt" },
       { kind: "task.pin", taskId: "x", pinned: true },
       { kind: "task.cancel", taskId: "x" },
     ])
       expect(await h.run(command)).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
-    expect(tryEnter).not.toHaveBeenCalled();
+    expect(h.gate.inFlight()).toBe(false);
+  });
+
+  it("refuses the second of two commands that race, and the first goes on", async () => {
+    const h = await build({ tasks: [task(1), task(2)] });
+    const [first, second] = h.registry.snapshot().tasks;
+    const asked = vi.spyOn(h.owner, "steps");
+    const answers = await Promise.all([
+      h.run({ kind: "task.pin", taskId: first!.taskId, pinned: true }),
+      h.run({ kind: "task.close", taskId: second!.taskId }),
+    ]);
+    expect(answers).toEqual([
+      { ok: true, selectedTaskId: first!.taskId },
+      h.failure("TASK_OPERATION_IN_PROGRESS"),
+    ]);
+    // Go judged both, the second told that the first one holds the mutation.
+    expect(asked.mock.calls.map(([query]) => query.pending)).toEqual([
+      false,
+      true,
+    ]);
+    expect(h.registry.get(second!.taskId)).not.toBeNull();
+    expect(h.gate.inFlight()).toBe(false);
+  });
+
+  it.each(["unavailable", "unknown"] as const)(
+    "takes no step where Go's judgement is %s",
+    async (status) => {
+      const h = await build({ tasks: [task(1)] });
+      vi.spyOn(h.owner, "steps").mockResolvedValue(
+        status === "unknown"
+          ? { status, code: "TASK_STATE_UNCONFIRMED", seen: null }
+          : { status, code: "TASK_STATE_UNAVAILABLE" },
+      );
+      const id = h.state.selected;
+      for (const command of [
+        { kind: "task.activate", taskId: "nope" },
+        { kind: "task.pin", taskId: id, pinned: true },
+        { kind: "task.cancel", taskId: id },
+        { kind: "task.close", taskId: id },
+        { kind: "task.create-chatgpt" },
+      ])
+        expect(await h.run(command)).toEqual(
+          h.failure("TASK_STATE_UNAVAILABLE"),
+        );
+      expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+      expect(h.gate.inFlight()).toBe(false);
+    },
+  );
+
+  it.each(["unavailable", "unknown"] as const)(
+    "shows a held task's page where Go's judgement is %s",
+    async (status) => {
+      const [first, second] = [task(1), task(2)];
+      const h = await build({ tasks: [first, second], withStore: false });
+      vi.spyOn(h.owner, "steps").mockResolvedValue(
+        status === "unknown"
+          ? { status, code: "TASK_STATE_UNCONFIRMED", seen: null }
+          : { status, code: "TASK_STATE_UNAVAILABLE" },
+      );
+      await expect(
+        h.run({ kind: "task.activate", taskId: second.taskId }),
+      ).resolves.toEqual({ ok: true, selectedTaskId: second.taskId });
+      // The page is shown and nothing is stored.
+      expect(h.events).toContain(`open:${second.taskId}`);
+      expect(h.events).not.toContain("persist");
+      expect(h.gate.inFlight()).toBe(false);
+    },
+  );
+
+  it("shows no page over a lost judgement where the desktop takes no command", async () => {
+    const h = await build({ tasks: [task(1)] });
+    vi.spyOn(h.owner, "steps").mockResolvedValue({
+      status: "unavailable",
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    const activate = { kind: "task.activate", taskId: h.state.selected };
+    h.state.admissionClosed = true;
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    h.state.admissionClosed = false;
+    const held = h.gate.tryEnter()!;
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    held.release();
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  // Over the real bridge of the registry, whose core answers `steps` this way.
+  async function judgedBy(
+    said: (
+      reply: Readonly<{ status: "ok"; requestId: string; context: Context }>,
+      lose: () => never,
+    ) => object,
+  ) {
+    const context = { profileId: "profile", backendGeneration: "1" };
+    let gone = false;
+    const lose = (): never => {
+      gone = true;
+      throw new BridgeError("unknown", "backend_unavailable");
+    };
+    const bridge = new TaskRegistryBridge({
+      get verifiedContext() {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+      request: async (method, _body, options = {}) => {
+        const reply = {
+          status: "ok",
+          requestId: options.id!,
+          context,
+        } as const;
+        if (method !== "task.registry.open")
+          return said(reply, lose) as Outcome;
+        return {
+          ...reply,
+          operationId: options.operationId!,
+          data: {
+            revision: "1",
+            tasks: [
+              {
+                taskId: "held",
+                sessionId: "held",
+                turnId: "turn",
+                label: "Codex task 1",
+                hasComputer: false,
+                pinned: false,
+                lifecycle: "idle",
+                turnInFlight: false,
+              },
+            ],
+          },
+        };
+      },
+    });
+    const { owner } = remoteOwner({ ports: { registry: () => bridge } });
+    await expect(owner.open()).resolves.toMatchObject({ status: "done" });
+    const h = await build({ overrides: { owner, writable: owner.writable } });
+    return { h, activate: { kind: "task.activate", taskId: "held" } };
+  }
+
+  it.each([
+    [
+      "a plan the command has not",
+      (reply: object) => ({ ...reply, data: { steps: ["remove"] } }),
+    ],
+    [
+      "a reply to another request",
+      (reply: object) => ({
+        ...reply,
+        requestId: "another",
+        data: { steps: [] },
+      }),
+    ],
+  ])("shows no page over %s from a live core", async (_name, said) => {
+    const { h, activate } = await judgedBy(said);
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  it("shows a held task's page where the core is lost in the judgement", async () => {
+    const { h, activate } = await judgedBy((_reply, lose) => lose());
+    await expect(h.run(activate)).resolves.toEqual({
+      ok: true,
+      selectedTaskId: "held",
+    });
+    expect(h.events).toContain("open:held");
+  });
+
+  it("shows no page that Go refused", async () => {
+    const h = await build({ tasks: [task(1)] });
+    vi.spyOn(h.owner, "steps").mockResolvedValue({
+      status: "refused",
+      code: "TASK_NOT_FOUND",
+    });
+    await expect(
+      h.run({ kind: "task.activate", taskId: h.state.selected }),
+    ).resolves.toEqual(h.failure("TASK_NOT_FOUND"));
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  it("answers a code no command answers with as unavailable state", async () => {
+    let parsed = 0;
+    const h = await build({
+      tasks: [task(1)],
+      overrides: {
+        // As the product does: the result goes through the contract's parser.
+        taskFailure: (error) => {
+          ProductTaskCommandResultSchema.parse({
+            ok: false,
+            error,
+            state: h.owner.state,
+          });
+          parsed += 1;
+          return { ok: false, error };
+        },
+      },
+    });
+    // The real client refuses a malformed identity before anything is sent,
+    // under a code that is a thread admission's, not a command's.
+    const bridge = new TaskRegistryBridge({
+      verifiedContext: { profileId: "profile", backendGeneration: "1" },
+      request: async () => {
+        throw new Error("nothing is sent");
+      },
+    });
+    vi.spyOn(h.owner, "steps").mockImplementation((query) =>
+      bridge.steps(query),
+    );
+    const taskId = "x\ud800";
+    for (const command of [
+      { kind: "task.activate", taskId },
+      { kind: "task.rename", taskId, label: "x" },
+      { kind: "task.cancel", taskId },
+      { kind: "task.close", taskId },
+    ])
+      await expect(h.run(command)).resolves.toEqual(
+        h.failure("TASK_STATE_UNAVAILABLE"),
+      );
+    expect(parsed).toBe(4);
   });
 
   it("refuses when the claim itself is lost between the check and the entry", async () => {
-    const lost = {
-      inFlight: () => false,
-      tryEnter: () => null,
-    };
+    const lost = { tryEnter: () => null };
     const h = await build({
       tasks: [task(1)],
       overrides: { taskMutations: lost },
@@ -1143,6 +1376,10 @@ describe("task.cancel", () => {
       const cancelling = t.cancel();
       // Both in the tick the command was admitted in.
       expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
+      // The turn is the one of that tick, whatever the page does while Go
+      // judges the Cancel.
+      t.h.threads.set(t.only.taskId, 8);
+      await answered();
       expect(t.h.goCancel).toHaveBeenCalledExactlyOnceWith(t.only.taskId, 7);
       expect(t.release).not.toHaveBeenCalled();
       expect(await t.cancel()).toEqual(

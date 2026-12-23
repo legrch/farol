@@ -52,6 +52,18 @@ func handoffLimits() session.HandoffLimits {
 	}
 }
 
+// LimitsQuery asks what the desktop's codec must hold a replacement to.
+type LimitsQuery struct{}
+
+// LimitsResult is what every replacement of this owner is held to.
+type LimitsResult struct{ Limits session.HandoffLimits }
+
+// Limits answers the ceilings of a handoff, which the desktop applies where it
+// writes the host's wire shapes.
+func (c *Continuity) Limits(context.Context, LimitsQuery) (*LimitsResult, error) {
+	return &LimitsResult{Limits: handoffLimits()}, nil
+}
+
 // ContinuityDependencies are what continuity needs of the outside.
 type ContinuityDependencies struct {
 	Owner, Profile string
@@ -72,6 +84,8 @@ type ContinuityDependencies struct {
 	Gate owner.Gate
 	// Persisted, when set, hears of each durable state.
 	Persisted func(session.Session)
+	// Records, when set, keeps what a start concluded.
+	Records repo.ContextRecoveries
 }
 
 // Continuity owns the compactions of one provider profile.

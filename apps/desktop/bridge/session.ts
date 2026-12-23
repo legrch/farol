@@ -15,6 +15,7 @@ import {
   type ChatSessionJob,
   type ChatSessionNext,
   type ChatSessionNote,
+  type ChatSessionOpened,
   type ChatSessionPrepare,
   type ChatSessionPrepared,
   type ChatSessionRestored,
@@ -36,7 +37,10 @@ export type PageNote = Omit<ChatSessionNote, "ask">;
 
 /** What the desktop says of one ask; a completed turn carries its output. */
 export type ContextReply = Omit<ChatSessionAnswer, "ask" | "upload"> &
-  Readonly<{ output?: Readonly<{ output: string; facts: Json }> }>;
+  Readonly<{
+    // What the page wrote, and the checkpoint its history brought with it.
+    output?: Readonly<{ output: string; checkpoint?: Json }>;
+  }>;
 
 export type ContextLink = Readonly<{
   // The kept history of the ask's original.
@@ -143,11 +147,18 @@ export class ContextSessionBridge {
     });
   }
 
-  open(owner: string, profile: string): Promise<SessionAnswer<null>> {
-    return this.done("chat.session.open", "ChatSessionOwner", {
-      owner,
-      profile,
-    });
+  /** Names the profile whose contexts this launch owns; answers its limits. */
+  open(
+    owner: string,
+    profile: string,
+  ): Promise<SessionAnswer<ChatSessionOpened>> {
+    return this.send(
+      "chat.session.open",
+      "ChatSessionOwner",
+      { owner, profile },
+      "ChatSessionOpened",
+      (data) => data as ChatSessionOpened,
+    );
   }
 
   async compact(

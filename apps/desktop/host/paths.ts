@@ -30,7 +30,6 @@ export type DesktopStatePaths = {
   readonly productAgentInputs: string;
   readonly workspaceMutations: string;
   readonly savedChatHandoff: string;
-  readonly summaryFenceRecovery: string;
   readonly callerRelay: string;
 };
 
@@ -66,7 +65,6 @@ export function desktopStatePaths(
     productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     savedChatHandoff: path.join(state, "saved-chat-handoff"),
-    summaryFenceRecovery: path.join(state, "summary-fence-recovery.json"),
     callerRelay: path.join(tmpdir, `farol-relay-${profile}`),
   });
 }

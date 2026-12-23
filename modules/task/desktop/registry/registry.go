@@ -27,6 +27,7 @@ func Methods(service *owner.Service) map[string]desktop.Method {
 		"task.registry.edit":      edit(service),
 		"task.registry.close":     remove(service),
 		"task.registry.drain":     drain(service),
+		"task.registry.steps":     judge(service),
 	}
 }
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { RouteBConversationSurface } from "../../apps/desktop/runtime/route";
 import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
+import type { ProductTask } from "../../src/modules/chat/contract/product-task";
+import { judge } from "../support/tasks";
 
 // A promise the test settles by hand, so one mutation can be held open across
 // another the way two real ones interleave in the main process.
@@ -19,6 +21,24 @@ const surface = {
 } as unknown as RouteBConversationSurface;
 
 const threadA = "0199c0de-0000-7000-8000-00000000d001";
+
+// What a task command knows of a desktop that takes work.
+const OPEN = { closed: false, demo: false, pending: false, writable: true };
+
+const task = (taskId: string): ProductTask => ({
+  taskId,
+  sessionId: taskId,
+  turnId: "turn",
+  label: "Codex task 1",
+  provider: "chatgpt",
+  requestedModel: null,
+  observedModel: null,
+  requestedMode: null,
+  observedMode: null,
+  hasComputer: false,
+  pinned: false,
+  lifecycle: "idle",
+});
 
 /**
  * The lifecycle, wired to the real gate exactly as the thread assembly wires
@@ -38,10 +58,11 @@ function compose(
   const lifecycle = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
+    holdsTask: () => false,
     beginTurn: () => undefined,
     endTurn: () => undefined,
     writable: () => true,
-    liveTask: () => false,
+    steps: judge(() => null),
     holdMutations: () => gate.tryEnter(),
     admissionReady: () => true,
     openTask: async (threadId) => {
@@ -119,11 +140,12 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
     const lifecycle = createRouteBTaskLifecycle({
       owns: () => false,
       existingSurface: () => surface,
+      holdsTask: () => true,
       beginTurn: (taskId, epoch) =>
         events.push(`begin:${taskId}:${String(epoch)}`),
       endTurn: (taskId) => events.push(`end:${taskId}`),
       writable: () => true,
-      liveTask: () => true,
+      steps: judge((taskId) => task(taskId)),
       holdMutations: () => null,
       admissionReady: () => true,
       openTask: async () => ({ ok: false as const, code: "UNUSED" }),
@@ -150,7 +172,7 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
   it("does not advance for a thread whose task is closing", async () => {
     const { events, lifecycle } = existing();
     // The close claims the thread first; the admission is refused untouched.
-    const closing = lifecycle.close(threadA);
+    const closing = lifecycle.close(threadA, OPEN);
     await expect(lifecycle.admit(threadA)).resolves.toEqual({
       ok: false,
       code: "TASK_CLOSING",
