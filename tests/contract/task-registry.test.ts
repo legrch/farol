@@ -315,6 +315,16 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   await step("settle cancelled", owner.settle(mine, 2, "outcome_unknown"));
   await step("late cancel", owner.cancel(mine, 2));
   await step("running", owner.observe(mine, { activity: "running" }));
+  // A Cancel of no turn: taken after the turn ended, not while one is open, and
+  // stale once one was opened since.
+  const none = done(await step("cancel no turn", owner.cancel(mine, 0))).ticket;
+  await step("begin third", owner.begin(mine, 3));
+  await step("cancel no turn open", owner.cancel(mine, 0));
+  await step("cancelled no turn late", owner.cancelled(none, 0, "cancelled"));
+  await step("settle third", owner.settle(mine, 3, "completed"));
+  await step("running again", owner.observe(mine, { activity: "running" }));
+  const taken = done(await step("cancel none", owner.cancel(mine, 0))).ticket;
+  await step("cancelled none", owner.cancelled(taken, 0, "cancelled"));
   await step("idle", owner.observe(mine, { activity: "idle" }));
   await step("window", owner.observe(other, { window: "failed" }));
   await step("opened", owner.observe(other, { window: "opened" }));
@@ -332,7 +342,7 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   await step("agent start", owner.observe(mine, { agentStart: agent }));
   await step("second agent", owner.observe(other, { agentStart: agent }));
   await step("close agent", owner.close(mine));
-  await step("cancel agent", owner.cancel(mine, 2));
+  await step("cancel agent", owner.cancel(mine, 3));
   await step("agent gone", owner.observe(mine, { agent: null }));
   await step("rename", owner.edit(mine, { label: "  Renamed  " }));
   await step("pin", owner.edit(other, { pinned: true }));
@@ -341,7 +351,7 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   await step("drain", owner.drain());
   await step("admit drained", owner.admit({ origin: "owner" }));
   await step("edit drained", owner.edit(mine, { pinned: true }));
-  await step("settle drained", owner.settle(mine, 2, "completed"));
+  await step("settle drained", owner.settle(mine, 3, "completed"));
   return trace;
 }
 

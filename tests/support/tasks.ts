@@ -270,6 +270,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       epoch: number;
       inFlight: boolean;
       settled: boolean;
+      after: number;
     }>
   >();
   let gate: Promise<unknown> = Promise.resolve();
@@ -595,7 +596,10 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       if (!task) return refused("TASK_NOT_FOUND");
       if (task.turnId !== ref.turnId) return refused("TASK_TURN_STALE");
       const turn = registry.held.turns.get(ref.taskId) ?? newTurn(0);
-      if (epoch < turn.epoch) return refused("TASK_TURN_STALE");
+      // A Cancel of no turn: an open turn has its own.
+      const open = turn.opened && !turn.settled;
+      if (epoch === 0 ? open : epoch < turn.epoch)
+        return refused("TASK_TURN_STALE");
       const settled = epoch !== 0 && at(turn, epoch).settled;
       const inFlight = epoch !== 0 && !settled;
       if (pending(task.agent)) return refused("AGENT_ALREADY_RUNNING");
@@ -611,6 +615,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         epoch,
         inFlight,
         settled,
+        after: turn.epoch,
       });
       return lose(published(), {
         status: "done",
@@ -633,11 +638,13 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           if (
             draft.tasks[index]!.turnId !== ticket.turnId ||
             epoch !== ticket.epoch ||
-            epoch < turn.epoch ||
+            (epoch === 0
+              ? (turn.opened && !turn.settled) || turn.epoch !== ticket.after
+              : epoch < turn.epoch) ||
             ticket.settled
           )
             refuse("TASK_TURN_STALE");
-          if (ticket.inFlight && epoch !== 0) {
+          if (ticket.inFlight) {
             turn = at(turn, epoch);
             draft.turns.set(id, turn);
             if (result === "cancelled") turn.cancelled = true;
