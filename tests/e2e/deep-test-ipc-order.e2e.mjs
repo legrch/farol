@@ -46,13 +46,17 @@ const liveTaskRoutes=new Map(), buildIdentity={buildId:fixtureBuildId};
 const done=(value)=>async()=>({status:'done',value});
 const operationLedger = createOperationLedger(()=>({prepare:done({}),intent:done({record:{},granted:true}),retain:done({}),acknowledge:done({}),discard:done({}),recover:done([]),read:done(null)}));
 let selectedTaskId='', deepTestRecoveryReady=true, recoverableDeepTests=[], connectorStartInFlight=null, browserHomeSurfaceOpen=true, section='browser', shellOverlay='task-menu', pendingChatGptReadonlyTask=null, pendingChatGptAttachmentTask=null, recoverableChatGptTask=null;
+// Go's side of the admission: it takes every push and enters the task until it is left.
+const entered=[], left=[], held=[], freed=[];
+const facts = {changed:async()=>true, enter:async(kind)=>{ entered.push(kind); return {entered:true,leave:async()=>{ left.push(kind); }}; }};
+const authority = {hold:async(kind)=>{ held.push(kind); return {held:true,release:async()=>{ freed.push(kind); }}; }};
 const desktopAdmission = new DesktopAdmission({
   chatGptReadonlyTask:()=>pendingChatGptReadonlyTask!==null,
   directChatStart:()=>false,
   chatGptAttachmentTask:()=>pendingChatGptAttachmentTask!==null,
-  workspaceEdit:()=>false, computer:()=>false, codexAgent:()=>false,
+  workspaceEdit:()=>false, codexAgent:()=>false,
   hostCheck:()=>false, connectorStart:()=>connectorStartInFlight!==null,
-});
+}, facts);
 const chatGptConversationAdmissionFailure=()=>null;
 const connectorRuntimeUncertain=()=>false, computerConnectorAdmission=()=>({admissible:true});
 const connectorWorkspaceSelection=()=>null;
@@ -73,7 +77,7 @@ const { runManualDeepTest } = createConfigurationDeep({
   recoverableChatGptTask: () => recoverableChatGptTask,
   connectorStartInFlight: () => connectorStartInFlight,
   summaryFenceRecovery: () => null,
-  desktopAdmission, operationLedger, buildIdentity, configurationFailure,
+  desktopAdmission, authority, operationLedger, buildIdentity, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,
   computerConnectorAdmission, currentConnectorAttachment, selectedConnectorApp,
   connectorWorkspaceSelection, connectorAppBindingCurrent,
@@ -87,6 +91,9 @@ app.whenReady().then(async()=>{
     const result=await win.webContents.executeJavaScript(\`(async()=>{const {ipcRenderer}=require('electron');ipcRenderer.send('fixture-layout');return ipcRenderer.invoke('fixture-run',\${JSON.stringify(randomUUID())});})()\`);
     assert.equal(result.ok,true); assert.equal(result.evidence.state,'send_requested'); assert.equal(observedOverlay,'none'); assert.equal(sends,1);
     assert.equal(desktopAdmission.occupied('chatgpt-task'),false); assert.equal(desktopAdmission.occupied('connector-task'),false); assert.equal(desktopAdmission.closed(),false);
+    // Both are given back in later steps of the release.
+    await new Promise((resolve)=>setImmediate(resolve));
+    assert.deepEqual([entered,left],[['chatgpt-task'],['chatgpt-task']]); assert.deepEqual([held,freed],[['check'],['check']]);
     assert.equal(win.isVisible(),false); win.destroy(); process.stdout.write('DEEP_TEST_IPC_ORDER_OK\\n'); app.exit(0);
   } catch(e) { console.error(e); app.exit(1); }
 });
