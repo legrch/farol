@@ -258,8 +258,8 @@ func (s *Store) observe(binding session.Binding, operationID string) (Observatio
 		}
 		// Either may have been named by a write that was not proven.
 		file := Keyed(s.layout.Checkpoints(binding), checkpoint.CheckpointID)
-		for _, record := range []string{path, file} {
-			if err := s.resynced(record); err != nil {
+		for _, proven := range []string{path, file} {
+			if err := s.resynced(proven); err != nil {
 				return none, err
 			}
 		}
