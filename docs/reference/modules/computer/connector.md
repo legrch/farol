@@ -262,6 +262,12 @@ launch or receipt method.
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
 | `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
 
+The execution fence covers a member's call for as long as the core runs it: a
+summary phase and such a call never overlap. It does not cover a command that
+runs on after the call that started it has returned. The service can reserve a
+shell marker for one, and no product code does, so a chat may be compacted while
+such a command still runs. TypeScript had the same gap.
+
 A Stop and a preparation or a confirmation are ordered by a revision, the
 owner's lifetime and the number of its newest Stop. A Stop answers it, the
 desktop's read of the state answers the current one, and a preparation and a

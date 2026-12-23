@@ -2,6 +2,10 @@
 // which no Computer tool may run, and the shell commands whose end is not yet
 // proven. One Service is one owner: the shell markers it reserved admit its own
 // work and nobody else's.
+//
+// An admission covers one call, while it runs. A command that runs on after the
+// call that started it has returned holds none, and the product reserves no
+// marker for it, so a summary phase can be raised beside such a command.
 package fence
 
 import (
