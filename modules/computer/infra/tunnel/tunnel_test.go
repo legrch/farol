@@ -4,7 +4,10 @@ package tunnel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +22,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/domain"
 )
 
 // anchorMode turns this test binary into the anchor process.
@@ -36,6 +40,7 @@ func TestMain(m *testing.M) {
 // socket: the endpoint it publishes is a loopback server of the test.
 const fakeClient = `#!/bin/sh
 for argument do printf '%s\n' "$argument" >>arguments; done
+verb=$1
 health=
 while [ $# -gt 0 ]; do
   case $1 in --health.url-file) health=$2 ;; esac
@@ -43,6 +48,18 @@ while [ $# -gt 0 ]; do
 done
 env >environment
 echo $$ >client.pid
+# init and doctor are one-shot commands; the command file says how they go.
+if [ "$verb" != run ]; then
+  case $(cat command 2>/dev/null) in
+    fail) echo "cannot write the profile" >&2; exit 1 ;;
+    hang) exec sleep 30 ;;
+    deaf) trap '' TERM; exec sleep 30 ;;
+    loud) exec head -c 300000 /dev/zero ;;
+    linger) sleep 2 & echo $! >grandchild.pid ;;
+    *) echo ok ;;
+  esac
+  exit 0
+fi
 publish() { (umask 077; cat endpoint >"$health.tmp"); mv "$health.tmp" "$health"; }
 linger() { while :; do sleep 0.05; done; }
 leave() { while [ ! -f leave ]; do sleep 0.02; done; exit 7; }
@@ -69,6 +86,8 @@ type harness struct {
 	status atomic.Int32
 	// probed counts readiness requests.
 	probed atomic.Int32
+	// report is what the endpoint answers on /health?details=true; empty is 503.
+	report atomic.Value
 
 	mutex  sync.Mutex
 	groups []int
@@ -90,13 +109,19 @@ func newHarness(t *testing.T, mode string) *harness {
 
 	h := &harness{t: t, root: root}
 	h.status.Store(http.StatusOK)
+	h.report.Store("")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/readyz" {
+		switch body := h.report.Load().(string); {
+		case r.URL.Path == "/readyz":
 			h.probed.Add(1)
 			w.WriteHeader(int(h.status.Load()))
-			return
+		case r.URL.String() != "/health?details=true":
+			w.WriteHeader(http.StatusNotFound)
+		case body == "":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			_, _ = io.WriteString(w, body)
 		}
-		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(server.Close)
 	h.write("endpoint", server.URL+"\n")
@@ -104,7 +129,7 @@ func newHarness(t *testing.T, mode string) *harness {
 
 	h.supervisor, err = New(Config{Root: root, Home: base, Temp: base, Anchor: []string{self, anchorMode}})
 	must(t, err)
-	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond}
+	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute}
 	real := h.supervisor.system.spawn
 	h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
 		started, err := real(anchor, run)
@@ -116,7 +141,7 @@ func newHarness(t *testing.T, mode string) *harness {
 		return started, err
 	}
 	h.start = client.TunnelStart{
-		Executable:          client.TunnelExecutable{Path: executable, SHA256: strings.Repeat("a", 64)},
+		Executable:          client.TunnelExecutable{Path: executable, SHA256: digestOf(t, executable)},
 		ConnectorGeneration: 1, ComputerGeneration: 2,
 		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
 	}
@@ -203,6 +228,14 @@ func (h *harness) ready() {
 	if result.Outcome != client.TunnelReady {
 		h.t.Fatalf("start: %+v", result)
 	}
+}
+
+func digestOf(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	must(t, err)
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
 }
 
 func must(t *testing.T, err error) {
@@ -293,5 +326,61 @@ func TestNonceIsFresh(t *testing.T) {
 	must(t, err)
 	if first == second || len(first) != 32 {
 		t.Fatalf("nonce %q %q", first, second)
+	}
+}
+
+func report(instance string) string {
+	return `{"schema_version":1,"live":true,"ready":true,"snapshot_at":"2026-10-18T12:00:00Z",` +
+		`"runtime":{"instance_id":"` + instance + `","started_at":"2026-10-18T11:00:00Z","lifecycle":"running"}}`
+}
+
+func TestHealthKeepsTheFirstInstanceOfOneTunnel(t *testing.T) {
+	h := newHarness(t, "leave")
+	ctx := context.Background()
+	h.report.Store(report("first"))
+	if h.supervisor.Health(ctx) != nil {
+		t.Fatal("health without a tunnel")
+	}
+	h.report.Store("")
+	h.ready()
+	if h.supervisor.Health(ctx) != nil {
+		t.Fatal("health before any instance is known")
+	}
+	generation := h.supervisor.State().RuntimeGeneration
+	h.report.Store(report("first"))
+	health := h.supervisor.Health(ctx)
+	if health == nil || health.RuntimeGeneration != generation || health.ExpectedInstanceID != "first" ||
+		health.Snapshot == nil || health.Snapshot.RuntimeInstanceID != "first" {
+		t.Fatalf("health: %+v", health)
+	}
+	h.report.Store(report("second"))
+	health = h.supervisor.Health(ctx)
+	if health == nil || health.ExpectedInstanceID != "first" || health.Snapshot.RuntimeInstanceID != "second" {
+		t.Fatalf("health: %+v", health)
+	}
+	h.report.Store("")
+	if health = h.supervisor.Health(ctx); health == nil || health.ExpectedInstanceID != "first" || health.Snapshot != nil {
+		t.Fatalf("health: %+v", health)
+	}
+	// A read that outlives its tunnel answers nothing.
+	real := h.supervisor.system.health
+	h.supervisor.system.health = func(ctx context.Context, base string) *domain.ConnectionHealthSnapshot {
+		snapshot := real(ctx, base)
+		must(t, h.supervisor.Stop())
+		return snapshot
+	}
+	h.report.Store(report("first"))
+	if h.supervisor.Health(ctx) != nil {
+		t.Fatal("health of a stopped tunnel")
+	}
+	h.supervisor.system.health = real
+	h.ready()
+	h.report.Store(report("third"))
+	if health = h.supervisor.Health(ctx); health == nil || health.ExpectedInstanceID != "third" {
+		t.Fatalf("a new tunnel kept the old instance: %+v", health)
+	}
+	h.write("leave", "")
+	if !eventually(func() bool { return h.supervisor.State().Exit != nil }) || h.supervisor.Health(ctx) != nil {
+		t.Fatal("health of an ended client")
 	}
 }

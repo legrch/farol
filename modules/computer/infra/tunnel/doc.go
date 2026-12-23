@@ -11,4 +11,7 @@
 // A group is ended with TERM, a grace period and KILL, and counts as ended only
 // when the system answers that it does not exist. Everything else stays
 // unknown, and an unknown start or configuration forbids another one.
+//
+// Before the client is run at all, its executable is verified against the
+// selected digest. The key reaches it only as a file: reference.
 package tunnel

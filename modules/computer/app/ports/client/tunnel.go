@@ -1,6 +1,10 @@
 package client
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/domain"
+)
 
 // The tunnel port: the one tunnel-client process of a backend, as a later
 // service selects, starts, observes and stops it. Its refusals are classified
@@ -19,6 +23,33 @@ type TunnelStart struct {
 	ConnectorGeneration, ComputerGeneration uint64
 	BuildID, LaunchContractSHA256           string
 	Check                                   func(context.Context) error
+}
+
+// TunnelMCP names the MCP command the configured client runs: the runtime, its
+// entry script and the launch contract file.
+type TunnelMCP struct{ Electron, Entry, LaunchContract string }
+
+// TunnelConfiguration writes the client's one profile. CredentialReference is
+// the absolute file: reference to the key; the key itself never passes here.
+type TunnelConfiguration struct {
+	Executable                    TunnelExecutable
+	TunnelID, CredentialReference string
+	MCP                           TunnelMCP
+	Check                         func(context.Context) error
+}
+
+// TunnelDoctor checks the written profile.
+type TunnelDoctor struct {
+	Executable TunnelExecutable
+	Check      func(context.Context) error
+}
+
+// TunnelHealth is one passive health read of the running tunnel. A nil
+// Snapshot is a read that gave nothing; ExpectedInstanceID is the instance the
+// first read of this tunnel named. It is never authority.
+type TunnelHealth struct {
+	RuntimeGeneration, ExpectedInstanceID string
+	Snapshot                              *domain.ConnectionHealthSnapshot
 }
 
 // TunnelOutcome is what one start is known to have come to.
@@ -65,6 +96,12 @@ type TunnelState struct {
 
 // Tunnel owns at most one tunnel-client process.
 type Tunnel interface {
+	// Verify confirms that the executable is still the selected file.
+	Verify(context.Context, TunnelExecutable) error
+	// Configure writes the profile once. After an unknown outcome no
+	// configuration is run again.
+	Configure(context.Context, TunnelConfiguration) error
+	Doctor(context.Context, TunnelDoctor) error
 	// Start starts the tunnel and waits for it to become ready. A returned
 	// result is the outcome of this or of the one unresolved start; a
 	// returned error is a refusal, or an interrupted wait that leaves the
@@ -77,4 +114,6 @@ type Tunnel interface {
 	State() TunnelState
 	// Ready is one readiness probe of the running tunnel.
 	Ready(context.Context) bool
+	// Health is nil while there is no running tunnel whose instance is known.
+	Health(context.Context) *TunnelHealth
 }

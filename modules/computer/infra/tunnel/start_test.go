@@ -161,6 +161,7 @@ func TestStartEndsTheGroupOnAnUnsafeHealthFile(t *testing.T) {
 func TestStartKeepsAnUnrunnableClientUnknown(t *testing.T) {
 	h := newHarness(t, "ready")
 	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/nonexistent\n"), 0o700))
+	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnknown, client.TunnelUnobserved)
 	if !eventually(func() bool { return gone(-h.group()) }) {
@@ -265,6 +266,20 @@ func TestStartRefusesBeforeAnyProcess(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(healthURLFile(h.root)), 0o700))
 	must(t, os.Symlink("elsewhere", pidFile(h.root)))
 	refused(errUnsafe)
+}
+
+// A file that is not the selected bytes is never run.
+func TestStartRunsOnlyTheSelectedExecutable(t *testing.T) {
+	h := newHarness(t, "ready")
+	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
+	if _, err := h.run(); !errors.Is(err, errSelectionStale) || h.spawned() != 0 {
+		t.Fatalf("changed bytes: %v, %d spawns", err, h.spawned())
+	}
+	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
+	must(t, os.Chmod(h.start.Executable.Path, 0o722))
+	if _, err := h.run(); !errors.Is(err, errExecutableUnsafe) || h.spawned() != 0 {
+		t.Fatalf("writable file: %v", err)
+	}
 }
 
 // Withdrawn resources or admission at the last step start nothing.

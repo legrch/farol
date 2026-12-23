@@ -3,10 +3,16 @@
 package tunnel
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain"
 )
 
 func TestProbeReadyAcceptsOnlyADirectSuccess(t *testing.T) {
@@ -38,5 +44,126 @@ func TestProbeReadyAcceptsOnlyADirectSuccess(t *testing.T) {
 	cancel()
 	if probeReady(cancelled, server.URL+"/ok") || probeReady(context.Background(), ":") {
 		t.Fatal("ready without a request")
+	}
+}
+
+// wireSnapshot is the desktop wire form of a snapshot, as the rows record what
+// the TypeScript read and mapping produce. An unnamed field fails the row.
+type wireSnapshot struct {
+	SnapshotAtMillis            uint64 `json:",string"`
+	RuntimeInstanceID           string
+	RuntimeStartedAtMillis      uint64 `json:",string"`
+	RuntimeLifecycle            string
+	RuntimeLimited, Live, Ready bool
+	Truncated                   bool
+	ControlPlane                *struct {
+		Status, State    string
+		Limited          bool
+		ObservedAtMillis *uint64 `json:",string"`
+		Details          *struct {
+			LastAttemptMillis     *uint64 `json:",string"`
+			LastSuccessMillis     *uint64 `json:",string"`
+			LastErrorMillis       *uint64 `json:",string"`
+			NextRetryMillis       *uint64 `json:",string"`
+			ConsecutiveFailures   uint64  `json:",string"`
+			CurrentPollAgeSeconds float64 `json:",string"`
+			ConfiguredWaitSeconds float64 `json:",string"`
+			EffectiveWaitSeconds  float64 `json:",string"`
+			DeadlineSeconds       float64 `json:",string"`
+			FailureCategory       *string
+			HTTPStatus            *uint64
+		}
+	}
+	ResponseDelivery *struct {
+		Status, State    string
+		Limited          bool
+		ObservedAtMillis *uint64 `json:",string"`
+		Details          *struct {
+			InProgress          uint64  `json:",string"`
+			Attempts            uint64  `json:",string"`
+			Retries             uint64  `json:",string"`
+			Accepted            uint64  `json:",string"`
+			Completed           uint64  `json:",string"`
+			TerminalFailures    uint64  `json:",string"`
+			LastAcceptedMillis  *uint64 `json:",string"`
+			LastCompletedMillis *uint64 `json:",string"`
+			LastFailureMillis   *uint64 `json:",string"`
+			Disposition         string
+			FailureCategory     *string
+			HTTPStatus          *uint64
+		}
+	}
+}
+
+func (w *wireSnapshot) detached() *domain.ConnectionHealthSnapshot {
+	if w == nil {
+		return nil
+	}
+	result := &domain.ConnectionHealthSnapshot{
+		SnapshotAtMillis: w.SnapshotAtMillis, RuntimeInstanceID: w.RuntimeInstanceID,
+		RuntimeStartedAtMillis: w.RuntimeStartedAtMillis, RuntimeLifecycle: w.RuntimeLifecycle,
+		RuntimeLimited: w.RuntimeLimited, Live: w.Live, Ready: w.Ready, Truncated: w.Truncated,
+	}
+	if poll := w.ControlPlane; poll != nil {
+		result.ControlPlane = &domain.ControlPlaneHealth{Status: poll.Status, State: poll.State, Limited: poll.Limited,
+			ObservedAtMillis: poll.ObservedAtMillis, Details: (*domain.ControlPlaneHealthDetails)(poll.Details)}
+	}
+	if delivery := w.ResponseDelivery; delivery != nil {
+		result.ResponseDelivery = &domain.ResponseDeliveryHealth{Status: delivery.Status, State: delivery.State, Limited: delivery.Limited,
+			ObservedAtMillis: delivery.ObservedAtMillis, Details: (*domain.ResponseDeliveryHealthDetails)(delivery.Details)}
+	}
+	return result
+}
+
+func TestParseHealthMatchesTypeScript(t *testing.T) {
+	var rows []struct {
+		Name, Body string
+		Snapshot   json.RawMessage
+	}
+	golden(t, "tunnel-health.json", &rows)
+	if len(rows) < 200 {
+		t.Fatalf("%d rows", len(rows))
+	}
+	for _, row := range rows {
+		var want *wireSnapshot
+		decoder := json.NewDecoder(bytes.NewReader(row.Snapshot))
+		decoder.DisallowUnknownFields()
+		must(t, decoder.Decode(&want))
+		if got := parseHealth([]byte(row.Body)); !reflect.DeepEqual(got, want.detached()) {
+			encoded, _ := json.Marshal(got)
+			t.Errorf("%s: %s, want %s", row.Name, encoded, row.Snapshot)
+		}
+	}
+}
+
+func TestParseHealthRefusesBytesThatAreNotText(t *testing.T) {
+	body := report("a")
+	if parseHealth([]byte(body)) == nil || parseHealth([]byte(body[:len(body)-1]+",\"x\":\"\xff\"}")) != nil {
+		t.Fatal("invalid UTF-8 passed")
+	}
+}
+
+func TestReadHealthIsBounded(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.String() != "/health?details=true" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	padded := func(size int) string { return report("a") + strings.Repeat(" ", size-len(report("a"))) }
+	body = padded(maximumHealthBytes)
+	if readHealth(context.Background(), server.URL) == nil {
+		t.Fatal("the largest report was refused")
+	}
+	body = padded(maximumHealthBytes + 1)
+	if readHealth(context.Background(), server.URL) != nil {
+		t.Fatal("an oversized report passed")
+	}
+	body = report("a")
+	if readHealth(context.Background(), server.URL+"/elsewhere") != nil {
+		t.Fatal("a refused request gave a report")
 	}
 }

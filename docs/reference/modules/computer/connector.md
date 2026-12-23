@@ -263,3 +263,26 @@ path substitution. The appended-byte publication regression is authored; its
 execution must be recorded separately against the final bytes. The TypeScript
 protected-file loader, process composition, normal Dev, external client, package
 and installed journeys remain distinct qualification gates.
+
+## Tunnel-client process in Go (not connected)
+
+`modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
+for the tunnel-client: executable check, `init` and `doctor`, the running tunnel,
+readiness, stop and the passive health read. Nothing constructs it yet; the desktop
+still runs the tunnel from `apps/desktop/connector/runtime.ts`.
+
+One supervisor runs one tunnel at most. The client is started by an anchor, this
+binary in a hidden mode (`tunnel.Anchor`), which leads a new process group. The
+anchor ignores TERM and INT, reports the client's end and kills its group when the
+pipe from its owner closes. The owner signals the group only while the anchor is
+not yet reaped, and calls it gone only when a probe answers ESRCH.
+
+An unknown start or configuration outcome forbids another one in that supervisor.
+A start that fails after the spawn ends the group first: proven gone is
+`unreachable`, otherwise `outcome_unknown`. The key reaches the client only as a
+`file:` reference. The executable is verified by digest before each use and then
+run by path, so a file replaced between the check and the launch is not detected.
+
+`tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
+`tunnel-health.json` are recorded from the TypeScript functions by their tests and
+replayed by the Go package.

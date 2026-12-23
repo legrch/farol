@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -42,6 +43,9 @@ type system struct {
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
 	ready  func(ctx context.Context, url string) bool
+	health func(ctx context.Context, base string) *domain.ConnectionHealthSnapshot
+	// run is a one-shot command of the client.
+	run func(context.Context, command) (launched bool, err error)
 }
 
 type limits struct {
@@ -49,6 +53,8 @@ type limits struct {
 	startup     time.Duration // Both waits when a start never published health.
 	poll        time.Duration // Between readiness observations.
 	probe       time.Duration // Between questions whether a group is gone.
+	configure   time.Duration
+	doctor      time.Duration
 }
 
 // Supervisor owns at most one tunnel-client. It takes launching before mutex
@@ -59,10 +65,14 @@ type Supervisor struct {
 	limits limits
 	// launching covers one start up to its registration; Stop waits for it.
 	launching sync.Mutex
+	// configuring keeps one configuration at a time, so that the next one
+	// sees an unknown outcome.
+	configuring sync.Mutex
 
-	mutex     sync.Mutex
-	current   *run
-	uncertain *client.TunnelStarted
+	mutex        sync.Mutex
+	current      *run
+	uncertain    *client.TunnelStarted
+	unconfigured bool
 }
 
 var _ client.Tunnel = (*Supervisor)(nil)
@@ -79,8 +89,8 @@ type run struct {
 	gone   atomic.Bool
 
 	// Guarded by Supervisor.mutex.
-	exit   *client.TunnelExit
-	health string
+	exit             *client.TunnelExit
+	health, instance string
 	// lost says that the anchor was not seen to hold the group any more. Such
 	// a run stops counting as running once its group is gone; an exit of the
 	// client alone leaves it running until Stop.
@@ -99,10 +109,14 @@ func New(config Config) (*Supervisor, error) {
 	config.Anchor = slices.Clone(config.Anchor)
 	return &Supervisor{
 		config: config,
-		system: system{spawn: spawn, signal: syscall.Kill, now: time.Now, after: time.After, ready: probeReady},
+		system: system{
+			spawn: spawn, signal: syscall.Kill, now: time.Now, after: time.After,
+			ready: probeReady, health: readHealth, run: runCommand,
+		},
 		limits: limits{
 			grace: 500 * time.Millisecond, kill: time.Second, startup: time.Second,
 			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond,
+			configure: 15 * time.Second, doctor: time.Minute,
 		},
 	}, nil
 }
@@ -110,7 +124,7 @@ func New(config Config) (*Supervisor, error) {
 func (s *Supervisor) State() client.TunnelState {
 	s.mutex.Lock()
 	current := s.current
-	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil}
+	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured}
 	lost := false
 	if current != nil {
 		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost
@@ -131,6 +145,29 @@ func (s *Supervisor) Ready(ctx context.Context) bool {
 	}
 	again, same := s.endpoint()
 	return again == current && same == base
+}
+
+// Health reads the tunnel's own report once. The first instance it names is
+// kept for the life of this tunnel, for diagnostics only.
+func (s *Supervisor) Health(ctx context.Context) *client.TunnelHealth {
+	current, base := s.endpoint()
+	if current == nil || s.State().Unresolved {
+		return nil
+	}
+	snapshot := s.system.health(ctx, base)
+	again, same := s.endpoint()
+	if again != current || same != base || s.State().Unresolved {
+		return nil
+	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if snapshot != nil && current.instance == "" {
+		current.instance = snapshot.RuntimeInstanceID
+	}
+	if current.instance == "" {
+		return nil
+	}
+	return &client.TunnelHealth{RuntimeGeneration: current.generation, ExpectedInstanceID: current.instance, Snapshot: snapshot}
 }
 
 // endpoint is the locator of a ready tunnel whose client has not ended.

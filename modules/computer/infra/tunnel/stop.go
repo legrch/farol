@@ -17,7 +17,7 @@ var errStopUnconfirmed = failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRME
 func (s *Supervisor) Stop() error {
 	s.launching.Lock()
 	s.mutex.Lock()
-	unresolved, current := s.uncertain != nil, s.current
+	unresolved, current := s.uncertain != nil || s.unconfigured, s.current
 	if !unresolved && current != nil {
 		current.health = ""
 	}

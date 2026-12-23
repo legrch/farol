@@ -91,6 +91,9 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
 		return nil, refused, nil
 	}
+	if err := verifyExecutable(start.Executable); err != nil {
+		return nil, nil, err
+	}
 	// The last question before the one attempt.
 	if !admitted(ctx, start.Check) {
 		return nil, refused, nil

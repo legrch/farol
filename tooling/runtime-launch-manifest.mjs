@@ -414,6 +414,15 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
+      "computer.go-tunnel-command",
+      "modules/computer/infra/tunnel/execute.go",
+      "runCommand",
+      "go.CommandContext",
+      "run.path",
+      "app-owned-go-executable",
+      ["tunnel-client"],
+    ),
+    launch(
       "computer.go-tunnel-client",
       "modules/computer/infra/tunnel/anchor.go",
       "Anchor",

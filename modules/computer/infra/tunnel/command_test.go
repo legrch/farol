@@ -85,3 +85,58 @@ func TestAbsoluteRefusesRelativeAndNul(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureAndDoctorCommandsMatchTypeScript(t *testing.T) {
+	type mcp struct{ ElectronPath, EntryPath, LaunchContractPath string }
+	selected := func(m mcp) client.TunnelMCP {
+		return client.TunnelMCP{Electron: m.ElectronPath, Entry: m.EntryPath, LaunchContract: m.LaunchContractPath}
+	}
+	var rows struct {
+		Configure []struct {
+			ProfileRoot, TunnelID, CredentialReference string
+			Mcp                                        mcp
+			Arguments, Doctor                          []string
+		}
+		RefusedCommand []struct {
+			Mcp  mcp
+			Code string
+		}
+		TunnelID            []struct{ Value, Code string }
+		CredentialReference []struct{ Value, Code string }
+	}
+	golden(t, "tunnel-command.json", &rows)
+	if len(rows.Configure) == 0 || len(rows.RefusedCommand) == 0 || len(rows.TunnelID) == 0 || len(rows.CredentialReference) == 0 {
+		t.Fatal("no rows")
+	}
+	code := func(err error) string {
+		if err == nil {
+			return ""
+		}
+		return err.Error()
+	}
+	for _, row := range rows.Configure {
+		arguments, err := configureArguments(row.ProfileRoot, row.TunnelID, row.CredentialReference, selected(row.Mcp))
+		must(t, err)
+		if !slices.Equal(arguments, row.Arguments) {
+			t.Errorf("configure %q", arguments)
+		}
+		if !slices.Equal(doctorArguments(row.ProfileRoot), row.Doctor) {
+			t.Errorf("doctor %q", doctorArguments(row.ProfileRoot))
+		}
+	}
+	for _, row := range rows.RefusedCommand {
+		if _, err := configureArguments("/p", "t", "file:/k", selected(row.Mcp)); row.Code == "" || code(err) != row.Code {
+			t.Errorf("%+v: %v", row.Mcp, err)
+		}
+	}
+	for _, row := range rows.TunnelID {
+		if got := code(validateProfile(row.Value, "file:/k")); got != row.Code {
+			t.Errorf("tunnel id %q: %q", row.Value, got)
+		}
+	}
+	for _, row := range rows.CredentialReference {
+		if got := code(validateProfile("t", row.Value)); got != row.Code {
+			t.Errorf("reference %q: %q", row.Value, got)
+		}
+	}
+}

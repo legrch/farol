@@ -20,7 +20,7 @@ func TestAnchorEndsItsGroupWhenItsOwnerIsLost(t *testing.T) {
 	must(t, err)
 	defer read.Close()
 	anchor := exec.Command(h.supervisor.config.Anchor[0], anchorMode, h.start.Executable.Path,
-		"--health.url-file", h.root+"/health.url")
+		"run", "--health.url-file", h.root+"/health.url")
 	anchor.Dir, anchor.ExtraFiles = h.root, []*os.File{write}
 	anchor.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	owner, err := anchor.StdinPipe()
