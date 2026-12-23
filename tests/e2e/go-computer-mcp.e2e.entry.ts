@@ -15,7 +15,6 @@ import {
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
 import {
   ProductConfigurationService,
@@ -778,19 +777,13 @@ export async function run(input: {
       "go-withdraw",
       BUDGETS.request,
       "HOST_WITHDRAW_UNKNOWN",
-      // The host has no withdrawal of its own: Go withdraws around a write.
-      // The journey asks the core for one directly.
+      // The host has no withdrawal of its own: Go withdraws around the write
+      // that removes the folder.
       async () => {
-        const client = (host as unknown as { client: Client }).client;
-        const outcome = await client.request(
-          "computer.authority.deactivate",
-          {},
-          {
-            id: randomUUID(),
-            operationId: randomUUID(),
-          },
+        assert.equal(
+          (await configuration.removeWorkspace(workspaceId)).ok,
+          true,
         );
-        assert.equal((outcome as { status?: string }).status, "ok");
       },
     );
     const revoked = await peer.call(

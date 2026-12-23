@@ -88,6 +88,32 @@ describe("a first run", () => {
   });
 });
 
+describe("an approval Go withdraws around its own write", () => {
+  it("reaches the desktop as another publication of the narrowed document", async () => {
+    const root = await directory();
+    const service = await served(root);
+    const folder = await directory();
+    const stat = await fs.lstat(folder, { bigint: true });
+    await service.addReadonlyWorkspace({
+      root: folder,
+      label: "Folder",
+      rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
+    });
+    const before = service.core!.served.at(-1)!;
+
+    const added = ready(service).computer.workspaces[0]!;
+    await expect(
+      service.removeWorkspace(added.workspaceId),
+    ).resolves.toMatchObject({ ok: true });
+
+    const after = service.core!.served.at(-1)!;
+    expect(after.publication!.fence).not.toBe(before.publication!.fence);
+    expect(after.publication!.approvalDigest).not.toBe(
+      before.publication!.approvalDigest,
+    );
+  });
+});
+
 describe("two callers", () => {
   it("land both changes, one after the other", async () => {
     const root = await directory();

@@ -2022,8 +2022,6 @@ ingress chat.readintent.promote true | refused invalid_ingress_request | refused
 ingress chat.readintent.resolve true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.readintent.withdraw false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.turn false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.authority.deactivate false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.authority.publish false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.advance false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.claim false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request

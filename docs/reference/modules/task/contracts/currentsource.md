@@ -5,8 +5,9 @@ through `contracts/source`. It derives the saved Codex source and optional
 exact thread/turn read reference. It does not launch a provider, issue admission,
 activate Task lifecycle or register Task tools.
 
-The call graph is `GoComputerAuthority.withdraw().publish` → the existing
-`computer.authority.publish` effect → the Task desktop adapter
+The call graph is the settings writer's publication of the saved document
+(`computer/desktop/policy`) → Computer's in-process publisher, with no wire
+method of its own → the Task desktop adapter
 `modules/task/desktop/publication` → current-settings decoder and existing
 configured-model policy owner → the Task publication join. The Task app uses a
 consumer-owned model resolver; the same adapter maps the independent

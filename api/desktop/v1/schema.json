@@ -18,8 +18,6 @@
     "release.status": "read",
     "computer.workspace.catalogue": "read",
     "computer.workspace.bootstrap": "read",
-    "computer.authority.deactivate": "effect",
-    "computer.authority.publish": "effect",
     "computer.continuity.status": "read",
     "computer.check.claim": "effect",
     "computer.check.prepare": "effect",
@@ -1567,10 +1565,6 @@
           ]
         }
       }
-    },
-    "ComputerAuthorityDeactivateRequest": {
-      "type": "object",
-      "fields": {}
     },
     "ComputerAuthorityDeactivateResponse": {
       "type": "object",

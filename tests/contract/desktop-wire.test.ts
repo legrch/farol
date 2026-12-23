@@ -171,7 +171,7 @@ describe("K0 real inherited-pipe process", () => {
       expect(capabilities).toContain("core.status");
       expect(Object.isFrozen(capabilities)).toBe(true);
       expect(() =>
-        (capabilities as string[]).push("computer.authority.publish"),
+        (capabilities as string[]).push("computer.settings.document.publish"),
       ).toThrow();
       expect(client.verifiedCapabilities).toBe(capabilities);
       expect((await client.request("computer.workspace.read", {})).status).toBe(

@@ -76,8 +76,8 @@ async function peer(heldMethods: readonly string[] = []) {
           }
         : request.method === "computer.settings.document.next"
           ? { sequence: "1", served: "none" }
-          : request.method === "computer.authority.deactivate"
-            ? { fence: "1", storeRevision: "0" }
+          : request.method === "computer.settings.document.publish"
+            ? { status: "done", state: { sequence: "1", served: "none" } }
             : request.method === "computer.connector.health"
               ? {
                   binding: (
@@ -216,22 +216,22 @@ it.each([true, false])(
   30000,
 );
 
-const withdraw = (client: Client) =>
+const publish = (client: Client) =>
   client.request(
-    "computer.authority.deactivate",
+    "computer.settings.document.publish",
     {},
     { operationId: randomUUID() },
   );
 
-it("keeps ordinary withdrawals and the retirement exchange admissible beyond the former request cap", async () => {
+it("keeps ordinary publications and the retirement exchange admissible beyond the former request cap", async () => {
   const { client, calls } = await peer();
   try {
     for (let i = 0; i < 5000; i++)
       await client.request("core.status", {}, { id: `status-${i}` });
     const before = calls.length;
     // Without a lifetime history there is no retirement reserve to protect:
-    // repeatable withdrawals and the retirement exchange all run.
-    for (let i = 0; i < 8; i++) await withdraw(client);
+    // repeatable effects and the retirement exchange all run.
+    for (let i = 0; i < 8; i++) await publish(client);
     await client.request(
       "computer.connector.close",
       {},
@@ -242,13 +242,13 @@ it("keeps ordinary withdrawals and the retirement exchange admissible beyond the
       { handoffId: "handoff" },
       { operationId: "prepare" },
     );
-    await withdraw(client);
+    await publish(client);
     await client.request("core.retirement.ack", {}, { operationId: "ack" });
     expect(calls.slice(before).map((call) => call.method)).toEqual([
-      ...Array.from({ length: 8 }, () => "computer.authority.deactivate"),
+      ...Array.from({ length: 8 }, () => "computer.settings.document.publish"),
       "computer.connector.close",
       "core.retirement.prepare",
-      "computer.authority.deactivate",
+      "computer.settings.document.publish",
       "core.retirement.ack",
     ]);
     // Every ordinary request took the next sequence of one connection lane.
@@ -266,7 +266,7 @@ it.each([
   ["crossed", { handoffId: "other", receiptDigest: "a".repeat(64) }],
   ["malformed", { handoffId: "handoff", receiptDigest: "short" }],
 ] as const)(
-  "does not gate withdrawal on a %s prepare response",
+  "does not gate a publication on a %s prepare response",
   async (_name, data) => {
     const { client, calls, reply } = await peer(["core.retirement.prepare"]);
     try {
@@ -280,9 +280,9 @@ it.each([
       reply(calls.at(-1)!, data);
       await preparation;
       const before = calls.length;
-      await withdraw(client);
+      await publish(client);
       expect(calls.slice(before).map((call) => call.method)).toEqual([
-        "computer.authority.deactivate",
+        "computer.settings.document.publish",
       ]);
     } finally {
       await client.close();
