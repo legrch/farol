@@ -391,6 +391,35 @@ func TestATemporaryThatCannotBeDiscardedStaysRefused(t *testing.T) {
 	}
 }
 
+// A link that says the name is taken proves nothing when the name may be this
+// write's own.
+func TestATakenNameIsRefusedOnlyForAnotherRecord(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		directory := root(t)
+		file := filepath.Join(directory, "record.json")
+		disk := Disk{around: func(step string, do func() error) error {
+			if step != "publish" {
+				return do()
+			}
+			if linked {
+				check(t, do())
+			}
+			return &os.LinkError{Op: "link", Err: unix.EEXIST}
+		}}
+		err := disk.Create(file, Class{Maximum: 4}, []byte("new\n"), nil)
+		if errors.Is(err, ErrExists) || failure.Of(err) != failure.Unknown {
+			t.Errorf("linked=%v: %v kind %v", linked, err, failure.Of(err))
+		}
+		want := []string{}
+		if linked {
+			want = []string{"record.json"}
+		}
+		if names := listed(t, directory); !slices.Equal(names, want) {
+			t.Errorf("linked=%v: left %v", linked, names)
+		}
+	}
+}
+
 func TestWriteBoundsChecksAndExclusivity(t *testing.T) {
 	refusal := Code("CONTEXT_ADMISSION_LEASE_MISMATCH")
 	for name, w := range writers {

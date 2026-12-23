@@ -230,6 +230,13 @@ func (d Disk) Create(path string, class Class, data []byte, check func() error) 
 	return d.publish(path, class, data, check, true)
 }
 
+// another reports whether the name is held by a file other than the temporary.
+// A link that answered EEXIST may still be the one that made it.
+func another(temporary, path string) bool {
+	var written, held unix.Stat_t
+	return unix.Lstat(temporary, &written) == nil && unix.Lstat(path, &held) == nil && !descriptor.Same(written, held)
+}
+
 func (d Disk) publish(path string, class Class, data []byte, check func() error, exclusive bool) error {
 	refused := func(err error) error { return failure.Wrap(failure.Refused, writeRefused, err) }
 	unproven := func(err error) error { return failure.Wrap(failure.Unknown, writeUnproven, err) }
@@ -278,7 +285,7 @@ func (d Disk) publish(path string, class Class, data []byte, check func() error,
 		name = os.Link
 	}
 	if err := d.step("publish", func() error { return name(temporary, path) }); err != nil {
-		if exclusive && errors.Is(err, unix.EEXIST) {
+		if exclusive && errors.Is(err, unix.EEXIST) && another(temporary, path) {
 			return ErrExists
 		}
 		return unproven(err)
