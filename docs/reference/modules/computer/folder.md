@@ -13,8 +13,8 @@ desktop still runs them as before.
   search, the preview, approval and cancel of one edit, its observation and
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
-- `desktop/folder` composes it with the settings owner, the browsing contract and
-  the edit delivery; `infra/repos/folder` measures a saved root and reads the
+- `desktop/folder` composes it with the settings owner, the browsing contract of
+  the publication in force at the asked generation and the edit delivery; `infra/repos/folder` measures a saved root and reads the
   desktop's own mutation journal.
 
 The desktop keeps the native folder and file pickers, the native consent and the
@@ -112,6 +112,4 @@ caller remains, the browsing and edit delivery wire methods.
 
 Missing before the switch:
 
-- a provider of the publication at a generation, which `desktop/folder` takes to
-  open the browsing contract and to dispatch an edit;
 - a delivery store over the settings owner, and the composition of the delivery.
