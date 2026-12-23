@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -32,10 +34,30 @@ type world struct {
 	ready   bool
 	held    bool
 	invalid bool
-	fenced  bool
+	// fenced is set from whichever call marks a loss.
+	fenced atomic.Bool
+	// on runs inside the named port call, before it answers.
+	on      map[string]func()
+	onFence func()
+}
+
+func (w *world) reached(point string) {
+	if run := w.on[point]; run != nil {
+		delete(w.on, point)
+		run()
+	}
+}
+
+// latches makes a channel that closes when the writer is marked lost.
+func (w *world) latches() <-chan struct{} {
+	latched := make(chan struct{})
+	var once sync.Once
+	w.onFence = func() { once.Do(func() { close(latched) }) }
+	return latched
 }
 
 func (w *world) Load() (*document.Object, error) {
+	w.reached("load")
 	if w.loads > 0 {
 		w.loads--
 		return nil, errPort
@@ -73,7 +95,12 @@ func (w *world) SaveConditional(expected, next *document.Object, fence repo.Docu
 	return repo.DocumentWrite{Publication: repo.DocumentUnknown}
 }
 
-func (w *world) Fence() { w.fenced = true }
+func (w *world) Fence() {
+	w.fenced.Store(true)
+	if w.onFence != nil {
+		w.onFence()
+	}
+}
 
 func (w *world) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	w.asked = append(w.asked, "withdraw")
@@ -108,6 +135,7 @@ func (w *world) Release(ctx context.Context) {
 	if ctx.Err() != nil {
 		w.t.Error("a hold was released with a cancelled context")
 	}
+	w.reached("release")
 	w.asked = append(w.asked, "release")
 }
 

@@ -192,11 +192,16 @@ func (s *Service) lost() bool {
 	return s.fenced
 }
 
-// adopt takes exactly this document as the current one.
-func (s *Service) adopt(d *document.Object) {
+// adopt takes exactly this document as the current one. false says the writer
+// was marked lost meanwhile and keeps none: the mark and the adoption are one.
+func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
+	if s.fenced {
+		return false
+	}
 	s.held, s.fault = d, ""
+	return true
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

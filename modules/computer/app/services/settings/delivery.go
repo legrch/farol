@@ -152,16 +152,20 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				return publication(repo.DocumentUnknown), nil
 			}
 		}
-		if s.lost() {
+		if !s.adopt(written.Document) {
 			return nil, settings.WriteUnknown
 		}
-		s.adopt(written.Document)
 		if beginning && lease != nil {
 			s.leases[candidate.Text("computer.pendingEdit.operationId")] = lease
 			kept = true
 		}
 		if candidate.At("computer.pendingEdit") == nil && original.At("computer.pendingEdit") != nil {
 			s.release(ctx, original.Text("computer.pendingEdit.operationId"))
+		}
+		// The release above takes time, and a lost acknowledgement may have
+		// arrived during it.
+		if s.lost() {
+			return nil, settings.WriteUnknown
 		}
 		slot, err := settings.Project(written.Document, command.Scope)
 		if err != nil {

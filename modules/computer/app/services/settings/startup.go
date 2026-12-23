@@ -61,10 +61,9 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 		s.mu.unlock()
 		return s.refused(fault(err))
 	}
-	if s.lost() {
+	if !s.adopt(s.floored(loaded)) {
 		return s.refused(codeReadFailed)
 	}
-	s.adopt(s.floored(loaded))
 	// Older builds used one flag for an external Send and a credential write;
 	// only the exact pending-app record can be separated.
 	if settings.Separable(s.current()) {
@@ -81,7 +80,9 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 				withdrawn := settings.Withdrawn(current)
 				s.mu.lock()
 				s.floor = settings.Floor(current, withdrawn, s.floor)
-				s.held = settings.Floored(withdrawn, s.floor)
+				if !s.fenced {
+					s.held = settings.Floored(withdrawn, s.floor)
+				}
 				s.mu.unlock()
 			}
 		}
