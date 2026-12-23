@@ -72,7 +72,7 @@ func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 		// Access owner -> activation -> root state, matching the existing join.
 		_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
 			identity := s.identity()
-			if held.Unknown || held.Exhausted || held.Revision != fence ||
+			if held.Unknown || held.Exhausted || held.Withdrawing || held.Revision != fence ||
 				held.Known == nil || held.Known.Publication != l.known.Publication ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
 				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||

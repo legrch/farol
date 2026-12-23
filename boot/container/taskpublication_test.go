@@ -616,9 +616,10 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	}
 }
 
-// The settings document's withdrawal never crosses an admission under way: it
-// waits while the admission reads the Store, after its claim and while Chat
-// writes. Both succeed, and the next publication admits again.
+// The settings document's withdrawal never crosses an admission that has
+// claimed: it waits after the claim and while Chat writes, and both succeed. An
+// admission that has not claimed yet is refused, having changed nothing. The
+// next publication admits again.
 func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 	ctx := context.Background()
 	for name, arrange := range map[string]func(*taskPublicationFixture, func()){
@@ -648,7 +649,13 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 				case <-time.After(30 * time.Millisecond):
 				}
 			})
-			if out, err := admit("crossed", *receipt); err != nil || out == nil {
+			out, err := admit("crossed", *receipt)
+			if name == "store status" {
+				var refused *failure.Error
+				if !errors.As(err, &refused) || refused.Code() != "COMPUTER_ADMISSION_REFUSED" {
+					t.Fatal("admission before its claim", out, err)
+				}
+			} else if err != nil || out == nil {
 				t.Fatal("admission", out, err)
 			}
 			if err := <-done; err != nil || p.ingress.rootState().Active() || p.ingress.rootState().Unknown() {

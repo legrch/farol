@@ -313,7 +313,7 @@ func (s *Service) withRenewalCurrent(ctx context.Context, scope *Renewal, inspec
 		return scope.Owner.WithCurrent(ctx, func(binding *peer.TaskBinding) error {
 			// The concrete host guard holds F and R here; never take them again.
 			id := s.identity()
-			if binding == nil || s.unknown || s.renewal != scope || s.known == nil ||
+			if binding == nil || s.unknown || s.withdrawing || s.renewal != scope || s.known == nil ||
 				s.known.Publication != scope.Publication || scope.Host.ProfileID != id.ProfileID ||
 				scope.Host.BackendGeneration != id.BackendGeneration {
 				return s.unavailable()
@@ -326,7 +326,7 @@ func (s *Service) withRenewalCurrent(ctx context.Context, scope *Renewal, inspec
 	s.state.Lock()
 	defer s.state.Unlock()
 	p, id := s.known, s.identity()
-	if ctx.Err() != nil || s.unknown || s.exhausted || p == nil ||
+	if ctx.Err() != nil || s.unknown || s.exhausted || s.withdrawing || p == nil ||
 		strconv.FormatUint(s.revision, 10) != p.Publication.Fence ||
 		p.Approval.OwnerID != id.OwnerID || p.Approval.ComputerID != id.ComputerID {
 		return s.unavailable()

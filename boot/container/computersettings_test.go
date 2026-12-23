@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,8 +20,10 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -968,7 +972,7 @@ func checkedDocument(t *testing.T) *document.Object {
 
 // writtenRoot is a private directory and a composed ingress of the computer the
 // documents name, over a real access Store.
-func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string) string) {
+func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string) string, *chatComputerFixture) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -986,11 +990,12 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	ingress, err := newComputerIngress(store, newChatComputerFixture(t).service, &computerWorkspaceFixture{}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "owner-desktop", writtenComputer)
+	chat := newChatComputerFixture(t)
+	ingress, err := newComputerIngress(store, chat.service, &computerWorkspaceFixture{}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "owner-desktop", writtenComputer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ingress, store, directory
+	return ingress, store, directory, chat
 }
 
 // The composed writer's withdrawal lets the admission under way finish: while
@@ -998,7 +1003,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 // where it is.
 func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
-	ingress, _, directory := writtenRoot(t)
+	ingress, _, directory, _ := writtenRoot(t)
 	runtime := &nativeRuntime{}
 	runtime.ingress = ingress
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
@@ -1039,7 +1044,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 // readings of the file fail.
 func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	ctx := context.Background()
-	ingress, store, directory := writtenRoot(t)
+	ingress, store, directory, _ := writtenRoot(t)
 	opened, err := settingsrepo.Open(directory("state"))
 	if err != nil {
 		t.Fatal(err)
@@ -1166,5 +1171,123 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	}
 	if err := read(*after.Publication); err != nil {
 		t.Fatal("chat read over the narrowed approval", err)
+	}
+}
+
+// While the removal of a folder waits for the admission that claimed, nothing
+// is served: a Settings read under way, a connector guard and a renewal are
+// refused at once. The admission settles and is not unknown, and the next
+// publication serves again. The writer, the file, the access Store and the
+// publication owner are the composed ones.
+func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
+	ctx := context.Background()
+	ingress, _, directory, chat := writtenRoot(t)
+	files, err := settingsrepo.Open(directory("state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	tasks, models := taskReaders()
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
+		t.Fatal(out, err)
+	}
+	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
+		t.Fatal(out, err)
+	}
+	methods := (&policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}).Methods()
+	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
+		out, err := methods["computer.settings.document."+method].Handle(ctx, desktop.Request{OperationID: operation, Body: body})
+		var answer wire.SettingsDocumentAnswer
+		if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil {
+			t.Error(method, out, err)
+		}
+		return answer
+	}
+	first := ask("publish", "first", []byte(`{}`)).State.Publication
+	if first == nil {
+		t.Fatal("nothing published")
+	}
+	// reader is one Settings read of a receipt: each call is a check it makes
+	// while its native IO runs.
+	reader := func(receipt wire.ComputerAuthorityPublication) func() error {
+		held, err := ingress.root.Lease(ctx, publication.LeaseQuery{Publication: connectordesktop.PublicationFromWire(receipt)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() error {
+			return held.Lease.WithCurrent(ctx, func(*authority.Approval) error { return nil })
+		}
+	}
+	read := reader(*first)
+	fence, err := strconv.ParseUint(first.Fence, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, connectordesktop.PublicationFromWire(*first), fence)
+	connected := func() (current bool) {
+		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
+		return current
+	}
+	renewable := func() error { return ingress.withRenewalCurrent(ctx, nil, func() error { return nil }) }
+	if err := read(); err != nil || !connected() || renewable() != nil {
+		t.Fatal("served before the removal", err)
+	}
+	admit := func(turn string, receipt wire.ComputerAuthorityPublication) error {
+		_, err := ingress.intentDesktop().Admit(ctx, "admit-"+turn, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{writtenFolder}})
+		return err
+	}
+
+	// The admission has claimed and Chat is writing: the Store has no
+	// participant yet.
+	blocked, release := make(chan struct{}), make(chan struct{})
+	chat.journal.hook = func() { close(blocked); <-release }
+	admitted := make(chan error, 1)
+	go func() { admitted <- admit("claimed", *first) }()
+	<-blocked
+	change, err := json.Marshal(wire.SettingsDocumentChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: `{"workspaceId":"` + writtenFolder + `"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan wire.SettingsDocumentAnswer, 1)
+	go func() { removed <- ask("change", "removal", change) }()
+
+	// Well inside the wait's bound of two seconds.
+	for deadline := time.Now().Add(time.Second); read() == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("the read is served while the removal waits")
+		}
+	}
+	if connected() || renewable() == nil {
+		t.Error("a connector or a renewal is current beside the removal")
+	}
+	select {
+	case answer := <-removed:
+		t.Error("removed across the admission", answer.Status)
+		removed <- answer
+	default:
+	}
+	close(release)
+	if err := <-admitted; err != nil {
+		t.Fatal("the claimed admission", err)
+	}
+	answer := <-removed
+	if answer.Status != "done" || ingress.rootState().Unknown() {
+		t.Fatal("after the admission", answer.Status, answer.Code)
+	}
+	if read() == nil || connected() {
+		t.Error("served after the removal")
+	}
+	next := answer.State.Publication
+	if next == nil {
+		t.Fatal("nothing published after the removal", answer.State.Served)
+	}
+	if err := reader(*next)(); err != nil || renewable() != nil {
+		t.Fatal("the next publication does not serve", err)
 	}
 }
