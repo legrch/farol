@@ -67,8 +67,18 @@ func preservedDescriptorNumber(f *os.File) (int, error) {
 // preservedDescriptors snapshots this process's open descriptors by number
 // with their fstat identity, leaving out the descriptors the listing itself
 // holds: its own and the duplicate Darwin's directory reader takes, both of
-// /dev/fd.
+// /dev/fd. A file of an earlier test may be closed between the listing and its
+// fstat, by the collector for one. That listing describes no moment, so it is
+// made again.
 func preservedDescriptors() (map[int]preservedDescriptor, error) {
+	snapshot, err := listDescriptors()
+	for again := 0; again < 10 && errors.Is(err, unix.EBADF); again++ {
+		snapshot, err = listDescriptors()
+	}
+	return snapshot, err
+}
+
+func listDescriptors() (map[int]preservedDescriptor, error) {
 	dir, err := os.Open("/dev/fd")
 	if err != nil {
 		return nil, err
