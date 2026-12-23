@@ -1,0 +1,409 @@
+{
+  "saves": [
+    {
+      "name": "retained",
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "unresolved",
+      "address": null,
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"unresolved\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": null,\n  \"reason\": \"CHATGPT_CONVERSATION_URL_UNAVAILABLE\",\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "address with blanks around it",
+      "address": "  https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\t\n",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "address with a tab inside",
+      "address": "https://chatgpt.com/c/ab\tcd",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/abcd\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "address that needs escapes",
+      "address": "https://chatgpt.com/c/\"q\"\\b\u0001<&> é🌊",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/\\\"q\\\"\\\\b\\u0001<&> é🌊\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "whole second",
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "at": "2000-01-01T00:00:00.000Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2000-01-01T00:00:00.000Z\"\n}\n"
+    },
+    {
+      "name": "longest address",
+      "address": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n"
+    },
+    {
+      "name": "address one too long",
+      "address": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": null
+    },
+    {
+      "name": "not an address",
+      "address": "not a url",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": null
+    },
+    {
+      "name": "empty address",
+      "address": "",
+      "at": "2026-11-24T10:00:00.123Z",
+      "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+      "file": null
+    }
+  ],
+  "loads": [
+    {
+      "name": "retained",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "unresolved",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"unresolved\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": null,\n  \"reason\": \"CHATGPT_CONVERSATION_URL_UNAVAILABLE\",\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "unresolved",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": null,
+        "reason": "CHATGPT_CONVERSATION_URL_UNAVAILABLE",
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "compact",
+      "text": "{\"schema\":1,\"state\":\"retained\",\"operationId\":\"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\"conversationUrl\":\"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\"reason\":null,\"updatedAt\":\"2026-11-24T10:00:00.123Z\"}",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "schema written as 1.0",
+      "text": "{\n  \"schema\": 1.0,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "repeated key takes the last",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"gone\",\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "address with blanks",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \" https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\\n\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "address that is not canonical",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://example.com/elsewhere\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://example.com/elsewhere",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "file of exactly 16 KiB",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              ",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "file one byte over 16 KiB",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               ",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "readable by its owner only",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "mode": "400",
+      "record": {
+        "schema": 1,
+        "state": "retained",
+        "operationId": "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
+        "conversationUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+        "reason": null,
+        "updatedAt": "2026-11-24T10:00:00.123Z"
+      },
+      "code": null
+    },
+    {
+      "name": "readable by the group",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "mode": "640",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_UNSAFE"
+    },
+    {
+      "name": "writable by others",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "mode": "602",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_UNSAFE"
+    },
+    {
+      "name": "a link",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "kind": "link",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_UNSAFE"
+    },
+    {
+      "name": "a file with a second name",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "kind": "hardlink",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_UNSAFE"
+    },
+    {
+      "name": "a directory",
+      "text": "",
+      "kind": "directory",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_UNSAFE"
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "not JSON",
+      "text": "{",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "null",
+      "text": "null",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "a list",
+      "text": "[]",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "behind a byte order mark",
+      "text": "﻿{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "with trailing text",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\nx",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "unknown key",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\",\n  \"extra\": true\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "key in another case",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\",\n  \"State\": \"retained\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "missing schema",
+      "text": "{\"state\":\"retained\",\"operationId\":\"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\"conversationUrl\":\"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\"reason\":null,\"updatedAt\":\"2026-11-24T10:00:00.123Z\"}",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "missing reason",
+      "text": "{\"schema\":1,\"state\":\"retained\",\"operationId\":\"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\"conversationUrl\":\"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\"updatedAt\":\"2026-11-24T10:00:00.123Z\"}",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "missing address",
+      "text": "{\"schema\":1,\"state\":\"retained\",\"operationId\":\"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\"reason\":null,\"updatedAt\":\"2026-11-24T10:00:00.123Z\"}",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "schema 2",
+      "text": "{\n  \"schema\": 2,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "schema as text",
+      "text": "{\n  \"schema\": \"1\",\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "unknown state",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"cleared\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "retained without address",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": null,\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "retained with reason",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": \"CHATGPT_CONVERSATION_URL_UNAVAILABLE\",\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "unresolved with address",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"unresolved\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": \"CHATGPT_CONVERSATION_URL_UNAVAILABLE\",\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "unresolved without reason",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"unresolved\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": null,\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "unknown reason",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"unresolved\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": null,\n  \"reason\": \"LOST\",\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "operation of another version",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-1d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "operation in capitals",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7D9A9A52-5D7C-4D6B-9D1E-0C9C5A0F4A11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "operation as a number",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": 1,\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "time without milliseconds",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "time with an offset",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123+00:00\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "day that does not exist",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-02-30T10:00:00.000Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "address as a number",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": 1,\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "address empty",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "address relative",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"/c/12345678\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    },
+    {
+      "name": "address without host",
+      "text": "{\n  \"schema\": 1,\n  \"state\": \"retained\",\n  \"operationId\": \"7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11\",\n  \"conversationUrl\": \"https://\",\n  \"reason\": null,\n  \"updatedAt\": \"2026-11-24T10:00:00.123Z\"\n}\n",
+      "record": null,
+      "code": "CHATGPT_CONVERSATION_STATE_CORRUPT"
+    }
+  ]
+}
