@@ -1,6 +1,6 @@
 // What the host, the page, the task and the record get when an answer of the
-// turn owner never comes or is rejected. The provider, the conversation runner
-// and today's owner are real; the page, the relay and the task are stand-ins.
+// turn owner never comes or is rejected. The provider and the conversation runner
+// are real; the owner, the page, the relay and the task are stand-ins.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimedSurfaces } from "../../../tests/support/owner";
 

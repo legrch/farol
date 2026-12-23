@@ -781,10 +781,10 @@ async function startHarness(seed: number | null) {
   };
 }
 
-// The same table holds for an owner that answers at once, as today's does, and
+// The same table holds for an owner that answers at once, as the stand-in does, and
 // for one that answers late, as an owner in another process would.
 const owners = [
-  ["today's owner", null],
+  ["stand-in owner", null],
   ["late answers, seed 1", 1],
   ["late answers, seed 2", 2],
   ["late answers, seed 3", 3],
