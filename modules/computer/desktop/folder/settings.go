@@ -15,7 +15,11 @@ import (
 // Records is the folders of the settings document in its owner.
 type Records struct{ Settings *app.Service }
 
-var _ capability.FolderRecords = Records{}
+// The resume withdraws a folder's check through the same record.
+var (
+	_ capability.FolderRecords = Records{}
+	_ capability.ResumeChecks  = Records{}
+)
 
 // Current is the document the owner shows, nil where it shows none.
 func (r Records) Current(ctx context.Context) *document.Object {

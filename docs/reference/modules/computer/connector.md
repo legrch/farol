@@ -445,7 +445,11 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
-  record port over `app/services/settings`.
+  record port over `app/services/settings`. Its folder check is the owner's
+  ordinary `computer.verify-workspace`: admitted by the
+  [authority's owner](authority.md) as every change that rebinds the authority,
+  then made by `app/services/folder`. `desktop/folder` records the withdrawal of
+  a check, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
 
 `tests/integration/connector-resume-cases.test.ts` records each path of the
 desktop with the order of its calls; `tests/integration/resume` replays them. The
@@ -477,10 +481,9 @@ Where Go differs, on purpose:
 | The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
 
 It needs wire methods for those calls; adapters for the connector (`State`,
-`Start`, `Stop`), the folder check and its withdrawal, the two holds, the
-measured root and the timers; and one port that answers from memory whether the
-desktop quits or installs, an Agent runs, or a workspace edit or ChatGPT task uses
-the connector. It deletes the five files above and their tests.
+`Start`, `Stop`) and the two holds; and one port that answers from memory whether
+the desktop quits or installs, an Agent runs, or a workspace edit or ChatGPT task
+uses the connector. It deletes the five files above and their tests.
 
 ## Closed MCP reconciliation provenance
 
