@@ -1,0 +1,151 @@
+package connector
+
+import "regexp"
+
+// Selection is the workspace a connection is for: the folder of the current
+// Computer verification, or nil where no folder is configured. Configured
+// folders without a current verification select nothing, not even nil.
+func (c Computer) Selection() (*string, bool) {
+	if len(c.Workspaces) == 0 {
+		return nil, true
+	}
+	verified := c.Verification
+	if verified == nil || verified.WorkspaceID == nil || !c.selects(verified.WorkspaceID) {
+		return nil, false
+	}
+	return verified.WorkspaceID, true
+}
+
+// SelectedApp is the ChatGPT app the owner chose for the current tunnel and
+// connector generation. It routes a check and proves nothing.
+func (c Connector) SelectedApp() (string, bool) {
+	selected := c.ChatGPTApp
+	if selected == nil || c.TunnelID == nil || selected.TunnelID != *c.TunnelID || selected.ConnectorGeneration != c.Generation {
+		return "", false
+	}
+	return selected.Name, true
+}
+
+// Wanted is the workspace a caller asks about: a folder, or nil for none.
+type Wanted struct{ WorkspaceID *string }
+
+// CurrentAttachment is the saved proof that still stands for the live runtime
+// and Computer authority, or nil. The check that made it consumed its
+// challenge, so a later read-only check uses the proof. A wanted workspace,
+// when given, must be the one it proved.
+func CurrentAttachment(settings Settings, buildID string, wanted *Wanted) *Attachment {
+	connector := settings.Connector
+	runtime, attachment, verified := connector.Runtime, connector.Attachment, settings.Connect.Verified
+	selection, selected := settings.Computer.Selection()
+	if attachment == nil || connector.Challenge != nil || runtime == nil || runtime.State != RuntimeReady ||
+		connector.TunnelID == nil || *connector.TunnelID != attachment.TunnelID ||
+		connector.Generation != attachment.ConnectorGeneration ||
+		runtime.RuntimeGeneration != attachment.RuntimeGeneration ||
+		runtime.ComputerGeneration != attachment.ComputerGeneration ||
+		runtime.BuildID != attachment.BuildID || runtime.BuildID != buildID ||
+		settings.Computer.Generation != attachment.ComputerGeneration ||
+		!selected || !same(selection, attachment.WorkspaceID) ||
+		verified == nil || !same(verified.WorkspaceID, attachment.WorkspaceID) ||
+		verified.RuntimeGeneration != attachment.RuntimeGeneration ||
+		settings.Connect.OutcomeUnknown ||
+		wanted != nil && !same(wanted.WorkspaceID, attachment.WorkspaceID) {
+		return nil
+	}
+	return attachment
+}
+
+// AppScope binds one app verification to exactly what it was asked for. An
+// empty AppName asks nothing about the app.
+type AppScope struct {
+	TunnelID            string
+	ConnectorGeneration uint64
+	ComputerGeneration  uint64
+	RuntimeGeneration   string
+	ChallengeSHA256     string
+	BuildID             string
+	WorkspaceID         *string
+	AppName             string
+}
+
+// Current reports that the settings still are what the check was asked over. A
+// consumed challenge is read from the proof that consumed it.
+func (s AppScope) Current(settings Settings) bool {
+	connector := settings.Connector
+	runtime := connector.Runtime
+	selection, selected := settings.Computer.Selection()
+	if settings.Computer.Generation != s.ComputerGeneration || !selected || !same(selection, s.WorkspaceID) ||
+		connector.TunnelID == nil || *connector.TunnelID != s.TunnelID ||
+		connector.Generation != s.ConnectorGeneration ||
+		runtime == nil || runtime.RuntimeGeneration != s.RuntimeGeneration || runtime.BuildID != s.BuildID {
+		return false
+	}
+	var challenge string
+	if connector.Challenge != nil {
+		challenge = connector.Challenge.ChallengeSHA256
+	} else if attached := CurrentAttachment(settings, s.BuildID, &Wanted{WorkspaceID: s.WorkspaceID}); attached != nil {
+		challenge = attached.ChallengeSHA256
+	}
+	if challenge == "" || challenge != s.ChallengeSHA256 {
+		return false
+	}
+	if s.AppName == "" {
+		return true
+	}
+	app, chosen := connector.SelectedApp()
+	return chosen && app == s.AppName
+}
+
+// SeparateScope is the second check the owner asked for beside an earlier one of
+// unknown outcome. The field order is the one the claim stores.
+type SeparateScope struct {
+	TunnelID            string
+	AppName             string
+	ConnectorGeneration uint64
+	ComputerGeneration  uint64
+	RuntimeGeneration   string
+	ChallengeSHA256     string
+	BuildID             string
+	WorkspaceID         *string
+}
+
+var (
+	appLabel   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
+	hexDigest  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	identifier = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+)
+
+// ValidDigest reports a SHA-256 in lowercase hexadecimal.
+func ValidDigest(value string) bool { return hexDigest.MatchString(value) }
+
+// Valid reports a scope of the desktop's closed shape.
+func (s SeparateScope) Valid() bool {
+	return ValidTunnelID(s.TunnelID) && appLabel.MatchString(s.AppName) &&
+		s.ConnectorGeneration > 0 && s.ComputerGeneration > 0 &&
+		ValidDigest(s.RuntimeGeneration) && ValidDigest(s.ChallengeSHA256) && ValidDigest(s.BuildID) &&
+		(s.WorkspaceID == nil || identifier.MatchString(*s.WorkspaceID))
+}
+
+// Current reports that the separate check may be asked over these settings: an
+// app check is pending and nothing else is unknown in the connector record. It
+// selects an explicit new check and settles nothing.
+func (s SeparateScope) Current(settings Settings, buildID string) bool {
+	connector := settings.Connector
+	runtime, challenge := connector.Runtime, connector.Challenge
+	app, chosen := connector.SelectedApp()
+	selection, selected := settings.Computer.Selection()
+	return s.Valid() && connector.AppPending() && settings.Connect.OutcomeUnknown && !settings.Uncertain() &&
+		connector.Credential == CredentialStored && connector.TunnelClient != nil &&
+		connector.TunnelID != nil && *connector.TunnelID == s.TunnelID &&
+		chosen && app == s.AppName &&
+		connector.Generation == s.ConnectorGeneration &&
+		settings.Computer.Generation == s.ComputerGeneration &&
+		runtime != nil && runtime.State == RuntimeReady &&
+		runtime.ConnectorGeneration == connector.Generation &&
+		runtime.ComputerGeneration == settings.Computer.Generation &&
+		runtime.RuntimeGeneration == s.RuntimeGeneration &&
+		runtime.BuildID == buildID && s.BuildID == buildID &&
+		challenge != nil && challenge.ChallengeSHA256 == s.ChallengeSHA256 &&
+		challenge.RuntimeGeneration == s.RuntimeGeneration && challenge.BuildID == buildID &&
+		challenge.ComputerGeneration == s.ComputerGeneration &&
+		selected && same(selection, s.WorkspaceID)
+}
