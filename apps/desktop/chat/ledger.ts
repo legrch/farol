@@ -124,10 +124,17 @@ export function createOperationLedger(
   }
 
   return {
-    prepare: (attempt, operationId, kind) =>
-      stopped
-        ? Promise.resolve(none)
-        : call((go) => go.prepare(attempt, operationId, kind)),
+    prepare: async (attempt, operationId, kind) => {
+      if (stopped) return none;
+      const answer = await call((go) =>
+        go.prepare(attempt, operationId, kind),
+      );
+      // Quit claimed meanwhile: the record may be stored, and no preview of it
+      // is to be kept.
+      return answer.status === "done" && stopped
+        ? { status: "unknown", code: FAILED }
+        : answer;
+    },
     permit: async (attempt, operationId) => {
       if (stopped) return none;
       const answer = await call((go) => go.intent(attempt, operationId));

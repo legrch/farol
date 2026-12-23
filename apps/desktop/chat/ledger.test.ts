@@ -226,6 +226,20 @@ describe("Quit", () => {
     }
   });
 
+  it("takes no preview stored while Quit claimed", async () => {
+    let answer!: (value: never) => void;
+    const { owner } = ledger({
+      prepare: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const preparing = owner.prepare(null, id, "readonly");
+    owner.stop();
+    answer({ status: "done", value: {} } as never);
+    expect(await preparing).toEqual({
+      status: "unknown",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
+  });
+
   it("keeps the failure of the saves beside it", async () => {
     const { owner } = ledger();
     await expect(
