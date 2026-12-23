@@ -354,32 +354,6 @@ it("persists requested process identity separately from a distinct cancel subjec
   );
   expect(JSON.stringify(log.sent())).not.toContain("secret command");
 });
-it("marks the start binding accepted only after a confirmed start response", async () => {
-  const { store } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const finish = store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  );
-  await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toEqual([
-    expect.objectContaining({ outcome: "pending", operationRef: ref }),
-  ]);
-  finish("done", null, 5);
-  await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toEqual([
-    expect.objectContaining({
-      outcome: "done",
-      operationRef: { ...ref, binding: "accepted" },
-    }),
-  ]);
-});
 it("never overwrites unknown/pending observations and preserves the original exception", async () => {
   const { store } = setup();
   const error = Error("PRIVATE-CANARY");

@@ -12,24 +12,6 @@ import {
 // Pure builders for the entries the recorder appends. Identity and time come
 // from the caller so the store keeps the order of its clock and id reads.
 
-/** The references an observation carries: a successful shell start becomes
- * accepted, anything else keeps what the start recorded. */
-export function observedReferences(
-  metadata: OperationMetadata,
-  outcome: OperationEntry["outcome"],
-  references: ExecutionReferences | undefined,
-): ExecutionReferences | undefined {
-  return references &&
-    outcome === "done" &&
-    metadata.kind === "computer_shell_start" &&
-    references.operationRef
-    ? {
-        ...references,
-        operationRef: { ...references.operationRef, binding: "accepted" },
-      }
-    : references;
-}
-
 /** Parse one recorded entry; an execution entry is schema 2 with no timing
  * beyond the request and a native reason only for a native refusal. */
 export function buildEntry(input: {

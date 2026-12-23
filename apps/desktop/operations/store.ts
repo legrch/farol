@@ -4,7 +4,7 @@ import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
 import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
 import { resolveOperationsSnapshot } from "./target";
-import { buildEntry, observedReferences } from "./entry";
+import { buildEntry } from "./entry";
 import {
   batchItem,
   planEviction,
@@ -59,6 +59,8 @@ const callMs = 30000;
 // How soon a request that was not taken is asked again while a caller waits.
 const retakeMs = 25;
 const lookupMs = 5000;
+// How long the startup notice is asked for while no request is taken.
+const noticeMs = 15000;
 const maxRecentRejections = 5;
 
 function emptyCounters() {
@@ -309,7 +311,7 @@ export class OperationsStore implements OperationsRecorder {
           id,
           phase: "observed",
         },
-        observedReferences(metadata, outcome, references),
+        references,
         requestedAt,
         reason,
       );
@@ -733,6 +735,15 @@ export class OperationsStore implements OperationsRecorder {
     this.revision = first.revision;
     this.cached = read;
     return read;
+  }
+  /** Has the log owner write the notice of an interrupted command, where it is
+   * not there yet. A request whose answer is lost is not sent again. */
+  async noticeInterrupted(): Promise<void> {
+    await this.ask(
+      "operation.log.interrupted",
+      () => ({}),
+      performance.now() + noticeMs,
+    );
   }
   /** Internal lookup only. The log owner checks the caller's current path
    * authority itself, before and after the search; this neither grants nor

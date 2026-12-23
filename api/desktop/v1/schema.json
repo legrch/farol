@@ -236,7 +236,8 @@
     "operation.log.labels": "read",
     "operation.log.snapshot": "read",
     "operation.log.lookup": "read",
-    "operation.log.flush": "read"
+    "operation.log.flush": "read",
+    "operation.log.interrupted": "read"
   },
   "definitions": {
     "Context": {
@@ -8554,6 +8555,11 @@
         "saved": { "type": "boolean" },
         "drained": { "type": "boolean" }
       }
+    },
+    "OperationLogInterruptedRequest": { "type": "object", "fields": {} },
+    "OperationLogInterruptedResponse": {
+      "type": "object",
+      "fields": { "recorded": { "type": "boolean" } }
     },
     "ChatSavedRecover": {
       "type": "object",

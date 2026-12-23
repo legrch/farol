@@ -1,0 +1,636 @@
+{
+  "interrupted": [
+    {
+      "id": "d80a76fc-9000-44d6-b17a-ee6d105fe13a",
+      "at": 1792670400000,
+      "source": "Setup",
+      "kind": "computer_shell_start",
+      "target": {},
+      "outcome": "unknown",
+      "code": "FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN",
+      "durationMs": 0
+    }
+  ],
+  "executions": [
+    {
+      "started": {
+        "id": "e3fe40f5-4d52-436a-b531-85e69890c2c5",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "c67b22ed-b9b1-4d6d-ae54-138a3b8dc1da",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "6e68f114-e1c4-45e8-98b9-6b4164d5fbb0",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "done",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "c67b22ed-b9b1-4d6d-ae54-138a3b8dc1da",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "accepted"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "f1281a14-3e50-455f-a497-c3c7dfdcacae",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "e8954de1-e9a9-4af1-b6c6-f18baf671adb",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "8aaae716-ac4e-404d-860a-6a282368af62",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "refused",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "e8954de1-e9a9-4af1-b6c6-f18baf671adb",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "94e3a605-20f9-4776-890f-dbe08e63e342",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "891f54bd-66b6-46ad-a757-87ee4b956576",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "76bb92fc-839c-42ad-82fe-cc30cae1ffa6",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "failed",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "891f54bd-66b6-46ad-a757-87ee4b956576",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "a6505bfc-e2ff-451a-90bf-ef6577814abc",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "c6874d5d-b13d-4bc6-bc37-0f6b23ddfd07",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "60fc409f-ba65-4c30-88da-f5e2f8254070",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "unknown",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "c6874d5d-b13d-4bc6-bc37-0f6b23ddfd07",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "43c2e341-0fd1-4d17-935d-b148449e5e3f",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "bce5dcfd-debb-43a6-ac2b-fa293ea35193",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "72f09427-b2b8-493c-9a28-6a28bb2170e7",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "bce5dcfd-debb-43a6-ac2b-fa293ea35193",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "019c670d-bd7a-4fe7-8ce6-7bb0fba85463",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "bcf6905f-e5b5-4ed2-9975-0ed33cf053b9",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "e874f7a8-baf3-4bc6-9373-8d0d8c7a6c6c",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "done",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "bcf6905f-e5b5-4ed2-9975-0ed33cf053b9",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "6ebc260a-ddfa-488d-a676-06a5a63111d8",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "4590baae-90ae-4bf5-a9e7-c1a4d29479aa",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "df3e9024-118c-4e81-a840-11c0dfded6d3",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "refused",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "4590baae-90ae-4bf5-a9e7-c1a4d29479aa",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "79678653-5fb4-45c1-b0b8-110c00fa5324",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "f43ac8a9-4e2e-4121-af31-a52c58ed744b",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "d4e8fa05-e454-49a0-be90-417d60d9ad9d",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "failed",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "f43ac8a9-4e2e-4121-af31-a52c58ed744b",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "a7ca23b2-cda2-42c5-bf7a-38c9ed63b7e6",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "8edf6551-bc56-4679-99de-2033863d7710",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "a3625876-524a-4f6f-80e3-22d860e0d475",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "unknown",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "8edf6551-bc56-4679-99de-2033863d7710",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    },
+    {
+      "started": {
+        "id": "9178ebcb-690d-4545-8890-6a5e88cb50c2",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 0,
+        "lifecycle": {
+          "id": "5cc36b48-d599-42fd-9dec-78f0fbebd5df",
+          "phase": "started"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      "observed": {
+        "id": "0f6da8b8-1ae2-4837-a237-53b0b32347c0",
+        "at": 1792670400000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "pending",
+        "code": null,
+        "durationMs": 3,
+        "lifecycle": {
+          "id": "5cc36b48-d599-42fd-9dec-78f0fbebd5df",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build",
+          "runtimeId": "runtime",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1792670400000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      }
+    }
+  ]
+}

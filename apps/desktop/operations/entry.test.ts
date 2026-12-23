@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OperationMetadata } from "../renderer/operations-contract";
-import { buildEntry, observedReferences } from "./entry";
+import { buildEntry } from "./entry";
 
 const metadata: OperationMetadata = {
   source: "ChatGPT",
@@ -18,26 +18,6 @@ const references = {
   subjectRef: null,
 };
 const id = "00000000-0000-4000-8000-000000000001";
-
-describe("observedReferences", () => {
-  it("accepts the binding only for a finished shell start", () => {
-    expect(
-      observedReferences(metadata, "done", references)?.operationRef?.binding,
-    ).toBe("accepted");
-    for (const outcome of ["refused", "failed", "unknown", "pending"] as const)
-      expect(observedReferences(metadata, outcome, references)).toBe(
-        references,
-      );
-    expect(
-      observedReferences({ ...metadata, kind: "other" }, "done", references),
-    ).toBe(references);
-    expect(observedReferences(metadata, "done", undefined)).toBeUndefined();
-  });
-  it("does not mutate the original references", () => {
-    observedReferences(metadata, "done", references);
-    expect(references.operationRef.binding).toBe("requested");
-  });
-});
 
 describe("buildEntry", () => {
   it("rounds and floors the duration and omits execution fields without references", () => {

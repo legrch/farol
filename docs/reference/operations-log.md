@@ -21,13 +21,33 @@ a result, keeps a bounded queue and sends it: Desktop over its host pipe, the
 MCP process over its admitted connector socket. A launch without a core, or
 without a state directory, records nothing.
 
-| Method                   | What it does                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `operation.log.append`   | Stores a batch of at most 64 entries. Each entry is answered `kept`, `refused` (outside the schema) or `unknown`. |
-| `operation.log.labels`   | Takes the owner's workspace names, or returns the current ones.                                                   |
-| `operation.log.snapshot` | Returns the retained log in pages of at most 256 KiB. Desktop only.                                               |
-| `operation.log.lookup`   | Returns one retained read diagnostic under the caller's current path authority.                                   |
-| `operation.log.flush`    | Stores a writer's counters; the closing flush also ends the background work of Desktop's core.                    |
+| Method                      | What it does                                                                                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `operation.log.append`      | Stores a batch of at most 64 entries. Each entry is answered `kept`, `refused` (outside the schema) or `unknown`. |
+| `operation.log.labels`      | Takes the owner's workspace names, or returns the current ones.                                                   |
+| `operation.log.snapshot`    | Returns the retained log in pages of at most 256 KiB. Desktop only.                                               |
+| `operation.log.lookup`      | Returns one retained read diagnostic under the caller's current path authority.                                   |
+| `operation.log.flush`       | Stores a writer's counters; the closing flush also ends the background work of Desktop's core.                    |
+| `operation.log.interrupted` | Writes the notice of a command an earlier run left under way, once (Desktop only).                                |
+
+## Rules the core applies to a row
+
+A confirmed start of a command (`computer_shell_start`, `done`) is stored with
+its operation reference `accepted`; until then the sender only holds the one it
+asked for.
+
+At startup Desktop asks `operation.log.interrupted` when the last run left a
+command under way. The core writes the `FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN`
+row only when it read the whole log and the row is not in it, under the same
+lock as every append, so it is written once. An append that is not confirmed is
+counted as an unrecorded uncertain entry and is not written again. The request
+is repeated only while provably not taken.
+
+The other rules of a row (classification of a result, the model stream's
+terminal frames) and the sender's bounded queue are still in
+`apps/desktop/operations`. The queue decides what a full log drops by the row's
+outcome, while no core takes anything, so it cannot lose the classification
+before that decision changes.
 
 ## Storage and outcomes
 

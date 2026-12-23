@@ -115,6 +115,8 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
 			want[3] = "operation.log.lookup"
+		} else {
+			want = append(want, "operation.log.interrupted")
 		}
 		if got := slices.Sorted(maps.Keys(methods)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Fatal(side, got)
@@ -124,7 +126,7 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 			switch name {
 			case "operation.log.append":
 				body = `{"writer":"w","entries":[]}`
-			case "operation.log.labels":
+			case "operation.log.labels", "operation.log.interrupted":
 				body = `{}`
 			case "operation.log.lookup":
 				body = lookupBody
@@ -228,6 +230,22 @@ func (ended) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fac
 	code := uint32(0)
 	return audit.Fact{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID, ExitCode: &code,
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
+}
+
+func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
+	store := &memory{}
+	log := New(composed(store), nil)
+	for n, want := range []string{`{"recorded":true}`, `{"recorded":false}`} {
+		if status, code, got := call(t, log.Host(), "operation.log.interrupted", `{}`); status != "ok" || text(got) != want {
+			t.Fatal(n, status, code, got)
+		}
+	}
+	if len(store.entries) != 1 || !audit.Noticed(store.entries) {
+		t.Fatal(store.entries)
+	}
+	if _, told := log.Socket(desktop.Method{})["operation.log.interrupted"]; told {
+		t.Fatal("an attached process may write the notice")
+	}
 }
 
 func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {

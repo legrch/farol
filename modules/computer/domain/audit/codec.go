@@ -446,7 +446,17 @@ func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
 		target["workspace"] = Marshal(name)
 	}
 	in["target"] = encoded(target)
-	return parse(in)
+	entry, ok := parse(in)
+	accept(entry)
+	return entry, ok
+}
+
+// accept binds a confirmed start of a command to its operation: until then the
+// reference is only the one its caller asked for.
+func accept(entry Entry) {
+	if entry.Execution != nil && entry.Kind == "computer_shell_start" && entry.Outcome == "done" && entry.OperationRef != nil {
+		entry.OperationRef.Binding = "accepted"
+	}
 }
 
 // encoded is an object of raw members, which the parser reads key by key, so

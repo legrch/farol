@@ -51,6 +51,7 @@ const closingBound = 500 * time.Millisecond
 func (l Log) Host() map[string]desktop.Method {
 	methods := l.writers()
 	methods["operation.log.snapshot"] = l.calls.reads(method("OperationLogSnapshotRequest", l.snapshot))
+	methods["operation.log.interrupted"] = l.calls.writes(method("OperationLogInterruptedRequest", l.interrupted))
 	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		// The work ends first, so that what it appends is on disk before the
 		// answer.
@@ -179,6 +180,14 @@ func (l Log) snapshot(ctx context.Context, _ desktop.Request, value wire.Operati
 		response.Next = &result.Next
 	}
 	return desktop.Result(response, nil)
+}
+
+func (l Log) interrupted(ctx context.Context, _ desktop.Request, _ wire.OperationLogInterruptedRequest) (*desktop.Outcome, error) {
+	result, err := l.Service.Notice(ctx, service.NoticeCommand{})
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	return desktop.Result(wire.OperationLogInterruptedResponse{Recorded: result.Recorded}, nil)
 }
 
 func (l Log) flush(ctx context.Context, value wire.OperationLogFlushRequest, drained bool) (*desktop.Outcome, error) {
