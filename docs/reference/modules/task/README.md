@@ -114,6 +114,21 @@ those steps stay. The remote owner keeps no rule of its own:
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
 
+Whether a task command goes on is Go's (`domain/registry/command.go`,
+`task.registry.steps`). The desktop sends what only it knows: whether it takes
+work, shows fixtures, holds its one task mutation or can write tasks; for a
+create whether the connection is verified and a page can be made; for a close or
+a thread's first turn whether the thread is in use or closing and its page is
+open; for a Cancel the route and the turn it captured. Go judges them with the
+tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
+and answers the refusal or the steps in order; it changes nothing. No answer is
+`TASK_STATE_UNAVAILABLE`, and no step is taken. A close is named whole, so a
+core lost after the removal leaves the context reported as kept while the input
+and the route still go; a removal that is not proven stops it there. The desktop
+keeps the mutation gate, the closing threads and the order of its own start and
+rejoin of an Agent. A turn that arrives while Go judges its thread's close waits
+for that answer.
+
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, a report still owed or an answer Go
 could not confirm holds the update. It does not drain, so an aborted update
@@ -239,6 +254,7 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | Method      | Lease | After drain | Answer                             |
 | ----------- | ----- | ----------- | ---------------------------------- |
 | `open`      | no    | yes         | the whole state                    |
+| `steps`     | no    | yes         | the steps of a command             |
 | `read`      | no    | yes         | the whole state                    |
 | `admit`     | yes   | refused     | revision and the new task          |
 | `begin`     | yes   | refused     | revision and the task              |

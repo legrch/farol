@@ -97,12 +97,22 @@ output is stored blocked first, then its attempt goes, then its fence. A source
 is retired only once the desktop says the stored conversation address is
 cleared.
 
+What a summary may claim is read from the original history the store holds
+(`domain/session/evidence.go`): the receipts, the calls with no result and what
+the checkpoint the history carries had proven. The desktop reads that checkpoint
+off the host's wire and uploads it beside the page's answer; where the store has
+its own record of it, that record counts. `tests/fixtures/history-facts.json`
+holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
+too: `chat.session.open` answers them and the desktop's codec applies them.
+
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
 fence that cannot be reconciled is held by a sentinel record. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
-and only once every task, attempt and session was read. `Shown` is what a
-restored task shows. The orphan sweep removes only contexts whose every
+and only once every task, attempt and session was read. After the fence follows
+the store, the start writes what it concluded to `summary-fence-recovery.json`
+in the state directory, for diagnostics only; a write that fails decides
+nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
 `desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
