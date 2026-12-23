@@ -4,6 +4,7 @@ import type {
   ProductTaskContext,
   ProductTasksState,
 } from "../../../src/modules/chat/contract/product-task";
+import type { TaskRegistryCommand } from "../bridge/wire";
 
 // The one owner of the live tasks: every change of a task goes through it. It is
 // the Go registry, behind `remote.ts`, which orders the commands to its client
@@ -52,6 +53,29 @@ export type TaskDrained = Readonly<{
 export type TaskEdit =
   Readonly<{ label: string }> | Readonly<{ pinned: boolean }>;
 
+/** A command with what only the desktop knows of it. */
+export type TaskQuery = TaskRegistryCommand;
+
+export type TaskSteps =
+  | Readonly<{ ok: true; steps: readonly string[] }>
+  | Readonly<{ ok: false; code: string }>;
+
+/**
+ * Go's judgement of a command: the steps to take, or why none is taken. An
+ * answer that did not come permits nothing; the question changed nothing.
+ */
+export async function taskSteps(
+  owner: Pick<TaskOwner, "steps">,
+  query: TaskQuery,
+): Promise<TaskSteps> {
+  const answer = await owner.steps(query);
+  if (answer.status === "done") return { ok: true, steps: answer.value };
+  return {
+    ok: false,
+    code: answer.status === "refused" ? answer.code : "TASK_STATE_UNAVAILABLE",
+  };
+}
+
 export interface TaskOwner {
   /** The published tasks; `null` while none were read. */
   readonly state: ProductTasksState | null;
@@ -60,6 +84,8 @@ export interface TaskOwner {
   conversationUrl(taskId: string): string | null;
   open(): Promise<RegistryAnswer<ProductTasksState>>;
   read(): Promise<RegistryAnswer<ProductTasksState>>;
+  /** What the desktop does for a command, in order; it changes nothing. */
+  steps(query: TaskQuery): Promise<RegistryAnswer<readonly string[]>>;
   admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>>;
   cancel(task: TaskRef, epoch: number): Promise<RegistryAnswer<TaskTicket>>;
   cancelled(

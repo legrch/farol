@@ -5,15 +5,21 @@ import { describe, expect, it } from "vitest";
 import {
   ProductTaskCommandSchema,
   type ProductTask,
-} from "../../../src/modules/chat/contract/product-task";
-import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
-import { orderRows, TABLE } from "../../../tests/support/order";
-import { createTaskCommands, type TaskCommandsPorts } from "./command";
-import { TaskMutationGate } from "./gate";
+} from "../../src/modules/chat/contract/product-task";
+import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
+import { orderAnswer, orderRows, orderTable, TABLE } from "../support/order";
+import { orderSteps } from "../support/tasks";
+import {
+  createTaskCommands,
+  type TaskCommandsPorts,
+} from "../../apps/desktop/task/command";
+import { TaskMutationGate } from "../../apps/desktop/task/gate";
+import type { TaskOwner, TaskQuery } from "../../apps/desktop/task/owner";
 
 // The order in which a task command and a thread's first turn are refused, over
 // every combination of what the desktop knows. The table was written by the
-// TypeScript that decided it, and Go answers the same rows.
+// TypeScript that decided it; Go now answers the same rows, and this shows that
+// the desktop tells Go what each row says and answers what Go judged.
 
 type Facts = Readonly<Record<string, string>>;
 
@@ -57,6 +63,24 @@ async function outcome(command: string, facts: Facts): Promise<string> {
   };
   const held = facts.task === "none" ? null : task;
   const reached: string[] = [];
+  const table = orderTable();
+  // Go, answering from the table over what it was told and what it holds.
+  const steps: TaskOwner["steps"] = async (query) => {
+    const answer = orderAnswer(table, query.command, {
+      ...Object.fromEntries(
+        Object.entries(query).map(([name, value]) => [
+          name,
+          value === true ? "1" : value === false ? "0" : String(value),
+        ]),
+      ),
+      task: facts.task!,
+      identity: facts.identity!,
+      live: facts.live!,
+    });
+    return /^[A-Z_]+$/.test(answer)
+      ? { status: "refused", code: answer }
+      : { status: "done", value: orderSteps(query.command, answer) };
+  };
   const gate = new TaskMutationGate();
   if (facts.pending === "1") gate.tryEnter();
   const lifecycle = createRouteBTaskLifecycle({
@@ -65,7 +89,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     existingSurface: () => (facts.surface === "1" ? ({} as never) : null),
     beginTurn: () => undefined,
     endTurn: () => undefined,
-    liveTask: () => facts.live === "1",
+    steps,
     holdMutations: () => gate.tryEnter(),
     admissionReady: () => facts.ready === "1",
     openTask: async () => ({ ok: true, surface: {} as never }),
@@ -90,9 +114,22 @@ async function outcome(command: string, facts: Facts): Promise<string> {
       // asked of it.
       const stopped = createRouteBTaskLifecycle({
         owns: () => false,
+        writable: () => true,
+        existingSurface: () => null,
+        holdMutations: () => null,
+        admissionReady: () => true,
+        steps: async (query: TaskQuery) =>
+          query.command === "close"
+            ? { status: "done", value: ["remove"] }
+            : steps(query),
         removeTask: () => new Promise(() => undefined),
       } as unknown as Parameters<typeof createRouteBTaskLifecycle>[0]);
-      void stopped.close(threadId);
+      void stopped.close(threadId, {
+        closed: false,
+        demo: false,
+        pending: false,
+        writable: true,
+      });
       const admission = await stopped.admit(threadId);
       return admission.ok ? "open" : admission.code;
     }
@@ -126,6 +163,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     demoMode: facts.demo === "1",
     taskMutations: gate,
     owner: {
+      steps,
       state: { revision: 1, tasks: held ? [held] : [] },
       ref: () => (held ? { taskId, turnId: held.turnId } : null),
       read: async () => done,

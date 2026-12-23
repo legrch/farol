@@ -426,6 +426,13 @@ export function createRemoteTaskOwner(
       ),
     read,
     refresh,
+    // A judgement changes nothing, so it waits behind no command.
+    steps: (query) => {
+      const go = ports.registry();
+      return go
+        ? ask(() => go.steps(query))
+        : Promise.resolve<RegistryAnswer<readonly string[]>>(UNAVAILABLE);
+    },
     admit: (request: TaskAdmission) => command((go) => go.admit(request)),
     cancel: (task: TaskRef, epoch) =>
       command(

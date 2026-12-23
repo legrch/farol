@@ -4,7 +4,7 @@ import type {
   RouteBTaskAdmission,
   RouteBTaskClaim,
 } from "./route";
-import type { RegistryAnswer } from "../task/owner";
+import { taskSteps, type RegistryAnswer, type TaskOwner } from "../task/owner";
 
 export type TaskContextDeletion = "deleted" | "failed" | "none";
 export type AgentInputRemoval = "removed" | "failed";
@@ -20,18 +20,30 @@ export type TaskCloseResult =
     }>
   | Readonly<{
       ok: false;
-      code:
-        | "TASK_OPERATION_IN_PROGRESS"
-        | "TASK_NOT_FOUND"
-        | "TASK_STATE_UNAVAILABLE"
-        // The removal may be saved; private state is kept.
-        | "TASK_OUTCOME_UNKNOWN";
+      code: TaskCloseRefusal;
     }>;
 
+export type TaskCloseRefusal =
+  | "TASK_OPERATION_IN_PROGRESS"
+  | "TASKS_UNAVAILABLE"
+  | "TASK_NOT_FOUND"
+  | "TASK_STATE_UNAVAILABLE"
+  | "AGENT_ALREADY_RUNNING"
+  // The removal may be saved; private state is kept.
+  | "TASK_OUTCOME_UNKNOWN";
+
+// What a task command knows of the desktop as it asks for a close.
+export type TaskCloseFacts = Readonly<{
+  closed: boolean;
+  demo: boolean;
+  pending: boolean;
+  writable: boolean;
+}>;
+
 // What the lifecycle needs from the product. The task registry, the task
-// routes and the private stores stay where they are; the lifecycle only fixes
-// the order in which they are consulted and the states that exclude each
-// other.
+// routes and the private stores stay where they are. Go says what is refused
+// and names the steps in their order; the lifecycle takes them and holds the
+// states that exclude each other.
 export type RouteBTaskLifecyclePorts = Readonly<{
   // True while the Route B runtime is preparing, admitting, running or
   // summarizing a turn of the task's thread, so its private context is in use.
@@ -47,9 +59,8 @@ export type RouteBTaskLifecyclePorts = Readonly<{
   // The route stops waiting for the turn `beginTurn` or `openTask` advanced it
   // for.
   endTurn(taskId: string): void;
-  // True while the task is in the live registry, whether or not its route
-  // exists yet; a thread that is not a live task starts from nothing.
-  liveTask(taskId: string): boolean;
+  // Go's judgement of a close and of a thread's turn.
+  steps: TaskOwner["steps"];
   // The process's one task mutation, or null while another holds it.
   holdMutations(): Readonly<{ release: () => void }> | null;
   admissionReady(): boolean;
@@ -68,7 +79,12 @@ export type RouteBTaskLifecyclePorts = Readonly<{
 
 export type RouteBTaskLifecycle = Readonly<{
   admit(threadId: string): Promise<RouteBTaskAdmission>;
-  close(taskId: string): Promise<TaskCloseResult>;
+  // `admitted` is called once, before the first step of a close that goes on.
+  close(
+    taskId: string,
+    desktop: TaskCloseFacts,
+    admitted?: () => void,
+  ): Promise<TaskCloseResult>;
   closing(taskId: string): boolean;
 }>;
 
@@ -83,16 +99,19 @@ export type RouteBTaskLifecycle = Readonly<{
  * B runtime owns the task's thread, which it does continuously from a turn's
  * preparation through its durable admission to its run; and a close that has
  * won ownership enters its closing state before its first await, so a turn
- * arriving meanwhile is refused before submission instead of running on the
- * surface the close is about to dispose. A task closes as soon as its thread
- * is idle; retained context never locks it. A thread that is not a live task
- * starts only on a clean private context: the residue of a closed task whose
- * deletion failed is removed before admission, or the admission is refused.
+ * arriving meanwhile waits for the judgement and, where the close goes on, is
+ * refused before submission instead of running on the surface the close is
+ * about to dispose. A task closes as soon as its thread is idle; retained
+ * context never locks it.
  */
 export function createRouteBTaskLifecycle(
   ports: RouteBTaskLifecyclePorts,
 ): RouteBTaskLifecycle {
   const closing = new Set<string>();
+  // The closes Go is still judging, each answering whether it goes on. A turn
+  // that arrives meanwhile waits, so that a refused close leaves it untouched
+  // and one that goes on refuses it, however soon it ends.
+  const judging = new Map<string, Promise<boolean>>();
   // The turn's page, told when the turn is over; one that did not open is over.
   const opening = (
     threadId: string,
@@ -102,34 +121,58 @@ export function createRouteBTaskLifecycle(
     ports.endTurn(threadId);
     return opened;
   };
-  // The checks of a thread's first turn, under the mutation it holds.
-  const refusedThread = async (threadId: string): Promise<string | null> => {
-    if (!ports.admissionReady()) return "CHATGPT_CONNECTION_NOT_VERIFIED";
-    if (threadId.length < 1 || threadId.length > 120) {
-      return "TASK_IDENTITY_INVALID";
+  // The steps before a first turn's page; the code of the one whose end is not
+  // proven, at which the turn stops.
+  const cleared = async (
+    threadId: string,
+    steps: readonly string[],
+  ): Promise<string | null> => {
+    for (const step of steps) {
+      if (step === "input") {
+        try {
+          await ports.removeAgentInput(threadId);
+        } catch {
+          return "TASK_CONTEXT_RESIDUE";
+        }
+      }
+      if (
+        step === "context" &&
+        (await ports.deleteContext(threadId)) === "failed"
+      ) {
+        return "TASK_CONTEXT_RESIDUE";
+      }
     }
-    if (ports.liveTask(threadId)) return null;
-    // A thread that is not a live task may only start on a clean private
-    // state. The residue of a closed task whose removal failed — its Agent
-    // input, its private context — is removed first; while it cannot be,
-    // admission is refused rather than attached to the state the owner closed.
-    try {
-      await ports.removeAgentInput(threadId);
-    } catch {
-      return "TASK_CONTEXT_RESIDUE";
-    }
-    return (await ports.deleteContext(threadId)) === "failed"
-      ? "TASK_CONTEXT_RESIDUE"
-      : null;
+    return null;
   };
   return {
     closing: (taskId) => closing.has(taskId),
     admit: async (threadId) => {
-      if (closing.has(threadId)) return { ok: false, code: "TASK_CLOSING" };
-      if (!ports.writable()) {
-        return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
-      }
+      // With no close to wait for, the mutation is claimed in this very tick.
+      const judged = judging.get(threadId);
+      const goesOn = judged ? await judged : false;
       const existing = ports.existingSurface(threadId);
+      // A thread whose page is open changes no task, and claims nothing.
+      const held = existing ? null : ports.holdMutations();
+      let code: string | null;
+      try {
+        const judged = await taskSteps(ports, {
+          command: "thread",
+          task: threadId,
+          closing: goesOn || closing.has(threadId),
+          writable: ports.writable(),
+          surface: existing !== null,
+          pending: existing === null && held === null,
+          ready: ports.admissionReady(),
+        });
+        code = judged.ok ? await cleared(threadId, judged.steps) : judged.code;
+      } catch (error) {
+        held?.release();
+        throw error;
+      }
+      if (code !== null) {
+        held?.release();
+        return { ok: false, code };
+      }
       if (existing) {
         return {
           ok: true,
@@ -141,19 +184,6 @@ export function createRouteBTaskLifecycle(
           },
           release: () => undefined,
         };
-      }
-      const held = ports.holdMutations();
-      if (!held) return { ok: false, code: "TASK_ROUTE_BUSY" };
-      let code: string | null;
-      try {
-        code = await refusedThread(threadId);
-      } catch (error) {
-        held.release();
-        throw error;
-      }
-      if (code !== null) {
-        held.release();
-        return { ok: false, code };
       }
       return {
         ok: true,
@@ -167,45 +197,75 @@ export function createRouteBTaskLifecycle(
             throw error;
           }
         },
-        release: () => held.release(),
+        release: () => held?.release(),
       };
     },
-    close: async (taskId) => {
+    close: async (taskId, desktop, admitted) => {
       // A turn, summary or held initial request of this task's thread is
       // using its private context right now, or another close is under way.
-      if (closing.has(taskId) || ports.owns(taskId)) {
-        return { ok: false, code: "TASK_OPERATION_IN_PROGRESS" };
-      }
-      closing.add(taskId);
+      const busy = closing.has(taskId) || ports.owns(taskId);
+      if (!busy) closing.add(taskId);
       try {
-        const removed = await ports.removeTask(taskId);
-        if (removed.status !== "done") {
-          return {
-            ok: false,
-            code:
-              removed.status === "unknown"
-                ? "TASK_OUTCOME_UNKNOWN"
-                : removed.code === "TASK_NOT_FOUND"
-                  ? "TASK_NOT_FOUND"
-                  : "TASK_STATE_UNAVAILABLE",
-          };
+        const asked = taskSteps(ports, {
+          ...desktop,
+          command: "close",
+          task: taskId,
+          busy,
+        });
+        if (!busy) {
+          judging.set(
+            taskId,
+            asked.then(
+              (judged) => judged.ok,
+              () => false,
+            ),
+          );
         }
-        // Only once the removal is saved is private state removed: a removal
-        // or deletion that fails then leaves private state of a task that is
-        // already gone, never a live task without its Agent input or its
-        // context. A close that did not save keeps the whole task.
-        let agentInput: AgentInputRemoval;
-        try {
-          await ports.removeAgentInput(taskId);
-          agentInput = "removed";
-        } catch {
-          agentInput = "failed";
+        const judged = await asked;
+        if (!busy) judging.delete(taskId);
+        if (!judged.ok) {
+          return { ok: false, code: judged.code as TaskCloseRefusal };
         }
-        const contextDeletion = await ports.deleteContext(taskId);
-        ports.disposeRoute(taskId);
+        admitted?.();
+        let agentInput: AgentInputRemoval = "removed";
+        let contextDeletion: TaskContextDeletion = "none";
+        for (const step of judged.steps) {
+          if (step === "remove") {
+            const removed = await ports.removeTask(taskId);
+            // A removal that is not proven stops the close here: the task and
+            // its private state stay.
+            if (removed.status !== "done") {
+              return {
+                ok: false,
+                code:
+                  removed.status === "unknown"
+                    ? "TASK_OUTCOME_UNKNOWN"
+                    : removed.code === "TASK_NOT_FOUND"
+                      ? "TASK_NOT_FOUND"
+                      : "TASK_STATE_UNAVAILABLE",
+              };
+            }
+          }
+          // What fails from here on leaves private state of a task that is
+          // already gone, and is named.
+          if (step === "input") {
+            try {
+              await ports.removeAgentInput(taskId);
+            } catch {
+              agentInput = "failed";
+            }
+          }
+          if (step === "context") {
+            contextDeletion = await ports.deleteContext(taskId);
+          }
+          if (step === "route") ports.disposeRoute(taskId);
+        }
         return { ok: true, contextDeletion, agentInput };
       } finally {
-        closing.delete(taskId);
+        if (!busy) {
+          closing.delete(taskId);
+          judging.delete(taskId);
+        }
       }
     },
   };

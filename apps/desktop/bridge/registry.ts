@@ -16,8 +16,10 @@ import {
   validUnicode,
   type Json,
   type TaskRegistryChange,
+  type TaskRegistryCommand,
   type TaskRegistryDrained,
   type TaskRegistryState,
+  type TaskRegistrySteps,
   type TaskRegistryTask,
   type TaskRegistryTicket,
 } from "./wire.ts";
@@ -128,6 +130,21 @@ export class TaskRegistryBridge {
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
     return this.whole("task.registry.read", false);
+  }
+
+  /** What the desktop does for a command, or why not; it changes nothing. */
+  steps(
+    query: TaskRegistryCommand,
+  ): Promise<RegistryAnswer<readonly string[]>> {
+    return this.send(
+      "task.registry.steps",
+      "TaskRegistryCommand",
+      { ...query },
+      query.task === undefined ? [] : [query.task],
+      "TaskRegistrySteps",
+      (data) => (data as TaskRegistrySteps).steps,
+      false,
+    );
   }
 
   admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>> {

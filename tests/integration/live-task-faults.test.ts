@@ -242,7 +242,7 @@ async function build(seed: ProductTask[]) {
     beginTurn: () => undefined,
     endTurn: () => undefined,
     writable: () => true,
-    liveTask: (taskId) => registry.get(taskId) !== null,
+    steps: (query) => owner.steps(query),
     holdMutations: () => null,
     admissionReady: () => true,
     openTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),

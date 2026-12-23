@@ -21,11 +21,14 @@ import {
 import { TaskMutationGate } from "../task/gate";
 import { failure, success } from "../../../src/pkg/kernel/domain/result";
 import { testOwner, wrapped, writingOwner } from "../../../tests/support/owner";
-import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import { judge, remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 
 const threadA = "0199c0de-0000-7000-8000-00000000c001";
 const threadB = "0199c0de-0000-7000-8000-00000000c002";
+
+// What a task command knows of a desktop that takes work.
+const OPEN = { closed: false, demo: false, pending: false, writable: true };
 
 // One task's ChatGPT conversation surface, as the product's route exposes it
 // to a Route B turn: it answers, and it can be disposed exactly once.
@@ -203,7 +206,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       beginTurn: () => undefined,
       endTurn: () => undefined,
       writable: () => true,
-      liveTask: (taskId) => registry.get(taskId) !== null,
+      steps: (query) => owner.steps(query),
       holdMutations: () => gates.tryEnter(),
       admissionReady: () => true,
       openTask,
@@ -338,7 +341,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
 
     // Closing A now must wait: its thread is between preparation and its
     // conversation run, not idle.
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_OPERATION_IN_PROGRESS",
     });
@@ -362,7 +365,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     await vi.waitFor(() => expect(route.owns(threadA)).toBe(false));
 
     // Once the turn settled, the close succeeds and removes everything once.
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
       agentInput: "removed",
@@ -448,7 +451,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const surfaceA = routes.get(threadA)!;
 
     // The close wins ownership and pauses inside its asynchronous cleanup.
-    const closing = lifecycle.close(threadA);
+    const closing = lifecycle.close(threadA, OPEN);
     await removal.reached;
     expect(lifecycle.closing(threadA)).toBe(true);
 
@@ -463,7 +466,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(stream).not.toContain("response.completed");
     expect(surfaceA.prompts).toHaveLength(1);
     expect(openTask).toHaveBeenCalledTimes(1);
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_OPERATION_IN_PROGRESS",
     });
@@ -504,7 +507,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(first.ok).toBe(true);
     expect(openTask).toHaveBeenCalledTimes(1);
     // The close reports the failed deletion instead of an unqualified success.
-    await expect(lifecycle.close(threadX)).resolves.toEqual({
+    await expect(lifecycle.close(threadX, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "failed",
       agentInput: "removed",
@@ -534,7 +537,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     // The removal cannot be saved: the task comes back whole, and nothing of
     // its private state was removed ahead of the save.
     persist.mockRejectedValueOnce(new Error("disk full"));
-    await expect(lifecycle.close(threadY)).resolves.toEqual({
+    await expect(lifecycle.close(threadY, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_STATE_UNAVAILABLE",
     });
@@ -543,7 +546,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       removalsBefore,
     );
     // A save that succeeds removes the private state afterwards.
-    await expect(lifecycle.close(threadY)).resolves.toEqual({
+    await expect(lifecycle.close(threadY, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
       agentInput: "removed",
@@ -561,7 +564,7 @@ describe("a first turn whose page cannot be opened", () => {
     const lifecycle = createRouteBTaskLifecycle({
       existingSurface: () => null,
       writable: () => true,
-      liveTask: () => true,
+      steps: async () => ({ status: "done", value: ["open"] }),
       holdMutations: () => ({ release: () => undefined }),
       admissionReady: () => true,
       openTask: async () => {
@@ -576,5 +579,117 @@ describe("a first turn whose page cannot be opened", () => {
       "TASK_STORE_FAILED",
     );
     expect(ended).toEqual(["thread"]);
+  });
+});
+
+describe("a close over Go's judgement", () => {
+  // A close of one idle task over steps the test scripts, with what it did.
+  function closing(
+    over: Partial<Parameters<typeof createRouteBTaskLifecycle>[0]> = {},
+  ) {
+    const did: string[] = [];
+    let lost = false;
+    const lifecycle = createRouteBTaskLifecycle({
+      owns: () => false,
+      existingSurface: () => null,
+      beginTurn: () => undefined,
+      endTurn: () => undefined,
+      writable: () => true,
+      steps: judge((taskId) => productTask(taskId, "Codex task 1")),
+      holdMutations: () => ({ release: () => undefined }),
+      admissionReady: () => true,
+      openTask: async () => ({ ok: false, code: "UNUSED" }),
+      removeAgentInput: async () => void did.push("input"),
+      removeTask: async () => {
+        did.push("remove");
+        return { status: "done", value: null };
+      },
+      deleteContext: async () => {
+        did.push("context");
+        return lost ? "failed" : "deleted";
+      },
+      disposeRoute: () => void did.push("route"),
+      ...over,
+    });
+    return { did, lifecycle, lose: () => (lost = true) };
+  }
+
+  it("takes the steps in the order Go named them", async () => {
+    const h = closing();
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: true,
+      contextDeletion: "deleted",
+      agentInput: "removed",
+    });
+    expect(h.did).toEqual(["remove", "input", "context", "route"]);
+  });
+
+  it("reports the context as kept where the core is lost after the removal", async () => {
+    const h = closing({
+      removeTask: async () => {
+        h.lose();
+        return { status: "done", value: null };
+      },
+    });
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: true,
+      contextDeletion: "failed",
+      agentInput: "removed",
+    });
+    expect(h.did).toEqual(["input", "context", "route"]);
+  });
+
+  it.each([
+    [
+      { status: "unknown", code: "TASK_STATE_UNCONFIRMED", seen: null },
+      "TASK_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unavailable", code: "TASK_STATE_UNAVAILABLE" },
+      "TASK_STATE_UNAVAILABLE",
+    ],
+    [{ status: "refused", code: "TASK_NOT_FOUND" }, "TASK_NOT_FOUND"],
+  ] as const)(
+    "stops at a removal that is not proven (%o)",
+    async (answer, code) => {
+      const h = closing({ removeTask: async () => answer });
+      await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+        ok: false,
+        code,
+      });
+      expect(h.did).toEqual([]);
+      expect(h.lifecycle.closing(threadA)).toBe(false);
+    },
+  );
+
+  it("takes no step where the core is lost before the judgement", async () => {
+    const h = closing({
+      steps: async () => ({
+        status: "unavailable",
+        code: "TASK_STATE_UNAVAILABLE",
+      }),
+    });
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(h.did).toEqual([]);
+    expect(h.lifecycle.closing(threadA)).toBe(false);
+  });
+
+  it("lets a turn that arrived during a refused close go on", async () => {
+    const h = closing();
+    const refused = h.lifecycle.close(threadA, { ...OPEN, pending: true });
+    const admission = h.lifecycle.admit(threadA);
+    await expect(refused).resolves.toEqual({
+      ok: false,
+      code: "TASK_OPERATION_IN_PROGRESS",
+    });
+    expect((await admission).ok).toBe(true);
+    expect(h.did).toEqual([]);
   });
 });

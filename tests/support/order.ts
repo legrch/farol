@@ -102,3 +102,32 @@ export function orderTable(): ReadonlyMap<string, string> {
       .map((line) => line.split(" => ") as [string, string]),
   );
 }
+
+// The preamble facts, which alone answer a command they refuse.
+const LEADING = new Set(PREAMBLE.map(([name]) => name));
+
+// The answer the table holds for what is asked: the fake of Go's judgement, so
+// that no rule is written twice.
+export function orderAnswer(
+  table: ReadonlyMap<string, string>,
+  command: string,
+  asked: Facts,
+): string {
+  const facts = { ...DEFAULTS, ...asked };
+  const choices = command === "thread" ? THREAD : COMMANDS[command]!;
+  const names = [...(command === "thread" ? [] : PREAMBLE), ...choices].map(
+    ([name]) => name,
+  );
+  const spelled = (kept: readonly string[]) =>
+    [
+      command,
+      ...kept
+        .filter((name) => facts[name] !== DEFAULTS[name])
+        .map((name) => `${name}=${facts[name]}`),
+    ].join(" ");
+  const answer =
+    table.get(spelled(names)) ??
+    table.get(spelled(names.filter((name) => LEADING.has(name))));
+  if (answer === undefined) throw new Error(`no row for ${spelled(names)}`);
+  return answer;
+}

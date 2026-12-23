@@ -29,7 +29,10 @@ export type ThreadAssemblyPorts = Pick<
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
-    owner: Pick<TaskOwner, "state" | "ref" | "read" | "observe" | "close">;
+    owner: Pick<
+      TaskOwner,
+      "state" | "ref" | "read" | "observe" | "close" | "steps"
+    >;
     // The one bridge to Go's Route B turns; null while there is no Go core.
     connectRouteTurns: RouteTurnsPorts["connect"];
     // Go may have changed the tasks: read them again and publish.
@@ -66,7 +69,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
       liveTaskRoutes.get(taskId)?.admitRouteBTurn(epoch),
     endTurn: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
     writable: ports.writable,
-    liveTask: (taskId) => owner.ref(taskId) !== null,
+    steps: (query) => owner.steps(query),
     holdMutations: () => taskMutations.tryEnter(),
     admissionReady: ports.admissionReady,
     openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),
