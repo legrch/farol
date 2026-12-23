@@ -35,12 +35,7 @@ describe("wire request identifiers", () => {
   });
 
   it("builds identifiers that callers cannot submit", () => {
-    for (const lane of [
-      undefined,
-      "browser",
-      "settings",
-      "health",
-    ] as const)
+    for (const lane of [undefined, "browser", "settings", "health"] as const)
       expect(reservedRequestId(wireRequestId(lane, "n", 1n))).toBe(true);
   });
 });
