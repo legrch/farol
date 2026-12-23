@@ -154,7 +154,7 @@ func TestCheckNeverAttachesWhatIsAbsentOrUnreadable(t *testing.T) {
 	}
 	record(t, path)
 	got, err = s.Check(ctx, CheckQuery{})
-	if err != nil || !got.Present || got.Reason == domain.Attached {
+	if err != nil || !got.Present || got.Verdict == domain.Attached {
 		t.Fatal(got, err)
 	}
 	if _, err := s.Confirm(ctx, ConfirmCommand{}); !errors.Is(err, domain.ErrCleanup) {

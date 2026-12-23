@@ -58,7 +58,7 @@ func TestOnlyThisConnectorsAnswerAtThisGenerationAttaches(t *testing.T) {
 }
 
 func TestEveryOtherCheckRefuses(t *testing.T) {
-	for want, change := range map[Reason]func(*Receipt, *Expectation){
+	for want, change := range map[Verdict]func(*Receipt, *Expectation){
 		Challenge: func(_ *Receipt, e *Expectation) { e.ChallengeSHA256 = strings.Repeat("b", 64) },
 		Workspace: func(_ *Receipt, e *Expectation) { e.Approved = nil },
 		Requested: func(_ *Receipt, e *Expectation) { e.Workspace = "other" },

@@ -34,11 +34,11 @@ func (s *Service) Read(context.Context, ReadQuery) (*ReadResult, error) {
 
 type CheckQuery struct{ Expectation domain.Expectation }
 
-// CheckResult attaches a connector only when Present and the reason is
+// CheckResult attaches a connector only when Present and the verdict is
 // Attached.
 type CheckResult struct {
 	Present bool
-	Reason  domain.Reason
+	Verdict domain.Verdict
 }
 
 // Check reads the receipt afresh and judges it.
@@ -50,7 +50,7 @@ func (s *Service) Check(ctx context.Context, query CheckQuery) (*CheckResult, er
 	if read.Receipt == nil {
 		return &CheckResult{}, nil
 	}
-	return &CheckResult{Present: true, Reason: read.Receipt.Judge(query.Expectation)}, nil
+	return &CheckResult{Present: true, Verdict: read.Receipt.Judge(query.Expectation)}, nil
 }
 
 type ClearCommand struct{}

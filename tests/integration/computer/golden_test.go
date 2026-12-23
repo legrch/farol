@@ -382,10 +382,10 @@ func receipt(t *testing.T, root string) owner {
 				return code(err)
 			case !result.Present:
 				return "absent"
-			case result.Reason == proven.Attached:
+			case result.Verdict == proven.Attached:
 				return "attached"
 			}
-			return string(result.Reason)
+			return string(result.Verdict)
 		}
 		t.Fatalf("unknown call %s", method)
 		return ""

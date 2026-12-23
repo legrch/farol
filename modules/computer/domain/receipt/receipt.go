@@ -91,19 +91,19 @@ func (r Receipt) Valid() bool {
 		r.Operation == Operation && r.EntryCount >= 0 && r.EntryCount <= 500
 }
 
-// Reason says which check refused a receipt. It is for the owner's diagnostics
+// Verdict says which check refused a receipt. It is for the owner's diagnostics
 // and never for the wire: a connector told why would know what to forge next.
-type Reason string
+type Verdict string
 
 const (
-	Attached  Reason = ""
-	Challenge Reason = "challenge-mismatch"
-	Binding   Reason = "binding-not-current"
-	Workspace Reason = "workspace-not-approved"
-	Requested Reason = "workspace-not-requested"
-	Recorded  Reason = "recorded-at-unreadable"
-	Prepared  Reason = "challenge-time-unreadable"
-	Replayed  Reason = "recorded-before-challenge"
+	Attached  Verdict = ""
+	Challenge Verdict = "challenge-mismatch"
+	Binding   Verdict = "binding-not-current"
+	Workspace Verdict = "workspace-not-approved"
+	Requested Verdict = "workspace-not-requested"
+	Recorded  Verdict = "recorded-at-unreadable"
+	Prepared  Verdict = "challenge-time-unreadable"
+	Replayed  Verdict = "recorded-before-challenge"
 )
 
 // Expectation is what the running connector prepared and what the settings say
@@ -133,7 +133,7 @@ func (r Receipt) current(generation int64) bool {
 
 // Judge answers Attached only when every check passes. A time that cannot be
 // read refuses: the order of challenge and answer is then not established.
-func (r Receipt) Judge(e Expectation) Reason {
+func (r Receipt) Judge(e Expectation) Verdict {
 	switch {
 	case r.ChallengeSHA256 != e.ChallengeSHA256:
 		return Challenge
