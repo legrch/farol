@@ -596,7 +596,7 @@ func TestTheCommandGetsTheOriginalLimitOfOpenFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("/bin/bash", "-c", `ulimit -Hn 700; ulimit -Sn 300; exec "$0" engine "$1"`, self, plan).Output()
+	out, err := exec.Command("/bin/bash", "-c", `ulimit -Sn 300 && ulimit -Hn 700 && exec "$0" engine "$1"`, self, plan).Output()
 	if err != nil || string(out) != "300\n700\n" {
 		t.Fatalf("%q %v", out, err)
 	}
