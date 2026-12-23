@@ -5,6 +5,10 @@ const identity = 160
 
 func named(value string) bool { return value != "" && units(value) <= identity }
 
+// Named reports whether value can be an identity: the store refuses another
+// before it looks.
+func Named(value string) bool { return named(value) }
+
 // Binding names the one conversation context a session belongs to.
 type Binding struct {
 	OwnerID, TaskID, HostThreadID, SessionID, ProviderProfileID, ModelID, Mode string

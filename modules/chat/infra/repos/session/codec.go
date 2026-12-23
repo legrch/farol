@@ -570,6 +570,19 @@ func DecodeCompletion(value any, binding session.Binding, operationID string) (C
 	return c, nil
 }
 
+// completedOperation is the operation a completion record names, before the
+// binding it must belong to is judged.
+func completedOperation(value any) (string, error) {
+	f, ok := wrapped(value, completionKind, "admission", "checkpointId", "checkpointSHA256")
+	if ok {
+		var admission session.Admission
+		if admission, ok = readAdmission(f["admission"]); ok {
+			return admission.Request.OperationID, nil
+		}
+	}
+	return "", completionCorrupt
+}
+
 // ---- publication -------------------------------------------------------------
 
 // Value is the request in the key order its digest is taken over.
@@ -676,3 +689,7 @@ func DecodePublication(value any, binding session.Binding, maximumContent int) (
 	}
 	return request, sum, nil
 }
+
+// SourceDigest is what a publication expects of the original history it was
+// made from.
+func SourceDigest(original session.Original) string { return Digest(originalValue(original)) }

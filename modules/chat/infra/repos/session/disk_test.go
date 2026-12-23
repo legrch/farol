@@ -629,7 +629,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 	in(layout.Epochs(binding))
 	in(layout.Boundaries(binding))
-	admission := session.Admission{binding, 1, request}
+	admission := session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
 	for _, path := range []string{
 		filepath.Join(layout.Epochs(binding), "1.json"),
 		filepath.Join(layout.Boundaries(binding), BoundaryKey(request.Source, request.SourceBoundary)+".json"),

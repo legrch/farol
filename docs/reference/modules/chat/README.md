@@ -51,16 +51,24 @@ fields by code points, as the TypeScript schemas do.
 `tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
 rewrites them) and the Go tests replay them.
 
-`infra/repos/session` holds the records under
-`context-continuity/tasks/<binding key>/` byte for byte as the TypeScript store
-writes them (`src/modules/chat/infra/repo/`): record schemas, digests, layout,
-budgets, a bounded read and an atomic write. It does not combine records: there
-is no compare-and-save, admission lease, publication, retention, delete or sweep
-yet, and nothing opens it. A write has three answers: done, refused with the
-record as it was (`failure.Refused`), or unproven. A read finishes a create-only
-record whose temporary is still linked, as TypeScript does, and never waits on a
-pipe left at a record's name. The Go repository must not be used while the
-TypeScript store is open: that store serializes its writers in one process only.
+`infra/repos/session` is the store of those records under
+`context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
+writes them (`src/modules/chat/infra/repo/`), with the same operations in the
+same order of writes: session, admission lease, checkpoints and their retention,
+original sources, summaries and summary attempts, publication, retirement,
+deletion and the sweep of closed tasks. `app/ports/repo.ContextStore` is what
+compaction needs of it. Nothing opens it yet.
+
+Every change is done, refused with nothing changed (`failure.Refused`), or
+unproven; after the first write of an operation a failure is never a refusal. A
+new directory is synced into its parent before anything in it is answered done.
+A sweep deletes only when the caller states that the task registry was loaded.
+
+Go and TypeScript processes exclude each other through the admission lease, and
+`tests/integration/admission` runs one against the other. That lease covers one
+compaction. The other writers, deletion and retention among them, are serialized
+inside one process only, in both languages, so only one of the two stores may
+own a state root.
 `tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
 bytes and one whole tree, computed by
 `tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and

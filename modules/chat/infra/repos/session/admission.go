@@ -1,0 +1,144 @@
+package session
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+
+	"github.com/legrch/farol/modules/chat/domain/session"
+)
+
+const (
+	admissionEpoch = Code("CONTEXT_ADMISSION_EPOCH_INVALID")
+	admissionRace  = Code("CONTEXT_ADMISSION_RACE")
+)
+
+func (s *Store) admission(path string) (session.Admission, bool, error) {
+	return record(s, path, s.limits.AdmissionClass(), DecodeAdmission)
+}
+
+// admissionFiles are the two records of one admitted compaction: by its source
+// boundary and by its epoch.
+func (s *Store) admissionFiles(a session.Admission) (string, string) {
+	return filepath.Join(s.layout.Boundaries(a.Binding), BoundaryKey(a.Request.Source, a.Request.SourceBoundary)+".json"),
+		filepath.Join(s.layout.Epochs(a.Binding), epochName(a.SourceEpoch))
+}
+
+// Admit takes the lease of the session and admits one compaction for its source
+// epoch and boundary, once for all processes and restarts. A lease another
+// holder in this process has answers without a grant; a compaction other than
+// the admitted one answers with the difference and releases the lease.
+func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error) {
+	var none session.Admitted
+	if err := begin(ctx); err != nil {
+		return none, err
+	}
+	if sourceEpoch < 1 || sourceEpoch > largest {
+		return none, refused(admissionEpoch)
+	}
+	if err := s.directory(s.layout.Task(binding)); err != nil {
+		return none, err
+	}
+	grant, err := s.acquire(binding)
+	if err != nil || grant == nil {
+		return none, err
+	}
+	asked := session.Admission{Binding: binding, SourceEpoch: sourceEpoch, Request: request}
+	answer, written, err := s.admit(asked)
+	if err == nil && answer.Conflict == "" {
+		answer.Grant = grant
+		return answer, nil
+	}
+	released := s.release(*grant)
+	switch {
+	case written:
+		return none, unproven(err)
+	case released == nil:
+		return answer, err
+	case err == nil:
+		err = released
+	}
+	// The lease is still there: the first failure is the answer.
+	return none, unproven(err)
+}
+
+// admit writes the admission records that are not there yet, and reports
+// whether it wrote one or may have.
+func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
+	var none session.Admitted
+	for _, directory := range []string{
+		filepath.Dir(s.layout.Epochs(asked.Binding)), s.layout.Boundaries(asked.Binding), s.layout.Epochs(asked.Binding),
+	} {
+		if err := s.directory(directory); err != nil {
+			return none, false, err
+		}
+	}
+	boundary, epoch := s.admissionFiles(asked)
+	var absent []string
+	for _, path := range []string{boundary, epoch} {
+		admitted, found, err := s.admission(path)
+		if err != nil {
+			return none, false, err
+		}
+		if !found {
+			absent = append(absent, path)
+		} else if conflict := admitted.Conflict(asked); conflict != "" {
+			return session.Admitted{Conflict: conflict}, false, nil
+		}
+	}
+	data, err := EncodeAdmission(asked)
+	if err != nil {
+		return none, false, refused(err)
+	}
+	written := false
+	// TypeScript writes the epoch record before the boundary record.
+	for i := len(absent) - 1; i >= 0; i-- {
+		created, err := s.create(absent[i], s.limits.AdmissionClass(), data, nil)
+		written = written || created || unknown(err)
+		if err == nil && !created {
+			err = refused(admissionRace)
+		}
+		if err != nil {
+			return none, written, err
+		}
+	}
+	for _, path := range []string{boundary, epoch} {
+		if err := s.settled(path); err != nil {
+			return none, written, err
+		}
+	}
+	return session.Admitted{Admission: asked}, written, nil
+}
+
+// Release gives back a lease this holder still has.
+func (s *Store) Release(ctx context.Context, grant session.Grant) error {
+	if err := begin(ctx); err != nil {
+		return err
+	}
+	path, err := s.layout.Lease(grant.SessionKey)
+	if err != nil {
+		return refused(err)
+	}
+	defer locked(filepath.Join(filepath.Dir(path), ".context-owner"))()
+	return s.release(grant)
+}
+
+func (s *Store) release(grant session.Grant) error {
+	path, err := s.layout.Lease(grant.SessionKey)
+	if err != nil {
+		return refused(err)
+	}
+	lease, _, found, err := s.readLease(path)
+	switch {
+	case err != nil:
+		return err
+	case !found:
+		return refused(leaseMissing)
+	case lease.Token != grant.Token:
+		return refused(leaseMismatch)
+	}
+	if err := os.Remove(path); err != nil {
+		return refused(err)
+	}
+	return s.settled(path)
+}

@@ -181,8 +181,13 @@ func (d Disk) finish(path string, class Class) error {
 
 func temporaryPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
 
-func (d Disk) sync(directory string) error {
-	return d.step("directory", func() error {
+func (d Disk) sync(directory string) error { return d.syncStep("directory", directory) }
+
+// Durable makes the names in directory durable.
+func (d Disk) Durable(directory string) error { return d.syncStep("parent", directory) }
+
+func (d Disk) syncStep(step, directory string) error {
+	return d.step(step, func() error {
 		file, err := open(directory, unix.O_RDONLY|unix.O_DIRECTORY, 0)
 		if err != nil {
 			return err
@@ -215,6 +220,21 @@ func (d Disk) Directory(path string) error {
 		}
 	}
 	return nil
+}
+
+// Private reports whether there is a directory at path, and refuses with code
+// one that is not a directory of the current user alone.
+func (d Disk) Private(path string, code Code) (bool, error) {
+	var stat unix.Stat_t
+	if err := unix.Lstat(path, &stat); errors.Is(err, unix.ENOENT) {
+		return false, nil
+	} else if err != nil {
+		return false, &os.PathError{Op: "lstat", Path: path, Err: err}
+	}
+	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFDIR || int(stat.Uid) != os.Geteuid() || uint32(stat.Mode)&0o077 != 0 {
+		return false, code
+	}
+	return true, nil
 }
 
 // Replace publishes data as the record at path, over any earlier one. check
