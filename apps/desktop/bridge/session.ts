@@ -67,7 +67,7 @@ const ANSWER_MS = 30_000;
 const BUSY: readonly string[] = ["backpressure", "handler_backpressure"];
 const PAUSES_MS = [100, 200, 400, 800];
 const PART_BYTES = 256 * 1_024;
-const UPLOAD_BYTES = 2 * 1_024 * 1_024;
+export const UPLOAD_BYTES = 2 * 1_024 * 1_024;
 
 const LOST = "context_session_channel_lost";
 const UNREADABLE = "context_session_answer_unreadable";

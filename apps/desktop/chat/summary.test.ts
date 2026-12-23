@@ -235,6 +235,23 @@ describe("submitting a summary", () => {
     expect(h.retained.state.typed).toHaveLength(1);
   });
 
+  it.each([
+    // Both are under a million characters; only the bytes differ.
+    ["keeps an answer one upload holds", "g", 800_000, true],
+    ["leaves out one it cannot", "\u20ac", 800_000, false],
+  ])("%s", async (_name, letter, length, sent) => {
+    const h = pages();
+    const outputText = JSON.stringify({ goal: letter.repeat(length) });
+    h.retained.state.result = { ...completed, outputText };
+    await h.driver.ask(ask("open"), link().value);
+    await expect(
+      h.driver.ask(ask("submit"), link().value),
+    ).resolves.toMatchObject({
+      state: "completed",
+      output: { output: sent ? outputText : "" },
+    });
+  });
+
   it("names the conversation the turn ended in, not the one shown after it", async () => {
     const h = pages();
     await h.driver.ask(ask("open"), link().value);

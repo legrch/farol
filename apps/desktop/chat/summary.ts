@@ -5,7 +5,12 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
-import type { ContextLink, ContextReply, PageNote } from "../bridge/session";
+import {
+  UPLOAD_BYTES,
+  type ContextLink,
+  type ContextReply,
+  type PageNote,
+} from "../bridge/session";
 import type { ChatSessionAsk, Json } from "../bridge/wire";
 import {
   summaryHistory,
@@ -65,9 +70,6 @@ export type CheckpointShapeIsExact = MustBeTrue<
     : false
 >;
 
-// An answer past this is no checkpoint, whatever it holds, and is not sent.
-const OUTPUT_CHARACTERS = 1_024 * 1_024;
-
 function summaryPrompt(
   ask: ChatSessionAsk,
   history: readonly unknown[],
@@ -98,12 +100,14 @@ function completed(
 ): ContextReply {
   const parsed = parseSummaryOutput(result.outputText);
   const output = parsed.ok ? JSON.stringify(parsed.candidate) : "";
+  const facts = summaryHistory(history).facts() as unknown as Json;
+  // An answer one upload cannot hold is no checkpoint, whatever it says: it is
+  // left out, and the turn counts as completed without one.
+  const fits =
+    Buffer.byteLength(JSON.stringify({ output, facts })) <= UPLOAD_BYTES;
   return {
     state: "completed",
-    output: {
-      output: output.length > OUTPUT_CHARACTERS ? "" : output,
-      facts: summaryHistory(history).facts() as unknown as Json,
-    },
+    output: { output: fits ? output : "", facts },
     // What the page held as the turn ended, before anything more is awaited.
     ...present("url", result.conversationUrl),
     ...present("userId", result.turnUserId),
