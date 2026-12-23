@@ -110,6 +110,9 @@ folder writers of `configuration/product.ts` (`addWorkspace`,
 `clearPendingWorkspaceEdit`, `releaseWorkspaceEditLease`); and, where no other
 caller remains, the browsing and edit delivery wire methods.
 
-Missing before the switch:
-
-- a delivery store over the settings owner, and the composition of the delivery.
+What the switch composes, all in `desktop/folder` but the last: `Published` for
+`Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
+`Slots`, which stores the pending edit through the settings owner; and `Journal`
+of `infra/repos/folder` over the desktop's `workspace-mutations` directory. A
+mutation owner composes one delivery, so `NewEdits` takes the place of the one
+`boot` composes over the desktop's store, not a place beside it.
