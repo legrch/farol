@@ -29,6 +29,7 @@ import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
+import { PreparedTaskBridge } from "../bridge/prepared.ts";
 import { RetainedConversationBridge } from "../bridge/retained.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
 import {
@@ -152,6 +153,8 @@ export class DesktopGoCore {
   readonly tunnel: TunnelBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
+  // The prepared ChatGPT task, which Go alone holds and judges.
+  readonly preparedTasks: PreparedTaskBridge;
   // The saved ChatGPT conversation, which Go alone reads and writes.
   readonly retainedConversation: RetainedConversationBridge;
   private routeTurns: RouteTurnBridge | undefined;
@@ -202,6 +205,7 @@ export class DesktopGoCore {
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
     this.operations = new OperationLedgerBridge(client);
+    this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
   }
   // The one bridge of this client to Go's Route B turns: a second consumer

@@ -1,8 +1,16 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { taskOf, tasksOf, type TaskOwner, type TaskRef } from "./owner";
-import type {
-  ProductTask,
-  ProductTaskAgent,
+import {
+  taskOf,
+  tasksOf,
+  taskSteps,
+  type TaskOwner,
+  type TaskQuery,
+  type TaskRef,
+} from "./owner";
+import {
+  ProductTaskCommandResultSchema,
+  type ProductTask,
+  type ProductTaskAgent,
 } from "../../../src/modules/chat/contract/product-task";
 import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";
 import { productAgentContext, type ProductAgentContext } from "./background";
@@ -25,7 +33,9 @@ import type {
 // the owners' own objects, shared by reference. A task is changed only through
 // its owner, which answers what became of the change. The command is parsed by
 // the caller's schema and the result is the caller's type: nothing here knows
-// either contract. A refusal returns at once and nothing here retries.
+// either contract. Whether a command may go on, and in which order it is
+// refused, is Go's: this side tells it what only the desktop knows. A refusal
+// returns at once and nothing here retries.
 
 type ProductAgentScopeSelection = Parameters<
   typeof resolveProductAgentScope
@@ -75,6 +85,11 @@ export type TaskCommand =
 export type TaskCommandParse =
   Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
 
+// The codes a command's result may carry, as its contract has them.
+const COMMAND_ERRORS: ReadonlySet<string> = new Set(
+  ProductTaskCommandResultSchema.options[1].shape.error.options,
+);
+
 // What a command does to a route: retitle it and cancel its active turn.
 type TaskRoute = Pick<
   ChatGptRoute,
@@ -102,11 +117,11 @@ export type TaskCommandsPorts<Result> = Readonly<{
   desktopAdmission: Readonly<{ closed: () => boolean }>;
   demoMode: boolean;
   taskMutations: Readonly<{
-    inFlight: () => boolean;
     tryEnter: () => Readonly<{ release: () => void }> | null;
   }>;
   owner: Pick<
     TaskOwner,
+    | "steps"
     | "state"
     | "ref"
     | "read"
@@ -258,6 +273,27 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           : "TASK_STATE_UNAVAILABLE",
     );
 
+  // A refusal under its code where a command answers with that code; another,
+  // such as one that is a thread admission's, as state that is unavailable.
+  const refused = (code: string): Result =>
+    taskFailure(
+      COMMAND_ERRORS.has(code)
+        ? (code as TaskCommandError)
+        : "TASK_STATE_UNAVAILABLE",
+    );
+
+  // What each kind of command is called where it is judged.
+  const VERBS: Readonly<Record<TaskCommand["kind"], TaskQuery["command"]>> = {
+    "task.create-chatgpt": "create",
+    "task.activate": "activate",
+    "task.rename": "rename",
+    "task.pin": "pin",
+    "task.close": "close",
+    "task.cancel": "cancel",
+    "task.start-agent": "agent",
+    "task.rejoin-agent": "agent",
+  };
+
   // A Cancel is never queued behind another and never takes another's result.
   // Whatever a Cancel authorizes (the turn, the document, the page) is captured
   // when it is admitted and is only valid for the attempt that captured it, so
@@ -273,21 +309,51 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   async function run(value: unknown): Promise<Result> {
     const command = parseCommand(value);
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
-    if (desktopAdmission.closed())
-      return taskFailure("TASK_OPERATION_IN_PROGRESS");
-    if (demoMode) {
-      return taskFailure("TASKS_UNAVAILABLE");
-    }
-    if (taskMutations.inFlight()) {
-      return taskFailure("TASK_OPERATION_IN_PROGRESS");
-    }
-    if (command.data.kind === "task.activate") {
-      const mutation = taskMutations.tryEnter();
-      if (!mutation) return taskFailure("TASK_OPERATION_IN_PROGRESS");
-      try {
-        if (!owner.ref(command.data.taskId)) {
-          return taskFailure("TASK_NOT_FOUND");
+    // Claimed before anything is awaited, so that two commands can never both
+    // be told that no other one holds it.
+    const mutation = taskMutations.tryEnter();
+    try {
+      const desktop = {
+        closed: desktopAdmission.closed(),
+        demo: demoMode,
+        pending: mutation === null,
+        writable: writable(),
+      };
+      const data = command.data;
+      const query = {
+        ...desktop,
+        command: VERBS[data.kind],
+        ...("taskId" in data ? { task: data.taskId } : {}),
+      };
+      // A close and a Cancel carry more, and are judged where it is taken.
+      if (data.kind !== "task.close" && data.kind !== "task.cancel") {
+        const judged = await taskSteps(owner, {
+          ...query,
+          ...(data.kind === "task.create-chatgpt"
+            ? {
+                ready: chatGptTaskAdmissionReady(),
+                page: Boolean(chatGptRoute()),
+              }
+            : {}),
+        });
+        // Showing a held task's page stores nothing, so an open desktop shows
+        // it also where the Go core that would judge it is gone, which is where
+        // the tasks can no longer be changed. A live core's answer that cannot
+        // be read permits nothing.
+        const shown =
+          !judged.ok &&
+          judged.unanswered &&
+          !writable() &&
+          data.kind === "task.activate" &&
+          !desktop.closed &&
+          !desktop.demo &&
+          !desktop.pending &&
+          owner.ref(data.taskId) !== null;
+        if (!judged.ok && !shown) {
+          return refused(judged.code);
         }
+      }
+      if (command.data.kind === "task.activate") {
         setSelectedTaskId(command.data.taskId);
         setSection("browser");
         setShellOverlay("none");
@@ -296,14 +362,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         return (await openLiveTaskSurface(command.data.taskId))
           ? taskSuccess(command.data.taskId)
           : taskFailure("TASK_SURFACE_UNREACHABLE");
-      } finally {
-        mutation.release();
       }
-    }
-    if (!writable()) return taskFailure("TASK_STATE_UNAVAILABLE");
-    const mutation = taskMutations.tryEnter();
-    if (!mutation) return taskFailure("TASK_OPERATION_IN_PROGRESS");
-    try {
       if (
         command.data.kind === "task.start-agent" ||
         command.data.kind === "task.rejoin-agent"
@@ -444,21 +503,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         return taskSuccess(command.data.taskId);
       }
       if (command.data.kind === "task.close") {
-        const task = taskOf(owner, command.data.taskId);
-        if (
-          task?.agent?.phase === "running" ||
-          (task?.agent?.phase === "completed" &&
-            task.agent.parentDelivery !== "acknowledged")
-        ) {
-          return taskFailure("AGENT_ALREADY_RUNNING");
-        }
-        const expiry = persistedProductAgentExpiry();
-        if (expiry?.taskId === command.data.taskId) {
-          clearTimeout(expiry.timer);
-          setPersistedProductAgentExpiry(null);
-        }
-        const closed = await routeBTaskLifecycle.close(command.data.taskId);
-        if (!closed.ok) return taskFailure(closed.code);
+        const { taskId } = command.data;
+        const closed = await routeBTaskLifecycle.close(taskId, desktop, () => {
+          const expiry = persistedProductAgentExpiry();
+          if (expiry?.taskId === taskId) {
+            clearTimeout(expiry.timer);
+            setPersistedProductAgentExpiry(null);
+          }
+        });
+        if (!closed.ok) return refused(closed.code);
         const tasks = tasksOf(owner).tasks;
         setSelectedTaskId(
           selectedTaskId() === command.data.taskId
@@ -474,18 +527,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       if (command.data.kind === "task.cancel") {
         const task = taskOf(owner, command.data.taskId);
         const ref = owner.ref(command.data.taskId);
-        if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
-        if (task.agent?.phase === "running") {
-          return cancelProductAgentTask(task);
-        }
-        if (
-          task.agent?.phase === "completed" &&
-          task.agent.parentDelivery !== "acknowledged"
-        ) {
-          return taskFailure("AGENT_ALREADY_RUNNING");
-        }
-        const route = liveTaskRoutes.get(command.data.taskId);
-        if (!route) return taskFailure("TASK_NOT_FOUND");
+        const route = mutation
+          ? liveTaskRoutes.get(command.data.taskId)
+          : undefined;
         // The turn this Cancel is for is taken now, before anything is awaited
         // between the admission of this command and here: the page's epoch,
         // and the turn Go runs for the task's thread, if one does.
@@ -495,11 +539,22 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         // be sent while the answer is out, and the Cancel is for the page shown
         // now. What stops it then does so with it still unsent; otherwise the
         // release lets it go on.
-        const release = route.holdSend(epoch ?? -1);
+        const release = route?.holdSend(epoch ?? -1);
         try {
-          // Go has not said which turn it is admitting, so none can be named.
-          if (turn === "admitting") {
-            return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
+          const judged = await taskSteps(owner, {
+            ...query,
+            route: route !== undefined,
+            ...(turn === "none"
+              ? {}
+              : { turn: turn === "admitting" ? "admitting" : "running" }),
+          });
+          if (!judged.ok) return refused(judged.code);
+          // What the desktop holds no more of is nothing it can stop.
+          if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
+          if (judged.steps[0] === "agent") return cancelProductAgentTask(task);
+          // Go passes only a Cancel with a page and a turn that can be named.
+          if (!route || turn === "admitting") {
+            return taskFailure("TASK_NOT_FOUND");
           }
           if (turn !== "none") {
             // Go's turn: it takes the ticket, asks this process to stop the
@@ -557,13 +612,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             ? taskSuccess(command.data.taskId)
             : taskFailure("TASK_CANCEL_FAILED");
         } finally {
-          release();
+          release?.();
         }
       }
-      if (!chatGptTaskAdmissionReady()) {
-        return taskFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
-      }
-      if (!chatGptRoute()) return taskFailure("TASK_ROUTE_UNAVAILABLE");
 
       const admitted = await owner.admit({ origin: "owner" });
       if (admitted.status !== "done") {
@@ -593,7 +644,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       }
       return taskSuccess(task.taskId);
     } finally {
-      mutation.release();
+      mutation?.release();
     }
   }
 

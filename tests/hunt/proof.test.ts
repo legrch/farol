@@ -96,7 +96,7 @@ function proveMutation(
 
 describe("bounded Hunt mutation proof", () => {
   it(
-    "plants and kills exactly the five required defects",
+    "plants and kills exactly the four required defects",
     {
       meta: {
         hunt: { suiteId: "proof", testId: "required-mutations" },
@@ -117,9 +117,8 @@ describe("bounded Hunt mutation proof", () => {
           shrinkBudget: SHRINK_BUDGET,
         },
       };
-      expect(reports).toHaveLength(5);
+      expect(reports).toHaveLength(4);
       expect(reports.map((report) => report.status)).toEqual([
-        "killed",
         "killed",
         "killed",
         "killed",

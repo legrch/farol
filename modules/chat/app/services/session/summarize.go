@@ -22,7 +22,7 @@ const (
 func turnOver(code string) bool {
 	switch code {
 	case session.ContentInvalid.Error(), session.ContentOversized.Error(), session.QuestionsOverflow.Error(),
-		summaryCursorMissing, summaryCleanupFailed:
+		summaryCheckpointRefused, summaryCursorMissing, summaryCleanupFailed:
 		return true
 	}
 	return false

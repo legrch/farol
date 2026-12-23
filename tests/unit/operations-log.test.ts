@@ -1382,7 +1382,7 @@ function supportWith(
       buildId: "c".repeat(64),
     },
     configuration,
-    runtime: { state: "offline", errorCode: null, identity: null },
+    runtime: { state: "starting", errorCode: null, identity: null },
     capabilities: {
       nativeFilesystem: false,
       nativeAgent: false,

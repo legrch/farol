@@ -14,7 +14,7 @@ import type { ServiceStep } from "./services";
 
 export function composeChat(
   base: DesktopBase,
-  services: Pick<ServiceStep, "operationLedger" | "retainedConversation">,
+  services: Pick<ServiceStep, "preparedTasks" | "retainedConversation">,
 ) {
   const { cells } = base;
   const { activeDesktopIdentity, buildIdentity } = base.environment;
@@ -42,7 +42,7 @@ export function composeChat(
   // See apps/desktop/chat/assembly.ts.
   const chatTasks = assembleChatTasks({
     chatTask: cells.chatTask,
-    operationLedger: services.operationLedger,
+    preparedTasks: services.preparedTasks,
     retainedConversation: services.retainedConversation,
     chatGptRoute: cells.chat.route.get,
     goReadonlyConversation: cells.chat.readonlyConversation.get,
@@ -63,8 +63,8 @@ export function composeChat(
     pendingTask: cells.chatTask.readonlyTask.get,
     chatGptRoute: cells.chat.route.get,
     desktopGoCore: cells.desk.goCore.get,
+    preparedTasks: services.preparedTasks,
     buildId: buildIdentity.buildId,
-    now: () => Date.now(),
   });
 
   return {

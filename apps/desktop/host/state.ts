@@ -141,7 +141,6 @@ export function chatTaskCells() {
   return {
     readonlyTask: createCell<PendingChatGptReadonlyTask | null>(null),
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
-    stagingReady: createCell(true),
     stagingCleanups: createCleanups(),
   };
 }

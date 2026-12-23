@@ -247,6 +247,76 @@ about it. Where Go is deliberately stricter, a row keeps
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
+## The Go owner of the key and the app check (not yet called)
+
+`app/services/custody` owns the control plane key and the single Send of an app
+verification. Nothing composes it yet: the desktop still does both.
+
+- `Configure` is one key change: the checks in the desktop's order, the fence
+  begun in the settings document, the key file replaced, the fence settled or
+  released. A key file failure before its rename keeps the old key and releases
+  the fence; from the rename on it is unknown, the fence stays and nothing is
+  repeated. A settlement that failed is retained in memory and retried only by
+  the same key and tunnel over the same document; `Recovery` answers it.
+- `Claim` writes the exclusive claim file and then the pending record. Only a
+  done answer grants the Send. `Clear` withdraws the mark of an attempt that
+  stopped before sending; `Attempted` answers whether a challenge is consumed.
+- `Attach` records the answered challenge from the connector's own proof and
+  looks at the document again after reading it.
+- `infra/repos/custody` holds the key and claim files, `desktop/custody` answers
+  the record port over `app/services/settings`, and the package comment of the
+  service states the lock order.
+
+`tests/integration/connector-credential-cases.test.ts` records each path of the
+desktop with its answer, the order of its calls, the digests of the settings and
+the key, the claim bytes and the retained recovery;
+`tests/integration/custody` replays them. The rows are recorded again while the
+desktop still does this, with Go's core writing the settings, and are frozen at
+the switch.
+
+Where Go differs, on purpose:
+
+- `Claim` itself refuses a first claim over an unsettled check, which the desktop
+  refuses only before its route, and compares the scope's build.
+- `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
+  The desktop asks that before its route; at the dispatch intent it also lets an
+  attached proof stand for the challenge.
+- The pending record is written only if the settings owner, in its own turn,
+  still sees the claimed scope and the separate check's conditions. The desktop
+  compares the runtime generation alone there. A refusal is answered as unknown
+  and keeps the claim.
+- `Attach` records a proof only for the folder that is still selected, asked
+  after the proof was read and again in the settings owner's turn. The desktop
+  does not look again when the check names no scope.
+- A claim or pending record of unknown outcome is answered as unknown, although
+  its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
+  in the window. The switch maps the status, not the code.
+- A recovery change is not announced: each `Configure` answer carries it.
+
+### The switch
+
+It follows the settings switch: [Go is the only writer of the settings
+document](settings.md#how-the-desktop-asks).
+
+| Desktop today                                                        | Becomes                       |
+| -------------------------------------------------------------------- | ----------------------------- |
+| `connector.configure` and the key step of save-and-connect           | `computer.custody.configure`  |
+| `credentialRecovery()` (`configuration/connector.ts`)                | The last answer's recovery    |
+| The existence question (`connector/verify.ts`, `connector/check.ts`) | `computer.custody.attempted`  |
+| The claim and pending record at the dispatch intent                  | `computer.custody.claim`      |
+| The clearing of a send that did not happen                           | `computer.custody.clear`      |
+| `recordSecureMcpAttachment` (`connector/check.ts`)                   | `computer.custody.attach`     |
+| `status()` at launch (`boot/recover.ts`, `connector/credential.ts`)  | A command the service lacks   |
+| `reference()` before a start (`connector/start.ts`)                  | Named to the tunnel inside Go |
+
+The switch also needs the service's `ConnectorProcess` over the Go tunnel owner
+and its `VerificationProofs` over the connector session. It deletes
+`connector/{key,attempt,credential}.ts`, the retained fence of
+`configuration/connector.ts`, the attachment rules of `connector/check.ts` and
+the connector writers of `configuration/product.ts`. The native consent, the
+ChatGPT page, its admissions and the 45 second app receipt wait
+(`connector/wait.ts`) stay.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native

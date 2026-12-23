@@ -13,13 +13,7 @@ import { withinQuitDeadline } from "../quit/drain";
 
 export type LedgerBridge = Pick<
   OperationLedgerBridge,
-  | "prepare"
-  | "intent"
-  | "retain"
-  | "acknowledge"
-  | "discard"
-  | "recover"
-  | "read"
+  "prepare" | "intent" | "retain" | "acknowledge" | "recover" | "read"
 >;
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
@@ -43,6 +37,11 @@ export type OperationLedger = Readonly<
      * last write and cleanup, which Quit waits for. Refused once Quit claimed.
      */
     operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
+    /**
+     * A call of another owner of Go that writes this ledger, counted and waited
+     * for as one of its own. Refused unsent once nothing more is taken.
+     */
+    owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
     /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
@@ -107,8 +106,15 @@ export function createOperationLedger(
     writes = true,
   ): Promise<LedgerAnswer<T>> {
     const go = bridge();
-    if (!go || sealed) return Promise.resolve(none);
-    const answer = send(go)
+    return go ? count(() => send(go), writes) : Promise.resolve(none);
+  }
+
+  function count<T>(
+    send: () => Promise<LedgerAnswer<T>>,
+    writes: boolean,
+  ): Promise<LedgerAnswer<T>> {
+    if (sealed) return Promise.resolve(none);
+    const answer = send()
       // The bridge classifies its own failures; anything else may have been
       // sent.
       .catch((): LedgerAnswer<T> => ({ status: "unknown", code: FAILED }))
@@ -177,8 +183,7 @@ export function createOperationLedger(
     },
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
-    discard: (attempt, operationId) =>
-      call((go) => go.discard(attempt, operationId)),
+    owed: (send) => count(send, true),
     recover: (deep, fresh) =>
       call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
     read: (attempt) => call((go) => go.read(attempt), false),

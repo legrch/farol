@@ -387,10 +387,10 @@ const refused = (code: string) => ({ status: "refused" as const, code });
 
 // Answers the first change of one kind as the fault says; the rest are Go's.
 function once(h: Harness, kind: string, fault: ChangeFault) {
-  h.service.intercept = async (asked, send) => {
+  h.service.intercept = async (asked, send, values) => {
     if (asked !== kind) return send();
     h.service.intercept = undefined;
-    return fault(asked, send);
+    return fault(asked, send, values);
   };
 }
 

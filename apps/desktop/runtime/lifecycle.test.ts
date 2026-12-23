@@ -12,6 +12,8 @@ import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
 } from "../provider/journal";
+import { TaskRegistryBridge } from "../bridge/registry";
+import type { Json } from "../bridge/wire";
 import { startRouteBRuntime, type RouteBRuntime } from "./route";
 import {
   createRouteBTaskLifecycle,
@@ -19,13 +21,17 @@ import {
   type TaskContextDeletion,
 } from "./lifecycle";
 import { TaskMutationGate } from "../task/gate";
+import { behindCloses } from "../task/turns";
 import { failure, success } from "../../../src/pkg/kernel/domain/result";
 import { testOwner, wrapped, writingOwner } from "../../../tests/support/owner";
-import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import { judge, remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 
 const threadA = "0199c0de-0000-7000-8000-00000000c001";
 const threadB = "0199c0de-0000-7000-8000-00000000c002";
+
+// What a task command knows of a desktop that takes work.
+const OPEN = { closed: false, demo: false, pending: false, writable: true };
 
 // One task's ChatGPT conversation surface, as the product's route exposes it
 // to a Route B turn: it answers, and it can be disposed exactly once.
@@ -152,6 +158,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       // Refuses the claim of a turn, as Go does while a live promotion holds
       // the cross-process lease.
       claimRefused?: () => boolean;
+      // Stops Go's judgement of a close.
+      judgement?: ReturnType<typeof gate>;
     }> = {},
   ) {
     const root = await fs.realpath(
@@ -200,10 +208,17 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const lifecycle: RouteBTaskLifecycle = createRouteBTaskLifecycle({
       owns: (taskId) => route?.owns(taskId) ?? false,
       existingSurface: (taskId) => routes.get(taskId) ?? null,
+      holdsTask: (taskId) => owner.ref(taskId) !== null,
       beginTurn: () => undefined,
       endTurn: () => undefined,
       writable: () => true,
-      liveTask: (taskId) => registry.get(taskId) !== null,
+      steps: async (query) => {
+        if (query.command === "close" && hooks.judgement) {
+          hooks.judgement.open();
+          await hooks.judgement.wait();
+        }
+        return owner.steps(query);
+      },
       holdMutations: () => gates.tryEnter(),
       admissionReady: () => true,
       openTask,
@@ -256,10 +271,21 @@ describe("Route B task lifecycle composed as the product composes it", () => {
         return { kind: "refused", code: "TASK_ROUTE_UNAVAILABLE" };
       },
     );
-    route = await startRouteBRuntime({
-      ready: () => true,
-      surfaces: lifecycle,
-      owner: writingOwner(decided, {
+    // No compaction happens here: every turn starts under first-turn rules,
+    // and the checkpoint a turn would carry is never read.
+    const compact = vi.fn(async () =>
+      failure("FAROL_COMPACTION_STATE_FAILED" as const),
+    );
+    const prepareTurn = vi.fn(async () => success({ trustedContext: null }));
+    // Resolves as the next request or summary reaches the turn owner.
+    let arrived = (): void => {};
+    const arrival = () =>
+      new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+    // As the product composes it: a request first waits for a close under way.
+    const behind = behindCloses(
+      writingOwner(decided, {
         claimed: (threadId) => {
           registry.setLifecycle(threadId, "running");
         },
@@ -270,11 +296,16 @@ describe("Route B task lifecycle composed as the product composes it", () => {
           );
         },
       }),
-      // No compaction happens here: every turn starts under first-turn rules.
-      compaction: {
-        compact: async () => failure("FAROL_COMPACTION_STATE_FAILED"),
-        prepareTurn: async () => success({ trustedContext: null }),
-      },
+      (threadId) => lifecycle.closeUnderWay(threadId),
+    );
+    route = await startRouteBRuntime({
+      ready: () => true,
+      surfaces: lifecycle,
+      owner: wrapped(behind, (method, question, args) => {
+        if (method === "receive" || method === "summarize") arrived();
+        return question(...args);
+      }),
+      compaction: { compact, prepareTurn },
     });
     // A turn that reaches no page: its admission and, if it opens, its page.
     const turn = async (threadId: string) => {
@@ -297,11 +328,15 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       route,
       persist,
       agentInputRemovals,
+      compact,
+      prepareTurn,
+      gates,
+      arrival,
     };
   }
 
-  function post(route: RouteBRuntime, body: unknown) {
-    return fetch(`${route.endpoint.baseUrl}/responses`, {
+  function post(route: RouteBRuntime, body: unknown, endpoint = "responses") {
+    return fetch(`${route.endpoint.baseUrl}/${endpoint}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${route.endpoint.token}`,
@@ -338,7 +373,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
 
     // Closing A now must wait: its thread is between preparation and its
     // conversation run, not idle.
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_OPERATION_IN_PROGRESS",
     });
@@ -362,7 +397,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     await vi.waitFor(() => expect(route.owns(threadA)).toBe(false));
 
     // Once the turn settled, the close succeeds and removes everything once.
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
       agentInput: "removed",
@@ -448,7 +483,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const surfaceA = routes.get(threadA)!;
 
     // The close wins ownership and pauses inside its asynchronous cleanup.
-    const closing = lifecycle.close(threadA);
+    const closing = lifecycle.close(threadA, OPEN);
     await removal.reached;
     expect(lifecycle.closing(threadA)).toBe(true);
 
@@ -463,7 +498,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(stream).not.toContain("response.completed");
     expect(surfaceA.prompts).toHaveLength(1);
     expect(openTask).toHaveBeenCalledTimes(1);
-    await expect(lifecycle.close(threadA)).resolves.toEqual({
+    await expect(lifecycle.close(threadA, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_OPERATION_IN_PROGRESS",
     });
@@ -489,6 +524,110 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(surfaceA.prompts).toHaveLength(1);
     expect(routes.get(threadA)!.prompts).toEqual(["Continue A."]);
   });
+  it("reads nothing and asks no page for a request that arrived while a close was judged and went on", async () => {
+    const judgement = gate();
+    // The journal holds the second request until the close has ended.
+    const passed = gate();
+    const slow = gate();
+    passed.release();
+    const h = await compose({
+      judgement,
+      admission: { threadId: threadA, gates: [passed, slow] },
+    });
+    const first = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    expect(await first.text()).toContain("response.completed");
+    const surfaceA = h.routes.get(threadA)!;
+    h.prepareTurn.mockClear();
+
+    const closing = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const late = post(
+      h.route,
+      initialRequest(threadA, "turn-a-2", "Continue A."),
+    );
+    await reached;
+    judgement.release();
+    await expect(closing).resolves.toMatchObject({ ok: true });
+    slow.release();
+
+    const stream = await (await late).text();
+    expect(stream).toContain("response.failed");
+    expect(stream).toContain("TASK_CLOSING");
+    // Nothing was read, held or recorded for it, and no page was asked.
+    expect(h.prepareTurn).not.toHaveBeenCalled();
+    expect(h.openTask).toHaveBeenCalledTimes(1);
+    expect(surfaceA.prompts).toHaveLength(1);
+    expect(h.route.owns(threadA)).toBe(false);
+    expect(h.registry.get(threadA)).toBeNull();
+    // It left no record: repeated, it is a first turn on a new page.
+    const repeated = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-2", "Continue A."),
+    );
+    expect(await repeated.text()).toContain("response.completed");
+    expect(h.openTask).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a request that arrived while a close was judged go on where Go refused it, also a first turn", async () => {
+    const judgement = gate();
+    const h = await compose({ judgement });
+    // A close of a task Farol does not have, under the command's mutation.
+    const command = h.gates.tryEnter()!;
+    const refused = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const first = post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    await reached;
+    judgement.release();
+    await expect(refused).resolves.toEqual({
+      ok: false,
+      code: "TASK_NOT_FOUND",
+    });
+    command.release();
+    expect(await (await first).text()).toContain("response.completed");
+    expect(h.openTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no summary for a thread whose close was judged and went on", async () => {
+    const judgement = gate();
+    const h = await compose({ judgement });
+    const first = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    expect(await first.text()).toContain("response.completed");
+    const summary = {
+      model: "chatgpt",
+      input: [],
+      client_metadata: { thread_id: threadA },
+    };
+
+    const closing = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const late = post(h.route, summary, "responses/compact");
+    await reached;
+    judgement.release();
+    await expect(closing).resolves.toMatchObject({ ok: true });
+
+    const answer = await late;
+    expect(answer.status).toBe(422);
+    await expect(answer.json()).resolves.toEqual({
+      error: { code: "TASK_CLOSING" },
+    });
+    expect(h.compact).not.toHaveBeenCalled();
+    // With the close over, a summary is taken again.
+    await (await post(h.route, summary, "responses/compact")).text();
+    expect(h.compact).toHaveBeenCalledTimes(1);
+  });
+
   it("never re-admits a thread onto the private context a failed close left behind", async () => {
     const threadX = `thread-${randomUUID()}`;
     // Outcomes, in order: the clean start of a new thread, the close whose
@@ -504,7 +643,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(first.ok).toBe(true);
     expect(openTask).toHaveBeenCalledTimes(1);
     // The close reports the failed deletion instead of an unqualified success.
-    await expect(lifecycle.close(threadX)).resolves.toEqual({
+    await expect(lifecycle.close(threadX, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "failed",
       agentInput: "removed",
@@ -534,7 +673,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     // The removal cannot be saved: the task comes back whole, and nothing of
     // its private state was removed ahead of the save.
     persist.mockRejectedValueOnce(new Error("disk full"));
-    await expect(lifecycle.close(threadY)).resolves.toEqual({
+    await expect(lifecycle.close(threadY, OPEN)).resolves.toEqual({
       ok: false,
       code: "TASK_STATE_UNAVAILABLE",
     });
@@ -543,7 +682,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       removalsBefore,
     );
     // A save that succeeds removes the private state afterwards.
-    await expect(lifecycle.close(threadY)).resolves.toEqual({
+    await expect(lifecycle.close(threadY, OPEN)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
       agentInput: "removed",
@@ -561,7 +700,7 @@ describe("a first turn whose page cannot be opened", () => {
     const lifecycle = createRouteBTaskLifecycle({
       existingSurface: () => null,
       writable: () => true,
-      liveTask: () => true,
+      steps: async () => ({ status: "done", value: ["open"] }),
       holdMutations: () => ({ release: () => undefined }),
       admissionReady: () => true,
       openTask: async () => {
@@ -576,5 +715,252 @@ describe("a first turn whose page cannot be opened", () => {
       "TASK_STORE_FAILED",
     );
     expect(ended).toEqual(["thread"]);
+  });
+});
+
+describe("a close over Go's judgement", () => {
+  // A close of one idle task over steps the test scripts, with what it did.
+  function closing(
+    over: Partial<Parameters<typeof createRouteBTaskLifecycle>[0]> = {},
+  ) {
+    const did: string[] = [];
+    let lost = false;
+    const lifecycle = createRouteBTaskLifecycle({
+      owns: () => false,
+      existingSurface: () => null,
+      holdsTask: () => false,
+      beginTurn: () => undefined,
+      endTurn: () => undefined,
+      writable: () => true,
+      steps: judge((taskId) => productTask(taskId, "Codex task 1")),
+      holdMutations: () => ({ release: () => undefined }),
+      admissionReady: () => true,
+      openTask: async () => ({ ok: false, code: "UNUSED" }),
+      removeAgentInput: async () => void did.push("input"),
+      removeTask: async () => {
+        did.push("remove");
+        return { status: "done", value: null };
+      },
+      deleteContext: async () => {
+        did.push("context");
+        return lost ? "failed" : "deleted";
+      },
+      disposeRoute: () => void did.push("route"),
+      ...over,
+    });
+    return { did, lifecycle, lose: () => (lost = true) };
+  }
+
+  it("takes the steps in the order Go named them", async () => {
+    const h = closing();
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: true,
+      contextDeletion: "deleted",
+      agentInput: "removed",
+    });
+    expect(h.did).toEqual(["remove", "input", "context", "route"]);
+  });
+
+  it("reports the context as kept where the core is lost after the removal", async () => {
+    const h = closing({
+      removeTask: async () => {
+        h.lose();
+        return { status: "done", value: null };
+      },
+    });
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: true,
+      contextDeletion: "failed",
+      agentInput: "removed",
+    });
+    expect(h.did).toEqual(["input", "context", "route"]);
+  });
+
+  it.each([
+    [
+      { status: "unknown", code: "TASK_STATE_UNCONFIRMED", seen: null },
+      "TASK_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unavailable", code: "TASK_STATE_UNAVAILABLE" },
+      "TASK_STATE_UNAVAILABLE",
+    ],
+    [{ status: "refused", code: "TASK_NOT_FOUND" }, "TASK_NOT_FOUND"],
+  ] as const)(
+    "stops at a removal that is not proven (%o)",
+    async (answer, code) => {
+      const h = closing({ removeTask: async () => answer });
+      await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+        ok: false,
+        code,
+      });
+      expect(h.did).toEqual([]);
+      expect(h.lifecycle.closing(threadA)).toBe(false);
+    },
+  );
+
+  it("takes no step where the core is lost before the judgement", async () => {
+    const h = closing({
+      steps: async () => ({
+        status: "unavailable",
+        code: "TASK_STATE_UNAVAILABLE",
+      }),
+    });
+    await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(h.did).toEqual([]);
+    expect(h.lifecycle.closing(threadA)).toBe(false);
+  });
+
+  it.each([
+    [["input", "context", "remove", "route"]],
+    [["context", "route"]],
+    [["route", "remove", "input", "context"]],
+  ])(
+    "removes nothing private before the removal is done, also over %j",
+    async (steps) => {
+      const h = closing({
+        steps: async () => ({ status: "done", value: steps }),
+      });
+      await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(h.did).toEqual([]);
+    },
+  );
+
+  it("tells a request of a close under way whether it goes on", async () => {
+    const removal = gate();
+    const h = closing({
+      removeTask: async () => {
+        removal.open();
+        await removal.wait();
+        return { status: "done", value: null };
+      },
+    });
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+    const refused = h.lifecycle.close(threadA, { ...OPEN, pending: true });
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(false);
+    await refused;
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+    const closed = h.lifecycle.close(threadA, OPEN);
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(true);
+    // Also once Go has judged it and its steps run.
+    await removal.reached;
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(true);
+    removal.release();
+    await closed;
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+  });
+});
+
+describe("a first turn over an answer that contradicts the desktop", () => {
+  const clean = ["input", "context", "open"];
+  // The lifecycle over the real client of the registry, which holds a task of
+  // the thread and whose core answers `steps` with this.
+  async function over(
+    steps: readonly string[],
+    ports: Partial<Parameters<typeof createRouteBTaskLifecycle>[0]> = {},
+  ) {
+    const context = { profileId: "profile", backendGeneration: "1" };
+    const answers: Record<string, unknown> = {
+      "task.registry.open": {
+        revision: "1",
+        tasks: [
+          {
+            taskId: threadA,
+            sessionId: threadA,
+            turnId: "turn",
+            label: "Codex task 1",
+            hasComputer: false,
+            pinned: false,
+            lifecycle: "idle",
+            turnInFlight: false,
+          },
+        ],
+      },
+      "task.registry.steps": { steps: [...steps] },
+    };
+    const bridge = new TaskRegistryBridge({
+      verifiedContext: context,
+      request: async (method, _body, options = {}) => ({
+        status: "ok",
+        requestId: options.id!,
+        context,
+        ...(options.operationId === undefined
+          ? {}
+          : { operationId: options.operationId }),
+        data: answers[method] as Json,
+      }),
+    });
+    await bridge.open();
+    const before = bridge.state;
+    const did: string[] = [];
+    const lifecycle = createRouteBTaskLifecycle({
+      owns: () => false,
+      existingSurface: () => null,
+      holdsTask: (taskId) => bridge.ref(taskId) !== null,
+      beginTurn: () => void did.push("begin"),
+      endTurn: () => undefined,
+      writable: () => true,
+      steps: (query) => bridge.steps(query),
+      holdMutations: () => ({ release: () => undefined }),
+      admissionReady: () => true,
+      openTask: async () => {
+        did.push("open");
+        return { ok: false, code: "UNUSED" };
+      },
+      removeAgentInput: async () => void did.push("input"),
+      removeTask: async () => ({ status: "done", value: null }),
+      deleteContext: async () => {
+        did.push("context");
+        return "deleted";
+      },
+      disposeRoute: () => void did.push("route"),
+      ...ports,
+    });
+    return { bridge, before, did, lifecycle };
+  }
+  const surface = { runReadonlyTask: async () => new Promise<never>(() => {}) };
+
+  it.each([
+    ["over its open page", { existingSurface: () => surface }],
+    ["of a task it holds", {}],
+  ] as const)(
+    "takes no step of a clean-up answered %s",
+    async (_name, ports) => {
+      const h = await over(clean, ports);
+      await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(h.did).toEqual([]);
+      expect(h.bridge.state).toEqual(h.before);
+    },
+  );
+
+  // And where the answer had passed the client: the lifecycle looks again.
+  it.each([
+    ["over its open page", { existingSurface: () => surface }],
+    ["without the mutation", { holdMutations: () => null }],
+    ["of a task the registry holds", { holdsTask: () => true }],
+  ] as const)("clears nothing %s", async (_name, ports) => {
+    const h = await over(clean, {
+      holdsTask: () => false,
+      steps: async () => ({ status: "done", value: clean }),
+      ...ports,
+    });
+    await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(h.did).toEqual([]);
   });
 });

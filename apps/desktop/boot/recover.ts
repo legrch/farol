@@ -57,6 +57,9 @@ export async function recoverChat(
     setReady: cells.recovery.deepTestsReady.set,
   });
   proceed();
+  // Go removes the attachment copies that an earlier run left.
+  await done.preparedTasks.recover();
+  proceed();
   // Go reads the retained conversation: the route opens it, or home.
   const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);
   proceed();

@@ -110,7 +110,7 @@ func (d *disk) publishConnectionCheckFuse(entry check.Entry) (err error) {
 		return e
 	}
 	scope := entry.Scope
-	name := "app-verification-" + scope.ChallengeDigest + ".json"
+	name := check.ClaimName(scope.ChallengeDigest)
 	raw, e := json.Marshal(struct {
 		Schema          int           `json:"schema"`
 		OperationID     string        `json:"operationId"`

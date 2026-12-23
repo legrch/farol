@@ -95,6 +95,7 @@ type Follower = Parameters<SettingsLink["follow"]>;
 export type ChangeFault = (
   kind: string,
   send: () => Promise<SettingsReply>,
+  asked: Readonly<{ now: string; input: string }>,
 ) => Promise<SettingsReply>;
 
 /**
@@ -126,7 +127,9 @@ export class RuledConfigurationService extends ProductConfigurationService {
       change: (kind, now, input, revision) => {
         const send = () =>
           this.core!.documents.change(kind, now, input, revision);
-        return this.intercept ? this.intercept(kind, send) : send();
+        return this.intercept
+          ? this.intercept(kind, send, { now, input })
+          : send();
       },
       clear: (id) => this.core!.documents.clear(id),
       release: (id) => this.core!.documents.release(id),

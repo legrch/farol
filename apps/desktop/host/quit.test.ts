@@ -13,6 +13,9 @@ import { chatGptTaskConversation } from "../runtime/route";
 import { createRouteTurns } from "../task/turns";
 import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
+import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
+import { done, preparedBridge } from "../../../tests/support/prepared";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
 // The window itself is not under test here: what it is told, and its button.
@@ -86,6 +89,7 @@ async function fixture(
     close: async () => void log.push("close:relay"),
   });
   const drained = createCell(false);
+  const stagingCleanups = createCleanups();
   let quitting = false;
   const startup = createSequence(() => quitting);
   const take = (name: string) => () => {
@@ -116,10 +120,7 @@ async function fixture(
       chatGptPartition: "chatgpt",
       runtimePartition: "runtime",
     },
-    statePaths: () => ({
-      state: root,
-      attachmentStaging: path.join(root, "staging"),
-    }),
+    statePaths: () => ({ state: root }),
     windowMode: "hidden",
     selectedVisibleTestPlacement: () => {
       throw new Error("no window in a hidden run");
@@ -136,7 +137,16 @@ async function fixture(
     previousHostAdmissionReady: options.previousRunClean ?? true,
     compiledGoCore:
       options.compiledGoCore === undefined ? {} : options.compiledGoCore,
-    stagingCleanups: createCleanups(),
+    stagingCleanups,
+    preparedTasks: createPreparedTasks(
+      () =>
+        preparedBridge({
+          cancel: async () =>
+            done({ removed: options.attachment !== "copies-that-stay" }),
+        }),
+      createOperationLedger(() => null),
+      stagingCleanups,
+    ),
     desktopAdmission: {
       beginQuit: () => {
         quitting = true;
@@ -171,6 +181,7 @@ async function fixture(
     savedBridge: { get: () => null, set: () => {} },
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
+    commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     stopAndConfirmComputerMcp: async () => {},
@@ -320,8 +331,7 @@ describe("quit assembly", () => {
   });
 
   it("leaves the drain unconfirmed when the attachment cleanup rejects", async () => {
-    // Not an operation id: the real discard refuses it.
-    const f = await fixture({ attachment: "not-an-operation" });
+    const f = await fixture({ attachment: "copies-that-stay" });
     assembleQuit(f.ports);
     f.quit();
     await ended(f.log);
@@ -482,6 +492,7 @@ describe("quit assembly", () => {
     const go = scriptedLink();
     const turns = createRouteTurns({
       connect: () => go.link,
+      closeUnderWay: () => null,
       desktop: {
         stop: async () => "cancelled",
         tasksChanged: () => undefined,

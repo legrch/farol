@@ -93,16 +93,34 @@ page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, and any lost before the submit, leaves the summary unsent and the
 session open; a submit it took stays unknown. A completed turn with no usable
-output is stored blocked first, then its attempt goes, then its fence. A source
-is retired only once the desktop says the stored conversation address is
-cleared.
+output is stored blocked first, then its attempt goes, then its fence. Only a
+completed turn stores a code that says so: the desktop's check of a history sees
+no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
+in its place. A source is retired only once the desktop says the stored
+conversation address is cleared.
+
+What a summary may claim is read from the original history the store holds
+(`domain/session/evidence.go`): the receipts, the calls with no result and what
+the checkpoint the history carries had proven. The desktop reads that checkpoint
+off the host's wire and uploads it beside the page's answer. It counts only where
+the stored history names its id in a transport marker: a history that names none
+carries none, as the replaced TypeScript had it, and one bound elsewhere or
+another than the history names blocks the compaction with
+`SUMMARY_CHECKPOINT_REFUSED`, as an unreadable one does. Where the store has
+its own record of it, that record counts, and the uploaded copy only once the
+store has proven it has none. A record that cannot be read concludes nothing: the
+turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
+holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
+too: `chat.session.open` answers them and the desktop's codec applies them.
 
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
 fence that cannot be reconciled is held by a sentinel record. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
-and only once every task, attempt and session was read. `Shown` is what a
-restored task shows. The orphan sweep removes only contexts whose every
+and only once every task, attempt and session was read. After the fence follows
+the store, the start writes what it concluded to `summary-fence-recovery.json`
+in the state directory, for diagnostics only; a write that fails decides
+nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
 `desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
@@ -653,12 +671,16 @@ steps that take it, so one owner writes the ledger at a time.
 ### The desktop side
 
 `desktop/operation` serves `chat.operation.*`; a launch without a state directory
-has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
+has none of them. Its `prepare` and `intent` take the journal of a deep-test
+attempt only: the shared journal's preview and intent are written by the prepared
+task's owner, in process. `apps/desktop/chat/ledger.ts` is the one caller in the
+app:
 
-- a Send follows only a granted answer to its own `intent`; any other answer that
-  is not a plain refusal drops the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent: a
+  deep test's `intent`, an attachment task's `chat.task.submit`; any other answer
+  that is not a plain refusal drops the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
-  a discard keeps refused and unknown apart up to the window;
+  a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
 - from the Quit claim no command that writes is admitted, no preview is kept and
   no Send is permitted or clicked. A command already admitted (a submit, cancel,
@@ -675,6 +697,71 @@ has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
 `apps/desktop/update/obligations.ts` still reads the files, never writing them,
 for the tools that run without a core; its schema is
 `src/apps/desktop/chatgpt/record.ts`.
+
+## Prepared ChatGPT task
+
+`app/services/task` holds the one task the owner is looking at, read-only or
+attachment, and `desktop/task` serves it as `chat.task.*`. The rules are in
+`domain/task`. The task is in memory only: a restart forgets it, and nothing was
+sent. It lives ten minutes and is expired at that moment, not after it, by Go's
+monotonic clock or by the wall clock, whichever gets there first: the monotonic
+one stands still while the Mac sleeps, and a wall clock set back lengthens
+nothing. The desktop's `expiresAt` is what the preview shows.
+
+The desktop sends the facts only it knows with every question: its build and
+what the saved settings say now (review required, the digest of the verified
+ChatGPT record and its build, the computer generation, the last workspace check
+and which workspaces have an identity). No facts are stored. `current` answers,
+and writes nothing:
+
+- `refusal`: why a new preview may not be made, in the order the owner is told;
+- of a held task: the `code` that stops it, whether the preview is to be dropped,
+  whether it still `stands` to be shown again and whether the account may be
+  asked about (`confirmable`).
+
+A read-only task has no record and no copy: its one Send is the Go read intent
+(see [admission](admission.md)). An attachment task has both:
+
+- `prepare` copies the picked files, then records the operation; a record that
+  was not stored keeps no copy. Of two preparations one is held. `current` and
+  `prepare` name the preview the desktop still shows: a held one that was not
+  sent and is named no more, its cancel having never arrived, holds nothing back,
+  and the next preparation gives it up, its copies and record included;
+- the files are copied with no other command waiting: `chat.task.prepare` alone
+  is served concurrently. Meanwhile `prepare` and `current` refuse as pending,
+  and a `cancel` of that operation is answered at once: nothing of it is held or
+  recorded. A copy that takes more than 4 seconds is refused; what it brings is
+  removed when the read returns, and no other file is taken in until then. A
+  core that is shut down does not wait for it;
+- `submit` judges the task again, reads its copies again and records the intent.
+  The permit is of the moment it was asked. A refused intent leaves the preview;
+  an intent that may be stored is answered unknown, its copies are removed and no
+  later call of this process grants it;
+- `cancel` removes the copies and discards a record that was never sent, or
+  leaves the record to the next start (`keepRecord`). It answers whether the
+  copies are gone and, beside that, a discard that was refused or unproven: the
+  desktop reports a clean-up as failed only where the removal is not confirmed,
+  and after its ledger closed it still asks, leaving the record;
+- `recover` removes what an earlier run left, once, before anything is taken in.
+
+`infra/repos/staging` keeps the copies under
+`<state>/attachment-staging/<operation id>/`, directories 0700 and files 0600:
+one to four distinct plain files of this user with one name each, at most 10 MiB
+a file and 20 MiB together. A copy that cannot be removed is reported, and no
+further file is taken in until the next start. It supports macOS and Linux;
+elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
+file name reaches a log or a code. The path the picker answered crosses the wire
+once.
+
+`apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
+opens the picker, builds the prompt and drives the page. It asks `current` before
+the picker and before the permit, counts the calls that write the ledger with its
+own, keeps no preview and permits no click from the Quit claim on, and lets Quit
+wait for every removal of copies (`attachment-staging`): first for the admitted
+commands, which may still start one, then for the removals, so that a late
+failure is in the drain receipt. The core is closed all the same. The saved
+conversation is still asked at the same three points: after the picker, before
+the permit and directly before the click.
 
 ## Turn and five-slot scheduling
 

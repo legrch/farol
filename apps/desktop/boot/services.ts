@@ -6,6 +6,7 @@ import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridg
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
@@ -50,6 +51,15 @@ export function composeServices(
   // Go's ledger of ChatGPT operations, over whichever core is there.
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
+  );
+  // Go's prepared ChatGPT task; its removals of copies are what Quit waits for.
+  const preparedTasks = createPreparedTasks(
+    () => cells.desk.goCore.get()?.preparedTasks ?? null,
+    operationLedger,
+    cells.chatTask.stagingCleanups,
+    () =>
+      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
+        ?.operationId,
   );
   // Go's saved conversation, as it last answered it.
   const retainedConversation = createRetainedConversation(
@@ -189,6 +199,7 @@ export function composeServices(
     chatGptSignInBlocked,
     bridge,
     operationLedger,
+    preparedTasks,
     retainedConversation,
   };
 }

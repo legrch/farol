@@ -343,7 +343,7 @@ describe("content-free support export", () => {
           error: "SETTINGS_READ_FAILED" as const,
         },
         runtime: {
-          state: "failed" as const,
+          state: "starting" as const,
           errorCode: null,
           identity: null,
         },

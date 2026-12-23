@@ -135,6 +135,8 @@ export function goOverRegistry(go: FakeRegistry) {
       go.close(...args),
     ),
     drain: answering(() => go.drain()),
+    // A judgement writes nothing, so what the desktop holds stays.
+    steps: (...args: Parameters<FakeRegistry["steps"]>) => go.steps(...args),
   };
 
   const connect = (callbacks: RouteTurnCallbacks): RouteTurnLink => {

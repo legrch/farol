@@ -5,6 +5,10 @@
 //
 // An "ok" answer is done, a "refused" one wrote nothing and an "unknown" one may
 // have written. A done intent permits the one Send only where it says granted.
+//
+// prepare and intent take the journal of a deep test attempt only. The shared
+// journal's preview and intent are the task owner's, which writes them in
+// process: a desktop call could otherwise grant a Send past its rules.
 package operation
 
 import (
@@ -21,7 +25,6 @@ func Methods(service *ledger.Service) map[string]desktop.Method {
 		"chat.operation.intent":      intent(service),
 		"chat.operation.retain":      retain(service),
 		"chat.operation.acknowledge": acknowledge(service),
-		"chat.operation.discard":     discard(service),
 		"chat.operation.recover":     recovery(service),
 		"chat.operation.read":        read(service),
 	}

@@ -9,6 +9,7 @@ import {
   type LedgerBridge,
   type OperationLedger,
 } from "../../apps/desktop/chat/ledger";
+import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import {
   recoverChatGptTask,
   recoveredOperations,
@@ -19,6 +20,7 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import { createCleanups } from "../../apps/desktop/host/cleanups";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -237,6 +239,53 @@ const done = <T>(answer: LedgerAnswer<T>): T => {
   return answer.value;
 };
 
+// The shared journal's preview and intent are Go's task owner's: the desktop
+// writes them only as an attachment task and its Send.
+const facts = {
+  buildId: build.buildId,
+  settings: {
+    reviewRequired: false,
+    account: "a".repeat(64),
+    accountBuildId: build.buildId,
+    computerGeneration: "1",
+    workspaces: [],
+  },
+};
+
+function attach(
+  host: DesktopGoCore,
+  at: Profile,
+  operationId: string = randomUUID(),
+) {
+  const file = path.join(at.home, `${randomUUID()}.txt`);
+  fs.writeFileSync(file, "private", { mode: 0o600, flag: "wx" });
+  return host.preparedTasks.prepare({
+    operationId,
+    kind: "attachment",
+    facts,
+    paths: [{ path: file }],
+  });
+}
+
+const submit = (host: DesktopGoCore, operationId: string) =>
+  host.preparedTasks.submit({ operationId, facts });
+
+/** Whether any call of the desktop still grants a Send of a stored operation. */
+async function granted(
+  ledger: OperationLedger,
+  host: DesktopGoCore,
+  operationId: string,
+) {
+  const answers = [
+    await ledger.permit(null, operationId),
+    await submit(host, operationId),
+  ] as const;
+  return (
+    answers[0].status === "done" ||
+    (answers[1].status === "done" && answers[1].value.granted)
+  );
+}
+
 // A file the TypeScript journal wrote, one for each phase.
 function oldFile(
   at: Profile,
@@ -282,7 +331,7 @@ it.each([
     const { operationId, bytes } = oldFile(at, phase, state);
     const before = fs.statSync(sharedFile(at), { bigint: true });
     for (let start = 0; start < 2; start++)
-      await run(at, async (ledger) => {
+      await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger, true);
         expect(started.retained).toBeNull();
         expect(started.recordObservation).not.toHaveBeenCalled();
@@ -290,9 +339,9 @@ it.each([
           ok: false,
           code: "CHATGPT_TASK_JOURNAL_FAILED",
         });
-        expect((await ledger.permit(null, operationId)).status).not.toBe(
-          "done",
-        );
+        expect(await granted(ledger, host, operationId)).toBe(false);
+        // The closed journal takes no new task either.
+        expect((await attach(host, at)).status).toBe("refused");
       });
     expect(fs.readFileSync(sharedFile(at))).toEqual(bytes);
     const after = fs.statSync(sharedFile(at), { bigint: true });
@@ -314,7 +363,7 @@ it.each([
     const next = randomUUID();
     await run(
       at,
-      async (ledger) => {
+      async (ledger, _bridge, host) => {
         const started = await recover(ledger, true);
         expect(started.retained).toBeNull();
         expect(started.recordObservation).not.toHaveBeenCalled();
@@ -325,11 +374,9 @@ it.each([
         expect(fs.readFileSync(sharedFile(at)).equals(bytes)).toBe(
           phase !== "prepared",
         );
-        expect((await ledger.permit(null, operationId)).status).not.toBe(
-          "done",
-        );
-        done(await ledger.prepare(null, next, "readonly"));
-        expect(await ledger.permit(null, next)).toEqual({ status: "done" });
+        expect(await granted(ledger, host, operationId)).toBe(false);
+        done(await attach(host, at, next));
+        expect(done(await submit(host, next)).granted).toBe(true);
         done(await ledger.retain(null, next, completed, false));
         done(await ledger.acknowledge(null, next));
       },
@@ -337,9 +384,9 @@ it.each([
     );
     await run(
       at,
-      async (ledger) => {
+      async (ledger, _bridge, host) => {
         await recover(ledger, true);
-        done(await ledger.prepare(null, randomUUID(), "readonly"));
+        done(await attach(host, at));
       },
       true,
     );
@@ -359,29 +406,26 @@ it.each([
     const at = profile();
     const { operationId } = oldFile(at, phase, state);
     for (let start = 0; start < 2; start++)
-      await run(at, async (ledger) => {
+      await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger);
         expect(started.retained?.result?.state ?? null).toBe(delivered);
         expect(started.recordObservation).toHaveBeenCalledTimes(
           delivered === null ? 0 : 1,
         );
         expect(done(await ledger.read(null))?.phase).toBe(next);
-        expect((await ledger.permit(null, operationId)).status).not.toBe(
-          "done",
-        );
+        expect(await granted(ledger, host, operationId)).toBe(false);
       });
   },
   60_000,
 );
 
 it("keeps a new journal open for a fresh start without history", async () => {
-  await run(profile(), async (ledger) => {
+  const at = profile();
+  await run(at, async (ledger, _bridge, host) => {
     await recover(ledger, true);
     const operationId = randomUUID();
-    done(await ledger.prepare(null, operationId, "readonly"));
-    expect(await ledger.permit(null, operationId)).toEqual({
-      status: "done",
-    });
+    done(await attach(host, at, operationId));
+    expect(done(await submit(host, operationId)).granted).toBe(true);
   });
 });
 
@@ -398,19 +442,22 @@ it.each([false, true])(
       const at = profile();
       const operationId = randomUUID();
       const attempt = deep ? operationId : null;
-      await run(at, async (ledger) => {
+      await run(at, async (ledger, _bridge, host) => {
         await recover(ledger);
-        done(await ledger.prepare(attempt, operationId, "readonly"));
+        if (deep) done(await ledger.prepare(attempt, operationId, "readonly"));
+        else done(await attach(host, at, operationId));
         if (stoppedIn === "prepared") return;
-        expect(await ledger.permit(attempt, operationId)).toEqual({
-          status: "done",
-        });
+        if (deep)
+          expect(await ledger.permit(attempt, operationId)).toEqual({
+            status: "done",
+          });
+        else expect(done(await submit(host, operationId)).granted).toBe(true);
         if (stoppedIn === "dispatch_intent") return;
         done(await ledger.retain(attempt, operationId, completed, false));
         if (stoppedIn === "result_retained") return;
         done(await ledger.acknowledge(attempt, operationId));
       });
-      await run(at, async (ledger) => {
+      await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger);
         const waiting = deep
           ? (started.deep[0] ?? null)
@@ -420,9 +467,11 @@ it.each([false, true])(
         else if (stoppedIn === "result_retained")
           expect(waiting?.result).toMatchObject(completed);
         else expect(waiting).toBeNull();
-        expect((await ledger.permit(attempt, operationId)).status).not.toBe(
-          "done",
-        );
+        if (deep)
+          expect((await ledger.permit(attempt, operationId)).status).not.toBe(
+            "done",
+          );
+        else expect(await granted(ledger, host, operationId)).toBe(false);
       });
     }
   },
@@ -432,16 +481,17 @@ it.each([false, true])(
 it("takes no change in a core that the desktop start did not recover", async () => {
   const at = profile();
   const operationId = randomUUID();
-  await run(at, async (ledger) => {
+  await run(at, async (ledger, _bridge, host) => {
     await recover(ledger);
-    done(await ledger.prepare(null, operationId, "readonly"));
+    done(await attach(host, at, operationId));
   });
   const bytes = fs.readFileSync(sharedFile(at));
-  await run(at, async (ledger) => {
-    expect(await ledger.permit(null, operationId)).toEqual({
+  await run(at, async (ledger, _bridge, host) => {
+    expect(await attach(host, at)).toEqual({
       status: "refused",
       code: "CHATGPT_TASK_JOURNAL_FAILED",
     });
+    expect(await granted(ledger, host, operationId)).toBe(false);
     expect(done(await ledger.read(null))?.phase).toBe("prepared");
   });
   expect(fs.readFileSync(sharedFile(at))).toEqual(bytes);
@@ -456,15 +506,15 @@ it("recovers once in a core process", async () => {
 });
 
 it("permits one Send when two callers ask for the same operation", async () => {
-  await run(profile(), async (ledger, bridge) => {
+  const at = profile();
+  await run(at, async (ledger, _bridge, host) => {
     await recover(ledger);
     const operationId = randomUUID();
-    done(await ledger.prepare(null, operationId, "readonly"));
-    const second = createOperationLedger(() => bridge);
+    done(await attach(host, at, operationId));
     const permits = await Promise.all([
-      ledger.permit(null, operationId),
-      second.permit(null, operationId),
-      ledger.permit(null, operationId),
+      submit(host, operationId),
+      submit(host, operationId),
+      submit(host, operationId),
     ]);
     expect(permits.map((permit) => permit.status).sort()).toEqual([
       "done",
@@ -479,49 +529,45 @@ it.each(["quit", "lost"])(
   async (how) => {
     const at = profile();
     const operationId = randomUUID();
-    await run(at, async (ledger, bridge) => {
+    await run(at, async (ledger, _bridge, host) => {
       await recover(ledger);
-      done(await ledger.prepare(null, operationId, "readonly"));
+      done(await attach(host, at, operationId));
+      const go = host.preparedTasks;
+      // The owner answers, and with "lost" the answer does not arrive.
+      const tasks = createPreparedTasks(
+        () => ({
+          recover: () => go.recover(),
+          current: (query) => go.current(query),
+          prepare: (command) => go.prepare(command),
+          cancel: (id, keepRecord) => go.cancel(id, keepRecord),
+          submit: async (command) => {
+            const answer = await go.submit(command);
+            return how === "lost"
+              ? { status: "unknown", code: "CHATGPT_TASK_JOURNAL_FAILED" }
+              : answer;
+          },
+        }),
+        ledger,
+        createCleanups(),
+      );
+      const permit = tasks.submit(operationId, facts);
       if (how === "quit") {
-        const permit = ledger.permit(null, operationId);
         ledger.stop();
         expect(await permit).toMatchObject({ status: "unknown" });
         await ledger.seal(Date.now() + 5_000, Promise.resolve());
         return;
       }
-      const dropping = createOperationLedger(() => ({
-        ...pick(bridge),
-        intent: async (attempt, id) => {
-          await bridge.intent(attempt, id);
-          return { status: "unknown", code: "CHATGPT_TASK_JOURNAL_FAILED" };
-        },
-      }));
-      expect(await dropping.permit(null, operationId)).toMatchObject({
-        status: "unknown",
-      });
-      expect(await dropping.saved()).toBe(false);
+      expect(await permit).toMatchObject({ status: "unknown" });
+      expect(await ledger.saved()).toBe(false);
     });
-    await run(at, async (ledger) => {
+    await run(at, async (ledger, _bridge, host) => {
       expect((await recover(ledger)).retained?.result).toMatchObject(
         interrupted,
       );
-      expect((await ledger.permit(null, operationId)).status).not.toBe("done");
+      expect(await granted(ledger, host, operationId)).toBe(false);
     });
   },
 );
-
-// The bridge is a class: its methods do not spread.
-function pick(bridge: LedgerBridge): LedgerBridge {
-  return {
-    prepare: (...input) => bridge.prepare(...input),
-    intent: (...input) => bridge.intent(...input),
-    retain: (...input) => bridge.retain(...input),
-    acknowledge: (...input) => bridge.acknowledge(...input),
-    discard: (...input) => bridge.discard(...input),
-    recover: (...input) => bridge.recover(...input),
-    read: (...input) => bridge.read(...input),
-  };
-}
 
 // The other record the same process keeps for the chat window.
 it("keeps the saved conversation across core processes", async () => {
@@ -573,8 +619,8 @@ async function lostBeforeTheRecord(at: Profile): Promise<string> {
       routed: true,
       address: older,
     });
-    done(await ledger.prepare(null, operationId, "readonly"));
-    expect(await ledger.permit(null, operationId)).toEqual({ status: "done" });
+    done(await attach(host, at, operationId));
+    expect(done(await submit(host, operationId)).granted).toBe(true);
     const core = host as unknown as {
       client: { child: { kill(signal: string): void; once: Function } };
     };
@@ -672,13 +718,14 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
 // A finished task nobody acknowledged: the reset names what it dismissed, and
 // the desktop holds no result of it to deliver.
 it("forgets a finished result that a reset dismissed", async () => {
-  await starts(profile(), async (ledger, _bridge, host) => {
+  const at = profile();
+  await starts(at, async (ledger, _bridge, host) => {
     await recover(ledger, true);
     const owner = conversation(host);
     await owner.recover(null);
     const operationId = randomUUID();
-    done(await ledger.prepare(null, operationId, "readonly"));
-    expect(await ledger.permit(null, operationId)).toEqual({ status: "done" });
+    done(await attach(host, at, operationId));
+    expect(done(await submit(host, operationId)).granted).toBe(true);
     const kept = done(await ledger.retain(null, operationId, completed, false));
     let waiting: ChatGptTaskJournalRecord | null = kept;
     const handler = createConfigurationChatgpt(

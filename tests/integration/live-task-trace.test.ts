@@ -477,7 +477,6 @@ function main(
       state: path.join(root, "state"),
       secureMcpLaunch: path.join(root, "launch"),
       contextContinuity: path.join(root, "context"),
-      summaryFenceRecovery: path.join(root, "recovery", "fence.json"),
       codexAgentAssignments: path.join(root, "assignments"),
       codexHostProbe: path.join(root, "probe"),
     }),

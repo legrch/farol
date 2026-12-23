@@ -98,6 +98,8 @@ export const unknownCodes = [
   "HOST_HANDOFF_UNKNOWN",
   "SUMMARY_ENGINE_NOT_SELECTED",
   "SUMMARY_OBSERVATION_FAILED",
+  "SUMMARY_CHECKPOINT_REFUSED",
+  "SUMMARY_CHECK_REFUSED",
   "awaiting_confirmation",
   "not_offered",
   "retired",

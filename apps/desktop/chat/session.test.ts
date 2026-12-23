@@ -46,7 +46,6 @@ function build(
     route?: { currentConversationUrl: () => string | null } | null;
     readonly?: boolean;
     direct?: boolean;
-    discard?: ChatGptSessionPorts<Failure>["operationLedger"]["discard"];
     window?: BrowserWindow | null;
     env?: Record<string, string | undefined>;
     dialog?: (
@@ -84,11 +83,6 @@ function build(
     chatGptRoute: () => state.route,
     goReadonlyConversation: () => (state.readonly ? {} : null),
     directChatStart: () => (state.direct ? {} : null),
-    operationLedger: {
-      discard:
-        options.discard ??
-        (async () => ({ status: "done", value: {} as never })),
-    },
     window: () => state.window,
     activeDesktopIdentity: { chatGptPartition: "persist:farol-test" },
     buildIdentity: { buildId: "build-7" },
@@ -302,36 +296,6 @@ describe("conversation retention", () => {
   });
 });
 
-describe("discarding a prepared task", () => {
-  it("asks the ledger once and says that it was discarded", async () => {
-    const discard = vi.fn(async () => ({
-      status: "done" as const,
-      value: {} as never,
-    }));
-    const { subject } = build({ discard });
-    await expect(subject.discardPrepared(operationId)).resolves.toMatchObject({
-      status: "done",
-    });
-    expect(discard).toHaveBeenCalledExactlyOnceWith(null, operationId);
-  });
-
-  it.each(["refused", "unknown"] as const)(
-    "keeps the answer, and asks once, when the ledger answers %s",
-    async (status) => {
-      const discard = vi.fn(async () => ({
-        status,
-        code: "CHATGPT_TASK_JOURNAL_FAILED",
-      }));
-      const { subject } = build({ discard });
-      await expect(subject.discardPrepared(operationId)).resolves.toEqual({
-        status,
-        code: "CHATGPT_TASK_JOURNAL_FAILED",
-      });
-      expect(discard).toHaveBeenCalledOnce();
-    },
-  );
-});
-
 describe("attachment selection", () => {
   const e2e = (attachments: string | undefined) => ({
     FAROL_E2E: "1",
@@ -448,39 +412,5 @@ describe("attachment selection", () => {
     await expect(subject.selectedAttachmentPaths()).resolves.toBe("invalid");
     state.window = ownerWindow;
     await expect(subject.selectedAttachmentPaths()).resolves.toBe("cancelled");
-  });
-});
-
-describe("attachment staging failure", () => {
-  it.each([
-    ["ATTACHMENT_TYPE_UNSUPPORTED", "CHATGPT_ATTACHMENT_TYPE_UNSUPPORTED"],
-    ["ATTACHMENT_TOO_LARGE", "CHATGPT_ATTACHMENT_TOO_LARGE"],
-    ["ATTACHMENT_TOTAL_TOO_LARGE", "CHATGPT_ATTACHMENT_TOO_LARGE"],
-    ["ATTACHMENT_SOURCE_MISSING", "CHATGPT_ATTACHMENT_REFERENCE_MISSING"],
-    ["ATTACHMENT_REFERENCE_MISSING", "CHATGPT_ATTACHMENT_REFERENCE_MISSING"],
-    ["ATTACHMENT_REFERENCE_CHANGED", "CHATGPT_ATTACHMENT_REFERENCE_MISSING"],
-    ["ATTACHMENT_SELECTION_INVALID", "CHATGPT_ATTACHMENT_SELECTION_INVALID"],
-    ["ATTACHMENT_DUPLICATE_NAME", "CHATGPT_ATTACHMENT_SELECTION_INVALID"],
-    ["ATTACHMENT_EMPTY", "CHATGPT_ATTACHMENT_SELECTION_INVALID"],
-    ["ATTACHMENT_SOURCE_UNSAFE", "CHATGPT_ATTACHMENT_SELECTION_INVALID"],
-    ["SOMETHING_ELSE", "CHATGPT_ATTACHMENT_STAGING_FAILED"],
-    ["", "CHATGPT_ATTACHMENT_STAGING_FAILED"],
-  ])("maps the error %s to %s", (message, failure) => {
-    const { subject } = build();
-    expect(subject.attachmentStagingFailure(new Error(message))).toEqual({
-      failure,
-    });
-  });
-
-  it.each([
-    "ATTACHMENT_TYPE_UNSUPPORTED",
-    null,
-    undefined,
-    { message: "ATTACHMENT_EMPTY" },
-  ])("treats %o, which is not an Error, as a staging failure", (error) => {
-    const { subject } = build();
-    expect(subject.attachmentStagingFailure(error)).toEqual({
-      failure: "CHATGPT_ATTACHMENT_STAGING_FAILED",
-    });
   });
 });

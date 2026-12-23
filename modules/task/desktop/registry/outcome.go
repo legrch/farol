@@ -25,6 +25,15 @@ var codes = []struct {
 	{registry.ErrRevision, owner.ErrUnavailable.Code()},
 	{registry.ErrBusy, "AGENT_ALREADY_RUNNING"},
 	{registry.ErrUnresolved, "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"},
+	{registry.ErrPending, "TASK_OPERATION_IN_PROGRESS"},
+	{registry.ErrFixtures, "TASKS_UNAVAILABLE"},
+	{registry.ErrUnwritable, "TASK_STATE_UNAVAILABLE"},
+	{registry.ErrUnverified, "CHATGPT_CONNECTION_NOT_VERIFIED"},
+	{registry.ErrPageless, "TASK_ROUTE_UNAVAILABLE"},
+	{registry.ErrUnbound, "TASK_CANCEL_NOT_YET_BOUND"},
+	{registry.ErrClosing, "TASK_CLOSING"},
+	{registry.ErrClaimed, "TASK_ROUTE_BUSY"},
+	{registry.ErrIdentity, "TASK_IDENTITY_INVALID"},
 }
 
 // refusal is the closed answer to a change that was not made, or that may have

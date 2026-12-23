@@ -744,26 +744,10 @@ The bridge still uses the original operation ID, and reading an unknown operatio
 after reconnect cannot turn it into a new Send. Protocol method registration does
 not establish provider capability or normal startup qualification.
 
-`apps/desktop/bridge/task.ts` uses this routed surface through the existing
-verified desktop `Client`. It snapshots the selected handle, request and backend
-context; checks the actual reply and nested dispatch/operation identities; and
-preserves partial lineage on unknown outcomes. An attempted effect ID remains
-consumed after refusal or loss. The adapter neither selects a provider nor
-reconnects or resends. An actual Client timeout closes that transport; a mock
-allowing subsequent reads on the same Client is not recovery evidence. Reading
-retained Go state after transport loss requires a separately trusted connection
-to the original retained owner, without issuing another mutation.
-
-The controlled cross-language Task journey uses the actual TypeScript Client and
-TaskBridge, inherited pipes, Go Server/TaskSurface, Task Owner and concrete Codex
-adapter. Its scripted provider records one connection/thread and two turns for
-same-thread follow-up, with useful progress before retained completion. A lost
-provider reply retains the original unknown operation; a duplicate effect ID
-and a new Create are both refused without another physical Send. The desktop
-pipe remains connected in that fault, so it does not qualify transport recovery.
-Follow-up and lost-reply each passed scoped runs; this is not a complete green
-run of the final suite bytes. The fixture directly selects TaskSurface and does
-not exercise the settings-backed selector or qualify native persistence/startup.
+No desktop code calls this routed surface: the protocol methods are registered
+in Go, and the TypeScript adapter and its cross-language journey, which nothing
+in the product reached, are removed. A future caller must preserve the original
+operation ID, partial lineage on unknown outcomes, and never reconnect or resend.
 
 The Task service rechecks the original parent after capability waits, before
 admission, before dispatch and before returning a mutation result. Withdrawal

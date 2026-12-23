@@ -1,0 +1,156 @@
+package connector
+
+import (
+	"strings"
+	"testing"
+)
+
+// verifying is a ready runtime with a prepared challenge over one verified
+// folder.
+func verifying() (Settings, AppScope) {
+	workspace, tunnel, pending := "11111111-1111-4111-8111-111111111111", "tunnel_fixture", true
+	runtimeID, challenge, build := strings.Repeat("1", 64), strings.Repeat("2", 64), strings.Repeat("c", 64)
+	settings := Settings{
+		Computer: Computer{Generation: 3, Workspaces: []Workspace{{WorkspaceID: workspace}},
+			Verification: &Verification{ConfigRevision: 3, WorkspaceID: &workspace}},
+		Connector: Connector{Generation: 2, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
+			ChatGPTApp:             &AppSelection{Name: "Farol", TunnelID: tunnel, ConnectorGeneration: 2},
+			AppVerificationPending: &pending,
+			Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady, RuntimeGeneration: runtimeID,
+				ComputerGeneration: 3, BuildID: build}, ConnectorGeneration: 2},
+			Challenge: &Challenge{ChallengeSHA256: challenge, RuntimeGeneration: runtimeID, ComputerGeneration: 3, BuildID: build}},
+		Connect: Readiness{OutcomeUnknown: true},
+	}
+	return settings, AppScope{TunnelID: tunnel, ConnectorGeneration: 2, ComputerGeneration: 3, RuntimeGeneration: runtimeID,
+		ChallengeSHA256: challenge, BuildID: build, WorkspaceID: &workspace, AppName: "Farol"}
+}
+
+func TestSelectionNeedsACurrentVerification(t *testing.T) {
+	settings, scope := verifying()
+	if id, ok := settings.Computer.Selection(); !ok || *id != *scope.WorkspaceID {
+		t.Error("the verified folder is selected")
+	}
+	if !settings.Computer.Selected(scope.WorkspaceID) || settings.Computer.Selected(nil) {
+		t.Error("only the verified folder is the selected one")
+	}
+	settings.Computer.Generation++
+	if settings.Computer.Selected(scope.WorkspaceID) {
+		t.Error("a stale verification selects no folder")
+	}
+	if _, ok := settings.Computer.Selection(); ok {
+		t.Error("a stale verification selects nothing")
+	}
+	if id, ok := (Computer{}).Selection(); !ok || id != nil {
+		t.Error("no folder is an explicit empty selection")
+	}
+}
+
+func TestAnAppScopeNamesEveryBinding(t *testing.T) {
+	settings, scope := verifying()
+	if !scope.Current(settings) {
+		t.Fatal("the scope is current")
+	}
+	other := "tunnel_other"
+	for name, move := range map[string]func(*Settings, *AppScope){
+		"computer":   func(_ *Settings, s *AppScope) { s.ComputerGeneration++ },
+		"workspace":  func(_ *Settings, s *AppScope) { s.WorkspaceID = nil },
+		"tunnel":     func(_ *Settings, s *AppScope) { s.TunnelID = other },
+		"connector":  func(_ *Settings, s *AppScope) { s.ConnectorGeneration++ },
+		"runtime":    func(_ *Settings, s *AppScope) { s.RuntimeGeneration = other },
+		"build":      func(_ *Settings, s *AppScope) { s.BuildID = other },
+		"challenge":  func(_ *Settings, s *AppScope) { s.ChallengeSHA256 = other },
+		"app":        func(_ *Settings, s *AppScope) { s.AppName = other },
+		"no runtime": func(s *Settings, _ *AppScope) { s.Connector.Runtime = nil },
+		"consumed":   func(s *Settings, _ *AppScope) { s.Connector.Challenge = nil },
+	} {
+		settings, scope := verifying()
+		move(&settings, &scope)
+		if scope.Current(settings) {
+			t.Errorf("%s moved and the scope is still current", name)
+		}
+	}
+}
+
+func TestAProofStandsForItsConsumedChallenge(t *testing.T) {
+	settings, scope := verifying()
+	challenge := settings.Connector.Challenge
+	settings.Connector.Challenge = nil
+	settings.Connect = Readiness{Verified: &Verification{WorkspaceID: scope.WorkspaceID, RuntimeGeneration: scope.RuntimeGeneration}}
+	settings.Connector.Attachment = &Attachment{
+		AttachmentProof: AttachmentProof{WorkspaceID: scope.WorkspaceID, RuntimeGeneration: scope.RuntimeGeneration,
+			ComputerGeneration: 3, BuildID: scope.BuildID, ChallengeSHA256: challenge.ChallengeSHA256},
+		TunnelID: scope.TunnelID, ConnectorGeneration: 2,
+	}
+	if !scope.Current(settings) {
+		t.Fatal("the proof names the consumed challenge")
+	}
+	if CurrentAttachment(settings, scope.BuildID, nil) == nil ||
+		CurrentAttachment(settings, scope.BuildID, &Wanted{WorkspaceID: scope.WorkspaceID}) == nil {
+		t.Fatal("the proof is current")
+	}
+	if CurrentAttachment(settings, scope.BuildID, &Wanted{}) != nil {
+		t.Error("another workspace was wanted")
+	}
+	if CurrentAttachment(settings, "other", nil) != nil {
+		t.Error("a proof of another build is not current")
+	}
+	settings.Connect.OutcomeUnknown = true
+	if CurrentAttachment(settings, scope.BuildID, nil) != nil {
+		t.Error("an unknown outcome leaves no current proof")
+	}
+}
+
+func TestASeparateCheckNeedsOnlyThePendingAppCheckUnknown(t *testing.T) {
+	separate := func(scope AppScope) SeparateScope {
+		return SeparateScope{TunnelID: scope.TunnelID, AppName: scope.AppName, ConnectorGeneration: scope.ConnectorGeneration,
+			ComputerGeneration: scope.ComputerGeneration, RuntimeGeneration: scope.RuntimeGeneration,
+			ChallengeSHA256: scope.ChallengeSHA256, BuildID: scope.BuildID, WorkspaceID: scope.WorkspaceID}
+	}
+	settings, scope := verifying()
+	if !separate(scope).Current(settings, scope.BuildID) {
+		t.Fatal("the separate check is admitted over the pending one")
+	}
+	cleared := false
+	for name, move := range map[string]func(*Settings){
+		"nothing pending": func(s *Settings) { s.Connector.AppVerificationPending = &cleared },
+		"flag clear":      func(s *Settings) { s.Connect.OutcomeUnknown = false },
+		"runtime unknown": func(s *Settings) { s.Connector.Runtime.State = RuntimeUnknown },
+		"no key":          func(s *Settings) { s.Connector.Credential = CredentialMissing },
+		"no client":       func(s *Settings) { s.Connector.TunnelClient = nil },
+		"no challenge":    func(s *Settings) { s.Connector.Challenge = nil },
+		"no app":          func(s *Settings) { s.Connector.ChatGPTApp = nil },
+	} {
+		settings, scope := verifying()
+		move(&settings)
+		if separate(scope).Current(settings, scope.BuildID) {
+			t.Errorf("%s was admitted", name)
+		}
+	}
+	if separate(scope).Current(settings, "other") {
+		t.Error("another build was admitted")
+	}
+}
+
+func TestOnlyAPreparedChallengeOfAReadyRuntimeIsClaimable(t *testing.T) {
+	settings, scope := verifying()
+	if !scope.Claimable(settings) {
+		t.Fatal("the prepared challenge is claimable")
+	}
+	for name, move := range map[string]func(*Settings){
+		"another scope":       func(s *Settings) { s.Computer.Generation++ },
+		"not ready":           func(s *Settings) { s.Connector.Runtime.State = RuntimeUnknown },
+		"runtime connector":   func(s *Settings) { s.Connector.Runtime.ConnectorGeneration++ },
+		"runtime computer":    func(s *Settings) { s.Connector.Runtime.ComputerGeneration++ },
+		"no challenge":        func(s *Settings) { s.Connector.Challenge = nil },
+		"another challenge":   func(s *Settings) { s.Connector.Challenge.ChallengeSHA256 = strings.Repeat("9", 64) },
+		"challenge runtime":   func(s *Settings) { s.Connector.Challenge.RuntimeGeneration = strings.Repeat("9", 64) },
+		"challenge build":     func(s *Settings) { s.Connector.Challenge.BuildID = "other" },
+		"challenge authority": func(s *Settings) { s.Connector.Challenge.ComputerGeneration++ },
+	} {
+		settings, scope := verifying()
+		move(&settings)
+		if scope.Claimable(settings) {
+			t.Errorf("%s is still claimable", name)
+		}
+	}
+}

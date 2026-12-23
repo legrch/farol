@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -212,6 +214,7 @@ type turns struct {
 	traces   *traces
 	pages    *pages
 	fence    *fence
+	kept     *memory
 	ask      session.SummaryAsk
 	original session.Original
 	s        *SummaryTurns
@@ -241,6 +244,7 @@ func newTurns(t *testing.T, source session.Source) *turns {
 			attempts: map[string]session.Attempt{}, summaries: map[string]session.Summary{},
 			retirements: map[session.Binding]session.Retirement{},
 		},
+		kept: &memory{checkpoints: map[string]session.Envelope{}},
 		ask: session.SummaryAsk{Binding: binding, Epoch: 1, Request: session.Request{
 			OperationID: "operation-1", Source: source, SourceBoundary: "boundary-1",
 		}},
@@ -252,7 +256,8 @@ func newTurns(t *testing.T, source session.Source) *turns {
 
 // restart forgets what the process held; the stored records and the fence stay.
 func (w *turns) restart() {
-	w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Pages: w.pages, Fence: w.fence, Gate: &sync.Mutex{}})
+	w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Checkpoints: w.kept, Pages: w.pages,
+		Fence: w.fence, Gate: &sync.Mutex{}})
 }
 
 func (w *turns) request() session.SummaryReceipt {
@@ -404,6 +409,12 @@ func TestSummaryTurns(t *testing.T) {
 				if w.pages.disposed != 1 || len(w.traces.attempts) != 1 {
 					t.Fatal("the owned page stayed or the attempt left", w.pages.disposed, w.traces.attempts)
 				}
+				// An attempt the store still holds keeps its fence.
+				w.traces.fail = "deleteAttempt"
+				if err := w.s.Conclude(bg, w.ask); err == nil || !w.fence.raised["operation-1"] {
+					t.Fatal("the fence fell before the attempt did", err, w.fence.raised)
+				}
+				w.traces.fail = ""
 				if err := w.s.Conclude(bg, w.ask); err != nil || len(w.traces.attempts) != 0 || len(w.fence.raised) != 0 {
 					t.Fatal(err, w.traces.attempts, w.fence.raised)
 				}
@@ -699,5 +710,247 @@ func TestSummaryRetirement(t *testing.T) {
 	}
 	for name, run := range cases {
 		t.Run(name, run)
+	}
+}
+
+// A checkpoint the store cannot read says nothing of what the host brought
+// back: nothing is stored of the turn, its attempt and fence stay, and it is
+// observed again, never sent again.
+func TestASummaryOverAnUnreadableCheckpointIsObservedLater(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		w := newTurns(t, session.RetainedAgent)
+		w.original.History = broughtHistory()
+		w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlierCheckpoint("receipt-kept")
+		w.pages.answer.Carried = earlierCheckpoint("receipt-brought").Value()
+		w.kept.fail = "checkpoint"
+		_, err := w.s.Request(context.Background(), w.ask, w.original)
+		if !errors.Is(err, client.ErrSummaryUnread) || len(w.traces.summaries) != 0 || len(w.traces.attempts) != 1 ||
+			!w.fence.raised["operation-1"] || w.pages.disposed != 0 {
+			t.Fatal(restarted, err, w.traces.summaries, w.traces.attempts, w.fence.raised, w.pages.disposed)
+		}
+		if restarted {
+			w.restart()
+		}
+		w.kept.fail = ""
+		w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
+		content := w.traces.summaries["operation-1"].Content
+		if w.pages.observes != 1 || content.CompletedWork[0].EvidenceRefs[0] != "receipt-kept" {
+			t.Fatal(restarted, w.pages.observes, content)
+		}
+	}
+}
+
+func earlierCheckpoint(receipt string) session.Envelope {
+	return session.Envelope{
+		SchemaVersion: 1, CheckpointID: "checkpoint-earlier", OperationID: "operation-0",
+		ProviderOperationID: "provider-0", Binding: binding, Epoch: 1, Source: session.CanonicalHistory,
+		SourceBoundary: "boundary-0", SourceCursor: "cursor-0", CreatedAt: 1,
+		Provider: session.Provider{ProfileID: binding.ProviderProfileID, ModelID: binding.ModelID, Mode: binding.Mode},
+		Content: session.Content{Goal: "goal", NextSafeStep: "next",
+			CompletedWork: []session.Evidence{{Description: "sent by " + receipt, EvidenceRefs: []string{receipt}}}},
+	}
+}
+
+// markerOf is the item a history carries a checkpoint in.
+func markerOf(checkpoint session.Envelope) session.Object {
+	sealed := base64.RawURLEncoding.EncodeToString(session.Encode(checkpoint.Value()))
+	return session.Object{{Name: "type", Value: "compaction"},
+		{Name: "encrypted_content", Value: "farol-checkpoint-v1:" + sealed}}
+}
+
+// broughtHistory holds the earlier checkpoint and one tool call with no result.
+func broughtHistory() []any {
+	return []any{markerOf(earlierCheckpoint("receipt-brought")),
+		session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
+			{Name: "name", Value: "exec"}}}
+}
+
+// The summary's own claims never decide what is proven: the stored history
+// does, with the checkpoint it brings, as that checkpoint is stored.
+func TestSummaryIsReconciledWithWhatTheHistoryProves(t *testing.T) {
+	earlier, history := earlierCheckpoint, broughtHistory()
+	for name, c := range map[string]struct {
+		stored bool
+		carry  string
+	}{
+		"the checkpoint the history brought":    {carry: "receipt-brought"},
+		"the store's record of that checkpoint": {stored: true, carry: "receipt-kept"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.original.History = history
+			if c.stored {
+				w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlier("receipt-kept")
+			}
+			w.pages.answer.Carried = earlier("receipt-brought").Value()
+			w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+			content := w.traces.summaries["operation-1"].Content
+			if len(content.UnknownOutcomes) != 1 || content.UnknownOutcomes[0].OperationRef != "write-1" ||
+				len(content.CompletedWork) != 1 || content.CompletedWork[0].EvidenceRefs[0] != c.carry {
+				t.Fatalf("%+v", content)
+			}
+		})
+	}
+
+	w := newTurns(t, session.RetainedAgent)
+	w.pages.answer.Carried = session.Object{{Name: "schemaVersion", Value: float64(1)}}
+	w.want(w.request(), session.ReceiptBlocked, "SUMMARY_CHECKPOINT_REFUSED", 1, true)
+}
+
+// A history that names no checkpoint carries none, as the desktop's own reading
+// of it had it: what came with the answer proves nothing.
+func TestAHistoryThatNamesNoCheckpointCarriesNone(t *testing.T) {
+	w := newTurns(t, session.RetainedAgent)
+	w.original.History = broughtHistory()[1:]
+	w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlierCheckpoint("receipt-kept")
+	w.pages.answer.Carried = earlierCheckpoint("receipt-brought").Value()
+	w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+	content := w.traces.summaries["operation-1"].Content
+	if len(content.CompletedWork) != 0 || len(content.UnknownOutcomes) != 1 {
+		t.Fatalf("%+v", content)
+	}
+}
+
+func TestAForeignCheckpointBroughtWithAnAnswerIsRefused(t *testing.T) {
+	foreign := earlierCheckpoint("receipt-brought")
+	foreign.Binding.HostThreadID = "thread-other"
+	unnamed := earlierCheckpoint("receipt-brought")
+	unnamed.CheckpointID = "checkpoint-unnamed"
+	for name, brought := range map[string]session.Envelope{
+		"bound elsewhere": foreign,
+		"not named":       unnamed,
+	} {
+		w := newTurns(t, session.RetainedAgent)
+		w.original.History = broughtHistory()
+		w.pages.answer.Carried = brought.Value()
+		w.want(w.request(), session.ReceiptBlocked, "SUMMARY_CHECKPOINT_REFUSED", 1, true)
+		if len(w.traces.summaries) != 0 {
+			t.Fatal(name, w.traces.summaries)
+		}
+	}
+}
+
+// A completed turn whose brought checkpoint is refused is over: the compaction
+// is stored blocked, then its attempt and fence go, in that run or in the next
+// start where the cleanup failed.
+func TestARefusedBroughtCheckpointEndsItsTurn(t *testing.T) {
+	foreign := earlierCheckpoint("receipt-brought")
+	foreign.Binding.HostThreadID = "thread-other"
+	unprovided := earlierCheckpoint("receipt-brought")
+	unprovided.Provider.ModelID = "model-other"
+	const code = "SUMMARY_CHECKPOINT_REFUSED"
+	for name, brought := range map[string]any{
+		"unreadable":       session.Object{{Name: "schemaVersion", Value: float64(1)}},
+		"bound elsewhere":  foreign.Value(),
+		"of another model": unprovided.Value(),
+	} {
+		for _, failing := range []string{"", "deleteAttempt"} {
+			w, host := newTurns(t, session.RetainedAgent), build(t)
+			w.pages.answer.Carried = brought
+			w.traces.fail = failing
+			product, err := NewContinuity(ContinuityDependencies{
+				Owner: "owner-1", Profile: "profile-1", Store: host.store, Engine: w.s,
+				Codec: host.engine, Clock: newOutside(), IDs: host.ids, Gate: &sync.Mutex{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = product.Replace(bg, compaction("turn-1"))
+			current := host.current()
+			if current.Phase != session.Blocked || current.BlockedCode == nil || *current.BlockedCode != code {
+				t.Fatal(name, current.Phase, current.BlockedCode)
+			}
+			if failing != "" {
+				if len(w.traces.attempts) != 1 || len(w.fence.raised) != 1 {
+					t.Fatal(name, w.traces.attempts, w.fence.raised)
+				}
+				// The next start reads the attempt it left and concludes it.
+				w.traces.fail = ""
+				w.restart()
+				var attempts []session.Attempt
+				for _, attempt := range w.traces.attempts {
+					attempts = append(attempts, attempt)
+				}
+				f := &fences{}
+				result, err := Recover(bg, RecoverDependencies{
+					Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: current.Binding}}, attempts: attempts},
+					Store: host.store, Engine: w.s, Fence: f,
+				}, RecoverCommand{})
+				if err != nil || result.Unresolved != 0 || len(f.reconciled) != 1 || len(f.reconciled[0]) != 0 {
+					t.Fatal(name, result, err, f.reconciled)
+				}
+			}
+			if len(w.traces.attempts) != 0 || failing == "" && len(w.fence.raised) != 0 {
+				t.Fatal(name, failing, w.traces.attempts, w.fence.raised)
+			}
+		}
+	}
+}
+
+// The desktop's check sees no turn. Whatever it refuses with, the attempt of a
+// prompt that may have left and its fence stay, through the next start too.
+func TestARefusedCheckEndsNoTurn(t *testing.T) {
+	const own = "SUMMARY_CHECK_REFUSED"
+	// What the check answers, and what is stored for it: a code that says a
+	// turn is over is not taken from the check.
+	codes := map[string]string{
+		"CHECKPOINT_CONTENT_INVALID": own, "CHECKPOINT_CONTENT_OVERSIZED": own,
+		"CHECKPOINT_QUESTIONS_OVERFLOW": own, "SUMMARY_CHECKPOINT_REFUSED": own,
+		"SUMMARY_SOURCE_CURSOR_MISSING": own, "CONTEXT_SUMMARY_CLEANUP_FAILED": own,
+	}
+	for _, code := range []session.Code{session.EnvelopeInvalid, session.ProviderMismatch,
+		session.SummarizerMismatch, session.BindingMismatch, session.SourceMismatch} {
+		codes[code.Error()] = code.Error()
+	}
+	for code, kept := range codes {
+		w, host := newTurns(t, session.RetainedAgent), build(t)
+		replace := func() {
+			product, err := NewContinuity(ContinuityDependencies{
+				Owner: "owner-1", Profile: "profile-1", Store: host.store, Engine: w.s,
+				Codec: host.engine, Clock: newOutside(), IDs: host.ids, Gate: &sync.Mutex{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = product.Replace(bg, compaction("turn-1"))
+		}
+		w.pages.lost = true
+		replace()
+		if w.pages.sends != 1 || len(w.traces.attempts) != 1 || len(w.fence.raised) != 1 {
+			t.Fatal(code, w.pages.sends, w.traces.attempts, w.fence.raised)
+		}
+		// As a process that ended before it stored what came of the send left
+		// the session: the next one observes.
+		left := host.current()
+		left.Phase, left.BlockedCode = session.CheckpointRequested, nil
+		host.store.sessions[left.Binding] = left
+		w.restart()
+		w.pages.refusal = code
+		replace()
+		current := host.current()
+		if current.Phase != session.Blocked || current.BlockedCode == nil || *current.BlockedCode != kept {
+			t.Fatal(code, current.Phase, current.BlockedCode)
+		}
+		if len(w.traces.attempts) != 1 || len(w.fence.raised) != 1 {
+			t.Fatal(code, "concluded", w.traces.attempts, w.fence.raised)
+		}
+		w.restart()
+		var attempts []session.Attempt
+		for _, attempt := range w.traces.attempts {
+			attempts = append(attempts, attempt)
+		}
+		f := &fences{}
+		result, err := Recover(bg, RecoverDependencies{
+			Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: current.Binding}}, attempts: attempts},
+			Store: host.store, Engine: w.s, Fence: f,
+		}, RecoverCommand{})
+		if err != nil || result.Unresolved != 1 || len(w.traces.attempts) != 1 {
+			t.Fatal(code, result, err, w.traces.attempts)
+		}
+
+		// The check of a request of which nothing left answers the same.
+		first := newTurns(t, session.RetainedAgent)
+		first.pages.refusal = code
+		first.want(first.request(), session.ReceiptBlocked, kept, 0, false)
 	}
 }

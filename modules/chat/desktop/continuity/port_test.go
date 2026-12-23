@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"reflect"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -67,7 +68,7 @@ func TestPorts(t *testing.T) {
 			t.Error(string(history))
 		}
 		d.want("chat.session.note", wire.ChatSessionNote{Ask: ask.Ask, UserId: word("user"), Url: word("u")}, "ok", "")
-		upload := d.upload("ask:"+ask.Ask, `{"output":"out","facts":{"receipts":["r"],"carriedWork":[{"description":"d","evidenceRefs":["r"]}],"unresolved":[{"operationRef":"o","description":"d"}]}}`)
+		upload := d.upload("ask:"+ask.Ask, `{"output":"out","checkpoint":{"checkpointId":"c"}}`)
 		return wire.ChatSessionAnswer{State: word("completed"), Upload: &upload}
 	})
 	said, err := pages.Send(ctx, ref, original, func(turn client.PageTurn) error {
@@ -75,8 +76,8 @@ func TestPorts(t *testing.T) {
 		return nil
 	})
 	<-seen
-	if err != nil || said.Output != "out" || said.Facts.Receipts[0] != "r" || said.Facts.CarriedWork[0].EvidenceRefs[0] != "r" ||
-		said.Facts.Unresolved[0].OperationRef != "o" || len(turns) != 1 || turns[0] != (client.PageTurn{UserID: "user", URL: "u"}) {
+	carried := session.Object{{Name: "checkpointId", Value: "c"}}
+	if err != nil || said.Output != "out" || !reflect.DeepEqual(said.Carried, carried) || len(turns) != 1 || turns[0] != (client.PageTurn{UserID: "user", URL: "u"}) {
 		t.Fatal(said, err, turns)
 	}
 

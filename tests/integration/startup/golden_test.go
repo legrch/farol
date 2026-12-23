@@ -29,7 +29,6 @@ var legacyMethods = []string{
 	"chat.conversation.state",
 	"chat.conversation.submission",
 	"chat.operation.acknowledge",
-	"chat.operation.discard",
 	"chat.operation.intent",
 	"chat.operation.prepare",
 	"chat.operation.read",
@@ -76,6 +75,11 @@ var legacyMethods = []string{
 	"chat.session.source.open",
 	"chat.session.source.part",
 	"chat.session.source.read",
+	"chat.task.cancel",
+	"chat.task.current",
+	"chat.task.prepare",
+	"chat.task.recover",
+	"chat.task.submit",
 	"chat.turn",
 	"computer.authority.deactivate",
 	"computer.authority.publish",
@@ -152,6 +156,7 @@ var legacyMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }
 
 // retiringMethods is the sorted native method set of one startup graph.
@@ -183,7 +188,6 @@ var retiringMethods = []string{
 	"chat.history.list",
 	"chat.history.result",
 	"chat.operation.acknowledge",
-	"chat.operation.discard",
 	"chat.operation.intent",
 	"chat.operation.prepare",
 	"chat.operation.read",
@@ -232,6 +236,11 @@ var retiringMethods = []string{
 	"chat.session.source.open",
 	"chat.session.source.part",
 	"chat.session.source.read",
+	"chat.task.cancel",
+	"chat.task.current",
+	"chat.task.prepare",
+	"chat.task.recover",
+	"chat.task.submit",
 	"chat.turn",
 	"computer.authority.deactivate",
 	"computer.authority.publish",
@@ -313,6 +322,7 @@ var retiringMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }
 
 // freshMethods is the sorted native method set of one startup graph.
@@ -344,7 +354,6 @@ var freshMethods = []string{
 	"chat.history.list",
 	"chat.history.result",
 	"chat.operation.acknowledge",
-	"chat.operation.discard",
 	"chat.operation.intent",
 	"chat.operation.prepare",
 	"chat.operation.read",
@@ -393,6 +402,11 @@ var freshMethods = []string{
 	"chat.session.source.open",
 	"chat.session.source.part",
 	"chat.session.source.read",
+	"chat.task.cancel",
+	"chat.task.current",
+	"chat.task.prepare",
+	"chat.task.recover",
+	"chat.task.submit",
 	"chat.turn",
 	"computer.authority.deactivate",
 	"computer.authority.publish",
@@ -474,4 +488,5 @@ var freshMethods = []string{
 	"task.registry.open",
 	"task.registry.read",
 	"task.registry.settle",
+	"task.registry.steps",
 }

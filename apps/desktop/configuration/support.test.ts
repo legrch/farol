@@ -91,7 +91,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
   const events: string[] = [];
   const state: {
     snapshot: Snapshot;
-    runtimeState: "starting" | "ready" | "offline" | "failed";
+    runtimeState: "starting" | "ready";
     runtime: { identity: string } | null;
     agentCapability: boolean;
     routeB: object | null;
@@ -466,7 +466,7 @@ describe("setup.progress", () => {
     [
       "the runtime is not ready",
       (s: ReturnType<typeof scene>) => {
-        s.state.runtimeState = "failed";
+        s.state.runtimeState = "starting";
       },
     ],
     [
@@ -508,7 +508,7 @@ describe("setup.progress", () => {
       async (_input, isComplete) => {
         // The state moves after the observation was captured and before the
         // service evaluates the predicate under its own lock.
-        s.state.runtimeState = "offline";
+        s.state.runtimeState = "starting";
         isComplete(readySnapshot.settings);
         return { ok: true, snapshot: readySnapshot };
       },

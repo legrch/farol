@@ -1,6 +1,6 @@
+import type { PreparedTasks } from "../chat/prepared";
 import type { OwnedCloser } from "../quit/drain";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cell } from "./cell";
@@ -23,7 +23,7 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  statePaths: () => Readonly<{ attachmentStaging: string }>;
+  preparedTasks: Pick<PreparedTasks, "drop">;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
@@ -46,6 +46,8 @@ export type CollectPorts = Readonly<{
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
+  /** The barrier of the task saves: every admitted command has ended. */
+  commandsEnded: (deadlineAt: number) => Promise<void>;
   taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
@@ -100,22 +102,20 @@ export function quitCollect(
       }
     };
     const attachmentTask = ports.takeAttachmentTask();
-    if (attachmentTask) {
-      // Tracked like every other discard; the closer below reports a failure.
-      void ports.stagingCleanups
-        .track(async () =>
-          discardChatGptAttachments(
-            ports.statePaths().attachmentStaging,
-            attachmentTask.operationId,
-          ),
-        )
-        .catch(() => undefined);
-    }
-    // Also covers a discard whose slot was already cleared, and one that failed
-    // earlier in this process.
+    // Its copies are asked away while the core is there to remove them; the
+    // record is left to the next start.
+    if (attachmentTask) ports.preparedTasks.drop(attachmentTask.operationId);
+    // Also covers a discard whose slot was already cleared, one that failed
+    // earlier in this process and one that a command admitted before Quit
+    // still starts: the commands end first, then the removals are read.
+    const saveDeadline = () =>
+      Math.min(context.deadlineAt, ports.now() + ports.taskSaveQuitBudgetMs);
     closers.push({
       name: "attachment-staging",
-      close: () => ports.stagingCleanups.settled(),
+      close: async () => {
+        await ports.commandsEnded(saveDeadline());
+        await ports.stagingCleanups.settled();
+      },
     });
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {
@@ -197,19 +197,15 @@ export function quitCollect(
     // never ends.
     const taskSaves: OwnedCloser = {
       name: "live-task-saves",
-      close: () =>
-        ports.closeTaskSaves(
-          Math.min(
-            context.deadlineAt,
-            ports.now() + ports.taskSaveQuitBudgetMs,
-          ),
-        ),
+      close: () => ports.closeTaskSaves(saveDeadline()),
     };
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
         core
           ? async () => {
+              // Go removes the attachment copies: it answers that first.
+              await ports.stagingCleanups.settled().catch(() => undefined);
               await ports.flushOperationsLog().catch(() => undefined);
               await core.close();
             }

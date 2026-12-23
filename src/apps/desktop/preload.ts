@@ -110,12 +110,6 @@ if (process.argv.includes("--farol-updates")) {
       return () =>
         ipcRenderer.removeListener(channels.connectionStatus, wrapped);
     },
-    onRuntimeState: (listener: (status: unknown) => void) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
-        listener(value);
-      ipcRenderer.on(channels.runtimeState, wrapped);
-      return () => ipcRenderer.removeListener(channels.runtimeState, wrapped);
-    },
     onBrowserRouteState: (listener: (status: unknown) => void) => {
       const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
         listener(value);

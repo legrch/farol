@@ -15,7 +15,6 @@ export type DesktopStatePaths = {
   readonly state: string;
   /** `<userData>/farol-private`, the private (credential-bearing) root. */
   readonly private: string;
-  readonly attachmentStaging: string;
   readonly chatGptTaskJournal: string;
   readonly chatGptConversation: string;
   readonly liveTasks: string;
@@ -31,7 +30,6 @@ export type DesktopStatePaths = {
   readonly productAgentInputs: string;
   readonly workspaceMutations: string;
   readonly savedChatHandoff: string;
-  readonly summaryFenceRecovery: string;
   readonly callerRelay: string;
 };
 
@@ -52,7 +50,6 @@ export function desktopStatePaths(
   return Object.freeze({
     state,
     private: priv,
-    attachmentStaging: path.join(state, "attachment-staging"),
     chatGptTaskJournal: path.join(state, "chatgpt-task-journal"),
     chatGptConversation: path.join(state, "chatgpt-conversation"),
     liveTasks: path.join(state, "live-tasks"),
@@ -68,7 +65,6 @@ export function desktopStatePaths(
     productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     savedChatHandoff: path.join(state, "saved-chat-handoff"),
-    summaryFenceRecovery: path.join(state, "summary-fence-recovery.json"),
     callerRelay: path.join(tmpdir, `farol-relay-${profile}`),
   });
 }
