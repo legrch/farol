@@ -9,11 +9,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	fence "github.com/legrch/farol/modules/computer/app/services/fence"
+	fences "github.com/legrch/farol/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
 	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
@@ -133,6 +135,20 @@ func TestAProofThatCannotGiveTheLockUpConfirmsNothing(t *testing.T) {
 	}
 	if got := observe(t, s); !got.Unconfirmed {
 		t.Fatal(got)
+	}
+}
+
+// Once the new owner is admitted something has started: history that cannot be
+// preserved then leaves the start unknown, never refused.
+func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
+	s, _, root := fixture(t)
+	directory := filepath.Join(root, "execution-fence")
+	admit := func(context.Context) error {
+		return errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600))
+	}
+	_, err := s.Fresh(ctx, FreshCommand{Admit: admit})
+	if !errors.Is(err, fences.ErrShell) || failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
 	}
 }
 

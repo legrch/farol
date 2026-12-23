@@ -166,6 +166,8 @@ func (s *Service) fresh(ctx context.Context, admit func(context.Context) error) 
 		return false, err
 	}
 	// Native admission excluded the old owner; keep the members out until its
-	// shell markers are preserved.
-	return s.history.Preserve(ctx)
+	// shell markers are preserved. The new owner has started by now, so a
+	// failure here proves nothing about it.
+	interrupted, err := s.history.Preserve(ctx)
+	return interrupted, domain.Doubtful(err)
 }
