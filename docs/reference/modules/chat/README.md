@@ -653,7 +653,10 @@ steps that take it, so one owner writes the ledger at a time.
 ### The desktop side
 
 `desktop/operation` serves `chat.operation.*`; a launch without a state directory
-has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
+has none of them. Its `prepare` and `intent` take the journal of a deep-test
+attempt only: the shared journal's preview and intent are written by the prepared
+task's owner, in process. `apps/desktop/chat/ledger.ts` is the one caller in the
+app:
 
 - a Send follows only a granted answer to the call that stored its intent: a
   deep test's `intent`, an attachment task's `chat.task.submit`; any other answer

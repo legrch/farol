@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	ledger "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
@@ -19,8 +20,10 @@ const (
 	one   = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 	other = "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a"
 
-	key      = `{"operationId":"` + one + `"}`
-	previews = `{"operationId":"` + one + `","kind":"readonly"}`
+	key = `{"operationId":"` + one + `"}`
+	// A preview and its key in the journal of one deep test attempt.
+	attempted  = `{"attempt":"` + one + `","operationId":"` + one + `","kind":"readonly"}`
+	attemptKey = `{"attempt":"` + one + `","operationId":"` + one + `"}`
 )
 
 type silent struct{}
@@ -32,6 +35,7 @@ func (silent) Println(...any) {}
 // restart.
 type host struct {
 	t       *testing.T
+	ledger  *ledger.Service
 	methods map[string]desktop.Method
 }
 
@@ -51,7 +55,22 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, Methods(service)}
+	return host{t, service, Methods(service)}
+}
+
+// preview and sent write the shared journal as the task owner does: in process.
+func (h host) preview() {
+	h.t.Helper()
+	if _, err := h.ledger.Prepare(context.Background(), ledger.PrepareCommand{ID: one, Kind: operation.Readonly}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h host) sent() {
+	h.t.Helper()
+	if got, err := h.ledger.Intent(context.Background(), ledger.IntentCommand{ID: one}); err != nil || !got.Granted {
+		h.t.Fatal(got, err)
+	}
 }
 
 func private(t *testing.T) string {
@@ -75,11 +94,11 @@ func started(t *testing.T, directory string) host {
 // send carries the operation identity an effect needs and a read must not have.
 func (h host) send(method, body string) *desktop.Outcome {
 	h.t.Helper()
-	operation := "operation"
+	identity := "operation"
 	if method == "chat.operation.read" {
-		operation = ""
+		identity = ""
 	}
-	out, err := h.methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+	out, err := h.methods[method].Handle(context.Background(), desktop.Request{OperationID: identity, Body: json.RawMessage(body)})
 	if err != nil {
 		h.t.Fatal(method, err)
 	}
@@ -130,11 +149,11 @@ func TestEveryMethodIsKnownAndRefusesAMalformedRequest(t *testing.T) {
 			t.Fatal(name)
 		}
 		h.refused(name, `{"other":1}`, "invalid_ingress_request")
-		operation := ""
+		identity := ""
 		if !wire.RequiresOperationID(name) {
-			operation = "operation"
+			identity = "operation"
 		}
-		out, err := method.Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(key)})
+		out, err := method.Handle(context.Background(), desktop.Request{OperationID: identity, Body: json.RawMessage(key)})
 		if err != nil || out.Code != "invalid_ingress_request" {
 			t.Fatal(name, out, err)
 		}

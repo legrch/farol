@@ -5,6 +5,10 @@
 //
 // An "ok" answer is done, a "refused" one wrote nothing and an "unknown" one may
 // have written. A done intent permits the one Send only where it says granted.
+//
+// prepare and intent take the journal of a deep test attempt only. The shared
+// journal's preview and intent are the task owner's, which writes them in
+// process: a desktop call could otherwise grant a Send past its rules.
 package operation
 
 import (
