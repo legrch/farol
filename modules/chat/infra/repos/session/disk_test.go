@@ -579,8 +579,9 @@ func TestRewritesTheTypeScriptTreeUnchanged(t *testing.T) {
 	}
 	lock := str(rows(t, "tree")["locks"].([]any)[0])
 	lease, err := DecodeLease(parsed(t, lock))
-	if check(t, err); string(EncodeLease(lease)) != lock {
-		t.Errorf("lease %s", EncodeLease(lease))
+	check(t, err)
+	if again := must(EncodeLease(lease))(t); string(again) != lock {
+		t.Errorf("lease %s", again)
 	}
 }
 
@@ -621,7 +622,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	save(current, nil)
 
 	lockPath := must(layout.Lease(BindingKey(binding)))(t)
-	lease := EncodeLease(Lease{4242, strings.Repeat("a", 32), strings.Repeat("0", 32)})
+	lease := must(EncodeLease(Lease{4242, strings.Repeat("a", 32), strings.Repeat("0", 32)}))(t)
 	check(t, disk.Create(lockPath, limits.LeaseClass(), lease, nil))
 	if string(lease) != str(document["locks"].([]any)[0]) {
 		t.Errorf("lease %s", lease)
@@ -633,7 +634,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 		filepath.Join(layout.Epochs(binding), "1.json"),
 		filepath.Join(layout.Boundaries(binding), BoundaryKey(request.Source, request.SourceBoundary)+".json"),
 	} {
-		check(t, disk.Create(path, limits.AdmissionClass(), EncodeAdmission(admission), nil))
+		check(t, disk.Create(path, limits.AdmissionClass(), must(EncodeAdmission(admission))(t), nil))
 	}
 	save(current.BeginCompaction(request))
 	save(current.RequestCheckpoint())
@@ -676,7 +677,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	check(t, disk.Replace(layout.Retirement(binding), limits.RetirementClass(), must(EncodeRetirement(retirement))(t), nil))
 	save(current.ActivateNextEpoch())
 	check(t, disk.Create(layout.Completion(binding, request.OperationID), limits.CompletionClass(),
-		EncodeCompletion(Completion{admission, envelope.CheckpointID, Digest(envelope.Value())}), nil))
+		must(EncodeCompletion(Completion{admission, envelope.CheckpointID, Digest(envelope.Value())}))(t), nil))
 
 	second := envelope
 	second.CheckpointID, second.CreatedAt = "checkpoint-2", 1_790_000_000_001

@@ -128,21 +128,21 @@ var decoders = map[string]func(any, session.Binding) ([]byte, error){
 		if err != nil {
 			return nil, err
 		}
-		return EncodeAdmission(a), nil
+		return EncodeAdmission(a)
 	},
 	"lease": func(v any, _ session.Binding) ([]byte, error) {
 		l, err := DecodeLease(v)
 		if err != nil {
 			return nil, err
 		}
-		return EncodeLease(l), nil
+		return EncodeLease(l)
 	},
 	"completion": func(v any, b session.Binding) ([]byte, error) {
 		c, err := DecodeCompletion(v, b, "operation-1")
 		if err != nil {
 			return nil, err
 		}
-		return EncodeCompletion(c), nil
+		return EncodeCompletion(c)
 	},
 	"publication": func(v any, b session.Binding) ([]byte, error) {
 		p, sum, err := DecodePublication(v, b, contentBudget)
@@ -356,7 +356,76 @@ func TestFaultTellsALaterSchemaFromDamage(t *testing.T) {
 			t.Errorf("%s: %v", text, got)
 		}
 	}
-	if !strings.HasSuffix(string(EncodeLease(Lease{})), "\n") {
+	if data, err := EncodeLease(Lease{}); err != nil || !strings.HasSuffix(string(data), "\n") {
 		t.Error("a record ends its line")
 	}
+}
+
+// deep is a history whose own record is depth values deep: the record, its
+// member and the history array are three of them.
+func deep(depth int) []any {
+	var value any = []any{}
+	for range depth - 4 {
+		value = []any{value}
+	}
+	return []any{value}
+}
+
+func deepOriginal(t *testing.T, history []any) Original {
+	t.Helper()
+	original := looseOriginal(parsed(t, section(t, rows(t, "tree"), "inputs")[0]["source"]))
+	original.History = history
+	return original
+}
+
+// The writer never makes a record its own reader refuses: one bound, on the
+// whole record with its wrappers.
+func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
+	const bound = 10000
+	at := deepOriginal(t, deep(bound))
+	data, err := EncodeOriginal(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, ok := session.Parse(data)
+	if !ok {
+		t.Fatal("a record at the bound does not read")
+	}
+	if _, err := DecodeOriginal(value, at.Binding); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := EncodeOriginal(deepOriginal(t, deep(bound+1))); err == nil || err.Error() != "CONTEXT_SOURCE_INVALID" || data != nil {
+		t.Errorf("past the bound: %v", err)
+	}
+	// A publication wraps the same history in two more values.
+	publication := func(history []any) Publication {
+		p, _, err := DecodePublication(parsed(t, publicationRow(t)), recordBinding(t), contentBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Expected.Source.History = history
+		p.Expected.SourceSHA256 = Digest(p.Expected.Source.value())
+		return p
+	}
+	data, _, err = EncodePublication(publication(deep(bound-2)), contentBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := session.Parse(data); !ok {
+		t.Fatal("a publication at the bound does not read")
+	}
+	if data, _, err := EncodePublication(publication(deep(bound-1)), contentBudget); err != publicationInvalid || data != nil {
+		t.Errorf("publication past the bound: %v", err)
+	}
+}
+
+func publicationRow(t *testing.T) string {
+	t.Helper()
+	for _, e := range section(t, rows(t, "tree"), "entries") {
+		if strings.Contains(str(e["path"]), "/publication-") {
+			return str(e["text"])
+		}
+	}
+	t.Fatal("no publication in the tree")
+	return ""
 }

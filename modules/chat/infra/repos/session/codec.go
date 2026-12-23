@@ -5,6 +5,8 @@
 package session
 
 import (
+	"encoding/json"
+
 	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -168,14 +170,20 @@ func nullable(s *string) any {
 	return *s
 }
 
-// line is one record as stored.
-func line(kind string, rest ...session.Member) []byte {
+// line is one record as stored. It makes none the reader would refuse: the
+// grammar that judges a read judges the whole record here, its nesting with
+// its wrappers.
+func line(prefix, kind string, rest ...session.Member) ([]byte, error) {
 	record := append(session.Object{{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}}, rest...)
-	return append(session.Encode(record), '\n')
+	data := session.Encode(record)
+	if !json.Valid(data) {
+		return nil, Code(prefix + "_INVALID")
+	}
+	return append(data, '\n'), nil
 }
 
-func body(kind, name string, value any) []byte {
-	return line(kind, session.Member{Name: name, Value: value})
+func body(prefix, kind, name string, value any) ([]byte, error) {
+	return line(prefix, kind, session.Member{Name: name, Value: value})
 }
 
 // fault tells a later schema from damage.
@@ -203,7 +211,7 @@ func EncodeSession(s session.Session) ([]byte, error) {
 	if !ok {
 		return nil, Code(sessionCode + "_INVALID")
 	}
-	return body(sessionKind, "session", read.Value()), nil
+	return body(sessionCode, sessionKind, "session", read.Value())
 }
 
 // DecodeSession accepts the session of the same context, whatever provider
@@ -243,7 +251,7 @@ func EncodeCheckpoint(envelope session.Envelope, maximumContent int) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	return body(checkpointKind, "checkpoint", valid.Value()), nil
+	return body(checkpointCode, checkpointKind, "checkpoint", valid.Value())
 }
 
 func DecodeCheckpoint(value any, binding session.Binding, maximumContent int) (session.Envelope, error) {
@@ -297,7 +305,7 @@ func EncodeOriginal(original Original) ([]byte, error) {
 	if !ok {
 		return nil, Code(sourceCode + "_INVALID")
 	}
-	return body(sourceKind, "source", read.value()), nil
+	return body(sourceCode, sourceKind, "source", read.value())
 }
 
 func DecodeOriginal(value any, binding session.Binding) (Original, error) {
@@ -351,7 +359,7 @@ func EncodeSummary(summary Summary, maximumContent int) ([]byte, error) {
 		return nil, err
 	}
 	read.Content = valid
-	return body(summaryKind, "summary", read.value()), nil
+	return body(summaryCode, summaryKind, "summary", read.value())
 }
 
 func DecodeSummary(value any, binding session.Binding, maximumContent int) (Summary, error) {
@@ -417,7 +425,7 @@ func EncodeAttempt(attempt Attempt) ([]byte, error) {
 	if !ok || (read.TurnAssistantID != nil && read.TurnUserID == nil) {
 		return nil, Code(attemptCode + "_INVALID")
 	}
-	return body(attemptKind, "attempt", read.value()), nil
+	return body(attemptCode, attemptKind, "attempt", read.value())
 }
 
 func DecodeAttempt(value any, binding session.Binding) (Attempt, error) {
@@ -464,7 +472,7 @@ func EncodeRetirement(retirement Retirement) ([]byte, error) {
 	if !ok {
 		return nil, Code(retirementCode + "_INVALID")
 	}
-	return body(retirementKind, "retirement", read.value()), nil
+	return body(retirementCode, retirementKind, "retirement", read.value())
 }
 
 func DecodeRetirement(value any, binding session.Binding) (Retirement, error) {
@@ -506,8 +514,8 @@ func readAdmission(value any) (Admission, bool) {
 
 // EncodeAdmission checks nothing: TypeScript writes the admission it was asked
 // for, and the session's own rules refuse an invalid request before it.
-func EncodeAdmission(admission Admission) []byte {
-	return body(admissionKind, "admission", admission.value())
+func EncodeAdmission(admission Admission) ([]byte, error) {
+	return body(admissionCode, admissionKind, "admission", admission.value())
 }
 
 func DecodeAdmission(value any) (Admission, error) {
@@ -522,8 +530,8 @@ func DecodeAdmission(value any) (Admission, error) {
 	return a, nil
 }
 
-func EncodeLease(lease Lease) []byte {
-	return line(leaseKind,
+func EncodeLease(lease Lease) ([]byte, error) {
+	return line(leaseCode, leaseKind,
 		session.Member{Name: "processId", Value: float64(lease.ProcessID)},
 		session.Member{Name: "processInstanceId", Value: lease.ProcessInstanceID},
 		session.Member{Name: "token", Value: lease.Token})
@@ -559,8 +567,8 @@ func DecodeLease(value any) (Lease, error) {
 	return lease, nil
 }
 
-func EncodeCompletion(completion Completion) []byte {
-	return line(completionKind,
+func EncodeCompletion(completion Completion) ([]byte, error) {
+	return line(completionCode, completionKind,
 		session.Member{Name: "admission", Value: completion.Admission.value()},
 		session.Member{Name: "checkpointId", Value: completion.CheckpointID},
 		session.Member{Name: "checkpointSHA256", Value: completion.CheckpointSHA256})
@@ -660,9 +668,13 @@ func EncodePublication(request Publication, maximumContent int) ([]byte, string,
 	}
 	value := checked.Value()
 	sum := Digest(value)
-	return line(publicationKind,
+	data, err := line(publicationCode, publicationKind,
 		session.Member{Name: "request", Value: value},
-		session.Member{Name: "requestSHA256", Value: sum}), sum, nil
+		session.Member{Name: "requestSHA256", Value: sum})
+	if err != nil {
+		return nil, "", err
+	}
+	return data, sum, nil
 }
 
 func DecodePublication(value any, binding session.Binding, maximumContent int) (Publication, string, error) {
