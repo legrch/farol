@@ -333,7 +333,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		receipt, _ := unsent(code)
 		return withdraw(receipt)
 	case client.PageCompleted:
-		return s.settle(ctx, key, original, answer), nil
+		return s.settle(ctx, key, original, answer)
 	}
 	url := ""
 	if view, found := s.shown(ctx, held.ref); found {
@@ -379,7 +379,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 	summary, stored, err := s.deps.Traces.Summary(record, binding, operation)
 	switch {
 	case err != nil:
-		return blocked(summaryStoreFailed)
+		return session.SummaryReceipt{}, client.ErrSummaryUnread
 	case stored:
 		return completedReceipt(summary, original.SourceBoundary)
 	}
@@ -388,7 +388,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 	recorded := false
 	if !pending || !leased {
 		if attempt, recorded, err = s.deps.Traces.Attempt(record, binding, operation); err != nil {
-			return blocked(summaryStoreFailed)
+			return session.SummaryReceipt{}, client.ErrSummaryUnread
 		}
 		if recorded && attempt.Phase == session.Prepared {
 			if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
@@ -442,16 +442,18 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		}
 		return unsettled(unresolved)
 	}
-	return s.settle(ctx, key, original, answer), nil
+	return s.settle(ctx, key, original, answer)
 }
 
 // settle takes a completed turn. The turn the attempt fixed is over whatever
 // its output was worth; another one says nothing about it, so the attempt and
 // its fence stay as they are.
-func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
-	if !s.recorded(ctx, original, answer.Turn) {
-		receipt, _ := unsettled(unresolved)
-		return receipt
+func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) (session.SummaryReceipt, error) {
+	switch agrees, err := s.recorded(ctx, original, answer.Turn); {
+	case err != nil:
+		return session.SummaryReceipt{}, err
+	case !agrees:
+		return unsettled(unresolved)
 	}
 	receipt := s.accept(ctx, key, original, answer)
 	// An unusable output keeps its attempt and its fence until the caller has
@@ -459,7 +461,7 @@ func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original sess
 	if receipt.Outcome == session.ReceiptCompleted {
 		s.lower(ctx, original.OperationID)
 	}
-	return receipt
+	return receipt, nil
 }
 
 // Conclude takes away the attempt of a completed turn that gave nothing
@@ -477,15 +479,16 @@ func (s *SummaryTurns) Conclude(ctx context.Context, ask session.SummaryAsk) err
 }
 
 // recorded says whether a completed turn is the one the stored attempt names:
-// the same conversation and messages, wherever the page has moved since.
-func (s *SummaryTurns) recorded(ctx context.Context, original session.Original, turn client.PageTurn) bool {
+// the same conversation and messages, wherever the page has moved since. An
+// attempt that cannot be read says neither.
+func (s *SummaryTurns) recorded(ctx context.Context, original session.Original, turn client.PageTurn) (bool, error) {
 	attempt, found, err := s.deps.Traces.Attempt(context.WithoutCancel(ctx), original.Binding, original.OperationID)
-	if err != nil || !found {
-		return false
+	if err != nil {
+		return false, client.ErrSummaryUnread
 	}
 	agrees := func(kept *string, said string) bool { return kept == nil || *kept == said }
-	return agrees(attempt.ConversationURL, turn.URL) && agrees(attempt.TurnUserID, turn.UserID) &&
-		agrees(attempt.TurnAssistantID, turn.AssistantID)
+	return found && agrees(attempt.ConversationURL, turn.URL) && agrees(attempt.TurnUserID, turn.UserID) &&
+		agrees(attempt.TurnAssistantID, turn.AssistantID), nil
 }
 
 // lower takes a fence down. One that cannot be lowered stays up: fail closed.

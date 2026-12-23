@@ -17,6 +17,10 @@ var (
 	ErrAskLost = errors.New("context_desktop_unanswered")
 )
 
+// ErrSummaryUnread: a record of the summary could not be read, so nothing is
+// concluded of it. The compaction stays as it is and is only observed.
+var ErrSummaryUnread = errors.New("context_summary_unread")
+
 // ContextSummarizer asks for the summary of a compaction and observes one that
 // was asked for. An error leaves open that the summary left.
 type ContextSummarizer interface {

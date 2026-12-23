@@ -106,6 +106,8 @@ type pages struct {
 	noted                      bool
 	// resetErr: the reset is made and the desktop could not say it is kept.
 	resetErr error
+	// ending runs as a turn ends, before its answer is taken.
+	ending func()
 }
 
 func (p *pages) Check(context.Context, session.Original) (string, error) {
@@ -148,6 +150,9 @@ func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, 
 	}
 	if p.after != "" {
 		p.view = client.PageView{Current: p.after, Retained: p.after}
+	}
+	if p.ending != nil {
+		p.ending()
 	}
 	return p.answer, nil
 }
@@ -557,6 +562,41 @@ func TestASendNoteThatContradictsTheGrantedOne(t *testing.T) {
 	attempt := w.traces.attempts["operation-1"]
 	if stated(attempt.ConversationURL) != conversation || attempt.TurnUserID != nil {
 		t.Fatal(attempt)
+	}
+}
+
+// A store that cannot be read says nothing of a completed turn: nothing
+// terminal is stored, and once it reads again the turn is observed, never sent
+// again.
+func TestASummaryReadFailureIsNoDisagreement(t *testing.T) {
+	w, host := newTurns(t, session.RetainedAgent), build(t)
+	start := func() *Continuity {
+		w.restart()
+		product, err := NewContinuity(ContinuityDependencies{
+			Owner: "owner-1", Profile: "profile-1", Store: host.store, Engine: w.s,
+			Codec: host.engine, Clock: newOutside(), IDs: host.ids, Gate: &sync.Mutex{},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return product
+	}
+	// The read at completion fails, and then the one the first restart makes.
+	w.pages.ending = func() { w.traces.fail = "attempt" }
+	for range 2 {
+		_, err := start().Replace(bg, compaction("turn-1"))
+		refused(t, err, StateFailed)
+		if got := host.current(); got.Phase != session.CheckpointRequested || len(w.fence.raised) != 1 || len(w.traces.attempts) != 1 {
+			t.Fatal(got.Phase, w.fence.raised, w.traces.attempts)
+		}
+	}
+
+	w.traces.fail, w.pages.ending = "", nil
+	if _, err := start().Replace(bg, compaction("turn-1")); err != nil {
+		t.Fatal(err)
+	}
+	if w.pages.sends != 1 || w.pages.observes != 1 || len(w.fence.raised) != 0 {
+		t.Fatal(w.pages.sends, w.pages.observes, w.fence.raised)
 	}
 }
 

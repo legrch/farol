@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
@@ -32,7 +33,10 @@ func (a adapter) summarize(ctx context.Context, ask session.SummaryAsk,
 		return session.SummaryReceipt{Outcome: session.ReceiptBlocked, Code: sourceUnavailable}, nil
 	}
 	receipt, err := call(ctx, ask, original)
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrSummaryUnread):
+		return session.SummaryReceipt{}, err
+	case err != nil:
 		return session.SummaryReceipt{Outcome: session.ReceiptUnknown, Code: unresolved}, nil
 	}
 	return receipt, nil

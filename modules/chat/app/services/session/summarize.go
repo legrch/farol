@@ -2,7 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -53,7 +55,11 @@ func (c *Compaction) advance(ctx context.Context, cmd CompactCommand, current se
 			call = c.deps.Summarizer.Request
 		}
 		receipt, err := call(ctx, ask)
-		if err != nil {
+		switch {
+		case errors.Is(err, client.ErrSummaryUnread):
+			// Nothing terminal is stored: the next run observes again.
+			return nil, StoreFailed
+		case err != nil:
 			receipt = session.SummaryReceipt{Outcome: session.ReceiptUnknown, Code: observationFailed}
 		}
 		result, err := c.summarized(ctx, &current, grant, receipt)
