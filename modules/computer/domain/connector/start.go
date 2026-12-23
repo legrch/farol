@@ -205,3 +205,10 @@ func (i Intent) Digest() (string, error) {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
 }
+
+// Drained reports a runtime Farol drained itself and still owes: it holds no
+// live proof, so a start that is not a repair leaves it saved.
+func Drained(settings Settings) bool {
+	runtime := settings.Connector.Runtime
+	return runtime != nil && runtime.State == RuntimeUnreachable && drained(settings)
+}
