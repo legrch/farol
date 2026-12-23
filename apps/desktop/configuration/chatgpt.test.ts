@@ -399,6 +399,8 @@ function scene(options: { legacy?: boolean } = {}) {
       inspect: ReturnType<typeof vi.fn>;
       confirm: ReturnType<typeof vi.fn>;
     }[],
+    // Holds the conversation's retention open, between a Send and its result.
+    retention: Promise.resolve() as Promise<void>,
     inspectAccount: async (): Promise<unknown> => undefined,
     confirmAccount: async (_id: string): Promise<unknown> => undefined,
   };
@@ -528,6 +530,7 @@ function scene(options: { legacy?: boolean } = {}) {
       events.push(
         `retain:${id}:${state}:lane=${admission.occupied("chatgpt-task") ? "held" : "free"}`,
       );
+      await task.retention;
       return "retained";
     },
     chatGptAppPreSubmitObservation: (code) =>
@@ -2338,6 +2341,34 @@ describe("chatgpt.submit-attachment-task", () => {
       expect(s.state.ledger!.intent).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("is waited for by Quit from its Send to its retained result", async () => {
+    const s = scene();
+    s.state.pendingAttachment = pendingAttachment(s);
+    let release!: () => void;
+    s.task.retention = new Promise((resolve) => (release = resolve));
+    const sending = s.run(submit);
+    await vi.waitFor(() =>
+      expect(s.events.some((event) => event.startsWith("retain:"))).toBe(true),
+    );
+
+    const ledger = s.ports.operationLedger;
+    ledger.stop();
+    const closed = vi.fn();
+    const sealing = ledger
+      .seal(Date.now() + 5_000, Promise.resolve())
+      .then(closed);
+    // Nothing new is admitted after the claim.
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(closed).not.toHaveBeenCalled();
+    expect(s.state.ledger!.retain).not.toHaveBeenCalled();
+
+    release();
+    await sealing;
+    expect(s.state.ledger!.retain).toHaveBeenCalledTimes(1);
+    expect((await sending).ok).toBe(true);
+  });
 
   it("sends once with the staged attachments and records the retained result", async () => {
     const s = scene();

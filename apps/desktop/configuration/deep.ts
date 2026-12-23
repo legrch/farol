@@ -80,7 +80,7 @@ export type ConfigurationDeepPorts = Readonly<{
   >;
   operationLedger: Pick<
     OperationLedger,
-    "prepare" | "permit" | "retain" | "acknowledge"
+    "prepare" | "permit" | "retain" | "acknowledge" | "operation"
   >;
   buildIdentity: Readonly<{ buildId: string }>;
   configurationFailure: (
@@ -467,9 +467,17 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     return deepTestStatus();
   }
 
+  // Quit waits for an admitted attempt to its last write.
+  const admitted = (run: () => Promise<ProductConfigurationResult>) =>
+    operationLedger.operation(run, () =>
+      configurationFailure("CHATGPT_TASK_JOURNAL_FAILED"),
+    );
+
   return Object.freeze({
-    runManualDeepTest,
+    runManualDeepTest: (...args: Parameters<typeof runManualDeepTest>) =>
+      admitted(() => runManualDeepTest(...args)),
     deepTestStatus,
-    acknowledgeDeepTest,
+    acknowledgeDeepTest: (operationId: string) =>
+      admitted(() => acknowledgeDeepTest(operationId)),
   });
 }

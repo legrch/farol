@@ -156,6 +156,51 @@ describe("Quit", () => {
     ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
+  it("waits for an admitted command between its calls, then admits none", async () => {
+    const { owner, go } = ledger();
+    let proceed!: () => void;
+    const command = owner.operation(
+      async () => {
+        await new Promise<void>((resolve) => (proceed = resolve));
+        return (await owner.retain(null, id, {} as never, false)).status;
+      },
+      () => "refused",
+    );
+    owner.stop();
+    const closed = vi.fn();
+    const sealed = owner
+      .seal(Date.now() + 1_000, Promise.resolve())
+      .then(closed);
+    const refused = vi.fn(async () => "ran");
+    expect(await owner.operation(refused, () => "refused")).toBe("refused");
+    expect(refused).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(closed).not.toHaveBeenCalled();
+    proceed();
+    expect(await command).toBe("done");
+    await sealed;
+    expect(go.retain).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails Quit for a command that does not end and for a refused result", async () => {
+    const held = ledger().owner;
+    void held.operation(
+      () => new Promise<void>(() => undefined),
+      () => undefined,
+    );
+    await expect(
+      held.seal(Date.now() + 20, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+
+    const { owner } = ledger({
+      retain: async () => ({ status: "refused", code: "X" }),
+    });
+    await owner.retain(null, id, {} as never, false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+  });
+
   it("keeps the failure of the saves beside it", async () => {
     const { owner } = ledger();
     await expect(
