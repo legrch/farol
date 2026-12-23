@@ -67,7 +67,6 @@ import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
-import { OriginalStopBridge } from "../bridge/stop.ts";
 import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
@@ -134,7 +133,6 @@ const unpublished = (status: "refused" | "unknown") =>
 export class DesktopGoCore {
   private readonly authority: GoComputerAuthority;
   private readonly continuity: ContinuityStatusBridge;
-  private readonly originalStop: OriginalStopBridge;
   private readonly connectionCheck: ConnectionCheckBridge;
   private readonly computer: ComputerBridge;
   private readonly connector: ConnectorHostBridge | undefined;
@@ -191,7 +189,6 @@ export class DesktopGoCore {
       this.authority.serve(state.served, state.publication),
     );
     this.continuity = new ContinuityStatusBridge(client);
-    this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
     this.computer = new ComputerBridge(client);
     this.connector =
@@ -306,13 +303,6 @@ export class DesktopGoCore {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_core_closing");
     return this.continuity.observe();
-  }
-  // Go owns the original stop; this reads whether one is still pending. Never
-  // exposed to the renderer.
-  observeOriginalStop() {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.status();
   }
   // Original explicit Test connection, not ordinary deep-test, an automatic
   // startup action, or a renderer-selected verification bypass.
@@ -465,9 +455,6 @@ export class DesktopGoCore {
     } catch {
       return false;
     }
-  }
-  computerConnectorClosureReceipt() {
-    return this.connector?.closureReceipt;
   }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable

@@ -149,7 +149,7 @@ func (e *engine) serveTunnel(client tunnel, computerGeneration string) string {
 	e.t.Helper()
 	secret := key
 	saved := data[wire.ComputerCustodyAnswer](e.t, "ComputerCustodyAnswer",
-		e.ok("computer.custody.configure", wire.ComputerCustodyConfigure{TunnelId: "tunnel_journey", Key: &secret, Reserved: true}, "save-key"))
+		e.ok("computer.custody.configure", wire.ComputerCustodyConfigure{TunnelId: "tunnel_journey", Key: &secret}, "save-key"))
 	if saved.Status != "done" {
 		e.t.Fatalf("save the key: %s %s", saved.Status, value(saved.Code))
 	}

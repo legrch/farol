@@ -87,9 +87,9 @@ has them. A refusal shows its own code, `busy` and a held reservation read as
 reads the settings again and nothing is sent twice. Without a core all of it is
 refused.
 
-Until the connector start moves, the desktop also takes its own reservation
-(`host/transition.ts`) before it asks Go, because its starts take only that one.
-Nothing that either of the two refuses is admitted.
+The desktop keeps no reservation of its own. What stays there admits its own work
+only: Quit and an installed update close it, and the window sends one connector
+command at a time.
 
 No step of a drain may call back into the desktop, so the facts are pushed.
 

@@ -291,10 +291,11 @@ package comment of the service states the lock order.
 `configure` holds the one [reservation](authority.md) of the authority in Go and
 the connector's slot until its answer; where another holds either it is refused.
 Whether a connector runs or is unresolved is what the tunnel owner and the start
-owner hold. The members `reserved`, `running` and `unresolved` of a request are not
-read and go once no desktop sends them. Save-and-connect is not among these calls: it is one
-command of [the connector's owner](#what-the-desktop-asks). The window keeps the last `configure`
-answer's recovery only to show it and to name it back; Go judges the name.
+owner hold; no request says it. The desktop sends a key change only after Go took
+its [facts](authority.md#the-desktops-facts). Save-and-connect is not among these
+calls: it is one command of [the connector's owner](#what-the-desktop-asks). The
+window keeps the last `configure` answer's recovery only to show it and to name it
+back; Go judges the name.
 
 `tests/integration/custody` replays
 `tests/fixtures/connector-credential-cases.json`: each path of the removed
@@ -481,9 +482,13 @@ yet told, and keeps what Go last showed once the core is gone.
   `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
   sample.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
-- Quit and the installed update still close the connector through
-  `connector/{stop,drain}.ts`, and the update resumes it through
-  `connector/resumption.ts`.
+- `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
+  deadline of the Quit; over a start under way it is eight seconds at most, so that
+  the core can close behind it. Only `done` confirms it.
+- `update/host.ts` asks `stop` of kind `update` once, under its hold and the
+  execution fence, and goes on only over `done` with a `drain`. An update that is
+  called off releases everything first and then sends `calledoff` with that `drain`
+  once. A Quit sends none.
 
 `observe` also names the connector's `session`: its binding, whether it is `open`
 and, once closed, why it `ended`. It is the session of the running or starting

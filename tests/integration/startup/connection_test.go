@@ -218,15 +218,14 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	}
 }
 
-// The key, the folders, a change and a start ask one owner, whatever a request
-// says of the desktop's own reservation.
+// The key, the folders, a change and a start ask one owner.
 func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 	s := begin(t)
 	folder, secret := t.TempDir(), "marker-reserved-key-0123456789abcdef"
 	var seen struct{ Status, Code string }
 	key := func() string {
 		answer := ask[wire.ComputerCustodyAnswer](s, "computer.custody.configure",
-			wire.ComputerCustodyConfigure{TunnelId: "tunnel_" + strings.Repeat("b", 32), Key: &secret, Reserved: true})
+			wire.ComputerCustodyConfigure{TunnelId: "tunnel_" + strings.Repeat("b", 32), Key: &secret})
 		return answer.Status + " " + code(answer.Code)
 	}
 	verify := func() string {
