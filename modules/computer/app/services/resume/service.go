@@ -113,6 +113,9 @@ type Service struct {
 	// superseded: the owner took the connector over before the launch resume.
 	superseded        bool
 	suspended, closed bool
+	// suspensions counts the sleeps: a wait of an older count was interrupted,
+	// though Wake may have come before the goroutine looked.
+	suspensions uint64
 	// shown is what the window says about the mark.
 	shown connector.FolderCheck
 
@@ -120,6 +123,8 @@ type Service struct {
 	mark    *mark
 	due     <-chan time.Time
 	stopDue func() bool
+	// armed is the count of sleeps when the wait was armed.
+	armed uint64
 	// given is the revision of the called-off drain already answered.
 	given uint64
 }
@@ -148,7 +153,7 @@ func (s *Service) serve() {
 			}
 			return
 		}
-		suspended, stops := s.suspended, s.stops
+		suspended, stops, slept := s.suspended, s.stops, s.suspensions
 		var next *run
 		if !suspended && len(s.queue) > 0 {
 			next, s.queue = s.queue[0], s.queue[1:]
@@ -160,10 +165,10 @@ func (s *Service) serve() {
 			continue
 		}
 		// A wait that a sleep interrupted begins again in full.
-		switch {
-		case suspended:
+		if suspended || s.armed != slept {
 			s.disarm()
-		case s.due == nil && s.mark != nil && s.mark.pause != nil:
+		}
+		if !suspended && s.due == nil && s.mark != nil && s.mark.pause != nil {
 			s.arm()
 		}
 		select {
@@ -171,7 +176,7 @@ func (s *Service) serve() {
 		case <-s.due:
 			s.due, s.stopDue = nil, nil
 			s.mu.lock()
-			held, stops := s.suspended || s.closed, s.stops
+			held, stops := s.suspended || s.closed || s.armed != s.suspensions, s.stops
 			s.mu.unlock()
 			if !held {
 				s.mark.pause = nil
@@ -182,6 +187,9 @@ func (s *Service) serve() {
 }
 
 func (s *Service) arm() {
+	s.mu.lock()
+	s.armed = s.suspensions
+	s.mu.unlock()
 	s.due, s.stopDue = s.deps.Timers.Timer(connector.ReverifyDelay)
 }
 
@@ -279,6 +287,7 @@ type SuspendResult struct{}
 func (s *Service) Suspend(context.Context, SuspendCommand) (*SuspendResult, error) {
 	s.mu.lock()
 	s.suspended = true
+	s.suspensions++
 	s.mu.unlock()
 	s.poke()
 	return &SuspendResult{}, nil
