@@ -12,6 +12,7 @@ import (
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	installcommand "github.com/legrch/farol/modules/release/command/install"
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
@@ -32,7 +33,7 @@ func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.Write
 	return serve(ctx, profileID, nil, in, out)
 }
 
-func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) error {
+func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
 		return err
@@ -42,8 +43,17 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	if err != nil {
 		return err
 	}
+	tunnel := container.Tunnel()
+	// The anchor ends the tunnel's group when this process ends, however it
+	// ends; closing also joins the calls under way.
+	defer func() {
+		// A failed close joins the result and hides nothing that came before.
+		if err := tunnel.Close(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 	return launchcommand.Host(ctx, launch, generation, NewNativeRuntime, func(native map[string]desktop.Method) error {
-		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), native)
+		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}
@@ -81,6 +91,11 @@ func commandTable() (cli.Table, error) {
 		cli.Defer(inspectioncommand.NewTerminated, inspection),
 		cli.Defer(inspectioncommand.NewTerminal, inspection),
 		cli.Defer(installcommand.New, container.ReleaseInstall),
+		// The leader of the tunnel client's process group. It owns its own
+		// pipes and descriptors.
+		cli.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return tunnelinfra.Anchor(args)
+		}},
 		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
 	)
 }

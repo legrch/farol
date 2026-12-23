@@ -126,7 +126,7 @@ describe("what an update is told", () => {
     expect(await owner.saved()).toBe(saved);
   });
 
-  it.each(["prepare", "retain", "acknowledge", "discard", "recover"] as const)(
+  it.each(["prepare", "retain", "acknowledge", "recover"] as const)(
     "never shows a lost %s as clean",
     async (name) => {
       const { owner } = ledger({ [name]: async () => unknown });
@@ -310,5 +310,25 @@ describe("Quit", () => {
     await expect(
       owner.seal(Date.now() + 1_000, Promise.reject(new Error("tasks"))),
     ).rejects.toThrow("tasks");
+  });
+
+  it("counts a write of another owner as its own", async () => {
+    let answer!: (value: typeof unknown) => void;
+    const { go, owner } = ledger();
+    const owed = owner.owed(
+      () => new Promise<typeof unknown>((resolve) => (answer = resolve)),
+    );
+    const saved = owner.saved();
+    answer(unknown);
+    expect(await owed).toEqual(unknown);
+    // Its lost answer is this ledger's: no update and no clean Quit follow.
+    expect(await saved).toBe(false);
+    expect(go.read).toHaveBeenCalledTimes(1);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+    const send = vi.fn(async () => unknown);
+    expect((await owner.owed(send)).status).toBe("refused");
+    expect(send).not.toHaveBeenCalled();
   });
 });

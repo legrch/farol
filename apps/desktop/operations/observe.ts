@@ -277,12 +277,14 @@ export function observeOperation<T>(
           )
           ? operationResult({ ...classified, ok: false })
           : operationResult({ code: "OPERATION_OUTCOME_UNKNOWN" })
-        : metadata.kind === "chatgpt.consult.send" &&
-            classified.status === "submitted"
-          ? operationResult({ ...classified, status: "completed" })
-          : metadata.kind === "connection.health" && value === false
-            ? operationResult({ code: "CONNECTION_HEALTH_FAILED" })
-            : observedOperationResult(metadata.kind, value);
+        : metadata.kind === "connection.health" && value === null
+          ? operationResult({ code: "OPERATION_OUTCOME_UNKNOWN" })
+          : metadata.kind === "chatgpt.consult.send" &&
+              classified.status === "submitted"
+            ? operationResult({ ...classified, status: "completed" })
+            : metadata.kind === "connection.health" && value === false
+              ? operationResult({ code: "CONNECTION_HEALTH_FAILED" })
+              : observedOperationResult(metadata.kind, value);
       finish(result.outcome, result.code, performance.now() - start);
     } catch {
       // The observer cannot replace settlement, including the original error.

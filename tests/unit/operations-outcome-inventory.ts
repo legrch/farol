@@ -138,8 +138,9 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
       sourceType: "module",
       plugins: ["typescript", "jsx"],
     });
-    // Excerpt state/reason classify redaction, not operation outcomes. Their
-    // generic values must not be promoted into the operation result mapping.
+    // Excerpt state/reason classify redaction and a lookup's status says what
+    // the log still holds, neither an operation outcome. Their generic values
+    // must not be promoted into the operation result mapping.
     const nonOutcomeProperties: { start: number; end: number }[] = [];
     if (
       file === "apps/desktop/bridge/wire.ts" ||
@@ -148,7 +149,10 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
       walk(tree, (node) => {
         if (
           node.type === "TSInterfaceDeclaration" &&
-          (node.id as Node)?.name === "ComputerProcessAuditExcerpt" &&
+          [
+            "ComputerProcessAuditExcerpt",
+            "OperationLogLookupResponse",
+          ].includes((node.id as Node)?.name as string) &&
           typeof node.start === "number" &&
           typeof node.end === "number"
         )

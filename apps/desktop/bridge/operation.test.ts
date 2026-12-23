@@ -120,7 +120,6 @@ describe("the operation ledger bridge", () => {
     prepare: (b: OperationLedgerBridge) => b.prepare(null, id, "readonly"),
     intent: (b: OperationLedgerBridge) => b.intent(null, id),
     acknowledge: (b: OperationLedgerBridge) => b.acknowledge(null, id),
-    discard: (b: OperationLedgerBridge) => b.discard(id, id),
     recover: (b: OperationLedgerBridge) => b.recover(false, false),
     read: (b: OperationLedgerBridge) => b.read(null),
   };
@@ -221,11 +220,6 @@ describe("the operation ledger bridge", () => {
       each.acknowledge,
       held({ ...retained, phase: "delivery_acknowledged" }),
       [held(), held(retained)],
-    ],
-    discard: [
-      (b: OperationLedgerBridge) => b.discard(null, id),
-      held({ phase: "delivery_acknowledged" }),
-      [held(), held({ phase: "dispatch_intent" })],
     ],
   } as const;
 

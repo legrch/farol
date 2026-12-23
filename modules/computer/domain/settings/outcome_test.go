@@ -113,7 +113,7 @@ var ends = map[string]func(State) (Delta, error){
 	"exclude a path": func(s State) (Delta, error) { return Exclude(s, "b", []string{"/b/private"}) },
 	"change access":  func(s State) (Delta, error) { return SetAccess(s, "b", authority.WriteAccess) },
 	"grant history": func(s State) (Delta, error) {
-		s.Step.Verified = &snapshot.Verification{ConfigRevision: 3, WorkspaceID: new("b")}
+		s.Step.Verified = &snapshot.Verification{ConfigRevision: s.Computer.Generation, WorkspaceID: new("b")}
 		return SetHistory(s, "b", true)
 	},
 	"rename": func(s State) (Delta, error) { return Rename(s, "Studio") },
@@ -125,7 +125,7 @@ var ends = map[string]func(State) (Delta, error){
 
 var keeps = map[string]func(State) (Delta, error){
 	"check the other folder": func(s State) (Delta, error) {
-		return Check(s, CheckCommand{WorkspaceID: "b", ExpectedGeneration: 3, Success: true, RootIdentity: pair, At: "later"})
+		return Check(s, CheckCommand{WorkspaceID: "b", ExpectedGeneration: s.Computer.Generation, Success: true, RootIdentity: pair, At: "later"})
 	},
 	"another unknown write": func(s State) (Delta, error) { return MarkUnknown(s, "b") },
 	"drift": func(s State) (Delta, error) {
@@ -163,8 +163,8 @@ func shell(state State) bool {
 	return slices.Contains(derived.Approval.Capabilities, authority.Shell)
 }
 
-// The mark withholds Shell. A verification returns it, so the approval
-// generation moves and carries that verification with it.
+// The mark takes Shell away and a verification returns it, so the approval
+// generation moves both times; the mark carries the folder checks with it.
 func TestAVerificationReturnsShellAfterAnUnknownOutcome(t *testing.T) {
 	if !shell(two()) {
 		t.Fatal("the example grants no Shell at all")
@@ -173,9 +173,18 @@ func TestAVerificationReturnsShellAfterAnUnknownOutcome(t *testing.T) {
 	if shell(marked) {
 		t.Fatal("Shell over an unknown outcome")
 	}
+	if marked.Computer.Generation != 4 || marked.Computer.Workspaces[0].AccessCheck.ComputerGeneration != 4 || marked.Computer.Workspaces[1].AccessCheck.ComputerGeneration != 4 {
+		t.Fatal("the changed approval kept its generation", marked.Computer)
+	}
+	// A mark over a folder without Shell approves the same and moves nothing.
+	plain := two()
+	plain.Computer.Commands = authority.VerificationCommands
+	if delta, err := MarkUnknown(plain, "a"); err != nil || delta.Generation != nil {
+		t.Fatal("an unchanged approval moved its generation", delta.Generation, err)
+	}
 	delta, err := verifyFolder("b")(marked)
 	after := apply(marked, delta)
-	if err != nil || !shell(after) || after.Computer.Generation != 4 || after.Step.Verified.ConfigRevision != 4 || *after.Step.Verified.WorkspaceID != "b" {
+	if err != nil || !shell(after) || after.Computer.Generation != 5 || after.Step.Verified.ConfigRevision != 5 || *after.Step.Verified.WorkspaceID != "b" {
 		t.Fatal(after.Step, err)
 	}
 }

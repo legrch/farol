@@ -6,6 +6,7 @@ import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridg
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
@@ -51,6 +52,15 @@ export function composeServices(
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
   );
+  // Go's prepared ChatGPT task; its removals of copies are what Quit waits for.
+  const preparedTasks = createPreparedTasks(
+    () => cells.desk.goCore.get()?.preparedTasks ?? null,
+    operationLedger,
+    cells.chatTask.stagingCleanups,
+    () =>
+      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
+        ?.operationId,
+  );
   // Go's saved conversation, as it last answered it.
   const retainedConversation = createRetainedConversation(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
@@ -61,7 +71,6 @@ export function composeServices(
     directChatStart: () => cells.chat.directStart.get() !== null,
     chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
     workspaceEdit: () => cells.work.edit.get() !== null,
-    computer: () => cells.views.pendingComputer.size > 0,
     codexAgent: () => done.codexAgentOperationActive(),
     hostCheck: () => cells.work.hostCheckClients.size > 0,
     connectorStart: () => cells.connector.startInFlight.get() !== null,
@@ -190,6 +199,7 @@ export function composeServices(
     chatGptSignInBlocked,
     bridge,
     operationLedger,
+    preparedTasks,
     retainedConversation,
   };
 }

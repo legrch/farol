@@ -83,8 +83,9 @@ describe("context fixture wiring in main", () => {
       path.resolve(import.meta.dirname, "../../apps/desktop/shell/control.ts"),
       "utf8",
     );
-    expect(control).toContain('"compact-context-fixture",');
-    expect(control).toContain('"confirm-context-fixture",');
+    expect(control).toContain(
+      'z.enum(["compact-context-fixture", "confirm-context-fixture"])',
+    );
   });
 
   it("keeps the E2E gate and the demo refusal at the first statement of the control", async () => {

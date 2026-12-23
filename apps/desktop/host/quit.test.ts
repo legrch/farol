@@ -13,6 +13,9 @@ import { chatGptTaskConversation } from "../runtime/route";
 import { createRouteTurns } from "../task/turns";
 import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
+import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
+import { done, preparedBridge } from "../../../tests/support/prepared";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
 // The window itself is not under test here: what it is told, and its button.
@@ -86,6 +89,7 @@ async function fixture(
     close: async () => void log.push("close:relay"),
   });
   const drained = createCell(false);
+  const stagingCleanups = createCleanups();
   let quitting = false;
   const startup = createSequence(() => quitting);
   const take = (name: string) => () => {
@@ -116,10 +120,7 @@ async function fixture(
       chatGptPartition: "chatgpt",
       runtimePartition: "runtime",
     },
-    statePaths: () => ({
-      state: root,
-      attachmentStaging: path.join(root, "staging"),
-    }),
+    statePaths: () => ({ state: root }),
     windowMode: "hidden",
     selectedVisibleTestPlacement: () => {
       throw new Error("no window in a hidden run");
@@ -136,7 +137,16 @@ async function fixture(
     previousHostAdmissionReady: options.previousRunClean ?? true,
     compiledGoCore:
       options.compiledGoCore === undefined ? {} : options.compiledGoCore,
-    stagingCleanups: createCleanups(),
+    stagingCleanups,
+    preparedTasks: createPreparedTasks(
+      () =>
+        preparedBridge({
+          cancel: async () =>
+            done({ removed: options.attachment !== "copies-that-stay" }),
+        }),
+      createOperationLedger(() => null),
+      stagingCleanups,
+    ),
     desktopAdmission: {
       beginQuit: () => {
         quitting = true;
@@ -145,7 +155,6 @@ async function fixture(
     },
     cancelConnectorResume: mark("cancel-resume"),
     connectorStartCancellation: () => null,
-    processAuditObserver: () => undefined,
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: mark("close:connection") },
@@ -157,7 +166,6 @@ async function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     operationsLog: () => undefined,
-    processAuditCollector: () => undefined,
     takeAttachmentTask: () => {
       take("attachment")();
       return options.attachment === undefined
@@ -173,18 +181,15 @@ async function fixture(
     savedBridge: { get: () => null, set: () => {} },
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
+    commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     stopAndConfirmComputerMcp: async () => {},
-    operationsStore: () => {
-      throw new Error("no core to observe");
-    },
     takeModelLifecycle: take("model"),
     routeB,
     relay,
     disposeChatGptRoutes: mark("dispose-routes"),
     disposeRuntimeTaskViews: mark("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: mark("stop-runtime"),
   };
   const quit = () => {
@@ -326,8 +331,7 @@ describe("quit assembly", () => {
   });
 
   it("leaves the drain unconfirmed when the attachment cleanup rejects", async () => {
-    // Not an operation id: the real discard refuses it.
-    const f = await fixture({ attachment: "not-an-operation" });
+    const f = await fixture({ attachment: "copies-that-stay" });
     assembleQuit(f.ports);
     f.quit();
     await ended(f.log);
@@ -405,11 +409,16 @@ describe("quit assembly", () => {
       assembleQuit({
         ...f.ports,
         desktopGoCore: () => core as never,
-        operationsStore: () =>
-          ({ record: () => {}, snapshot: async () => ({}) }) as never,
+        operationsLog: () => ({
+          shutdown: async () => {
+            f.log.push("log-flush");
+            return true;
+          },
+        }),
       });
       // Read at collection, not when Quit was assembled.
-      if (!coreless) core = { close: async () => {} };
+      if (!coreless)
+        core = { close: async () => void f.log.push("core-close") };
       f.quit();
       await ended(f.log);
       expect(await f.receipt()).toMatchObject({
@@ -417,6 +426,11 @@ describe("quit assembly", () => {
         unconfirmed: [],
       });
       expect(await f.marked()).toBe(false);
+      // The log is flushed while the core can still take it.
+      if (!coreless)
+        expect(f.log.indexOf("log-flush")).toBeLessThan(
+          f.log.indexOf("core-close"),
+        );
     },
   );
 

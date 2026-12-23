@@ -2,7 +2,6 @@
   "schema": 1,
   "files": {
     "tests/integration/go-build-without-safe-open.test.ts": ["vm"],
-    "apps/desktop/connector/runtime.test.ts": ["vm"],
     "tests/unit/chatgpt-sign-in-status-host.test.mjs": ["vm"],
     "tests/unit/daily-driver-backend-lifecycle-report.test.ts": ["vm"],
     "tests/unit/daily-driver-live-surface-lifecycle.test.ts": ["vm"],

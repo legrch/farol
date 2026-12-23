@@ -141,7 +141,7 @@ describe("retired stored replies in a normal app session", () => {
     vi.mocked(f.f.api.bootstrap).mockResolvedValueOnce({
       ...bootstrap(),
       chatHistoryContext: context,
-      runtimeState: "offline",
+      runtimeState: "starting",
     });
     await act(async () => f.c.refresh());
     await act(async () => f.c.refresh());

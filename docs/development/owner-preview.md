@@ -183,7 +183,7 @@ npm or shell run stops before anything is read or launched; this prevents an
 unguarded run by mistake, not a deliberate imitation. It runs one
 disposable normal instance and one Preview at the same time, hidden, each in its
 own disposable root, and reads what the operating system reports for their exact
-pids: open files, listening sockets, the Go backend and Node runtime children,
+pids: open files, listening sockets, the Go backend and every other child,
 their arguments and environments (`KERN_PROCARGS2`, same user). It asserts that
 roots, Chromium storage, bundle bytes, runtime identity and loopback ports differ,
 that no string observed for an owned process names another instance's root or an
@@ -292,15 +292,8 @@ whether each is present (`homePresent`, `codexHomePresent`), the class the one
 classifier gave it (`homeClass`, `codexHomeClass`), and whether it lies where it
 must (`homeInsideOwnRoot`, `homeInsideOtherRoot`, `codexHomeInsideProfile`,
 `runtimeIdentityMatches`). The raw values exist only while a process is checked.
-The one observed
-exception is the Node runtime child, spawned with an explicit minimal
-environment that has no `HOME`. The receipt reports it under `findings` as
-`RUNTIME_CHILD_HOME_UNSET` with `severity: info` rather than failing the run,
-and it is not an open defect: the runtime's host scope is limited to the three
-builtins `node:crypto`, `node:events` and `node:http`, enforced at build by
-`assertPreviewRuntimeHostScope` in `tooling/preview-runtime-scope.mjs`, so the
-runtime has no filesystem, `os` or child-process access with which to reach a
-home directory. Path containment is decided on canonical paths resolved the way
+Every observed
+process must have a `HOME` inside its own instance root. Path containment is decided on canonical paths resolved the way
 the kernel does (each existing prefix is realpathed before the next component,
 including `..`); a `..` after a missing component cannot be resolved and fails
 closed. Each launch is recorded and checkpointed in the receipt as soon as it
@@ -317,7 +310,7 @@ only when every stderr line belongs to that warning and each named mount is
 clear, in both directions, of the owner's home, the owner locations and the
 run's disposable roots, judged without `stat()`ing the mount. Each accepted
 mount is recorded in the receipt as `lsofPartialMounts`; any other type, text
-or mount is still an inventory error. Each owned process (parent, Go backend, Node runtime child) must
+or mount is still an inventory error. Each owned process (parent, Go backend) must
 yield a readable, non-empty environment and a clean per-pid `lsof` listing; only
 a pid the kernel confirms gone is reported, explicitly, as exited.
 

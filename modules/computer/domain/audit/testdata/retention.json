@@ -1,0 +1,207 @@
+{
+  "now": 1798640000000,
+  "cases": [
+    {
+      "segments": [
+        {
+          "name": "b",
+          "size": 10,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 1
+          }
+        },
+        {
+          "name": "a",
+          "size": 10,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 1
+          }
+        },
+        {
+          "name": "c",
+          "size": 10,
+          "index": {
+            "first": null,
+            "last": null,
+            "count": 0
+          }
+        },
+        {
+          "name": "d",
+          "size": 10,
+          "index": {
+            "first": 1796048000000,
+            "last": 1796048000000,
+            "count": 1
+          }
+        },
+        {
+          "name": "e",
+          "size": 10,
+          "index": {
+            "first": 1796047999999,
+            "last": 1796047999999,
+            "count": 1
+          }
+        }
+      ],
+      "order": ["b", "a", "d", "e", "c"],
+      "deleted": ["e"]
+    },
+    {
+      "segments": [
+        {
+          "name": "a",
+          "size": 4194304,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 1
+          }
+        },
+        {
+          "name": "b",
+          "size": 4194104,
+          "index": {
+            "first": 1798639999999,
+            "last": 1798639999999,
+            "count": 1
+          }
+        },
+        {
+          "name": "c",
+          "size": 500,
+          "index": {
+            "first": 1798639999998,
+            "last": 1798639999998,
+            "count": 1
+          }
+        },
+        {
+          "name": "d",
+          "size": 1,
+          "index": {
+            "first": 1798639999997,
+            "last": 1798639999997,
+            "count": 1
+          }
+        }
+      ],
+      "order": ["a", "b", "c", "d"],
+      "deleted": ["c", "d"]
+    },
+    {
+      "segments": [
+        {
+          "name": "a",
+          "size": 10,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 19999
+          }
+        },
+        {
+          "name": "b",
+          "size": 10,
+          "index": {
+            "first": 1798639999999,
+            "last": 1798639999999,
+            "count": 1
+          }
+        },
+        {
+          "name": "c",
+          "size": 10,
+          "index": {
+            "first": 1798639999998,
+            "last": 1798639999998,
+            "count": 1
+          }
+        },
+        {
+          "name": "d",
+          "size": 10,
+          "index": {
+            "first": 1798639999997,
+            "last": 1798639999997,
+            "count": 0
+          }
+        }
+      ],
+      "order": ["a", "b", "c", "d"],
+      "deleted": ["c", "d"]
+    },
+    {
+      "segments": [
+        {
+          "name": "a",
+          "size": 70000,
+          "index": {
+            "first": null,
+            "last": null,
+            "count": 0
+          }
+        },
+        {
+          "name": "b",
+          "size": 10,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 1
+          }
+        }
+      ],
+      "order": ["b", "a"],
+      "deleted": []
+    },
+    {
+      "segments": [
+        {
+          "name": "a",
+          "size": 4194304,
+          "index": {
+            "first": null,
+            "last": null,
+            "count": 0
+          }
+        },
+        {
+          "name": "b",
+          "size": 10,
+          "index": {
+            "first": 1798640000000,
+            "last": 1798640000000,
+            "count": 1
+          }
+        },
+        {
+          "name": "c",
+          "size": 4194304,
+          "index": {
+            "first": null,
+            "last": null,
+            "count": 0
+          }
+        },
+        {
+          "name": "d",
+          "size": 10,
+          "index": {
+            "first": 1798639999999,
+            "last": 1798639999999,
+            "count": 1
+          }
+        }
+      ],
+      "order": ["b", "d", "c", "a"],
+      "deleted": ["a"]
+    }
+  ],
+  "settle": ["3", "2", "0"]
+}

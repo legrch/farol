@@ -9,7 +9,6 @@ import {
   quitCells,
   recoveryCells,
   signInCells,
-  taskCells,
 } from "./state";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
@@ -80,12 +79,6 @@ describe("recovery cells", () => {
   });
 });
 
-describe("task cells", () => {
-  it("starts with no task counted before the runtime exits", () => {
-    expect(taskCells().countsBeforeRuntimeExit.get()).toBeNull();
-  });
-});
-
 describe("agent cells", () => {
   it("starts empty and lets each held owner be taken once", () => {
     const agent = agentCells();
@@ -100,11 +93,10 @@ describe("agent cells", () => {
 });
 
 describe("chat task cells", () => {
-  it("starts with nothing pending and staging ready", () => {
+  it("starts with nothing pending", () => {
     const chatTask = chatTaskCells();
     expect(chatTask.readonlyTask.get()).toBeNull();
     expect(chatTask.attachmentTask.take()).toBeNull();
-    expect(chatTask.stagingReady.get()).toBe(true);
   });
 });
 

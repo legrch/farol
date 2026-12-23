@@ -112,6 +112,18 @@ The fix follows Sparkle's minimum-autoupdate-version practice: ship a bridge rel
 
 A later release may drop `update-helper.py` and its build entry only after a release containing this tolerant verifier has shipped and been installed. An installation that predates it refuses such a target and can only be updated by hand. `computer-safe-open.py` is a separate resource and is unaffected: the readonly workspace, the Codex agent probe and the development MCP proof still dispatch it.
 
+## Retiring the runtime child (bridge rule)
+
+Farol no longer starts a runtime child. The package still ships `runtime.cjs`, as
+the inert file `resources/native/runtime.cjs`, because an installed predecessor
+requires it: its own verifier accepts no target without that entry. It exits with
+status 1 if anything runs it, and nothing does. The resource manifest keeps its
+`runtime` section and `Farol Runtime` entry unchanged for the same verifiers.
+
+A later release may drop the file only after a release whose verifier accepts its
+absence has shipped and been installed. No such tolerance exists yet; adding it to
+`bridgeEntrySets` is a separate change.
+
 ## Phases and recovery
 
 ### Desktop startup invariant

@@ -21,7 +21,7 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
-      statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
+      preparedTasks: { drop: () => undefined },
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
@@ -34,6 +34,7 @@ export function collectFromContext(
       savedBridge: context.bridge.saved,
       closeTaskSaves: async (deadlineAt) =>
         context.closeTaskSaves?.(deadlineAt),
+      commandsEnded: () => Promise.resolve(),
       taskSaveQuitBudgetMs: 8_000,
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
@@ -41,7 +42,7 @@ export function collectFromContext(
       connectorStartQuitBudgetMs: context.CONNECTOR_START_QUIT_BUDGET_MS,
       stopAndConfirmComputerMcp: (...args: unknown[]) =>
         context.stopAndConfirmComputerMcp(...args),
-      operationsStore: () => context.operationsStore(),
+      flushOperationsLog: async () => context.flushOperationsLog?.(),
       takeModelLifecycle: () => take(context, "modelLifecycle"),
       takeRouteB: () => {
         const routeB = context.contextHost.routeB.get();
@@ -55,7 +56,6 @@ export function collectFromContext(
       },
       disposeChatGptRoutes: () => context.disposeChatGptRoutes(),
       disposeRuntimeTaskViews: () => context.disposeTaskViews("runtime"),
-      ownedLocalRuntimes: context.ownedLocalRuntimes,
       stopRuntime: () => context.stopRuntime(),
       now: () => Date.now(),
     })(value);

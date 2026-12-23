@@ -284,7 +284,7 @@ const defaultFs: DiscoveryFs = {
 
 /**
  * Safety-checks and hashes an already-canonical path, mirroring the file
- * checks `provider/probe.ts` and `connector/executable.ts` perform before
+ * checks `provider/probe.ts` and Go's `infra/tunnel/verify.go` perform before
  * they will ever run a selected executable: regular file, owned by the
  * effective user (or root), not group/world-writable, and within the size
  * ceiling. Opens with `O_NOFOLLOW` so a symlink swapped in after `realpath`

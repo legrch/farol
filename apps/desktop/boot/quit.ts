@@ -1,5 +1,5 @@
 import { app, session } from "electron";
-import { resumeComputerConnector } from "../connector/resumption";
+import { coreSettingsRules } from "../configuration/policy";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
@@ -48,7 +48,6 @@ export function armQuit(
       cells.connector.startupResumeCancelled.set(true);
     },
     connectorStartCancellation: cells.connector.startCancellation.get,
-    processAuditObserver: cells.desk.processAuditObserver.get,
     connectorTransportWatch: connectorHost.connectorTransportWatch,
     connectorTransportTimer: connectorHost.connectorTransportTimer,
     connectorConnection: connectorHost.connectorConnection,
@@ -56,8 +55,8 @@ export function armQuit(
     connectorStatusTimer: connectorHost.connectorStatusTimer,
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
-    processAuditCollector: cells.desk.processAuditCollector.get,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
+    preparedTasks: done.preparedTasks,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,
@@ -84,16 +83,16 @@ export function armQuit(
           ),
         ),
       ),
+    commandsEnded: (deadlineAt) =>
+      done.operationLedger.ended(deadlineAt, Promise.resolve()),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
-    operationsStore: done.operationsStore,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
     routeB: done.contextHost.routeB,
     relay: done.bridge.relay,
     disposeChatGptRoutes: done.disposeChatGptRoutes,
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
-    ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
 }
@@ -127,7 +126,7 @@ export function resumeConnector(
     base.environment;
   const { connectorHost } = done;
   void startConnectorResume({
-    resume: resumeComputerConnector,
+    resume: done.resumeSavedConnector,
     launch: {
       environment: runtimeEnvironment,
       buildEnvironment,
@@ -135,6 +134,7 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
     },
     driftSettled,
+    rules: coreSettingsRules(cells.desk.goCore.get),
     snapshot: () => configuration.snapshot(),
     cancelled: cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,

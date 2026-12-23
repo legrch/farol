@@ -573,6 +573,23 @@ describe("inspect and list", () => {
     ).resolves.toEqual({ ok: true, writableByOthers: true });
   });
 
+  it("inspects: passes on the Git layout Go named", async () => {
+    const root = await scratch();
+    const fake = core(root);
+    const { commands } = build({ core: fake, settings: settingsAt(root) });
+    const gitMetadata = {
+      gitDirectory: "/main/.git/worktrees/checkout",
+      commonDirectory: "/main/.git",
+    };
+    fake.inspectSettingsWorkspace.mockImplementation(async () => ({
+      root: { path: root, device: "1", inode: "2" },
+      gitMetadata,
+    }));
+    await expect(
+      commands.inspectOwnerWorkspace(5, target(root), null, "act"),
+    ).resolves.toEqual({ ok: true, gitMetadata });
+  });
+
   it("inspects: no Go core is a read failure", async () => {
     const root = await scratch();
     const { commands } = build({ settings: settingsAt(root) });

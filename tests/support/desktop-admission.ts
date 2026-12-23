@@ -17,9 +17,6 @@ export function admissionFixture<T extends object>(
     directChatStart: () => Boolean(state.directChatStart),
     chatGptAttachmentTask: () => Boolean(state.pendingChatGptAttachmentTask),
     workspaceEdit: () => Boolean(state.pendingWorkspaceEdit),
-    computer: () =>
-      (state.pendingComputer as Map<unknown, unknown> | undefined)?.size !==
-        undefined && (state.pendingComputer as Map<unknown, unknown>).size > 0,
     codexAgent: () =>
       (state.codexAgentOperationActive as (() => boolean) | undefined)?.() ??
       false,

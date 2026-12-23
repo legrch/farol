@@ -9,31 +9,63 @@ withheld or unavailable; they are not a complete transcript.
 The desktop records content-free operation observations in the current profile's
 `farol-state/operations/` directory. It never uses a global state directory.
 Production, Dev, Owner Preview and disposable test profiles keep their existing
-identity isolation. `apps/desktop/operations/paths.ts` owns the adapter path for
-both Desktop and Go MCP. The admitted lifecycle root
-`<userData>/farol-private/secure-mcp-connector/computer-authority` resolves to
-that same existing store and workspace-label index; the launch envelope carries
-no separate operations path.
+identity isolation. The Go core of the launch is the only reader and writer of
+that directory: `modules/computer` holds the rules (`domain/audit`), the files
+(`infra/repos/audit`), the use cases (`app/services/audit`) and the pipe methods
+(`desktop/audit`). File names, bytes, modes and limits are those of the earlier
+TypeScript writer, so existing history opens and an earlier build reads what the
+core writes.
+
+Desktop and the Go MCP process only record. `apps/desktop/operations` classifies
+a result, keeps a bounded queue and sends it: Desktop over its host pipe, the
+MCP process over its admitted connector socket. A launch without a core, or
+without a state directory, records nothing.
+
+| Method                   | What it does                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `operation.log.append`   | Stores a batch of at most 64 entries. Each entry is answered `kept`, `refused` (outside the schema) or `unknown`. |
+| `operation.log.labels`   | Takes the owner's workspace names, or returns the current ones.                                                   |
+| `operation.log.snapshot` | Returns the retained log in pages of at most 256 KiB. Desktop only.                                               |
+| `operation.log.lookup`   | Returns one retained read diagnostic under the caller's current path authority.                                   |
+| `operation.log.flush`    | Stores a writer's counters; the closing flush also ends the background work of Desktop's core.                    |
 
 ## Storage and outcomes
 
-Each writer appends JSON lines to its own timestamp/UUID segment, rotating at
+The core appends JSON lines to its own timestamp/UUID segment, rotating at
 64 KiB or when the next observation belongs to a different UTC calendar day,
 including when the clock moves backwards. The directory is mode 0700; regular
-single-link files are mode 0600 and opened without following symlinks.
-Recording is observability: `begin`, its
-completion callback and `record` validate bounded metadata, enqueue, and return
-without filesystem work. One asynchronous writer per store processes FIFO batches
-of at most 64 observations, synchronizing once per batch/rotated segment. Directory
-preparation, label replacement, tail repair, retention and diagnostics all use
-asynchronous filesystem APIs on that writer.
+single-link files are mode 0600 and opened without following symlinks. A segment
+whose last record was torn gets a newline before the next one. An append is
+written and synchronized before it is answered.
+
+Recording is observability: `begin`, its completion callback and `record`
+validate bounded metadata, enqueue, and return without waiting. One batch is in
+flight at a time, in the order of recording, and a batch with its frame stays
+under 32 KiB, so that writing one does not make another request see
+backpressure. A workspace name change is sent between the entries recorded
+before and after it. At most 64 changes wait. Equal neighbours are one change
+and a change no queued entry depends on goes first. Where one with entries must
+go, they are stored as `[unknown workspace]` and counted as rejected metadata;
+no entry is ever named by a change it did not follow.
+
+The core answers a log call within ten seconds. Work that takes longer is
+answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls are
+not run and are answered `unavailable`/`handler_backpressure`, which a writer
+keeps and asks again. A name change stays queued until the core accepts it, and
+no entry recorded after it is sent before it. A write goes on, holding the log. A lookup or snapshot is
+cancelled when its answer is given up or its caller leaves, and a lookup begins
+no further authorization. Closing the core refuses new calls and waits, at most
+half a second, for the work under way before it releases what that work uses. A
+stalled log so never ends a pipe, and it does not hold up the close of the core.
+
+Retention runs with an append and at least once a day.
 Age retention deletes a complete segment only when its newest valid record is
 strictly older than 30 days. Segment creation names never decide record age or
 visibility. Each segment has a private `.jsonl.index.json` sidecar containing
-minimum/maximum valid record times and raw nonempty record count. The writer
+minimum/maximum valid record times and raw nonempty record count. The core
 verifies this index against bounded segment contents on each retention pass and
-atomically rebuilds missing, corrupt or stale indexes. An unreadable/oversized
-segment or one without valid record times cannot establish age expiry. Readers
+atomically rebuilds missing, corrupt or stale indexes. An unreadable or oversized
+segment and one without valid record times cannot establish age expiry. Readers
 filter individual valid records against the 30-day cutoff, including in legacy
 segments spanning that cutoff; a record exactly at the cutoff stays visible.
 Future records do not advance the cutoff, and backwards clocks do not lower a
@@ -41,7 +73,13 @@ segment's maximum record time.
 
 The independent 8 MiB (including indexes) and 20,000 raw-record caps still delete
 whole segments, ordered by newest record time rather than creation name.
-Whole-segment deletion can retain fewer than the maximum. Readers skip
+Segments with no readable record come last in that order, so they go before
+readable history and never push any of it out. A segment too large to read counts
+its real bytes and no records. An earlier TypeScript writer counted it as a full
+log and deleted every readable segment while it stayed; the core does not. A
+segment already at its size when the next record arrives is left, and a new one
+is begun. A segment that only fails to read is not such a segment: that retention
+pass deletes nothing and the next one reads it again. Whole-segment deletion can retain fewer than the maximum. Readers skip
 and count invalid lines, unsafe files and oversized segments. Logging failures
 are counted and shown once as aggregate diagnostics in Activity and support export,
 without changing the original operation's result. No raw filesystem error text is
@@ -116,7 +154,9 @@ and persistence fixtures are source tests, not native or live-provider acceptanc
 `begin`, `record`, finish handles and workspace labels. The strict store/read/export
 schemas independently reject records outside the vocabulary. Existing invalid disk
 lines are counted as corruption and excluded from snapshots/export; they are not
-rewritten or replayed. The HTTP model adapter uses the same code classifier before
+rewritten or replayed. The core validates the same closed schema again before it
+stores an entry, with the lists generated into `domain/audit/inventory.go` by
+`tooling/generate-operation-vocabulary.mjs`. The HTTP model adapter uses the same code classifier before
 returning upstream refusal codes. Model SSE frames and action results remain
 unchanged outside the diagnostic projection.
 
@@ -176,22 +216,22 @@ for the pre-start checks and remaining incident hypothesis.
 
 ## Workspace resolution and target inventory (B14)
 
-`apps/desktop/operations/target.ts` owns the shared target resolver. Adapter
-metadata carries workspace IDs. `createTotalOperationsRecorder` resolves the exact
-ID before any normalization, before calling a sink's `begin` or `record`, and
-again when a finish handle observes enriched metadata. A caller cannot impersonate
-an ID by supplying its owner label, a control-character variant or a truncated
-prefix. Missing configuration resolves nothing. Unmatched workspace values become
-`[unknown workspace]`; relative paths and directories are absent unless a workspace
-resolved. Resolved labels and paths keep their existing per-field normalization.
-Command names become only `git`/`other`; unknown process handles become only
-`unrecognized`/`unknown`. Unknown target keys still fail the closed schema.
+The core resolves workspaces. Adapter metadata carries the workspace ID, and
+the queue sends it apart from the entry. The core resolves that exact ID against
+the owner index before it stores the entry, before any normalization. A caller
+cannot impersonate an ID by supplying its owner label, a control-character
+variant or a truncated prefix. Missing configuration resolves nothing. Unmatched
+workspace values become `[unknown workspace]`; relative paths and directories are
+absent unless a workspace resolved. Resolved labels and paths keep their existing
+per-field normalization. Command names become only `git`/`other`; unknown process
+handles become only `unrecognized`/`unknown`. Unknown target keys still fail the
+closed schema.
 
-The store queues only resolved targets. Configuration changes before the writer
-runs cannot retrospectively resolve an earlier caller value. The separate MCP
-process loads the private owner label index before serving tools; an unavailable
-index leaves its workspace targets unresolved. Loading the index never rewrites
-it or creates execution authority.
+Desktop tells the core the owner's names; a name change cannot retrospectively
+resolve an earlier entry. The separate MCP process reads the current names from
+the core before serving tools; unanswered leaves its workspace targets unnamed.
+The connector socket only reads them: a request that tells names is refused
+there and changes nothing. The names grant no access.
 
 Persisted targets contain owner labels and a bounded opaque SHA-256 identity of
 exact configured IDs, never raw caller IDs. Reads match that identity against the
@@ -202,8 +242,8 @@ without a relative path or retained identity. Ambiguous duplicate configured IDs
 also fail closed. Caller-supplied identity fields cannot override exact adapter-ID
 resolution, including at settlement.
 
-Store reads and returned snapshots, including cached deadline fallbacks, reapply
-identity resolution. Legacy label-only records cannot establish identity: their
+The core's reads, and Desktop's returned snapshots including cached deadline
+fallbacks, reapply identity resolution (`apps/desktop/operations/target.ts`). Legacy label-only records cannot establish identity: their
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 
@@ -249,7 +289,8 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 | `computer_shell_start`, `computer_shell_read`, `computer_shell_cancel`                                                                            | ChatGPT                | Same adapter; executable name only, no command arguments/stdin/output                           |
 | `computer_connection_status`, `farol_connector_verify`, `farol_connector_verify_catalogue`                                                        | ChatGPT                | Same adapter's existing Go verification contracts                                               |
 | `codex_selected_thread_read`                                                                                                                      | Codex                  | Same adapter's selected read contract                                                           |
-| `hub.start`, `hub.stop`, `hub.lifecycle`, `connection.lifecycle`                                                                                  | Setup / You for stop   | Existing main-process Go host startup, ordered Quit closure and original lifecycle observations |
+| `hub.start`, `hub.lifecycle`, `connection.lifecycle`                                                                                              | Setup                  | Existing main-process Go host startup and original lifecycle observations                       |
+| `hub.stop`                                                                                                                                        | You                    | The Go core's own close, from Desktop's closing flush to the last owner                         |
 | `connection.health`                                                                                                                               | Setup                  | Original explicit and background connector health checks                                        |
 | `connection.start`, `connection.repair`, `connection.stop`                                                                                        | You / Setup for resume | Main process's original connector lifecycle functions, including automatic calls                |
 | `chatgpt.open-sign-in`, `chatgpt.observe-sign-in`, `chatgpt.verify`, `computer.verify-workspace`, `computer.check-folder`                         | Setup                  | Validated `configureProduct` use-case boundary                                                  |
@@ -259,55 +300,62 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 | `host.*`, `model.*`, `task.*`                                                                                                                     | Codex                  | Configuration and task-command boundaries                                                       |
 | `model.responses.turn`, `model.responses.compact`                                                                                                 | Codex                  | The original model handler and consumed SSE stream; event names only                            |
 | `chatgpt.consult.send`, `chatgpt.consult.turn`                                                                                                    | ChatGPT                | Go Browser adapter's existing send contract and terminal observation callback                   |
-| `chat.turn`                                                                                                                                       | Codex                  | Main process's validated preview-runtime terminal receiver                                      |
+| `chat.turn`                                                                                                                                       | Codex                  | No current producer; the closed kind stays so retained journals read                            |
 | `update.check`, `update.download`, `update.apply`, `update.apply-on-quit`, `update.recover`, `update.rollback`, `update.recovery-check`           | Updater                | Injected updater ports, including automatic and normal-Quit paths                               |
 
-Go policy and execution remain behind existing published contracts. This packet
-adds recording at their desktop adapters; it introduces no neighbour-internal
-reads and changes no Go source or protocol bindings. The retired legacy MCP
-fixture route is not an active Go-backed recording boundary.
+Process ends are recorded by the core itself: it reads the terminal fact of each
+process started in its own backend generation and appends
+`computer.process.terminal`, never repeating a lost read or an uncertain write.
+The interrupted-command notice and the passive health records stay in Desktop,
+which holds the lifecycle and connector state they need.
 
-The queue holds at most 1,024 waiting observations plus one in-flight batch of 64. Overflow evicts the oldest settled observation. Pending/unknown observations
-already queued are protected; a queued start becomes evictable only when its
-known terminal observation arrives. Every eviction increments the visible
-"N entries were not recorded" counter. A completion whose start was evicted still
-contains its lifecycle ID, target, outcome, code and duration. If every slot is
-protected, new observations are rejected from the log, with explicit separate
-counts for unrecorded pending/unknown observations; operations continue. This
-bounds memory even under unlimited uncertain outcomes, without silent loss.
-Counters describe observations, so a begin/completion pair can count twice.
+The queue holds at most 1,024 observations and 1 MiB, the batch in flight
+included. Overflow evicts the oldest settled observation. Pending/unknown
+observations already queued are protected; a queued start becomes evictable only
+when its known terminal observation arrives. Every eviction increments the
+visible "N entries were not recorded" counter. A completion whose start was
+evicted still contains its lifecycle ID, target, outcome, code and duration. If
+every slot is protected, new observations are rejected from the log, with
+explicit separate counts for unrecorded pending/unknown observations; operations
+continue. Counters describe observations, so a begin/completion pair can count
+twice.
 
-Writes and sync failures never escape into operations. An uncertain/partially
-written batch is not replayed; its observations are conservatively counted as
-unconfirmed recording losses. Diagnostic persistence is attempted without a busy
-retry loop. Later enqueues or a flush may publish updated counters, but never
-replay lost observations. Retention failures count as log failures without
-misclassifying an already flushed batch as lost.
+While no core is attached, entries wait in that queue and are sent once it is.
+A batch is kept for another attempt only when nothing of it left the process. A
+batch whose answer is lost, or that the core could not write, is counted as
+unrecorded and is never sent again. A writer sends its counters only while the
+core has not confirmed saving them, and with every lookup, where they replace the
+stored ones. Logging failures never escape into operations.
 
-Desktop Quit and MCP exit never await log durability: child drain, lease
-retention/release, Quit receipts and run-marker handling keep their original
-ordering and deadlines. The background writer may lose the newest tail even on
-normal exit. An operations entry is not a clean-Quit receipt. Explicit store
-shutdown (used by disposable writer fixtures) has a 250 ms default deadline and
-reports false if stalled or if a write fails. Reaching that deadline does not cancel or replay a filesystem
-operation. A crash or forced exit can lose the newest unflushed tail (the queued
-observations and in-flight batch); only successfully synchronized batches are
-durable. Asynchronous logging cannot guarantee a start survives a crash before
-its first flush. Previously flushed observations remain immutable.
+Quit flushes the log before it closes the core, within half of the existing
+recording reserve: the batch in flight is joined, the queue is sent, the core
+ends its observation of process ends after the turn in progress, and the writer's
+counters are stored. A request that was provably not taken is asked again until
+the deadline. The core waits at most 500 ms for that turn and otherwise answers
+that it did not drain. The record step takes the same answer and warns
+`FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED` when it was not confirmed; child drain,
+lease retention and release, the Quit receipt and the run marker keep their
+ordering. What Desktop records after that flush is not stored.
 
-Snapshots use asynchronous reads, never prune, and never wait for the writer. A
-100 ms read deadline returns the last snapshot with an unreadable-log diagnostic,
-so a stalled profile disk cannot hang Activity or the support operation. Fresh
-process-local loss counters are still included. Snapshot reads are coalesced to
-avoid accumulating stalled reads. The support report is a point-in-time view,
-not a flush acknowledgement.
+The core records its own stop as `hub.stop`, with source `You`. It writes the
+start when Desktop's closing flush arrives and the end after its other owners
+closed, each within retention's limits as any append is: `done` when all closed, `unknown` when one did not confirm. A core that
+is killed before that, or whose log is stalled, leaves the start unanswered, and
+the next run shows it as any other interrupted operation.
+MCP exit gives its own flush 250 ms. An operations entry is not a clean-Quit
+receipt. A crash or forced exit can lose the observations still queued or in
+flight. Previously stored observations remain immutable.
 
-The branch's operation-write audit covers `OperationsStore`, the desktop main
-process recording/configuration/quit paths, the Go MCP adapter and stdio exit,
-Go Browser consult callbacks, model/SSE and updater wrappers, preload/IPC, and
-support export. All operation-log writes go through this appender; support-file
-export already uses asynchronous FileHandle writes. No Go source or generated
-protocol changes are needed.
+Snapshots never prune and never wait for the queue. A 100 ms read deadline
+returns the last snapshot marked as still reading, so a stalled profile disk
+cannot hang Activity or the support operation. Fresh process-local loss counters
+are still included, and reads are coalesced. Only a successful read is kept. A
+failed one answers the last good rows marked incomplete and claims no running
+operation; without a core it does so at once and counts the waiting entries as
+missing. The next successful or unchanged answer clears the mark. The
+interrupted-command notice is decided only on a complete read and is otherwise
+not written. The support report is a point-in-time view, not a flush
+acknowledgement.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. Unknown/pending rows link
@@ -317,27 +365,22 @@ bound, with a separate 12 MiB bound for a report containing a validated log.
 
 ## Evidence limits
 
-`tests/unit/operations-paths.test.ts` pins the actual Desktop store wiring and
-dispatches an MCP tool through real composition with fixture socket/lifecycle
-ports and disposable filesystem stores. It verifies that Desktop sees the MCP
-record and that MCP loaded Desktop's owner label index. This is adapter/store
-evidence, not native connector or installed-profile qualification.
+The Go tests of `modules/computer` cover admission, names, retention, rotation,
+torn and corrupt lines, unsafe files, two writers, a full disk, paging, lookup
+and process ends, with golden rows frozen from the earlier TypeScript writer
+read and written byte for byte.
 
 `tests/unit/operations-log.test.ts` exercises use-case metadata/source mapping,
-classified outcomes, restart, cap, 40-day quiet-profile retention, UTC day
-rotation, legacy segments spanning the cutoff, missing/corrupt/stale index
-rebuilds, future records and backwards clocks, corruption, unsafe files, privacy,
-unmatched starts, SSE terminals and every updater port. Injected filesystem fixtures also
-exercise stalled write/sync calls, nonblocking begin/completion, bounded shutdown
-and snapshot deadlines, overflow/loss counters, protected-queue exhaustion,
-orphan completions, error isolation, cross-writer diagnostics and FIFO rotation. The MCP table in
+classified outcomes, the queue bounds, lost answers, a missing core, Quit with a
+batch in flight, snapshot deadlines, privacy, SSE terminals and every updater
+port over an in-memory log (`tests/support/operations-log.ts`).
+`tests/unit/operations-paths.test.ts` dispatches an MCP tool through real
+composition with fixture socket/lifecycle ports and checks that Desktop's store
+reads what the MCP process recorded under Desktop's names. The MCP table in
 `tests/unit/go-computer-mcp.test.ts` invokes every registered tool through the SDK
-with fabricated start/refused contract fixtures and asserts the exact content-free
-target after recorder normalization. The recorder/export hostile-input matrix in
-`operations-log.test.ts` then checks every external text field, legacy disk rejection,
-owner metadata bounds and every approved code. It covers inherited shell targets, unmatched handles/IDs, a start without
-a returned handle, refused/evicted starts, and retained IDs without relabeling.
-These are policy/adapter fixtures, not live providers or native effects.
+with fabricated start/refused contract fixtures and asserts the content-free
+target that leaves the recorder. These are policy and adapter fixtures, not live
+providers, native effects or installed-profile qualification.
 
 `tests/e2e/operations-log.e2e.mjs` runs the exact built app hidden with a disposable
 profile, adds and verifies an actual temporary workspace, records a real refused

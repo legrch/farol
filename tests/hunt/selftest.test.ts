@@ -155,8 +155,6 @@ describe("bounded deterministic Hunt harness", () => {
       ]);
       expect(isolatedForeign[0]?.state.computerExecutions).toBe(0);
       expect(isolatedAccepted[0]?.state.computerExecutions).toBe(1);
-      expect(isolatedForeign[0]?.state.release.acceptedWork).toEqual([]);
-      expect(isolatedAccepted[0]?.state.release.acceptedWork).toEqual([]);
     },
   );
 
@@ -193,9 +191,9 @@ describe("bounded deterministic Hunt harness", () => {
         isAllowedMutationSet(MUTATION_CASES.map((mutation) => mutation.id)),
       ).toBe(true);
       expect(new Set(MUTATION_CASES.map((mutation) => mutation.id)).size).toBe(
-        5,
+        4,
       );
-      expect(MUTATION_CASES).toHaveLength(5);
+      expect(MUTATION_CASES).toHaveLength(4);
 
       const unknownEvidence = {
         status: "UNKNOWN" as const,

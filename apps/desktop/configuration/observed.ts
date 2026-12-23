@@ -66,10 +66,7 @@ export type ConfigurationObservedPorts = Readonly<{
   ) => Promise<ProductConfigurationResult>;
   directChatStart: () => DirectChatStart | null;
   goReadonlyConversation: () => GoReadonlyConversation | null;
-  pendingChatGptReadonlyTask: () => Readonly<{
-    operationId: string;
-    goAdmission?: unknown;
-  }> | null;
+  pendingChatGptReadonlyTask: () => Readonly<{ operationId: string }> | null;
   readonlyAccountCommands: Pick<ReadAccountCommands, "run">;
 }>;
 
@@ -104,6 +101,9 @@ export function createConfigurationObserved(
     object,
     Map<string, Promise<ProductConfigurationResult>>
   >();
+  // The click Go is being asked about. No attempt is pinned until it answered,
+  // and a second click meanwhile shares its answer.
+  const judged = new WeakMap<object, Promise<ProductConfigurationResult>>();
   function submitReadonly(
     command: Extract<
       ProductConfigurationCommand,
@@ -111,19 +111,24 @@ export function createConfigurationObserved(
     >,
   ): Promise<ProductConfigurationResult> {
     const pending = pendingChatGptReadonlyTask();
-    // The legacy path drops its preview at dispatch and keeps no replay.
     const preview =
-      pending?.operationId === command.operationId && pending.goAdmission
-        ? pending
-        : null;
+      pending?.operationId === command.operationId ? pending : null;
     const answered =
       preview && submissions.get(preview)?.get(command.attemptId);
     if (answered) return answered;
     const conversation = goReadonlyConversation();
-    const result =
+    let result =
       conversation?.pending?.operationId === command.operationId
         ? conversation.start
-        : configureNewProductRequest(command);
+        : preview && judged.get(preview);
+    if (!result) {
+      result = configureNewProductRequest(command);
+      if (preview) {
+        judged.set(preview, result);
+        const clear = () => void judged.delete(preview);
+        void result.then(clear, clear);
+      }
+    }
     if (preview) {
       const attempts = submissions.get(preview) ?? new Map();
       submissions.set(preview, attempts.set(command.attemptId, result));

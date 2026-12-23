@@ -5,7 +5,11 @@ import {
 import { routeReadiness } from "../setup";
 import type { WindowSnapshot } from "./contract";
 import { signInPresentation } from "./sign-in-presentation";
-import { dependencyFences } from "./command-eligibility";
+import {
+  dependencyFences,
+  folderCheck,
+  onlyFileMark,
+} from "./command-eligibility";
 
 /** Read-only presentation of existing authority and receipts; never a grant. */
 export function computerSetup(snapshot: WindowSnapshot) {
@@ -93,17 +97,23 @@ export function computerSetup(snapshot: WindowSnapshot) {
     externalAccessVerified: admissible && attachmentCurrent,
     externalChallenge,
     embeddedChatGPT: signInPresentation(snapshot).label,
-    label: unknown
-      ? "Outcome unknown"
-      : pending
+    label: onlyFileMark(snapshot)
+      ? folderCheck(snapshot) === "checking"
         ? "Connection check pending"
-        : !current
-          ? "Connection check needed"
-          : ready
-            ? "Computer ready"
-            : !folderCurrent || !configured
-              ? "Setup needed"
-              : "Connection check needed",
+        : folderCheck(snapshot) === "stop-unconfirmed"
+          ? "Outcome unknown"
+          : "Setup needed"
+      : unknown
+        ? "Outcome unknown"
+        : pending
+          ? "Connection check pending"
+          : !current
+            ? "Connection check needed"
+            : ready
+              ? "Computer ready"
+              : !folderCurrent || !configured
+                ? "Setup needed"
+                : "Connection check needed",
     canStart:
       admissible && folderCurrent && configured && connector?.runtime === null,
     canReconnect:

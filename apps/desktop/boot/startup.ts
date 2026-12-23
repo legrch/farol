@@ -1,10 +1,8 @@
 import { app } from "electron";
 import { promises as rawFs } from "original-fs";
-import { cleanupChatGptAttachmentStaging } from "../../../src/apps/desktop/chatgpt/staging";
 import { runDesktopStartupBoundary } from "../host/reason";
 import { waitForInstalledUpdateRelaunch } from "../update/runtime";
 import type { GracefulQuitSignals } from "../quit/signal";
-import { settleAttachmentStaging } from "../chat/staging";
 import { createConfigurationService } from "../configuration/service";
 import { admissionLease } from "../host/lease";
 import { createSequence } from "../host/sequence";
@@ -125,14 +123,6 @@ export async function startDesktop(
     // unnoticed.
     // The startup lease has been released before configuration and ordinary
     // admission take the same lease. No nested owner or second lock is used.
-    await settleAttachmentStaging(
-      () =>
-        cells.chatTask.stagingCleanups.track(() =>
-          cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
-        ),
-      () => cells.chatTask.stagingReady.set(false),
-    );
-    proceed();
     const configuration = await openConfiguration(base);
     proceed();
     const credentialStore = await startOwners(
@@ -152,7 +142,7 @@ export async function startDesktop(
       proceed,
     );
     proceed();
-    await presentDesktop(base, done, configuration, proceed, startup.handled);
+    await presentDesktop(base, done, configuration, proceed);
     proceed();
     followWindow(base, done);
     armSignals(base, done, quitSignals);

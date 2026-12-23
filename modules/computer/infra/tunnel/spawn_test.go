@@ -27,7 +27,9 @@ func TestSpawnLeadsAGroupAndReportsTheClientsEnd(t *testing.T) {
 	defer func() {
 		_ = syscall.Kill(-started.group, syscall.SIGKILL)
 		<-started.ended
-		started.reap()
+		if anchor := started.reap(); !anchor.Exited || anchor.Signal != "SIGKILL" {
+			t.Errorf("anchor: %+v", anchor)
+		}
 	}()
 	group, err := syscall.Getpgid(started.group)
 	must(t, err)

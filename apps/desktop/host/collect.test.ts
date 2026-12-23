@@ -2,15 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { admitted, scriptedLink, started } from "../../../tests/support/link";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
+import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
+import { done, preparedBridge } from "../../../tests/support/prepared";
 import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { createRouteTurns } from "../task/turns";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
-const discard = vi.hoisted(() => vi.fn());
-vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
-  discardChatGptAttachments: discard,
-}));
+const drop = vi.fn();
 
 // Quit's collection over recording owners: which closers come out, in what
 // order, and that each one-shot slot is taken when the step runs.
@@ -19,12 +19,27 @@ function closeable(log: string[], name: string) {
   return { close: () => Promise.resolve(void log.push(name)) };
 }
 
+// The desktop's side of the prepared task over a scripted Go, joined by the
+// same cleanups as Quit's closer.
+function dropping(go: ReturnType<typeof preparedBridge>) {
+  const stagingCleanups = createCleanups();
+  return {
+    stagingCleanups,
+    preparedTasks: createPreparedTasks(
+      () => go,
+      createOperationLedger(() => null),
+      stagingCleanups,
+    ),
+    takeAttachmentTask: () => ({ operationId: "op-1" }),
+  };
+}
+
 function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
   const owners: CollectPorts = {
     startupConfirmed: () => true,
     stagingCleanups: createCleanups(),
     installedUpdates: closeable(log, "installed-updater"),
-    statePaths: () => ({ attachmentStaging: "/state/staging" }),
+    preparedTasks: { drop },
     takeAttachmentTask: () => null,
     takeAgentCheck: () => null,
     takeProductAgent: () => null,
@@ -38,17 +53,15 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     connectorStartCancellation: () => null,
     connectorStartQuitBudgetMs: 8_000,
     stopAndConfirmComputerMcp: () => Promise.resolve(),
-    operationsStore: () => {
-      throw new Error("unused");
-    },
+    flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
     takeRouteB: () => null,
     takeRelay: () => null,
     disposeChatGptRoutes: () => void log.push("dispose-routes"),
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
     closeTaskSaves: () => Promise.resolve(),
+    commandsEnded: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
     now: () => 1_000,
     ...overrides,
@@ -67,11 +80,11 @@ describe("quitCollect", () => {
     ]);
     await expect(closers[1]!.close()).resolves.toBeUndefined();
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
-    expect(discard).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
   });
 
   it("discards a staged attachment and names closers in the original order", () => {
-    discard.mockClear();
+    drop.mockClear();
     const log: string[] = [];
     const timer = setTimeout(() => undefined, 60_000);
     const expiry = setTimeout(() => undefined, 60_000);
@@ -94,10 +107,9 @@ describe("quitCollect", () => {
         }),
         takeRouteB: () => closeable(log, "route-b-close"),
         takeRelay: () => closeable(log, "relay-close"),
-        ownedLocalRuntimes: [[closeable(log, "local-close"), "local-runtime"]],
       }),
     )({ deadlineAt: 5_000 });
-    expect(discard).toHaveBeenCalledWith("/state/staging", "op-1");
+    expect(drop).toHaveBeenCalledExactlyOnceWith("op-1");
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
@@ -108,7 +120,6 @@ describe("quitCollect", () => {
       "model-endpoint",
       "route-b",
       "caller-relay",
-      "local-runtime",
     ]);
     expect(log).toEqual([
       "agent-host",
@@ -121,19 +132,16 @@ describe("quitCollect", () => {
     clearTimeout(expiry);
   });
 
-  it.each(["rejects", "throws"])(
-    "keeps a discard that %s as its own unconfirmed closer",
+  it.each(["rejects", "keeps a copy"])(
+    "keeps a removal that %s as its own unconfirmed closer",
     async (outcome) => {
-      discard.mockReset();
-      discard.mockImplementation(() => {
-        const failure = new Error("discard failed");
-        if (outcome === "throws") throw failure;
-        return Promise.reject(failure);
-      });
+      const go = preparedBridge();
+      if (outcome === "rejects") go.cancel.mockRejectedValue(new Error("lost"));
+      else go.cancel.mockResolvedValue(done({ removed: false }));
       const log: string[] = [];
       const closers = quitCollect(
         ports(log, {
-          takeAttachmentTask: () => ({ operationId: "op-1" }),
+          ...dropping(go),
           takeRouteB: () => closeable(log, "route-b"),
         }),
       )({ deadlineAt: 5_000 });
@@ -152,7 +160,7 @@ describe("quitCollect", () => {
         "fulfilled",
         "fulfilled",
       ]);
-      discard.mockReset();
+      expect(go.cancel).toHaveBeenCalledExactlyOnceWith("op-1", true);
     },
   );
 
@@ -188,18 +196,17 @@ describe("quitCollect", () => {
     },
   );
 
-  it("leaves the attachment closer open until the discard finishes", async () => {
+  it("leaves the attachment closer open until the removal finishes", async () => {
     let finish!: () => void;
-    discard.mockReset();
-    discard.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
+    const go = preparedBridge();
+    go.cancel.mockReturnValue(
+      new Promise(
+        (resolve) => (finish = () => resolve(done({ removed: true }))),
+      ),
     );
-    const closers = quitCollect(
-      ports([], { takeAttachmentTask: () => ({ operationId: "op-1" }) }),
-    )({ deadlineAt: 5_000 });
+    const closers = quitCollect(ports([], dropping(go)))({
+      deadlineAt: 5_000,
+    });
     let closed = false;
     const closing = closers[1]!.close().then(() => {
       closed = true;
@@ -209,7 +216,73 @@ describe("quitCollect", () => {
     finish();
     await closing;
     expect(closed).toBe(true);
-    discard.mockReset();
+  });
+
+  it("closes the core only after Go answered the removal", async () => {
+    let finish!: () => void;
+    const go = preparedBridge();
+    go.cancel.mockReturnValue(
+      new Promise(
+        (resolve) => (finish = () => resolve(done({ removed: true }))),
+      ),
+    );
+    const close = vi.fn(async () => undefined);
+    const closers = quitCollect(
+      ports([], {
+        ...dropping(go),
+        desktopGoCore: () => ({ close }) as never,
+      }),
+    )({ deadlineAt: 5_000 });
+    const closing = closers
+      .find((closer) => closer.name === "go-core")!
+      .close();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(close).not.toHaveBeenCalled();
+    finish();
+    await closing;
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  // A Send admitted before Quit removes its copies when it ends, which is after
+  // Quit collected: nothing was outstanding then.
+  it("waits for the admitted commands before it reads the removals", async () => {
+    const stagingCleanups = createCleanups();
+    const ledger = createOperationLedger(() => null);
+    const ended = (deadlineAt: number) =>
+      ledger.ended(deadlineAt, Promise.resolve());
+    let end!: () => void;
+    const send = ledger.operation(
+      async () => {
+        await new Promise<void>((resolve) => (end = resolve));
+        await stagingCleanups
+          .track(() => Promise.reject(new Error("stayed")))
+          .catch(() => undefined);
+      },
+      () => undefined,
+    );
+    const close = vi.fn(async () => undefined);
+    const closers = quitCollect(
+      ports([], {
+        stagingCleanups,
+        closeTaskSaves: ended,
+        commandsEnded: ended,
+        desktopGoCore: () => ({ close }) as never,
+        now: () => Date.now(),
+      }),
+    )({ deadlineAt: Date.now() + 5_000 });
+    const results = Promise.allSettled(closers.map((closer) => closer.close()));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    end();
+    await send;
+    expect(
+      (await results).map((result, at) => [closers[at]!.name, result.status]),
+    ).toEqual([
+      ["installed-updater", "fulfilled"],
+      ["attachment-staging", "rejected"],
+      ["live-task-saves", "fulfilled"],
+      ["go-core", "fulfilled"],
+    ]);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("adds a rejecting closer when startup is not confirmed", async () => {
@@ -251,7 +324,6 @@ describe("quitCollect", () => {
         takeRelay: () => closeable(log, "relay"),
         disposeChatGptRoutes: fail("routes"),
         disposeRuntimeTaskViews: fail("views"),
-        ownedLocalRuntimes: [[closeable(log, "local"), "local-runtime"]],
         stopRuntime: fail("stop"),
       }),
     )({ deadlineAt: 5_000 });
@@ -264,7 +336,6 @@ describe("quitCollect", () => {
       "product-client",
       "route-b",
       "relay",
-      "local",
     ]);
     expect(
       closers
@@ -371,6 +442,7 @@ describe("quitCollect and the live task saves", () => {
       // A Route B turn admitted before Quit, which only the test ends.
       turn?: boolean;
       budgetMs?: number;
+      flushFails?: boolean;
     }> = {},
   ) {
     const log: string[] = [];
@@ -435,7 +507,10 @@ describe("quitCollect and the live task saves", () => {
           closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
-          operationsStore: () => ({ record: () => {} }) as never,
+          flushOperationsLog: async () => {
+            log.push("log-flush");
+            if (options.flushFails) throw new Error("flush");
+          },
           desktopGoCore: () =>
             ({
               close: async () => void log.push("core-close"),
@@ -509,6 +584,15 @@ describe("quitCollect and the live task saves", () => {
     await h.finished();
     before(h.log, "dispose-routes", "save-end:1");
     before(h.log, "save-end:1", "core-close");
+    before(h.log, "log-flush", "core-close");
+    expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
+  });
+
+  it("closes the core when the operations log flush fails", async () => {
+    const h = await harness({ flushFails: true });
+    h.beforeQuit();
+    await h.finished();
+    before(h.log, "log-flush", "core-close");
     expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
   });
 

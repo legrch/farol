@@ -1,5 +1,4 @@
 import type { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
-import type { WorkspaceReader } from "../chat/workspace";
 import type {
   ConfigurationAssemblyPorts,
   ProofPaths,
@@ -21,7 +20,6 @@ type Updates = Parameters<typeof createInstalledUpdateHost>[0];
 export type DesktopWorkspace = Parameters<
   typeof createVerificationWorkspaceAction
 >[0] &
-  WorkspaceReader &
   TaskAssemblyPorts["nativeWorkspace"] &
   ConfigurationAssemblyPorts["nativeWorkspace"] &
   Parameters<typeof createShellWorkspace>[0]["nativeWorkspace"];
@@ -46,7 +44,6 @@ export type DesktopParts = Readonly<
       | "ownerComputerConsentDigest"
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
       | "clearConnectorVerificationReceipt"
-      | "discoverWorkspaceGitMetadata"
       | "claimDevMcpProofAttempt"
       | "createDevMcpProofFixture"
       | "readDevMcpProofPreparation"

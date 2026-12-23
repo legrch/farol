@@ -120,6 +120,7 @@ export async function mount({
   signIn = "signed_out",
   connectionStatus,
   credentialRecovery,
+  folderCheck,
 }: {
   step?: SetupStep;
   page?: SettingsPage;
@@ -128,12 +129,17 @@ export async function mount({
   signIn?: "authenticated" | "signed_out" | "unknown";
   connectionStatus?: WindowSnapshot["connectionStatus"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
+  folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
 } = {}) {
   const f = fixture();
   let saved = value;
   // What main last published about its retained credential recovery.
   let recovery = credentialRecovery;
-  const configuration = () => ({ status: "ready" as const, settings: saved });
+  const configuration = () => ({
+    status: "ready" as const,
+    settings: saved,
+    ...(folderCheck ? { folderCheck } : {}),
+  });
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
       saved = ProductSettingsSchema.parse({

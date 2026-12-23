@@ -35,7 +35,7 @@ type Options = Readonly<{
   quitting?: boolean;
   applying?: boolean;
   stopping?: boolean;
-  runtimeState?: "starting" | "ready" | "offline" | "failed";
+  runtimeState?: "starting" | "ready";
   hasWindow?: boolean;
   destroyed?: boolean;
   runtimeViews?: number;
@@ -235,8 +235,6 @@ describe("primary readiness", () => {
 
   it.each([
     ["the runtime is starting", { runtimeState: "starting" as const }],
-    ["the runtime is offline", { runtimeState: "offline" as const }],
-    ["the runtime failed", { runtimeState: "failed" as const }],
     ["there is no window", { hasWindow: false }],
     ["the window is destroyed", { destroyed: true }],
     ["a task view is missing", { runtimeViews: 1, expectedViews: 2 }],
@@ -367,7 +365,7 @@ describe("second launch reaching the primary", () => {
     });
 
     it("keeps an unavailable runtime classified as reopen-failed after the window opened", async () => {
-      const h = build({ runtimeState: "failed" });
+      const h = build({ runtimeState: "starting" });
       await h.instance.handleSecondInstance(h.request);
       expect(h.ensureWindow).toHaveBeenCalledTimes(1);
       expect(acknowledged(h)).toEqual(["ack:reopen-failed"]);

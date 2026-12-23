@@ -108,10 +108,28 @@ export function unresolvedActions(
       : null;
   if (settings) {
     for (const [step, value] of Object.entries(settings.setup)) {
-      if ("outcomeUnknown" in value && value.outcomeUnknown)
+      if (!("outcomeUnknown" in value && value.outcomeUnknown)) continue;
+      // Farol checks the folder of an unknown file outcome itself.
+      if (step === "computer") {
+        const check =
+          snapshot.configuration?.status === "ready"
+            ? snapshot.configuration.folderCheck
+            : undefined;
+        const checking = check === "checking" || check === "waiting";
+        rows.push({
+          id: "setup:computer",
+          label: "Workspace access",
+          state: checking ? "pending" : "unknown",
+          cause: checking
+            ? "Farol is checking folder access."
+            : check === "stop-unconfirmed"
+              ? "The connection stop is not confirmed, so folder access is not checked."
+              : "Workspace access has not passed its check.",
+        });
+      } else
         rows.push({
           id: `setup:${step}`,
-          label: `${step === "computer" ? "Workspace access" : step === "chatgpt" ? "ChatGPT sign-in" : "Connection check"}`,
+          label: step === "chatgpt" ? "ChatGPT sign-in" : "Connection check",
           state: "unknown",
           cause:
             "The saved setup check has no confirmed outcome. Refresh status to inspect available evidence; this does not repeat the check.",

@@ -44,7 +44,7 @@ describe("renderer current-authorized history reads", () => {
     expect(c.getSnapshot().activity).toEqual([]);
     expect(f.api.configure).not.toHaveBeenCalled();
   });
-  it.each(["incarnation", "revive", "runtime-gap", "dispose"])(
+  it.each(["incarnation", "revive", "dispose"])(
     "rejects late history after %s",
     async (fault) => {
       const { f, c, read } = await setup();
@@ -53,16 +53,7 @@ describe("renderer current-authorized history reads", () => {
       const result = c.readChatHistory({ kind: "list", offset: 0 });
       const check = expect(result).rejects.toThrow("CHAT_HISTORY_STALE");
       if (fault === "dispose") c.dispose();
-      else if (fault === "runtime-gap") {
-        f.emit("runtime", {
-          state: "offline",
-          error: null,
-          identity: null,
-          embeddedNode: null,
-          embeddedElectron: null,
-        });
-        await c.refresh();
-      } else {
+      else {
         vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
           ...bootstrap(),
           chatHistoryContext:
@@ -99,7 +90,7 @@ describe("renderer current-authorized history reads", () => {
               configuration: { status: "error", error: "SETTINGS_READ_FAILED" },
             }
           : fault === "runtime-not-ready"
-            ? { ...failed, runtimeState: "offline" }
+            ? { ...failed, runtimeState: "starting" }
             : fault === "invalid-bootstrap"
               ? { ...failed, schema: -1 }
               : {

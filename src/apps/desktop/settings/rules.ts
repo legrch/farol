@@ -267,6 +267,100 @@ export function invalidateStaleConnectorRuntime(
   };
 }
 
+// Mirrors Go's MarkUnknown for the two records of the mark that the rules do
+// not write themselves: the mark may take Shell away, and a store refuses a
+// changed approval under the same generation.
+export function advanceMarkedGeneration(
+  before: ProductSettings,
+  marked: ProductSettings,
+  approval: (settings: ProductSettings) => unknown,
+): ProductSettings {
+  const approved = (settings: ProductSettings) =>
+    JSON.stringify(approval(settings));
+  if (approved(before) === approved(marked)) return marked;
+  const previous = before.computer.generation;
+  return {
+    ...marked,
+    computer: {
+      ...marked.computer,
+      generation: previous + 1,
+      workspaces: marked.computer.workspaces.map((folder) =>
+        folder.accessCheck?.computerGeneration === previous
+          ? {
+              ...folder,
+              accessCheck: {
+                ...folder.accessCheck,
+                computerGeneration: previous + 1,
+              },
+            }
+          : folder,
+      ),
+    },
+  };
+}
+
+// What the owner chose about this computer. A generation move that leaves it as
+// it was came from Farol's own file mark or folder check.
+function ownerChoices(settings: ProductSettings): string {
+  const {
+    generation: _generation,
+    pendingEdit: _pendingEdit,
+    workspaces,
+    ...computer
+  } = settings.computer;
+  return JSON.stringify([
+    computer,
+    workspaces.map(({ accessCheck: _check, ...folder }) => folder),
+  ]);
+}
+
+/** The saved connector runtime moves with a generation the owner did not choose,
+ * without its live proofs: it is what the connector still owes. A new file mark
+ * moves whatever is saved; after it only a drained runtime moves, with the
+ * checks, because a ready one they made stale is restarted by their caller.
+ */
+export function carriedConnectorRuntime(
+  before: ProductSettings,
+  after: ProductSettings,
+): ProductSettings {
+  const connector = after.connectors.secureMcp;
+  const runtime = connector.runtime;
+  const connect = after.setup.connect;
+  const marked =
+    after.setup.computer.outcomeUnknown &&
+    !before.setup.computer.outcomeUnknown;
+  const drained =
+    runtime?.state === "unreachable" &&
+    connect.unavailable === "CONNECTOR_UPDATE_DRAINED";
+  if (
+    (!marked && !drained) ||
+    after.computer.generation === before.computer.generation ||
+    runtime === null ||
+    runtime.computerGeneration !== before.computer.generation ||
+    ownerChoices(before) !== ownerChoices(after)
+  )
+    return after;
+  return {
+    ...after,
+    connectors: {
+      ...after.connectors,
+      secureMcp: {
+        ...connector,
+        runtime: { ...runtime, computerGeneration: after.computer.generation },
+        challenge: null,
+        attachment: null,
+      },
+    },
+    setup: {
+      ...after.setup,
+      connect:
+        runtime.state === "ready" && !connect.outcomeUnknown
+          ? pendingConnectorReadiness(connect, connector)
+          : connect,
+    },
+  };
+}
+
 export function defaultSettings(id: () => string): ProductSettings {
   return ProductSettingsSchema.parse({
     schema: 1,

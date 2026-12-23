@@ -12,22 +12,18 @@ import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
-import type { Cleanups } from "../host/cleanups";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { createDevProof } from "../dev/proof";
 import type { authorityCells, connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
-import {
-  discardChatGptAttachments,
-  stageChatGptAttachments,
-  verifyStagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../provider/route";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
+import { coreSettingsRules } from "./policy";
+import { createMarkRecheck } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { isolatedDevMcpProofAllowed } from "../host/settings";
@@ -103,8 +99,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "setGoReadonlyConversation"
       | "setPendingChatGptReadonlyTask"
       | "setPendingChatGptAttachmentTask"
-      | "attachmentStagingReady"
-      | "setAttachmentStagingReady"
       | "chatGptSignInBlocked"
       | "readonlyAccountConfirmations"
       | "applyLayout"
@@ -114,13 +108,12 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "chatGptAppPreSubmitObservation"
       | "chatGptAttachmentTaskPreview"
       | "chatGptReadonlyTaskPreview"
-      | "attachmentStagingFailure"
-      | "discardPreparedChatGptTask"
       | "discardPreparedReadonlyTask"
       | "withdrawGoReadonlyAdmission"
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
       | "operationLedger"
+      | "preparedTasks"
       | "retainedConversation"
     > &
     Pick<
@@ -133,7 +126,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "verifiedProductWorkspace"
       | "listOwnerWorkspace"
       | "compiledGoCore"
-      | "discoverWorkspaceGitMetadata"
       | "verificationWorkspaceAction"
       | "getPendingWorkspaceEdit"
       | "setPendingWorkspaceEdit"
@@ -187,11 +179,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "selectedSupportExportTarget"
       | "productTasksState"
       | "runtimeState"
-      | "runtimeError"
       | "productAgentCapabilityAvailable"
-      | "taskCountsBeforeRuntimeExit"
-      | "streamControllers"
-      | "pendingComputer"
       | "taskSurfaceFailures"
       | "openExternal"
     > &
@@ -254,8 +242,6 @@ export type ConfigurationAssemblyPorts = Readonly<
         Chatgpt["runtimeEnvironment"];
       activeDesktopIdentity: Chatgpt["activeDesktopIdentity"];
       nativeWorkspace: DevProof["nativeWorkspace"];
-      /** The workspace read the ChatGPT commands take: the result, unhosted. */
-      chatGptWorkspace: Chatgpt["nativeWorkspace"];
       operationsStore: () => OperationsStore;
       statePaths: () => ReturnType<typeof desktopStatePaths>;
       configurationFailure: (
@@ -268,8 +254,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       transitionRefusal: () => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
       chatGptTaskAdmissionReady: () => boolean;
-      /** Where Quit learns of every attachment discard; see host/cleanups. */
-      stagingCleanups: Cleanups;
       embeddedBrowserEnabled: () => boolean;
       chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
     }
@@ -292,11 +276,47 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
+  // Every command passes the file mark owner, which settles an unknown file
+  // outcome once the command that recorded or delivered it has answered.
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return configurationDispatch().configureProduct(value);
+    return markRecheck().around(value, () =>
+      configurationDispatch().configureProduct(value),
+    );
   }
+
+  function markRecheck() {
+    return (markRecheckCache ??= createMarkRecheck({
+      configuration,
+      buildId: () => ports.buildIdentity.buildId,
+      desktopAdmission,
+      authorityTransitions,
+      codexAgentOperationActive: ports.codexAgentOperationActive,
+      connectorStartInFlight,
+      connector: secureMcpConnectorRuntime,
+      coreAvailable: () => desktopGoCore() !== null,
+      rules: coreSettingsRules(desktopGoCore),
+      measuredRootIdentity: ports.measuredRootIdentity,
+      command: (command) => configurationDispatch().configureProduct(command),
+      stopConnector: () =>
+        stopAndConfirmComputerMcp(
+          secureMcpConnectorRuntime(),
+          null,
+          desktopGoCore(),
+        ),
+      startConnector: () =>
+        connector.start().startSecureMcpConnector(false, true),
+      cancelConnectorStart: () =>
+        connectorState.startCancellation.get()?.abort(),
+      changed: () => {
+        const window = ports.window();
+        if (window && !window.isDestroyed())
+          window.webContents.send(channels.configurationChanged);
+      },
+    }));
+  }
+  let markRecheckCache: ReturnType<typeof createMarkRecheck> | null = null;
 
   function configurationPipeline() {
     return (configurationPipelineCache ??= createConfigurationPipeline({
@@ -368,7 +388,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       listOwnerWorkspace: ports.listOwnerWorkspace,
       desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
-      discoverWorkspaceGitMetadata: ports.discoverWorkspaceGitMetadata,
       verificationWorkspaceAction: ports.verificationWorkspaceAction,
       getPendingWorkspaceEdit: ports.getPendingWorkspaceEdit,
       setPendingWorkspaceEdit: ports.setPendingWorkspaceEdit,
@@ -514,13 +533,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       writeSupportExport,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
-      runtimeError: ports.runtimeError,
       runtime: ports.runtime,
       productAgentCapabilityAvailable: ports.productAgentCapabilityAvailable,
       routeBRuntime: ports.routeBRuntime,
-      taskCountsBeforeRuntimeExit: ports.taskCountsBeforeRuntimeExit,
-      streamControllers: ports.streamControllers,
-      pendingComputer: ports.pendingComputer,
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
@@ -594,6 +609,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         recovery.observationPersisted.set,
       retainedConversation: ports.retainedConversation,
       operationLedger: ports.operationLedger,
+      preparedTasks: ports.preparedTasks,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,
       chatGptSignInOpenGeneration: signIn.openGeneration.get,
@@ -603,8 +619,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       browserHomeSurfaceOpen: ports.browserHomeSurfaceOpen,
       setBrowserHomeSurfaceOpen: ports.setBrowserHomeSurfaceOpen,
       setSetupSignInCheck: signIn.check.set,
-      attachmentStagingReady: ports.attachmentStagingReady,
-      setAttachmentStagingReady: ports.setAttachmentStagingReady,
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
@@ -612,10 +626,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,
       runtimeEnvironment: ports.runtimeEnvironment,
-      compiledGoCore: ports.compiledGoCore(),
-      nativeWorkspace: ports.chatGptWorkspace,
       SIGN_IN_WINDOW_TITLE: ports.SIGN_IN_WINDOW_TITLE,
-      statePaths,
       configurationFailure,
       embeddedBrowserEnabled: ports.embeddedBrowserEnabled,
       applyLayout: ports.applyLayout,
@@ -627,8 +638,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptAppPreSubmitObservation: ports.chatGptAppPreSubmitObservation,
       chatGptAttachmentTaskPreview: ports.chatGptAttachmentTaskPreview,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
-      attachmentStagingFailure: ports.attachmentStagingFailure,
-      discardPreparedChatGptTask: ports.discardPreparedChatGptTask,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
       withdrawGoReadonlyAdmission: ports.withdrawGoReadonlyAdmission,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,
@@ -636,13 +645,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       selectedWorkspaceFile: ports.selectedWorkspaceFile,
       workspaceReadFailure: ports.workspaceReadFailure,
       captureChatStartupProfile,
-      stageChatGptAttachments,
-      verifyStagedChatGptAttachments,
-      // Tracked: the handlers clear their slot before they discard.
-      discardChatGptAttachments: (root, operationId) =>
-        ports.stagingCleanups.track(() =>
-          discardChatGptAttachments(root, operationId),
-        ),
       ReadConversationClient,
       AccountObservationConfirmation,
       ReadAccountConfirmation,
@@ -763,6 +765,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
+    /** The launch resume, which settles a saved file mark first. */
+    resumeSavedConnector: (
+      ...args: Parameters<ReturnType<typeof createMarkRecheck>["resume"]>
+    ) => markRecheck().resume(...args),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

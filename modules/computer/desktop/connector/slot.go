@@ -159,6 +159,9 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 			maps.Copy(methods, c.processMethods(slot, selected))
 		}
 	}
+	if c.Log != nil {
+		maps.Copy(methods, c.Log.Socket(methods["computer.workspace.readdiagnosticauthorize"]))
+	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil
 }

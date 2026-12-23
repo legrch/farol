@@ -2,7 +2,6 @@ import {
   WITNESS_HARNESS_ENTRIES,
   checkExactPackageWitnessInputs,
 } from "./exact-package-witness-inputs.mjs";
-import { assertPreviewRuntimeHostScope } from "./preview-runtime-scope.mjs";
 import { buildGoBackend, releaseOwnedTemporary } from "./go-backend-build.mjs";
 import { readGoBuildInputs } from "./go-build-inputs.mjs";
 import { embedBuiltCore, GO_CORE_ENTRIES } from "./go-core-artifact.mjs";
@@ -226,14 +225,6 @@ await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: ["src/apps/runtime/main.ts"],
-    outfile: "_output/build/app/runtime.cjs",
-    platform: "node",
-    format: "cjs",
-    external: ["electron"],
-  }).then((result) => assertPreviewRuntimeHostScope(result.metafile)),
-  build({
-    ...common,
     entryPoints: ["apps/desktop/computer-mcp/main.ts"],
     outfile: "_output/build/app/computer-mcp.cjs",
     platform: "node",
@@ -288,12 +279,15 @@ if (checkWitnessInputs) {
   process.exit(0);
 }
 await Promise.all([
-  ...[["resources/native/update_helper.py", "update-helper.py"]].map(
-    async ([source, name]) => {
-      const bytes = await readBuildInput(source);
-      await fs.writeFile(path.join(output, name), bytes, { mode: 0o600 });
-    },
-  ),
+  // runtime.cjs is an inert entry kept for installed verifiers; see
+  // docs/installed-update-helper.md, bridge rule.
+  ...[
+    ["resources/native/update_helper.py", "update-helper.py"],
+    ["resources/native/runtime.cjs", "runtime.cjs"],
+  ].map(async ([source, name]) => {
+    const bytes = await readBuildInput(source);
+    await fs.writeFile(path.join(output, name), bytes, { mode: 0o600 });
+  }),
   readBuildInput("src/ui/renderer/shell.html").then((bytes) =>
     fs.writeFile("_output/build/app/shell.html", bytes),
   ),

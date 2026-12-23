@@ -38,7 +38,6 @@ const requiredMutationIds = [
   "replay_unknown_submit",
   "accept_stale_generation",
   "buffer_all_text_until_terminal",
-  "apply_update_while_accepted_work_remains",
 ];
 
 function fail(code, detail) {

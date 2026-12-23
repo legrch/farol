@@ -1,12 +1,10 @@
+import type { PreparedTasks } from "../chat/prepared";
 import type { OwnedCloser } from "../quit/drain";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
-import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cell } from "./cell";
 import type { Cleanups } from "./cleanups";
-import { observeOperation } from "../operations/observe";
-import type { OperationsStore } from "../operations/store";
 import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 
 // Quit's collection step: every owned child the drain must wait for, gathered
@@ -25,7 +23,7 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  statePaths: () => Readonly<{ attachmentStaging: string }>;
+  preparedTasks: Pick<PreparedTasks, "drop">;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
@@ -48,6 +46,8 @@ export type CollectPorts = Readonly<{
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
+  /** The barrier of the task saves: every admitted command has ended. */
+  commandsEnded: (deadlineAt: number) => Promise<void>;
   taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
@@ -62,13 +62,12 @@ export type CollectPorts = Readonly<{
     originalStopParent: undefined,
     quitStartDeadlineAt: number | undefined,
   ) => Promise<void>;
-  operationsStore: () => OperationsStore;
+  flushOperationsLog: () => Promise<void>;
   takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
   takeRouteB: () => Closeable | null;
   takeRelay: () => Closeable | null;
   disposeChatGptRoutes: () => void;
   disposeRuntimeTaskViews: () => void;
-  ownedLocalRuntimes: Iterable<readonly [Closeable, string]>;
   stopRuntime: () => void;
   now: () => number;
 }>;
@@ -103,22 +102,20 @@ export function quitCollect(
       }
     };
     const attachmentTask = ports.takeAttachmentTask();
-    if (attachmentTask) {
-      // Tracked like every other discard; the closer below reports a failure.
-      void ports.stagingCleanups
-        .track(async () =>
-          discardChatGptAttachments(
-            ports.statePaths().attachmentStaging,
-            attachmentTask.operationId,
-          ),
-        )
-        .catch(() => undefined);
-    }
-    // Also covers a discard whose slot was already cleared, and one that failed
-    // earlier in this process.
+    // Its copies are asked away while the core is there to remove them; the
+    // record is left to the next start.
+    if (attachmentTask) ports.preparedTasks.drop(attachmentTask.operationId);
+    // Also covers a discard whose slot was already cleared, one that failed
+    // earlier in this process and one that a command admitted before Quit
+    // still starts: the commands end first, then the removals are read.
+    const saveDeadline = () =>
+      Math.min(context.deadlineAt, ports.now() + ports.taskSaveQuitBudgetMs);
     closers.push({
       name: "attachment-staging",
-      close: () => ports.stagingCleanups.settled(),
+      close: async () => {
+        await ports.commandsEnded(saveDeadline());
+        await ports.stagingCleanups.settled();
+      },
     });
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {
@@ -200,24 +197,18 @@ export function quitCollect(
     // never ends.
     const taskSaves: OwnedCloser = {
       name: "live-task-saves",
-      close: () =>
-        ports.closeTaskSaves(
-          Math.min(
-            context.deadlineAt,
-            ports.now() + ports.taskSaveQuitBudgetMs,
-          ),
-        ),
+      close: () => ports.closeTaskSaves(saveDeadline()),
     };
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
         core
-          ? () =>
-              observeOperation(
-                ports.operationsStore(),
-                { source: "You", kind: "hub.stop", target: {} },
-                () => core.close(),
-              )
+          ? async () => {
+              // Go removes the attachment copies: it answers that first.
+              await ports.stagingCleanups.settled().catch(() => undefined);
+              await ports.flushOperationsLog().catch(() => undefined);
+              await core.close();
+            }
           : null,
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
@@ -235,9 +226,6 @@ export function quitCollect(
       closers.push({ name: "caller-relay", close: () => relay.close() });
     step("chat-routes", ports.disposeChatGptRoutes);
     step("task-views", ports.disposeRuntimeTaskViews);
-    for (const [lifetime, name] of ports.ownedLocalRuntimes) {
-      closers.push({ name, close: () => lifetime.close() });
-    }
     step("runtime-stop", ports.stopRuntime);
     return closers;
   };
