@@ -1240,11 +1240,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File name is not one lowercase word: in-memory-workspace-mutations"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/private-workspace-mutation-store.ts",
       "detail": "File name is not one lowercase word: private-workspace-mutation-store"
     },
@@ -2077,11 +2072,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File with behavior has no co-located test: in-memory-workspace-mutations.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

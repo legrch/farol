@@ -3,7 +3,7 @@ import type {
   WorkspaceMutationAdmission,
   WorkspaceMutationIdentity,
   WorkspaceMutationRepository,
-} from "../../app/port/mutations";
+} from "../../src/modules/computer/app/port/mutations";
 
 function key(identity: WorkspaceMutationIdentity): string {
   return JSON.stringify([
@@ -27,6 +27,7 @@ function sameBinding(
   );
 }
 
+// A test double: the product keeps mutations in its private file store.
 export class InMemoryWorkspaceMutationRepository implements WorkspaceMutationRepository {
   private readonly records = new Map<string, StoredWorkspaceMutation>();
 
