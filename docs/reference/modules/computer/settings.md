@@ -76,7 +76,9 @@ them.
 
 Admission stays with the desktop. Quit, an installed update and an authority
 change hold theirs for the whole call, and it is checked right before the request
-leaves; Go does not call back during a write. A guarded edit and the updater
+leaves; Go does not call back during a write. A change already sent is not taken
+back by a Quit that claims after it: a withdrawal of drifted folder checks sent
+just before may still be written. A guarded edit and the updater
 exclude each other through the kernel lock of `promotion.lease` in the state
 directory.
 
@@ -90,7 +92,10 @@ record.
 
 - Measuring: folder identity and Git metadata, executable digests, the Codex
   route, and the dialogs that choose them.
-- Admission, and the host facts that only a first Setup Finish needs.
+- Admission, and the host facts that only a first Setup Finish needs. Finish is
+  proven by the state at the click: the desktop judges the document shown then
+  with the live facts of that moment, and Go writes over that revision without
+  proving them again.
 - The desktop's zod schema of the document, which checks what it shows.
 
 Go parses every input at the boundary, applies the rule and the invalidations of

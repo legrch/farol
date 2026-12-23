@@ -26,8 +26,8 @@ Unicode and invalid typed facts refuse; an error never becomes equality. Each
 raw fact document is bounded to 1 MiB, depth 128 and 65,536 nodes.
 
 The writer asks only when the Computer approval itself does not move, and
-withdraws the served authority before the write when Task answers a change or
-cannot answer.
+withdraws the served authority before the write when Task answers a change. When
+Task cannot answer, the change is refused: nothing is withdrawn or written.
 
 Portable evidence is in Go: the comparison over every projected change and the
 negative and unavailable policy cases (`app/services/settings`), the facts of a
