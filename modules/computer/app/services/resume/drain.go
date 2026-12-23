@@ -96,12 +96,22 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	// Everything is decided on what is read under the holds: a start may have
 	// finished, work begun or the settings moved since any look before them.
 	state, held = s.deps.Connector.State(), s.present(decided)
-	facts := s.deps.Desktop.Facts()
+	// Before a Stop the desktop's admissions are not only read: the quiet is
+	// taken, so that nothing begins until the stop and its record have ended.
+	facts, quiet := capability.ResumeFacts{}, true
+	if state.Running {
+		release, taken := s.deps.Desktop.Quiet()
+		if quiet = taken; taken {
+			defer release()
+		}
+	} else {
+		facts = s.deps.Desktop.Facts()
+	}
 	s.mu.lock()
 	overtaken := s.closed || s.stopping > 0
 	s.mu.unlock()
 	switch {
-	case overtaken || facts.Closed || held == nil || !work(held, state, facts).Quiet() || state.Running && !returns:
+	case overtaken || !quiet || facts.Closed || held == nil || !work(held, state, facts).Quiet() || state.Running && !returns:
 		return drainBusy, nil
 	// An effect without a confirmed end: nothing says that the connector stopped.
 	case state.Unresolved:
@@ -112,7 +122,8 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)
 	if state.Running {
-		switch answer := s.deps.Connector.Stop(kept); {
+		answer := s.deps.Connector.Stop(kept)
+		switch {
 		// Nothing was sent: the connector runs as before.
 		case answer.Status == capability.RecordRefused:
 			return drainBusy, nil

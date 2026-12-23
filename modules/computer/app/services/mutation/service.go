@@ -39,6 +39,8 @@ type Service struct {
 	terminal    *state.State
 	publication string
 	blocked     error
+	// refusedAsHeld: the journal held the operation under another binding.
+	refusedAsHeld bool
 }
 
 // New retains the pure Check-only compatibility surface.

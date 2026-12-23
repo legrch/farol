@@ -35,7 +35,8 @@ deletion, task admission, lease or effect execution is owned by this package.
 Native publication follows the existing private sibling staging algorithm:
 exclusive 0600 temp, bounded write, file fsync/close, create Linkat or terminal
 Renameat, exact owned temp cleanup, directory fsync, exact final readback.
-Only this attempt's checked temp may be removed. There is no orphan sweep.
+Only this attempt's checked temp may be removed by the writer. The one later
+cleanup of another attempt's temp is [the fresh start's](#stage-files-a-killed-writer-left).
 Descriptor/name and previous-byte observations detect substitution; they do not
 provide adversarial same-user isolation or atomic CAS against writers ignoring
 the exclusive ownership contract. Parent replacement, open-FD same-user writes
@@ -74,6 +75,58 @@ in both orders. They independently inspect the original record key, bytes and
 permissions. Host, consent and execution identities remain fixtures; these tests
 do not qualify crash recovery or a process launch. Root production registration,
 shell/process execution, Task/provider activation and packaging remain unactivated.
+
+## Stage files a killed writer left
+
+A writer killed inside a publication leaves its stage file,
+`.<key>.tmp-<16 lowercase hex digits>`. Every inspection refuses a name that is
+not a record key, so such a file would stop every later start. `FreshHistory`
+therefore sets the stage files aside before it inspects the history, and only
+then: the repository holds the exclusive writer lock, so no write is under way.
+
+The published record stays the only truth. A stage file is never read as a
+record, published, merged or used to settle an outcome. An operation whose
+result was not published stays as published (`prepared`, or no record at all)
+and is never applied again.
+
+Nothing is moved unless the whole directory is recognized: each name is a record
+key or a stage name of that exact form; each record is a private regular file of
+this user, 1 to 64 KiB; each stage file is a private regular file (mode 0600) of
+this user, at most 64 KiB, opened without following links, with one name, or two
+when the second is the record of its own key. Anything else refuses the start as
+before, with every entry where it was.
+
+- **One name** (a replacement not yet renamed, or a first publication not yet
+  linked): the file moves, under its own name and without replacing anything, to
+  `mutations-leftovers/`, a private (0700) directory beside `mutations/`,
+  created for the first file that moves into it. Both directories are synced.
+  Its bytes are kept.
+- **Two names** (linked, the stage name not yet removed): only the stage name is
+  removed. Moving it would leave the record with two links, which no reader
+  accepts; the bytes stay in the published record.
+
+A move that is refused or not confirmed refuses the start with
+`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED` and
+`COMPUTER_MUTATION_STORE_NOT_SETTLED`. A kill between any two steps leaves a
+store the next fresh start settles. Nothing reads or removes
+`mutations-leftovers/`.
+
+A kill while a command's output is saved also leaves published chunks that no
+terminal result names. The history qualifier admits such a chunk only under its
+own key and only while the record of its process is still the v4 reservation:
+the command stays unknown, a write keeps the earlier-write warning, and no read
+returns the chunk as a result. A chunk with no parent, or below a terminal that
+does not name it, still refuses. The fresh start, the staging baseline and the
+self-test inventory read through this one qualifier, so none of them refuses
+that store later; the preserved inspections and the retention planner (which
+nothing calls yet) are unchanged and refuse an unnamed chunk.
+
+No other reader moves anything. The staging baseline, the closed-store and
+preserved inspections and the self-test inventory still refuse over a stage file.
+The folder journal reads only `mutations/` and refuses while the stage file of
+the record it wants is there. Chat's closed-host recovery inventory of the
+Computer root admits exactly that one name beside its own, only as a private
+directory, and never reads it.
 
 ## Preselected owner Completed observation
 

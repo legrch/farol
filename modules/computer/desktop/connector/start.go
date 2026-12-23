@@ -39,6 +39,10 @@ const (
 // unknown: nothing is asked of the session again.
 var errCloseUnconfirmed = errors.New("connector_close_unconfirmed")
 
+// errStopAbsent refuses a close under an original stop where no session is
+// open: nothing is sent.
+var errStopAbsent = errors.New("connector_original_stop_absent")
+
 // StartSession is the connector session as an in-process start owns it. It
 // stands where the desktop's host bridge stands: it refuses before the session
 // what the bridge refuses and keeps what the bridge keeps, so that an open or a
@@ -179,19 +183,31 @@ func (s *StartSession) Binding() (domain.Binding, bool) {
 
 // Close closes what the session serves and then the session, which is closed
 // even where the first failed. Each has its own bound, so that a second close
-// does not wait for this one without a limit.
-func (s *StartSession) Close(ctx context.Context) (capability.SessionClosure, error) {
+// does not wait for this one without a limit. Under an original stop nothing is
+// asked of either unless a session is open.
+func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.closes.Lock()
 	defer s.closes.Unlock()
+	if order.OriginalStopParent != "" {
+		s.mutex.Lock()
+		unknown, open := s.pending || s.blocked, s.current != nil
+		s.mutex.Unlock()
+		switch {
+		case unknown:
+			return capability.SessionClosure{}, errCloseUnconfirmed
+		case !open:
+			return capability.SessionClosure{}, errStopAbsent
+		}
+	}
 	serving, cancel := context.WithTimeout(ctx, servedBound)
 	served := s.Served(serving)
 	cancel()
-	closure, err := s.close(ctx)
+	closure, err := s.close(ctx, order)
 	return closure, errors.Join(served, err)
 }
 
-// close asks the session for one ordinary close of what was opened here.
-func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, error) {
+// close asks the session for one close of what was opened here.
+func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	none := capability.SessionClosure{}
 	// A close under way needs no mark of its own: closes admits one at a time,
 	// and the session stays current, which refuses an open, until it ends.
@@ -204,13 +220,25 @@ func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, er
 	case current == nil:
 		return none, nil
 	}
+	request := wire.ComputerConnectorClose{Binding: *current}
+	if order.OwnerStop {
+		reason := "owner_stop"
+		request.Reason = &reason
+	}
+	if parent := order.OriginalStopParent; parent != "" {
+		request.OriginalStopParent = &parent
+	}
 	var closed *wire.ComputerConnectorClosed
+	digest := ""
 	operation, err := s.NewID()
 	sent := err == nil
 	if sent {
 		bounded, cancel := context.WithTimeout(ctx, closeBound)
 		defer cancel()
-		closed, err = s.Host.Close(bounded, operation, wire.ComputerConnectorClose{Binding: *current})
+		closed, err = s.Host.Close(bounded, operation, request)
+		if err == nil {
+			digest, err = closedDigest(closed)
+		}
 	}
 
 	s.mutex.Lock()
@@ -220,7 +248,8 @@ func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, er
 		return none, err
 	}
 	s.current, s.closure, s.consumed = nil, closed, false
-	out := capability.SessionClosure{Closed: true, Binding: BindingFromWire(closed.Binding)}
+	out := capability.SessionClosure{Closed: true, Binding: BindingFromWire(closed.Binding),
+		OperationID: operation, Digest: digest}
 	if closed.Recovery != nil {
 		out.Recovery = *closed.Recovery
 	}

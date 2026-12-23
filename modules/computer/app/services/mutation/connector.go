@@ -152,6 +152,17 @@ func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*Co
 	return connectorResponse(binding, out), nil
 }
 
+// refusedAsHeld reports that the engine's one attempt ran nothing because the
+// journal already held the operation under another binding.
+func (s *ConnectorService) refusedAsHeld() bool {
+	if s == nil || s.engine == nil {
+		return false
+	}
+	s.engine.gate.Lock()
+	defer s.engine.gate.Unlock()
+	return s.engine.refusedAsHeld
+}
+
 func connectorResponse(binding state.Binding, out *attemptResult) *ConnectorResult {
 	return &ConnectorResult{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID,
 		RelativePath: binding.RelativePath, ComputerGeneration: binding.ComputerGeneration, Origin: binding.Connector,

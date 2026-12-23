@@ -53,6 +53,9 @@ type Attempt struct {
 	workspace, path string
 	generation      uint64
 	service         *ConnectorService
+	// repeat says that the journal held the operation under another binding
+	// before this attempt, so the attempt retained nothing of it.
+	repeat bool
 }
 
 // Workspace and Path are the attempt's target; Generation is the Computer
@@ -190,9 +193,11 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 		return nil, outcomeUnknown()
 	}
 	finish := func(service *ConnectorService, err error, settled bool) {
+		repeat := service.refusedAsHeld()
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-			attempt.service = service
-			held.Finish(operation, ledger.Outcome{Failure: err, Settled: settled})
+			attempt.service, attempt.repeat = service, repeat
+			// A repeat ran nothing, so it has nothing of its own to settle.
+			held.Finish(operation, ledger.Outcome{Failure: err, Settled: settled || repeat})
 		})
 	}
 	if err != nil {

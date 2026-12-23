@@ -79,15 +79,15 @@ of the document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | Agent admission (`configuration/host.ts`, `task/agent.ts`)                          | `computer.authority.hold` and a release                      |
 | Installed update (`update/host.ts`)                                                 | `computer.authority.hold` and a release                      |
 | Connector start (`connector/{start,supervisor,quiet}.ts`, `host/claim.ts`)          | `computer.authority.hold`, until the start is owned in Go    |
-| Quit, installed update and a running Agent, asked by the drain                      | `computer.authority.facts`, pushed when they change          |
+| Quit, installed update and a running Agent, asked by the drain                      | `computer.desktop.facts`, pushed when they change            |
 
 No step of a drain may call back into the desktop, so the facts are pushed. All
 holders move to the Go reservation in one change: two reservations would admit a
 start beside a change.
 
-- `computer.authority.change`, `hold`, `release` and `facts` are `Concurrent`
-  methods of the transport. A change lasts as long as a stop, and none of the
-  other three may wait behind it.
+- `computer.authority.change`, `hold` and `release` are `Concurrent` methods of
+  the transport. A change lasts as long as a stop, and neither of the other two
+  may wait behind it.
 - The release of an Agent admission carries whether an Agent now runs. The owner
   records it and frees the reservation in one step, so no change sees the one
   without the other. The end of an Agent is pushed after that release was
@@ -96,15 +96,13 @@ start beside a change.
 - `Closed`, `AgentActive` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
-Composition still needs three adapters:
-
-- `ExecutionLifecycle` over the Go lifecycle owner: unconfirmed stop, begin,
-  wait, confirm and the confirmed original stop.
-- `ExecutionConnector` over the tunnel owner and the connector session. `Close`
-  closes the saved chat and then the connector, and digests the closing reply as
-  `desktop/connector` does. It refuses, as the desktop does, a parent for a
-  connector that is not running.
-- `Admissions` over the pushed facts.
+Two adapters of the composition are there. `Owner` of `desktop/lifecycle` answers
+`ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
+of the revision the asker's own Stop answered. `Connector` of `desktop/authority`
+answers `ExecutionConnector` over the tunnel owner, the slot, `StartSession` and
+the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
+connector under the original stop. `Admissions` is answered by the
+[desktop's facts](#the-desktops-facts).
 
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
@@ -121,3 +119,37 @@ reply publication stays), the reservation in `host/transition.ts`,
 `src/modules/computer/infra/mcp/receipt.ts` and the `computer.stop.admit`,
 `computer.stop.advance` and `computer.stop.refuse` methods: the drain is their
 only user. `computer.stop.status` stays: it is how a restart is read.
+
+## The desktop's facts
+
+`app/services/host` holds, in memory, what only the desktop knows, and
+`desktop/host` serves it and answers `Admissions`, `StartDesktop` and
+`ResumeDesktop` from it. `serve` composes it. No desktop code calls it yet.
+
+- `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
+  installed update, Agent, configuration request, fresh session, fence recovery
+  and the paths of the running app. An older or equal counter changes nothing
+  and is answered `applied: false`. Quit never opens again; an installed update
+  that is called off does. Until the first push every answer is the careful one,
+  so the desktop pushes before it opens admission.
+- `computer.desktop.enter` and `leave` begin and end a ChatGPT task, a Codex
+  host task or a workspace edit under the desktop's operation ID. The same ID
+  asked again is the same entry, and leaving an unknown one is no error. The
+  answer is `entered`, `busy` or `closed`; only `entered` entered anything.
+- A quiet drain takes `Quiet` under the same lock as the entries: only where
+  nothing is entered and no Agent or configuration request is under way, and
+  until the stop and its record end every new entry is `busy`.
+- The three methods are not `Concurrent`: they are served in the order they were
+  sent and never refused for backpressure. Their handlers never block, but each is
+  served after every earlier request that is not `Concurrent`, so a long call must
+  stay `Concurrent`.
+- The tunnel client's paths are refused for an app that runs from a private copy
+  of the installed image (`pinned`): the copy is rechecked by the digest of its
+  tree, which only the desktop computes today. Go needs an `InstalledImage`
+  owner before the start moves there.
+
+Today a task that begins during a quiet drain is admitted by the desktop: ChatGPT
+tasks, Codex host tasks and workspace edits do not look at the connector's
+reservation. Only the connection, app and deep tests (which do) and the Codex
+Agent check (which takes the authority reservation) refuse. The switch of the
+desktop decides what it answers where Go says `busy`.

@@ -62,34 +62,55 @@ func (r *Repo) judge(dir int, name string) (bool, error) {
 	return err == nil, err
 }
 
+// Mark makes a marker that is not there yet. It is written under a name of its
+// own, which no rule of the directory reads, and takes the marker's name only
+// then, so that a reader beside the writer never finds half of it. Whatever a
+// failed write left takes the name all the same, and refuses there.
 func (r *Repo) Mark(name string) (created bool, err error) {
+	id, err := r.Identity()
+	if err != nil {
+		return false, err
+	}
+	temporary := ".writing-" + id
 	err = r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
-		fd, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-		if errors.Is(err, unix.EEXIST) {
-			there, err := r.judge(dir, name)
-			if err == nil && !there {
-				err = domain.ErrMarker
-			}
+		if there, err := r.judge(dir, name); there || err != nil {
 			return false, err
 		}
+		fd, err := unix.Openat(dir, temporary, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 		if err != nil {
 			return false, err
 		}
+		written := r.write(fd, temporary)
+		if err := publish(dir, temporary, name); err != nil {
+			// Another writer may have taken the name in between.
+			if errors.Is(err, unix.EEXIST) {
+				var there bool
+				if there, err = r.judge(dir, name); err == nil && !there {
+					err = domain.ErrMarker
+				}
+			}
+			return false, errors.Join(err, unix.Unlinkat(dir, temporary, 0))
+		}
 		created = true
-		file := os.NewFile(uintptr(fd), name)
-		n, err := file.WriteString(domain.Content)
-		if err == nil && n != len(domain.Content) {
-			err = io.ErrShortWrite
+		if written == nil {
+			written = r.sync(dir)
 		}
-		if err == nil {
-			err = r.sync(fd)
-		}
-		if err = errors.Join(err, file.Close()); err == nil {
-			err = r.sync(dir)
-		}
-		return true, err
+		return true, written
 	})
 	return created && err == nil, err
+}
+
+// write gives a new file the whole content of a marker, durably, and closes it.
+func (r *Repo) write(fd int, name string) error {
+	file := os.NewFile(uintptr(fd), name)
+	n, err := file.WriteString(domain.Content)
+	if err == nil && n != len(domain.Content) {
+		err = io.ErrShortWrite
+	}
+	if err == nil {
+		err = r.sync(fd)
+	}
+	return errors.Join(err, file.Close())
 }
 
 func (r *Repo) Unmark(name string) error {

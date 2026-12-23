@@ -20,13 +20,17 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	connectors "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/app/services/start"
 	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/repos/access"
+	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
 	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/transport/desktop"
@@ -90,23 +94,58 @@ func (r recorded) AdvanceStop(ctx context.Context, id string, next journal.StopE
 	return err
 }
 
-// effects are the lifecycle and the connector of a row's desktop.
-type effects struct {
-	*bench
+// marked is the real owner of the launch root over its files.
+type marked struct {
+	launch.Owner
 	f *fuse
 }
 
-func (e effects) BeginStop(context.Context) error   { e.f.after("lifecycle:begin"); return nil }
-func (e effects) WaitForStop(context.Context) error { e.f.after("lifecycle:wait"); return nil }
-func (e effects) ConfirmStop(context.Context) error {
-	e.stopped = true
-	e.f.after("lifecycle:confirm")
-	return nil
+func (m marked) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+	revision, err := m.Owner.BeginStop(ctx)
+	m.f.after("lifecycle:begin")
+	return revision, err
 }
-func (e effects) Stop(context.Context) error { e.f.after("connector:stop"); return nil }
-func (e effects) Close(ctx context.Context, parentID string) (capability.Closure, error) {
-	closure, err := e.bench.Close(ctx, parentID)
-	e.f.after("connector:close")
+func (m marked) WaitForStop(ctx context.Context) error {
+	err := m.Owner.WaitForStop(ctx)
+	m.f.after("lifecycle:wait")
+	return err
+}
+func (m marked) ConfirmStop(ctx context.Context, seen capability.StartRevision) error {
+	err := m.Owner.ConfirmStop(ctx, seen)
+	m.f.after("lifecycle:confirm")
+	return err
+}
+
+// launchRoot is one lifetime's owner of the launch root of the profile.
+func launchRoot(t *testing.T, root string) launch.Owner {
+	t.Helper()
+	files, err := markers.New(filepath.Join(root, "launch"))
+	must(t, err)
+	owned, err := lifecycle.New(files, history{})
+	must(t, err)
+	return launch.Owner{Custody: owned}
+}
+
+type history struct{}
+
+func (history) Preserve(context.Context) (bool, error) { return false, nil }
+
+// stoppable and closable are the tunnel and the session of a row's desktop.
+type stoppable struct {
+	tunnel
+	f *fuse
+}
+
+func (s stoppable) Stop() error { s.f.after("connector:stop"); return nil }
+
+type closable struct {
+	session
+	f *fuse
+}
+
+func (c closable) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
+	closure, err := c.d.close()
+	c.f.after("connector:close")
 	return closure, err
 }
 
@@ -189,12 +228,14 @@ func process(
 	target, err := receipts.Open(filepath.Join(root, "launch"))
 	must(t, err)
 	ids := 0
-	return service.New(service.Dependencies{
-		Records: adapter.Records{Settings: configured}, Stops: stops, Continuity: continuity,
-		Lifecycle: effects{continuity, f}, Connector: effects{continuity, f}, Receipts: removed{target, f},
-		Desktop: continuity, Now: clock{}.Now,
+	stopping := marked{launchRoot(t, root), f}
+	continuity.service = service.New(service.Dependencies{
+		Records: adapter.Records{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
+		Connector: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
+		Receipts:  removed{target, f}, Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
-	}), stops, held
+	})
+	return continuity.service, stops, held
 }
 
 // run makes one change and says whether the process died in it.
@@ -351,6 +392,13 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if at >= slices.Index(points, "cleanup_ack") && entry.CleanupAck.Digest != removalOf(t, root, prior) {
 				t.Fatal("removal digest", entry.CleanupAck.Digest)
 			}
+			// A lifecycle Stop that nobody confirmed stays on disk; the next
+			// lifetime reads it as unconfirmed and proves nothing of it.
+			unconfirmed, err := launchRoot(t, root).HasUnconfirmedStop(context.Background())
+			must(t, err)
+			if begun := at >= slices.Index(points, "lifecycle:begin"); unconfirmed != begun {
+				t.Fatal("the lifecycle's marker", unconfirmed, begun)
+			}
 			// Until the stop is complete no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
 			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
@@ -377,3 +425,72 @@ func TestAConnectorOfAnotherGenerationIsNotStopped(t *testing.T) {
 		t.Fatal(result.Status, result.Code, ledger.Entries, f.reached)
 	}
 }
+
+// The owner's Stop records nothing in the journal. A death after any of its
+// steps leaves a lifecycle marker that the next lifetime reads as unconfirmed,
+// and its own Stop confirms.
+func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
+	steps := []string{"lifecycle:begin", "lifecycle:wait", "connector:stop", "connector:close", "lifecycle:confirm"}
+	// halting is one lifetime's owner of the stops over the real journal and
+	// the real launch root.
+	halting := func(t *testing.T, root string, create bool, f *fuse) (*start.Service, marked, *access.Store) {
+		t.Helper()
+		_, stops, held := process(t, root, create, &fuse{}, "1")
+		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
+		lifetime := marked{launchRoot(t, root), f}
+		return start.New(start.Dependencies{Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
+			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
+			Desktop: onDesktop{}, Log: unlogged{}}), lifetime, held
+	}
+	for at, step := range steps {
+		t.Run(step, func(t *testing.T) {
+			ctx := context.Background()
+			root, f := profile(t), &fuse{at: step}
+			stopping, _, held := halting(t, root, true, f)
+			died := func() (died bool) {
+				defer func() {
+					if cause := recover(); cause != nil {
+						if _, ours := cause.(dead); !ours {
+							panic(cause)
+						}
+						died = true
+					}
+				}()
+				_, _ = stopping.Stop(ctx, start.StopCommand{Owner: true})
+				return false
+			}()
+			must(t, held.Close())
+			if !died || !slices.Equal(f.reached, steps[:at+1]) {
+				t.Fatal("the process did not die there", died, f.reached)
+			}
+
+			next := &fuse{}
+			again, lifetime, reopened := halting(t, root, false, next)
+			defer reopened.Close()
+			if pending, err := lifetime.HasUnconfirmedStop(ctx); err != nil || !pending {
+				t.Fatal("the next lifetime reads no unconfirmed Stop", pending, err)
+			}
+			result, err := again.Stop(ctx, start.StopCommand{Owner: true})
+			must(t, err)
+			if result.Status != start.Done || !slices.Equal(next.reached, steps) {
+				t.Fatal(result.Status, result.Code, next.reached)
+			}
+			if pending, err := lifetime.HasUnconfirmedStop(ctx); err != nil || pending {
+				t.Fatal("not confirmed", pending, err)
+			}
+		})
+	}
+}
+
+// nothingShown is a settings owner which shows nothing: a Stop records none.
+type nothingShown struct{ capability.StartRecords }
+
+func (nothingShown) Current(context.Context) *document.Object { return nil }
+
+// unlogged drops the rows of the operations log.
+type unlogged struct{}
+
+func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	return func(context.Context, capability.ConnectorEnd) {}
+}
+func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}
