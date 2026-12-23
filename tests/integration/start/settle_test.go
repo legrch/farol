@@ -147,7 +147,6 @@ func (quiet) Answered()                                       {}
 func (quiet) Supersede()                                      {}
 func (quiet) Stop(context.Context) error                      { return nil }
 func (quiet) Stopped()                                        {}
-func (quiet) Stop() func()                                    { return func() {} }
 func (quiet) Suspend()                                        {}
 func (quiet) Wake()                                           {}
 func (quiet) View(context.Context) connector.FolderCheck      { return "" }
@@ -157,13 +156,18 @@ func (quiet) Timer(time.Duration) (<-chan time.Time, func() bool) {
 	return nil, func() bool { return true }
 }
 
+// slot is the connector's, which no check asks for here.
+type slot struct{}
+
+func (slot) Stop() func() { return func() {} }
+
 // halts is the Stop as the desktop asks it, over this process's start owner.
 func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	d.t.Helper()
 	around := connection.New(connection.Dependencies{
 		Records: adapter.Records{Settings: d.owner}, Starts: connectiondesktop.Starts{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
-		Receipts: d, Desktop: d, Slot: quiet{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
+		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
 	})
 	defer func() {
 		_, err := around.Close(context.Background(), connection.CloseCommand{})
