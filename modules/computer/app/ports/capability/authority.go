@@ -54,16 +54,15 @@ type WorkspaceContinuity interface {
 type ConfirmedStop struct{ LifecycleID, StopRevision, PreparationRevision string }
 
 // ExecutionLifecycle is the owner of the processes that execute Computer
-// calls.
+// calls, as a change of the authority asks about it: the owner of the
+// connector's stops begins and confirms them. Its revisions are those of
+// StartLifecycle: nothing is remembered of a Stop for its asker.
 type ExecutionLifecycle interface {
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
-	BeginStop(context.Context) error
-	WaitForStop(context.Context) error
-	ConfirmStop(context.Context) error
-	// ConfirmedStop is the confirmation of the last BeginStop; false where
-	// there is none.
-	ConfirmedStop() (ConfirmedStop, bool)
+	// ConfirmedStop is the confirmation of the Stop of that revision; false
+	// where there is none, or it is not the newest any more.
+	ConfirmedStop(ctx context.Context, seen StartRevision) (ConfirmedStop, bool)
 }
 
 // Closure is the original acknowledgement of one close of the connector.
@@ -72,6 +71,20 @@ type Closure struct {
 	// then says nothing of a stopped connector.
 	Closed                                            bool
 	OperationID, Digest, BackendGeneration, RuntimeID string
+}
+
+// OriginalHalt is one stop of the connector under an original stop. Admit
+// records that stop; it is asked under the turn of the halt, so that no other
+// stop runs between the record and the close, and false asks nothing more.
+type OriginalHalt struct {
+	Parent string
+	Admit  func(context.Context) bool
+}
+
+// Halted is what a confirmed halt left: the close and the revision of its Stop.
+type Halted struct {
+	Closure  Closure
+	Revision StartRevision
 }
 
 // ExecutionConnector is the connector as a change of the authority asks about
@@ -91,12 +104,16 @@ type ExecutionConnector interface {
 	Claim() (release func(), ok bool)
 	// Binding is the running connector's; false where none runs.
 	Binding() (connector.Binding, bool)
-	// Stop ends the tunnel process.
-	Stop(context.Context) error
-	// Close closes what the connector serves and then the connector itself,
-	// under the original stop. A close that left no receipt answers the zero
-	// Closure.
-	Close(ctx context.Context, parentID string) (Closure, error)
+	// Halt stops the connector under the original stop, as the one owner of its
+	// stops does: the lifecycle, the tunnel, what is served and the connector. An
+	// error is a stop that is not confirmed. A close that left no receipt answers
+	// the zero Closure.
+	Halt(context.Context, OriginalHalt) (Halted, error)
+	// StopIdle begins and confirms the lifecycle's Stop of a connector that does
+	// not run, under the turn of its stops. asked is false where an original stop
+	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
+	// not confirmed.
+	StopIdle(context.Context) (asked bool, err error)
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key
@@ -110,9 +127,10 @@ type KeyReservation interface {
 
 // Admissions is what the desktop's own admissions say, as this process holds
 // it. Closed and AgentActive answer from memory, without a lock: a drain asks
-// them inside the settings turn. A change runs as long as a stop takes, so the
-// transport serves change, hold, release and facts as Concurrent methods: none
-// waits behind another.
+// them inside the settings turn. The facts are pushed by computer.desktop.facts,
+// served in the order it was sent. A change runs as long as a stop takes, so the
+// transport serves change, hold and release as Concurrent methods: none waits
+// behind another, and none holds a push back.
 type Admissions interface {
 	// Closed reports a Quit or an installed update. It is set before Quit goes
 	// on.

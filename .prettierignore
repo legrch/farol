@@ -32,3 +32,5 @@ tests/fixtures/authority-change-*.json
 tests/fixtures/connector-resume-cases.json
 # What the desktop's own log rules answered before they moved to Go, replayed there.
 modules/computer/domain/audit/testdata/desktop-*.json
+# Recorded from the desktop operation observers, one case per line; Go replays it.
+tests/fixtures/connector-log-cases.json

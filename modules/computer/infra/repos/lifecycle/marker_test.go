@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -84,6 +85,72 @@ func TestMarkIsDurableOnceAndUnknownWhenItMayBeThere(t *testing.T) {
 	}
 	if err := repo.Unmark("m"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// A reader that runs beside the writer sees no marker or a whole one. The
+// writer is held where it makes the bytes durable, the latest point at which
+// the name may still be missing.
+func TestAMarkerHasItsNameOnlyWhenItIsWritten(t *testing.T) {
+	repo := fixture(t)
+	if err := repo.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := New(repo.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, durable := false, repo.sync
+	repo.sync = func(fd int) error {
+		if !held {
+			held = true
+			if there, err := reader.Marker(domain.Stopping); there || err != nil {
+				t.Error("a reader beside the writer", there, err)
+			}
+		}
+		return durable(fd)
+	}
+	for _, want := range []bool{true, false} {
+		if created, err := repo.Mark(domain.Stopping); created != want || err != nil {
+			t.Fatal(created, err)
+		}
+		if there, err := reader.Marker(domain.Stopping); !there || err != nil {
+			t.Fatal(there, err)
+		}
+	}
+	if entries, err := repo.Entries(); err != nil || !slices.Equal(entries, []string{domain.Stopping}) {
+		t.Fatal("the writer left something beside the marker", entries, err)
+	}
+}
+
+// publishesOnce holds the rename of either system to its two answers.
+func publishesOnce(t *testing.T) {
+	t.Helper()
+	directory := t.TempDir()
+	for _, name := range []string{"first", "second"} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := unix.Open(directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := unix.Close(dir); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := publish(dir, "first", "marker"); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(dir, "second", "marker"); !errors.Is(err, unix.EEXIST) {
+		t.Fatal("a taken name", err)
+	}
+	for name, want := range map[string]string{"marker": "first", "second": "second"} {
+		if raw, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(raw) != want {
+			t.Fatal(name, string(raw), err)
+		}
 	}
 }
 

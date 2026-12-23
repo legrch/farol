@@ -542,6 +542,48 @@ HOME, credential copying, fallback model or latest-session lookup is selected.
 See the official [headless contract](https://code.claude.com/docs/en/headless)
 and [CLI reference](https://code.claude.com/docs/en/cli-reference).
 
+## Codex discovery
+
+`task.codex.discover` offers the local Codex executables so that the owner does
+not have to use the file picker. Go owns the whole read: `domain/codex` the
+rules, `app/services/discover` the order, `infra/clients/filesystem` the places
+and file identity, `infra/clients/signature` the signature port,
+`desktop/discover` the wire. The request carries nothing; the answer names
+candidates and grants nothing. Nothing is executed: the desktop's
+`probeCodexHost` stays the only authority on whether a chosen binary runs, and
+its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
+
+- Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
+  and one level of `~/.nvm/versions/node` with the vendored binary of this
+  architecture. The limit is 32 searched names, the listed directory included:
+  what the window's evidence schema accepts. Above it the whole search is
+  refused.
+- A path is the one the platform stores (`F_GETPATH` on macOS), so a link that
+  spells its target in another case gives what the probe compares with. A file
+  is refused when it is not a regular file, is owned by another account than the
+  effective one or root, is group or world writable, is empty or above 512 MiB,
+  cannot be resolved, opened or read, or changes during the search. Identity is
+  device, inode, size, modification and status time, and SHA-256; it must be the
+  same before and after the signature check, and each name must still lead to it.
+- `offer` needs both an intact signature and a match of the OpenAI team
+  requirement by `/usr/bin/codesign`. Everything else that was read is
+  `needs-owner-choice`. Outside macOS the port answers "not supported", so
+  nothing is offered without the owner.
+- One file behind several names is read once and shown once, with the strongest
+  proof of any of its names.
+- The search is bounded at 25 seconds, one file at 10 and each signature run at 5;
+  after a first run that timed out the other questions are not asked. A file that
+  was not finished in time, and every place not reached, is left out, and the
+  answer says `incomplete`. A choice of a candidate that was not reached again is
+  refused as stale.
+- A missing or restarting core offers nothing
+  (`CODEX_HOST_DISCOVERY_FAILED`); there is no desktop fallback.
+
+`app/services/discover/testdata/decisions.json` holds the decisions of the
+removed TypeScript discovery and is frozen. Go replays it; the one difference is
+that a matched requirement without an intact signature is no longer offered.
+The tunnel client is not searched for: it is the one bundled with the app.
+
 ## Verification and integration
 
 The pre-K0 disposable module scaffold is retired; Task packages are verified by

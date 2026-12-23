@@ -17,6 +17,11 @@ func ComputerNames() map[string]Kind {
 	return map[string]Kind{"computer-access.json": File, "computer-access.lock": File, ".mutation-writer.lock": File, "mutations": Directory}
 }
 
+// ComputerAside is the one directory a closed Computer root may hold beside its
+// inventory: Computer keeps there the journal stage files a killed writer left.
+// Recovery never reads it.
+const ComputerAside = "mutations-leftovers"
+
 // ChatNames is the exact top-level inventory of a closed Chat root whose
 // handoff chain has steps attempt and commit pairs.
 func ChatNames(steps int) map[string]Kind {

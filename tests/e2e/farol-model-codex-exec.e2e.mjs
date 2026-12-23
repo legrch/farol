@@ -129,7 +129,7 @@ const {
   rollbackFarolModelProviderSelection,
   ROUTE_B_MODEL,
   FarolModelLifecycle,
-  discoverExecutables,
+  discoverCodex,
   detectCodexHostPresence,
   psProcessLister,
 } = await import(bundleOutput);
@@ -887,7 +887,7 @@ async function main() {
       // table through its presence check.
       hostlessPhases.push("app-host-discovery");
       // The product's own discovery, not this script's `which`.
-      const discovered = await discoverExecutables("codex");
+      const discovered = await discoverCodex(path.resolve(here, "../.."));
       const realBin = await fs.realpath(codexBin).catch(() => codexBin);
       const offers = discovered.candidates.filter(
         (candidate) => candidate.verdict === "offer",

@@ -78,9 +78,13 @@ func (o *outside) Binding() (connector.Binding, bool) {
 	}
 	return *o.binding, true
 }
-func (o *outside) Close(context.Context) (capability.SessionClosure, error) {
+func (o *outside) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return capability.SessionClosure{}, nil
 }
+func (o *outside) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	return func(context.Context, capability.ConnectorEnd) {}
+}
+func (o *outside) Sampled(context.Context, capability.ConnectorSample)      {}
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
 func (o *outside) Clear(context.Context) error                              { return nil }
@@ -159,7 +163,7 @@ func starts(t *testing.T) (Connector, *outside, start.Records) {
 		slot: &admission.Slot{}}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
-		Keys: around, Receipts: around, Desktop: around, BuildID: strings.Repeat("a", 64),
+		Keys: around, Receipts: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})

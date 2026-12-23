@@ -203,7 +203,25 @@ afterEach(() => {
   );
 });
 
-it.each(["linux", "win32"] as const)(
+it("provisions and reopens the same mocked storage on a Linux host", () => {
+  Object.defineProperty(process, "platform", {
+    ...platformDescriptor,
+    value: "linux",
+  });
+  const created = openNativeProfileStorage("/fixture/state", "computer");
+  expect(created).toEqual({
+    profileId: "new-profile",
+    root: "/fixture/state/go-core",
+    storeMode: "create",
+    settingsMutations: true,
+  });
+  expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
+    ...created,
+    storeMode: "open",
+  });
+});
+
+it.each(["win32", "freebsd"] as const)(
   "refuses the unsupported %s host without provisioning mocked storage",
   (platform) => {
     Object.defineProperty(process, "platform", {

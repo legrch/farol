@@ -172,7 +172,7 @@ code, or handler refusal reason never extends the set.
 
 The core reads string errors, structured error kinds/codes, Go outcome and phase
 fields, configuration evidence/connector receipts and MCP data
-(`domain/audit/answer.go`). Unknown or unconfirmed evidence dominates every
+(`domain/audit/outcome.go`). Unknown or unconfirmed evidence dominates every
 contradictory terminal assertion, including `ok: true`, explicit failure/refusal
 and HTTP errors. Pending evidence stays pending; `ok: false` alone supplies no
 refusal proof. Model terminal frames and handler reasons use the same mapping,

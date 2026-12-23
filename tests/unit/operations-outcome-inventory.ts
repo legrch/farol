@@ -90,7 +90,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         !/(?:_test\.go|\.test\.ts)$/u.test(file) &&
         // The rules that read an answer are not a producer of codes: the errno
         // words they compare are the desktop's, as apps/desktop/operations is.
-        file !== "modules/computer/domain/audit/answer.go"
+        file !== "modules/computer/domain/audit/outcome.go"
       )
         sources.add(file);
     }

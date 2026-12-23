@@ -90,6 +90,10 @@ type world struct {
 	log   []string
 	facts capability.ResumeFacts
 	state capability.ResumeState
+	// configuring: a configuration request is being served.
+	configuring bool
+	// standing counts the quiets not yet released.
+	standing int
 	// taken are the holds somebody else has.
 	taken   map[string]bool
 	missing bool
@@ -306,6 +310,21 @@ func (w *world) Facts() capability.ResumeFacts {
 
 func (w *world) Changed() { w.note("changed") }
 
+// Quiet answers over the same facts that Facts does.
+func (w *world) Quiet() (func(), bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.facts.Closed || w.facts.Agent || w.facts.Editing || w.facts.Task || w.configuring {
+		return nil, false
+	}
+	w.standing++
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.standing--
+	}, true
+}
+
 type hold struct {
 	w    *world
 	name string
@@ -516,7 +535,11 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 		defer close(closed)
 		w.close()
 	}()
+	// A context is done before its children are cancelled, and the start runs
+	// under a child: Close cancels under mu, so taking it waits for the rest.
 	<-w.service.ctx.Done()
+	w.service.mu.lock()
+	w.service.mu.unlock()
 	select {
 	case <-closed:
 		t.Fatal("Close did not join the run under way")

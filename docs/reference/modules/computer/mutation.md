@@ -29,6 +29,13 @@ can later observe that SAME key's terminal result. Root journal owns cross-servi
 coalescing/incarnation tracking, result retention and client ACK; the module adds
 no acknowledgement/deletion owner.
 
+A connector operation sent again after a restart has another binding, so Admit
+answers Existing and the send is a conflict, answered to its caller as an unknown
+outcome. That attempt admitted and ran nothing: its ledger entry is settled, so it
+does not keep the run from retiring, and Observe answers from the journal's record
+with its original origin, as if this run had not sent it. The ledger still admits
+the operation only once per run.
+
 Current authorization is rechecked after Admit, at the native pre-effect boundary,
 and during final disclosure. Both grant and current approval exclusions narrow
 the native descriptor. Preparation/staging and journal IO remain outside owner

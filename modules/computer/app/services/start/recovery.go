@@ -91,10 +91,13 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	if a.ctx.Err() != nil || !holds() {
 		return a.end(connector.RefusedAuthority)
 	}
-	a.effected = true
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, end := s.halt(a.kept, &a.seen)
+	closure, end := s.turned(a.ctx, order{source: capability.LogFarol}, &a.seen)
+	if end == haltYielded {
+		return a.end(connector.RefusedAuthority)
+	}
+	a.effected = true
 	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
 		return a.unknown(connector.RefusedStopUnconfirmed)
 	}

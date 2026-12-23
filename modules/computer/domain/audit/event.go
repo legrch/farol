@@ -26,6 +26,24 @@ type Observation struct {
 	Uncertain bool
 }
 
+// Event is one event of a sender in this process that states itself how its
+// operation ended and names no workspace.
+type Event struct {
+	At         int64      `json:"at"`
+	DurationMs int64      `json:"durationMs"`
+	Source     string     `json:"source"`
+	Kind       string     `json:"kind"`
+	Target     struct{}   `json:"target"`
+	Lifecycle  *Lifecycle `json:"lifecycle,omitempty"`
+	Stated     Statement  `json:"stated"`
+}
+
+// Statement is how the sender says the operation ended.
+type Statement struct {
+	Outcome string  `json:"outcome"`
+	Code    *string `json:"code"`
+}
+
 // ended is what one event says of how its operation ended. Exactly one of the
 // four is there: what the sender states, what the action answered or threw, that
 // it threw before it answered at all, or the terminal frames of a model stream.

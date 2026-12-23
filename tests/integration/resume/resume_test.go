@@ -197,6 +197,13 @@ func (d *desktop) set(change facts) {
 	}
 }
 
+// Quiet answers over the facts that Facts reads and, as the recorded drain, is
+// no step of its own.
+func (d *desktop) Quiet() (func(), bool) {
+	busy := d.flag("closed") || d.flag("agent") || d.flag("editing") || d.flag("task")
+	return func() {}, !busy
+}
+
 func (d *desktop) flag(name string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()

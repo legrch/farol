@@ -339,7 +339,7 @@ func (s session) Binding() (connector.Binding, bool) {
 	return *s.d.binding, true
 }
 
-func (s session) Close(context.Context) (capability.SessionClosure, error) {
+func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	d := s.d
 	how := d.note("close-session", "")
 	if how == "fail" {
@@ -495,7 +495,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.service = service.New(service.Dependencies{
 		Records:     records{adapter.Records{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
-		Keys: d, Receipts: d, Desktop: d,
+		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
 		Shipped: &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 	})
@@ -674,3 +674,11 @@ func (d *desktop) same(events []string, digest string) {
 		d.t.Fatalf("left %s, not %s:\n%s", d.digest(), digest, raw)
 	}
 }
+
+// unlogged drops the rows of the operations log, which no recorded row holds.
+type unlogged struct{}
+
+func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	return func(context.Context, capability.ConnectorEnd) {}
+}
+func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}

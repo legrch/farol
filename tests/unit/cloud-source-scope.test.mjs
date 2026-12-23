@@ -66,7 +66,7 @@ describe("Cloud source scope", () => {
     const native = planTests("native", files).suites.flatMap(
       (suite) => suite.files,
     );
-    expect(nativeHelperFiles).toHaveLength(5);
+    expect(nativeHelperFiles).toHaveLength(6);
     for (const file of nativeHelperFiles) {
       expect(cloud).toContain(file);
       expect(native).toContain(file);
