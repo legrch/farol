@@ -120,3 +120,27 @@ func TestQueue(t *testing.T) {
 		t.Fatal("nothing is asked of a closing process")
 	}
 }
+
+func TestEndsTheAskOfADesktopThatStoppedPolling(t *testing.T) {
+	q := newQueue()
+	q.silenceWait, q.pollWait = 100*time.Millisecond, time.Millisecond
+	// A turn on a page has no bound of its own.
+	done := asked(q, context.Background(), &question{}, 0)
+	taken(t, q)
+	for started := time.Now(); time.Since(started) < 3*q.silenceWait; time.Sleep(5 * time.Millisecond) {
+		q.take(context.Background())
+		select {
+		case got := <-done:
+			t.Fatal("ended while its desktop was polling", got)
+		default:
+		}
+	}
+	select {
+	case got := <-done:
+		if got.err != errLost {
+			t.Fatal(got)
+		}
+	case <-time.After(10 * q.silenceWait):
+		t.Fatal("the ask outlived its desktop")
+	}
+}

@@ -81,7 +81,8 @@ export class ContextSessionBridge {
   private dead = false;
   private stopped = false;
   private polling = false;
-  private wake = (): void => {};
+  // The pauses under way, ended early by a close.
+  private readonly pauses = new Set<() => void>();
   private loop: Promise<void> = Promise.resolve();
   // The calls whose job runs, and results that came before their job number.
   private readonly waiting = new Map<
@@ -102,7 +103,6 @@ export class ContextSessionBridge {
   }
 
   private async run(): Promise<void> {
-    let refused = 0;
     while (!this.stopped && !this.dead) {
       const answer = await this.send(
         "chat.session.next",
@@ -114,15 +114,7 @@ export class ContextSessionBridge {
       );
       if (answer.status === "done") {
         this.take(answer.value);
-        refused = 0;
         continue;
-      }
-      if (answer.status === "refused" && BUSY.includes(answer.code)) {
-        const pause = PAUSES_MS[refused++];
-        if (pause !== undefined) {
-          if (!this.stopped) await this.pause(pause);
-          continue;
-        }
       }
       if (!this.stopped) this.end();
       break;
@@ -135,17 +127,19 @@ export class ContextSessionBridge {
   /** Ends the polling after the poll that is out, and resolves then. */
   close(): Promise<void> {
     this.stopped = true;
-    this.wake();
+    for (const wake of this.pauses) wake();
     return this.loop;
   }
 
   private pause(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      this.wake = () => {
+      const wake = (): void => {
         clearTimeout(timer);
+        this.pauses.delete(wake);
         resolve();
       };
+      const timer = setTimeout(wake, ms);
+      this.pauses.add(wake);
     });
   }
 
@@ -375,11 +369,19 @@ export class ContextSessionBridge {
     } catch {
       body = { ask: ask.ask, failed: true };
     }
-    await this.done(
+    const delivered = await this.done(
       "chat.session.answer",
       "ChatSessionAnswer",
       body as unknown as Json,
     );
+    // Go waits on an answer it will never see unless the channel ends. One it
+    // no longer waits for is refused as unknown to it, and ends nothing.
+    if (
+      delivered.status === "lost" ||
+      (delivered.status === "refused" && BUSY.includes(delivered.code))
+    ) {
+      this.end();
+    }
   }
 
   // A callback that throws changes no answer and ends no poll.
@@ -394,6 +396,8 @@ export class ContextSessionBridge {
   private end(): void {
     if (this.dead) return;
     this.dead = true;
+    // No result comes any more, and nothing more is polled: Go notices that.
+    this.abandon();
     this.tell(() => this.callbacks.lost());
   }
 
@@ -405,6 +409,8 @@ export class ContextSessionBridge {
     return this.send(method, shape, body, "Empty", () => null);
   }
 
+  // A call the server was too busy to take ran nothing: it is asked again after
+  // each pause, the same call with the same body.
   private async send<T>(
     method: string,
     shape: string,
@@ -412,6 +418,36 @@ export class ContextSessionBridge {
     answerShape: string,
     parse: (data: unknown) => T,
     effect = true,
+  ): Promise<SessionAnswer<T>> {
+    for (let refused = 0; ; refused += 1) {
+      const answer = await this.request(
+        method,
+        shape,
+        body,
+        answerShape,
+        parse,
+        effect,
+      );
+      const pause = PAUSES_MS[refused];
+      if (
+        answer.status !== "refused" ||
+        !BUSY.includes(answer.code) ||
+        pause === undefined ||
+        this.stopped
+      ) {
+        return answer;
+      }
+      await this.pause(pause);
+    }
+  }
+
+  private async request<T>(
+    method: string,
+    shape: string,
+    body: Json,
+    answerShape: string,
+    parse: (data: unknown) => T,
+    effect: boolean,
   ): Promise<SessionAnswer<T>> {
     if (this.dead) return { status: "lost", code: LOST };
     if (!validate(shape, body)) {

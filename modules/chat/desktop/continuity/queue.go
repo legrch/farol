@@ -23,6 +23,9 @@ const (
 	takeWait = 30 * time.Second
 	// quickWait bounds an ask that runs no turn on a page.
 	quickWait = 60 * time.Second
+	// silenceWait ends every ask of a desktop that stopped polling, a turn on
+	// a page too: its answer would reach nobody.
+	silenceWait = 60 * time.Second
 )
 
 // errLost: the desktop did not answer. What it was asked to do may have
@@ -50,14 +53,15 @@ type queue struct {
 	last    uint64
 	arrived chan struct{}
 	polling bool
+	polled  time.Time // when the last poll ended
 	quiet   bool
 
-	pollWait, takeWait, quickWait time.Duration
+	pollWait, takeWait, quickWait, silenceWait time.Duration
 }
 
 func newQueue() *queue {
 	return &queue{asks: map[string]*question{}, arrived: make(chan struct{}),
-		pollWait: pollWait, takeWait: takeWait, quickWait: quickWait}
+		pollWait: pollWait, takeWait: takeWait, quickWait: quickWait, silenceWait: silenceWait}
 }
 
 // add queues an item. It never blocks. The lock is held.
@@ -113,6 +117,8 @@ func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wi
 		over = timer.C
 	}
 	taken := out.taken
+	silent := time.NewTimer(q.silenceWait)
+	defer silent.Stop()
 	for waiting := true; waiting; {
 		select {
 		case answer := <-out.answer:
@@ -126,6 +132,10 @@ func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wi
 			waiting = false
 		case <-over:
 			waiting = false
+		case <-silent.C:
+			quiet := q.silence()
+			waiting = quiet < q.silenceWait
+			silent.Reset(q.silenceWait - quiet)
 		}
 	}
 	q.mu.Lock()
@@ -144,6 +154,16 @@ func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wi
 	defer out.noting.Unlock()
 	out.ended = true
 	return none, errLost
+}
+
+// silence is how long no poll has been waiting.
+func (q *queue) silence() time.Duration {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.polling || q.polled.IsZero() {
+		return 0
+	}
+	return time.Since(q.polled)
 }
 
 // quiesce ends every wait: nothing more is asked of a process that is about to
@@ -165,7 +185,7 @@ func (q *queue) take(ctx context.Context) (item wire.ChatSessionNext, busy bool)
 		return item, true
 	}
 	q.polling = true
-	defer func() { q.polling = false }()
+	defer func() { q.polling, q.polled = false, time.Now() }()
 	bound := time.NewTimer(q.pollWait)
 	defer bound.Stop()
 	// A poll whose transport ended takes nothing: its answer reaches nobody.
