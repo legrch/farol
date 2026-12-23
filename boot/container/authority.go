@@ -19,7 +19,6 @@ import (
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // authorityArea wires the one owner of a change of the Computer's authority and
@@ -54,7 +53,7 @@ func (a *authorityArea) compose() {
 	lifecycle := memberdesktop.Owner{Custody: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
-		LifecycleRoot: computerAuthority(a.directory), NewID: desktop.NewID}
+		LifecycleRoot: computerAuthority(a.directory), NewID: folderdesktop.NewID}
 	a.slot, a.starts = r.slot, &r.starting
 	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{

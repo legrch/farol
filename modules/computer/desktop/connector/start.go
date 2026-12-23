@@ -55,8 +55,9 @@ type StartSession struct {
 	Publication func(ctx context.Context, generation uint64) (domain.Publication, error)
 	// LifecycleRoot is the folder the launch contract is written for.
 	LifecycleRoot string
-	// NewID names one close.
-	NewID func() (string, error)
+	// NewID names one close, which the journal of an original stop takes as a UUID
+	// alone.
+	NewID func() string
 
 	// closes makes a second close wait for the one under way.
 	closes sync.Mutex
@@ -232,23 +233,18 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 	if parent := order.OriginalStopParent; parent != "" {
 		request.OriginalStopParent = &parent
 	}
-	var closed *wire.ComputerConnectorClosed
-	digest := ""
-	operation, err := s.NewID()
-	sent := err == nil
-	if sent {
-		bounded, cancel := context.WithTimeout(ctx, closeBound)
-		defer cancel()
-		closed, err = s.Host.Close(bounded, operation, request)
-		if err == nil {
-			digest, err = closedDigest(closed)
-		}
+	digest, operation := "", s.NewID()
+	bounded, cancel := context.WithTimeout(ctx, closeBound)
+	defer cancel()
+	closed, err := s.Host.Close(bounded, operation, request)
+	if err == nil {
+		digest, err = closedDigest(closed)
 	}
 
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err != nil {
-		s.blocked = sent
+		s.blocked = true
 		return none, err
 	}
 	s.current, s.closure, s.consumed = nil, closed, false

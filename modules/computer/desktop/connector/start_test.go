@@ -30,7 +30,7 @@ type starting struct {
 	client.ConnectorObserver[struct{}]
 	log                            []string
 	ownerErr, publishErr, closeErr error
-	idErr, publicationErr          error
+	publicationErr                 error
 }
 
 func (p *starting) did(name string) { p.log = append(p.log, name) }
@@ -69,7 +69,7 @@ func (p *starting) Identity() client.ConnectorIdentity {
 }
 func (p *starting) Composition() client.ConnectorComposition { return client.ConnectorComposition{} }
 func (p *starting) Ledger() repo.ConnectorLedger             { return settledLedger{} }
-func (p *starting) NewID() (string, error)                   { return "participant", p.idErr }
+func (p *starting) NewID() (string, error)                   { return "participant", nil }
 func (p *starting) ValidLifecycleRoot(string) bool           { return true }
 func (p *starting) ValidEndpoint(domain.Endpoint) bool       { return true }
 func (p *starting) ValidOpened(domain.Opened) bool           { return true }
@@ -155,7 +155,7 @@ func started(t *testing.T) (*StartSession, *starting) {
 			return domain.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 				ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, p.publicationErr
 		},
-		NewID: func() (string, error) { closes++; return "close-" + strings.Repeat("x", closes), p.idErr },
+		NewID: func() string { closes++; return "close-" + strings.Repeat("x", closes) },
 	}, p
 }
 
@@ -295,12 +295,7 @@ func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
 	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing is sent without its identity, so the close may be asked again.
-	p.idErr = errors.New("no entropy")
-	if _, err := s.Close(ctx, capability.CloseOrder{}); err == nil || p.count("session closed") != 0 {
-		t.Fatal(err, p.log)
-	}
-	p.idErr, p.closeErr = nil, errors.New("lost")
+	p.closeErr = errors.New("lost")
 	if closure, err := s.Close(ctx, capability.CloseOrder{}); err == nil || closure.Closed {
 		t.Fatal(closure, err)
 	}
