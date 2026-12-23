@@ -4,6 +4,7 @@ import type {
   TaskOwner,
   TaskRef,
 } from "../../apps/desktop/task/owner";
+import type { WireTurns } from "./tasks";
 import type { ProductTaskAgent } from "../../src/modules/chat/contract/product-task";
 
 // What every task owner answers, whoever holds the tasks: the local owner runs
@@ -13,6 +14,9 @@ import type { ProductTaskAgent } from "../../src/modules/chat/contract/product-t
 export type TaskOwnerHarness = Readonly<{
   // Opened and holding no task.
   owner: TaskOwner;
+  // The thread admission and the turn calls of the same registry, which Go
+  // makes for itself.
+  turns: WireTurns;
   // The next save does not answer: it may or may not have been kept.
   loseNextSave: () => void;
   // Whether a promotion holds the lease from here on.
@@ -61,8 +65,8 @@ export function describeTaskOwner(
     // A task whose turn at `epoch` is admitted and in flight.
     async function turn(epoch = 1): Promise<TaskRef> {
       const task = await mine();
-      value(await owner.begin(task, epoch));
-      value(await owner.launch(task, epoch));
+      value(await h.turns.begin(task, epoch));
+      value(await h.turns.launch(task, epoch));
       return task;
     }
 
@@ -84,7 +88,7 @@ export function describeTaskOwner(
 
     it("admits a thread once, as a running task with the thread's identity", async () => {
       const admit = () =>
-        owner.admit({ origin: "thread", threadId: "thread-1", epoch: 1 });
+        h.turns.admit({ origin: "thread", threadId: "thread-1", epoch: 1 });
       expect(value(await admit())).toMatchObject({
         taskId: "thread-1",
         sessionId: "thread-1",
@@ -122,7 +126,7 @@ export function describeTaskOwner(
         [absent, "TASK_NOT_FOUND"],
         [replaced, "TASK_TURN_STALE"],
       ] as const) {
-        expect(await owner.begin(ref, 1)).toEqual(refused(code));
+        expect(await h.turns.begin(ref, 1)).toEqual(refused(code));
         expect(await owner.cancel(ref, 0)).toEqual(refused(code));
         expect(await owner.edit(ref, { pinned: true })).toEqual(refused(code));
         expect(await owner.observe(ref, { activity: "running" })).toEqual(
@@ -171,14 +175,14 @@ export function describeTaskOwner(
         lifecycle: "running",
         turnInFlight: true,
       });
-      value(await owner.settle(task, 1, "completed"));
+      value(await h.turns.settle(task, 1, "completed"));
       expect(held(task.taskId)?.lifecycle).toBe("idle");
       expect(held(task.taskId)?.turnInFlight).not.toBe(true);
     });
 
     it("keeps a turn that ended unknown unknown", async () => {
       const task = await turn();
-      value(await owner.settle(task, 1, "outcome_unknown"));
+      value(await h.turns.settle(task, 1, "outcome_unknown"));
       expect(held(task.taskId)?.lifecycle).toBe("outcome_unknown");
     });
 
@@ -188,7 +192,7 @@ export function describeTaskOwner(
       expect(
         value(await owner.cancelled(ticket, 1, "cancelled")).lifecycle,
       ).toBe("cancelled");
-      value(await owner.settle(task, 1, "outcome_unknown"));
+      value(await h.turns.settle(task, 1, "outcome_unknown"));
       expect(held(task.taskId)?.lifecycle).toBe("cancelled");
       expect(await owner.cancelled(ticket, 1, "cancelled")).toEqual(
         refused("TASK_TURN_STALE"),
@@ -199,16 +203,16 @@ export function describeTaskOwner(
       const task = await turn();
       const { ticket } = value(await owner.cancel(task, 1));
       value(await owner.cancelled(ticket, 1, "outcome_unknown"));
-      value(await owner.settle(task, 1, "completed"));
+      value(await h.turns.settle(task, 1, "completed"));
       expect(held(task.taskId)?.lifecycle).toBe("outcome_unknown");
     });
 
     it("writes nothing for a Cancel another turn replaced", async () => {
       const task = await turn();
       const { ticket } = value(await owner.cancel(task, 1));
-      value(await owner.settle(task, 1, "completed"));
-      value(await owner.begin(task, 2));
-      value(await owner.launch(task, 2));
+      value(await h.turns.settle(task, 1, "completed"));
+      value(await h.turns.begin(task, 2));
+      value(await h.turns.launch(task, 2));
       expect(await owner.cancelled(ticket, 2, "cancelled")).toEqual(
         refused("TASK_TURN_STALE"),
       );

@@ -110,12 +110,13 @@ function host(value: ChatRouteHost | ChatRouteSettled): Host {
 /**
  * The desktop's side of the Route B turns Go decides: one method for each
  * chat.route method, exactly one request for each call, and one poll that hands
- * Go's questions to the callbacks. The desktop does not use it yet.
+ * Go's questions to the callbacks.
  */
 export class RouteTurnBridge {
   private dead = false;
   private stopped = false;
   private polling = false;
+  private loop: Promise<void> = Promise.resolve();
   // Go numbers its Stops in order and hands them out in that order, so the
   // highest one answered for says which are not new.
   private asked = 0;
@@ -128,9 +129,13 @@ export class RouteTurnBridge {
   ) {}
 
   /** Polls Go until `close` or a failed poll. A second call does nothing. */
-  async poll(): Promise<void> {
-    if (this.polling) return;
+  poll(): Promise<void> {
+    if (this.polling) return Promise.resolve();
     this.polling = true;
+    return (this.loop = this.run());
+  }
+
+  private async run(): Promise<void> {
     while (!this.stopped && !this.dead) {
       const answer = await this.send(
         "chat.route.next",
@@ -155,9 +160,10 @@ export class RouteTurnBridge {
     this.polling = false;
   }
 
-  /** Ends the polling after the poll that is out. */
-  close(): void {
+  /** Ends the polling after the poll that is out, and resolves then. */
+  close(): Promise<void> {
     this.stopped = true;
+    return this.loop;
   }
 
   receive(

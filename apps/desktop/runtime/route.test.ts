@@ -15,12 +15,18 @@ import {
 } from "../../../src/apps/desktop/codex-caller-relay";
 import { createCodexContextController } from "../provider/context";
 import type { ProviderTurnJournal } from "../provider/journal";
+import type { RouteTurnOwner } from "../provider/owner";
 import {
   startRouteBRuntime,
   type RouteBRuntime,
   type RouteBTaskSurfaces,
 } from "./route";
 import { remoteOwner } from "../../../tests/support/tasks";
+import {
+  claimedSurfaces,
+  testOwner,
+  wrapped,
+} from "../../../tests/support/owner";
 import type { CheckpointContent } from "../../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000b001";
@@ -144,6 +150,7 @@ describe("Route B runtime composed as the product composes it", () => {
     relay?: CodexCallerRelayRuntime,
     journal?: ProviderTurnJournal,
     ready: () => boolean = () => true,
+    owned: (owner: RouteTurnOwner) => RouteTurnOwner = (owner) => owner,
   ) {
     const root = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-route-b-")),
@@ -161,10 +168,10 @@ describe("Route B runtime composed as the product composes it", () => {
     runtime = await startRouteBRuntime({
       stateRoot: root,
       surfaces,
+      owner: owned(testOwner(root, journal)),
       compaction: controller.continuity,
       ready,
       ...(relay ? { relay } : {}),
-      ...(journal ? { journal } : {}),
     });
     return { root, controller, runtime };
   }
@@ -205,7 +212,7 @@ describe("Route B runtime composed as the product composes it", () => {
         controller,
         runtime: route,
       } = await compose(
-        { surfaceFor },
+        claimedSurfaces(surfaceFor),
         new TaskConversation(),
         undefined,
         undefined,
@@ -244,7 +251,7 @@ describe("Route B runtime composed as the product composes it", () => {
       const { owner } = remoteOwner({ closed: true });
       const task = new TaskConversation();
       const { controller, runtime: route } = await compose(
-        { surfaceFor: vi.fn() },
+        claimedSurfaces(vi.fn()),
         task,
         undefined,
         undefined,
@@ -284,8 +291,16 @@ describe("Route B runtime composed as the product composes it", () => {
     }));
     const settled = vi.fn();
     const { controller, runtime: route } = await compose(
-      { surfaceFor, settled },
+      claimedSurfaces(surfaceFor),
       task,
+      undefined,
+      undefined,
+      undefined,
+      (owner) =>
+        wrapped(owner, (method, question, args) => {
+          if (method === "settle") settled(args[1]);
+          return question(...args);
+        }),
     );
 
     const first = await post(
@@ -300,7 +315,9 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(firstStream).toContain("response.completed");
     expect(surfaceFor).toHaveBeenCalledWith(threadId);
     expect(task.prompts[0]).toContain("Say hello through Route B.");
-    expect(settled).toHaveBeenCalledWith(threadId, "completed");
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "completed", matches: true }),
+    );
 
     // The host asks the provider to compact this thread's history.
     const history = [
@@ -357,7 +374,7 @@ describe("Route B runtime composed as the product composes it", () => {
   it("HR-009/F1 sends the epoch's checkpoint in the actual next prompt when the host omits the marker after an exact confirmation", async () => {
     const task = new TaskConversation();
     const { controller, runtime: route } = await compose(
-      { surfaceFor: async () => ({ ok: true as const, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true as const, surface: task })),
       task,
     );
     const first = await post(
@@ -481,7 +498,7 @@ describe("Route B runtime composed as the product composes it", () => {
         dispose: () => undefined,
       };
       const { runtime: route } = await compose(
-        { surfaceFor: async () => ({ ok: true, surface: task }) },
+        claimedSurfaces(async () => ({ ok: true, surface: task })),
         task,
         relay,
       );
@@ -635,12 +652,10 @@ describe("Route B runtime composed as the product composes it", () => {
         ) => answer("Thread B answered.", observer),
       };
       const { runtime: route } = await compose(
-        {
-          surfaceFor: async (id) => ({
-            ok: true,
-            surface: id === threadId ? taskA : taskB,
-          }),
-        },
+        claimedSurfaces(async (id) => ({
+          ok: true,
+          surface: id === threadId ? taskA : taskB,
+        })),
         taskA,
         relay,
       );
@@ -749,7 +764,7 @@ describe("Route B runtime composed as the product composes it", () => {
           { ok: false as const, code: "TASK_CAPACITY_REACHED" })
         : { ok: true as const, surface: task },
     );
-    const { runtime: route } = await compose({ surfaceFor }, task);
+    const { runtime: route } = await compose(claimedSurfaces(surfaceFor), task);
     const message = (role: "user" | "assistant", text: string) => ({
       type: "message",
       role,
@@ -845,12 +860,10 @@ describe("Route B runtime composed as the product composes it", () => {
       release = resolve;
     });
     const { runtime: route } = await compose(
-      {
-        surfaceFor: async () => {
-          await gate;
-          return { ok: true as const, surface: task };
-        },
-      },
+      claimedSurfaces(async () => {
+        await gate;
+        return { ok: true as const, surface: task };
+      }),
       task,
     );
     expect(route.owns(threadId)).toBe(false);
@@ -895,7 +908,7 @@ describe("Route B runtime composed as the product composes it", () => {
       surface: task,
     }));
     const { runtime: route } = await compose(
-      { surfaceFor },
+      claimedSurfaces(surfaceFor),
       task,
       undefined,
       journal,
@@ -931,9 +944,10 @@ describe("Route B runtime composed as the product composes it", () => {
 
   it("EV-05/EV-06 refuses a repeated identity after a lost answer and a restart without running the model again, conflicts on another intent, and admits a new identity", async () => {
     const task = new TaskConversation();
-    const surfaces = {
-      surfaceFor: async () => ({ ok: true as const, surface: task }),
-    };
+    const surfaces = claimedSurfaces(async () => ({
+      ok: true as const,
+      surface: task,
+    }));
     const { root, runtime: first } = await compose(surfaces, task);
     // The host loses the answer: it stops reading after the first byte.
     const lost = await post(
@@ -958,6 +972,7 @@ describe("Route B runtime composed as the product composes it", () => {
       ready: () => true,
       stateRoot: root,
       surfaces,
+      owner: testOwner(root),
       compaction: controller.continuity,
     });
     runtime = restarted;
@@ -992,16 +1007,16 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(task.prompts).toHaveLength(2);
   });
 
-  it("ends a turn whose task admission fails as a failed conversation, keeps its record and frees its thread", async () => {
+  // Nothing was sent, so the claimed turn is refused: its task is left idle and
+  // its record released.
+  it("ends a turn whose task page fails to open as a failed conversation and frees its thread and record", async () => {
     const task = new TaskConversation();
     let broken = true;
     const { runtime: route } = await compose(
-      {
-        surfaceFor: async () => {
-          if (broken) throw new Error("TASK_STORE_FAILED");
-          return { ok: true as const, surface: task };
-        },
-      },
+      claimedSurfaces(async () => {
+        if (broken) throw new Error("TASK_STORE_FAILED");
+        return { ok: true as const, surface: task };
+      }),
       task,
     );
 
@@ -1018,27 +1033,17 @@ describe("Route B runtime composed as the product composes it", () => {
       "/responses",
       initialRequest("turn-broken", "Hello"),
     );
-    await expect(repeat.json()).resolves.toEqual({
-      error: { code: "FAROL_TURN_ALREADY_SUBMITTED" },
-    });
-    const next = await post(
-      route,
-      "/responses",
-      initialRequest("turn-next", "Hello"),
-    );
-    expect(await next.text()).toContain("response.completed");
+    expect(await repeat.text()).toContain("response.completed");
     expect(task.prompts).toHaveLength(1);
   });
 
   it("refuses an unknown caller and a thread that cannot get a task", async () => {
     const task = new TaskConversation();
     const { runtime: route } = await compose(
-      {
-        surfaceFor: async () => ({
-          ok: false,
-          code: "TASK_CAPACITY_REACHED",
-        }),
-      },
+      claimedSurfaces(async () => ({
+        ok: false,
+        code: "TASK_CAPACITY_REACHED",
+      })),
       task,
     );
 

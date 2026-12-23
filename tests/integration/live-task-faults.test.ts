@@ -240,15 +240,12 @@ async function build(seed: ProductTask[]) {
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
+    endTurn: () => undefined,
     writable: () => true,
     liveTask: (taskId) => registry.get(taskId) !== null,
-    markRunning: async (taskId) => {
-      const task = owner.ref(taskId);
-      return task !== null && (await owner.begin(task, 0)).status !== "refused";
-    },
-    mutationInFlight: () => false,
+    holdMutations: () => null,
     admissionReady: () => true,
-    admitTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
+    openTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
     removeAgentInput: async () => undefined,
     removeTask: (taskId) => {
       const task = owner.ref(taskId);
@@ -269,6 +266,8 @@ async function build(seed: ProductTask[]) {
     owner,
     writable: owner.writable,
     turnEpoch: () => 1,
+    // Go runs no turn for these tasks: their pages do their own work.
+    routeTurns: { turn: () => "none", cancel: async () => "unavailable" },
     liveTaskRoutes: commandRoutes,
     selectedTaskId: () => "",
     setSelectedTaskId: () => undefined,
@@ -354,18 +353,6 @@ describe.each(points)("a change whose save is %s", (point) => {
     await untouched(h);
   });
 
-  it("admit of a Codex thread: nothing of it can block an update", async () => {
-    const h = await started([]);
-    h.fail(point);
-    // What `admitRouteBTask` calls.
-    await expect(
-      h.owner.admit({ origin: "thread", threadId: "thread", epoch: 1 }),
-    ).resolves.toMatchObject({ code: code(point) });
-    expect(h.shown()).toEqual([]);
-    expect(await h.disk()).toEqual([]);
-    expect(await h.owes()).toEqual([]);
-  });
-
   it("native Agent start: refused; its input goes only when nothing was stored", async () => {
     const h = await started([task("a")]);
     h.fail(point);
@@ -386,36 +373,9 @@ describe.each(points)("a change whose save is %s", (point) => {
     expect((await h.inputs.load("a")) === null).toBe(!unconfirmed(point));
   });
 
-  // A begin that stored nothing stops the turn and leaves nothing to say.
-  it("begin: the turn is not launched", async () => {
-    const h = await started([task("a")]);
-    const ref = h.owner.ref("a")!;
-    h.fail(point);
-    await expect(h.owner.begin(ref, 1)).resolves.toMatchObject({
-      code: code(point),
-    });
-    expect((await h.owner.launch(ref, 1)).status).not.toBe("done");
-    expect(h.shown()).toEqual([
-      ["a", unconfirmed(point) ? "outcome_unknown" : "idle"],
-    ]);
-    expect(await h.disk()).toEqual([["a", "idle"]]);
-  });
-
-  it("settle: the ended turn shows an unknown outcome", async () => {
-    const h = await started([task("a")]);
-    await h.owner.begin(h.owner.ref("a")!, 1);
-    h.fail(point);
-    await expect(
-      h.owner.settle(h.owner.ref("a")!, 1, "completed"),
-    ).resolves.toMatchObject({ code: code(point) });
-    expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
-    expect(await h.disk()).toEqual([["a", "running"]]);
-    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
-  });
-
   it("Cancel: the receipt states the click", async () => {
     const h = await started([task("a")]);
-    await h.owner.begin(h.owner.ref("a")!, 1);
+    await h.owner.observe(h.owner.ref("a")!, { activity: "running" });
     h.fail(point);
     await expect(
       h.commands.run({ kind: "task.cancel", taskId: "a" }),

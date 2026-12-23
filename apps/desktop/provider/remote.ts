@@ -17,8 +17,8 @@ import type {
 
 // The turn owner in another process: Go decides, over the route turn bridge.
 // What stays here is only what has to be answered at once or what the other side
-// cannot see: which threads are held, which response each turn is on, the epoch
-// a Stop names, and the codes the wire takes. The desktop does not use it yet.
+// cannot see: which threads are held, which response and which epoch each turn
+// is on, and the codes the wire takes.
 //
 // A lost answer is thrown, never turned into a refusal, and its call is never
 // sent again, also not by a later step of the same turn.
@@ -43,8 +43,21 @@ export type RouteTurnLink = Pick<
   | "lost"
   | "summarize"
   | "summarized"
+  | "cancel"
   | "drain"
 >;
+
+/** `unavailable`: the Cancel certainly did not run. */
+export type RouteCancellation = RouteStopEvidence | "unavailable";
+
+export type RemoteTurnOwner = RouteTurnOwner &
+  Readonly<{
+    // The turn a thread is on, answered at once: none, one that Go has not yet
+    // answered the claim or the start of, or the epoch of a started one.
+    turn(thread: string): "none" | "admitting" | number;
+    // Go's `Cancel` of a started turn: it asks the page and writes the task.
+    cancel(thread: string, epoch: number): Promise<RouteCancellation>;
+  }>;
 
 export type RouteTurnDesktop = Readonly<{
   // Cancels the page turn the owner numbered `epoch` on the thread's page, and
@@ -157,6 +170,11 @@ type Turn = {
   code: string;
   // The host side ended.
   ended: boolean;
+  // Go's number of the turn, once it is claimed.
+  epoch: number;
+  // Go proved that it holds nothing of the turn, which is kept only so that no
+  // later step sends anything.
+  dropped: boolean;
 };
 
 export function remoteOwner(
@@ -165,7 +183,7 @@ export function remoteOwner(
     desktop: RouteTurnDesktop;
     stopMs?: number;
   }>,
-): RouteTurnOwner {
+): RemoteTurnOwner {
   const { desktop, stopMs = STOP_MS } = options;
   const turns = new Map<TurnRef, Turn>();
   const holds = new Map<string, Set<symbol>>();
@@ -201,6 +219,10 @@ export function remoteOwner(
   const over = (turn: Turn, code: string) => {
     turn.stage = "over";
     turn.code = code;
+    turn.unhold();
+  };
+  const drop = (turn: Turn) => {
+    turn.dropped = true;
     turn.unhold();
   };
 
@@ -313,6 +335,8 @@ export function remoteOwner(
         stage: "admitted",
         code: "",
         ended: false,
+        epoch: 0,
+        dropped: false,
       });
       return { kind: "new", turn, round };
     },
@@ -362,7 +386,7 @@ export function remoteOwner(
       turn.stage = "claiming";
       const answer = await link.begin(ref);
       if (answer.status === "lost") {
-        if (CODE.test(answer.code)) turn.unhold();
+        if (CODE.test(answer.code)) drop(turn);
         throw lost();
       }
       if (answer.status === "refused") {
@@ -382,6 +406,7 @@ export function remoteOwner(
       }
       const { epoch, admission } = answer.value;
       turn.stage = "claimed";
+      turn.epoch = epoch;
       epochs.set(turn.thread, epoch);
       return { kind: "claimed", epoch, admission };
     },
@@ -403,6 +428,7 @@ export function remoteOwner(
       }
       const { epoch } = answer.value;
       turn.stage = "started";
+      turn.epoch = epoch;
       epochs.set(turn.thread, epoch);
       return { kind: "started", epoch, sends: sends(ref, epoch) };
     },
@@ -414,7 +440,7 @@ export function remoteOwner(
       const answer = await freeing(() => link.refuse(ref, under));
       if (answer.status === "lost") {
         // Unknown under a turn code: Go holds nothing of the turn.
-        if (CODE.test(answer.code)) turn?.unhold();
+        if (turn && CODE.test(answer.code)) drop(turn);
         throw lost();
       }
       if (answer.status === "refused") return { kind: "ended" };
@@ -514,7 +540,7 @@ export function remoteOwner(
           turn.stage = "settling";
           const answer = await freeing(() => link.refuse(ref, code));
           if (answer.status === "lost" && CODE.test(answer.code)) {
-            turn.unhold();
+            drop(turn);
           }
           const host = done(answer);
           forget(ref, turn);
@@ -596,6 +622,35 @@ export function remoteOwner(
     },
 
     held: (thread) => holds.has(thread),
+
+    turn: (thread) => {
+      // The thread's newest turn that has or may have a page to come.
+      let found: "none" | "admitting" | number = "none";
+      for (const turn of turns.values()) {
+        if (turn.thread !== thread || turn.dropped) continue;
+        switch (turn.stage) {
+          case "claiming":
+          case "claimed":
+          case "refusing":
+            found = "admitting";
+            break;
+          case "started":
+          case "settling":
+            found = turn.epoch;
+            break;
+          case "admitted":
+          case "over":
+          case "returned":
+        }
+      }
+      return found;
+    },
+
+    cancel: async (thread, epoch) => {
+      const answer = await link.cancel(thread, epoch);
+      if (answer.status === "done") return answer.value.stop;
+      return answer.status === "lost" ? "outcome_unknown" : "unavailable";
+    },
 
     watch: (ended) => {
       listener = ended;

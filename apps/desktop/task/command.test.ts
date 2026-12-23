@@ -21,7 +21,7 @@ import {
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
-import { createTurnLifecycle } from "./turns";
+import type { RouteCancellation } from "../provider/remote";
 import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
@@ -278,58 +278,28 @@ async function build(
     holdSend,
     cancelActiveTask: vi.fn(async () => "cancelled" as const),
   });
-  // The route's page-turn epoch: its admission of a thread's turn advances it.
+  // The route's page-turn epoch, which its admission of a turn advances.
   const epochs = new Map<string, number>();
-  // Threads whose admitted turn has not begun running, which the route refuses
-  // a Cancel for.
-  const admitting = new Set<string>();
   const turnEpoch = (taskId: string) => epochs.get(taskId) ?? 0;
-  // The real owner and turn lifecycle: the route's `settled` writes the task,
-  // as in main, and a thread's turn is admitted through `turns.surfaces`.
-  // A turn's own writes are logged as the lifecycle its end set, apart from
-  // what a command publishes and saves. The owner sends one command at a time,
-  // so the last one sent is the one being saved or published.
-  const ofTurn = () => ["begin", "launch", "settle"].includes(go.sent.at(-1)!);
+  // What Go runs for each thread, and its Cancel of one.
+  const threads = new Map<string, "admitting" | number>();
+  const goCancel = vi.fn(
+    async (_taskId: string, _epoch: number): Promise<RouteCancellation> =>
+      "cancelled",
+  );
+  // The real owner: it logs what a command saves and publishes.
   const { owner, go } = remoteOwner({
     registry,
     // The save of the live tasks: it logs and fails where the case says so.
     save: async () => {
-      if (!ofTurn()) events.push("persist");
+      events.push("persist");
       if (state.persistFails) throw new Error("PERSIST_FAILED");
     },
     ports: {
-      publishTasksState: () => {
-        if (!ofTurn()) log("publishTasks");
-      },
+      publishTasksState: () => log("publishTasks"),
       agentStartRolledBack: async (taskId) => {
         await state.agentStore!.remove(taskId).catch(() => undefined);
       },
-    },
-  });
-  const turns = createTurnLifecycle({
-    ended: () => undefined,
-    surfaceFor: async (threadId) => {
-      epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
-      admitting.add(threadId);
-      // As thread.ts: the owner opens the turn before it can be launched.
-      const ref = owner.ref(threadId);
-      if (ref) await owner.begin(ref, epochs.get(threadId)!);
-      return { ok: true, surface: fakeRoute("thread") as never };
-    },
-    owner: {
-      ref: owner.ref,
-      launch: owner.launch,
-      settle: async (turn, epoch, result) => {
-        const answer = await owner.settle(turn, epoch, result);
-        const after = registry.get(turn.taskId)!.lifecycle;
-        // A confirmed Cancel's turn writes nothing at its end.
-        if (after !== "cancelled") log(`settled:${after}`);
-        return answer;
-      },
-    },
-    epoch: turnEpoch,
-    endAdmission: (taskId) => {
-      admitting.delete(taskId);
     },
   });
   const ports: Ports = {
@@ -347,6 +317,10 @@ async function build(
     owner,
     writable: options.withStore === false ? () => false : owner.writable,
     turnEpoch,
+    routeTurns: {
+      turn: (taskId) => threads.get(taskId) ?? "none",
+      cancel: goCancel,
+    },
     liveTaskRoutes: routes,
     selectedTaskId: () => state.selected,
     setSelectedTaskId: (value) => {
@@ -440,8 +414,9 @@ async function build(
     gate,
     state,
     agentStore,
-    turns,
-    admitting,
+    epochs,
+    threads,
+    goCancel,
     failure,
     run: (value: unknown) => commands.run(value),
   };
@@ -1119,200 +1094,121 @@ describe("task.cancel", () => {
     });
   });
 
-  describe("against a Codex thread's own turn settling", () => {
-    // A thread's turn is admitted, cancelled and settled through the real turn
-    // lifecycle. What differs per case is only the order the route reports in.
-    async function thread(
-      cancelActiveTask: (
-        h: Awaited<ReturnType<typeof build>>,
-      ) => Promise<"cancelled" | "outcome_unknown" | "page_changed">,
-    ) {
+  describe("of a Codex thread's turn, which Go runs", () => {
+    async function thread(turn: "admitting" | number) {
       const only = task(1, { lifecycle: "running" });
       const h = await build({ tasks: [only] });
+      h.epochs.set(only.taskId, 3);
+      h.threads.set(only.taskId, turn);
+      const release = vi.fn();
+      const held = vi.fn((_epoch: number) => release);
+      const cancelActiveTask = vi.fn(async () => "cancelled" as const);
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask: () => cancelActiveTask(h),
+        holdSend: held,
+        cancelActiveTask,
       });
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      h.events.length = 0;
-      // The turn's end is reported to the owner without being waited for.
-      const settle = async (state: "completed" | "outcome_unknown") => {
-        h.turns.surfaces.settled?.(only.taskId, state);
-        await h.owner.saved();
+      const ticket = vi.spyOn(h.owner, "cancel");
+      const written = vi.spyOn(h.owner, "cancelled");
+      const cancel = () => h.run({ kind: "task.cancel", taskId: only.taskId });
+      return {
+        h,
+        only,
+        held,
+        release,
+        cancelActiveTask,
+        ticket,
+        written,
+        cancel,
       };
-      return { h, only, settle };
     }
 
-    it("keeps a cancelled turn cancelled when it settles afterwards", async () => {
-      const { h, only, settle } = await thread(async () => "cancelled");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        { ok: true, selectedTaskId: only.taskId },
+    it("refuses a Cancel while the turn is being admitted and asks nothing", async () => {
+      const t = await thread("admitting");
+      expect(await t.cancel()).toEqual(
+        t.h.failure("TASK_CANCEL_NOT_YET_BOUND"),
       );
-      await settle("outcome_unknown");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-      expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+      expect(t.h.goCancel).not.toHaveBeenCalled();
+      expect(t.ticket).not.toHaveBeenCalled();
+      expect(t.cancelActiveTask).not.toHaveBeenCalled();
+      expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
+      expect(t.release).toHaveBeenCalledOnce();
+      expect(t.h.gate.inFlight()).toBe(false);
     });
 
-    it("ends cancelled when the aborted turn settles before the stop is confirmed", async () => {
-      const { h, only, settle } = await thread(async (target) => {
-        await settle("outcome_unknown");
-        expect(target.registry.get(only.taskId)?.lifecycle).toBe(
-          "outcome_unknown",
-        );
+    it("asks Go once for its turn, holds the Send meanwhile and shows what Go wrote", async () => {
+      const t = await thread(7);
+      const answer = deferred<RouteCancellation>();
+      t.h.goCancel.mockImplementation(() => answer.promise);
+      const cancelling = t.cancel();
+      // Both in the tick the command was admitted in.
+      expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
+      expect(t.h.goCancel).toHaveBeenCalledExactlyOnceWith(t.only.taskId, 7);
+      expect(t.release).not.toHaveBeenCalled();
+      expect(await t.cancel()).toEqual(
+        t.h.failure("TASK_OPERATION_IN_PROGRESS"),
+      );
+      // What Go wrote in its own process.
+      t.h.registry.setLifecycle(t.only.taskId, "cancelled");
+      answer.resolve("cancelled");
+      expect(await cancelling).toEqual({
+        ok: true,
+        selectedTaskId: t.only.taskId,
+      });
+      expect(t.release).toHaveBeenCalledOnce();
+      expect(t.h.go.sent.at(-1)).toBe("read");
+      expect(t.ticket).not.toHaveBeenCalled();
+      expect(t.written).not.toHaveBeenCalled();
+      // Go stops the page over `desktop.stop`, not this command.
+      expect(t.cancelActiveTask).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["not_running", "TASK_NOT_RUNNING"],
+      ["page_changed", "TASK_CANCEL_PAGE_CHANGED"],
+      ["not_yet_bound", "TASK_CANCEL_NOT_YET_BOUND"],
+      ["outcome_unknown", "TASK_CANCEL_FAILED"],
+      ["unavailable", "TASK_STATE_UNAVAILABLE"],
+    ] as const)("answers Go's %s as %s", async (result, code) => {
+      const t = await thread(7);
+      t.h.goCancel.mockResolvedValue(result);
+      expect(await t.cancel()).toEqual(t.h.failure(code));
+      expect(t.h.goCancel).toHaveBeenCalledTimes(1);
+      expect(t.release).toHaveBeenCalledOnce();
+      expect(t.written).not.toHaveBeenCalled();
+    });
+
+    it("writes nothing for a page's Cancel once a turn advanced the page", async () => {
+      const t = await thread(7);
+      t.h.threads.delete(t.only.taskId);
+      t.cancelActiveTask.mockImplementation(async () => {
+        // The Codex host starts a turn while the Cancel runs.
+        t.h.epochs.set(t.only.taskId, 4);
         return "cancelled";
       });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        { ok: true, selectedTaskId: only.taskId },
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-      await settle("outcome_unknown");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-    });
-
-    it("does not overwrite a turn that settled on its own with an unknown Cancel", async () => {
-      const { h, only, settle } = await thread(async () => {
-        await settle("completed");
-        return "outcome_unknown";
+      expect(await t.cancel()).toEqual({
+        ok: true,
+        selectedTaskId: t.only.taskId,
       });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_FAILED"),
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
-      expect(h.events).toEqual(["admission", "settled:idle"]);
+      expect(t.written).not.toHaveBeenCalled();
+      expect(t.h.registry.get(t.only.taskId)?.lifecycle).toBe("running");
     });
 
-    it("writes nothing for a turn that the next one has replaced, and settles the next normally", async () => {
-      const { h, only, settle } = await thread(async (target) => {
-        await settle("completed");
-        await target.turns.surfaces.surfaceFor(only.taskId);
-        return "cancelled";
+    it("tickets a page's Cancel with no turn's epoch and names the page's own to the route", async () => {
+      const t = await thread(7);
+      t.h.threads.delete(t.only.taskId);
+      expect(await t.cancel()).toEqual({
+        ok: true,
+        selectedTaskId: t.only.taskId,
       });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        { ok: true, selectedTaskId: only.taskId },
-      );
-      // The next turn's admission marked the task running; that stands.
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-      expect(h.events).toEqual(["admission", "settled:idle"]);
-      await settle("outcome_unknown");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-    });
-
-    it("keeps a turn that settled unknown unknown when a later Cancel finds no turn to bind", async () => {
-      // The turn lost its page and ended unknown: the task is not running, so
-      // the Cancel is refused before its route is reached (which would itself
-      // refuse, having no turn of Farol's left to bind).
-      const route = vi.fn(async () => "page_changed" as const);
-      const { h, only, settle } = await thread(route);
-      await settle("outcome_unknown");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_NOT_RUNNING"),
-      );
-      expect(route).not.toHaveBeenCalled();
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      expect(h.events).toEqual(["settled:outcome_unknown", "admission"]);
-    });
-
-    it("never writes cancelled over a turn that settled unknown before the Cancel started", async () => {
-      const { h, only, settle } = await thread(async () => "cancelled");
-      await settle("outcome_unknown");
-      await h.run({ kind: "task.cancel", taskId: only.taskId });
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      expect(h.events).toEqual(["settled:outcome_unknown", "admission"]);
-    });
-
-    it("keeps the task unknown when a Cancel ended unknown and the turn then settles normally", async () => {
-      // The click answer was lost: the click may have run, nothing was
-      // superseded, and the turn goes on to settle on its own.
-      const { h, only, settle } = await thread(async () => "outcome_unknown");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_FAILED"),
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      await settle("completed");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      expect(h.events).toEqual([
-        "admission",
-        "persist",
-        "publishTasks",
-        "settled:outcome_unknown",
-      ]);
-    });
-
-    it("lets the owner cancel again while the turn an unknown Cancel left is still running, and a confirmed one stands", async () => {
-      const results: ("cancelled" | "outcome_unknown")[] = [
-        "outcome_unknown",
+      expect(t.ticket).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0);
+      expect(t.cancelActiveTask).toHaveBeenCalledExactlyOnceWith(3);
+      expect(t.written).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        0,
         "cancelled",
-      ];
-      const route = vi.fn(async () => results.shift()!);
-      const { h, only, settle } = await thread(route);
-      // The click answer was lost: unknown, and the turn is still in flight.
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_FAILED"),
       );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        { ok: true, selectedTaskId: only.taskId },
-      );
-      expect(route).toHaveBeenCalledTimes(2);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-      await settle("outcome_unknown");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-    });
-
-    it("publishes the in-flight turn of an unknown task exactly while its Cancel is admitted again", async () => {
-      // The renderer offers Cancel again for an unknown task only when this
-      // flag says its turn is in flight; the gate must agree both ways.
-      const route = vi.fn(async () => "outcome_unknown" as const);
-      const { h, only, settle } = await thread(route);
-      expect(h.registry.get(only.taskId)?.turnInFlight).toBe(true);
-      await h.run({ kind: "task.cancel", taskId: only.taskId });
-      const unknown = h.registry.get(only.taskId);
-      expect(unknown?.lifecycle).toBe("outcome_unknown");
-      expect(unknown?.turnInFlight).toBe(true);
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_FAILED"),
-      );
-      expect(route).toHaveBeenCalledTimes(2);
-
-      await settle("completed");
-      const settled = h.registry.get(only.taskId);
-      expect(settled?.lifecycle).toBe("outcome_unknown");
-      expect(settled?.turnInFlight).toBeUndefined();
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_NOT_RUNNING"),
-      );
-      expect(route).toHaveBeenCalledTimes(2);
-    });
-
-    it("keeps a second Cancel that ends unknown unknown, and the turn's settlement cannot lower it", async () => {
-      const route = vi.fn(async () => "outcome_unknown" as const);
-      const { h, only, settle } = await thread(route);
-      await h.run({ kind: "task.cancel", taskId: only.taskId });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_FAILED"),
-      );
-      expect(route).toHaveBeenCalledTimes(2);
-      await settle("completed");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      // Settled: the task is no longer running, even though it is unknown.
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_NOT_RUNNING"),
-      );
-      expect(route).toHaveBeenCalledTimes(2);
-    });
-
-    it("refuses a Cancel whose bind failed, writes nothing, and the turn then completes idle", async () => {
-      // The route's refusal for a bind that stalled or failed: no click was
-      // sent, so the turn's own settlement stays accurate.
-      const { h, only, settle } = await thread(async () => "page_changed");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_PAGE_CHANGED"),
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-      await settle("completed");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
-      expect(h.events).toEqual(["admission", "settled:idle"]);
+      expect(t.h.goCancel).not.toHaveBeenCalled();
     });
 
     it("refuses a Cancel of a task that is not running, reaching no route", async () => {
@@ -1337,197 +1233,6 @@ describe("task.cancel", () => {
         expect(cancelActiveTask).not.toHaveBeenCalled();
         expect(h.registry.get(only.taskId)?.lifecycle).toBe(lifecycle);
       }
-      for (const lifecycle of ["running"] as const) {
-        const only = task(1, { lifecycle });
-        const h = await build({ tasks: [only] });
-        const cancelActiveTask = vi.fn(async () => "cancelled" as const);
-        h.routes.set(only.taskId, {
-          setTitle: () => undefined,
-          holdSend,
-          cancelActiveTask,
-        });
-        await h.run({ kind: "task.cancel", taskId: only.taskId });
-        expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      }
-    });
-
-    it("writes nothing for a Cancel that started with no turn once a turn was admitted", async () => {
-      const only = task(1, { lifecycle: "running" });
-      const h = await build({ tasks: [only] });
-      h.routes.set(only.taskId, {
-        setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask: async () => {
-          // The Codex host starts a turn while the Cancel runs.
-          await h.turns.surfaces.surfaceFor(only.taskId);
-          return "cancelled";
-        },
-      });
-      h.events.length = 0;
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        { ok: true, selectedTaskId: only.taskId },
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-      expect(h.events).toEqual(["admission"]);
-    });
-
-    it("refuses a Cancel while the turn is being admitted, writes nothing, and the turn then settles normally", async () => {
-      const only = task(1, { lifecycle: "running" });
-      const h = await build({ tasks: [only] });
-      // The route's own refusal: an admitted turn that has not begun has no
-      // page of its own, so nothing is clicked.
-      h.routes.set(only.taskId, {
-        setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask: async () =>
-          h.admitting.has(only.taskId) ? "page_changed" : "cancelled",
-      });
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      h.events.length = 0;
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_CANCEL_PAGE_CHANGED"),
-      );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-      expect(h.events).toEqual(["admission"]);
-      // The turn begins, runs and settles: its settlement is not suppressed.
-      h.turns.surfaces.settled?.(only.taskId, "completed");
-      await h.owner.saved();
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
-      expect(h.events).toEqual(["admission", "settled:idle"]);
-    });
-
-    async function twoTurns() {
-      const only = task(1, { lifecycle: "running" });
-      const h = await build({ tasks: [only] });
-      const releases: ((result: "cancelled" | "outcome_unknown") => void)[] =
-        [];
-      const cancelActiveTask = vi.fn(
-        (_expectedEpoch?: number) =>
-          new Promise<"cancelled" | "outcome_unknown">((resolve) => {
-            releases.push(resolve);
-          }),
-      );
-      h.routes.set(only.taskId, {
-        setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask,
-      });
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      h.events.length = 0;
-      const command = { kind: "task.cancel", taskId: only.taskId };
-      return { h, only, releases, cancelActiveTask, command };
-    }
-
-    it("names the ticket's epoch to the route", async () => {
-      const { h, cancelActiveTask, command, releases } = await twoTurns();
-      const first = h.run(command);
-      await answered();
-      expect(cancelActiveTask).toHaveBeenCalledExactlyOnceWith(1);
-      releases[0]!("cancelled");
-      await first;
-    });
-
-    it("refuses a second Cancel of the same turn without a second attempt", async () => {
-      const { h, only, cancelActiveTask, command, releases } = await twoTurns();
-      const first = h.run(command);
-      expect(await h.run(command)).toEqual(
-        h.failure("TASK_OPERATION_IN_PROGRESS"),
-      );
-      await answered();
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      releases[0]?.("outcome_unknown");
-      expect(await first).toEqual(h.failure("TASK_CANCEL_FAILED"));
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-    });
-
-    it("refuses at once a Cancel of the turn admitted since an older Cancel started, and never waits for it", async () => {
-      const { h, only, cancelActiveTask, command, releases } = await twoTurns();
-      const older = h.run(command);
-      await answered();
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      // The turn ends and the successor is admitted while the older Cancel
-      // is still pending.
-      h.turns.surfaces.settled?.(only.taskId, "completed");
-      await h.owner.saved();
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      // Main's admission marks the successor running.
-      h.registry.setLifecycle(only.taskId, "running");
-      h.events.length = 0;
-      // Settles with the older Cancel still unreleased: it did not wait.
-      expect(await h.run(command)).toEqual(
-        h.failure("TASK_OPERATION_IN_PROGRESS"),
-      );
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      expect(h.events).toEqual(["admission"]);
-      releases[0]?.("cancelled");
-      // The older Cancel is for a replaced turn: reported, never written.
-      expect(await older).toEqual({ ok: true, selectedTaskId: only.taskId });
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-      // Nothing was queued behind it: no later call reaches the route.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      // The owner asks again after the first attempt settled, and that Cancel
-      // is its own, for the turn running now.
-      const again = h.run(command);
-      await answered();
-      expect(cancelActiveTask).toHaveBeenCalledTimes(2);
-      releases[1]?.("cancelled");
-      expect(await again).toEqual({ ok: true, selectedTaskId: only.taskId });
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-    });
-
-    it("does nothing for a Cancel refused behind an older one, whatever the page does afterwards", async () => {
-      // The P1 sequence: Cancel A pending, B admitted, Cancel B requested; B
-      // settles and the view moves to another conversation C. The refused
-      // Cancel B holds no identity and clicks nothing on C, whenever A ends.
-      const only = task(1, { lifecycle: "running" });
-      const h = await build({ tasks: [only] });
-      const shown = { page: "A" };
-      const clicked: string[] = [];
-      const releases: (() => void)[] = [];
-      const cancelActiveTask = vi.fn(async () => {
-        // The route's click lands on whatever page is shown when it runs.
-        await new Promise<void>((resolve) => releases.push(resolve));
-        clicked.push(shown.page);
-        return "cancelled" as const;
-      });
-      h.routes.set(only.taskId, {
-        setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask,
-      });
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      const command = { kind: "task.cancel", taskId: only.taskId };
-      const cancelA = h.run(command);
-      h.turns.surfaces.settled?.(only.taskId, "completed");
-      await h.owner.saved();
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      shown.page = "B";
-      h.events.length = 0;
-      const cancelB = await h.run(command);
-      expect(cancelB).toEqual(h.failure("TASK_OPERATION_IN_PROGRESS"));
-      h.turns.surfaces.settled?.(only.taskId, "completed");
-      await h.owner.saved();
-      shown.page = "C";
-      releases.shift()?.();
-      await cancelA;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      // Only Cancel A's own route call ever ran; nothing waited to click C,
-      // and nothing was recorded or persisted for the refused request.
-      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
-      expect(releases).toEqual([]);
-      expect(h.events).not.toContain("persist");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
-    });
-
-    it("settles the turn after a cancelled one as usual", async () => {
-      const { h, only, settle } = await thread(async () => "cancelled");
-      await h.run({ kind: "task.cancel", taskId: only.taskId });
-      await settle("outcome_unknown");
-      await h.turns.surfaces.surfaceFor(only.taskId);
-      await settle("completed");
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
     });
   });
 

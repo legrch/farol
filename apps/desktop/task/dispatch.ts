@@ -34,6 +34,7 @@ export type DispatchAssemblyPorts = Pick<
   | "configuration"
   | "chatGptRoute"
   | "routeBTaskLifecycle"
+  | "routeTurns"
   | "applyLayout"
   | "publishLayout"
   | "publishTasksState"
@@ -85,6 +86,7 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       productAgentStore: agent.store.get,
       chatGptRoute: ports.chatGptRoute,
       routeBTaskLifecycle: ports.routeBTaskLifecycle,
+      routeTurns: ports.routeTurns,
       buildId: ports.buildIdentity.buildId,
       randomUUID,
       now: () => Date.now(),

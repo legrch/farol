@@ -22,10 +22,9 @@
 //	            unknown under a turn code: nothing.
 //	abandon     nothing
 //	begin       the claimed turn and its task marked running: refuse ends the
-//	            turn; the task stays running with nothing in flight, as after
-//	            any refusal. Answered unknown under a turn code: no turn. A task
-//	            admitted late is left idle by Go, and its thread takes no turn
-//	            until then.
+//	            turn and leaves the task idle. Answered unknown under a turn
+//	            code: no turn. A task admitted late is left idle by Go, and its
+//	            thread takes no turn until then.
 //	start       the launched turn: settle. Answered unknown under a turn code:
 //	            nothing.
 //	refuse      nothing

@@ -462,9 +462,15 @@ describe("route turn bridge polling", () => {
     const { set, seen } = callbacks();
     const bridge = new RouteTurnBridge(client, set);
     const polling = bridge.poll();
-    bridge.close();
+    let closed = false;
+    void bridge.close().then(() => (closed = true));
+    await settled();
+    // Closing is over only with the poll that is out.
+    expect(closed).toBe(false);
     release();
     await polling;
+    await settled();
+    expect(closed).toBe(true);
     // The item had been handed out, so it is still taken.
     expect(seen).toEqual(["ended 1 2 FAROL_TURN_EXPIRED", "tasksChanged"]);
     expect(sent).toHaveLength(1);

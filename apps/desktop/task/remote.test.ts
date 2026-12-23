@@ -40,6 +40,7 @@ describeTaskOwner("remote", async () => {
   });
   return {
     owner,
+    turns: go,
     loseNextSave: () => {
       lose = true;
     },
@@ -122,6 +123,34 @@ const agent = {
 } as const;
 
 describe("order and publication", () => {
+  it("reads the tasks again when Go may have changed them, once more for a change raised meanwhile", async () => {
+    const h = await build();
+    h.go.sent.length = 0;
+    h.published.length = 0;
+    // What Go wrote in its own process before each read is answered.
+    const writes = ["running", "idle"] as const;
+    let written = 0;
+    const read = h.go.read;
+    Object.assign(h.go, {
+      read: () => {
+        h.registry.setLifecycle(h.ref.taskId, writes[written++]!);
+        return read();
+      },
+    });
+    h.owner.refresh();
+    h.owner.refresh();
+    h.owner.refresh();
+    await flush();
+    await flush();
+    expect(h.go.sent).toEqual(["read", "read"]);
+    expect(h.published).toEqual(["running", "idle"]);
+    await h.owner.seal(Date.now() + 5_000, Promise.resolve());
+    h.go.sent.length = 0;
+    h.owner.refresh();
+    await flush();
+    expect(h.go.sent).toEqual([]);
+  });
+
   it("sends one command at a time, in call order", async () => {
     const h = await build();
     const release = h.hold();
@@ -242,9 +271,6 @@ type Command = (h: Built) => Promise<unknown>;
 // Whether the answer's loss leaves the task shown as unknown (decision 4).
 const commands: [string, boolean, Command][] = [
   ["admit", false, (h) => h.owner.admit({ origin: "owner" })],
-  ["begin", true, (h) => h.owner.begin(h.ref, 1)],
-  ["launch", false, (h) => h.owner.launch(h.ref, 1)],
-  ["settle", true, (h) => h.owner.settle(h.ref, 1, "completed")],
   ["cancel", false, (h) => h.owner.cancel(h.ref, 1)],
   ["cancelled", true, (h) => h.owner.cancelled("ticket", 1, "cancelled")],
   ["window", true, (h) => h.owner.observe(h.ref, { window: "failed" })],
@@ -328,8 +354,8 @@ describe("a change that was not saved", () => {
 
   it("closes no later change after a Cancel's result that was not saved", async () => {
     const h = await build();
-    value(await h.owner.begin(h.ref, 1));
-    value(await h.owner.launch(h.ref, 1));
+    value(await h.go.begin(h.ref, 1));
+    value(await h.go.launch(h.ref, 1));
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     h.state.fail = new Error("DISK");
     await expect(h.owner.cancelled(ticket, 1, "cancelled")).resolves.toEqual(
@@ -342,7 +368,7 @@ describe("a change that was not saved", () => {
 
   it("takes no later change after a save Go could not confirm", async () => {
     const h = await build();
-    value(await h.owner.begin(h.ref, 1));
+    value(await h.go.begin(h.ref, 1));
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     h.state.fail = new Unconfirmed();
     await expect(
@@ -377,17 +403,20 @@ describe("a change that was not saved", () => {
 // before anything else about its task, and the task is shown unknown until then.
 describe("a report that was not stored", () => {
   const address = "https://chatgpt.com/c/b";
-  const settle = (h: Built) => h.owner.settle(h.ref, 1, "completed");
+  // A report that a running task stores, so that it can fail.
+  const unsure = (h: Built) =>
+    h.owner.observe(h.ref, { activity: "outcome_unknown" });
   const activity = (h: Built) =>
     h.owner.observe(h.ref, { activity: "running" });
   const selected = (h: Built) => h.owner.observe(h.ref, { window: "opened" });
   const conversation = (h: Built) =>
     h.owner.observe(h.ref, { conversation: address });
   const stored = (h: Built) => h.registry.get(h.ref.taskId)!.lifecycle;
+  // A task with a turn in flight, which Go began.
   async function turning() {
     const h = await build();
-    value(await h.owner.begin(h.ref, 1));
-    value(await h.owner.launch(h.ref, 1));
+    value(await h.go.begin(h.ref, 1));
+    value(await h.go.launch(h.ref, 1));
     h.go.sent.length = 0;
     return h;
   }
@@ -409,14 +438,13 @@ describe("a report that was not stored", () => {
     expect(h.held()?.lifecycle).toBe("running");
   });
 
-  it("sends an unstored unknown Cancel before the turn's end", async () => {
+  it("sends an unstored unknown Cancel before a later report of its task", async () => {
     const h = await turning();
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     disk(h, false);
     await h.owner.cancelled(ticket, 1, "outcome_unknown");
-    await expect(settle(h)).resolves.toEqual(notSaved);
-    disk(h, true);
-    await expect(h.owner.saved()).resolves.toBe(true);
+    await expect(seen(h, "idle")).resolves.toEqual(notSaved);
+    await expect(recovered(h)).resolves.toEqual(["cancelled", "observe"]);
     expect(stored(h)).toBe("outcome_unknown");
   });
 
@@ -432,56 +460,43 @@ describe("a report that was not stored", () => {
   });
 
   it("is sent when its task is selected, once the disk allows", async () => {
-    const h = await turning();
+    const h = await build();
     disk(h, false);
-    await settle(h);
+    await activity(h);
     await selected(h);
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
     disk(h, true);
     value(await selected(h));
-    expect(h.held()?.lifecycle).toBe("idle");
+    expect(h.held()?.lifecycle).toBe("running");
     // Once refused, once more for the first selection; then it is stored, then
     // the selection that waited behind it and the new one.
-    expect(h.go.sent).toEqual([
-      "settle",
-      "settle",
-      "settle",
-      "observe",
-      "observe",
-    ]);
+    expect(h.go.sent).toEqual(Array.from({ length: 5 }, () => "observe"));
   });
 
   it.each<[string, Command]>([
     ["a Cancel ticket", (h) => h.owner.cancel(h.ref, 1)],
     ["an Agent summary", (h) => h.owner.observe(h.ref, { agent: null })],
     ["a context summary", (h) => h.owner.observe(h.ref, { context: null })],
-    ["a launch", (h) => h.owner.launch(h.ref, 1)],
   ])("is not paid by %s", async (_name, command) => {
     const h = await turning();
     disk(h, false);
-    await settle(h);
+    await unsure(h);
     await expect(command(h)).resolves.toMatchObject({ status: "done" });
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
     await expect(h.owner.saved()).resolves.toBe(false);
   });
 
-  it("holds the next turn back", async () => {
-    const h = await turning();
-    disk(h, false);
-    await settle(h);
-    await expect(h.owner.begin(h.ref, 2)).resolves.toEqual(unavailable);
-    expect(h.go.sent).not.toContain("begin");
-  });
-
   it("is dropped where Go says it is no longer of the task", async () => {
     const h = await turning();
     disk(h, false);
-    await settle(h);
+    await unsure(h);
     disk(h, true);
-    // Another turn has taken the task behind the owner's back.
-    value(await h.go.begin(h.ref, 2));
+    // The task was closed behind the owner's back.
+    value(await h.go.close(h.ref));
+    h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
-    expect(stored(h)).toBe("running");
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.sent.filter((name) => name === "observe")).toHaveLength(1);
   });
 
   const seen = (h: Built, state: "idle" | "running" | "outcome_unknown") =>
@@ -516,26 +531,12 @@ describe("a report that was not stored", () => {
     const h = await turning();
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     value(await h.owner.cancelled(ticket, 1, "cancelled"));
-    value(await settle(h));
+    value(await h.go.settle(h.ref, 1, "completed"));
     disk(h, false);
     await h.owner.observe(h.ref, { window: "failed" });
     await selected(h);
     await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
     expect(stored(h)).toBe("idle");
-  });
-
-  it("replaces nothing across a turn's end", async () => {
-    const h = await turning();
-    disk(h, false);
-    await seen(h, "outcome_unknown");
-    await settle(h);
-    await seen(h, "running");
-    await expect(recovered(h)).resolves.toEqual([
-      "observe",
-      "settle",
-      "observe",
-    ]);
-    expect(stored(h)).toBe("running");
   });
 
   it.each(["running", "outcome_unknown"] as const)(
@@ -556,7 +557,6 @@ describe("a report that was not stored", () => {
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     disk(h, false);
     await h.owner.cancelled(ticket, 1, "outcome_unknown");
-    await settle(h);
     for (let round = 0; round < 3; round += 1) {
       await activity(h);
       await selected(h);
@@ -567,7 +567,6 @@ describe("a report that was not stored", () => {
     await expect(h.owner.saved()).resolves.toBe(true);
     expect(h.go.sent).toEqual([
       "cancelled",
-      "settle",
       "observe",
       "observe",
       "observe",
@@ -575,18 +574,17 @@ describe("a report that was not stored", () => {
     ]);
   });
 
-  // A newer ticket would make Go refuse the owed result, and the turn's end
+  // A newer ticket would make Go refuse the owed result, and a turn's end
   // behind it would then end the task as idle.
   it("lets no Cancel pass an owed Cancel's result", async () => {
     const h = await turning();
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     disk(h, false);
     await h.owner.cancelled(ticket, 1, "outcome_unknown");
-    await settle(h);
     h.go.sent.length = 0;
     await expect(h.owner.cancel(h.ref, 1)).resolves.toEqual(unavailable);
     expect(h.go.sent).toEqual(["cancelled"]);
-    await expect(recovered(h)).resolves.toEqual(["cancelled", "settle"]);
+    await expect(recovered(h)).resolves.toEqual(["cancelled"]);
     expect(stored(h)).toBe("outcome_unknown");
     value(await activity(h));
     value(await h.owner.cancel(h.ref, 1));
@@ -595,10 +593,10 @@ describe("a report that was not stored", () => {
   it("is never one whose answer was unknown", async () => {
     const h = await turning();
     h.go.loseNext({ keepClient: true });
-    await settle(h);
+    await unsure(h);
     await h.owner.saved();
     await h.owner.edit(h.ref, { pinned: true });
-    expect(h.go.sent.filter((name) => name === "settle")).toHaveLength(1);
+    expect(h.go.sent.filter((name) => name === "observe")).toHaveLength(1);
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
   });
 
@@ -606,16 +604,16 @@ describe("a report that was not stored", () => {
     const h = await turning();
     h.go.loseNext();
     await h.owner.edit(h.ref, { pinned: true });
-    await expect(settle(h)).resolves.toEqual(unavailable);
+    await expect(unsure(h)).resolves.toEqual(unavailable);
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
   });
 
   it("ends with the task", async () => {
     const h = await turning();
     disk(h, false);
-    await settle(h);
+    await unsure(h);
     disk(h, true);
-    // The settle fails once more, and the close behind it is stored.
+    // The report fails once more, and the close behind it is stored.
     h.state.failOnce = true;
     value(await h.owner.close(h.ref));
     h.go.sent.length = 0;
@@ -626,23 +624,23 @@ describe("a report that was not stored", () => {
   it("is stored by Quit where the disk recovers", async () => {
     const h = await turning();
     disk(h, false);
-    await settle(h);
+    await unsure(h);
     disk(h, true);
     await expect(
       h.owner.seal(Date.now() + 5_000, Promise.resolve()),
     ).resolves.toBeUndefined();
-    expect(h.go.sent).toEqual(["settle", "settle", "drain"]);
-    expect(stored(h)).toBe("idle");
+    expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
+    expect(stored(h)).toBe("outcome_unknown");
   });
 
   it("fails a Quit whose disk does not recover", async () => {
     const h = await turning();
     disk(h, false);
-    await settle(h);
+    await unsure(h);
     await expect(
       h.owner.seal(Date.now() + 5_000, Promise.resolve()),
     ).rejects.toThrow("LIVE_TASK_SAVE_FAILED");
-    expect(h.go.sent).toEqual(["settle", "settle", "drain"]);
+    expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
   });
 });
 
@@ -652,9 +650,9 @@ describe("a Cancel ticket", () => {
   const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
   async function cancelling() {
     const h = await build();
-    const task = value(await h.owner.admit(thread));
+    const task = value(await h.go.admit(thread));
     const ref = h.owner.ref(task.taskId)!;
-    value(await h.owner.launch(ref, 1));
+    value(await h.go.launch(ref, 1));
     const ticket = async () => value(await h.owner.cancel(ref, 1)).ticket;
     const shownAfterLoss = async (kept: string) => {
       h.go.loseNext();
@@ -692,7 +690,7 @@ describe("a Cancel ticket", () => {
     const h = await cancelling();
     const ticket = await h.ticket();
     value(await h.owner.close(h.thread));
-    value(await h.owner.admit(thread));
+    value(await h.go.admit(thread));
     await expect(h.shownAfterLoss(ticket)).resolves.toBe("running");
   });
 });
@@ -991,7 +989,6 @@ describe("opening", () => {
       const ref = { taskId: "task-0", turnId: "turn-0" };
       for (const answer of [
         owner.admit({ origin: "owner" }),
-        owner.begin(ref, 1),
         owner.edit(ref, { pinned: true }),
         owner.close(ref),
         owner.read(),

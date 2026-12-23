@@ -2,6 +2,7 @@
 // turn owner never comes or is rejected. The provider, the conversation runner
 // and today's owner are real; the page, the relay and the task are stand-ins.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces } from "../../../tests/support/owner";
 
 import type { ChatGptTaskObserver } from "../../../src/apps/desktop/chatgpt/route";
 import { losingOwner, wrapped } from "../../../tests/support/owner";
@@ -94,39 +95,38 @@ async function compose(
   const surfaceFor = vi.fn();
   let invoke: Invoke | null = null;
   const conversation = chatGptTaskConversation(
-    {
-      surfaceFor: async () => {
-        surfaceFor();
-        if (options.refuse) {
-          return { ok: false as const, code: "TASK_CAPACITY_REACHED" };
-        }
-        return {
-          ok: true as const,
-          surface: {
-            runReadonlyTask: async (_prompt, _attachments, observer) => {
-              pages();
-              await (options.page ?? answers)(observer, () =>
-                invoke!({
-                  name: "exec_command",
-                  namespace: null,
-                  arguments: { cmd: "one" },
-                } as unknown as Parameters<Invoke>[0]),
-              );
-              return {
-                state: "completed" as const,
-                code: null,
-                deltaCount: 1,
-                observedCharacters: 6,
-                outputText: "Answer",
-              };
-            },
+    claimedSurfaces(async () => {
+      surfaceFor();
+      if (options.refuse) {
+        return { ok: false as const, code: "TASK_CAPACITY_REACHED" };
+      }
+      // What the page run made of the turn, told when the run is over.
+      let state = "failed_before_submit";
+      return {
+        ok: true as const,
+        ended: () => void settled.push(state),
+        surface: {
+          runReadonlyTask: async (_prompt, _attachments, observer) => {
+            pages();
+            await (options.page ?? answers)(observer, () =>
+              invoke!({
+                name: "exec_command",
+                namespace: null,
+                arguments: { cmd: "one" },
+              } as unknown as Parameters<Invoke>[0]),
+            );
+            state = "completed";
+            return {
+              state: "completed" as const,
+              code: null,
+              deltaCount: 1,
+              observedCharacters: 6,
+              outputText: "Answer",
+            };
           },
-        };
-      },
-      settled: (_thread, state) => {
-        settled.push(state);
-      },
-    },
+        },
+      };
+    }),
     {
       openTurn: (input) => {
         invoke = input.invoke;

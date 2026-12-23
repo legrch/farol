@@ -32,6 +32,8 @@ import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-ca
 import type { ProviderTurnJournal } from "../../apps/desktop/provider/journal";
 import { CHATGPT_MODEL_ID } from "../../src/pkg/model-route/contract";
 import { localOwner } from "../../apps/desktop/provider/local";
+import type { PageEnd } from "../../apps/desktop/provider/owner";
+import { claimedSurfaces, wrapped } from "../support/owner";
 
 function journal(): ProviderTurnJournal {
   const intents = new Map<string, string>();
@@ -189,61 +191,58 @@ async function assembly(
       root_turn_id: "fixture-turn",
     };
     const conversation = chatGptTaskConversation(
-      {
-        surfaceFor: async (threadId) => {
-          expect(threadId).toBe(identity.thread_id);
-          return {
-            ok: true,
-            surface: {
-              runReadonlyTask: (prompt, attachments, observer) => {
-                runs += 1;
-                const ticket =
-                  /with ticket ([a-f0-9]{64}) and binding ([a-f0-9]{64})/u.exec(
-                    prompt,
-                  );
-                expect(ticket).not.toBeNull();
-                progress.routeOutcome = route.runReadonlyTask(
+      claimedSurfaces(async (threadId) => {
+        expect(threadId).toBe(identity.thread_id);
+        return {
+          ok: true,
+          surface: {
+            runReadonlyTask: (prompt, attachments, observer) => {
+              runs += 1;
+              const ticket =
+                /with ticket ([a-f0-9]{64}) and binding ([a-f0-9]{64})/u.exec(
                   prompt,
-                  attachments,
-                  {
-                    ...observer,
-                    onTextDelta: async (delta) => {
-                      await observer.onTextDelta?.(delta);
-                      if (!progress.toolInvoke) {
-                        progress.toolInvoke = client
-                          .request({
-                            operation: "invoke",
-                            ticket: ticket![1]!,
-                            binding: ticket![2]!,
-                            operationId: "fixture-invoke",
-                            name: "exec_command",
-                            namespace: null,
-                            arguments: { cmd: "printf FIXTURE_ONLY" },
-                          })
-                          .then((result) => {
-                            expect(result).toMatchObject({
-                              ok: true,
-                              operation: "invoke",
-                              output: "FIXTURE_ONLY",
-                            });
-                            text = prefix + tail;
-                            finished = true;
-                            return result;
-                          });
-                        // Attach immediately while retaining the original promise
-                        // for the positive assertions and awaited teardown.
-                        void progress.toolInvoke.catch(() => undefined);
-                      }
-                    },
-                  },
                 );
-                return progress.routeOutcome;
-              },
+              expect(ticket).not.toBeNull();
+              progress.routeOutcome = route.runReadonlyTask(
+                prompt,
+                attachments,
+                {
+                  ...observer,
+                  onTextDelta: async (delta) => {
+                    await observer.onTextDelta?.(delta);
+                    if (!progress.toolInvoke) {
+                      progress.toolInvoke = client
+                        .request({
+                          operation: "invoke",
+                          ticket: ticket![1]!,
+                          binding: ticket![2]!,
+                          operationId: "fixture-invoke",
+                          name: "exec_command",
+                          namespace: null,
+                          arguments: { cmd: "printf FIXTURE_ONLY" },
+                        })
+                        .then((result) => {
+                          expect(result).toMatchObject({
+                            ok: true,
+                            operation: "invoke",
+                            output: "FIXTURE_ONLY",
+                          });
+                          text = prefix + tail;
+                          finished = true;
+                          return result;
+                        });
+                      // Attach immediately while retaining the original promise
+                      // for the positive assertions and awaited teardown.
+                      void progress.toolInvoke.catch(() => undefined);
+                    }
+                  },
+                },
+              );
+              return progress.routeOutcome;
             },
-          };
-        },
-        settled: settle,
-      },
+          },
+        };
+      }),
       relay,
     );
     const token = "assembly-fixture-only";
@@ -252,7 +251,20 @@ async function assembly(
         model: CHATGPT_MODEL_ID,
         token,
         conversation,
-        owner: localOwner({ journal: journal() }),
+        // What the turn owner is told of each page's end.
+        owner: wrapped(
+          localOwner({ journal: journal() }),
+          (method, question, args) => {
+            if (method === "settle") {
+              const { state } = args[1] as PageEnd;
+              settle(
+                identity.thread_id,
+                state === "unknown" ? "outcome_unknown" : state,
+              );
+            }
+            return question(...args);
+          },
+        ),
         ready: () => true,
       },
     );

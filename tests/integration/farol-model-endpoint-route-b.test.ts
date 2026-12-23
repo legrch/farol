@@ -15,6 +15,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces, testOwner } from "../support/owner";
 
 import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type {
@@ -102,6 +103,7 @@ async function compose(
     ready: () => true,
     stateRoot: root,
     surfaces,
+    owner: testOwner(root),
     compaction: controller.continuity,
     ...(relay ? { relay } : {}),
   });
@@ -258,7 +260,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
       dispose: () => undefined,
     };
     const route = await compose(
-      { surfaceFor: async () => ({ ok: true, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true, surface: task })),
       task,
       relayHandle,
     );
@@ -365,7 +367,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
       dispose: () => undefined,
     };
     const route = await compose(
-      { surfaceFor: async () => ({ ok: true, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true, surface: task })),
       task,
     );
     const { endpoint: served, port, token } = await startEndpoint(route);
@@ -417,7 +419,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
       dispose: () => undefined,
     };
     const route = await compose(
-      { surfaceFor: async () => ({ ok: true, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true, surface: task })),
       task,
     );
     const { endpoint: served, port, token } = await startEndpoint(route);
@@ -487,7 +489,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
       dispose: () => undefined,
     };
     const route = await compose(
-      { surfaceFor: async () => ({ ok: true, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true, surface: task })),
       task,
     );
     const { endpoint: served, port, token } = await startEndpoint(route);
@@ -522,7 +524,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
       dispose: () => undefined,
     };
     const route = await compose(
-      { surfaceFor: async () => ({ ok: true, surface: task }) },
+      claimedSurfaces(async () => ({ ok: true, surface: task })),
       task,
     );
     const { endpoint: served, port } = await startEndpoint(route);

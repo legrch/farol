@@ -2,6 +2,8 @@ import * as sync from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chatGptTaskConversation } from "../../apps/desktop/runtime/route";
+import { goOverRegistry } from "../support/link";
 
 // The order of effects of the task state, as the assembled owners run it: what
 // reaches the live-task file, the cross-process lease, the window and a task's
@@ -25,10 +27,14 @@ const world = vi.hoisted(() => ({
   click: "cancelled" as string,
   holdClick: null as Promise<void> | null,
   routes: [] as Array<{ name: string; options: Record<string, unknown> }>,
-  surfaces: null as null | {
-    surfaceFor(threadId: string): Promise<{ ok: boolean; code?: string }>;
-    settled?(threadId: string, state: string): void | Promise<void>;
-  },
+  // What the product gave the runtime it started.
+  surfaces: null as
+    null | import("../../apps/desktop/runtime/route").RouteBTaskSurfaces,
+  owner: null as
+    null | import("../../apps/desktop/provider/owner").RouteTurnOwner,
+  // The page runs out, by their route.
+  pages: new Map<string, (state: string) => void>(),
+  onPage: null as null | (() => void),
   contextChanged: null as null | ((session: unknown) => Promise<void>),
   contexts: new Set<string>(),
   // Identities are random, and digests of them with them: each is named by the
@@ -134,10 +140,23 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     setTitle(title: string) {
       world.log(`route title ${title}`);
     }
-    async cancelActiveTask(epoch?: number) {
-      world.log(`route click ${this.name} epoch ${epoch}`);
+    async cancelActiveTask(epoch?: number | { owner: number }) {
+      world.log(
+        typeof epoch === "object"
+          ? `route click ${this.name} turn ${epoch.owner}`
+          : `route click ${this.name} epoch ${epoch}`,
+      );
       if (world.holdClick) await world.holdClick;
       return world.click;
+    }
+    runReadonlyTask() {
+      world.log(`page run ${this.name}`);
+      return new Promise((resolve) => {
+        world.pages.set(this.name, (state) =>
+          resolve({ state, code: null, outputText: "", deltaCount: 0 }),
+        );
+        world.onPage?.();
+      });
     }
     async open() {
       world.log(`route open ${this.name}`);
@@ -177,11 +196,15 @@ vi.mock("../../apps/desktop/provider/context", () => ({
   },
 }));
 
-vi.mock("../../apps/desktop/runtime/route", () => ({
+// The product's own conversation runner, driven here without the provider.
+vi.mock("../../apps/desktop/runtime/route", async (original) => ({
+  ...(await original<typeof import("../../apps/desktop/runtime/route")>()),
   startRouteBRuntime: async (options: {
     surfaces: NonNullable<typeof world.surfaces>;
+    owner: NonNullable<typeof world.owner>;
   }) => {
     world.surfaces = options.surfaces;
+    world.owner = options.owner;
     return { owns: () => false };
   },
 }));
@@ -353,6 +376,9 @@ beforeEach(() => {
     holdClick: null,
     routes: [],
     surfaces: null,
+    owner: null,
+    pages: new Map(),
+    onPage: null,
     contextChanged: null,
     contexts: new Set(),
   });
@@ -402,10 +428,11 @@ function main(root: string, { core = true } = {}) {
       );
     },
   });
+  const desk = goOverRegistry(go);
   const ports = {
     taskState,
     agent,
-    desktopGoCore: () => (core ? { liveTasks: go } : null),
+    desktopGoCore: () => (core ? desk : null),
     userData: () => root,
     env: {},
     statePaths: () => ({
@@ -524,16 +551,100 @@ function main(root: string, { core = true } = {}) {
     await tasks.contextHost.initializeRouteBRuntime();
     await idle();
   };
+  // Each thread's latest turn whose page runs: ending it lets the run return
+  // and settles the turn, as the provider does.
+  const running = new Map<string, (state: string) => Promise<void>>();
+  let requests = 0;
   const turn = async (threadId: string) => {
     world.log(`> turn ${threadId}`);
-    const admitted = await world.surfaces!.surfaceFor(threadId);
-    world.log(`< turn ${admitted.ok ? "ok" : admitted.code}`);
+    // While the tasks are not open the provider answers 503 before it asks the
+    // turn owner; the product's own checks say the same.
+    if (!tasks.taskOwner.writable()) {
+      const refused = await world.surfaces!.admit(threadId);
+      world.log(`< turn ${refused.ok ? "ok" : refused.code}`);
+      return refused;
+    }
+    const owner = world.owner!;
+    const key = String((requests += 1)).padStart(64, "0");
+    const receipt = await owner.receive({
+      thread: threadId,
+      identity: key,
+      key,
+      binding: "b".repeat(64),
+      mentions: [],
+    });
+    if (receipt.kind !== "new") throw new Error(receipt.kind);
+    await owner.admit(receipt.turn, "1".repeat(64));
+    const paged = new Promise<null>((resolve) => {
+      world.onPage = () => resolve(null);
+    });
+    let title = "";
+    const conversation = chatGptTaskConversation({
+      admit: async (thread) => {
+        const admission = await world.surfaces!.admit(thread);
+        if (!admission.ok) return admission;
+        return {
+          ...admission,
+          open: async (claim) => {
+            const opened = await admission.open(claim);
+            if (opened.ok) {
+              title = tasks.taskOwner.state!.tasks.find(
+                (task) => task.taskId === thread,
+              )!.label;
+            }
+            return opened;
+          },
+        };
+      },
+    });
+    const run = conversation
+      .run(
+        { identity: { threadId }, prompt: "Go.", tools: [] } as never,
+        {
+          turn: {
+            claim: () => owner.claim(receipt.turn),
+            start: () => owner.start(receipt.turn),
+            refuse: async (code: string) => {
+              await owner.refuse(receipt.turn, code);
+            },
+          },
+          onTextDelta: async () => undefined,
+        } as never,
+      )
+      .then(async (result) => {
+        await owner.settle(receipt.turn, {
+          state:
+            result.state === "completed"
+              ? "completed"
+              : result.state === "outcome_unknown"
+                ? "unknown"
+                : "not_submitted",
+          code: result.code,
+          matches: true,
+        });
+        return result;
+      });
+    const refused = await Promise.race([paged, run]);
+    if (refused === null) {
+      const page = world.pages.get(title)!;
+      running.set(threadId, async (state) => {
+        page(state);
+        await run;
+      });
+    }
+    const admitted =
+      refused === null
+        ? ({ ok: true } as const)
+        : ({ ok: false, code: refused.code } as const);
     await idle();
+    world.log(`< turn ${admitted.ok ? "ok" : admitted.code}`);
     return admitted;
   };
   const settled = async (threadId: string, state: string) => {
     world.log(`> settled ${threadId} ${state}`);
-    await world.surfaces!.settled?.(threadId, state);
+    // A turn that was refused has no page left to end.
+    await running.get(threadId)?.(state);
+    running.delete(threadId);
     await idle();
   };
   const context = async (taskId: string, phase: string) => {
@@ -760,6 +871,7 @@ describe("the order of effects of the task state", () => {
       route open Codex task 1
       surface ready
       file commit live-tasks r11 Renamed:completed:pinned:url Codex1:running
+      page run Codex task 1
       publish r11 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > settled thread completed
@@ -767,16 +879,17 @@ describe("the order of effects of the task state", () => {
       file commit live-tasks r13 Renamed:completed:pinned:url Codex1:idle
       publish r13 Renamed:completed:pinned Codex1:idle
       > turn thread
-      route admit Codex task 1 epoch 2
       lease acquire
       file commit live-tasks r14 Renamed:completed:pinned:url Codex1:running
       lease release
+      route admit Codex task 1 epoch 2
       publish r14 Renamed:completed:pinned Codex1:running
       file commit live-tasks r15 Renamed:completed:pinned:url Codex1:running
+      page run Codex task 1
       publish r15 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > task.cancel thread
-      route click Codex task 1 epoch 2
+      route click Codex task 1 turn 2
       file commit live-tasks r16 Renamed:completed:pinned:url Codex1:cancelled
       publish r16 Renamed:completed:pinned Codex1:cancelled:inflight
       < ok r16
@@ -785,12 +898,13 @@ describe("the order of effects of the task state", () => {
       file commit live-tasks r17 Renamed:completed:pinned:url Codex1:cancelled
       publish r17 Renamed:completed:pinned Codex1:cancelled
       > turn thread
-      route admit Codex task 1 epoch 3
       lease acquire
       file commit live-tasks r18 Renamed:completed:pinned:url Codex1:running
       lease release
+      route admit Codex task 1 epoch 3
       publish r18 Renamed:completed:pinned Codex1:running
       file commit live-tasks r19 Renamed:completed:pinned:url Codex1:running
+      page run Codex task 1
       publish r19 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > settled thread outcome_unknown
@@ -798,16 +912,17 @@ describe("the order of effects of the task state", () => {
       file commit live-tasks r21 Renamed:completed:pinned:url Codex1:outcome_unknown
       publish r21 Renamed:completed:pinned Codex1:outcome_unknown
       > turn thread
-      route admit Codex task 1 epoch 4
       lease acquire
       file commit live-tasks r22 Renamed:completed:pinned:url Codex1:running
       lease release
+      route admit Codex task 1 epoch 4
       publish r22 Renamed:completed:pinned Codex1:running
       file commit live-tasks r23 Renamed:completed:pinned:url Codex1:running
+      page run Codex task 1
       publish r23 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > task.cancel thread
-      route click Codex task 1 epoch 4
+      route click Codex task 1 turn 4
       > settled thread completed
       route end-admission Codex task 1
       file commit live-tasks r25 Renamed:completed:pinned:url Codex1:idle
@@ -847,9 +962,7 @@ describe("the order of effects of the task state", () => {
       lease busy
       < turn TASK_ROUTE_UNAVAILABLE
       > turn thread
-      route admit Codex task 1 epoch 5
       lease busy
-      route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > task.start-agent id1
       file commit agent-inputs/task.json
@@ -866,10 +979,8 @@ describe("the order of effects of the task state", () => {
       lease release
       < turn TASK_ROUTE_UNAVAILABLE
       > turn thread
-      route admit Codex task 1 epoch 6
       lease acquire
       lease release
-      route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > task.start-agent id1
       file commit agent-inputs/task.json
@@ -898,14 +1009,11 @@ describe("the order of effects of the task state", () => {
       lease release
       < turn TASK_STATE_UNAVAILABLE
       > turn thread
-      route admit Codex task 1 epoch 7
       lease acquire
       file commit FAILED live-tasks
       lease release
-      route end-admission Codex task 1
-      < turn TASK_ROUTE_UNAVAILABLE
+      < turn TASK_STATE_UNAVAILABLE
       > settled thread completed
-      route end-admission Codex task 1
       > context thread validated
       file commit FAILED live-tasks
       < context failed
@@ -997,6 +1105,7 @@ describe("the order of effects of the task state", () => {
       route open Codex task 1
       surface ready
       file commit live-tasks r2 Codex1:running
+      page run Codex task 1
       publish r2 Codex1:running:inflight
       < turn ok
       > task.create-chatgpt 
@@ -1017,12 +1126,13 @@ describe("the order of effects of the task state", () => {
       select thread
       publish r4 Codex1:outcome_unknown ChatGPT1:idle
       > turn thread
-      route admit Codex task 1 epoch 1
       lease acquire
       file commit live-tasks r5 Codex1:running ChatGPT1:idle
       lease release
+      route admit Codex task 1 epoch 1
       publish r5 Codex1:running ChatGPT1:idle
       file commit live-tasks r6 Codex1:running ChatGPT1:idle
+      page run Codex task 1
       publish r6 Codex1:running:inflight ChatGPT1:idle
       < turn ok
       > quit
@@ -1064,14 +1174,11 @@ describe("the order of effects of the task state", () => {
       lease release
       < TASK_STATE_UNAVAILABLE r10
       > turn thread
-      route admit Codex task 1 epoch 1
       lease acquire
       file commit FAILED live-tasks
       lease release
-      route end-admission Codex task 1
-      < turn TASK_ROUTE_UNAVAILABLE
-      > settled thread completed
-      route end-admission Codex task 1"
+      < turn TASK_STATE_UNAVAILABLE
+      > settled thread completed"
     `);
   });
 
@@ -1198,14 +1305,13 @@ describe("the order of effects of the task state", () => {
       route open Codex task 1
       surface ready
       file commit live-tasks r2 Codex1:running
+      page run Codex task 1
       publish r2 Codex1:running:inflight
       < turn ok
       > settled thread completed
       route end-admission Codex task 1
       file commit FAILED live-tasks
-      publish r3 Codex1:outcome_unknown:inflight
-      file commit FAILED live-tasks
-      < quit LIVE_TASK_SAVE_FAILED
+      < quit sealed
       = restart
       publish r0 
       > turn thread
@@ -1219,12 +1325,13 @@ describe("the order of effects of the task state", () => {
       route open Codex task 1
       surface ready
       file commit live-tasks r2 Codex1:running
+      page run Codex task 1
       publish r2 Codex1:running:inflight
       < turn ok
       < quit LIVE_TASK_SAVE_UNCONFIRMED
       > settled thread completed
       route end-admission Codex task 1
-      publish r3 Codex1:outcome_unknown:inflight"
+      file commit live-tasks r4 Codex1:idle"
     `);
   });
 });

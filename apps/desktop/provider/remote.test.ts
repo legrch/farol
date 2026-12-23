@@ -166,6 +166,7 @@ function scriptedBridge() {
       await rules.summarized(thread);
       return done(null);
     },
+    cancel: async () => done({ stop: "cancelled" as const }),
     drain: async () => done(null),
   };
 
@@ -1318,4 +1319,67 @@ describe("the provider over either owner", () => {
     expect(bridge.sent).toHaveLength(sent);
     expect(owner.held("thread")).toBe(true);
   });
+});
+
+describe("the Cancel of a started turn", () => {
+  it.each([
+    [done({ stop: "page_changed" }), "page_changed"],
+    [lost("request_timeout"), "outcome_unknown"],
+    [refused("backpressure"), "unavailable"],
+  ] as const)("answers %o as %s, and asks once", async (answer, result) => {
+    const { bridge, owner } = remote();
+    await started(owner);
+    bridge.scripted.set("cancel", answer);
+
+    await expect(owner.cancel("thread", 1)).resolves.toBe(result);
+
+    expect(bridge.sent.filter(([method]) => method === "cancel")).toEqual([
+      ["cancel", "thread", 1],
+    ]);
+  });
+
+  it("names no turn, then an admitting one, then its epoch, then none", async () => {
+    const { owner } = remote();
+    const { turn } = await admitted(owner);
+    expect(owner.turn("thread")).toBe("none");
+    const claim = owner.claim(turn);
+    expect(owner.turn("thread")).toBe("admitting");
+    await claim;
+    expect(owner.turn("thread")).toBe("admitting");
+    await owner.start(turn);
+    expect(owner.turn("thread")).toBe(1);
+    expect(owner.turn("another")).toBe("none");
+    await owner.settle(turn, completed);
+    expect(owner.turn("thread")).toBe("none");
+  });
+
+  it.each(["begin", "start"] as const)(
+    "keeps a turn whose %s was lost as one Go may run",
+    async (method) => {
+      const { bridge, owner } = remote();
+      const { turn } = await admitted(owner);
+      if (method === "start") await owner.claim(turn);
+      bridge.scripted.set(method, lost("request_timeout"));
+      await expect(
+        method === "begin" ? owner.claim(turn) : owner.start(turn),
+      ).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      // A claim not answered names no turn; a start not answered was claimed
+      // under its number.
+      expect(owner.turn("thread")).toBe(method === "begin" ? "admitting" : 1);
+    },
+  );
+
+  it.each(["begin", "start"] as const)(
+    "names no turn Go proved it does not hold at %s",
+    async (method) => {
+      const { bridge, owner } = remote();
+      const { turn } = await admitted(owner);
+      if (method === "start") await owner.claim(turn);
+      bridge.scripted.set(method, lost("FAROL_TURN_STATE_UNKNOWN"));
+      await expect(
+        method === "begin" ? owner.claim(turn) : owner.start(turn),
+      ).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      expect(owner.turn("thread")).toBe("none");
+    },
+  );
 });

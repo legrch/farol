@@ -1,6 +1,17 @@
 // Stand-in turn owners for tests: one that answers late, as an owner in another
 // process would, and one whose answer to one method never comes or is refused.
+import path from "node:path";
+import {
+  PrivateProviderTurnJournal,
+  type ProviderTurnJournal,
+} from "../../apps/desktop/provider/journal";
+import { localOwner } from "../../apps/desktop/provider/local";
 import type { RouteTurnOwner } from "../../apps/desktop/provider/owner";
+import { RouteBAdmission } from "../../apps/desktop/provider/threads";
+import type {
+  RouteBSurfaceAdmission,
+  RouteBTaskSurfaces,
+} from "../../apps/desktop/runtime/route";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -83,7 +94,10 @@ export function delayedOwner(seed: number) {
   const note = (method: Method, turn: number) => {
     const steps = taken.get(turn) ?? new Set();
     taken.set(turn, steps);
-    const needs = AFTER[method];
+    // A turn refused before its claim is settled as it is: the owner in
+    // another process ends it as a lost host.
+    const needs: readonly Method[] | undefined =
+      method === "settle" && !steps.has("claim") ? ["admit"] : AFTER[method];
     if (needs && !needs.every((step) => steps.has(step))) {
       violations.push(`${method} of turn ${turn} before ${needs.join()}`);
     }
@@ -131,5 +145,72 @@ export function losingOwner(
         if (how === "rejects") throw new Error("OWNER_ANSWER_LOST");
         return new Promise(() => undefined);
       }),
+  };
+}
+
+// The owner of a test that runs no Go core: today's rules over the private
+// journal under `stateRoot`.
+export function testOwner(
+  stateRoot: string,
+  journal: ProviderTurnJournal = new PrivateProviderTurnJournal({
+    root: path.join(stateRoot, "provider-turns"),
+  }),
+): RouteTurnOwner {
+  return localOwner({ journal, threads: new RouteBAdmission() });
+}
+
+// The surfaces of a test with no task to admit: the page is whatever
+// `surfaceFor` gives once the turn is claimed.
+export function claimedSurfaces(
+  surfaceFor: (threadId: string) => Promise<RouteBSurfaceAdmission>,
+): RouteBTaskSurfaces {
+  return {
+    admit: async (threadId) => ({
+      ok: true,
+      open: () => surfaceFor(threadId),
+      release: () => undefined,
+    }),
+  };
+}
+
+// What Go writes in its own process, stood over an owner of this one: a claim
+// marks the thread's task, and a refusal or a settle ends the turn there.
+export function writingOwner(
+  inner: RouteTurnOwner,
+  writes: Readonly<{
+    claimed(threadId: string): void;
+    ended(threadId: string, result: "completed" | "outcome_unknown"): void;
+  }>,
+): RouteTurnOwner {
+  const threads = new Map<number, string>();
+  const claimed = new Set<number>();
+  const end = (turn: number, result: "completed" | "outcome_unknown") => {
+    if (claimed.delete(turn)) writes.ended(threads.get(turn)!, result);
+  };
+  return {
+    ...inner,
+    receive: async (request) => {
+      const receipt = await inner.receive(request);
+      if (receipt.kind === "new") threads.set(receipt.turn, request.thread);
+      return receipt;
+    },
+    claim: async (turn) => {
+      const answer = await inner.claim(turn);
+      if (answer.kind === "claimed") {
+        claimed.add(turn);
+        writes.claimed(threads.get(turn)!);
+      }
+      return answer;
+    },
+    refuse: async (turn, code) => {
+      const answer = await inner.refuse(turn, code);
+      end(turn, "completed");
+      return answer;
+    },
+    settle: async (turn, page) => {
+      const answer = await inner.settle(turn, page);
+      end(turn, page.state === "unknown" ? "outcome_unknown" : "completed");
+      return answer;
+    },
   };
 }
