@@ -85,20 +85,25 @@ memory only, so the first turn after a restart repeats the context once.
 finishes the compaction in another.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's fence through `ContextFence`. A prompt leaves
-only after `possible_send` is stored, and a recorded request is only observed.
-The fence comes down only when the turn is known to be over. A page sends into
-the conversation the reference names and no other, and resets it only while it
-still shows that one. An ask the desktop never took, and any lost before the
-submit, leaves the summary unsent and the session open; a submit it took stays
-unknown. A completed turn with no usable output is stored blocked first, then its
-attempt goes, then its fence. A source is retired only once the desktop says the
-stored conversation address is cleared.
+`ContextPages` and the connector's fence through `ContextFence`. A prompt
+leaves only after `possible_send` is stored, and a recorded request is only
+observed. The fence comes down only when the turn is known to be over. A page
+sends into the conversation the reference names and no other, and resets it
+only while it still shows that one. A note of a send is granted only for the
+address the attempt was prepared from and the turn it already recorded, and the
+page is looked at once more right before the click. A record that cannot be
+read concludes nothing: the compaction is observed again. An ask the desktop
+never took, and any lost before the submit, leaves the summary unsent and the
+session open; a submit it took stays unknown. A completed turn with no usable
+output is stored blocked first, then its attempt goes, then its fence. A source
+is retired only once the desktop says the stored conversation address is
+cleared.
 
 `Recover` is what a start makes of the store for the fence: every summary past
-`prepared` is fenced, a store that cannot be read keeps every fence, and a fence
-that cannot be reconciled is held by a sentinel record. An attempt whose session
-is stored blocked by its completed turn is removed instead of fenced. `Shown` is what a
+`prepared` is fenced, a store that cannot be read keeps every fence, and a
+fence that cannot be reconciled is held by a sentinel record. An attempt whose
+session is stored blocked by its completed turn is removed instead of fenced,
+and only once every task, attempt and session was read. `Shown` is what a
 restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
@@ -113,7 +118,9 @@ digest before use. A call that outlives a client deadline answers with a job
 number and its result comes on the queue. From the Quit claim no compaction
 starts, the open ones are waited for inside the drain limit, and what is still
 open stays unknown with its fence raised. Without the core nothing is compacted,
-prepared or deleted.
+prepared or deleted. Tests that drive the bridge against it on any platform
+use `tests/fixtures/context-session`: `farol serve` takes a state directory only
+with a macOS profile.
 
 ## Route B turn records
 

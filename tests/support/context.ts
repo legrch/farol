@@ -1,5 +1,6 @@
-// Go's context owner over a real core, for tests that drive it as the desktop
-// does. The core is built once for a test process.
+// Go's context owner behind the real wire, for tests that drive it as the
+// desktop does, on any platform they run on. The peer is built once for a test
+// process.
 import fs from "node:fs/promises";
 import { rmSync } from "node:fs";
 import os from "node:os";
@@ -27,7 +28,7 @@ function executable(): Promise<string> {
     process.once("exit", () =>
       rmSync(directory, { recursive: true, force: true }),
     );
-    return buildContextCore(directory);
+    return buildContextCore(directory, "./tests/fixtures/context-session");
   })());
 }
 

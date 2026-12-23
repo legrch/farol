@@ -1,5 +1,7 @@
 // A real Go core over a private profile of its own, without Electron, for the
-// probes and tests that reach Go's context owner as the desktop does.
+// probes and tests that reach Go's context owner as the desktop does. The
+// product core takes a state directory only with a macOS profile, so what has to
+// run elsewhere builds the tests/fixtures/context-session peer instead.
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, stat } from "node:fs/promises";
 import path from "node:path";
@@ -9,9 +11,12 @@ import type { Client } from "../apps/desktop/bridge/client.ts";
 
 const run = promisify(execFile);
 
-export async function buildContextCore(directory: string): Promise<string> {
+export async function buildContextCore(
+  directory: string,
+  command = "./cmd/farol",
+): Promise<string> {
   const output = path.join(directory, "farol-backend");
-  await run("go", ["build", "-p", "2", "-o", output, "./cmd/farol"], {
+  await run("go", ["build", "-p", "2", "-o", output, command], {
     // Run from the repository root, as the probes and tests are.
     cwd: process.cwd(),
     env: { ...process.env, CGO_ENABLED: "0" },
