@@ -260,6 +260,9 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("computer.verify-workspace"),
     workspaceId: IdentifierSchema,
     checkId: WorkspaceAccessCheckIdSchema.optional(),
+    // Only narrows: the result is recorded over this exact document or not at
+    // all, so a write recorded while the folder is checked is not settled.
+    expectedRevision: z.number().int().positive().optional(),
   }),
   z.strictObject({
     kind: z.literal("computer.list-workspace"),

@@ -1012,6 +1012,7 @@ describe("legacy live-only attachment capture at launch", () => {
       driftSettled,
       snapshot: () => service.snapshot(),
       cancelled: () => false,
+      recheck: async () => false,
       desktopAdmission: { closed: () => false, quitInProgress: false },
       verifyWorkspace: options.verifyWorkspace ?? (async () => ({ ok: false })),
       start,
@@ -4251,8 +4252,7 @@ describe("Farol product configuration", () => {
               reachable: "unknown",
               verified: null,
               outcomeUnknown: true,
-              needsAction:
-                "Inspect the selected file, then verify workspace access again.",
+              needsAction: "Farol is checking folder access.",
             },
           },
         },
@@ -4264,6 +4264,62 @@ describe("Farol product configuration", () => {
     );
     await restarted.initialize();
     expect(restarted.snapshot()).toMatchObject(unknown.snapshot);
+
+    // The check of the folder names the document it looked at. A second
+    // unknown write since then leaves its pass unrecorded.
+    const seen = unknown.snapshot;
+    if (seen.status !== "ready") throw new Error("settings missing");
+    const check = (expectedRevision: number) =>
+      service.recordComputerVerification(
+        workspaceId,
+        {
+          profile: "computer.local.write/1",
+          runtimeGeneration: "runtime-2",
+          buildId: "a".repeat(64),
+          protocol: "mutable-workspace/1",
+        },
+        { rootIdentity: SYNTHETIC_ROOT_IDENTITY, expectedRevision },
+      );
+    const again =
+      await service.recordComputerMutationOutcomeUnknown(workspaceId);
+    if (!again.ok || again.snapshot.status !== "ready")
+      throw new Error("mark missing");
+    expect(await check(seen.settings.revision - 1)).toMatchObject({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(service.snapshot()).toMatchObject({
+      settings: { setup: { computer: { outcomeUnknown: true } } },
+    });
+    // The failed check's withdrawal of the folder keeps the mark.
+    const withdrawn = await service.recordFolderAccessCheck(
+      workspaceId,
+      again.snapshot.settings.computer.generation,
+      "a".repeat(64),
+      SYNTHETIC_ROOT_IDENTITY,
+      false,
+    );
+    expect(withdrawn).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: {
+          computer: { workspaces: [{ accessCheck: null }] },
+          setup: { computer: { outcomeUnknown: true } },
+        },
+      },
+    });
+    if (!withdrawn.ok || withdrawn.snapshot.status !== "ready")
+      throw new Error("check missing");
+    expect(await check(withdrawn.snapshot.settings.revision)).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: {
+          setup: {
+            computer: { outcomeUnknown: false, reachable: "reachable" },
+          },
+        },
+      },
+    });
   });
 
   it.each(["legacy", "go"])(

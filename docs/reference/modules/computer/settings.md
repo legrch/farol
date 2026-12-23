@@ -24,7 +24,8 @@ connector record change of the desktop; no settings format changed.
 
 `tests/unit/computer-approval-rows.test.ts` records the approval rows from
 TypeScript. The settings rows in `tests/fixtures/computer-settings-cases.json`
-were recorded while TypeScript still decided and are not recorded again. The
+were recorded while TypeScript still decided and are not recorded again; only the
+guidance text of an unknown outcome has changed since. The
 domain tests replay both, and `tests/contract/settings-policy.test.ts` asks the
 settings and connector rows of a real `farol serve`.
 
@@ -72,3 +73,22 @@ owner is never asked to inspect or compare files. A folder access check, drift
 withdrawal, a binding and a reload keep it. The saved mark is one flag that names
 neither a folder nor an operation, so one such change clears it for all of them.
 No rule runs or repeats the write, and its journal record keeps its phase.
+
+The desktop runs that verification itself
+(`apps/desktop/configuration/recheck.ts`): after the command that recorded the
+mark has answered, and at start when a saved mark is found. It is the ordinary
+`computer.verify-workspace` command, naming the document revision it looked at,
+so a write recorded during the check leaves it unrecorded.
+
+- It waits while a file write, a connector start or task, another authority
+  change or an Agent is running, while a delivered edit is not yet taken up, and
+  after Quit or an update has closed admission.
+- It does not check a folder whose path now holds another directory or cannot be
+  measured, or once the owner has changed the saved access. It binds no folder.
+  A device number that alone moved at a reboot is the same folder.
+- A running connector is stopped through the confirmed drain first and started
+  again only after a passed check. The owner's Stop wins. An unconfirmed stop is
+  not tried again.
+- A failed check is tried once more after 30 seconds. After the second failure
+  the folders lose their access checks, so the window shows the ordinary access
+  problem with its ordinary check action. The mark stays.

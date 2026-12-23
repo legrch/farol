@@ -531,6 +531,7 @@ export function createConfigurationComputer(
               : {}),
             expectedGeneration: generation,
             expectedRoot: workspace.root,
+            expectedRevision: command.expectedRevision,
           },
         );
         if (!recorded.ok)

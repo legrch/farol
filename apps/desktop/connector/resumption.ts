@@ -77,12 +77,33 @@ export function createUpdateAbortConnectorRecovery(
   };
 }
 
+// The connector half of the resume rule: a previously ready Computer-only
+// route with its saved selection intact. An explicit Stop clears the saved
+// runtime, so it is not one. The unknown-file-mark check asks the same, because
+// the mark is about the folder, not the connection.
+export function connectorResumable(settings: ProductSettings): boolean {
+  const connector = settings.connectors.secureMcp;
+  return (
+    settings.nativeHosts.taskRoute === null &&
+    settings.computer.pendingEdit === null &&
+    connector.credential === "stored" &&
+    connector.tunnelId !== null &&
+    connector.tunnelClient !== null &&
+    (connector.runtime?.state === "ready" ||
+      (connector.runtime?.state === "unreachable" &&
+        settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED")) &&
+    connector.runtime.connectorGeneration === connector.generation &&
+    connector.runtime.computerGeneration === settings.computer.generation &&
+    !connectorRuntimeUncertain(settings)
+  );
+}
+
 // Resume only a previously ready Computer-only route after confirmed shutdown,
 // including a generation-bound update drain that withdrew its live proof.
 // The ordinary Dev or preview identity must match its build: a development
 // build using the preview profile cannot inherit that profile's connection.
-// An explicit Stop clears the saved runtime. Unknown recovery and selected
-// Codex routes require their own deliberate admission, never a startup replay.
+// Unknown recovery and selected Codex routes require their own deliberate
+// admission, never a startup replay.
 export function shouldResumeComputerConnector(
   input: Readonly<{
     environment: "dev" | "preview" | "owner-preview";
@@ -98,20 +119,9 @@ export function shouldResumeComputerConnector(
   )
     return false;
   const settings = input.snapshot.settings;
-  const connector = settings.connectors.secureMcp;
   const verification = settings.setup.computer.verified;
   return (
-    settings.nativeHosts.taskRoute === null &&
-    settings.computer.pendingEdit === null &&
-    connector.credential === "stored" &&
-    connector.tunnelId !== null &&
-    connector.tunnelClient !== null &&
-    (connector.runtime?.state === "ready" ||
-      (connector.runtime?.state === "unreachable" &&
-        settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED")) &&
-    connector.runtime.connectorGeneration === connector.generation &&
-    connector.runtime.computerGeneration === settings.computer.generation &&
-    !connectorRuntimeUncertain(settings) &&
+    connectorResumable(settings) &&
     !settings.setup.computer.outcomeUnknown &&
     (settings.computer.workspaces.length === 0 ||
       (settings.setup.computer.reachable === "reachable" &&
@@ -128,7 +138,7 @@ export function shouldResumeComputerConnector(
 // while preserving every saved grant and connector selection. A concurrent Stop,
 // settings edit or second write changes the revision and must win over resume.
 // A separate intent fence also catches a no-op Stop after runtime withdrawal.
-function isOwnVerificationRefresh(
+export function isOwnVerificationRefresh(
   before: ProductSettings,
   after: ProductSettings,
   workspaceId: string,

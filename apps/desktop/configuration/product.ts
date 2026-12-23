@@ -913,6 +913,7 @@ export class ProductConfigurationService {
       writableByOthers?: true;
       expectedGeneration?: number;
       expectedRoot?: string;
+      expectedRevision?: number | undefined;
     }>,
   ): Promise<MutationResult> {
     const parsed = verificationInputSchema.safeParse(input);
@@ -933,21 +934,30 @@ export class ProductConfigurationService {
     ) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    return this.ruled(() => ({
-      kind: "verify",
-      input: {
-        workspaceId,
-        ...parsed.data,
-        checkId: checkId.data,
-        checkedAt: this.now(),
-        verifiedAt: this.now(),
-        rootIdentity: identity.data,
-        writableByOthers: observed.writableByOthers,
-        expectedGeneration: observed.expectedGeneration,
-        expectedRoot: observed.expectedRoot,
-        gitMetadata: gitMetadata.data,
-      },
-    }));
+    // In one turn of the writer: no other write lands between the comparison
+    // and the ruled record.
+    return this.exclusive(async () => {
+      if (
+        observed.expectedRevision !== undefined &&
+        this.current?.revision !== observed.expectedRevision
+      )
+        return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
+      return this.ruled(() => ({
+        kind: "verify",
+        input: {
+          workspaceId,
+          ...parsed.data,
+          checkId: checkId.data,
+          checkedAt: this.now(),
+          verifiedAt: this.now(),
+          rootIdentity: identity.data,
+          writableByOthers: observed.writableByOthers,
+          expectedGeneration: observed.expectedGeneration,
+          expectedRoot: observed.expectedRoot,
+          gitMetadata: gitMetadata.data,
+        },
+      }));
+    });
   }
 
   // Compatibility ACK for historical TS pending records. Go-owned pending

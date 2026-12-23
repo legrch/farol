@@ -121,6 +121,7 @@ export function resumeConnector(
     driftSettled,
     snapshot: () => configuration.snapshot(),
     cancelled: cells.connector.startupResumeCancelled.get,
+    recheck: done.recheckSavedFileMark,
     desktopAdmission: done.desktopAdmission,
     verifyWorkspace: (workspaceId) =>
       done.configureProduct({ kind: "computer.verify-workspace", workspaceId }),

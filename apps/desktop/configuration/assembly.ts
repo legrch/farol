@@ -29,6 +29,7 @@ import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
+import { createMarkRecheck } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { isolatedDevMcpProofAllowed } from "../host/settings";
@@ -295,11 +296,44 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
+  // Every command passes the file mark owner, which settles an unknown file
+  // outcome once the command that recorded or delivered it has answered.
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return configurationDispatch().configureProduct(value);
+    return markRecheck().around(value, () =>
+      configurationDispatch().configureProduct(value),
+    );
   }
+
+  function markRecheck() {
+    return (markRecheckCache ??= createMarkRecheck({
+      configuration,
+      buildId: () => ports.buildIdentity.buildId,
+      desktopAdmission,
+      authorityTransitions,
+      codexAgentOperationActive: ports.codexAgentOperationActive,
+      connectorStartInFlight,
+      connector: secureMcpConnectorRuntime,
+      coreAvailable: () => desktopGoCore() !== null,
+      measuredRootIdentity: ports.measuredRootIdentity,
+      command: (command) => configurationDispatch().configureProduct(command),
+      stopConnector: () =>
+        stopAndConfirmComputerMcp(
+          secureMcpConnectorRuntime(),
+          null,
+          desktopGoCore(),
+        ),
+      startConnector: () =>
+        connector.start().startSecureMcpConnector(false, true),
+      changed: () => {
+        const window = ports.window();
+        if (window && !window.isDestroyed())
+          window.webContents.send(channels.configurationChanged);
+      },
+    }));
+  }
+  let markRecheckCache: ReturnType<typeof createMarkRecheck> | null = null;
 
   function configurationPipeline() {
     return (configurationPipelineCache ??= createConfigurationPipeline({
@@ -770,6 +804,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
+    /** At start: settles a saved file mark before the connector resume. */
+    recheckSavedFileMark: (resumable: boolean) =>
+      markRecheck().settle(resumable),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

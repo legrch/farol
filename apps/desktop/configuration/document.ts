@@ -18,8 +18,8 @@ export type SettingsStoreScope = Readonly<{
 export class SettingsStoreUnsupported extends Error {}
 const uuidV4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const inspectionGuidance =
-  "Inspect the selected file, then verify workspace access again.";
+// The same words as Go's rule writes: an invalidation is recognized by them.
+const checkingGuidance = "Farol is checking folder access.";
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 
 // Content-free projection of the existing document; no second settings store.
@@ -71,7 +71,7 @@ export function settingsStoreSnapshot(
       readiness.reachable === "unknown" &&
       readiness.outcomeUnknown &&
       readiness.unavailable === null &&
-      readiness.needsAction === inspectionGuidance,
+      readiness.needsAction === checkingGuidance,
   };
   if (!validate("SettingsStoreSnapshot", snapshot))
     throw new SettingsStoreUnsupported();
@@ -152,7 +152,7 @@ export function settingsStoreReplacement(
       configured: true,
       reachable: "unknown",
       verified: null,
-      needsAction: inspectionGuidance,
+      needsAction: checkingGuidance,
       unavailable: null,
       outcomeUnknown: true,
     };
