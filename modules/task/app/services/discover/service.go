@@ -151,32 +151,36 @@ func (s *Service) resolve(ctx context.Context, place codex.Place, judged map[str
 func (s *Service) read(ctx context.Context, canonical string) *codex.Candidate {
 	ctx, cancel := s.d.WithTimeout(ctx, candidateBudget)
 	defer cancel()
-	candidate := s.judge(ctx, canonical)
-	if ctx.Err() != nil {
+	candidate, finished := s.judge(ctx, canonical)
+	if !finished || ctx.Err() != nil {
 		return nil
 	}
 	return &candidate
 }
 
 // judge binds the signature verdict to the bytes that are reported: the
-// signature tool reads a path, so the file is read again after it.
-func (s *Service) judge(ctx context.Context, canonical string) codex.Candidate {
+// signature tool reads a path, so the file is read again after it. It reports
+// false where that tool did not answer in time.
+func (s *Service) judge(ctx context.Context, canonical string) (codex.Candidate, bool) {
 	file := codex.Place{Path: canonical}
 	before := s.d.Files.Identify(ctx, canonical)
 	if before.Refusal != "" {
-		return refused(file, canonical, before)
+		return refused(file, canonical, before), true
 	}
 	inspection := s.d.Signatures.Inspect(ctx, canonical)
+	if inspection.Unfinished {
+		return codex.Candidate{}, false
+	}
 	after := s.d.Files.Identify(ctx, canonical)
 	if after.Refusal != "" {
-		return refused(file, canonical, after)
+		return refused(file, canonical, after), true
 	}
 	if before.Identity != after.Identity {
 		changed := codex.Refuse(file, canonical, codex.Changed)
 		changed.Bytes, changed.Digest = after.Identity.Size, after.Identity.Digest
-		return changed
+		return changed, true
 	}
-	return codex.Judge(file, canonical, before.Identity, inspection)
+	return codex.Judge(file, canonical, before.Identity, inspection), true
 }
 
 func refused(place codex.Place, canonical string, identified codex.Identified) codex.Candidate {

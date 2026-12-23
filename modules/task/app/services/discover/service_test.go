@@ -286,6 +286,28 @@ func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
 	}
 }
 
+// late is a signature tool that did not answer about one file in time, while
+// there was time left for the file.
+type late struct{ *recorded }
+
+func (l late) Inspect(ctx context.Context, path string) codex.Inspection {
+	got := l.recorded.Inspect(ctx, path)
+	if path == "/slow" {
+		return codex.Inspection{Verified: true, Trusted: true, Unfinished: true}
+	}
+	return got
+}
+
+func TestDiscoverSaysNothingOfAFileWhoseSignatureWasNotFinished(t *testing.T) {
+	r := slow()
+	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: late{r}, WithTimeout: context.WithTimeout})
+	result, err := s.Discover(context.Background(), DiscoverQuery{})
+	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
+		!slices.Equal(result.Searched, []string{chatgpt, local}) || r.asked != 3 {
+		t.Fatal(result, err, r.asked)
+	}
+}
+
 // moving leads the first name elsewhere once the signature was asked.
 type moving struct{ *recorded }
 

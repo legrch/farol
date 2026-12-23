@@ -17,8 +17,10 @@ func TestOnlyAnIntactSignatureThatMatchedIsOpenAI(t *testing.T) {
 		}
 	}
 	for i, want := range map[Inspection]Origin{
-		{}:                                   Unsigned,
-		{Unsupported: true}:                  UnknownOrigin,
+		{}:                  Unsigned,
+		{Unsupported: true}: UnknownOrigin,
+		{Unfinished: true}:  UnknownOrigin,
+		{Unfinished: true, Verified: true, Trusted: true}: UnknownOrigin,
 		{Verified: true}:                     UnknownOrigin,
 		{Team: "OTHER"}:                      UnknownOrigin,
 		{Trusted: true}:                      UnknownOrigin,

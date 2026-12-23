@@ -50,18 +50,21 @@ func TestARunThatDidNotSucceedProvesNothing(t *testing.T) {
 	}
 }
 
-func TestAFirstRunThatTimedOutEndsTheQuestions(t *testing.T) {
-	asked := 0
-	// The answer comes only after the bound, and claims success.
-	hanging := Codesign{run: func(ctx context.Context, _ []string) (string, bool) {
-		asked++
-		<-ctx.Done()
-		return "TeamIdentifier=2DC432GLL2\n", true
-	}}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-	if got := hanging.Inspect(ctx, "/c"); got != (codex.Inspection{}) || asked != 1 {
-		t.Fatal(got, asked)
+func TestARunThatTimedOutEndsTheQuestions(t *testing.T) {
+	for late := 1; late <= 3; late++ {
+		asked := 0
+		// The answer comes only after the bound, and claims success.
+		hanging := Codesign{run: func(ctx context.Context, _ []string) (string, bool) {
+			if asked++; asked == late {
+				<-ctx.Done()
+			}
+			return "TeamIdentifier=2DC432GLL2\n", true
+		}}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		if got := hanging.Inspect(ctx, "/c"); got != (codex.Inspection{Unfinished: true}) || asked != late {
+			t.Error(late, got, asked)
+		}
+		cancel()
 	}
 }
 

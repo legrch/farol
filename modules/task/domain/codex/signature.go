@@ -5,6 +5,8 @@ package codex
 type Inspection struct {
 	// Unsupported says that this platform cannot judge a signature.
 	Unsupported bool
+	// Unfinished says that the platform did not answer in time.
+	Unfinished bool
 	// Verified says that the signature is intact, whoever made it.
 	Verified bool
 	// Trusted says that the platform itself matched the signer against OpenAI's
@@ -28,7 +30,7 @@ const (
 // requirement is OpenAI's; the signer's text alone never is.
 func Classify(i Inspection) Origin {
 	switch {
-	case i.Unsupported:
+	case i.Unsupported, i.Unfinished:
 		return UnknownOrigin
 	case i.Verified && i.Trusted:
 		return SignedByOpenAI

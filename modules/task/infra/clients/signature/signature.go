@@ -28,8 +28,8 @@ type Codesign struct {
 }
 
 // Inspect asks three times: whether the signature is intact, whether it matches
-// the requirement, and which team it names. A tool that did not answer the first
-// question in time is not asked the others.
+// the requirement, and which team it names. A tool that did not answer one in time
+// is asked nothing more, and what it said before proves nothing.
 func (c Codesign) Inspect(ctx context.Context, path string) codex.Inspection {
 	ask := func(arguments ...string) (output string, succeeded, late bool) {
 		bounded, cancel := context.WithTimeout(ctx, limit)
@@ -41,11 +41,17 @@ func (c Codesign) Inspect(ctx context.Context, path string) codex.Inspection {
 	var inspection codex.Inspection
 	_, verified, late := ask("--verify", "--strict")
 	if late {
-		return inspection
+		return codex.Inspection{Unfinished: true}
 	}
 	inspection.Verified = verified
-	_, inspection.Trusted, _ = ask("--verify", "--strict", "-R="+requirement)
-	if output, ok, _ := ask("-dv", "--verbose=2"); ok {
+	if _, inspection.Trusted, late = ask("--verify", "--strict", "-R="+requirement); late {
+		return codex.Inspection{Unfinished: true}
+	}
+	output, ok, late := ask("-dv", "--verbose=2")
+	if late {
+		return codex.Inspection{Unfinished: true}
+	}
+	if ok {
 		if match := teamLine.FindStringSubmatch(output); match != nil {
 			if team := strings.TrimSpace(match[1]); team != "not set" {
 				inspection.Team = team
