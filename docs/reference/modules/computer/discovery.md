@@ -118,3 +118,21 @@ publication/read contention or a known undispatched backpressure failure before
 trying the pure inspection. Changed generations, genuine refusals, unknown
 responses and mutations are never automatically replayed. Persistent failures
 remain actionable recovery states rather than successful checks.
+
+## Git metadata discovery
+
+[`infra/filesystem.GitMetadata`](../../../../modules/computer/infra/filesystem/metadata.go)
+finds where Git keeps the repository of a measured workspace root. Nothing calls
+it yet: the desktop still discovers the metadata in TypeScript. It reads `.git`,
+`commondir` and the `gitdir` backlink and never runs Git. A link, a pipe, a file
+over 4 KiB, a folder of another owner or one that group or others can write, and
+a path spelled unlike the disk's own are not followed.
+
+The result is what the owner is asked to approve, not a grant. There is none,
+without an error, for a folder with no `.git` entry and for a primary checkout
+whose full Git history the owner has not approved. A submodule or any other
+unfollowed layout is a refusal and grants nothing either.
+`WORKSPACE_ROOT_CHANGED` alone means that the path no longer names the measured
+folder, so no evidence about it may be published. The
+[golden rows](../../../../tests/fixtures/git-metadata-cases.json) are recorded
+from the TypeScript owner.
