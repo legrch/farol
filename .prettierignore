@@ -13,3 +13,9 @@ tests/fixtures/release-updater-cases.json
 tests/fixtures/release-update-wire.json
 # Recorded from TypeScript by its test: one row per line.
 tests/fixtures/tunnel-health.json
+# Recorded by a TypeScript test and replayed by Go: one row per line.
+tests/fixtures/computer-approval-cases.json
+tests/fixtures/computer-settings-cases.json
+# Recorded from the TypeScript owners, one row per line; Go replays them.
+tests/fixtures/connector-record-cases.json
+tests/fixtures/connector-verdict-cases.json

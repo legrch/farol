@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+// @ts-expect-error Tooling deliberately runs as plain JavaScript.
+import * as tool from "../../../tooling/promotion-lease.mjs";
 import {
   acquirePromotionLease,
   isPromotionLeaseHeldSync,
@@ -232,6 +234,26 @@ describe("promotion lease", () => {
     expect(again).not.toBeNull();
     await releasePromotionLease(again!);
   });
+
+  it.each([
+    ["the desktop", acquirePromotionLease, releasePromotionLease],
+    [
+      "the promotion tool",
+      tool.acquirePromotionLease,
+      tool.releasePromotionLease,
+    ],
+  ] as const)(
+    "%s takes a lease that still looks held for a moment after its release",
+    async (_name, acquire, release) => {
+      const root = await userData();
+      const held = await acquirePromotionLease(root, "gen-a", "promotion");
+      const next = acquire(root, "gen-b", "admission");
+      setTimeout(() => void releasePromotionLease(held!), 40);
+      const lease = await next;
+      expect(lease).not.toBeNull();
+      await release(lease);
+    },
+  );
 
   it("cross-process proof: a lease taken in this process refuses a competing acquire in a separate one", async () => {
     const root = await userData();

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PrivateMcpLifecycle } from "./lifecycle";
 import { PrivateExecutionFence } from "./fence";
+import { openLock } from "../../../../pkg/lock/open";
 import { OperationsStore } from "../../../../../apps/desktop/operations/store";
 import { recordInterruptedCommand } from "../../../../../apps/desktop/operations/interrupted";
 
@@ -42,6 +43,19 @@ describe.skipIf(!["darwin", "linux"].includes(process.platform))(
       await expect(next.join(oldDigest)).rejects.toThrow(
         "COMPUTER_MCP_LIFECYCLE_REVOKED",
       );
+    });
+
+    it("joins once a lock that looked held for a moment is gone", async () => {
+      const { root, lifecycle } = await fixture();
+      await lifecycle.prepare(oldDigest);
+      const held = await openLock(
+        path.join(root, "mcp-lifecycle", "lifetime.lock"),
+        fs.constants.O_RDWR,
+        "exclusive",
+      );
+      const joined = lifecycle.join(oldDigest);
+      setTimeout(() => void held.close(), 40);
+      await (await joined).release();
     });
 
     it("keeps a clean markerless first startup free of stop side effects", async () => {

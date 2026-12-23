@@ -34,8 +34,12 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	write := s.slot(kept.thread)
 	s.parts.Gate.Unlock()
 
-	var answer peer.TaskAnswer
-	write.run(func() { answer = s.parts.Tasks.Launch(context.WithoutCancel(ctx), task) })
+	answer := behind
+	write.run(func() {
+		if s.repay(task.Thread) {
+			answer = s.parts.Tasks.Launch(context.WithoutCancel(ctx), task)
+		}
+	})
 
 	s.parts.Gate.Lock()
 	if answer.Outcome == peer.TaskDone {

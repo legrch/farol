@@ -1,0 +1,705 @@
+{
+  "cases": [
+    {
+      "name": "no repository",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/note.md",
+          "kind": "file",
+          "text": "hello\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "bare repository",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/HEAD",
+          "kind": "file",
+          "text": "ref: refs/heads/main\n"
+        },
+        {
+          "path": "work/objects",
+          "kind": "directory"
+        },
+        {
+          "path": "work/refs",
+          "kind": "directory"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "primary checkout with history approval",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "directory"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/work/.git",
+        "commonDirectory": "{base}/work/.git"
+      }
+    },
+    {
+      "name": "primary checkout without history approval",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "directory"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "primary metadata spelled in another case",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.GIT",
+          "kind": "directory"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "linked worktree without history approval",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "linked worktree with history approval",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "linked worktree with relative pointers and no final newline",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../main/.git/worktrees/work"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../.."
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "../../../../work/.git"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "pointer behind a byte order mark",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "﻿gitdir: ../main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "worktree name ending in U+0085",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "worktree name ending in a no-break space",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work ",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work \n"
+        },
+        {
+          "path": "main/.git/worktrees/work /commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work /gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "commondir of exactly 4096 bytes",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "./././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": {
+        "gitDirectory": "{base}/main/.git/worktrees/work",
+        "commonDirectory": "{base}/main/.git"
+      }
+    },
+    {
+      "name": "commondir of 4097 bytes",
+      "historyApproved": false,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "./././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././././.././.."
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "submodule",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "super/.git/modules/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../super/.git/modules/work\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "broken git file",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "not a git pointer\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "empty git file",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": ""
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer ending in CR LF",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../main/.git/worktrees/work\r\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer with a second line",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../main/.git/worktrees/work\n\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer with a trailing space",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../main/.git/worktrees/work \n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer to a missing directory",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../gone/.git/worktrees/work\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer spelled in another case",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../Main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer through a path with a quote",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "ma\"in/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/ma\"in/.git/worktrees/work\n"
+        },
+        {
+          "path": "ma\"in/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "ma\"in/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "backlink to another checkout",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/other/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "backlink with two lines",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\nmore\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "commondir that is not the parent of worktrees",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "{base}/elsewhere\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        },
+        {
+          "path": "elsewhere",
+          "kind": "directory"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "git directory outside worktrees",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/other/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../main/.git/other/work\n"
+        },
+        {
+          "path": "main/.git/other/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/other/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "git entry that is a link to a directory",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "outside",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "link",
+          "target": "{base}/outside"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer through a link",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: ../alias/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        },
+        {
+          "path": "alias",
+          "kind": "link",
+          "target": "{base}/main/.git"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "git entry that is a pipe",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "pipe"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "root that the group can write",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "directory"
+        },
+        {
+          "path": "work",
+          "kind": "directory",
+          "mode": "770"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "git directory that others can write",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "directory",
+          "mode": "702"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "shared directory that the group can write",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        },
+        {
+          "path": "main/.git",
+          "kind": "directory",
+          "mode": "770"
+        }
+      ],
+      "metadata": null
+    }
+  ]
+}

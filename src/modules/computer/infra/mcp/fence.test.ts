@@ -231,6 +231,31 @@ describe("private execution fence", () => {
     }
   });
 
+  it("keeps the archived record of an interrupted shell when it reconciles", async () => {
+    root = await makeRoot();
+    const fence = new PrivateExecutionFence({ root });
+    await fence.raise({ operationId: "summary", taskId: "task-a" });
+    const directory = path.join(root, EXECUTION_FENCE_DIRECTORY);
+    const archived = `unresolved-shell-${"a".repeat(64)}.json`;
+    await fs.writeFile(path.join(directory, archived), "1\n", { mode: 0o600 });
+    await fence.reconcile([]);
+    expect((await fs.readdir(directory)).sort()).toEqual([
+      "admission.lock",
+      archived,
+    ]);
+  });
+
+  it("takes a lock that still looks held for a moment after its release", async () => {
+    root = await makeRoot();
+    const fence = new PrivateExecutionFence({ root });
+    const held = await fence.acquireAdmission();
+    if (!held.admitted) throw new Error(held.code);
+    const raised = fence.raise({ operationId: "summary", taskId: "task-a" });
+    setTimeout(() => void held.release(), 40);
+    await raised;
+    await fence.lower("summary");
+  });
+
   it("refuses summary raise while a separate process holds admission", async () => {
     root = await makeRoot();
     const desktop = new PrivateExecutionFence({ root });
