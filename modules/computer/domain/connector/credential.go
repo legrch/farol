@@ -26,10 +26,14 @@ func (s Secret) Reveal() string {
 	return *s.value
 }
 
-// Valid reports a key of 20 to 512 printable ASCII characters without a space.
+// MaxSecretBytes is the longest a key may be.
+const MaxSecretBytes = 512
+
+// Valid reports a key of 20 to MaxSecretBytes printable ASCII characters
+// without a space.
 func (s Secret) Valid() bool {
 	value := s.Reveal()
-	if len(value) < 20 || len(value) > 512 {
+	if len(value) < 20 || len(value) > MaxSecretBytes {
 		return false
 	}
 	for i := range len(value) {

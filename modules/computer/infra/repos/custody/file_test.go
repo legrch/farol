@@ -177,3 +177,19 @@ func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
 		t.Error("a linked folder", err)
 	}
 }
+
+func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	for length, want := range map[int]error{512: nil, 513: errUnsafe} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(strings.Repeat("k", length)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		digest, stored, err := file.Digest()
+		if !errors.Is(err, want) || stored != (want == nil) || (digest == "") == stored {
+			t.Error(length, "bytes", stored, err)
+		}
+	}
+}
