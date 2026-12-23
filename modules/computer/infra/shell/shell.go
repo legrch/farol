@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/process"
+	"github.com/legrch/farol/modules/computer/infra/fence"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -37,6 +39,8 @@ type Config struct {
 	RuntimeID, Home string
 	Support         nativeprocess.RootScopedPlatformSupport
 	Watchdog        nativeprocess.WatchdogSelection
+	// fenced selects the platform's own kernel fence, which Host sets.
+	fenced bool
 }
 
 // Scratch is one allocated private scratch directory and its identity.
@@ -113,7 +117,11 @@ func Selection(ctx context.Context, config *Config, clock port.Clock, state port
 	if config == nil {
 		return nil
 	}
-	factory, err := New(ctx, *config, clock, state, valid)
+	create := New
+	if config.fenced {
+		create = newFenced
+	}
+	factory, err := create(ctx, *config, clock, state, valid)
 	if err != nil {
 		return nil
 	}
@@ -122,7 +130,7 @@ func Selection(ctx context.Context, config *Config, clock port.Clock, state port
 
 func bash(support nativeprocess.RootScopedPlatformSupport) (nativeprocess.ExecutablePin, bool) {
 	for _, pin := range support.Executables {
-		if pin.Path == "/bin/bash" {
+		if pin.Path == "/bin/bash" || pin.Path == fence.Shell {
 			return pin, true
 		}
 	}
@@ -206,6 +214,14 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	scratch, err := f.scratch(preparation)
 	if err != nil {
 		return refuse(err)
+	}
+	if f.config.fenced {
+		// Nothing has run, so on this route a refusal keeps no empty directory.
+		keep := refuse
+		refuse = func(err error) (client.Prepared, client.ObservationWorkspace, error) {
+			_ = os.Remove(scratch.Path)
+			return keep(err)
+		}
 	}
 	if err := timingFailure(preparation); err != nil {
 		return refuse(err)

@@ -3,6 +3,9 @@ package process
 // MaximumOutput bounds the captured bytes of one process.
 const MaximumOutput = 4 * 1024 * 1024
 
+// WindowBytes bounds the bytes of one stream that one read answers.
+const WindowBytes = 64 * 1024
+
 type State string
 
 const (

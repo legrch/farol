@@ -13,7 +13,7 @@ import (
 )
 
 const MaximumOutput = processdomain.MaximumOutput
-const WindowBytes = 64 * 1024
+const WindowBytes = processdomain.WindowBytes
 
 type Failure struct {
 	NativeRefusalReason NativeRefusalReason
