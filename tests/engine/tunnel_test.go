@@ -34,12 +34,7 @@ func tunnelClient() int {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	note, err := os.OpenFile(filepath.Join(os.Getenv("HOME"), "tunnel-client.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil || len(os.Args) < 2 {
-		return 1
-	}
-	_, err = note.WriteString(strings.Join(os.Args[1:], " ") + "\n" + "environment " + strings.Join(names, ",") + "\n")
-	if note.Close() != nil || err != nil {
+	if len(os.Args) < 2 || !noted(strings.Join(os.Args[1:], " ")+"\n"+"environment "+strings.Join(names, ",")+"\n") {
 		return 1
 	}
 	if os.Args[1] != "run" {
@@ -51,6 +46,9 @@ func tunnelClient() int {
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
+		return 1
+	}
+	if !noted("listens http://" + listener.Addr().String() + "\n") {
 		return 1
 	}
 	// The engine refuses an empty health file, so it appears whole.
@@ -65,6 +63,16 @@ func tunnelClient() int {
 		}
 	}))
 	return 0
+}
+
+// noted appends to the stand-in's own log.
+func noted(text string) bool {
+	note, err := os.OpenFile(filepath.Join(os.Getenv("HOME"), "tunnel-client.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return false
+	}
+	_, err = note.WriteString(text)
+	return errors.Join(err, note.Close()) == nil
 }
 
 // tunnel is the desktop's side of the connector's tunnel over the stand-in.

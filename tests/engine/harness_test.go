@@ -266,6 +266,8 @@ type engine struct {
 	exited   chan struct{}
 	exit     error
 	ended    bool
+	// fresh: the desktop could only ask for a fresh session.
+	fresh bool
 	// sockets are the connectors' private roots, which a killed engine leaves.
 	sockets []string
 }
@@ -302,7 +304,7 @@ func (fx *fixture) start(t *testing.T) *engine {
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
 	e.command = fx.serve(lifetime)
-	fx.before = dirty
+	e.fresh, fx.before = fx.before == dirty, dirty
 	e.command.Stderr = e.stderr
 	input, err := e.command.StdinPipe()
 	must(t, err)
