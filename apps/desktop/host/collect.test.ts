@@ -48,7 +48,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
     ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
-    stopTaskAdmission: () => {},
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
     now: () => 1_000,
@@ -420,12 +419,18 @@ describe("quitCollect and the live task saves", () => {
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
       deadlineMs: 2_000,
-      collect: quitCollect(
-        ports(log, {
-          stopTaskAdmission: () => {
+      // As Quit's claim does, before anything is collected.
+      onClaim: [
+        {
+          name: "task-admission",
+          run: () => {
             log.push("admission-stopped");
             void turns.close();
           },
+        },
+      ],
+      collect: quitCollect(
+        ports(log, {
           closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
@@ -594,7 +599,7 @@ describe("quitCollect and the live task saves", () => {
     expect(h.saves).toHaveLength(0);
   });
 
-  it("claims no turn once collection began, before any route is disposed", async () => {
+  it("claims no turn once Quit is claimed, before any route is disposed", async () => {
     const h = await harness();
     const late = await admitted(h.turnsOwner, "late");
     h.beforeQuit();

@@ -158,7 +158,11 @@ export type SendPermit =
  * The port a page turn presses Send through, when its owner is elsewhere. Both
  * `ask` and `report` answer within the owner's own bound.
  */
-export type SendGrant = Readonly<{ ask: () => Promise<SendPermit> }>;
+export type SendGrant = Readonly<{
+  ask: () => Promise<SendPermit>;
+  // False from the moment no press may follow, also for a permit given before.
+  open?: () => boolean;
+}>;
 
 /** The grants of one page turn: at most one is asked for or open at a time. */
 export type TurnGrants = Readonly<{

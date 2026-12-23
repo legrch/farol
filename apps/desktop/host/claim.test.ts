@@ -12,6 +12,7 @@ afterEach(() => vi.useRealTimers());
 function ports(log: string[], overrides: Partial<ClaimPorts> = {}) {
   const owners: ClaimPorts = {
     desktopAdmission: { beginQuit: () => void log.push("admission") },
+    stopTaskAdmission: () => void log.push("task-admission"),
     cancelConnectorResume: () => void log.push("connector-resume"),
     connectorStartCancellation: () => ({
       abort: () => void log.push("connector-start"),
@@ -42,9 +43,10 @@ const run = (steps: ReturnType<typeof quitClaim>) =>
   steps.forEach((step) => step.run());
 
 describe("quit claim steps", () => {
-  it("names the ten steps in the order Quit has always run them", () => {
+  it("names the eleven steps in their order", () => {
     expect(quitClaim(ports([])).map((step) => step.name)).toEqual([
       "admission",
+      "task-admission",
       "connector-resume",
       "connector-start",
       "process-audit",
@@ -72,6 +74,7 @@ describe("quit claim steps", () => {
     run(steps);
     expect(log).toEqual([
       "admission",
+      "task-admission",
       "connector-resume",
       "connector-start",
       "process-audit",
@@ -113,6 +116,7 @@ describe("quit claim steps", () => {
     expect(() => run(steps)).not.toThrow();
     expect(log).toEqual([
       "admission",
+      "task-admission",
       "connector-resume",
       "connection",
       "update-timer",
@@ -124,6 +128,7 @@ describe("quit claim steps", () => {
     run(steps);
     expect(log).toEqual([
       "admission",
+      "task-admission",
       "connector-resume",
       "late-abort",
       "late-stop",

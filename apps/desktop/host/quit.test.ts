@@ -9,6 +9,9 @@ import {
 import { createCell } from "./cell";
 import { createSequence } from "./sequence";
 import { assembleQuit, type QuitPorts } from "./quit";
+import { chatGptTaskConversation } from "../runtime/route";
+import { createRouteTurns } from "../task/turns";
+import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
@@ -465,6 +468,107 @@ describe("quit assembly", () => {
     expect(deadlineAt).toBeGreaterThanOrEqual(startedAt + 8_000);
     expect(deadlineAt).toBeLessThanOrEqual(Date.now() + 8_000);
     finish();
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+  });
+
+  // The update preparation waits between the claim and the collection; turns
+  // that run meanwhile must neither start nor press Send.
+  it("starts no turn and presses no Send from the tick it is claimed", async () => {
+    const go = scriptedLink();
+    const turns = createRouteTurns({
+      connect: () => go.link,
+      desktop: {
+        stop: async () => "cancelled",
+        tasksChanged: () => undefined,
+      },
+    });
+    const owner = turns.owner();
+    let prepared!: () => void;
+    const preparing = new Promise<void>((resolve) => (prepared = resolve));
+    const f = await fixture({ closeTaskSaves: async () => void turns.close() });
+    assembleQuit({
+      ...f.ports,
+      stopTaskAdmission: () => void turns.close(),
+      installedUpdates: {
+        ...f.ports.installedUpdates,
+        quitPreparation: {
+          prepare: async () => {
+            await preparing;
+            return { status: "skipped" };
+          },
+        },
+      },
+    });
+
+    const pressed: string[] = [];
+    let resume!: () => void;
+    const suspended = new Promise<void>((resolve) => (resume = resolve));
+    // A thread's turn as the provider runs it, over a page that asks before it
+    // presses and checks again in the step that presses.
+    const run = async (thread: string, opening: Promise<void>) => {
+      const turn = await admitted(owner, thread);
+      let granted = false;
+      const conversation = chatGptTaskConversation({
+        admit: async () => ({
+          ok: true as const,
+          open: async () => {
+            await opening;
+            return {
+              ok: true as const,
+              surface: {
+                runReadonlyTask: async (_prompt, _files, observer) => {
+                  await observer.grant!.ask();
+                  granted = true;
+                  await suspended;
+                  if (observer.beforeSend?.() !== false) pressed.push(thread);
+                  return {
+                    state: "failed_before_submit",
+                    code: "CHATGPT_SUBMIT_UNAVAILABLE",
+                    deltaCount: 0,
+                    outputText: "",
+                  } as never;
+                },
+              },
+            };
+          },
+          release: () => undefined,
+        }),
+      });
+      const done = conversation
+        .run(
+          { identity: { threadId: thread }, prompt: "Go.", tools: [] } as never,
+          {
+            turn: {
+              claim: () => owner.claim(turn),
+              start: () => owner.start(turn),
+              refuse: async (code: string) => void owner.refuse(turn, code),
+            },
+          } as never,
+        )
+        .then(async (result) => {
+          await owner.settle(turn, {
+            state: "not_submitted",
+            code: result.code,
+            matches: true,
+          });
+          return result.code;
+        });
+      return { done, granted: () => granted };
+    };
+    // One waits for its Start, one holds a permit.
+    const waiting = await run("waiting", suspended);
+    const sending = await run("sending", Promise.resolve());
+    await vi.waitFor(() => expect(sending.granted()).toBe(true));
+
+    expect(f.quit()).toBe(true);
+    resume();
+    await expect(waiting.done).resolves.toBe("TASK_ROUTE_UNAVAILABLE");
+    await expect(sending.done).resolves.toBe("CHATGPT_SUBMIT_UNAVAILABLE");
+    expect(pressed).toEqual([]);
+    expect(go.sent.filter((method) => method === "start")).toHaveLength(1);
+    expect(go.sent).toEqual(expect.arrayContaining(["refuse", "settle"]));
+    prepared();
     await ended(f.log);
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });

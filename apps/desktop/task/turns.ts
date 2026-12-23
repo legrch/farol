@@ -101,8 +101,13 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
     start: async (turn) => {
       if (closing) return { kind: "refused", code: CLOSED };
       const answer = await owner.start(turn);
-      return closing && answer.kind === "started"
-        ? { kind: "refused", code: CLOSED }
+      if (answer.kind !== "started") return answer;
+      if (closing) return { kind: "refused", code: CLOSED };
+      const { sends } = answer;
+      // Read by the page in the step that presses Send: a permit it holds then
+      // is left unused and reported as withheld.
+      return sends
+        ? { ...answer, sends: { ...sends, open: () => closing === null } }
         : answer;
     },
     refuse: (turn, code) => ending(turn, owner.refuse(turn, code)),

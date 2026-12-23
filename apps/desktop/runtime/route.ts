@@ -313,7 +313,9 @@ async function runStarted(
           }
           await observer.onVisibleItem(item);
         },
-        ...(sends ? { grant: sends } : {}),
+        ...(sends
+          ? { grant: sends, beforeSend: () => sends.open?.() !== false }
+          : {}),
       }),
     );
   } catch {
