@@ -1,8 +1,5 @@
 import { observeOperation } from "../../apps/desktop/operations/observe";
-import fs from "node:fs";
 import vm from "node:vm";
-import { stripTypeScriptTypes } from "node:module";
-import { parse } from "@babel/parser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
 import { recordQuit } from "../../apps/desktop/host/record";
@@ -18,56 +15,6 @@ import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 // Real helper, the real Quit record step and the real Quit collection;
 // resource lifetimes and clock are controlled. No Electron, process, account,
 // provider or retirement effects.
-const bridgeSource = fs.readFileSync(
-  new URL("../../src/apps/desktop/saved-chat-bridge.ts", import.meta.url),
-  "utf8",
-);
-const bridgeTree = parse(bridgeSource, {
-  sourceType: "module",
-  plugins: ["typescript"],
-});
-const bridgeExport = bridgeTree.program.body.find(
-  (node) =>
-    node.type === "ExportNamedDeclaration" &&
-    node.declaration?.type === "FunctionDeclaration" &&
-    node.declaration.id?.name === "startSavedChatBridge",
-);
-if (
-  !bridgeExport ||
-  bridgeExport.type !== "ExportNamedDeclaration" ||
-  bridgeExport.declaration?.type !== "FunctionDeclaration" ||
-  !bridgeExport.declaration.body
-)
-  throw new Error("SAVED_CHAT_CLOSE_OWNER_MISSING");
-const bridgeReturn = bridgeExport.declaration.body.body.find(
-  (node) =>
-    node.type === "ReturnStatement" &&
-    node.argument?.type === "ObjectExpression",
-);
-if (
-  !bridgeReturn ||
-  bridgeReturn.type !== "ReturnStatement" ||
-  bridgeReturn.argument?.type !== "ObjectExpression"
-)
-  throw new Error("SAVED_CHAT_CLOSE_RETURN_MISSING");
-const bridgeClose = bridgeReturn.argument.properties.find(
-  (p) =>
-    p.type === "ObjectProperty" &&
-    p.key.type === "Identifier" &&
-    p.key.name === "close",
-);
-if (
-  !bridgeClose ||
-  bridgeClose.type !== "ObjectProperty" ||
-  bridgeClose.value.start == null ||
-  bridgeClose.value.end == null
-)
-  throw new Error("SAVED_CHAT_CLOSE_SOURCE_MISSING");
-const bridgeCloseSource = bridgeSource.slice(
-  bridgeClose.value.start,
-  bridgeClose.value.end,
-);
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: Error) => void;
@@ -148,7 +95,7 @@ describe("actual Quit record composition flushes final operation observations", 
 });
 
 describe("Go core Quit dependency retains original closer promises", () => {
-  it.each(["connector", "saved-chat-bridge"])(
+  it.each(["connector", "dependent"])(
     "keeps the core alive through pending %s closure, once",
     async (name) => {
       const dependent = deferred<void>();
@@ -280,10 +227,10 @@ describe("Go core Quit dependency retains original closer promises", () => {
     const dependent = vi.fn(async () => undefined);
     const core = vi.fn(async () => undefined);
     const dependencyOnly = goCoreQuitClosers(
-      { name: "saved-chat-bridge", close: dependent },
+      { name: "dependent", close: dependent },
       null,
     );
-    expect(dependencyOnly.map((c) => c.name)).toEqual(["saved-chat-bridge"]);
+    expect(dependencyOnly.map((c) => c.name)).toEqual(["dependent"]);
     const first = dependencyOnly[0]!.close();
     expect(dependencyOnly[0]!.close()).toBe(first);
     await first;
@@ -298,39 +245,8 @@ describe("Go core Quit dependency retains original closer promises", () => {
   });
 });
 
-describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
-  function bridge(active: readonly Promise<void>[] = [], error?: Error) {
-    const destroyed = vi.fn();
-    const serverClose = vi.fn((callback: () => void) => callback());
-    const unlink = vi.fn(async () => undefined);
-    const rmdir = vi.fn(async () => {
-      if (error) throw error;
-    });
-    const context = vm.createContext({
-      closePromise: null,
-      closing: false,
-      active: new Set(active),
-      sockets: new Set([{ destroy: destroyed }]),
-      server: { close: serverClose },
-      fs: { unlink, rmdir },
-      socketPath: "/controlled-only/chat.sock",
-      root: "/controlled-only",
-    });
-    const originalClose = vm.runInContext(
-      stripTypeScriptTypes(`(${bridgeCloseSource})`, { mode: "strip" }),
-      context,
-    ) as () => Promise<void>;
-    return {
-      close: vi.fn(originalClose),
-      context,
-      serverClose,
-      unlink,
-      rmdir,
-      destroyed,
-    };
-  }
-
-  function harness(originalBridge: ReturnType<typeof bridge> | null) {
+describe("actual MCP stop over the live connector owners", () => {
+  function harness() {
     const stop = deferred<void>();
     const beginStop = vi.fn(async () => undefined);
     const waitForStop = vi.fn(() => stop.promise);
@@ -346,10 +262,7 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
         operation(),
       ),
     };
-    const owner = {
-      saved: createCell<unknown>(originalBridge),
-      relay: createCell<unknown>(null),
-    };
+    const owner = { relay: createCell<unknown>(null) };
     const context = vm.createContext({
       observeOperation,
       operationsStore: () => ({ record() {} }),
@@ -382,7 +295,6 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
     const stopHost = createConnectorStop({
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
-      saved: owner.saved as never,
       operationsStore: () => context.operationsStore(),
       statePaths: () => ({ secureMcpLaunch: "launch" }),
       createLifecycle: () => context.computerMcpLifecycle(),
@@ -396,11 +308,9 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
       selectedConnector?: typeof connector,
       inFlight?: Promise<void> | null,
       selectedCore?: typeof core,
-      savedChat?: ReturnType<typeof bridge> | null,
     ) => Promise<void>;
     return {
       context,
-      bridge: owner,
       collect,
       stopCurrent,
       stop,
@@ -413,7 +323,7 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
   }
 
   it("refuses ordinary Stop while an original Stop is restricted", async () => {
-    const h = harness(null);
+    const h = harness();
     h.core.observeOriginalStop.mockResolvedValue({ restricted: true });
     await expect(h.stopCurrent()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
     expect(h.beginStop).not.toHaveBeenCalled();
@@ -422,7 +332,7 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
   });
 
   it("observes the original connector Stop before publishing durable stop admission", async () => {
-    const h = harness(null);
+    const h = harness();
     const stopping = h.stopCurrent();
     await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledOnce());
     expect(h.connector.observeStopAttempt).toHaveBeenCalledOnce();
@@ -432,120 +342,8 @@ describe("actual MCP stop retains its admitted saved-chat lifetime", () => {
     expect(h.connector.stop).not.toHaveBeenCalled();
     h.stop.resolve();
     await stopping;
+    expect(h.core.closeComputerConnector).toHaveBeenCalledOnce();
     expect(h.confirmStop).toHaveBeenCalledOnce();
-  });
-
-  it.each(["before-dispatch", "pending-mcp-stop"] as const)(
-    "never closes or clears a replacement bridge during Quit: %s",
-    async (replacementAt) => {
-      const original = bridge();
-      const replacement = bridge();
-      const h = harness(original);
-      const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
-      if (replacementAt === "before-dispatch") h.bridge.saved.set(replacement);
-      const receipt = drainOwnedChildren(closers, 1_000);
-      await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledTimes(1));
-      if (replacementAt === "pending-mcp-stop") h.bridge.saved.set(replacement);
-      h.stop.resolve();
-      await expect(receipt).resolves.toEqual({
-        drained: true,
-        unconfirmed: [],
-      });
-      expect(replacement.close).not.toHaveBeenCalled();
-      expect(h.bridge.saved.get()).toBe(replacement);
-      expect(original.close).toHaveBeenCalledTimes(2);
-      expect(original.close.mock.results[0]?.value).toBe(
-        original.close.mock.results[1]?.value,
-      );
-      expect(original.serverClose).toHaveBeenCalledTimes(1);
-      expect(original.unlink).toHaveBeenCalledTimes(1);
-      expect(original.rmdir).toHaveBeenCalledTimes(1);
-      expect(h.core.closeComputerConnector).toHaveBeenCalledTimes(1);
-      expect(h.core.close).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("keeps current admitted work pending until its original settlement, reusing close at outer cleanup", async () => {
-    const admitted = deferred<void>();
-    const original = bridge([admitted.promise]);
-    const h = harness(original);
-    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
-    const receipt = drainOwnedChildren(closers, 1_000);
-    await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledTimes(1));
-    h.stop.resolve();
-    await vi.waitFor(() => expect(original.close).toHaveBeenCalledTimes(1));
-    expect(original.context.closing).toBe(true);
-    expect(h.core.closeComputerConnector).not.toHaveBeenCalled();
-    expect(h.core.close).not.toHaveBeenCalled();
-    expect(original.serverClose).not.toHaveBeenCalled();
-    admitted.resolve();
-    await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
-    expect(original.close).toHaveBeenCalledTimes(2);
-    expect(original.close.mock.results[0]?.value).toBe(
-      original.close.mock.results[1]?.value,
-    );
-    expect(original.serverClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("preserves a rejected bridge cleanup attempt and does not rerun it in outer finally", async () => {
-    const error = new Error("ORIGINAL_SAVED_CHAT_CLEANUP_UNKNOWN");
-    const original = bridge([], error);
-    const h = harness(original);
-    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
-    const receipt = drainOwnedChildren(closers, 1_000);
-    h.stop.resolve();
-    await expect(receipt).resolves.toEqual({
-      drained: false,
-      unconfirmed: ["connector"],
-    });
-    await expect(
-      closers.find((c) => c.name === "connector")!.close(),
-    ).rejects.toBe(error);
-    expect(original.close).toHaveBeenCalledTimes(2);
-    expect(original.close.mock.results[0]?.value).toBe(
-      original.close.mock.results[1]?.value,
-    );
-    expect(original.rmdir).toHaveBeenCalledTimes(1);
-    expect(h.core.closeComputerConnector).toHaveBeenCalledTimes(1);
-    expect(h.core.close).toHaveBeenCalledTimes(1);
-    expect(h.confirmStop).not.toHaveBeenCalled();
-  });
-
-  it("captures the default bridge at direct stop entry, before asynchronous MCP draining", async () => {
-    const original = bridge();
-    const replacement = bridge();
-    const h = harness(original);
-    const stopping = h.stopCurrent();
-    await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledTimes(1));
-    h.bridge.saved.set(replacement);
-    h.stop.resolve();
-    await stopping;
-    expect(original.close).toHaveBeenCalledTimes(1);
-    expect(replacement.close).not.toHaveBeenCalled();
-    expect(h.bridge.saved.get()).toBe(replacement);
-  });
-
-  it("preserves an explicitly absent bridge instead of falling back to a mutable global", async () => {
-    const unrelated = bridge();
-    const h = harness(unrelated);
-    const stopping = h.stopCurrent(h.connector, null, h.core, null);
-    h.stop.resolve();
-    await stopping;
-    expect(unrelated.close).not.toHaveBeenCalled();
-    expect(h.bridge.saved.get()).toBe(unrelated);
-    expect(h.core.closeComputerConnector).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps default absence at entry while another bridge appears during MCP draining", async () => {
-    const replacement = bridge();
-    const h = harness(null);
-    const stopping = h.stopCurrent();
-    await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledTimes(1));
-    h.bridge.saved.set(replacement);
-    h.stop.resolve();
-    await stopping;
-    expect(replacement.close).not.toHaveBeenCalled();
-    expect(h.bridge.saved.get()).toBe(replacement);
   });
 });
 
@@ -554,7 +352,6 @@ describe("actual desktop Quit collection", () => {
     let coreAlive = true;
     const events: string[] = [];
     const stopped = deferred<void>();
-    const saved = deferred<void>();
     const core = {
       close: vi.fn(async () => {
         events.push("core");
@@ -563,22 +360,12 @@ describe("actual desktop Quit collection", () => {
     };
     const connector = connectorPresent ? {} : null;
     const inFlightStart = Promise.resolve();
-    const savedChat = {
-      close: vi.fn(async () => {
-        events.push("saved-chat");
-        expect(coreAlive).toBe(true);
-        await saved.promise;
-      }),
-    };
     const stop = vi.fn(async () => {
       events.push("connector");
       expect(coreAlive).toBe(true);
       await stopped.promise;
     });
-    const owner = {
-      saved: createCell<unknown>(savedChat),
-      relay: createCell<unknown>(null),
-    };
+    const owner = { relay: createCell<unknown>(null) };
     const context = vm.createContext({
       observeOperation,
       operationsStore: () => ({ record() {} }),
@@ -608,14 +395,11 @@ describe("actual desktop Quit collection", () => {
     const collect = collectFromContext(context);
     return {
       context,
-      bridge: owner,
       collect,
       core,
       connector,
       inFlightStart,
-      savedChat,
       stopped,
-      saved,
       stop,
       events,
     };
@@ -627,7 +411,6 @@ describe("actual desktop Quit collection", () => {
     const close = vi.fn(() => original.promise);
     h.context.ownedLocalRuntimes.set({ close }, "local-runtime-1");
     const closers = h.collect({ deadlineAt: Date.now() + 1000 });
-    h.saved.resolve();
     const runtimeCloser = closers.find(
       (closer) => closer.name === "local-runtime-1",
     )!;
@@ -643,82 +426,54 @@ describe("actual desktop Quit collection", () => {
     await original.promise;
   });
 
-  it.each([false, true])(
-    "keeps original core through dependent closure (connector=%s)",
-    async (connectorPresent) => {
-      const h = harness(connectorPresent);
-      const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
-      const receipt = drainOwnedChildren(closers, 1_000);
-      if (connectorPresent) {
-        await vi.waitFor(() => expect(h.stop).toHaveBeenCalledTimes(1));
-        expect(h.stop).toHaveBeenCalledWith(
-          h.connector,
-          h.inFlightStart,
-          h.core,
-          h.savedChat,
-          undefined,
-          undefined,
-          expect.any(Number),
-        );
-        h.stopped.resolve();
-      }
-      await vi.waitFor(() =>
-        expect(h.savedChat.close).toHaveBeenCalledTimes(1),
-      );
-      expect(h.core.close).not.toHaveBeenCalled();
-      h.saved.resolve();
-      await expect(receipt).resolves.toEqual({
-        drained: true,
-        unconfirmed: [],
-      });
-      expect(h.events).toEqual(
-        connectorPresent
-          ? ["connector", "saved-chat", "core"]
-          : ["saved-chat", "core"],
-      );
-    },
-  );
+  it("keeps the original core until the connector has stopped", async () => {
+    const h = harness(true);
+    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
+    const receipt = drainOwnedChildren(closers, 1_000);
+    await vi.waitFor(() => expect(h.stop).toHaveBeenCalledTimes(1));
+    expect(h.stop).toHaveBeenCalledWith(
+      h.connector,
+      h.inFlightStart,
+      h.core,
+      undefined,
+      undefined,
+      expect.any(Number),
+    );
+    expect(h.core.close).not.toHaveBeenCalled();
+    h.stopped.resolve();
+    await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
+    expect(h.events).toEqual(["connector", "core"]);
+  });
 
-  it("captures original core, connector and saved-chat lifetimes before deferred closing", async () => {
+  it("captures original core and connector lifetimes before deferred closing", async () => {
     const h = harness(true);
     const replacementCore = { close: vi.fn(async () => undefined) };
-    const replacementSaved = { close: vi.fn(async () => undefined) };
     const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
     h.context.desktopGoCore = replacementCore;
-    h.bridge.saved.set(replacementSaved);
     h.context.secureMcpConnectorRuntime = {};
     const receipt = drainOwnedChildren(closers, 1_000);
     h.stopped.resolve();
-    h.saved.resolve();
     await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
     expect(h.stop).toHaveBeenCalledWith(
       h.connector,
       h.inFlightStart,
       h.core,
-      h.savedChat,
       undefined,
       undefined,
       expect.any(Number),
     );
     expect(h.core.close).toHaveBeenCalledTimes(1);
-    expect(h.savedChat.close).toHaveBeenCalledTimes(1);
     expect(replacementCore.close).not.toHaveBeenCalled();
-    expect(replacementSaved.close).not.toHaveBeenCalled();
-    expect(h.bridge.saved.get()).toBe(replacementSaved);
   });
 
-  it("runs saved-chat cleanup after the original connector rejection and keeps it separately unconfirmed", async () => {
+  it("keeps a rejected connector unconfirmed and still closes the core", async () => {
     const h = harness(true);
     const error = new Error("ORIGINAL_CONNECTOR_UNKNOWN");
     h.stop.mockImplementation(async () => {
       throw error;
     });
     const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
-    const receipt = drainOwnedChildren(closers, 1_000);
-    await vi.waitFor(() => expect(h.savedChat.close).toHaveBeenCalledTimes(1));
-    expect(h.core.close).not.toHaveBeenCalled();
-    h.saved.resolve();
-    await expect(receipt).resolves.toEqual({
+    await expect(drainOwnedChildren(closers, 1_000)).resolves.toEqual({
       drained: false,
       unconfirmed: ["connector"],
     });
@@ -731,7 +486,9 @@ describe("actual desktop Quit collection", () => {
   it("refuses a new captured core close when dependent cleanup finishes after collection's deadline", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
-    const h = harness(false);
+    const h = harness(true);
+    // No start in flight, so only the drain's own deadline bounds the stop.
+    h.context.connectorStartInFlight = null;
     const deadlineAt = Date.now() + 58_000;
     const closers = h.collect({ deadlineAt });
     const receipt = drainOwnedChildren(closers, 58_000, deadlineAt);
@@ -739,9 +496,9 @@ describe("actual desktop Quit collection", () => {
     await expect(receipt).resolves.toEqual({
       drained: false,
       // The saves wait behind the dependent, so they are not confirmed either.
-      unconfirmed: ["saved-chat-bridge", "live-task-saves", "go-core"],
+      unconfirmed: ["connector", "live-task-saves", "go-core"],
     });
-    h.saved.resolve();
+    h.stopped.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(h.core.close).not.toHaveBeenCalled();
     await expect(
@@ -751,7 +508,7 @@ describe("actual desktop Quit collection", () => {
 });
 
 // Retained Mac shutdown regressions from the pre-cloud integration.
-it.each(["connector", "saved-chat-bridge"])(
+it.each(["connector", "dependent"])(
   "keeps Go available until %s has finished, even if its closer is called first",
   async (name) => {
     let release!: () => void;

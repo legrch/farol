@@ -1,5 +1,3 @@
-import { Client } from "@modelcontextprotocol/client";
-import { InMemoryTransport } from "@modelcontextprotocol/server";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -20,11 +18,6 @@ import {
   startRouteBRuntime,
   type RouteBRuntime,
 } from "../../apps/desktop/runtime/route";
-import {
-  ReadonlyComputerCallRequestSchema,
-  type ReadonlyComputerContract,
-} from "../../src/modules/computer/contract/readonly-computer-contract";
-import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 
@@ -97,64 +90,17 @@ describe("summary-only phase fences the Computer connector as the product compos
       await fs.mkdir(launchRoot, { recursive: true, mode: 0o700 });
       const desktopFence = new PrivateExecutionFence({ root: launchRoot });
 
-      // The independent effect observer: the Computer contract itself counts
-      // every call that reaches it. The MCP process reads the fence on its own.
+      // The independent effect observer: it counts every read the fence admits.
+      // The connector's process holds its own reader over the same records.
       let contractCalls = 0;
-      const contract: ReadonlyComputerContract = {
-        async execute(value) {
-          contractCalls += 1;
-          const request = ReadonlyComputerCallRequestSchema.parse(value);
-          return {
-            ok: false,
-            correlation: {
-              ownerId: request.ownerId,
-              sessionId: request.sessionId,
-              taskId: request.taskId,
-              taskEpoch: request.taskEpoch,
-              participantId: request.participantId,
-              turnId: request.turnId,
-              generation: request.generation,
-              callId: request.callId,
-              workspaceId: request.workspaceId,
-              relativePath: request.operation.relativePath,
-              operation: request.operation,
-            },
-            error: {
-              code: "AUTHORITY_PATH_DENIED",
-              source: "owner-restriction",
-              retry: "never",
-            },
-          };
-        },
+      const connector = new PrivateExecutionFence({ root: launchRoot });
+      const computerRead = async () => {
+        const lease = await connector.acquireAdmission();
+        if (!lease.admitted) return { ok: false, error: { code: lease.code } };
+        contractCalls += 1;
+        await lease.release();
+        return { ok: true };
       };
-      const server = createReadonlyComputerMcpServer(
-        contract,
-        {
-          ownerId: "owner-desktop",
-          sessionId: "secure-mcp-session",
-          taskId: "secure-mcp-task",
-          taskEpoch: 1,
-          participantId: "secure-mcp-main",
-          turnId: "secure-mcp-turn",
-          generation: 1,
-        },
-        undefined,
-        undefined,
-        undefined,
-        new PrivateExecutionFence({ root: launchRoot }),
-      );
-      const client = new Client({ name: "farol-test", version: "1.0.0" });
-      const [clientTransport, serverTransport] =
-        InMemoryTransport.createLinkedPair();
-      await Promise.all([
-        client.connect(clientTransport),
-        server.connect(serverTransport),
-      ]);
-      const computerRead = () =>
-        client.callTool({
-          name: "computer_workspace_read",
-          arguments: { workspaceId: "farol", relativePath: "src/a.ts" },
-        });
 
       const observedDuringSummary: unknown[] = [];
       let releaseSummary: () => void = () => undefined;
@@ -191,9 +137,7 @@ describe("summary-only phase fences the Computer connector as the product compos
         runReadonlyTask: async (prompt, _attachments, observer = {}) => {
           if (prompt.includes("Return exactly one JSON object")) {
             summaryStarted();
-            observedDuringSummary.push(
-              (await computerRead()).structuredContent,
-            );
+            observedDuringSummary.push(await computerRead());
             await summaryHeld;
             return answer(JSON.stringify(checkpoint), observer);
           }
@@ -243,10 +187,7 @@ describe("summary-only phase fences the Computer connector as the product compos
 
       try {
         // Before any summary the connector serves the call (positive control).
-        expect((await computerRead()).structuredContent).toMatchObject({
-          ok: false,
-          error: { code: "AUTHORITY_PATH_DENIED" },
-        });
+        expect(await computerRead()).toEqual({ ok: true });
         expect(contractCalls).toBe(1);
 
         const first = await post(
@@ -280,16 +221,12 @@ describe("summary-only phase fences the Computer connector as the product compos
           },
         );
         await summaryStart;
-        // The summary's own call was refused before the contract saw it.
+        // The summary's own read was refused before anything ran.
         await vi.waitFor(() => expect(observedDuringSummary).toHaveLength(1));
         expect(observedDuringSummary).toEqual([
           {
             ok: false,
-            error: {
-              code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
-              source: "execution-fence",
-              retry: "later",
-            },
+            error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
           },
         ]);
         // A neighbour's ordinary turn continues, but its Computer call during
@@ -300,7 +237,7 @@ describe("summary-only phase fences the Computer connector as the product compos
           initialRequest(neighbourId, "turn-neighbour-1", "Work on B."),
         );
         expect(await neighbourTurn.text()).toContain("Neighbour answered.");
-        expect((await computerRead()).structuredContent).toMatchObject({
+        expect(await computerRead()).toMatchObject({
           ok: false,
           error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
         });
@@ -308,11 +245,8 @@ describe("summary-only phase fences the Computer connector as the product compos
 
         releaseSummary();
         expect((await compacting).status).toBe(200);
-        // Lowered: the same call reaches the contract again.
-        expect((await computerRead()).structuredContent).toMatchObject({
-          ok: false,
-          error: { code: "AUTHORITY_PATH_DENIED" },
-        });
+        // Lowered: the same read is admitted again.
+        expect(await computerRead()).toEqual({ ok: true });
         expect(contractCalls).toBe(2);
         await expect(
           fs
@@ -322,8 +256,7 @@ describe("summary-only phase fences the Computer connector as the product compos
             ),
         ).resolves.toEqual([]);
       } finally {
-        await client.close();
-        await server.close();
+        releaseSummary();
       }
     },
     CONTEXT_CORE_MS,

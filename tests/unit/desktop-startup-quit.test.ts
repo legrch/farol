@@ -324,10 +324,8 @@ function fixture(
       initializeRouteBRuntime: opened("route-b"),
     },
     bridge: {
-      saved: { get: () => null, set: () => {} },
       relay: { get: () => null, set: () => {} },
       initializeCallerRelay: opened("caller-relay"),
-      initializeSavedChatBridge: opened("saved-bridge"),
     },
     modelHost: { syntheticModelTurnHandler: () => {} },
     chatGptWindowPresentationOption: () => ({}),

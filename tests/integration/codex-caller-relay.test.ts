@@ -7,7 +7,7 @@ import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,
 } from "../../src/apps/desktop/codex-caller-relay";
-import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
+import { CodexCallerRelayClient } from "../support/relay";
 
 const command = {
   type: "function",

@@ -19,7 +19,6 @@ import type {
   RouteBToolRelay,
   startRouteBRuntime,
 } from "../runtime/route";
-import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { ChatSessionRestored } from "../bridge/wire";
 import { createCell } from "../host/cell";
@@ -35,12 +34,9 @@ import { createCell } from "../host/cell";
 // same places it always did. Main keeps every other owner; each `let` there is
 // a late getter here, and the concrete constructors are ports.
 
-// What a summary's fence, the context controller and the saved-chat bridge
-// each need from the connector's execution fence.
-export type ExecutionFence = ContextFence &
-  Readonly<{
-    acquireAdmission: Parameters<typeof startSavedChatBridge>[1];
-  }>;
+// What a summary's fence and the context controller need from the connector's
+// execution fence.
+export type ExecutionFence = ContextFence;
 
 export type ContextHostPorts = Readonly<{
   statePaths: () => Readonly<{

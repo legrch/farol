@@ -40,7 +40,7 @@ import {
   type CodexCallerRelayOwnedResult,
   type CodexCallerRelayInvocation,
 } from "../../src/apps/desktop/codex-caller-relay";
-import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
+import { CodexCallerRelayClient } from "../support/relay";
 import {
   CodexCallerRelayOperationSchema,
   CodexCallerRelayResponseSchema,

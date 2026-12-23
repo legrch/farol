@@ -162,7 +162,6 @@ function harness() {
     desktopGoCore: core,
     connectorTaskAdmission: false,
     connectorStartInFlight: null,
-    savedChatBridgeRuntime: null,
     authorityTransitions: { current: () => "authority-change" },
     activeAuthorityChangeKind: command.kind,
     quitInProgress: false,
@@ -182,7 +181,6 @@ function harness() {
         _connector: unknown,
         _inFlight: unknown,
         _core: unknown,
-        _saved: unknown,
         _reason: unknown,
         parent: string,
       ) => {
@@ -227,7 +225,6 @@ function harness() {
     codexAgentOperationActive: () => unknown;
     computerMcpLifecycle: () => unknown;
     stopAndConfirmComputerMcp: (...args: unknown[]) => unknown;
-    savedChatBridgeRuntime: unknown;
     configureAdmittedProduct: (cmd: unknown) => unknown;
     statePaths: () => unknown;
     ownerComputerConsentDigest: (s: unknown) => unknown;
@@ -253,7 +250,6 @@ function harness() {
     computerMcpLifecycle: () => fixture.computerMcpLifecycle(),
     stopAndConfirmComputerMcp: (...args: unknown[]) =>
       fixture.stopAndConfirmComputerMcp(...args),
-    savedChatBridgeRuntime: () => fixture.savedChatBridgeRuntime,
     configureAdmittedProduct: (cmd: unknown) =>
       fixture.configureAdmittedProduct(cmd),
     statePaths: () => fixture.statePaths(),

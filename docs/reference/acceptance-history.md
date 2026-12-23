@@ -225,9 +225,8 @@ infrastructure. [The wire schema](../../api/desktop/v1/schema.json) remains cano
   identity and model-selection limits.
 - [Configuration/model discovery](../config-model-discovery.md) — policy and runtime
   catalogue; advertised models do not prove entitlement or successful inference.
-- [Persistent handoff](../persistent-chat-handoff-parity.md) and
-  [Claude candidate](../claude-handoff-candidate.md) — task/conversation contracts
-  with separate host, browser and live-account qualification.
+- [Persistent handoff](../persistent-chat-handoff-parity.md) — task/conversation
+  contracts with separate host, browser and live-account qualification.
 - [GitHub release contract](../github-release-contract.md),
   [package verification](../update-package-verifier.md), and
   [installed helper](../installed-update-helper.md) — exact publication, package and

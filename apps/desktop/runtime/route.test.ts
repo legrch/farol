@@ -8,7 +8,7 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
-import { CodexCallerRelayClient } from "../computer-mcp/codex-caller-relay-client";
+import { CodexCallerRelayClient } from "../../../tests/support/relay";
 import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,

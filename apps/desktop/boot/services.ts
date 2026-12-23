@@ -2,7 +2,6 @@ import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import { promises as rawFs } from "original-fs";
 import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-relay";
 import { createInstalledUpdateRuntime } from "../update/runtime";
-import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { createOperationLedger } from "../chat/ledger";
@@ -41,7 +40,6 @@ export function composeServices(
     buildEnvironment,
     runtimeEnvironment,
     isolatedE2EHome,
-    activeDesktopIdentity,
     statePaths,
     windowMode,
     allowPrimaryDisplay,
@@ -79,7 +77,6 @@ export function composeServices(
     liveTaskRoutes: () => done.liveTaskRoutes,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     installedUpdates: () => installedUpdates,
-    savedChatBridge: () => bridge.saved,
     powerMonitor: () => powerMonitor,
     desktopAdmission,
     authorityTransitions: cells.authority.transitions,
@@ -161,25 +158,12 @@ export function composeServices(
   // clean, so a stale block from a previous attempt is never shown as current
   // (UX34-07); the rule itself is unit-tested with the ledger.
   const chatGptSignInBlocked = new ChatGptSignInBlockLedger();
-  // The relay and the saved-chat bridge own their handles; the composition
-  // reads and clears them through the cells the owner exposes.
+  // The relay owns its handle; the composition reads it through the cell the
+  // owner exposes.
   const bridge = createBridge({
     statePaths,
     isolatedE2EHome,
-    runtimeEnvironment,
-    activeDesktopIdentity,
-    buildIdentity,
-    env: process.env,
-    configuration: cells.desk.configuration.get,
-    summaryExecutionFence: () => done.contextHost.fence.get(),
-    window: cells.view.window.get,
-    chatGptHomeUrl: cells.chat.homeUrl.get,
-    chatGptE2eOrigin: cells.chat.e2eOrigin.get,
-    createManagedChatGptRoute: done.createManagedChatGptRoute,
-    showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
     startCodexCallerRelay,
-    startSavedChatBridge,
-    createSavedChatHandoff: parts.createSavedChatHandoff,
   });
   exposeRelayDirectory(app, process.env, () => bridge.directoryWitness.get());
 

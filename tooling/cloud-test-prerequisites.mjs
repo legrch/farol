@@ -10,6 +10,7 @@ export const cloudDeferredFiles = Object.freeze(
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
       "native-verification-command.test.ts",
+      "shell-watchdog-native.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
@@ -18,7 +19,6 @@ export const cloudDeferredFiles = Object.freeze(
     })),
     ...[
       "replace-installed-preview.test.mjs",
-      "sandboxed-workspace-shell.test.ts",
       "installed-update-helper.test.mjs",
       "installed-update-helper-closed.test.mjs",
       "installed-update-helper-readiness.test.mjs",
@@ -101,13 +101,6 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite: "Proves Apple's xcrun selection and code signatures",
     },
     {
-      file: "tests/integration/readonly-computer-mcp.test.ts",
-      excludedTests: [
-        "runs Git status and head for the delegated participant under the macOS sandbox",
-      ],
-      prerequisite: "Runs the signed Apple Git under sandbox-exec",
-    },
-    {
       file: "tests/integration/supervised-update-backup.test.mjs",
       excludedTests: [
         "preserves a non-default symlink mode without following a dangling link",
@@ -142,7 +135,6 @@ export const nativeLockFiles = Object.freeze([
   "tests/integration/product-configuration-workspace-edit-lease.test.ts",
   "tests/integration/promotion-lease-descriptor.test.mjs",
   "tests/integration/promotion-lease-fence.test.ts",
-  "tests/integration/saved-chat-bridge.test.ts",
   "tests/integration/startup-promotion-lease-native.test.ts",
   "tests/integration/summary-execution-fence.test.ts",
   "tests/unit/lock-flags.test.ts",
@@ -155,14 +147,9 @@ export const nativeLockFiles = Object.freeze([
 export const nativeHelperFiles = Object.freeze([
   "src/modules/computer/app/service/readonly.test.ts",
   "src/modules/computer/infra/native/readonly.test.ts",
-  "tests/integration/dev-mcp-proof.test.ts",
-  "tests/integration/mutable-computer-action.test.ts",
-  "tests/integration/mutable-computer-mcp.test.ts",
   "tests/integration/native-mutable-workspace.test.ts",
   "tests/integration/readonly-computer-digest.test.ts",
-  "tests/integration/readonly-computer-mcp.test.ts",
   "tests/integration/repository-config-access.test.ts",
-  "tests/integration/workspace-bootstrap-mcp.test.ts",
 ]);
 
 export function cloudSelection(files) {

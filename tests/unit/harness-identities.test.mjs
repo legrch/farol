@@ -151,10 +151,6 @@ const allowlist = new Map([
     "tests/e2e/fixtures/go-read-discard-witness.mjs",
     "Asserts exact displayed multilingual read-canary content.",
   ],
-  [
-    "tests/e2e/codex-task-mcp.e2e.mjs",
-    "Asserts the displayed native-observer canary title.",
-  ],
 ]);
 const identities = ["preview", "dev", "owner-preview"].map((environment) =>
   desktopIdentity(environment, "/__identity_guard__"),

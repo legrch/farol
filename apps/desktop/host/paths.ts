@@ -24,13 +24,11 @@ export type DesktopStatePaths = {
   readonly secureMcpLaunch: string;
   readonly secureMcpCredential: string;
   readonly modelEndpoint: string;
-  readonly devMcpProof: string;
   readonly codexHostProbe: string;
   readonly codexHostRuntime: string;
   readonly codexAgentAssignments: string;
   readonly productAgentInputs: string;
   readonly workspaceMutations: string;
-  readonly savedChatHandoff: string;
   readonly summaryFenceRecovery: string;
   readonly callerRelay: string;
 };
@@ -61,13 +59,11 @@ export function desktopStatePaths(
     secureMcpLaunch: path.join(secureMcpConnector, "computer-authority"),
     secureMcpCredential: path.join(priv, "secure-mcp-connector"),
     modelEndpoint: path.join(priv, "model-endpoint"),
-    devMcpProof: path.join(priv, "dev-mcp-proof"),
     codexHostProbe: path.join(state, "codex-host-probe"),
     codexHostRuntime: path.join(state, "codex-host-runtime"),
     codexAgentAssignments: path.join(state, "native-agent-assignments"),
     productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
-    savedChatHandoff: path.join(state, "saved-chat-handoff"),
     summaryFenceRecovery: path.join(state, "summary-fence-recovery.json"),
     callerRelay: path.join(tmpdir, `farol-relay-${profile}`),
   });

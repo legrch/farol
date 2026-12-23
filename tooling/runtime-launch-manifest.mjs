@@ -201,14 +201,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
-      "computer.shell-watchdog",
-      computer + "sandboxed-workspace-shell.ts",
-      "SandboxedWorkspaceShell.startAdmitted",
-      "spawn",
-      "process.execPath",
-      "app-bundled-electron",
-    ),
-    launch(
       "release.helper-process-observation",
       release + "helper.ts",
       "captureInstalledProcessStart",

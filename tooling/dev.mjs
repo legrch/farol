@@ -753,7 +753,6 @@ export function devLaunchEnvironment(
     throw new Error("DEV_REVIEW_PROFILE_INVALID");
   }
   const owned = ownerLaunchEnvironment(environment);
-  if (reviewMarker !== undefined) delete owned.FAROL_SAVED_CHAT_PREVIEW;
   return {
     ...owned,
     PATH: `${nodeBinDirectory}:${owned.PATH}`,
