@@ -5203,6 +5203,906 @@
       ]
     },
     {
+      "name": "a historical journal with no journal",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with only its root",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [{ "at": "" }],
+          "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with no record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [{ "at": "" }, { "at": "mutations" }],
+          "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a completed record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "ok",
+          "ev": {
+            "kind": "computer.workspace-mutation",
+            "operationId": "00000000-0000-4000-8000-0000000000ee",
+            "workspaceId": "00000000-0000-4000-8000-000000000001",
+            "relativePath": "notes/a.txt",
+            "operation": "edit",
+            "bytes": 12,
+            "replacements": 1,
+            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
+            "resultRetention": "durable",
+            "redelivered": true
+          },
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a completed record of a new file",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"write\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":null,\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "ok",
+          "ev": {
+            "kind": "computer.workspace-mutation",
+            "operationId": "00000000-0000-4000-8000-0000000000ee",
+            "workspaceId": "00000000-0000-4000-8000-000000000001",
+            "relativePath": "notes/a.txt",
+            "operation": "write",
+            "bytes": 12,
+            "replacements": 1,
+            "beforeSha256": null,
+            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
+            "resultRetention": "durable",
+            "redelivered": true
+          },
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record failed with WORKSPACE_MUTATION_CONFLICT",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_CONFLICT\",\"source\":\"native-workspace\"}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_CONFLICT",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record failed with AUTHORITY_PATH_DENIED",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"AUTHORITY_PATH_DENIED\",\"source\":\"computer-policy\"}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_WRITE_APPROVAL_REQUIRED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record failed with WORKSPACE_HELPER_FAILED",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"operation-store\"}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_FAILED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a prepared record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"prepared\",\"outcome\":null}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": ["uncertain"],
+          "d": "0da2d019fe95134a"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "2796e67f48937d2d"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with an unknown record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"outcome_unknown\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_OUTCOME_UNKNOWN\",\"source\":\"operation-store\"}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": ["uncertain"],
+          "d": "0da2d019fe95134a"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "2796e67f48937d2d"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record of another folder",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-00000000000c\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record of another generation",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":2,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with only the record of another edit",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/8c95efb041437b65f4cec15ccb279f4435bd4b7c59b8af3f554b0b33de8d6255.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a corrupt record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record with an unknown field",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}},\"extra\":true}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record of another kind",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_run\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record of another schema",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":2,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a completed record without a receipt",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":null}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a failed record that is unknown",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_OUTCOME_UNKNOWN\",\"source\":\"operation-store\"}}}\n"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with an empty record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": ""
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record of the largest size",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
+              "size": 65536
+            }
+          ],
+          "r": "ok",
+          "ev": {
+            "kind": "computer.workspace-mutation",
+            "operationId": "00000000-0000-4000-8000-0000000000ee",
+            "workspaceId": "00000000-0000-4000-8000-000000000001",
+            "relativePath": "notes/a.txt",
+            "operation": "edit",
+            "bytes": 12,
+            "replacements": 1,
+            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
+            "resultRetention": "durable",
+            "redelivered": true
+          },
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with an oversized record",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
+              "size": 65537
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record others can read",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
+              "mode": 416
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record with a second name",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            },
+            {
+              "at": "mutations/other",
+              "hard": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record that is a link",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "kept",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "link": "../kept"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record that is a directory",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a record still being written",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "mutations" },
+            {
+              "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
+              "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
+            },
+            {
+              "at": "mutations/.697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json.tmp-1",
+              "text": "{"
+            }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with records others can list",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [{ "at": "" }, { "at": "mutations", "mode": 488 }],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a root others can list",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [{ "at": "", "mode": 493 }, { "at": "mutations" }],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with records behind a link",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "" },
+            { "at": "kept" },
+            { "at": "mutations", "link": "kept" }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a root that is a link",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [
+            { "at": "../kept" },
+            { "at": "../kept/mutations" },
+            { "at": "", "link": "kept" }
+          ],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
+      "name": "a historical journal with a root that is a file",
+      "document": "legacy",
+      "steps": [
+        {
+          "op": "observe",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "journal": [{ "at": "", "text": "x" }],
+          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+          "e": [],
+          "d": "71a7223010524189"
+        },
+        {
+          "op": "ack",
+          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "r": "ok",
+          "e": ["clear", "release"],
+          "d": "25c07b5be5b84c03"
+        }
+      ]
+    },
+    {
       "name": "a launch over folders that stand",
       "document": "ready",
       "steps": [
