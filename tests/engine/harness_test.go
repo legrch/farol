@@ -206,6 +206,17 @@ func (p *peer) await(id string) wire.Response {
 	}
 }
 
+// outcome is that of a request that was started; a protocol error is a
+// failure.
+func (p *peer) outcome(id string) wire.Outcome {
+	p.t.Helper()
+	response := p.await(id)
+	if response.Error != nil || response.Result == nil {
+		p.t.Fatalf("protocol error %+v", response.Error)
+	}
+	return *response.Result
+}
+
 // call answers the outcome of one request; a protocol error is a failure.
 func (p *peer) call(method string, body any, operation string) wire.Outcome {
 	p.t.Helper()

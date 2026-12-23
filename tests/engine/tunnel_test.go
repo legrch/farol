@@ -24,6 +24,9 @@ import (
 // the vendor's tunnel-client.
 const standInName = "tunnel-client"
 
+// holdName is the file in HOME that keeps the stand-in from getting ready.
+const holdName = "hold-client"
+
 // tunnelClient stands in for the tunnel-client: the three commands the engine
 // runs, the health file and the readiness endpoint on loopback. It reaches no
 // service. Each run notes its command and the names of its environment in HOME.
@@ -50,6 +53,13 @@ func tunnelClient() int {
 	}
 	if !noted("listens http://" + listener.Addr().String() + "\n") {
 		return 1
+	}
+	// A test holds a start under way by this file.
+	for {
+		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), holdName)); err != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	// The engine refuses an empty health file, so it appears whole.
 	written := flags["--health.url-file"] + ".new"
