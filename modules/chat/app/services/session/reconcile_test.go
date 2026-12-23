@@ -161,6 +161,25 @@ func TestRecoverConcludes(t *testing.T) {
 	}
 }
 
+// Nothing is concluded or lowered until everything was read.
+func TestRecoverReadsEverythingFirst(t *testing.T) {
+	concludable := session.New(binding)
+	concluded := "CHECKPOINT_CONTENT_INVALID"
+	concludable.Phase, concludable.BlockedCode = session.Blocked, &concluded
+	concludable.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
+	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
+	store, f := newMemory(), &fences{}
+	store.sessions[binding] = concludable
+	e := newEngine(store)
+	result, err := Recover(context.Background(), RecoverDependencies{
+		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
+		Store: store, Engine: e, Fence: f,
+	}, RecoverCommand{})
+	if err != nil || result.Status != FenceKept || len(e.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
+		t.Fatal(result, err, e.effects, f.reconciled)
+	}
+}
+
 func TestViews(t *testing.T) {
 	store := newMemory()
 	if view, found := Shown(context.Background(), store, binding); found {

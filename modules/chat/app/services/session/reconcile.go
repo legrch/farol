@@ -8,6 +8,7 @@ package session
 import (
 	"context"
 	"regexp"
+	"slices"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -61,7 +62,9 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 	if err != nil {
 		return kept(storeUnreadable)
 	}
-	var open []client.FencedSummary
+	// Everything is read before anything is concluded: a start that cannot
+	// read it all changes nothing.
+	var unproven []unfinished
 	for _, task := range tasks {
 		if !task.Readable {
 			return kept(taskUnreadable)
@@ -70,11 +73,27 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 		if err != nil {
 			return kept(storeUnreadable)
 		}
+		// A prepared attempt never reached the page.
+		attempts = slices.DeleteFunc(slices.Clone(attempts), func(a session.Attempt) bool { return a.Phase == session.Prepared })
+		if len(attempts) == 0 {
+			continue
+		}
+		current, found, err := deps.Store.Load(ctx, task.Binding)
+		if err != nil {
+			return kept(storeUnreadable)
+		}
 		for _, attempt := range attempts {
-			// A prepared attempt never reached the page.
-			if attempt.Phase != session.Prepared && !concluded(ctx, deps, task.Binding, attempt.OperationID) {
-				open = append(open, client.FencedSummary{OperationID: attempt.OperationID, TaskID: task.Binding.TaskID})
+			one := unfinished{binding: task.Binding, operation: attempt.OperationID}
+			if found {
+				one.stored = &current
 			}
+			unproven = append(unproven, one)
+		}
+	}
+	var open []client.FencedSummary
+	for _, one := range unproven {
+		if !concluded(ctx, deps, one) {
+			open = append(open, client.FencedSummary{OperationID: one.operation, TaskID: one.binding.TaskID})
 		}
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -85,15 +104,23 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 	return &RecoverResult{Status: FenceReconciled, Unresolved: len(open)}, nil
 }
 
+// unfinished is a summary that may have left, with the session of its task when
+// one is stored.
+type unfinished struct {
+	binding   session.Binding
+	operation string
+	stored    *session.Session
+}
+
 // concluded finishes what a process left between storing a compaction blocked
 // by its completed turn and dropping the attempt of that turn.
-func concluded(ctx context.Context, deps RecoverDependencies, binding session.Binding, operation string) bool {
-	current, found, err := deps.Store.Load(ctx, binding)
-	if err != nil || !found || current.Phase != session.Blocked || current.BlockedCode == nil || !turnOver(*current.BlockedCode) {
+func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bool {
+	current := one.stored
+	if current == nil || current.Phase != session.Blocked || current.BlockedCode == nil || !turnOver(*current.BlockedCode) {
 		return false
 	}
-	ask, ok := summaryAsk(current)
-	return ok && ask.Request.OperationID == operation && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
+	ask, ok := summaryAsk(*current)
+	return ok && ask.Request.OperationID == one.operation && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
 }
 
 // View is what a task shows of its context. An empty Source is none.
