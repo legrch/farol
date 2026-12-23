@@ -40,7 +40,7 @@ type recorded struct {
 // same log lines, settings and facts.
 func TestReportIsTheRecordedFile(t *testing.T) {
 	inputs, err := filepath.Glob(filepath.Join("testdata", "*.input.json"))
-	if err != nil || len(inputs) != 8 {
+	if err != nil || len(inputs) != 9 {
 		t.Fatal(inputs, err)
 	}
 	for _, path := range inputs {
