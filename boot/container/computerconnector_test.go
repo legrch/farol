@@ -2051,10 +2051,7 @@ ingress computer.check.claim false | refused invalid_ingress_request | refused i
 ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.prepare false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.continuity.status false | refused invalid_ingress_request | error COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)
-ingress computer.settings.inspect true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.settings.search true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.settings.snapshot true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE

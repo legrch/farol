@@ -78,7 +78,6 @@
     "computer.folder.observe": "effect",
     "computer.folder.acknowledge": "effect",
     "computer.settings.list": "read",
-    "computer.settings.snapshot": "read",
     "computer.settings.edit": "effect",
     "computer.settings.mutation.read": "read",
     "chat.conversation.state": "read",
@@ -105,14 +104,12 @@
     "computer.launch.observe": "read",
     "computer.launch.drain": "effect",
     "computer.launch.release": "effect",
-    "computer.settings.search": "read",
     "task.model.resolve": "read",
     "task.models.describe": "read",
     "chat.archive.list": "read",
     "chat.archive.read": "read",
     "computer.connector.polling": "read",
     "computer.connector.health": "read",
-    "computer.settings.inspect": "read",
     "computer.selftest.marker.begin": "effect",
     "computer.selftest.marker.history": "read",
     "computer.selftest.reserve": "effect",
@@ -3702,49 +3699,6 @@
         }
       }
     },
-    "ComputerSettingsSnapshotRequest": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        }
-      }
-    },
-    "ComputerSettingsSnapshotResponse": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "root": {
-          "type": "ComputerSettingsRoot"
-        },
-        "bytes": {
-          "type": "uint32",
-          "maximum": 262144
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
-      }
-    },
     "ComputerSettingsEditRequest": {
       "type": "object",
       "fields": {
@@ -5494,61 +5448,6 @@
         }
       }
     },
-    "ComputerSettingsSearchRequest": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "pattern": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        }
-      }
-    },
-    "ComputerSettingsSearchResponse": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "pattern": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "root": {
-          "type": "ComputerSettingsRoot"
-        },
-        "matches": {
-          "type": "json",
-          "description": "At most 100 ComputerSearchMatch values, validated by both adapters."
-        },
-        "resultLimited": {
-          "type": "boolean"
-        },
-        "scanLimited": {
-          "type": "boolean"
-        }
-      }
-    },
     "TaskModelPolicyRequest": {
       "type": "object",
       "fields": {
@@ -6288,66 +6187,6 @@
         },
         "status": { "type": "text", "values": ["partial", "fail", "unknown"] },
         "steps": { "type": "ComputerSelfTestStep[]", "maxItems": 16 }
-      }
-    },
-    "ComputerSettingsInspectRequest": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        }
-      }
-    },
-    "ComputerSettingsInspectResponse": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "root": {
-          "type": "ComputerSettingsRoot"
-        },
-        "writableByOthers": {
-          "type": "boolean",
-          "optional": true,
-          "description": "Present and true when the inspected root is writable by other users of this Mac (mode bits 0022)."
-        },
-        "gitMetadata": {
-          "type": "ComputerSettingsGitMetadata",
-          "optional": true,
-          "description": "Where Git keeps the repository of the inspected workspace root; absent when there is nothing to approve."
-        }
-      }
-    },
-    "ComputerSettingsGitMetadata": {
-      "type": "object",
-      "fields": {
-        "gitDirectory": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "commonDirectory": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        }
       }
     },
     "CoreFreshStatus": {

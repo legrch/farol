@@ -435,7 +435,7 @@ it.each([
   "core.handshake",
   "core.status",
   "computer.settings.document.publish",
-  "computer.settings.snapshot",
+  "computer.settings.list",
   "task.create",
   "unknown",
 ])("withholds route %s without a write", async (method) => {
