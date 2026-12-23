@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { BridgeError, Client, RequestNotSentError } from "./client.ts";
+import { Decoder, frame } from "./frame.ts";
 import { TunnelBridge } from "./tunnel.ts";
-import type { Json, Outcome } from "./wire.ts";
+import type { Json, Outcome, Request } from "./wire.ts";
 
 const context = { profileId: "p", backendGeneration: "g" };
 
@@ -113,5 +117,103 @@ describe("tunnel transport", () => {
     await expect(h.tunnel.observe({ next: true })).rejects.toThrow(
       "invalid_request",
     );
+  });
+});
+
+// The real framed client over in-memory pipes: the test answers when it likes,
+// as a core does whose reader is held by a serial handler.
+const clients: Client[] = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const client of clients.splice(0)) await client.close();
+});
+async function piped() {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    exitCode: 0,
+    signalCode: null,
+  });
+  const requests: Request[] = [];
+  const reply = (request: Request, data: unknown) =>
+    child.stdout.write(
+      frame({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { status: "ok", requestId: request.id, context, data },
+      }),
+    );
+  const decoder = new Decoder();
+  child.stdin.on("data", (bytes: Buffer) =>
+    decoder.push(bytes, (raw) => {
+      const request = raw as Request;
+      requests.push(request);
+      if (request.method === "core.handshake")
+        reply(request, {
+          protocolMajor: 1,
+          protocolMinor: 0,
+          buildId: "build",
+          ...context,
+          capabilities: [],
+          maxFrameBytes: 1048576,
+        });
+    }),
+  );
+  child.stdin.on("end", () => child.emit("close", 0, null));
+  const client = new Client(child as unknown as ChildProcessWithoutNullStreams);
+  clients.push(client);
+  await client.handshake(
+    {
+      protocolMajor: 1,
+      protocolMinor: 0,
+      buildId: "build",
+      profileId: "p",
+    },
+    1000,
+  );
+  vi.useFakeTimers();
+  return { client, requests, reply, tunnel: new TunnelBridge(client) };
+}
+
+const seen = {
+  state: { running: false, unresolved: false, stops: "0" },
+};
+const finished = { ...seen, done: { job: "7", status: "ok" } };
+
+describe("the long read of the queue", () => {
+  it("expires alone and still delivers a late answer with its job", async () => {
+    const h = await piped();
+    const late = vi.fn();
+    const first = h.tunnel.observe({ next: true }, late);
+    const expired = expect(first).rejects.toMatchObject({
+      code: "tunnel_read_expired",
+    });
+    const held = h.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expired;
+    // The core lives and takes the next read.
+    const second = h.tunnel.observe({});
+    h.reply(held, finished);
+    h.reply(h.requests.at(-1)!, seen);
+    expect(await second).toEqual(seen);
+    expect(late).toHaveBeenCalledExactlyOnceWith(finished);
+    expect(h.client.verifiedContext).toEqual(context);
+  });
+
+  it("bounds the reads it still awaits, and no other call", async () => {
+    const h = await piped();
+    const reads = Array.from({ length: 16 }, () =>
+      h.tunnel.observe({ next: true }, () => {}).catch(() => undefined),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Promise.all(reads);
+    await expect(
+      h.tunnel.observe({ next: true }, () => {}),
+    ).rejects.toBeInstanceOf(RequestNotSentError);
+    const sent = h.requests.length;
+    void h.client.request("core.status", {}).catch(() => undefined);
+    expect(h.requests.length).toBe(sent + 1);
+    h.reply(h.requests.at(-1)!, { alive: true });
   });
 });

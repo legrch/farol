@@ -1,5 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BridgeError, RequestNotSentError } from "../bridge/client.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "../bridge/client.ts";
 import type {
   Admission,
   TunnelBridge,
@@ -356,6 +360,8 @@ export class SecureMcpConnectorRuntime {
           verdict: seen?.verdict ?? "unknown",
         };
       } catch (error) {
+        // An answer not yet here is no evidence either.
+        if (error instanceof ReadExpiredError) return null;
         if (!notTaken(error)) return { healthy: false, verdict: "unknown" };
         const wait = resamplePausesMillis[attempt];
         if (wait === undefined) return null;
@@ -638,6 +644,8 @@ export class SecureMcpConnectorRuntime {
         try {
           seen = await this.look(link, { next: true });
         } catch (error) {
+          // Its answer is still awaited; the next read goes on meanwhile.
+          if (error instanceof ReadExpiredError) continue;
           if (!notTaken(error)) break;
           await pause(pauseMillis);
           continue;
@@ -661,8 +669,16 @@ export class SecureMcpConnectorRuntime {
     link: TunnelLink,
     ask: ComputerTunnelObserve,
   ): Promise<ComputerTunnelObservation> {
-    const seen = await link.tunnel.observe(ask);
+    // An answer after its deadline brings what it took from the queue. Its
+    // state is as old as the read.
+    const seen = await link.tunnel.observe(ask, (late) => this.take(late));
     this.state = seen.state;
+    this.take(seen);
+    return seen;
+  }
+
+  // What a read took from the queue.
+  private take(seen: ComputerTunnelObservation): void {
     if (seen.report) this.report(seen.report);
     if (seen.admit !== undefined) {
       const yes = this.answering.get(seen.admit);
@@ -676,7 +692,6 @@ export class SecureMcpConnectorRuntime {
         resolve(seen.done);
       } else this.finished.set(seen.done.job, seen.done);
     }
-    return seen;
   }
 
   // A read that may simply fail: absent evidence, never a positive one.

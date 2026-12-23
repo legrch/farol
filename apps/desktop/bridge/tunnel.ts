@@ -10,6 +10,7 @@ import {
   type ComputerTunnelProbe,
   type ComputerTunnelStart,
   type Json,
+  type Outcome,
 } from "./wire.ts";
 
 // The transport to Go's tunnel owner. It carries one call and says which of
@@ -106,18 +107,37 @@ export class TunnelBridge {
     );
   }
 
-  /** One read. A failure throws and says nothing about the tunnel. */
+  /**
+   * One read. A failure throws and says nothing about the tunnel. A read that
+   * expires throws alone, and its answer goes to `late` when it comes: it may
+   * carry the end of a job.
+   */
   async observe(
     body: ComputerTunnelObserve,
+    late?: (observation: ComputerTunnelObservation) => void,
   ): Promise<ComputerTunnelObservation> {
     const id = randomUUID();
     const outcome = await this.client.request(
       "computer.tunnel.observe",
       body as unknown as Json,
-      { id, timeoutMs: timeoutMillis },
+      {
+        id,
+        timeoutMs: timeoutMillis,
+        ...(late
+          ? {
+              late: (answer: Outcome) => {
+                if (answer.requestId === id) late(this.observed(answer));
+              },
+            }
+          : {}),
+      },
     );
     if (!validate("Outcome", outcome) || outcome.requestId !== id)
       throw new BridgeError("unknown", "tunnel_response_invalid");
+    return this.observed(outcome);
+  }
+
+  private observed(outcome: Outcome): ComputerTunnelObservation {
     if (outcome.status !== "ok")
       throw new BridgeError(
         outcome.status,

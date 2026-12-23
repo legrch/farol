@@ -4,7 +4,7 @@ import path from "node:path";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 
-import { BridgeError, type Client } from "../bridge/client";
+import { BridgeError, ReadExpiredError, type Client } from "../bridge/client";
 import { TunnelBridge } from "../bridge/tunnel";
 import type {
   ComputerTunnelDone,
@@ -54,6 +54,8 @@ function core() {
   const hooks = { pause: () => {} };
   // Reads that the core has no room for.
   let busy = 0;
+  // Whether the next read of the queue expires, and is answered late.
+  let expiring = false;
   const client = {
     get verifiedContext() {
       if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
@@ -62,7 +64,11 @@ function core() {
     async request(
       method: string,
       body: Json,
-      options: { id?: string; operationId?: string } = {},
+      options: {
+        id?: string;
+        operationId?: string;
+        late?: (outcome: unknown) => void;
+      } = {},
     ) {
       calls.push({ method, body });
       if (!alive) throw new BridgeError("unknown", "backend_unavailable");
@@ -82,7 +88,7 @@ function core() {
       if (method === "computer.tunnel.observe") {
         const ask = body as unknown as ComputerTunnelObserve;
         const next = ask.next ? queue.shift() : undefined;
-        return {
+        const answer = {
           ...outcome,
           status: "ok" as const,
           data: {
@@ -95,6 +101,12 @@ function core() {
             ...(ask.polling ? { polling: answers.polling } : {}),
           } as unknown as Json,
         };
+        if (expiring && ask.next) {
+          expiring = false;
+          setTimeout(() => options.late?.(answer), 0);
+          throw new ReadExpiredError();
+        }
+        return answer;
       }
       const name = method.slice("computer.tunnel.".length);
       // Go answers a withdraw with the job it was told of, and runs nothing.
@@ -159,6 +171,7 @@ function core() {
     answers,
     hooks,
     busy: (reads: number) => (busy = reads),
+    expire: () => (expiring = true),
     on: (name: string, ...next: Script[]) => scripts.set(name, next),
     sent: (name: string) =>
       calls.filter((call) => call.method === `computer.tunnel.${name}`),
@@ -697,6 +710,14 @@ describe("the desktop's side of Go's tunnel", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps watching after an expired read and takes its late answer", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.expire();
+    await tunnel.configure(configuration);
+    expect(host.sent("observe").length).toBeGreaterThan(1);
   });
 
   it("observes an exit, its report and what Go judges", async () => {
