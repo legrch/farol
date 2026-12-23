@@ -107,7 +107,6 @@ export const refusedCodes = [
   "UPDATE_FORWARD_ONLY",
   "process_audit_reference_invalid",
   "invalid_fresh_status",
-  "FRESH_START_SETTINGS_UNAVAILABLE",
   "STARTUP_PRESERVED_MUTATION_CONTRACT_UNSUPPORTED",
   "invalid_fresh_launch",
   "ABSENT",
