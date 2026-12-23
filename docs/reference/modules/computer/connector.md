@@ -315,6 +315,62 @@ the connector writers of `configuration/product.ts`. The native consent, the
 ChatGPT page, its admissions and the 45 second app receipt wait
 (`connector/wait.ts`) stay.
 
+## The Go owner of the automatic resume (not yet called)
+
+`app/services/resume` owns what Farol does by itself with the saved connection:
+at launch, after a command, after a delay over an unknown file mark and after an
+update that was called off. Nothing composes it yet: the desktop still does all
+of it (`connector/{resumption,resume,automatic,quiet}.ts`,
+`configuration/recheck.ts`).
+
+- One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
+  holds runs and the delay until `Wake`.
+- `Launch` resumes once. It starts nothing without the settled folder check,
+  after Quit, after an unclean end or once the owner took the connector over.
+  `Answered` looks again after a command.
+- `Stop` takes the owner's Stop at once: it cancels the start under way and waits
+  only for a drain or a start. No run that had begun starts anything afterwards.
+  The caller runs the ordinary Stop and then says `Stopped`.
+- After each folder check the settings must be exactly that check's one write
+  (`settings.OwnRefresh`); any other write wins over the resume.
+- A quiet drain needs nothing running or pending, both holds and a confirmed
+  stop. Only then is the drained record written.
+- `CalledOff` gives the connection back for exactly the record the update's drain
+  published, once.
+- The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
+  record port over `app/services/settings`.
+
+`tests/integration/connector-resume-cases.test.ts` records each path of the
+desktop with the order of its calls; `tests/integration/resume` replays them. The
+rows are recorded again while the desktop still does this, and are frozen at the
+switch.
+
+Where Go differs, on purpose:
+
+- A connector that is gone with an effect still open is not recorded as drained.
+  The desktop records it when the effect turns open during the run.
+- A Stop that had nothing to write still keeps the run under way from starting.
+- An owner's Stop also refuses a called-off update's start, and each such record
+  is answered once.
+- Looks after several commands coalesce into one.
+
+### The switch
+
+| Desktop today                                                  | Becomes                               |
+| -------------------------------------------------------------- | ------------------------------------- |
+| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup             |
+| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped` |
+| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                           |
+| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                           |
+| The power events                                               | `Suspend` and `Wake`                  |
+| Quit                                                           | `Close`                               |
+
+It needs wire methods for those calls; adapters for the connector (`State`,
+`Start`, `Stop`), the folder check and its withdrawal, the two holds, the
+measured root and the timers; and one port that answers from memory whether the
+desktop quits or installs, an Agent runs, or a workspace edit or ChatGPT task uses
+the connector. It deletes the five files above and their tests.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
