@@ -370,6 +370,13 @@ func (c tunnels) Stop() error {
 	}
 	return err
 }
+func (c tunnels) Closing(announce bool) {
+	if announce {
+		c.w.call("closing")
+	} else {
+		c.w.call("closing-back")
+	}
+}
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
 	defer c.w.mu.Unlock()

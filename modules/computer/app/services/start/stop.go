@@ -37,14 +37,18 @@ func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (cap
 		closure, err := s.deps.Session.Close(ctx)
 		return closure, err == nil
 	}
+	// Publishing the durable Stop can end the tunnel before Stop is asked: its
+	// owner is told first, and told again where the stop failed.
+	s.deps.Tunnel.Closing(true)
 	revision, err := s.deps.Lifecycle.BeginStop(ctx)
 	if err == nil {
 		*seen = revision
 		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Tunnel.Stop())
 	}
 	closure, closed := s.deps.Session.Close(ctx)
-	if errors.Join(err, closed) != nil {
+	if errors.Join(err, closed) != nil || s.deps.Lifecycle.ConfirmStop(ctx, revision) != nil {
+		s.deps.Tunnel.Closing(false)
 		return closure, false
 	}
-	return closure, s.deps.Lifecycle.ConfirmStop(ctx, revision) == nil
+	return closure, true
 }

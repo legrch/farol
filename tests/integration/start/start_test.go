@@ -83,6 +83,9 @@ var narrowed = map[string]string{
 // is recorded for it.
 var alike = map[string]string{"is quit during configure": "is cancelled during configure"}
 
+// Closing changes nothing, and the rows do not list it.
+func (tunnel) Closing(bool) {}
+
 // sends are the calls after which a command may no longer answer refused.
 var sends = []string{"begin-stop", "close-session", "receipt-clear", "open", "prepare", "configure", "doctor", "start"}
 

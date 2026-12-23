@@ -118,6 +118,7 @@ type StartTunnel interface {
 	Doctor(context.Context, client.TunnelDoctor) error
 	Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error)
 	Stop() error
+	Closing(bool)
 	State() client.TunnelState
 }
 

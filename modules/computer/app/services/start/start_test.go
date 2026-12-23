@@ -132,6 +132,8 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 func TestEveryEffectIsAskedAbout(t *testing.T) {
 	unasked := []string{"original-stop", "probe", "verify", "key", "resources",
 		"wait-stop", "tunnel-stop", "close-session", "confirm-stop", "runtime:ready"}
+	// The announcement of a Stop changes nothing.
+	unasked = append(unasked, "closing")
 	launch := [][2]string{
 		{"receipt-clear", "key"}, {"open", "receipt-clear"}, {"prepare", "open"}, {"configure", "resources"},
 		{"profile-write", "writing"}, {"doctor", "diagnosing"}, {"start", "preparing"}, {"challenge", "runtime:ready"},

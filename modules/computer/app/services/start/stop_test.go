@@ -10,18 +10,22 @@ import (
 )
 
 func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
-	whole := []string{"original-stop", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"}
+	// The closing is announced before the durable Stop and taken back where the
+	// stop failed.
+	whole := []string{"original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session",
+		"confirm-stop"}
+	failed := func(calls []string) []string { return append(slices.Clone(calls), "closing-back") }
 	for _, c := range []struct {
 		fails   string
 		stopped bool
 		calls   []string
 	}{
 		{"", true, whole},
-		{"begin-stop", false, []string{"original-stop", "begin-stop", "close-session"}},
-		{"wait-stop", false, whole[:5]},
-		{"tunnel-stop", false, whole[:5]},
-		{"close-session", false, whole[:5]},
-		{"confirm-stop", false, whole},
+		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "close-session", "closing-back"}},
+		{"wait-stop", false, failed(whole[:6])},
+		{"tunnel-stop", false, failed(whole[:6])},
+		{"close-session", false, failed(whole[:6])},
+		{"confirm-stop", false, failed(whole)},
 		{"original-stop", false, whole[:1]},
 	} {
 		w, s := newWorld(t, "ready")
@@ -37,7 +41,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	for running, want := range map[bool][]string{
 		false: {"original-stop", "close-session"},
-		true:  {"original-stop", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"},
+		true:  {"original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"},
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.running = true, running
