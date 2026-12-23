@@ -101,7 +101,9 @@ What a summary may claim is read from the original history the store holds
 (`domain/session/evidence.go`): the receipts, the calls with no result and what
 the checkpoint the history carries had proven. The desktop reads that checkpoint
 off the host's wire and uploads it beside the page's answer; where the store has
-its own record of it, that record counts. `tests/fixtures/history-facts.json`
+its own record of it, that record counts, and the uploaded copy only once the
+store has proven it has none. A record that cannot be read concludes nothing: the
+turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
 holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
 too: `chat.session.open` answers them and the desktop's codec applies them.
 

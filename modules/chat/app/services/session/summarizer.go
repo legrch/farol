@@ -457,7 +457,10 @@ func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original sess
 	case !agrees:
 		return unsettled(unresolved)
 	}
-	receipt := s.accept(ctx, key, original, answer)
+	receipt, err := s.accept(ctx, key, original, answer)
+	if err != nil {
+		return session.SummaryReceipt{}, err
+	}
 	// An unusable output keeps its attempt and its fence until the caller has
 	// stored that the compaction is blocked: see Conclude.
 	if receipt.Outcome == session.ReceiptCompleted {
@@ -521,7 +524,8 @@ func sourceCursor(url string) string { return "conversation:" + digestText(url) 
 
 // carried is the content of the checkpoint a history brings with it, or nil.
 // The store's own record of that checkpoint, where it has one, outweighs what
-// came back over the host's wire.
+// came back over the host's wire, which is used only once that record is proven
+// absent. A record that cannot be read is ErrSummaryUnread.
 func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, brought any) (*session.Content, error) {
 	if brought == nil {
 		return nil, nil
@@ -531,7 +535,10 @@ func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, bro
 		return nil, err
 	}
 	kept, found, err := s.deps.Checkpoints.Checkpoint(context.WithoutCancel(ctx), binding, envelope.CheckpointID)
-	if err == nil && found {
+	switch {
+	case err != nil:
+		return nil, client.ErrSummaryUnread
+	case found:
 		return &kept.Content, nil
 	}
 	return &envelope.Content, nil
@@ -539,13 +546,13 @@ func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, bro
 
 // accept judges the output of a completed turn and keeps it. The conversation
 // it is bound to is the one the turn ended in; no later read of the page is.
-func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
-	refuse := func(code string) session.SummaryReceipt {
+// An error concludes nothing: the turn is to be observed again.
+func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) (session.SummaryReceipt, error) {
+	refuse := func(code string) (session.SummaryReceipt, error) {
 		if !s.released(ctx, key) {
 			code = summaryCleanupFailed
 		}
-		receipt, _ := blocked(code)
-		return receipt
+		return blocked(code)
 	}
 	candidate, ok := session.Parse([]byte(answer.Output))
 	if !ok {
@@ -562,7 +569,16 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 		content.AttachmentRefs[i].Availability = "unavailable"
 	}
 	carried, err := s.carried(ctx, original.Binding, answer.Carried)
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrSummaryUnread):
+		// The page stays held, and its turn is asked for again.
+		if answer.Turn.UserID != "" {
+			release := s.lock()
+			s.pending[key] = answer.Turn
+			release()
+		}
+		return session.SummaryReceipt{}, err
+	case err != nil:
 		return refuse(err.Error())
 	}
 	facts := session.Proven(original.History, carried)
@@ -585,8 +601,7 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	if s.deps.Traces.PutSummary(context.WithoutCancel(ctx), summary) == nil {
 		_ = s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), original.Binding, original.OperationID)
 	}
-	receipt, _ := completedReceipt(summary, original.SourceBoundary)
-	return receipt
+	return completedReceipt(summary, original.SourceBoundary)
 }
 
 // Retire detaches the conversation a finished compaction replaced. A newer

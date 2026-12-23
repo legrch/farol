@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -711,21 +712,54 @@ func TestSummaryRetirement(t *testing.T) {
 	}
 }
 
+// A checkpoint the store cannot read says nothing of what the host brought
+// back: nothing is stored of the turn, its attempt and fence stay, and it is
+// observed again, never sent again.
+func TestASummaryOverAnUnreadableCheckpointIsObservedLater(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		w := newTurns(t, session.RetainedAgent)
+		w.original.History = broughtHistory()
+		w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlierCheckpoint("receipt-kept")
+		w.pages.answer.Carried = earlierCheckpoint("receipt-brought").Value()
+		w.kept.fail = "checkpoint"
+		_, err := w.s.Request(context.Background(), w.ask, w.original)
+		if !errors.Is(err, client.ErrSummaryUnread) || len(w.traces.summaries) != 0 || len(w.traces.attempts) != 1 ||
+			!w.fence.raised["operation-1"] || w.pages.disposed != 0 {
+			t.Fatal(restarted, err, w.traces.summaries, w.traces.attempts, w.fence.raised, w.pages.disposed)
+		}
+		if restarted {
+			w.restart()
+		}
+		w.kept.fail = ""
+		w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
+		content := w.traces.summaries["operation-1"].Content
+		if w.pages.observes != 1 || content.CompletedWork[0].EvidenceRefs[0] != "receipt-kept" {
+			t.Fatal(restarted, w.pages.observes, content)
+		}
+	}
+}
+
+func earlierCheckpoint(receipt string) session.Envelope {
+	return session.Envelope{
+		SchemaVersion: 1, CheckpointID: "checkpoint-earlier", OperationID: "operation-0",
+		ProviderOperationID: "provider-0", Binding: binding, Epoch: 1, Source: session.CanonicalHistory,
+		SourceBoundary: "boundary-0", SourceCursor: "cursor-0", CreatedAt: 1,
+		Provider: session.Provider{ProfileID: binding.ProviderProfileID, ModelID: binding.ModelID, Mode: binding.Mode},
+		Content: session.Content{Goal: "goal", NextSafeStep: "next",
+			CompletedWork: []session.Evidence{{Description: "sent by " + receipt, EvidenceRefs: []string{receipt}}}},
+	}
+}
+
+// broughtHistory holds one tool call with no result.
+func broughtHistory() []any {
+	return []any{session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
+		{Name: "name", Value: "exec"}}}
+}
+
 // The summary's own claims never decide what is proven: the stored history
 // does, with the checkpoint it brings, as that checkpoint is stored.
 func TestSummaryIsReconciledWithWhatTheHistoryProves(t *testing.T) {
-	earlier := func(receipt string) session.Envelope {
-		return session.Envelope{
-			SchemaVersion: 1, CheckpointID: "checkpoint-earlier", OperationID: "operation-0",
-			ProviderOperationID: "provider-0", Binding: binding, Epoch: 1, Source: session.CanonicalHistory,
-			SourceBoundary: "boundary-0", SourceCursor: "cursor-0", CreatedAt: 1,
-			Provider: session.Provider{ProfileID: binding.ProviderProfileID, ModelID: binding.ModelID, Mode: binding.Mode},
-			Content: session.Content{Goal: "goal", NextSafeStep: "next",
-				CompletedWork: []session.Evidence{{Description: "sent by " + receipt, EvidenceRefs: []string{receipt}}}},
-		}
-	}
-	history := []any{session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
-		{Name: "name", Value: "exec"}}}
+	earlier, history := earlierCheckpoint, broughtHistory()
 	for name, c := range map[string]struct {
 		stored bool
 		carry  string
