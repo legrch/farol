@@ -39,7 +39,8 @@ type StartReservation interface {
 }
 
 // StartSlot is the connector's one slot: whoever claims it excludes every other
-// start, check and verification.
+// start, check and verification. Checks and verifications claim it through
+// CheckSlot.
 type StartSlot interface {
 	// Claim takes it without waiting; false where another task holds it.
 	Claim() (release func(), ok bool)

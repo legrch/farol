@@ -353,7 +353,8 @@ does, taking none for a caller that stopped waiting. `desktop/lifecycle` answers
 the lifecycle port over `app/services/lifecycle` with `Owner`. The launch root's
 one [receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
-`Slot` of `infra/admission` is the task slot.
+`Slot` of `infra/admission` is the [task
+slot](#the-task-slot-in-checks-and-verifications).
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -476,10 +477,52 @@ Where Go differs from the desktop, on purpose:
 
 The switch deletes `connector/{start,recovery,watch}.ts`, the capture and
 recovery functions of `connector/supervisor.ts`, and their tests.
-`connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
-without an owner in Go, or with one that lacks a call:
+`connector/unrecorded.ts` stays while the desktop's Stop uses it.
 
-- the task slot in the checks and verifications, which do not claim it yet.
+### The task slot in checks and verifications
+
+`Slot` of `infra/admission` has two claims. A start, a resume's drain and a change
+of the authority or the key claim it alone (`Claim`). A check or a verification
+claims it as a check (`Check`): checks do not refuse each other, because one runs
+inside another (the desktop's connection check records the attachment before it
+ends), and the desktop's admissions keep two of the owner's apart. Each kind
+refuses the other at once; neither waits.
+
+A start never runs a check inside itself. It asks the tunnel client's doctor and
+publishes a challenge, and no check's owner. The resume gives its two holds back
+before it checks a folder, so that check claims the slot as any other.
+
+| Claimed by                        | Held                          | Refused with                                                        |
+| --------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING`                                         |
+| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`, or `CODEX_HOST_TASK_IN_PROGRESS` (Agent) |
+
+While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
+resume waits, the supervision neither records nor recovers, a change of the key
+answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
+`CONNECTOR_STOP_REQUIRED` and one that drains
+`AUTHORITY_CHANGE_IN_PROGRESS`.
+
+The hold of a connection check ends with its confirmation, its refusal, an
+unknown or unrecorded Send, and any preparation, arming or record of a Send that
+fails or loses its caller. A repeated step of a check that already got further
+leaves the hold, because its Send may be under way. The desktop can give a check
+up without a further call, so a check asked nothing for five minutes loses its
+hold. A record of what became of a Send, and the confirmation, are never refused
+for the slot.
+
+No Go owner covers the whole of an app check or of a deep test: the Send and the
+wait for the receipt are the desktop's, and Go sees no end of them. The desktop's
+own admissions cover them, and `computer.authority.hold` of kind `check`, when
+served, must claim with `Check`: an exclusive claim would refuse the very checks
+it covers.
+
+Not joined yet: `serve` composes no slot. `ConnectionCheckOwner.Holds`, custody's
+`Slot` and the folder owner's `Slot` take the start owner's one `Slot`; an owner
+without it claims nothing.
 
 ## The Go owner of the automatic resume (not yet called)
 

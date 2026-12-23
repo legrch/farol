@@ -44,6 +44,9 @@ var (
 	// recorded, but the connector slot could not open the window in which an
 	// argument-free status call acknowledges it. It is returned with ErrUnknown.
 	ErrSendUnrecorded = errors.New("COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED")
+	// ErrBusy refuses a step of a check while a start or a change holds the
+	// connector's slot: nothing was recorded, armed or sent.
+	ErrBusy = errors.New("COMPUTER_CONNECTION_CHECK_BUSY")
 )
 var uuid = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 var identity = regexp.MustCompile("^[A-Za-z0-9._:/-]{1,120}$")

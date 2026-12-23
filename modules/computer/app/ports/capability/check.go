@@ -80,3 +80,11 @@ type ConnectorVerification struct {
 	Truncated       bool
 	Catalogue       bool
 }
+
+// CheckSlot is the connector's slot as a check or a verification claims it for
+// as long as it lasts. It is refused, without waiting, while a start, a drain or
+// a change holds the slot, and refuses each of them until released. Checks do
+// not refuse each other.
+type CheckSlot interface {
+	Check() (release func(), ok bool)
+}

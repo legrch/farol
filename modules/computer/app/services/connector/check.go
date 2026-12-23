@@ -44,6 +44,8 @@ type ConnectionCheckOwner struct {
 	native   ConnectionCheckNative
 	digester client.ConnectionCheckDigester
 	scope    ConnectionCheckScope
+	// holds is nil where no slot is composed.
+	holds *checkHolds
 }
 
 func NewConnectionCheckOwner(store ConnectionCheckStore, native ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
@@ -57,10 +59,31 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	if !o.valid() || ctx == nil || ctx.Err() != nil {
 		return check.Entry{}, false, check.ErrRefused
 	}
-	return o.store.ClaimConnectionCheck(ctx, check.Request{
+	release, err := o.holds.enter()
+	if err != nil {
+		return check.Entry{}, false, err
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			release()
+		}
+	}()
+	e, first, err := o.store.ClaimConnectionCheck(ctx, check.Request{
 		OperationID: id, Fingerprint: fingerprint, ProfileID: o.scope.ProfileID,
 		OwnerID: o.scope.OwnerID, ComputerID: o.scope.ComputerID,
 	})
+	// Only the claim that began an attempt holds the slot for it, and only
+	// while its caller is there to take it further.
+	switch {
+	case err != nil || ctx.Err() != nil:
+	case first:
+		kept = true
+		o.holds.keep(id, release, claimed)
+	default:
+		o.holds.ask(id)
+	}
+	return e, first, err
 }
 func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (check.Entry, error) {
 	if !o.valid() || ctx == nil || ctx.Err() != nil {
@@ -73,6 +96,7 @@ func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (check.En
 	if !ok {
 		return check.Entry{}, check.ErrRefused
 	}
+	o.holds.ask(id)
 	return e, nil
 }
 
@@ -80,7 +104,22 @@ func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (check.En
 // It does not arm or dispatch anything. The exact prompt and fresh status check
 // nonce are produced by Go, stored with their digest and returned unchanged.
 func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected ConnectionCheckSelection) (check.Entry, string, error) {
-	if !o.valid() || ctx == nil || ctx.Err() != nil {
+	if !o.valid() || ctx == nil {
+		return check.Entry{}, "", check.ErrRefused
+	}
+	release, err := o.holds.enter()
+	if err != nil {
+		return check.Entry{}, "", err
+	}
+	// The desktop takes a check it could not prepare no further.
+	kept := false
+	defer func() {
+		if !kept {
+			release()
+			o.holds.fail(id, armed)
+		}
+	}()
+	if ctx.Err() != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	existing, err := o.Observe(ctx, id)
@@ -125,7 +164,7 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 	if err != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	return o.store.PrepareConnectionCheck(ctx, id, check.Scope{
+	prepared, prompt, err := o.store.PrepareConnectionCheck(ctx, id, check.Scope{
 		Mode:        selected.Mode,
 		ScopeDigest: digest,
 		BuildID:     current.BuildID, BackendGeneration: current.BackendGeneration,
@@ -136,13 +175,32 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 		Challenge: selected.Challenge, AttachmentDigest: selected.AttachmentDigest,
 		DocumentDigest: selected.DocumentDigest,
 	})
+	if err == nil && ctx.Err() == nil {
+		kept = true
+		o.holds.keep(id, release, claimed)
+	}
+	return prepared, prompt, err
 }
 
 // Arm publishes the one original dispatch intent BEFORE permitting browser
 // activation. Go owns the active checkId and arms only the matching live slot.
 // A failed status arm after WAL intent leaves UNKNOWN, never a second dispatch.
 func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry, error) {
-	if !o.valid() || ctx == nil || ctx.Err() != nil {
+	if !o.valid() || ctx == nil {
+		return check.Entry{}, check.ErrRefused
+	}
+	release, err := o.holds.enter()
+	if err != nil {
+		return check.Entry{}, err
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			release()
+			o.holds.fail(id, armed)
+		}
+	}()
+	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
 	e, first, err := o.store.AdvanceConnectionCheck(ctx, id, check.DispatchIntent, nil)
@@ -160,10 +218,32 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrUnknown
 	}
+	kept = true
+	o.holds.keep(id, release, armed)
 	return e, nil
 }
+
+// RetainSend records what became of the Send. No slot refuses it: the record is
+// of what already happened. Only a recorded and acknowledgeable Send leaves the
+// check under way.
 func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownSend bool) (check.Entry, error) {
-	if !o.valid() || ctx == nil || ctx.Err() != nil {
+	if !o.valid() || ctx == nil {
+		return check.Entry{}, check.ErrRefused
+	}
+	// The check goes on after a recorded Send; an unknown one, once recorded,
+	// ends it.
+	goes, over := false, false
+	defer func() {
+		switch {
+		case goes:
+			o.holds.reach(id, sent)
+		case over:
+			o.holds.end(id)
+		default:
+			o.holds.fail(id, sent)
+		}
+	}()
+	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
 	phase := check.OutcomeUnknown
@@ -172,6 +252,7 @@ func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownS
 	}
 	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, phase, nil)
 	if err != nil || !knownSend || e.Scope == nil {
+		over = err == nil
 		return e, err
 	}
 	// Only a durably recorded Send lets an argument-free status call count for
@@ -182,12 +263,19 @@ func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownS
 	// recorded Send, which the next owner check settles as unknown.
 	if err = o.native.RecordOriginalStatusSend(ctx, id, *e.Scope); err != nil {
 		_, _, _ = o.store.AdvanceConnectionCheck(ctx, id, check.OutcomeUnknown, nil)
+		over = true
 		return check.Entry{}, errors.Join(check.ErrUnknown, check.ErrSendUnrecorded)
 	}
+	goes = true
 	return e, nil
 }
 func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id string) (check.Entry, error) {
-	if !o.valid() || ctx == nil || ctx.Err() != nil {
+	if !o.valid() || ctx == nil {
+		return check.Entry{}, check.ErrRefused
+	}
+	// A refusal which succeeds or fails ends a check that was not armed.
+	defer o.holds.fail(id, armed)
+	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
 	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, check.RefusedBeforeSend, nil)
@@ -197,7 +285,12 @@ func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id stri
 // A sent result is not verification. Only the retained Go connector owner can
 // supply an exact matching current proof (status nonce or original challenge).
 func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.Entry, error) {
-	if !o.valid() || ctx == nil || ctx.Err() != nil {
+	if !o.valid() || ctx == nil {
+		return check.Entry{}, check.ErrRefused
+	}
+	// The desktop asks once: whatever the answer, the check is over.
+	defer o.holds.end(id)
+	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
 	e, err := o.Observe(ctx, id)
