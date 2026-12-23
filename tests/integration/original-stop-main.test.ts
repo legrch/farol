@@ -53,8 +53,10 @@ function harness() {
   } = originalSettings;
   const owner = {
     snapshot: () => ({ status: "ready" as const, settings }),
+    // Go records the settings intent in its journal itself, then writes.
     commitOriginalStoppedSettings: vi.fn(
       async (
+        _parentOperationId: string,
         selection: {
           effectId: string;
           expectedRevision: number;
@@ -63,16 +65,6 @@ function harness() {
           connectorGeneration: number;
           consentDigest: string;
         },
-        admit: (plan: {
-          effectId: string;
-          expectedRevision: string;
-          expectedDigest: string;
-          nextRevision: string;
-          nextDigest: string;
-          computerGeneration: string;
-          connectorGeneration: string;
-          consentDigest: string;
-        }) => Promise<void>,
         current: () => boolean,
       ) => {
         settingsCalls++;
@@ -97,7 +89,6 @@ function harness() {
           connectorGeneration: String(selection.connectorGeneration),
           consentDigest: selection.consentDigest,
         };
-        await admit(plan);
         if (unknownSettings) return { status: "unknown" as const };
         settings = nextSettings;
         revision = nextSettings.revision;
@@ -308,7 +299,6 @@ describe("main.ts original Stop prerequisite integration", () => {
       "native-stop",
       "go-stop_ack",
       "settings-owner",
-      "go-settings_intent",
       "go-settings_ack",
       "go-cleanup_intent",
       "verification-cleanup",
@@ -318,6 +308,10 @@ describe("main.ts original Stop prerequisite integration", () => {
     ]);
     expect(f.nativeCalls).toBe(1);
     expect(f.settingsCalls).toBe(1);
+    // The settings write names the very stop Go admitted.
+    expect(f.owner.commitOriginalStoppedSettings.mock.calls[0]?.[0]).toBe(
+      f.core.beginOriginalStop.mock.calls[0]?.[0].operationId,
+    );
   });
 
   it("pending original Go custody stops a second ordinary request before native Stop", async () => {
@@ -350,7 +344,7 @@ describe("main.ts original Stop prerequisite integration", () => {
     f.unknownSettings();
     const result = await f.execute(command);
     expect(result.ok).toBe(false);
-    expect(f.events).toContain("go-settings_intent");
+    expect(f.events).toContain("settings-owner");
     expect(f.events).not.toContain("go-settings_ack");
     expect(f.events).not.toContain("go-cleanup_intent");
     expect(f.events).not.toContain("apply");

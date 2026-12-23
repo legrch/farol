@@ -133,7 +133,8 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := app.New(app.Dependencies{Documents: &memory{}, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	file := &memory{}
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}

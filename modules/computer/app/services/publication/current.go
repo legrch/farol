@@ -28,8 +28,10 @@ func (s *Service) Snapshot(_ context.Context, _ SnapshotQuery) (*SnapshotResult,
 type Current struct {
 	Revision          uint64
 	Active, Exhausted bool
-	Unknown           bool
-	Known             *Known
+	// Withdrawing is a withdrawal under way: nothing is current beside it.
+	Withdrawing bool
+	Unknown     bool
+	Known       *Known
 }
 
 // Fence is the fence the record was published at, and whether there is one.
@@ -59,7 +61,7 @@ func (s *Service) WithCurrent(_ context.Context, q WithCurrentQuery) (*WithCurre
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	if err := q.Inspect(Current{Revision: s.revision, Active: s.active, Exhausted: s.exhausted, Unknown: s.unknown, Known: s.knownCopy()}); err != nil {
+	if err := q.Inspect(Current{Revision: s.revision, Active: s.active, Exhausted: s.exhausted, Withdrawing: s.withdrawing, Unknown: s.unknown, Known: s.knownCopy()}); err != nil {
 		return nil, err
 	}
 	return &WithCurrentResult{}, nil

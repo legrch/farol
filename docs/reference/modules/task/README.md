@@ -65,7 +65,7 @@ once; a failed close is reported by the lifetime's close.
 
 Go is the one owner of the live tasks (the ChatGPT tabs, `domain/registry`), of
 `live-tasks.json` and of the rules over them. The desktop launches its core with
-`--state-directory` (the composition option `liveTasks`) and calls
+`--state-directory` and calls
 `task.registry.*`; it neither reads nor writes the file, apart from the
 read-only update check in `update/obligations.ts`. `update/lease.ts` still does
 the desktop's share of the promotion lease.

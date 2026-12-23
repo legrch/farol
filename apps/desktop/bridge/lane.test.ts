@@ -10,7 +10,7 @@ import {
 describe("laneOf", () => {
   it("names the four read lanes and nothing else", () => {
     expect(laneOf("chat.browser.next")).toBe("browser");
-    expect(laneOf("computer.settings.store.next")).toBe("settings");
+    expect(laneOf("computer.settings.document.next")).toBe("settings");
     expect(laneOf("computer.connector.health")).toBe("health");
     expect(laneOf("computer.process.audit")).toBe("audit");
     expect(laneOf("computer.connector.polling")).toBeUndefined();
@@ -100,7 +100,7 @@ describe("validCallBody", () => {
       validCallBody({
         ...ordinary,
         lane: "settings",
-        body: { deadlineMillis: "100" },
+        body: { after: "0", deadlineMillis: "100" },
       }),
     ).toBe(true);
     expect(

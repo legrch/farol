@@ -29,11 +29,11 @@ func (a *Adapter) admission() desktop.Method {
 // Admit admits one preview. The operation ID is checked by the claim.
 func (a *Adapter) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
 	if a.owner == nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, intentsvc.Refused(workspacect.StoreUnavailable())
 	}
 	raw, err := json.Marshal(in)
 	if err != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, intentsvc.Refused(workspacect.StoreUnavailable())
 	}
 	digest := sha256.Sum256(raw)
 	out, err := a.owner.Admit(ctx, intentsvc.AdmitCommand{

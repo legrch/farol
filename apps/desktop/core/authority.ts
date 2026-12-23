@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { taskSettingsFacts } from "../bridge/current";
 import {
   BridgeError,
   RequestNotSentError,
@@ -11,7 +10,6 @@ import {
   validUnicode,
   type Context,
   type Json,
-  type ComputerAuthorityDeactivateResponse,
   type ComputerAuthorityPublication,
   type ChatComputerAdmissionRequest,
   type ChatComputerAdmissionResponse,
@@ -21,9 +19,6 @@ import {
   type ComputerSettingsSearchResponse,
   type ComputerSearchMatch,
 } from "../bridge/wire";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
-import type { ComputerSettingsPublication } from "../configuration/product";
 
 // Wire entries are one native UTF-8 component, with a trailing slash only for
 // a directory. Validate before any caller can persist verification evidence.
@@ -39,6 +34,9 @@ function settingsEntry(value: unknown): value is string {
   );
 }
 
+// Go's refusal of exactly the admission sent: it claimed and admitted nothing.
+class AdmissionRefused extends BridgeError {}
+
 export type SettingsSearchResult = Omit<
   ComputerSettingsSearchResponse,
   "matches"
@@ -46,109 +44,45 @@ export type SettingsSearchResult = Omit<
   readonly matches: readonly ComputerSearchMatch[];
 };
 
-// Trusted desktop composition only. Go owns approval, live admission and durable
-// effects. This adapter retains exact acknowledgements and never reconstructs
-// authority from settings after an unknown response or restarts the backend.
+// Trusted desktop composition only. Go owns approval, its publication, live
+// admission and durable effects. This adapter holds what the settings writer
+// says is served and never reconstructs authority from settings after an
+// unknown response or restarts the backend.
 export class GoComputerAuthority {
   private blocked = false;
   private pending = false;
   private publication: ComputerAuthorityPublication | undefined;
   private ownerPublication: ComputerAuthorityPublication | undefined;
+  private served = "";
   private settingsInFlight = false;
   private readonly context: Context;
   constructor(
     private readonly client: Pick<Client, "request">,
     context: Context,
-    private readonly now: () => number = Date.now,
-    private readonly publicationScope:
-      "computer-and-task" | "computer" = "computer-and-task",
   ) {
-    if (!["computer-and-task", "computer"].includes(publicationScope))
-      throw new BridgeError("refused", "invalid_computer_publication_scope");
     if (!validate("Context", context))
       throw new BridgeError("refused", "invalid_core_context");
     this.context = Object.freeze({ ...context });
   }
 
-  async withdraw(): Promise<ComputerSettingsPublication> {
-    if (this.blocked || this.pending)
-      throw new BridgeError("unavailable", "computer_publication_unavailable");
-    this.pending = true;
-    this.publication = undefined;
-    this.ownerPublication = undefined;
-    const receipt = await this.effect<ComputerAuthorityDeactivateResponse>(
-      "computer.authority.deactivate",
-      {},
-      "ComputerAuthorityDeactivateResponse",
-    );
-    let consumed = false;
-    return Object.freeze({
-      publish: async (settings: ProductSettings): Promise<void> => {
-        if (consumed || this.blocked)
-          throw new BridgeError("refused", "computer_publication_consumed");
-        consumed = true;
-        try {
-          const now = this.now();
-          // Capture raw/defaulted facts before any publication await. Go owns
-          // saved-source eligibility and exact read selection in the same call.
-          const taskCurrentSettings =
-            this.publicationScope === "computer-and-task"
-              ? {
-                  snapshot: JSON.stringify(taskSettingsFacts(settings)),
-                  nowMillis: String(now),
-                }
-              : undefined;
-          const approval = ownerSettingsComputerApproval(settings, now);
-          // Configured but unbound folders are not an explicit empty selection.
-          // Keep them inactive until their physical identities are verified.
-          if (
-            settings.computer.workspaces.length > 0 &&
-            approval.workspaces.length === 0
-          ) {
-            this.pending = false;
-            return;
-          }
-          const request = {
-            fence: receipt.fence,
-            expectedStoreRevision: receipt.storeRevision,
-            settingsRevision: String(settings.revision),
-            approval,
-            // This producer projects persisted owner settings until their
-            // explicit withdrawal; unrelated bounded grants remain finite.
-            renewableOwnerConsent: true,
-            ...(taskCurrentSettings ? { taskCurrentSettings } : {}),
-          };
-          if (!validate("ComputerAuthorityPublishRequest", request))
-            throw new BridgeError("refused", "invalid_computer_publication");
-          const operation = randomUUID();
-          const published = await this.effect<ComputerAuthorityPublication>(
-            "computer.authority.publish",
-            request as unknown as Json,
-            "ComputerAuthorityPublication",
-            operation,
-          );
-          if (
-            published.fence !== receipt.fence ||
-            BigInt(published.storeRevision) !==
-              BigInt(receipt.storeRevision) + 1n ||
-            published.settingsRevision !== request.settingsRevision ||
-            published.generation !== String(approval.generation) ||
-            published.publishOperationId !== operation
-          )
-            throw new BridgeError("unknown", "crossed_computer_publication");
-          const known = Object.freeze({ ...published });
-          // An explicit empty approval may connect and verify its catalogue,
-          // but cannot become a Chat file-read admission in this adapter.
-          this.publication =
-            approval.workspaces.length === 0 ? undefined : known;
-          this.ownerPublication = known;
-          this.pending = false;
-        } catch (error) {
-          this.blocked = true;
-          throw error;
-        }
-      },
-    });
+  // What Go serves now. A state that names the same publication again restores
+  // nothing: an admission uses one up. Another fence means the publication held
+  // was withdrawn, whether or not a state saying so was read. An explicit empty
+  // approval may connect and verify its catalogue, but is no Chat file-read
+  // admission here.
+  serve(
+    served: string,
+    publication: ComputerAuthorityPublication | undefined,
+  ): void {
+    const key =
+      served === "none" || !publication
+        ? ""
+        : `${served}:${publication.fence}:${publication.publishOperationId}`;
+    if (key === this.served) return;
+    this.served = key;
+    const known = key ? Object.freeze({ ...publication! }) : undefined;
+    this.publication = served === "granted" ? known : undefined;
+    this.ownerPublication = known;
   }
 
   async admitRead(
@@ -156,10 +90,11 @@ export class GoComputerAuthority {
   ): Promise<ChatComputerAdmissionResponse> {
     if (this.blocked || this.pending || !this.publication)
       throw new BridgeError("unavailable", "computer_publication_unavailable");
+    const publication = this.publication;
     const request = {
       ...intent,
       workspaceIds: [...intent.workspaceIds],
-      publication: this.publication,
+      publication,
     };
     if (!validate("ChatComputerAdmissionRequest", request))
       throw new BridgeError("refused", "invalid_read_intent");
@@ -187,10 +122,17 @@ export class GoComputerAuthority {
       // This acknowledgement describes the actual Go-created owner. It does not
       // grant authority locally; each subsequent Computer call is checked in Go.
       this.pending = false;
-      this.publication = undefined;
+      if (this.publication === publication) this.publication = undefined;
       return Object.freeze({ ...admitted });
     } catch (error) {
-      this.blocked = true;
+      if (!(error instanceof AdmissionRefused)) {
+        this.blocked = true;
+        throw error;
+      }
+      // Only this admission ends. The publication it used is spent; a newer one
+      // served meanwhile stays usable.
+      this.pending = false;
+      if (this.publication === publication) this.publication = undefined;
       throw error;
     }
   }
@@ -455,16 +397,19 @@ export class GoComputerAuthority {
         outcome.context.backendGeneration !== this.context.backendGeneration
       )
         throw new BridgeError("unknown", "crossed_computer_acknowledgement");
-      if (outcome.status !== "ok")
-        throw new BridgeError(
+      if (outcome.status !== "ok") {
+        const Failure =
+          outcome.status === "refused" ? AdmissionRefused : BridgeError;
+        throw new Failure(
           outcome.status,
           outcome.code ?? "computer_publication_failed",
         );
+      }
       if (outcome.code !== undefined || !validate(schema, outcome.data))
         throw new BridgeError("unknown", "invalid_computer_acknowledgement");
       return outcome.data as T;
     } catch (error) {
-      this.blocked = true;
+      if (!(error instanceof AdmissionRefused)) this.blocked = true;
       throw error;
     }
   }

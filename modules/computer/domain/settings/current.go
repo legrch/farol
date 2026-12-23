@@ -205,6 +205,15 @@ func Approval(d *document.Object) (authority.Approval, error) {
 	return approval.Derive(computer, step, time.Unix(0, 0)).Approval, nil
 }
 
+// Publishable is what a document approves at this moment, for its publication.
+func Publishable(d *document.Object, now time.Time) (approval.Derived, error) {
+	computer, step, err := saved(d)
+	if err != nil {
+		return approval.Derived{}, err
+	}
+	return approval.Derive(computer, step, now), nil
+}
+
 // SameApproval reports that two documents publish one approval. A Git history
 // choice that was never stated is published without the field, so stating "no"
 // is a change of the published approval although it grants nothing.

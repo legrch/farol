@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "./product";
-import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
+import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import { resolveOwnerTaskModel } from "./owner";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";
 
@@ -16,24 +17,27 @@ afterEach(async () => {
   );
 });
 async function fixture() {
-  const root = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-config-section-"),
+  const root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-config-section-")),
   );
   roots.push(root);
   const store = new ProductSettingsStore({ root });
-  const service = new ProductConfigurationService(store);
-  await service.initialize();
-  const snapshot = service.snapshot();
-  if (snapshot.status !== "ready")
-    throw new Error("fixture initialization failed");
-  return { root, store, settings: snapshot.settings };
+  const settings = defaultSettings(randomUUID);
+  // The document as Go leaves it; this process only reads it.
+  const save = (document: unknown) =>
+    fs.writeFile(path.join(root, "config.json"), JSON.stringify(document), {
+      mode: 0o600,
+    });
+  await save(settings);
+  const load = () => store.loadExisting();
+  return { root, load, save, settings };
 }
 
 describe("one existing JSON configuration container", () => {
   it("round-trips tasks.harnesses in the existing store without a models file", async () => {
-    const { root, store, settings } = await fixture();
-    await store.save({ ...settings, tasks: taskPolicy() });
-    expect(resolveOwnerTaskModel((await store.load())!)).toMatchObject({
+    const { root, load, save, settings } = await fixture();
+    await save({ ...settings, tasks: taskPolicy() });
+    expect(resolveOwnerTaskModel((await load())!)).toMatchObject({
       status: "ready",
       selection: {
         harness: "codex",
@@ -45,16 +49,16 @@ describe("one existing JSON configuration container", () => {
     expect((await fs.readdir(root)).sort()).toEqual(["config.json"]);
   });
   it("a new settings load applies a model/effort edit without rebuilding", async () => {
-    const { store, settings } = await fixture();
-    await store.save({ ...settings, tasks: taskPolicy() });
-    const before = resolveOwnerTaskModel((await store.load())!);
+    const { load, save, settings } = await fixture();
+    await save({ ...settings, tasks: taskPolicy() });
+    const before = resolveOwnerTaskModel((await load())!);
     const next = taskPolicy();
     next.harnesses.codex!.models.luna = {
       model: "next-model-from-config",
       defaultEffort: "high",
     };
-    await store.save({ ...settings, tasks: next });
-    const after = resolveOwnerTaskModel((await store.load())!);
+    await save({ ...settings, tasks: next });
+    const after = resolveOwnerTaskModel((await load())!);
     expect(before).toMatchObject({
       status: "ready",
       selection: { model: "gpt-6-luna" },
@@ -68,12 +72,12 @@ describe("one existing JSON configuration container", () => {
     expect(after.configSha256).not.toBe(before.configSha256);
   });
   it("bad task policy disables task selection, not independent Computer settings", async () => {
-    const { store, settings } = await fixture();
-    await store.save({
+    const { load, save, settings } = await fixture();
+    await save({
       ...settings,
       tasks: { defaultHarness: "missing", harnesses: {} },
     });
-    const loaded = await store.load();
+    const loaded = await load();
     expect(loaded?.computer).toEqual(settings.computer);
     expect(resolveOwnerTaskModel(loaded!)).toEqual({
       status: "config-invalid",
@@ -92,15 +96,15 @@ describe("one existing JSON configuration container", () => {
     expect(resolveOwnerTaskModel(before)).toEqual(resolveOwnerTaskModel(after));
   });
   it("keeps future harness configuration as data, without creating a transport", async () => {
-    const { store, settings } = await fixture();
+    const { load, save, settings } = await fixture();
     const tasks = taskPolicy();
     tasks.harnesses["claude-code"] = {
       defaultModel: "opus",
       models: { opus: { model: "fixture-opus" } },
     };
     tasks.defaultHarness = "claude-code";
-    await store.save({ ...settings, tasks });
-    const loaded = (await store.load())!;
+    await save({ ...settings, tasks });
+    const loaded = (await load())!;
     expect(resolveOwnerTaskModel(loaded)).toEqual({
       status: "harness-unsupported",
     });

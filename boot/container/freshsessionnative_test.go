@@ -27,7 +27,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
@@ -134,90 +136,60 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 	}
 }
 
-// A signed-out packaged host still has an idle reciprocal Settings poll.
-// Fresh drain must wake it normally before the host closes the inherited pipe.
-func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
-	for _, fenced := range []bool{false, true} {
-		t.Run(fmt.Sprint("fenced-", fenced), func(t *testing.T) {
-			launch, _, _ := recoveryNativeFixture(t)
-			launch.StartupMode, launch.SettingsMutations = "fresh", true
-			r, err := NewNativeRuntime(context.Background(), launch, "fresh-idle-settings", BuildID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer r.Close()
-			// Saved Settings/consent is an explicit fixture, not a host RPC.
-			withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}})
-			if fenced {
-				// A read the host took and never answered is an unknown answer:
-				// it fences the exchange. Taking the command first keeps the
-				// cancellation from preceding the submission.
-				lost, abandon := context.WithCancel(context.Background())
-				defer abandon()
-				answered := make(chan error, 1)
-				go func() {
-					_, err := r.settingsStore.Load(lost)
-					answered <- err
-				}()
-				out, err := settingsStoreNext(context.Background(), r)
-				if err != nil || out.Status != "ok" || string(out.Data) == "{}" {
-					t.Fatal("host did not take the read", out, err)
-				}
-				abandon()
-				if <-answered == nil {
-					t.Fatal("unanswered read settled")
-				}
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			done := make(chan error, 1)
-			go func() {
-				done <- pollSettingsStore(ctx, r)
-			}()
-			closed := nativeSettingsCall(t, r, "core.fresh.close", "close-idle-settings", wire.CoreFreshClose{})
-			if fenced {
-				if closed.Status != "unknown" {
-					t.Fatal("fenced exchange reported drained", closed)
-				}
-				again := nativeSettingsCall(t, r, "core.fresh.close", "close-after-failure", wire.CoreFreshClose{})
-				if again.Status != "refused" || again.Code != "FRESH_SESSION_CLOSE_REFUSED" {
-					t.Fatal("failed drain became retryable", again)
-				}
-				return
-			}
-			if closed.Status != "ok" {
-				t.Fatal("current fresh drain failed", closed)
-			}
-			// Only a quiesced exchange answers a new poll at once and empty.
-			bounded, stop := context.WithTimeout(context.Background(), time.Second)
-			defer stop()
-			if pollSettingsStore(bounded, r) != nil || bounded.Err() != nil {
-				t.Fatal("drained reply left the reciprocal Settings poll active")
-			}
-			select {
-			case err := <-done:
-				if err != nil {
-					t.Fatal("poll lost instead of quiesced", err)
-				}
-			case <-time.After(time.Second):
-				t.Fatal("quiesced Settings poll did not complete")
-			}
-		})
+// A signed-out packaged host still waits for the next settings state. Fresh
+// drain must end that wait before the host closes the inherited pipe.
+func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
+	launch, _, _ := recoveryNativeFixture(t)
+	launch.StartupMode, launch.SettingsMutations = "fresh", true
+	launch = statefulLaunch(t, launch)
+	// This profile already holds an approval, so its document must be there:
+	// none would be read as lost.
+	saved, err := document.Default(launch.ComputerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := settingsrepo.Open(launch.StateDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Save(saved, computerrepo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-idle-settings", BuildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	type answer struct {
+		out *desktop.Outcome
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		out, err := documentNext(context.Background(), r, 10*time.Second)
+		done <- answer{out, err}
+	}()
+	closed := nativeSettingsCall(t, r, "core.fresh.close", "close-idle-settings", wire.CoreFreshClose{})
+	if closed.Status != "ok" {
+		t.Fatal("current fresh drain failed", closed)
+	}
+	select {
+	case got := <-done:
+		if got.err != nil || got.out.Code != "settings_document_quiet" {
+			t.Fatal("poll lost instead of quiesced", got.out, got.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the drained reply left the settings wait running")
+	}
+	if !documentQuiesced(t, r) {
+		t.Fatal("a later wait was admitted")
 	}
 }
 
-func settingsStoreNext(ctx context.Context, r *nativeRuntime) (*desktop.Outcome, error) {
-	body := json.RawMessage(fmt.Sprintf(`{"deadlineMillis":"%d"}`, time.Now().Add(5*time.Second).UnixMilli()))
-	return r.settingsStore.Methods()["computer.settings.store.next"].Handle(ctx, desktop.Request{Body: body})
-}
-
-// pollSettingsStore is one host poll that must end without a command.
-func pollSettingsStore(ctx context.Context, r *nativeRuntime) error {
-	out, err := settingsStoreNext(ctx, r)
-	if err != nil || out.Status != "ok" || string(out.Data) != "{}" {
-		return fmt.Errorf("unexpected Settings poll answer %+v %v", out, err)
-	}
-	return nil
+// documentNext is one host wait for a settings state later than any.
+func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*desktop.Outcome, error) {
+	body := json.RawMessage(fmt.Sprintf(`{"after":"18446744073709551615","deadlineMillis":"%d"}`, time.Now().Add(wait).UnixMilli()))
+	return r.document.Methods()["computer.settings.document.next"].Handle(ctx, desktop.Request{Body: body})
 }
 
 // Disposable native stores only, with no Electron, provider, Shell, process

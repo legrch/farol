@@ -41,6 +41,7 @@ func TestBindRefusesBeforeItsClaim(t *testing.T) {
 		"backend":           func(w *world) { w.binding.BackendGeneration = "other" },
 		"owner":             func(w *world) { w.binding.OwnerID = "other" },
 		"retiring":          func(w *world) { w.retiring = true },
+		"withdrawing":       func(w *world) { w.withdrawing = true },
 		"turn":              func(w *world) { w.checks = []error{refusal} },
 		"unknown":           func(w *world) { w.unknown = true },
 		"unpublished":       func(w *world) { w.unpublished = true },

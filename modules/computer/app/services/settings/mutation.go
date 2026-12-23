@@ -58,6 +58,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	if (command.Rule == nil) == (command.Edit == nil) {
 		return s.refused(codeInvalid)
 	}
+	if !s.readable() {
+		return s.refused(codeReadFailed)
+	}
 	current := s.current()
 	if command.Settle && current == nil {
 		return s.refused(codeUncertain)
@@ -134,6 +137,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 			if floor, moved := settings.TaskSourceMoved(before, next); moved {
 				s.mu.lock()
 				s.floor = max(s.floor, floor)
+				s.mark()
 				s.mu.unlock()
 			}
 		}
@@ -147,8 +151,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	if s.held != nil {
 		s.held = settings.Floored(s.held, s.floor)
 	}
+	s.mark()
+	shown := s.shown()
 	s.mu.unlock()
-	outcome.Document = s.shown()
+	outcome.Document, outcome.Sequence, outcome.Error, outcome.Served = shown.Document, shown.Sequence, shown.Error, shown.Served
 	return outcome
 }
 
@@ -215,7 +221,15 @@ func (s *Service) Route(ctx context.Context, command RouteCommand) (*RouteResult
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
+	// A revision captured from a document never read back names nothing.
+	recapture := command.Revision == nil && s.unread
+	if !s.readable() {
+		return &RouteResult{s.refused(codeReadFailed)}, nil
+	}
 	current := s.current()
+	if recapture && current != nil {
+		revision = current.Count("revision")
+	}
 	switch {
 	case current == nil:
 		return &RouteResult{s.refused(codeUnavailable)}, nil
@@ -236,6 +250,9 @@ type ClearResult struct{ Outcome }
 func (s *Service) Clear(ctx context.Context, command ClearCommand) (*ClearResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	if !s.readable() {
+		return &ClearResult{s.refused(codeReadFailed)}, nil
+	}
 	current := s.current()
 	switch {
 	case current == nil:

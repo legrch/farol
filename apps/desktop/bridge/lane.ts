@@ -6,7 +6,7 @@ export type ReadLane = "browser" | "settings" | "health" | "audit";
 export function laneOf(method: string): ReadLane | undefined {
   return method === "chat.browser.next"
     ? "browser"
-    : method === "computer.settings.store.next"
+    : method === "computer.settings.document.next"
       ? "settings"
       : method === "computer.connector.health"
         ? "health"
@@ -68,7 +68,7 @@ export function validCallBody(
     lane === "browser"
       ? "BrowserNext"
       : lane === "settings"
-        ? "SettingsStoreNext"
+        ? "SettingsDocumentNext"
         : lane === "audit"
           ? "ComputerProcessAuditRequest"
           : "ComputerConnectorHealthRequest",

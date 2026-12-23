@@ -113,20 +113,31 @@ func registeredMethods(t *testing.T, launch nativeLaunch) []string {
 	return names
 }
 
+// stateful gives a launch the state directory the desktop always names, which
+// holds the settings document.
+func stateful(t *testing.T, launch nativeLaunch) nativeLaunch {
+	t.Helper()
+	launch.StateDirectory = filepath.Join(launch.Profile.Root, "state")
+	if err := os.Mkdir(launch.StateDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return launch
+}
+
 func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 	cases := []struct {
 		name   string
 		launch func(*testing.T) nativeLaunch
 		want   []string
 	}{
-		{"launch without a host lifetime", func(t *testing.T) nativeLaunch { return launchFixture(t, false) }, legacyMethods},
+		{"launch without a host lifetime", func(t *testing.T) nativeLaunch { return stateful(t, launchFixture(t, false)) }, legacyMethods},
 		{"retiring session with settings mutations", func(t *testing.T) nativeLaunch {
-			launch := launchFixture(t, true)
+			launch := stateful(t, launchFixture(t, true))
 			launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
 			return launch
 		}, retiringMethods},
 		{"fresh session with settings mutations", func(t *testing.T) nativeLaunch {
-			launch := launchFixture(t, true)
+			launch := stateful(t, launchFixture(t, true))
 			launch.StartupMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "fresh", "host-1", "child-1", true
 			return launch
 		}, freshMethods},

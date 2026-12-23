@@ -56,6 +56,7 @@ var (
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
 	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
+	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
 
@@ -71,6 +72,11 @@ type Outcome struct {
 	Status   Status
 	Code     string
 	Document *document.Object
+	// Sequence orders this answer among every state the owner has shown.
+	Sequence uint64
+	// Error and Served belong to that same state.
+	Error  string
+	Served peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -79,9 +85,11 @@ type Outcome struct {
 // nothing excludes a guarded edit from an update.
 type Dependencies struct {
 	Documents repo.Documents
-	Tasks     peer.DocumentTasks
-	Models    peer.DocumentModels
-	Leases    peer.DocumentLeases
+	// History is asked before a first document is saved over none.
+	History repo.DocumentHistory
+	Tasks   peer.DocumentTasks
+	Models  peer.DocumentModels
+	Leases  peer.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
@@ -99,17 +107,26 @@ type Service struct {
 	// write. It is taken before mu and never while mu is held.
 	turn gate
 	// mu guards what is read without a turn.
-	mu     gate
+	mu gate
+	// served is what the publication served at the last mark.
+	served peer.Served
 	held   *document.Object
 	fault  string
 	floor  uint64
 	fenced bool
+	// sequence counts the states shown; changed is closed at each one.
+	sequence uint64
+	changed  chan struct{}
+	quiet    bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
-	cut       *cut
-	leases    map[string]peer.DocumentLease
+	// unread says a write was submitted and the file was never read back: the
+	// document held is then only what is shown.
+	unread bool
+	cut    *cut
+	leases map[string]peer.DocumentLease
 }
 
 // cut is the one withdrawal a fence makes, with its answer.
@@ -118,6 +135,7 @@ type cut struct{ err error }
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
+		sequence: 1, changed: make(chan struct{}), served: peer.Served{Kind: peer.ServedNone},
 		leases: map[string]peer.DocumentLease{}}
 }
 
@@ -134,7 +152,10 @@ func (s *Service) Attach(_ context.Context, command AttachCommand) (*AttachResul
 	if s.authority != nil || command.Authority == nil {
 		return &AttachResult{s.refused(codeAlreadyServed)}, nil
 	}
+	// mark reads it, also outside a turn.
+	s.mu.lock()
 	s.authority = command.Authority
+	s.mu.unlock()
 	return &AttachResult{s.done()}, nil
 }
 
@@ -145,36 +166,47 @@ type SnapshotQuery struct{}
 type SnapshotResult struct {
 	Document *document.Object
 	Error    string
+	Sequence uint64
+	Served   peer.Served
 }
 
 // Snapshot answers the current document without waiting for a turn.
 func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, error) {
-	if shown := s.shown(); shown != nil {
-		return &SnapshotResult{Document: shown}, nil
-	}
 	s.mu.lock()
 	defer s.mu.unlock()
-	return &SnapshotResult{Error: s.fault}, nil
+	return s.shown(), nil
 }
 
-// shown is the current document under the floor, or nil.
-func (s *Service) shown() *document.Object {
-	s.mu.lock()
-	defer s.mu.unlock()
+// shown is the current document under the floor, or why there is none, with
+// its place in the order of shown states. The caller holds mu.
+func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return nil
+		return &SnapshotResult{Error: s.fault, Sequence: s.sequence, Served: s.served}
 	}
-	return settings.Floored(s.held, s.floor)
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence, Served: s.served}
 }
 
-func (s *Service) done() Outcome { return Outcome{Status: Done, Document: s.shown()} }
-
-func (s *Service) refused(code string) Outcome {
-	return Outcome{Status: Refused, Code: code, Document: s.shown()}
+// mark records that what is shown changed. The caller holds mu.
+func (s *Service) mark() {
+	if s.authority != nil {
+		s.served = s.authority.Served()
+	}
+	s.sequence++
+	close(s.changed)
+	s.changed = make(chan struct{})
 }
 
-func (s *Service) unknown(code string) Outcome {
-	return Outcome{Status: Unknown, Code: code, Document: s.shown()}
+func (s *Service) done() Outcome { return s.outcome(Done, "") }
+
+func (s *Service) refused(code string) Outcome { return s.outcome(Refused, code) }
+
+func (s *Service) unknown(code string) Outcome { return s.outcome(Unknown, code) }
+
+func (s *Service) outcome(status Status, code string) Outcome {
+	s.mu.lock()
+	defer s.mu.unlock()
+	shown := s.shown()
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.
@@ -201,11 +233,53 @@ func (s *Service) lost() bool {
 func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
+	return s.take(d)
+}
+
+// take is adopt for a caller that holds mu.
+func (s *Service) take(d *document.Object) bool {
 	if s.fenced {
 		return false
 	}
 	s.held, s.fault = d, ""
+	s.unread = false
+	s.mark()
 	return true
+}
+
+// reread adopts a document read again after a write, as a load reads it: what
+// a load withdraws is withdrawn, under the floor, and nothing is migrated or
+// written. The floor and the adoption are one.
+func (s *Service) reread(d *document.Object) bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.take(s.invalidated(d))
+}
+
+// invalidated is the document without what settings of an older build may not
+// grant, under the floor that keeps it so. The caller holds mu.
+func (s *Service) invalidated(d *document.Object) *document.Object {
+	if !s.fenced && settings.Withdrawable(d) {
+		without := settings.Withdrawn(d)
+		s.floor = settings.Floor(d, without, s.floor)
+		d = without
+	}
+	return settings.Floored(d, s.floor)
+}
+
+// readable says the held document may be judged, served and saved over. After a
+// write that was never read back the file is read once more; the change itself
+// is never sent again. The caller holds the turn.
+func (s *Service) readable() bool {
+	// A lost writer holds no document, and every caller refuses that itself.
+	if !s.unread || s.lost() {
+		return true
+	}
+	saved, err := s.deps.Documents.Load()
+	if err != nil || saved == nil {
+		return false
+	}
+	return s.reread(saved)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence
@@ -213,6 +287,7 @@ func (s *Service) adopt(d *document.Object) bool {
 func (s *Service) lose() {
 	s.mu.lock()
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
+	s.mark()
 	s.mu.unlock()
 	s.deps.Documents.Fence()
 }

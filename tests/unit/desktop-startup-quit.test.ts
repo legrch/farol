@@ -109,10 +109,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
       },
     }),
     captureLiveAttachment: async () => ({ ok: true }),
-    attachComputerAuthority: () => {},
-    attachSettingsDeliveryStore: () => {
-      throw new Error("unused");
-    },
+    attachDocuments: () => {},
   }),
 }));
 // Admission after an unclean run reads the saved settings and moves the old
@@ -231,8 +228,7 @@ function fixture(
     interruptedCommand: async () => false,
     historyContext: null,
     shellAvailable: false,
-    connectSettingsStore: () => {},
-    withdraw: async () => {},
+    documents: {},
     observeOriginalStop: async () => ({ restricted: false }),
   };
   host.state.core = options.core ?? Promise.resolve(core);

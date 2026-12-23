@@ -35,6 +35,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	defer s.turn.unlock()
 	refused := func() *StopResult { return &StopResult{Outcome: s.refused(codeWriteFailed)} }
 	lost := func() *StopResult { return &StopResult{Outcome: s.unknown(codeWriteFailed)} }
+	if !s.readable() {
+		return refused(), nil
+	}
 	original := s.current()
 	if original == nil || s.lost() || settings.Uncertain(original) || command.Admit == nil ||
 		command.Current == nil || command.Rule == nil || !command.Current() || !command.Selection.Selects(original) {

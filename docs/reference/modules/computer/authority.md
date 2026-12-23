@@ -33,7 +33,10 @@ still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
 desktop with its answer, the order of its calls, what the stop journal was handed
 and the digest of the settings; `tests/integration/authority` replays them, and
 kills a drain after every step over the real stop journal. The rows are recorded
-again while the desktop still does this, and are frozen at the switch.
+again while the desktop still does this, over the core that writes the settings,
+and are frozen at the switch. `tests/support/recorders.ts` stands in for the
+core's write of a stop, and asks whether the drain is current where the removed
+desktop writer asked.
 
 Where Go differs, on purpose:
 
@@ -63,8 +66,8 @@ left to change the folders.
 
 ## The switch
 
-It needs the [settings switch](settings.md#the-switch) first or in the same
-change: `Apply` is a change of the Go settings owner.
+`Apply` is a change of the Go settings owner, which is already the only writer
+of the document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
 | Desktop today                                                                       | Becomes                                                      |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------ |

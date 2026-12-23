@@ -108,26 +108,26 @@ vi.mock("node:fs/promises", async (original) => {
   return { ...recorded, default: recorded };
 });
 
-vi.mock("../../apps/desktop/host/lease", () => ({
-  admissionLease: () => ({
-    acquireForAdmission: async () => {
-      if (world.lease === "busy") {
-        world.log("lease busy");
-        return null;
-      }
-      world.log("lease acquire");
-      let checks = 0;
-      return {
-        release: async () => world.log("lease release"),
-        verify: async () => {
-          checks += 1;
-          // A lease replaced after the entry check.
-          return !(world.lease === "lost" && checks > 1);
-        },
-      };
-    },
-  }),
-}));
+// The admission lease the registry's writes are fenced with, over the
+// scripted world.
+const admissionLease = (..._inputs: unknown[]) => ({
+  acquireForAdmission: async () => {
+    if (world.lease === "busy") {
+      world.log("lease busy");
+      return null;
+    }
+    world.log("lease acquire");
+    let checks = 0;
+    return {
+      release: async () => world.log("lease release"),
+      verify: async () => {
+        checks += 1;
+        // A lease replaced after the entry check.
+        return !(world.lease === "lost" && checks > 1);
+      },
+    };
+  },
+});
 
 vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
@@ -264,7 +264,6 @@ vi.mock("../../apps/desktop/host/features", () => ({
 }));
 
 import { createPromotionFence } from "../../apps/desktop/host/fence";
-import { admissionLease } from "../../apps/desktop/host/lease";
 import { agentCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,

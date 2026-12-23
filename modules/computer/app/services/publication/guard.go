@@ -40,7 +40,7 @@ func (g *Guard) WithConnectorCurrent(ctx context.Context, host repo.ConnectorHos
 	defer g.gate.Unlock()
 	_, err := g.root.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(held Current) error {
 		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
-			!held.Unknown && !held.Exhausted && held.Revision == g.fence &&
+			!held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision == g.fence &&
 			held.Known != nil && held.Known.Publication == g.publication
 		return inspect(current)
 	}})

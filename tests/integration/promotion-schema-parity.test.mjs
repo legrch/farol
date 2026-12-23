@@ -247,10 +247,11 @@ describe("promotion reads each state file exactly as its owner does", () => {
       name: "product-settings",
       file: ["config.json"],
       refusal: "SETTINGS_CORRUPT",
-      load: (root) =>
+      load: async (root) =>
         new ProductSettingsStore({
-          root: path.join(root, "farol-state"),
-        }).load(),
+          // The reading takes the state root by its real name only.
+          root: await fs.realpath(path.join(root, "farol-state")),
+        }).loadExisting(),
       corpus: [
         ["valid", JSON.stringify(validSettings), "accept"],
         [
