@@ -8,10 +8,12 @@
 package evidence
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -33,6 +35,8 @@ type File struct {
 	// step runs before the named step of a replacement and fails it with its
 	// error; nil outside tests.
 	step func(name string) error
+	// system names the platform whose sync is taken; empty is this one.
+	system string
 }
 
 var _ repo.Evidence = File{}
@@ -110,7 +114,7 @@ func (f File) Replace(ctx context.Context, target string, content []byte, publis
 		return "", uncertain()
 	}
 	renamed = true
-	if f.at("settle") != nil || parent.Sync() != nil {
+	if f.at("settle") != nil || f.sync(parent) != nil {
 		return "", uncertain()
 	}
 	return name, nil
@@ -129,6 +133,18 @@ func replaceable(folder int, name string) error {
 		return unsafe()
 	}
 	return nil
+}
+
+// sync makes file durable. On macOS File.Sync asks the drive to flush, which a
+// file system may refuse; an ordinary fsync is then the durability there is, as
+// Node took it, and only its failure counts. Elsewhere File.Sync is that fsync,
+// and a failed one is not asked again.
+func (f File) sync(file *os.File) error {
+	err := errors.Join(f.at("sync"), file.Sync())
+	if err == nil || cmp.Or(f.system, runtime.GOOS) != "darwin" {
+		return err
+	}
+	return errors.Join(f.at("fsync"), unix.Fsync(int(file.Fd())))
 }
 
 // stage writes the synced private sibling the rename publishes, and leaves
@@ -153,10 +169,10 @@ func (f File) stage(ctx context.Context, folder int, content []byte) (string, er
 		_, err = file.Write(content)
 	}
 	if err == nil {
-		err = errors.Join(f.at("sync"), ctx.Err())
+		err = ctx.Err()
 	}
 	if err == nil {
-		err = file.Sync()
+		err = f.sync(file)
 	}
 	if closed := errors.Join(f.at("close"), file.Close()); err == nil {
 		err = closed

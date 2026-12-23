@@ -192,7 +192,8 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 			target := filepath.Join(root, "support.json")
 			put(t, target, old)
 			file := File{step: func(name string) error {
-				if name == step {
+				// No sync at all: the full one and the ordinary one behind it.
+				if name == step || step == "sync" && name == "fsync" {
 					return errors.New(root)
 				}
 				return nil
@@ -343,6 +344,57 @@ func TestReplaceRemovesTheStagedFileWhenAStalledStepReturns(t *testing.T) {
 			if content(t, target) != old || !slices.Equal(names(t, root), []string{"support.json"}) ||
 				slices.Contains(after, "rename") {
 				t.Fatal(after, content(t, target), names(t, root))
+			}
+		})
+	}
+}
+
+// Where the full sync of macOS is refused, an ordinary fsync is taken for it,
+// and only when that fails too is the report not durable. Elsewhere a failed
+// sync is not asked again.
+func TestReplaceFallsBackToAnOrdinarySync(t *testing.T) {
+	for name, c := range map[string]struct {
+		system string
+		fails  func(asked []string) bool
+		asked  []string
+		kind   failure.Kind
+		code   string
+		want   string
+	}{
+		"the full sync is refused": {"darwin", func(asked []string) bool { return asked[len(asked)-1] == "sync" },
+			[]string{"sync", "fsync", "sync", "fsync"}, 0, "", report},
+		"neither syncs the file": {"darwin", func([]string) bool { return true },
+			[]string{"sync", "fsync"}, failure.Refused, codeFailed, old},
+		"neither syncs the folder": {"darwin", func(asked []string) bool { return len(asked) > 1 },
+			[]string{"sync", "sync", "fsync"}, failure.Unknown, codeUnknown, report},
+		"another system": {"linux", func([]string) bool { return true },
+			[]string{"sync"}, failure.Refused, codeFailed, old},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := folder(t)
+			target := filepath.Join(root, "support.json")
+			put(t, target, old)
+			asked := []string{}
+			file := File{system: c.system, step: func(step string) error {
+				if step != "sync" && step != "fsync" {
+					return nil
+				}
+				asked = append(asked, step)
+				if c.fails(asked) {
+					return errors.New("not supported")
+				}
+				return nil
+			}}
+			_, err := file.Replace(context.Background(), target, []byte(report), yes)
+			if c.code == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				refused(t, err, c.kind, c.code, root)
+			}
+			if !slices.Equal(asked, c.asked) || content(t, target) != c.want || !slices.Equal(names(t, root), []string{"support.json"}) {
+				t.Fatal(asked, content(t, target), names(t, root))
 			}
 		})
 	}

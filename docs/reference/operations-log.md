@@ -429,7 +429,8 @@ log was not read at all. Unread settings are reported by their code.
 `infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
 must be a folder of this user and is held open; the target must be absent or one
 regular file of this user with one link. A staged sibling is synchronized and
-renamed over it relative to that descriptor. A failure before the rename changes
+renamed over it relative to that descriptor; where a file system refuses the full
+sync of macOS, an ordinary `fsync` takes its place. A failure before the rename changes
 nothing and is `SUPPORT_EXPORT_FAILED`; from the rename on the outcome is unknown
 and is `SUPPORT_EXPORT_OUTCOME_UNKNOWN`, as is an answer to a sent command that
 is lost or does not fit it. Desktop says then that the file may already be there
