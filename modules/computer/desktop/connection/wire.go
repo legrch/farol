@@ -67,6 +67,19 @@ func evidence(held *capability.ConnectionEvidence) *wire.ComputerConnectorEviden
 		ComputerGeneration: desktop.Decimal(held.ComputerGeneration), BuildId: held.BuildID}
 }
 
+func binding(held connector.Binding) wire.ComputerConnectorBinding {
+	return wire.ComputerConnectorBinding{BuildId: held.BuildID, ProfileId: held.ProfileID, BackendGeneration: held.BackendGeneration,
+		RuntimeId: held.RuntimeID, ConnectorGeneration: held.ConnectorGeneration}
+}
+
+// session is nil where none was opened in this run.
+func session(held connector.Session) *wire.ComputerConnectorSession {
+	if held == (connector.Session{}) {
+		return nil
+	}
+	return &wire.ComputerConnectorSession{Binding: binding(held.Binding), Open: held.Open, Ended: optional(string(held.Ended))}
+}
+
 // shown is the document an answer carries. The command is over, so a request that
 // ended meanwhile does not take its answer away.
 func (c Calls) shown(ctx context.Context) (wire.SettingsDocumentState, error) {
@@ -137,16 +150,14 @@ func (c Calls) observe(ctx context.Context, body wire.ComputerConnectorObserve) 
 	}
 	reports := make([]wire.ComputerConnectorReport, 0, len(seen.Reports))
 	for _, report := range seen.Reports {
-		bound := report.Binding
 		reports = append(reports, wire.ComputerConnectorReport{Sequence: desktop.Decimal(report.Sequence),
-			Binding: wire.ComputerConnectorBinding{BuildId: bound.BuildID, ProfileId: bound.ProfileID, BackendGeneration: bound.BackendGeneration,
-				RuntimeId: bound.RuntimeID, ConnectorGeneration: bound.ConnectorGeneration},
+			Binding:            binding(report.Binding),
 			ComputerGeneration: desktop.Decimal(report.ComputerGeneration), ConnectorGeneration: strconv.FormatUint(report.ConnectorGeneration, 10),
 			Code: report.Code, Disposition: optional(report.Disposition)})
 	}
 	return desktop.ShapedResult("ComputerConnectorObserved", wire.ComputerConnectorObserved{Sequence: desktop.Decimal(seen.Sequence),
 		Running: seen.Running, Unresolved: seen.Unresolved, Starting: seen.Starting, Busy: seen.Busy, Reserved: seen.Reserved,
-		RuntimeGeneration: optional(seen.Runtime), Folder: optional(string(seen.Folder)), Reports: reports}, nil)
+		RuntimeGeneration: optional(seen.Runtime), Session: session(seen.Session), Folder: optional(string(seen.Folder)), Reports: reports}, nil)
 }
 
 func (c Calls) signal(ctx context.Context, body wire.ComputerConnectorSignal) (*desktop.Outcome, error) {

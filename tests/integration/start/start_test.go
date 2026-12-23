@@ -341,6 +341,11 @@ func (s session) Binding() (connector.Binding, bool) {
 	return *s.d.binding, true
 }
 
+func (s session) Last() connector.Session {
+	binding, open := s.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
+
 func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	d := s.d
 	how := d.note("close-session", "")

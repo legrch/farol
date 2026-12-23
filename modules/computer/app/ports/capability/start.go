@@ -109,10 +109,10 @@ type SessionClosure struct {
 	OperationID, Digest string
 }
 
-// CloseOrder says under what a session is closed: the owner's own Stop, or the
-// original stop of that parent operation id. The zero value is any other.
+// CloseOrder says why a session is closed, and the parent operation id where it
+// is closed under an original stop.
 type CloseOrder struct {
-	OwnerStop          bool
+	Ended              connector.SessionEnd
 	OriginalStopParent string
 }
 
@@ -123,6 +123,8 @@ type StartSession interface {
 	Open(context.Context, OpenRequest) (Opened, error)
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
+	// Last is the open session or the last one closed, from memory.
+	Last() connector.Session
 	// Close closes the session. Nothing open is no error, but refuses an order
 	// under an original stop, with nothing sent. A close of unknown outcome is
 	// never sent again.

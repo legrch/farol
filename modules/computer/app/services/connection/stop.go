@@ -59,7 +59,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, command.By == Owner)
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
 	result := &StopResult{Outcome: answered(halted)}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil

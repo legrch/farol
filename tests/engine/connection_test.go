@@ -44,6 +44,18 @@ func (e *engine) connection() wire.ComputerConnectorObserved {
 		e.ok("computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: deadline()}, ""))
 }
 
+// session is the binding of the open session, or of the last one where ended
+// says why it was closed.
+func (e *engine) session(ended string) wire.ComputerConnectorBinding {
+	e.t.Helper()
+	seen := e.connection()
+	held := seen.Session
+	if held == nil || held.Open != (ended == "") || held.Open != seen.Running || value(held.Ended) != ended {
+		e.t.Fatalf("the session, wanted ended %q: %+v of %+v", ended, held, seen)
+	}
+	return held.Binding
+}
+
 // choose saves the client, as the desktop does once it probed one.
 func (e *engine) choose(client tunnel) {
 	e.t.Helper()
@@ -97,8 +109,12 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 		t.Fatal("a start before the desktop said anything:", got)
 	}
 	e.push(client, 1, false)
+	if seen := e.connection(); seen.Session != nil {
+		t.Fatalf("a session before any start: %+v", seen.Session)
+	}
 	e.choose(client)
 	e.connects("connect")
+	first := e.session("")
 	if seen := e.connection(); !seen.Running || seen.Unresolved || seen.Busy || seen.Reserved || seen.RuntimeGeneration == nil {
 		t.Fatalf("after the start: %+v", seen)
 	}
@@ -117,8 +133,14 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 		t.Fatalf("stop: %s %s", stopped.Status, value(stopped.Code))
 	}
 	gone(t, fx.runs(t)[0])
+	if ended := e.session("owner"); ended != first {
+		t.Fatalf("the stopped session: %+v, opened as %+v", ended, first)
+	}
 	if got := e.starts("start", "again"); got != "done" {
 		t.Fatal("the start after the Stop:", got)
+	}
+	if second := e.session(""); second == first {
+		t.Fatalf("the next connector has the binding of the last: %+v", second)
 	}
 	if ran := fx.runs(t); len(ran) != 2 {
 		t.Fatalf("the client ran %d times", len(ran))
@@ -181,6 +203,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
 	}
 	gone(t, fx.runs(t)[0])
+	e.session("change")
 	if seen := e.connection(); seen.Running || seen.Starting || len(fx.runs(t)) != 1 {
 		t.Fatalf("after the wake: %+v", seen)
 	}
@@ -381,6 +404,7 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 		t.Fatalf("Quit's stop: %s %s", stopped.Status, value(stopped.Code))
 	}
 	gone(t, fx.runs(t)[0])
+	e.session("quit")
 	e.stop(t)
 
 	next := fx.start(t)
@@ -421,12 +445,16 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 			wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, name))
 		return answer.Status + " " + value(answer.Outcome)
 	}
-	if got := off("called-off", drain("update")); got != "done started" || len(fx.runs(t)) != 2 {
+	drained := drain("update")
+	e.session("update")
+	if got := off("called-off", drained); got != "done started" || len(fx.runs(t)) != 2 {
 		t.Fatal("what ran was not given back:", got)
 	}
 	e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
 	if got := off("called-off-again", drain("update-again")); got == "done started" || len(fx.runs(t)) != 2 {
 		t.Fatal("a stopped connector was started:", got)
 	}
+	// An update that found nothing to close leaves the owner's Stop as the reason.
+	e.session("owner")
 	e.end(t)
 }

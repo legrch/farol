@@ -71,6 +71,8 @@ type StartSession struct {
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *wire.ComputerConnectorClosed
 	consumed bool
+	// ended is why the last acknowledged close was asked.
+	ended domain.SessionEnd
 }
 
 var _ capability.StartSession = (*StartSession)(nil)
@@ -191,6 +193,20 @@ func (s *StartSession) Binding() (domain.Binding, bool) {
 	return BindingFromWire(*s.current), true
 }
 
+// Last is the open session, or the last one whose close was acknowledged with
+// why it was closed.
+func (s *StartSession) Last() domain.Session {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	switch {
+	case s.current != nil:
+		return domain.Session{Binding: BindingFromWire(*s.current), Open: true}
+	case s.closure != nil:
+		return domain.Session{Binding: BindingFromWire(s.closure.Binding), Ended: s.ended}
+	}
+	return domain.Session{}
+}
+
 // Close closes the session within its own bound, so that a second close does not
 // wait for this one without a limit. Under an original stop nothing is asked
 // unless a session is open.
@@ -226,7 +242,7 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 		return none, nil
 	}
 	request := wire.ComputerConnectorClose{Binding: *current}
-	if order.OwnerStop {
+	if order.Ended == domain.EndedByOwner {
 		reason := "owner_stop"
 		request.Reason = &reason
 	}
@@ -247,7 +263,7 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 		s.blocked = true
 		return none, err
 	}
-	s.current, s.closure, s.consumed = nil, closed, false
+	s.current, s.closure, s.consumed, s.ended = nil, closed, false, order.Ended
 	out := capability.SessionClosure{Closed: true, Binding: BindingFromWire(closed.Binding),
 		OperationID: operation, Digest: digest}
 	if closed.Recovery != nil {

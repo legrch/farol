@@ -180,6 +180,9 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if _, open := s.Binding(); open {
 		t.Fatal("nothing was opened")
 	}
+	if last := s.Last(); last != (domain.Session{}) {
+		t.Fatal("a session of no open", last)
+	}
 	opened, err := s.Open(ctx, startRequest("open", "first"))
 	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
 		t.Fatal(opened, err)
@@ -191,7 +194,13 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (domain.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
 		t.Fatal("a second open beside the first", err)
 	}
-	closure, err := s.Close(ctx, capability.CloseOrder{})
+	if last := s.Last(); last != (domain.Session{Binding: want, Open: true}) {
+		t.Fatal(last)
+	}
+	closure, err := s.Close(ctx, capability.CloseOrder{Ended: domain.EndedByChange})
+	if last := s.Last(); last != (domain.Session{Binding: want, Ended: domain.EndedByChange}) {
+		t.Fatal(last)
+	}
 	if err != nil || closure.OperationID != "close-x" || len(closure.Digest) != 64 {
 		t.Fatal(closure, err)
 	}
@@ -376,7 +385,7 @@ func TestTheOrderOfACloseReachesTheSession(t *testing.T) {
 		parent               string
 	}{
 		"any other":      {ordinary: true},
-		"the owner's":    {order: capability.CloseOrder{OwnerStop: true}, ownerStops: true},
+		"the owner's":    {order: capability.CloseOrder{Ended: domain.EndedByOwner}, ownerStops: true},
 		"under a parent": {order: capability.CloseOrder{OriginalStopParent: "parent"}, ordinary: true, parent: "parent"},
 	} {
 		s, _ := started(t)

@@ -485,10 +485,25 @@ yet told, and keeps what Go last showed once the core is gone.
   `connector/{stop,drain}.ts`, and the update resumes it through
   `connector/resumption.ts`.
 
-The session Go opens for the connector is not on the wire. The window therefore
-has no binding for it: the health view, `check-health`'s polling evidence, the
-connection check and the app verification refuse, and the owner-stopped view is
-gone.
+`observe` also names the connector's `session`: its binding, whether it is `open`
+and, once closed, why it `ended`. It is the session of the running or starting
+connector, or the last one of this run; before the first open there is none. It is
+read in the same look as the tunnel, so a binding is never paired with another
+connector, and its change raises the sequence. No endpoint, socket path, launch
+file or secret is told. `open` ends with an acknowledged close: one of unknown
+outcome leaves it `true` while `running` is already `false`.
+
+| `ended`  | Closed by                                                            |
+| -------- | -------------------------------------------------------------------- |
+| `owner`  | The owner's Stop                                                     |
+| `quit`   | Quit                                                                 |
+| `update` | An installed update                                                  |
+| `change` | A change of the authority, a drain of Farol's own, or a repair       |
+| `lost`   | A recovery of a lost transport, or a start whose record was not kept |
+
+The desktop does not read `session` yet. Until it does it has no binding: the
+health view, `check-health`'s polling evidence, the connection check and the app
+verification refuse, and the owner-stopped view is gone.
 
 ### The task slot in checks and verifications
 

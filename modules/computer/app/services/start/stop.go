@@ -9,9 +9,20 @@ import (
 )
 
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
-// where Owner is false. The context of Stop carries Quit's deadline, which
-// bounds the waiting for the start under way and for the members.
-type StopCommand struct{ Owner bool }
+// or an installed update's where Owner is false. The context of Stop carries
+// Quit's deadline, which bounds the waiting for the start under way and for the
+// members.
+type StopCommand struct{ Owner, Update bool }
+
+func (c StopCommand) ended() connector.SessionEnd {
+	switch {
+	case c.Owner:
+		return connector.EndedByOwner
+	case c.Update:
+		return connector.EndedByUpdate
+	}
+	return connector.EndedByQuit
+}
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
 // while an original stop restricts and nothing was withdrawn or sent.
@@ -48,11 +59,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		close(mine.done)
 	}()
-	mine.outcome = s.stopNow(ctx, command.Owner)
+	mine.outcome = s.stopNow(ctx, command)
 	return &StopResult{mine.outcome}, nil
 }
 
-func (s *Service) stopNow(until context.Context, owner bool) Outcome {
+func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
 	if !s.stopClear(kept) {
@@ -68,8 +79,8 @@ func (s *Service) stopNow(until context.Context, owner bool) Outcome {
 	_, _ = s.Withdraw(kept, WithdrawCommand{})
 	if s.take(until) {
 		defer s.turn.unlock()
-		asked := order{ordinary: true, under: under, owner: owner, source: capability.LogFarol}
-		if owner {
+		asked := order{ordinary: true, under: under, ended: command.ended(), source: capability.LogFarol}
+		if command.Owner {
 			asked.source = capability.LogOwner
 		}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
@@ -111,7 +122,7 @@ func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, e
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
-	closure, end := s.ordered(kept, order{parent: command.Parent, admit: command.Admit}, &result.Revision)
+	closure, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: command.Parent, admit: command.Admit}, &result.Revision)
 	result.Closure, result.Confirmed = closure, end == haltConfirmed
 	return result, nil
 }
@@ -206,13 +217,14 @@ func ended(stopped bool) halting {
 	return haltUnconfirmed
 }
 
-// order is what one halt is asked for. The zero value is the halt of a caller
-// which holds the reservation and the slot.
+// order is what one halt is asked for. With nothing but ended it is the halt of
+// a caller which holds the reservation and the slot.
 type order struct {
 	// ordinary marks the Stop itself, which withdraws and waits for the start
-	// under way; under says there was one when it was asked, owner that the
-	// owner asked for it.
-	ordinary, under, owner bool
+	// under way; under says there was one when it was asked.
+	ordinary, under bool
+	// ended is why the session is closed.
+	ended connector.SessionEnd
 	// source marks a halt with a row of its own in the operations log and says
 	// who asked: the owner's Stop and a drain's, and as Farol's own Quit's and a
 	// recovery's.
@@ -252,8 +264,8 @@ func (s *Service) take(ctx context.Context) bool {
 // that caller's work and without a row of its own. Ending ctx ends its waiting
 // for another halt, never a halt it began. The revision of its Stop is left in
 // seen: what follows is ordered against it.
-func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (capability.SessionClosure, halting) {
-	return s.turned(ctx, order{}, seen)
+func (s *Service) halt(ctx context.Context, ended connector.SessionEnd, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+	return s.turned(ctx, order{ended: ended}, seen)
 }
 
 // turned runs the halt once it has the turn.
@@ -294,7 +306,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	if asked.parent == "" && !s.stopClear(kept) || asked.admit != nil && !asked.admit(kept) {
 		return capability.SessionClosure{}, haltUntouched
 	}
-	session := capability.CloseOrder{OwnerStop: asked.owner, OriginalStopParent: asked.parent}
+	session := capability.CloseOrder{Ended: asked.ended, OriginalStopParent: asked.parent}
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this
 	// lifetime that nobody confirmed still has to be. An admitted original stop

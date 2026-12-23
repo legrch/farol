@@ -9364,6 +9364,18 @@
         "disposition": { "type": "text", "optional": true }
       }
     },
+    "ComputerConnectorSession": {
+      "type": "object",
+      "fields": {
+        "binding": { "type": "ComputerConnectorBinding" },
+        "open": { "type": "boolean" },
+        "ended": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "change", "lost"],
+          "optional": true
+        }
+      }
+    },
     "ComputerConnectorObserved": {
       "type": "object",
       "fields": {
@@ -9374,6 +9386,7 @@
         "busy": { "type": "boolean" },
         "reserved": { "type": "boolean" },
         "runtimeGeneration": { "type": "text", "optional": true },
+        "session": { "type": "ComputerConnectorSession", "optional": true },
         "folder": {
           "type": "text",
           "values": ["checking", "waiting", "failed", "stop-unconfirmed"],

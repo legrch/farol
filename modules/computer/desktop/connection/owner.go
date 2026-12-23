@@ -25,7 +25,7 @@ func (s Starts) State() capability.ConnectionState {
 		return capability.ConnectionState{Unresolved: true}
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
-		Runtime: held.RuntimeGeneration}
+		Runtime: held.RuntimeGeneration, Session: held.Session}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
@@ -56,8 +56,8 @@ func (s Starts) Start(ctx context.Context, repair, held bool) capability.Connect
 }
 
 // Stop is the ordinary Stop.
-func (s Starts) Stop(ctx context.Context, owner bool) capability.ConnectionAnswer {
-	result, err := s.Owner.Stop(ctx, start.StopCommand{Owner: owner})
+func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+	result, err := s.Owner.Stop(ctx, start.StopCommand(asked))
 	if err != nil {
 		return lost(connector.RefusedStopUnconfirmed)
 	}

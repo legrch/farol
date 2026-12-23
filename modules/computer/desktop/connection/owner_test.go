@@ -16,6 +16,13 @@ type tunnel struct {
 	state client.TunnelState
 }
 
+type held struct {
+	capability.StartSession
+	last connector.Session
+}
+
+func (h held) Last() connector.Session { return h.last }
+
 func (t tunnel) State() client.TunnelState { return t.state }
 
 func TestTheStartsOwnerIsAskedAndItsAnswerIsWhole(t *testing.T) {
@@ -25,8 +32,9 @@ func TestTheStartsOwnerIsAskedAndItsAnswerIsWhole(t *testing.T) {
 	if _, free := slot.Claim(); !free {
 		t.Fatal("a new slot is held")
 	}
-	starts := Starts{Owner: start.New(start.Dependencies{Slot: slot, Tunnel: tunnel{state: client.TunnelState{Running: true, RuntimeGeneration: "r"}}})}
-	if held := starts.State(); held != (capability.ConnectionState{Running: true, Runtime: "r"}) {
+	last := connector.Session{Binding: connector.Binding{RuntimeID: "r"}, Open: true}
+	starts := Starts{Owner: start.New(start.Dependencies{Slot: slot, Session: held{last: last}, Tunnel: tunnel{state: client.TunnelState{Running: true, RuntimeGeneration: "r"}}})}
+	if held := starts.State(); held != (capability.ConnectionState{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)
 	}
 	// Every event has a signal of the supervision, and a closed one checks nothing.

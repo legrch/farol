@@ -38,7 +38,14 @@ type ConnectionState struct {
 	Running, Unresolved, Starting bool
 	// Runtime names the running tunnel, empty where none runs.
 	Runtime string
+	// Session is that of the running or starting connector, or the last one of
+	// this run.
+	Session connector.Session
 }
+
+// ConnectionStop says who asks for a Stop: the owner, an installed update, or
+// Quit where neither is set.
+type ConnectionStop struct{ Owner, Update bool }
 
 // ConnectionReport is the content-free account of one recovery.
 type ConnectionReport struct {
@@ -71,7 +78,7 @@ type ConnectionStarts interface {
 	Start(ctx context.Context, repair, held bool) ConnectionAnswer
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
-	Stop(ctx context.Context, owner bool) ConnectionAnswer
+	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
 	Signal(context.Context, ConnectionEvent)

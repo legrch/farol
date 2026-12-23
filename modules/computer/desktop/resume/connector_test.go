@@ -78,6 +78,10 @@ func (o *outside) Binding() (connector.Binding, bool) {
 	}
 	return *o.binding, true
 }
+func (o *outside) Last() connector.Session {
+	binding, open := o.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (o *outside) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return capability.SessionClosure{}, nil
 }

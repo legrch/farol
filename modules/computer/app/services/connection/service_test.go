@@ -109,10 +109,13 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 	return s.world.start
 }
 
-func (s starts) Stop(_ context.Context, owner bool) capability.ConnectionAnswer {
-	if owner {
+func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+	switch asked {
+	case capability.ConnectionStop{Owner: true}:
 		s.note("stop owner")
-	} else {
+	case capability.ConnectionStop{Update: true}:
+		s.note("stop update")
+	default:
 		s.note("stop")
 	}
 	return s.stop
