@@ -157,8 +157,9 @@ attached, `chat.conversation.retain` for each finished task and
 the last answer and shows it without asking again: the view, what a task reports
 and why a new task is not admitted. Without a Go core, before an answer and
 after an unanswered change it shows `unavailable`, so nothing is sent over a
-record that is not proven; an unanswered change also leaves Quit and an update
-unconfirmed. Quit waits for the calls under way. A running conversation is still
+record that is not proven. An unanswered change is final for the run: no further
+change leaves, no later answer replaces what is shown, and Quit and an update
+stay unconfirmed. Quit waits for the calls under way. A running conversation is still
 the desktop's own reason to refuse a new task.
 
 Golden rows recorded from the TypeScript owners before they were deleted are

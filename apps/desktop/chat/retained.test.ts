@@ -170,6 +170,38 @@ describe("a change that was not done", () => {
   });
 });
 
+describe("an unknown change", () => {
+  it("is final: no further change leaves", async () => {
+    const { go, owner } = saved({
+      recover: async () => done("retained"),
+      retain: async () => unknown,
+    });
+    await owner.recover(null);
+    await owner.retain(task);
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    await expect(owner.remove()).resolves.toBe(false);
+    expect(go.retain).toHaveBeenCalledTimes(1);
+    expect(go.remove).not.toHaveBeenCalled();
+    expect(shown(owner)).toEqual(nothing);
+    expect(await owner.saved()).toBe(false);
+  });
+
+  it("is not replaced by an answer that comes after it", async () => {
+    const answers: ((value: RetainedAnswer) => void)[] = [];
+    const { owner } = saved({
+      retain: () => new Promise((resolve) => answers.push(resolve)),
+    });
+    await owner.recover(null);
+    const first = owner.retain(task);
+    const second = owner.retain(task);
+    answers[1]!(unknown);
+    await second;
+    answers[0]!(done("retained"));
+    await expect(first).resolves.toBe("retained");
+    expect(shown(owner)).toEqual(nothing);
+  });
+});
+
 describe("Quit", () => {
   it("waits for the tasks and then for what they still keep", async () => {
     let end!: () => void;

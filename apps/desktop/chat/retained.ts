@@ -54,7 +54,8 @@ export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
 ): RetainedConversation {
   let known = UNKNOWN;
-  // A change was answered unknown.
+  // A change was answered unknown. That is final for this run: no further
+  // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
   let sealed = false;
   const flying = new Set<Promise<unknown>>();
@@ -80,9 +81,12 @@ export function createRetainedConversation(
     send: (go: RetainedBridge) => Promise<RetainedAnswer>,
     refusedKeeps: boolean,
   ): Promise<RetainedAnswer> {
+    if (unconfirmed) return { status: "refused", code: FAILED };
     const answer = await call(send);
-    if (answer.status === "done") known = answer.value;
-    else if (answer.status === "unknown") {
+    // One that was already under way may answer after the unknown one.
+    if (answer.status === "done") {
+      if (!unconfirmed) known = answer.value;
+    } else if (answer.status === "unknown") {
       unconfirmed = true;
       known = UNKNOWN;
     } else if (!refusedKeeps) known = UNKNOWN;
@@ -102,7 +106,8 @@ export function createRetainedConversation(
     // It writes nothing of the record, so a lost answer owes nothing.
     recover: async (fixtureOrigin) => {
       const answer = await call((go) => go.recover(fixtureOrigin));
-      known = answer.status === "done" ? answer.value : UNKNOWN;
+      known =
+        answer.status === "done" && !unconfirmed ? answer.value : UNKNOWN;
       return answer.status === "done" ? (answer.value.address ?? null) : null;
     },
     // A record that was not saved leaves the conversation unavailable, also
