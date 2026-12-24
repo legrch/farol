@@ -27,7 +27,11 @@ a fresh snapshot. `SourceGap` marks incomplete source sequence or generation
 history. Metadata contains no command, arguments, output, reasoning, transcript,
 plan descriptions or prompt. Plan counts and model claims are `advisory_model`.
 A command completion carries `provider_tool_receipt` only with the provider's
-explicit completed status and integer exit code. Exit code zero does not establish
+explicit `completed` or `failed` status and an integer exit code 0 to 255, the
+same reading the evidence of an ended turn uses. CLI 0.177.4 announces a
+non-zero exit as `failed`, and a command it could not start as `failed` with -1,
+which gives no code. An event holds no status, so a finished command without a
+code may have been declined or never started. Exit code zero does not establish
 which test ran, its assertions or a general tests-passed verdict.
 
 `provider_terminal` is a runtime notification, including the provider-reported
