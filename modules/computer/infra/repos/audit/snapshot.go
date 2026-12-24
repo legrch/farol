@@ -4,11 +4,16 @@ package audit
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"slices"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/audit"
@@ -75,30 +80,33 @@ func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte
 	return read
 }
 
-func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) segmentRead {
+// readFile reads one file. It reports false for one that did not open or whose
+// bytes did not come, which may go otherwise another time with the file as it
+// is. What the file's own size or bytes settle stands.
+func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
 	damaged := segmentRead{AuditRead: repo.AuditRead{Corrupt: 1}}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
-		return damaged
+		return damaged, false
 	}
 	defer file.Close()
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
-		return damaged
+		return damaged, true
 	}
 	segment := audit.Segment(name)
 	if known, ok := r.reads[name]; segment && ok && known.stamp == stampOf(info) && known.labels == fingerprint {
-		return known
+		return known, true
 	}
 	data, err := content(file, info.Size())
 	if err != nil {
-		return damaged
+		return damaged, false
 	}
 	if !segment {
 		counters, ok := audit.ParseCounters(data)
 		if !ok {
-			return damaged
+			return damaged, true
 		}
-		return segmentRead{before: -1, AuditRead: repo.AuditRead{Counters: counters}}
+		return segmentRead{before: -1, AuditRead: repo.AuditRead{Counters: counters}}, true
 	}
 	read := r.segmentEntries(file, info, data, labels)
 	// A read that saw damage at the tail is read again: it may have been an
@@ -107,7 +115,46 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) se
 		read.stamp, read.labels = stampOf(info), fingerprint
 		r.reads[name] = read
 	}
-	return read
+	return read, true
+}
+
+// listed reports that name is a file Read reads at now.
+func (r *Repository) listed(name string, now int64, exclude []string) bool {
+	if !audit.DiagnosticsFile(name) {
+		return audit.Segment(name)
+	}
+	return !audit.Stale(name, now, r.limits) &&
+		!slices.ContainsFunc(exclude, func(writer string) bool { return name == writer+".diagnostics.json" })
+}
+
+// Mark tells the directory, and the files Read would read there, by their names
+// and by what the filesystem says of each, without opening one. Read serves a
+// segment of the same size and time of change from memory; a mark holds those
+// and the file's identity, owner, mode and links besides, so that nothing Read
+// would see anew leaves it as it was.
+func (r *Repository) Mark(exclude ...string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.validate(); err != nil {
+		return "absent", errors.Is(err, fs.ErrNotExist)
+	}
+	names, err := r.entries()
+	if err != nil {
+		return "", false
+	}
+	now := r.now().UnixMilli()
+	sum := sha256.New()
+	for _, name := range names {
+		if !r.listed(name, now, exclude) {
+			continue
+		}
+		var stat unix.Stat_t
+		if unix.Lstat(r.path(name), &stat) != nil {
+			return "", false
+		}
+		fmt.Fprintln(sum, name, stat.Dev, stat.Ino, stat.Mode, stat.Uid, stat.Nlink, stat.Size, stat.Mtim, stat.Ctim)
+	}
+	return string(sum.Sum(nil)), true
 }
 
 // Read is the directory as it is now, without pruning it.
@@ -116,7 +163,9 @@ func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRea
 	defer r.mu.Unlock()
 	var out repo.AuditRead
 	if err := r.validate(); err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
+			out.Until = math.MaxInt64
+		} else {
 			out.Corrupt++
 		}
 		return out
@@ -129,24 +178,26 @@ func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRea
 	now := r.now().UnixMilli()
 	cutoff := r.limits.Cutoff(now)
 	fingerprint := string(audit.Marshal(labels))
+	until, whole := int64(math.MaxInt64), true
 	// Segment names are in the order of writing, so what follows the last
 	// damage was written after it.
 	cut := 0
 	for _, name := range names {
-		if !audit.Segment(name) && !audit.DiagnosticsFile(name) {
+		if !r.listed(name, now, exclude) {
 			continue
 		}
-		if audit.DiagnosticsFile(name) && (audit.Stale(name, now, r.limits) ||
-			slices.ContainsFunc(exclude, func(writer string) bool { return name == writer+".diagnostics.json" })) {
-			continue
+		if audit.DiagnosticsFile(name) {
+			until = min(until, audit.StaleFrom(name, r.limits))
 		}
-		read := r.readFile(name, fingerprint, labels)
+		read, opened := r.readFile(name, fingerprint, labels)
+		whole = whole && opened
 		for n, entry := range read.Entries {
 			if n == read.before {
 				cut = len(out.Entries)
 			}
 			if entry.At >= cutoff {
 				out.Entries = append(out.Entries, entry)
+				until = min(until, r.limits.Leaves(entry.At))
 			}
 		}
 		// A segment that did not read at all is damage with nothing before it.
@@ -159,6 +210,9 @@ func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRea
 	}
 	if out.Corrupt > 0 || out.Incomplete {
 		out.Undamaged = audit.Undamaged(out.Entries, cut)
+	}
+	if whole && !out.Incomplete {
+		out.Until = until
 	}
 	return out
 }

@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { maybeChanged } from "./partial.ts";
+import { maybeChanged } from "./answers.ts";
 
 // One answer, sent twice, which about doubles its bytes. Both copies stay: a
 // client that takes no structuredContent reads the text, which MCP asks a tool

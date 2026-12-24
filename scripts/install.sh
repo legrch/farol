@@ -459,6 +459,7 @@ check_stopped || fail 'production process appeared; installed app preserved'
 # The next call may perform the one native namespace effect. Preserve this
 # private attempt directory on any refusal or unconfirmed result from it.
 retain=yes
+printf '%s\n' 'Writing Farol to disk and placing it in Applications; a slow disk can take several minutes...'
 "$backend" run-install-release-swap \
   --staged-app "$tmp/staged.app" \
   --manifest "$tmp/farol-release.json" \
