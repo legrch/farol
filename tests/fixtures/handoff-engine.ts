@@ -62,19 +62,21 @@ export async function startHandoffEngine(
   socketPath: string,
   binding: ComputerConnectorBinding,
   token: string,
-  // Cuts the connection once, after the first create is stored and before it
-  // is answered.
-  // With `unavailable` the service answers that it offers nothing now.
+  // Cuts the connection once, after the first request of that method is stored
+  // and before it is answered.
+  // With `unavailable` the service answers that it offers nothing now, and
+  // switched off it serves no handoff method.
   options: Readonly<{
-    cutAfterCreate?: boolean;
+    cutAfter?: "create" | "message" | "stop";
     unavailable?: boolean;
+    off?: boolean;
   }> = {},
 ): Promise<HandoffEngine> {
   const requests: HandoffEngine["requests"][number][] = [];
   const operations = new Map<string, Fields>();
   const tasks = new Map<string, Task>();
   let created = 0;
-  let cut = options.cutAfterCreate === true;
+  let cut = options.cutAfter && "task.handoff." + options.cutAfter;
 
   const receipt = (cancelRequested = false): Receipt => ({
     state: "known",
@@ -248,7 +250,7 @@ export async function startHandoffEngine(
     socketPath,
     binding,
     token,
-    Object.keys(requestShapes),
+    options.off ? [] : Object.keys(requestShapes),
     (method, body, operationId) => {
       const shape = requestShapes[method];
       if (
@@ -261,8 +263,8 @@ export async function startHandoffEngine(
       if (options.unavailable)
         return { status: "unavailable", code: "TASK_CAPABILITY_UNAVAILABLE" };
       const out = answer(method, body, operationId);
-      if (cut && method === "task.handoff.create") {
-        cut = false;
+      if (method === cut) {
+        cut = undefined;
         return "cut";
       }
       return out;

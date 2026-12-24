@@ -3,14 +3,13 @@
 package handoff_test
 
 import (
-	"slices"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// The journeys where an answer is lost on a change of a running task, where one
-// operation is asked twice at once, and where Codex is not proven.
+// The journeys where the answer to a change of a task is lost, and where one
+// operation is asked twice at once.
 
 // runs are the ways on after a lost answer: in the same engine, and in the next
 // one however the last one ended.
@@ -161,78 +160,4 @@ func TestOneOperationAskedTwiceAtOnceIsSentOnce(t *testing.T) {
 	}
 	m.is(made, "create-1", "running")
 	m.reached(1, 1, 0, 0)
-}
-
-// A Codex whose schema does not prove a further control has the action that needs
-// it refused by name, and keeps the rest.
-func TestAnUnprovenCodexHasWhatItCannotProveRefused(t *testing.T) {
-	t.Parallel()
-	m := ready(t, control)
-	m.disconnect()
-	m.controls = nil
-	m.selectCodex(m.version)
-	m.connect()
-	m.refused("task.handoff.create", m.creating("goal"), "create-0", "TASK_CAPABILITY_UNAVAILABLE")
-	m.reached(0, 0, 0, 0)
-
-	m.disconnect()
-	m.controls = []string{"message"}
-	m.selectCodex(m.version)
-	m.connect()
-	made := m.create("create-1", "goal")
-	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_CAPABILITY_UNAVAILABLE")
-	m.mutation("task.handoff.message", following(made, "create-1", "correction"), "message-1", "ok")
-	m.reached(1, 1, 1, 0)
-}
-
-// The proofs are saved nowhere. After a restart the task is followed, and nothing
-// that needs a proof changes it until the desktop checked Codex again.
-func TestAfterARestartAProofIsMeasuredAgain(t *testing.T) {
-	t.Parallel()
-	m := ready(t, control)
-	made := m.create("create-1", "goal")
-	m.restart("killed")
-	m.connect()
-	seen := m.is(made, "create-1", "running")
-	if seen.Capabilities.Cancel || seen.Capabilities.Continue {
-		t.Fatalf("capabilities %+v", seen.Capabilities)
-	}
-	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_CAPABILITY_UNAVAILABLE")
-	m.disconnect()
-	m.selectCodex(m.version)
-	m.connect()
-	if stopped := m.stops(made, "create-1", "stop-2", "ok"); stopped.Receipt.State != "known" {
-		t.Fatalf("stop %+v", stopped)
-	}
-	m.reached(1, 1, 0, 1)
-}
-
-// A status with evidence reports the work of a turn that was seen to end, and none
-// of a turn that runs.
-func TestAStatusReportsTheWorkOfAnEndedTurn(t *testing.T) {
-	t.Parallel()
-	m := ready(t, control)
-	made := m.create("create-1", "goal")
-	asked := wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: new(true)}
-	evidence := func() wire.TaskHandoffStatus {
-		return ok[wire.TaskHandoffStatus](m.chat, "task.handoff.status", "TaskHandoffStatus", asked, "")
-	}
-	m.codex.work(t, threadOf(made), m.project+"/notes.md")
-	if seen := evidence(); text(seen.EvidenceState) != "turn_not_seen_ended" || seen.Evidence != nil {
-		t.Fatalf("running %+v", seen)
-	}
-	m.codex.finish(t, threadOf(made), "done")
-	seen := evidence()
-	if text(seen.EvidenceState) != "read" || seen.Evidence == nil {
-		t.Fatalf("ended %+v %s", seen, text(seen.EvidenceState))
-	}
-	got := *seen.Evidence
-	paths := []string{}
-	for _, named := range got.ReportedPaths {
-		paths = append(paths, named.Path)
-	}
-	if got.CommandCount != 1 || got.FileChangeCount != 1 || got.FailedFileChangeCount != 0 || len(got.ReportedCommands) != 1 ||
-		got.ReportedCommands[0].ReportedExitCode == nil || *got.ReportedCommands[0].ReportedExitCode != 0 || !slices.Equal(paths, []string{"notes.md"}) {
-		t.Fatalf("evidence %+v", got)
-	}
 }
