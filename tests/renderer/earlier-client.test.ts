@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  commandAllowed,
+  dependencyFences,
+  earlierClientSentence,
+} from "../../src/ui/renderer/command-eligibility";
+import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import { initial } from "../../apps/desktop/renderer/snapshot";
+import { buildId, readySettings } from "./setup-fixture";
+
+// What the window does with a Stop or a start that only waited for an earlier
+// connection's client. Go alone says what became of that client.
+const code = "CONNECTOR_EARLIER_CLIENT_ENDING";
+type Phase = "closing" | "open" | "closed";
+
+function snapshot(
+  id: string,
+  phase?: Phase,
+  given: Readonly<{ code?: string; saved?: boolean }> = {},
+): WindowSnapshot {
+  const settings = readySettings();
+  settings.setup.connect.outcomeUnknown = given.saved ?? false;
+  const intent: Intent = { id, state: "unknown", code: given.code ?? code };
+  return {
+    ...initial,
+    status: "current",
+    runtime: "ready",
+    buildId,
+    configuration: {
+      status: "ready",
+      settings,
+      ...(phase ? { earlierClient: phase } : {}),
+    },
+    intents: { [id]: intent },
+  };
+}
+
+const stop = "settings:connector.stop:";
+const start = "settings:connector.start:";
+
+describe.each([stop, start])("a result of %s over an earlier client", (id) => {
+  const kind = id === stop ? "connector.stop" : "connector.start";
+
+  it("fences until Go says the client closed", () => {
+    for (const phase of [undefined, "closing", "open"] as const) {
+      const held = snapshot(id, phase);
+      expect(commandAllowed(held, kind), phase).toBe(false);
+      expect(dependencyFences(held, "computer").unknown, phase).toBe(true);
+    }
+    const closed = snapshot(id, "closed");
+    expect(commandAllowed(closed, kind)).toBe(true);
+    expect(dependencyFences(closed, "computer").unknown).toBe(false);
+  });
+
+  it("keeps fencing for another code or a saved unknown outcome", () => {
+    for (const held of [
+      snapshot(id, "closed", { code: "CONNECTOR_STOP_UNCONFIRMED" }),
+      snapshot(id, "closed", { saved: true }),
+    ]) {
+      expect(commandAllowed(held, kind)).toBe(false);
+      expect(dependencyFences(held, "computer").unknown).toBe(true);
+    }
+  });
+});
+
+describe("the sentence over an earlier client", () => {
+  const said = (phase: Phase | undefined, ofStop: boolean, given = code) =>
+    earlierClientSentence(given, ofStop, snapshot(stop, phase));
+
+  it("asks nothing of the owner while Go is asking", () => {
+    expect(said("closing", true)).toBe(
+      "The previous connection is still closing. Farol checks again by itself.",
+    );
+    expect(said("closing", false)).toBe(
+      "The previous connection is still closing. You may start again when it has closed.",
+    );
+  });
+
+  it("says what is known after the last question and once it closed", () => {
+    for (const ofStop of [true, false])
+      expect(said("open", ofStop)).toBe(
+        "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+      );
+    expect(said("closed", true)).toBe("The previous connection has closed.");
+    expect(said("closed", false)).toBe(
+      "The previous connection has closed. You may start again.",
+    );
+  });
+
+  it("is silent for another code and where Go says nothing", () => {
+    expect(said(undefined, true)).toBeNull();
+    expect(said("closing", true, "CONNECTOR_STOP_UNCONFIRMED")).toBeNull();
+  });
+});

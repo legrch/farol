@@ -16,6 +16,7 @@ import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncer
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
 import type { RuntimeReady } from "./start";
+import { withEarlierClient } from "../connector/launch";
 
 // The renderer's runtime status: the bootstrap payload the renderer reads once
 // at load and the product mark. Main keeps every owner: each `let` there is a
@@ -30,7 +31,7 @@ export type RuntimeStatusPorts = Readonly<{
   runtimeState: () => RuntimeState;
   desktopGoCore: () => Pick<
     DesktopGoCore,
-    "historyContext" | "limitedSession"
+    "connection" | "historyContext" | "limitedSession"
   > | null;
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   selectedTaskId: () => string;
@@ -113,10 +114,13 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       build: buildIdentity,
       demoMode,
       legacySetupTestMode,
-      configuration: configuration()?.snapshot() ?? {
-        status: "error",
-        error: "SETTINGS_READ_FAILED",
-      },
+      configuration: withEarlierClient(
+        configuration()?.snapshot() ?? {
+          status: "error",
+          error: "SETTINGS_READ_FAILED",
+        },
+        desktopGoCore()?.connection ?? null,
+      ),
       runtimeState: runtimeState(),
       independentSession: desktopGoCore()?.limitedSession === true,
       browserRouteState:

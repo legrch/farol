@@ -108,6 +108,19 @@ describe("an answered command", () => {
     ]);
   });
 
+  it("says what Go says of an earlier connection's client", async () => {
+    const around = answeredCommands(
+      () =>
+        ({
+          resume: async () => ({ status: "done" }),
+          seen: { earlierClient: "closing" },
+        }) as never,
+    );
+    expect(
+      (await around(async () => ({ snapshot: ready(false) }))).snapshot,
+    ).toMatchObject({ earlierClient: "closing" });
+  });
+
   it.each([
     [undefined, "checking"],
     ["waiting", "waiting"],

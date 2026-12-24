@@ -109,6 +109,55 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
+// What a Stop or a start says where an earlier connection's client was still
+// open. Go asks about it by itself; the window says only what Go told it.
+const earlierClientSentences = {
+  closing: {
+    stop: "The previous connection is still closing. Farol checks again by itself.",
+    start:
+      "The previous connection is still closing. You may start again when it has closed.",
+  },
+  open: {
+    stop: "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+    start:
+      "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+  },
+  closed: {
+    stop: "The previous connection has closed.",
+    start: "The previous connection has closed. You may start again.",
+  },
+} as const;
+const earlierClientCode = "CONNECTOR_EARLIER_CLIENT_ENDING";
+
+/**
+ * The sentence for a Stop or start result with that code, null where the code is
+ * another or Go says nothing of that client any more.
+ */
+export function earlierClientSentence(
+  code: string | null | undefined,
+  ofStop: boolean,
+  snapshot: WindowSnapshot,
+): string | null {
+  const configuration = snapshot.configuration;
+  const phase =
+    configuration?.status === "ready" ? configuration.earlierClient : undefined;
+  if (code !== earlierClientCode || !phase) return null;
+  return earlierClientSentences[phase][ofStop ? "stop" : "start"];
+}
+
+// Such a result once Go says the client closed and the Stop it owed for it is
+// done: the receipt keeps its outcome and fences nothing more.
+function earlierClientClosed(intent: Intent, snapshot: WindowSnapshot) {
+  const configuration = snapshot.configuration;
+  return (
+    intent.state === "unknown" &&
+    intent.code === earlierClientCode &&
+    configuration?.status === "ready" &&
+    configuration.earlierClient === "closed" &&
+    !configuration.settings.setup.connect.outcomeUnknown
+  );
+}
+
 /**
  * An uncertain save-and-connect receipt the current document has outgrown.
  * The receipt itself is never rewritten: it keeps its recorded outcome in
@@ -127,6 +176,7 @@ export function attemptOutgrown(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
 ): boolean {
+  if (earlierClientClosed(intent, snapshot)) return true;
   if (
     !recoverableAttempt.test(intent.id) ||
     intent.state === "pending" ||
@@ -346,7 +396,9 @@ export function commandAllowed(
   const id = `settings:${kind}:${workspaceId ?? ""}`;
   if (
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
-      (item) => item?.state === "pending" || item?.state === "unknown",
+      (item) =>
+        item?.state === "pending" ||
+        (item?.state === "unknown" && !earlierClientClosed(item, snapshot)),
     )
   )
     return false;
