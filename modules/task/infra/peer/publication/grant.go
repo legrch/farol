@@ -1,0 +1,68 @@
+package publication
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/store"
+	"github.com/legrch/farol/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+)
+
+// Grants reads what the live publication of one host gives the handoff. It keeps
+// nothing of a read: every call visits the publication again.
+type Grants struct {
+	Publication Publication
+	HostID      string
+	// Scratch opens the private directory the clients of the lifetime work in.
+	// It answers the same one on every call.
+	Scratch  store.SelectedDirectory
+	Verifier codexclient.SelectionVerifier
+	Now      func() time.Time
+	// See and Control are the rights the owner turned on. The publication gives
+	// none of them.
+	See, Control bool
+}
+
+var _ capability.HandoffGrants = Grants{}
+
+// Current is the grant of the publication as it is now. Without the right to
+// see, without a current route, and for an approval policy that lets a turn run
+// without asking anybody, there is none.
+func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+	if !g.See || g.Scratch == nil || g.Verifier == nil || g.Now == nil {
+		return nil, task.ErrUnavailable
+	}
+	root, err := g.Scratch.Open(ctx)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
+		snapshot, _, err := g.Publication.Current(ctx, g.HostID, root.Path)
+		if err != nil {
+			return codexclient.AuthoritySnapshot{}, err
+		}
+		return snapshot.WithScratchIdentity(root.Device, root.Inode), nil
+	}
+	snapshot, err := read(ctx)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	selected := snapshot.Selection
+	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
+		return nil, task.ErrUnavailable
+	}
+	selection, construct := codexclient.ProfileCurrent(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier, Now: g.Now})
+	authority, err := construct()
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	return &capability.HandoffGrant{
+		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
+		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
+		See: g.See, Control: g.Control,
+		// What the handoff service can do for this host today.
+		Capabilities: task.Capabilities{Create: true},
+	}, nil
+}

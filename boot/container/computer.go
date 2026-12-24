@@ -42,6 +42,7 @@ import (
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/modules/task/desktop/handoff"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -89,6 +90,7 @@ type ComputerIngress struct {
 	mutations *settingsdesktop.Owner
 	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
+	handoff   *handoffdesktop.Ingress
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,

@@ -3,7 +3,34 @@
 The `handoff` application service lets the participant of a granted connector see
 the owner's coding tasks that no Chat turn started, and start one. It adds no
 store and no provider engine: tasks, operations and receipts are those of the
-Task journal. No composition builds it yet, so no released method reaches it.
+Task journal. Composition builds it only where a launch turns it on, and no
+launch can yet: there is no flag and no setting for it.
+
+## Where it is composed
+
+A launch with the selected Codex read carries the two rights of the handoff,
+`see` and `control`. Both are off. Without `see` no method is registered and
+nothing of the handoff is built; a call answers `capability_unavailable`.
+
+- The methods are registered on a connector slot only, never on the host pipe.
+  `see` registers catalogue, list, status, result and operation; `control` adds
+  create. Message, continue and stop are not registered.
+- Every call takes a lease of its slot and asks that the slot still has a
+  publication, before the operation, inside it and again before the answer. A
+  change takes a write lease unless the granted sandbox is known to be
+  `read-only`.
+- The grant is read from the live publication on each call. An approval policy
+  other than `untrusted` or `on-request` gives no grant.
+- The selected read and the handoff share one Task lifetime and one scratch
+  directory, so the journal is opened once. It opens on the first call of either.
+- At the end of a run and before retirement, the handoff takes no more calls,
+  waits for those under way, and ends the lifetime. Then the selected read ends,
+  and only then the publication is withdrawn and the connector shut down.
+
+The answer to a create follows its receipt: `outcome_unknown` answers `unknown`
+and a refused receipt `refused`, both with the data. A caller that lost its lease
+or publication during a call gets no data; a change that may have been stored
+answers `TASK_OUTCOME_UNKNOWN`.
 
 ## Words
 

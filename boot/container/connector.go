@@ -1,6 +1,7 @@
 package container
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -19,6 +20,18 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
+	"github.com/legrch/farol/modules/task/app/services/selection"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/modules/task/desktop/handoff"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/modules/task/infra/id"
+	"github.com/legrch/farol/modules/task/infra/intent"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -96,6 +109,32 @@ func (r *nativeRuntime) connectionCommanded(ctx context.Context, answered bool) 
 func closeConnection(s *connectionsvc.Service) error {
 	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
 	return err
+}
+
+// handoff composes the task methods of the connector where the launch turned
+// them on. Nothing opens until the first call.
+func (a *taskArea) handoff() *handoffdesktop.Ingress {
+	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
+	grants := publicationpeer.Grants{Publication: current.taskPublication(), HostID: a.read.HostID, Scratch: shared.Scratch(),
+		Verifier: a.codexOf().native.Verifier, Now: time.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control}
+	deadlines := budget.New(time.Now, context.WithDeadline)
+	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
+		Tasks: func() (handoffdesktop.Tasks, error) {
+			p, err := shared.Open()
+			turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
+			return handoffdesktop.Served(p.service(), err, turns, handoffsvc.Dependencies{
+				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
+				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}})
+		}})
+}
+
+// closeCodexRead ends the handoff first, which joins its calls and ends the
+// lifetime it shares with the read, and then the read.
+func (r *nativeRuntime) closeCodexRead() error {
+	retired := r.handoff.Retire(context.Background())
+	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
+	return cmp.Or(retired, err)
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself

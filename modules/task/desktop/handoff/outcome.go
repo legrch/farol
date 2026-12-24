@@ -1,0 +1,49 @@
+package handoff
+
+import (
+	"errors"
+
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
+	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// failures names what each refusal of the handoff operations is on the wire.
+// Anything else is unknown.
+var failures = []struct {
+	err    error
+	status string
+}{
+	// Another call is running the operation: never a refusal.
+	{capability.ErrHandoffHeld, "unknown"},
+	{handoffsvc.ErrRevision, "refused"},
+	{task.ErrInvalid, "refused"},
+	{task.ErrIdentity, "refused"},
+	{task.ErrNotFound, "refused"},
+	{task.ErrConflict, "refused"},
+	{task.ErrState, "refused"},
+	{task.ErrBusy, "refused"},
+	{task.ErrUnsupported, "unavailable"},
+	{task.ErrUnavailable, "unavailable"},
+}
+
+// failure answers a failed call. It carries no data.
+func failure(err error) (*desktop.Outcome, error) {
+	code := func(err error) string {
+		// The wire has one name for a request that does not read.
+		if errors.Is(err, task.ErrInvalid) {
+			return "TASK_INPUT_INVALID"
+		}
+		return err.Error()
+	}
+	// Uncertainty wins over any refusal joined to it.
+	if !errors.Is(err, task.ErrUnknown) {
+		for _, known := range failures {
+			if errors.Is(err, known.err) {
+				return &desktop.Outcome{Status: known.status, Code: code(known.err)}, nil
+			}
+		}
+	}
+	return &desktop.Outcome{Status: "unknown", Code: task.ErrUnknown.Error()}, nil
+}

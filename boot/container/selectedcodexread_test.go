@@ -6,6 +6,7 @@ package container
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/modules/task/contracts/thread"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
@@ -385,5 +387,49 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 	}
 	if err := s.Shutdown(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The handoff is off unless the launch turned it on, and never reaches the host
+// pipe. Sight alone registers only reads; control adds the one change served.
+// Registering opens nothing.
+func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
+	for name, c := range map[string]struct {
+		rights delegation.HandoffRights
+		want   []string
+	}{
+		"off":           {},
+		"control alone": {rights: delegation.HandoffRights{Control: true}},
+		"see":           {delegation.HandoffRights{See: true}, reads},
+		"control":       {delegation.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
+				tasks := &taskArea{lifetime: context.Background(), owned: &owners{ingress: s.root},
+					read: delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
+				s.root.handoff = tasks.handoff()
+			})
+			handoff := func(methods map[string]desktop.Method) (named []string) {
+				for _, method := range slices.Sorted(maps.Keys(methods)) {
+					if strings.HasPrefix(method, "task.handoff.") {
+						named = append(named, method)
+					}
+				}
+				return named
+			}
+			if got := handoff(endpoint.methods); !slices.Equal(got, c.want) || opened.CodexRead != nil {
+				t.Fatal("connector", got)
+			}
+			if got := append(handoff(s.Methods()), handoff(s.root.Methods())...); len(got) != 0 {
+				t.Fatal("host pipe", got)
+			}
+			if len(c.want) == 0 {
+				out := selectedReadTransport(t, endpoint)("task.handoff.list", json.RawMessage(`{}`))
+				if out.Status != "unavailable" || out.Code == nil || *out.Code != "capability_unavailable" {
+					t.Fatal("a call without the switch", out)
+				}
+			}
+		})
 	}
 }

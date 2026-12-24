@@ -1,0 +1,421 @@
+package handoff
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
+	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+const head = "0123456789012345678901234567890123456789"
+
+func deadlines() *budget.Budget { return budget.New(time.Now, context.WithDeadline) }
+
+func call(t *testing.T, methods map[string]desktop.Method, name, operation string, body, into any) *desktop.Outcome {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := methods[name].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: operation, Body: raw})
+	if err != nil {
+		t.Fatal(name, err)
+	}
+	if into != nil {
+		if out.Status != "ok" {
+			t.Fatal(name, out.Status, out.Code)
+		}
+		if err := json.Unmarshal(out.Data, into); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	return out
+}
+
+func deadline() string { return fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli()) }
+
+var reads = []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
+
+// scripted answers each operation with what the test put there, after during.
+type scripted struct {
+	during  func(capability.HandoffCaller)
+	err     error
+	called  int
+	message string
+	// receipt is that of a create; zero is a turn Codex named.
+	receipt task.Receipt
+}
+
+func (s *scripted) ask(caller capability.HandoffCaller) error {
+	s.called++
+	if s.during != nil {
+		s.during(caller)
+	}
+	return s.err
+}
+func (s *scripted) Catalogue(_ context.Context, q handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error) {
+	return &handoffsvc.CatalogueResult{}, s.ask(q.Caller)
+}
+func (s *scripted) List(_ context.Context, q handoffsvc.ListQuery) (*handoffsvc.ListResult, error) {
+	return &handoffsvc.ListResult{}, s.ask(q.Caller)
+}
+func (s *scripted) Status(_ context.Context, q handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error) {
+	return &handoffsvc.StatusResult{}, s.ask(q.Caller)
+}
+func (s *scripted) Result(_ context.Context, q handoffsvc.ResultQuery) (*handoffsvc.ResultResult, error) {
+	return &handoffsvc.ResultResult{}, s.ask(q.Caller)
+}
+func (s *scripted) Operation(_ context.Context, q handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error) {
+	return &handoffsvc.OperationResult{}, s.ask(q.Caller)
+}
+func (s *scripted) Create(_ context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
+	s.message = c.Message
+	receipt := s.receipt
+	if receipt.State == "" {
+		receipt.State = task.Known
+	}
+	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: receipt}, s.ask(c.Caller)
+}
+
+type granting struct {
+	sandbox string
+	err     error
+}
+
+func (g *granting) Current(context.Context) (*capability.HandoffGrant, error) {
+	if g.err != nil {
+		return nil, g.err
+	}
+	return &capability.HandoffGrant{Sandbox: g.sandbox}, nil
+}
+
+// connector is one slot whose lease and publication a test withdraws.
+type connector struct {
+	refused, withdrawn, expired atomic.Bool
+	kinds                       []string
+}
+
+func (c *connector) lease(kind string) func(context.Context) (time.Time, func(context.Context) error, error) {
+	return func(context.Context) (time.Time, func(context.Context) error, error) {
+		c.kinds = append(c.kinds, kind)
+		if c.refused.Load() {
+			return time.Time{}, nil, task.ErrState
+		}
+		return time.Now().Add(20 * time.Second), func(context.Context) error {
+			if c.expired.Load() {
+				return task.ErrState
+			}
+			return nil
+		}, nil
+	}
+}
+
+func (c *connector) slot() Slot {
+	return Slot{Read: c.lease("read"), Write: c.lease("write"), Published: func(context.Context) error {
+		if c.withdrawn.Load() {
+			return task.ErrState
+		}
+		return nil
+	}}
+}
+
+type run struct {
+	tasks   *scripted
+	grants  *granting
+	slot    *connector
+	opened  int
+	retired atomic.Int32
+	ingress *Ingress
+}
+
+func composed(rights Rights) *run {
+	r := &run{tasks: &scripted{}, grants: &granting{sandbox: "workspace-write"}, slot: &connector{}}
+	r.ingress = New(Config{Rights: rights, Grants: r.grants, Budget: deadlines(),
+		Tasks:  func() (Tasks, error) { r.opened++; return r.tasks, nil },
+		Retire: func(context.Context) error { r.retired.Add(1); return nil }})
+	return r
+}
+
+func (r *run) methods() map[string]desktop.Method { return r.ingress.Methods(nil, r.slot.slot()) }
+
+func creation() map[string]string {
+	return map[string]string{"deadlineMillis": deadline(), "projectId": "project", "expectedRevision": head, "message": "do the work"}
+}
+
+func said(t *testing.T, out *desktop.Outcome, status, code string) {
+	t.Helper()
+	if out.Status != status || out.Code != code || status != "ok" && out.Data != nil {
+		t.Fatal(out.Status, out.Code, string(out.Data))
+	}
+}
+
+func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
+	base := map[string]desktop.Method{"task.codex.selected.read": {}}
+	for name, rights := range map[string]Rights{"off": {}, "control alone": {Control: true}} {
+		r := composed(rights)
+		if r.ingress != nil {
+			t.Fatal(name, "composed")
+		}
+		methods := r.ingress.Methods(base, r.slot.slot())
+		if len(methods) != 1 {
+			t.Fatal(name, slices.Collect(maps.Keys(methods)))
+		}
+		if err := r.ingress.Retire(context.Background()); err != nil || r.retired.Load() != 0 || r.opened != 0 {
+			t.Fatal(name, "something ran", err)
+		}
+	}
+	full := Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Tasks: func() (Tasks, error) { return nil, nil }, Retire: func(context.Context) error { return nil }}
+	for name, without := range map[string]func(*Config){
+		"grants": func(c *Config) { c.Grants = nil }, "tasks": func(c *Config) { c.Tasks = nil },
+		"budget": func(c *Config) { c.Budget = nil }, "retire": func(c *Config) { c.Retire = nil },
+	} {
+		c := full
+		without(&c)
+		if New(c) != nil {
+			t.Fatal("composed without", name)
+		}
+	}
+}
+
+func TestSightGivesOnlyReadsAndControlAddsCreate(t *testing.T) {
+	base := map[string]desktop.Method{"task.codex.selected.read": {}}
+	named := func(r *run) []string { return slices.Sorted(maps.Keys(r.ingress.Methods(base, r.slot.slot()))) }
+	seen := composed(Rights{See: true})
+	if got := named(seen); !slices.Equal(got, append([]string{"task.codex.selected.read"}, reads...)) {
+		t.Fatal(got)
+	}
+	controlled := composed(Rights{See: true, Control: true})
+	want := slices.Sorted(slices.Values(append([]string{"task.codex.selected.read", "task.handoff.create"}, reads...)))
+	if got := named(controlled); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	if len(base) != 1 || seen.opened != 0 || controlled.opened != 0 {
+		t.Fatal("registration changed the base or opened the lifetime")
+	}
+	for name, method := range controlled.methods() {
+		if method.Shared != (name != "task.handoff.create") || method.Concurrent {
+			t.Fatal(name, "runs beside other calls", method.Shared, method.Concurrent)
+		}
+	}
+	for name, slot := range map[string]Slot{"no read": {}, "no write": {Read: seen.slot.lease("read")}, "no publication": {Read: seen.slot.lease("read"), Write: seen.slot.lease("write")}} {
+		if got := seen.ingress.Methods(base, slot); len(got) != 1 {
+			t.Fatal(name, "served", len(got))
+		}
+	}
+}
+
+func TestEveryReadIsAnsweredThroughItsShape(t *testing.T) {
+	r := composed(Rights{See: true})
+	methods := r.methods()
+	for name, body := range map[string]any{
+		"task.handoff.catalogue": struct{}{},
+		"task.handoff.list":      map[string]any{"limit": 5, "cursor": "t-0123456789abcdef01234567"},
+	} {
+		said(t, call(t, methods, name, "", body, nil), "ok", "")
+	}
+	// A value the wire cannot name is not answered.
+	for name, body := range map[string]any{
+		"task.handoff.status":    map[string]string{"taskId": "t-0123456789abcdef01234567"},
+		"task.handoff.result":    map[string]string{"taskId": "t-0123456789abcdef01234567", "dispatchId": "dispatch"},
+		"task.handoff.operation": map[string]string{"operationId": "operation"},
+	} {
+		said(t, call(t, methods, name, "", body, nil), "unknown", "TASK_OUTCOME_UNKNOWN")
+	}
+	if r.opened != 1 || r.tasks.called != 5 {
+		t.Fatal("the lifetime opened", r.opened, r.tasks.called)
+	}
+}
+
+func TestARequestThatDoesNotReadNeverReachesTheLifetime(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	methods := r.methods()
+	said(t, call(t, methods, "task.handoff.list", "operation", struct{}{}, nil), "refused", "invalid_ingress_request")
+	said(t, call(t, methods, "task.handoff.list", "", map[string]any{"limit": 51}, nil), "refused", "invalid_ingress_request")
+	said(t, call(t, methods, "task.handoff.status", "", map[string]string{"taskId": "other"}, nil), "refused", "invalid_ingress_request")
+	said(t, call(t, methods, "task.handoff.create", "", creation(), nil), "refused", "invalid_ingress_request")
+	for name, millis := range map[string]string{"passed": "1", "too far": "99999999999999"} {
+		body := creation()
+		body["deadlineMillis"] = millis
+		out := call(t, methods, "task.handoff.create", "operation", body, nil)
+		if out.Status != "refused" || out.Code != "TASK_INPUT_INVALID" {
+			t.Fatal(name, out.Status, out.Code)
+		}
+	}
+	if r.opened != 0 || r.tasks.called != 0 || len(r.slot.kinds) != 0 {
+		t.Fatal("something ran", r.opened, r.tasks.called, r.slot.kinds)
+	}
+}
+
+func TestACallNeedsItsLeaseAndItsPublication(t *testing.T) {
+	for name, withdraw := range map[string]func(*connector){
+		"lease refused": func(c *connector) { c.refused.Store(true) },
+		"lease ended":   func(c *connector) { c.expired.Store(true) },
+		"withdrawn":     func(c *connector) { c.withdrawn.Store(true) },
+	} {
+		r := composed(Rights{See: true, Control: true})
+		withdraw(r.slot)
+		methods := r.methods()
+		said(t, call(t, methods, "task.handoff.list", "", struct{}{}, nil), "unavailable", "TASK_UNAVAILABLE")
+		said(t, call(t, methods, "task.handoff.create", "operation", creation(), nil), "unavailable", "TASK_UNAVAILABLE")
+		if r.opened != 0 || r.tasks.called != 0 {
+			t.Fatal(name, "reached the lifetime", r.opened, r.tasks.called)
+		}
+	}
+}
+
+func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		err          error
+		status, code string
+		effect       bool
+	}{
+		"a read":                 {nil, "unavailable", "TASK_UNAVAILABLE", false},
+		"a refused read":         {task.ErrNotFound, "unavailable", "TASK_UNAVAILABLE", false},
+		"a read gone unknown":    {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", false},
+		"a stored create":        {nil, "unknown", "TASK_OUTCOME_UNKNOWN", true},
+		"an unknown create":      {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", true},
+		"a refused create":       {task.ErrBusy, "unavailable", "TASK_UNAVAILABLE", true},
+		"a create held by other": {capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS", true},
+	} {
+		for how, withdraw := range map[string]func(*connector){
+			"lease": func(s *connector) { s.expired.Store(true) }, "publication": func(s *connector) { s.withdrawn.Store(true) },
+		} {
+			r := composed(Rights{See: true, Control: true})
+			r.tasks.err = c.err
+			r.tasks.during = func(caller capability.HandoffCaller) {
+				if err := caller(context.Background()); err != nil {
+					t.Fatal(name, how, "refused before the change", err)
+				}
+				withdraw(r.slot)
+				if err := caller(context.Background()); err != task.ErrUnavailable {
+					t.Fatal(name, how, "the service was not told", err)
+				}
+			}
+			method, operation, body := "task.handoff.catalogue", "", any(struct{}{})
+			if c.effect {
+				method, operation, body = "task.handoff.create", "operation", creation()
+			}
+			out := call(t, r.methods(), method, operation, body, nil)
+			if out.Status != c.status || out.Code != c.code || out.Data != nil {
+				t.Fatal(name, how, out.Status, out.Code, string(out.Data))
+			}
+		}
+	}
+}
+
+func TestAcceptedIsNotStarted(t *testing.T) {
+	for name, c := range map[string]struct {
+		receipt      task.Receipt
+		status, code string
+	}{
+		"started":            {task.Receipt{State: task.Known}, "ok", ""},
+		"not known":          {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
+		"refused":            {task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}, "refused", "TASK_AUTHORITY_REFUSED"},
+		"refused and silent": {task.Receipt{State: task.Rejected}, "refused", "TASK_STATE_REFUSED"},
+	} {
+		r := composed(Rights{See: true, Control: true})
+		r.tasks.receipt = c.receipt
+		out := call(t, r.methods(), "task.handoff.create", "operation", creation(), nil)
+		var made struct {
+			Accepted bool `json:"accepted"`
+		}
+		if out.Status != c.status || out.Code != c.code || json.Unmarshal(out.Data, &made) != nil || !made.Accepted {
+			t.Fatal(name, out.Status, out.Code, string(out.Data))
+		}
+	}
+}
+
+func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
+	for name, c := range map[string]struct {
+		grants granting
+		kind   string
+	}{
+		"writes":    {granting{sandbox: "workspace-write"}, "write"},
+		"reads":     {granting{sandbox: "read-only"}, "read"},
+		"not known": {granting{err: errors.New("unread")}, "write"},
+	} {
+		r := composed(Rights{See: true, Control: true})
+		*r.grants = c.grants
+		methods := r.methods()
+		var made struct {
+			Accepted bool `json:"accepted"`
+		}
+		call(t, methods, "task.handoff.create", "operation", creation(), &made)
+		call(t, methods, "task.handoff.catalogue", "", struct{}{}, nil)
+		if !made.Accepted || r.tasks.message != "do the work" || !slices.Equal(r.slot.kinds, []string{c.kind, "read"}) {
+			t.Fatal(name, made, r.slot.kinds)
+		}
+	}
+}
+
+func TestRetireJoinsTheCallsUnderWayAndTakesNoMore(t *testing.T) {
+	r := composed(Rights{See: true})
+	inside, release := make(chan struct{}), make(chan struct{})
+	r.tasks.during = func(capability.HandoffCaller) { close(inside); <-release }
+	methods := r.methods()
+	answered := make(chan string, 1)
+	go func() {
+		out, _ := methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		answered <- out.Status
+	}()
+	<-inside
+	retired := make(chan error, 1)
+	go func() { retired <- r.ingress.Retire(context.Background()) }()
+	// Closing is seen by the next call before the call under way ends.
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		r.ingress.mu.Lock()
+		closed := r.ingress.closed
+		r.ingress.mu.Unlock()
+		if closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never closed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	said(t, call(t, methods, "task.handoff.list", "", struct{}{}, nil), "unavailable", "TASK_UNAVAILABLE")
+	select {
+	case err := <-retired:
+		t.Fatal("retired over a call under way", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	if r.retired.Load() != 0 {
+		t.Fatal("the lifetime ended under a call")
+	}
+	close(release)
+	if err := <-retired; err != nil || r.retired.Load() != 1 || <-answered != "ok" {
+		t.Fatal(err, r.retired.Load())
+	}
+}
+
+func TestRetireThatCannotJoinSaysSoAndStillEndsTheLifetime(t *testing.T) {
+	r := composed(Rights{See: true})
+	inside, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	r.tasks.during = func(capability.HandoffCaller) { close(inside); <-release }
+	methods := r.methods()
+	go func() {
+		_, _ = methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	}()
+	<-inside
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	ran := false
+	r.ingress.retire = func(ctx context.Context) error { ran = ctx.Err() == nil; return task.ErrState }
+	err := r.ingress.Retire(ended)
+	if !errors.Is(err, task.ErrUnknown) || !errors.Is(err, task.ErrState) || !ran {
+		t.Fatal(err, ran)
+	}
+}
