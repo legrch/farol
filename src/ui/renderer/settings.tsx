@@ -11,6 +11,9 @@ import {
   fencesNothing,
   folderCheck,
   onlyFileMark,
+  STOP_INTENT,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import {
   actionFeedback,
@@ -25,6 +28,7 @@ import {
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { Connection } from "../../../apps/desktop/renderer/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
@@ -76,13 +80,15 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the support export, which holds and is
-  // held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop and the support export,
+  // which holds and is held by nothing besides its own pending run.
   const permitted = (
     current: WindowSnapshot,
     ...[kind, workspaceId]: Parameters<Actions["allowed"]>
   ) =>
-    (kind === "support.export" || !feedback.unretained) &&
+    (kind === "support.export" ||
+      kind === "connector.stop" ||
+      !feedback.unretained) &&
     commandAllowed(current, kind, workspaceId, retained(current));
   const allowed: Actions["allowed"] = (kind, workspaceId) =>
     permitted(snapshot, kind, workspaceId);
@@ -96,6 +102,8 @@ export function Settings({
   // pauses their ordinary check.
   const fileMarkOnly =
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
+  // An engine that is down says so itself; no page asks for a refresh then.
+  const down = engineDown(snapshot.engine);
   const computerPauseReason = fileMarkOnly
     ? folderCheck(snapshot) === "checking"
       ? "Farol is checking folder access."
@@ -103,7 +111,11 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+          unconfirmedStop,
+        )
+        ? STOP_UNCONFIRMED
+        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -266,6 +278,9 @@ export function Settings({
         // Keep every unresolved dependency, even when a newer independent
         // request owns the page message. Refresh/remount cannot settle it.
         feedback.intents[id] = result;
+        // A folder change keeps its own lost Stop, which this one settles.
+        if (command.kind === "connector.stop" && result.state === "applied")
+          folderSetupByWindow.get(facade)?.access.stopConfirmed();
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."
@@ -275,9 +290,10 @@ export function Settings({
         return { state: "attempted", result };
       } catch {
         // Keep a local fence too if an adapter throws before retaining its
-        // intent; an export fences nothing even then.
+        // intent; an export fences nothing even then. A lost Stop is held by
+        // its own receipt alone, which a confirmed second Stop replaces.
         const lost: Intent = { id, state: "unknown", code: null };
-        const holds = !fencesNothing(id);
+        const holds = !fencesNothing(id) && id !== STOP_INTENT;
         feedback.unretained ||= holds;
         feedback.intents[id] = lost;
         report(
@@ -300,21 +316,36 @@ export function Settings({
         actions={actions}
       />
     );
+  // What a page last said of an action. A sentence that asks for a refresh is
+  // not said while none can help.
+  const said = feedback.pages[feedbackPage(snapshot.destination)];
+  const saidText = !down
+    ? said?.text
+    : !said?.result
+      ? undefined
+      : unconfirmedStop(said.result) ||
+          (said.result.state === "unknown" && !fencesNothing(said.result.id))
+        ? "Farol could not confirm the last action; do not repeat it."
+        : said.text;
   if (!displayedSettings)
     return (
       <div className="settings-page">
         {!setupStep && <h2>Settings</h2>}
-        <p className="notice">
-          Settings are unavailable. Refresh the current state before making
-          changes.
-        </p>
-        <button className="subtle" onClick={() => void actions.refresh()}>
-          Refresh status
-        </button>
+        {!down && (
+          <>
+            <p className="notice">
+              Settings are unavailable. Refresh the current state before making
+              changes.
+            </p>
+            <button className="subtle" onClick={() => void actions.refresh()}>
+              Refresh status
+            </button>
+          </>
+        )}
         {!setupStep && <SupportGroup actions={actions} />}
-        {feedback.pages[feedbackPage(snapshot.destination)] && (
+        {saidText !== undefined && (
           <p className="description" role="status">
-            {feedback.pages[feedbackPage(snapshot.destination)]!.text}
+            {saidText}
           </p>
         )}
       </div>
@@ -329,16 +360,16 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
-  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
-  const gate = setupStep
-    ? setupStepCheck(
-        snapshot,
-        setupStep,
-        setupInputsChanged &&
-          (setupStep === "connection" || setupStep === "attachment"),
-        retainedSetupIntents(facade, snapshot),
-      )
-    : null;
+  const gate =
+    setupStep && !down
+      ? setupStepCheck(
+          snapshot,
+          setupStep,
+          setupInputsChanged &&
+            (setupStep === "connection" || setupStep === "attachment"),
+          retainedSetupIntents(facade, snapshot),
+        )
+      : null;
   return (
     <div
       className="settings-page"
@@ -349,7 +380,7 @@ export function Settings({
         composing.current = false;
       }}
     >
-      {!setupStep && configuration?.status !== "ready" ? (
+      {!setupStep && !down && configuration?.status !== "ready" ? (
         <div className="notice" role="status">
           <p>Farol could not read the current settings.</p>
           <button
@@ -434,9 +465,9 @@ export function Settings({
           ) : snapshot.destination.page === "general" ? (
             <General {...props} />
           ) : null}
-          {pageFeedback && (
+          {saidText !== undefined && (
             <p className="description" role="status">
-              {pageFeedback.text}
+              {saidText}
             </p>
           )}
         </>

@@ -2,6 +2,8 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
+  GENERAL_WRITE,
+  outcomeUnconfirmed,
   supportExportAdmitted,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
@@ -53,7 +55,7 @@ import {
   keepsUnconfirmedCancel,
   settledOriginalPatch,
 } from "./latch";
-import { keySavePatch, overtakenStart, pendingStarts } from "./cancel";
+import { overtakenStart, pendingStarts } from "./cancel";
 import {
   commandOutcomeUnknown,
   displayable,
@@ -98,6 +100,7 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -324,6 +327,9 @@ export class WindowController implements RendererFacade {
       if (next.credentialRecovery && !credentialRecoveryMatches(next))
         value = { ...value, credentialRecovery: null };
     }
+    // The message of an engine that keeps stopping must not lie behind a sheet.
+    if (value.engine === "stopped" && this.state.engine !== "stopped")
+      value = { ...value, ...closedOverlayPatch(this.state) };
     this.signin.supersedeReturnAttempt(value);
     // General configuration publication cannot overwrite this independent read.
     // Navigation retires pending reads. A settled document sample remains visible
@@ -633,6 +639,10 @@ export class WindowController implements RendererFacade {
   async refresh(): Promise<void> {
     await this.refreshReadback();
   }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
+  }
   refreshSignInStatus(): void {
     if (
       !this.signin.observationEntry() ||
@@ -641,8 +651,26 @@ export class WindowController implements RendererFacade {
       return;
     this.signin.observe();
   }
-  refreshReadback(): Promise<NativeRefreshResult> {
-    return this.readback.refresh();
+  async refreshReadback(): Promise<NativeRefreshResult> {
+    // Taken before the read: only a write that had ended by then is answered.
+    const write = this.state.intents[GENERAL_WRITE];
+    const receipt = await this.readback.refresh();
+    if (receipt.status === "adopted") this.answerGeneralWrite(write);
+    return receipt;
+  }
+  // The saved general settings were read, so an unconfirmed write of them holds
+  // nothing more. Nothing is sent again, and its own outcome stays as recorded.
+  private answerGeneralWrite(write: Intent | undefined): void {
+    if (
+      !write ||
+      !outcomeUnconfirmed(write) ||
+      this.state.intents[write.id] !== write
+    )
+      return;
+    this.commands.delete(write.id);
+    this.patch(
+      intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
+    );
   }
   reconcileWorkspaceReadback(
     receipt: NativeRefreshResult,
@@ -865,8 +893,6 @@ export class WindowController implements RendererFacade {
         // and never replaces an identity already recorded for the intention.
         const recorded = recoveryRetryPatch(this.state, command, intention);
         if (recorded) this.patch(recorded);
-        const saving = keySavePatch(this.state, command, intention);
-        if (saving) this.patch(saving);
         const before = this.state;
         const unbound = connectorSetupRefusal(
           command,
@@ -1335,11 +1361,21 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private sheetsHeld(): boolean {
+    return (
+      this.state.update.phase === "applying" && this.state.engine !== "stopped"
+    );
+  }
   overlay(kind: WindowSnapshot["overlay"]): void {
     if (kind !== "none" && !sheets.includes(kind)) return;
     // Applying admission owns presentation until a newer update result settles.
     // Host layout rejects these changes too; keep both owners on the same view.
-    if (this.disposed || this.state.update.phase === "applying") return;
+    // Only closing over a stopped engine passes, as it does there.
+    const held =
+      kind === "none"
+        ? this.sheetsHeld()
+        : this.state.update.phase === "applying";
+    if (this.disposed || held) return;
     if (kind === "update" && this.api.openUpdates) {
       this.api.openUpdates();
       return;
@@ -1349,7 +1385,7 @@ export class WindowController implements RendererFacade {
     this.presentation();
   }
   dismissOverlay(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
+    if (this.disposed || this.sheetsHeld()) return;
     this.presentationRevision++;
     this.patch(closedOverlayPatch(this.state));
     this.presentation();
@@ -1376,7 +1412,9 @@ export class WindowController implements RendererFacade {
   presentation(): void {
     if (this.disposed) return;
     const state = this.state;
-    if (state.update.phase === "applying") {
+    // An update being applied holds the window still, but the page must not
+    // stay over the message of an engine that keeps stopping.
+    if (state.update.phase === "applying" && state.engine !== "stopped") {
       this.presentationDeferred = true;
       return;
     }

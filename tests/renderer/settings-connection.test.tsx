@@ -542,7 +542,7 @@ describe("Setup Connect this Mac page", () => {
     expect(h.sent()).toHaveLength(1);
   });
 
-  it("fences the page after a disconnect whose outcome is unknown", async () => {
+  it("holds everything but Disconnect after one of unknown outcome, because the owner may press the Stop again", async () => {
     const h = await connection({ value: readySettings() });
     h.reply(async () => {
       throw Error("scripted lost reply");
@@ -550,8 +550,16 @@ describe("Setup Connect this Mac page", () => {
     await h.click("Disconnect");
     expect(h.sent()).toEqual([{ kind: "connector.stop" }]);
     expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
-    expect(h.button("Disconnect")!.disabled).toBe(true);
+    expect(h.gate().querySelector("p")!.textContent).toBe(
+      "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
+    );
+    expect(h.button("Disconnect")!.disabled).toBe(false);
     expect(h.button("Continue")!.disabled).toBe(true);
+    await h.click("Disconnect");
+    expect(h.sent()).toEqual([
+      { kind: "connector.stop" },
+      { kind: "connector.stop" },
+    ]);
   });
 });
 
