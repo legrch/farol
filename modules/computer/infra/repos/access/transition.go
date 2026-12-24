@@ -47,10 +47,17 @@ func (s *Store) transitionRestricted() bool {
 
 // checkStorage is the same exact protected-state check for the journal owner.
 // In contrast to authority check it permits observing unfinished work.
-// checkStorage reads every file a grant depends on and compares its bytes with
-// what this Store holds, however lately it did: a running command asks ten
-// times a second. A file's identity, size and times are not taken for its
-// bytes, which they do not prove unchanged on every filesystem.
+//
+// It reads every file a grant depends on and compares its bytes with what this
+// Store holds, however lately it did: a running command asks ten times a second.
+// A file's identity, size and times are not taken for its bytes, which they do
+// not prove unchanged on every filesystem.
+//
+// Verifying the directory and lock around each file is most of the cost: eleven
+// times some 8 µs of about 115 µs on hosted Linux. Once before and once after
+// all the reads would save two thirds, about 3 s of CPU for each hour a command
+// runs, and is not done: a directory swapped away and back between two reads
+// would go unnoticed.
 func (s *Store) checkStorage(ctx context.Context) error {
 	if ctx == nil {
 		return unavailable()
