@@ -45,14 +45,14 @@ export function presentationAction(
 
 export async function containWindowOpenFailure(
   open: () => Promise<void>,
-  recover: () => void,
+  recover: (error: unknown) => void,
 ): Promise<WindowOpenOutcome> {
   try {
     await open();
     return "opened";
-  } catch {
+  } catch (error) {
     try {
-      recover();
+      recover(error);
     } catch {
       // Best-effort UI cleanup must not turn a reopen failure into an
       // unhandled main-process rejection. The next activation may retry.

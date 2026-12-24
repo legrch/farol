@@ -10,6 +10,7 @@ package lifecycle
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
@@ -154,6 +155,14 @@ func Clean(fenced []string) error {
 		}
 	}
 	return nil
+}
+
+// Proven reports that no shell command of the profile was left without a proven
+// end: neither a marker nor one that a fresh start set aside as history.
+func Proven(fenced []string) bool {
+	return !slices.ContainsFunc(fenced, func(name string) bool {
+		return strings.HasPrefix(name, "shell-") || strings.HasPrefix(name, "unresolved-shell-")
+	})
 }
 
 // Unverified says that the lifetime could not be claimed, for whatever reason:

@@ -1,5 +1,6 @@
 import { app, dialog, ipcMain, nativeImage } from "electron";
 import os from "node:os";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
@@ -20,6 +21,7 @@ import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
@@ -237,7 +239,7 @@ export function composeStatus(
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
       probeTunnelClient,
       env: process.env,
     }));
@@ -325,6 +327,8 @@ export function composeStatus(
       foreignAcknowledgementCount,
       dialog,
       env: process.env,
+      argv: process.argv,
+      promotionLeaseHeld: isPromotionLeaseHeldSync,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;

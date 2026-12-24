@@ -49,7 +49,12 @@ func NewPipe(lifetime Custody, raised Drains) *Pipe {
 
 // Earlier is what the start knows of the run before it. Drained: the host saw
 // it end, and start refuses where no recorded retirement proves that.
-type Earlier struct{ Fresh, Drained bool }
+type Earlier struct {
+	Fresh, Drained bool
+	// Stop releases the original Stop an earlier run left unfinished, once a
+	// fresh start has proven it over. Nil where the core holds none.
+	Stop func(context.Context, bool) (bool, error)
+}
 
 // leaving is how long the start of a core waits for a member of a run that
 // ended.
@@ -69,7 +74,7 @@ func (p *Pipe) Begin(ctx context.Context, earlier Earlier, start func(context.Co
 		}
 		return err
 	}
-	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start})
+	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start, Inherited: earlier.Stop})
 	return err
 }
 

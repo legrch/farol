@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -92,7 +93,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 			_ = f.Close()
 			return nil, st, errClaimUnsafe
 		}
-		if !directory && unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		if !directory && descriptor.Flock(ctx, fd, unix.LOCK_EX) != nil {
 			_ = f.Close()
 			return nil, st, errClaimBusy
 		}
@@ -127,7 +128,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	}
 	// Before the first create: ordinary owners hold this directory shared (see
 	// Share). The lock goes with the root's descriptor, which Close releases last.
-	if unix.Flock(locked, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if descriptor.Flock(ctx, locked, unix.LOCK_EX) != nil {
 		return fail()
 	}
 	claims := ownerClaims()

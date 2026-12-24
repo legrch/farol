@@ -226,6 +226,7 @@ func TestTheEndIsKnownBeforeTheDirectoryIsGone(t *testing.T) {
 		if out := observed(t, c); !out.Waited || out.ExitCode == nil || *out.ExitCode != 0 || out.Root != process.RootExited || !out.OutputDrained || out.Supervisor != process.SupervisorRunning {
 			t.Fatalf("the end is not known: %+v", out)
 		}
+		unproven(t, c)
 		revoked.Store(true)
 		time.Sleep(2 * time.Minute)
 		answer := make(chan client.CancelStatus, 1)
@@ -242,6 +243,47 @@ func TestTheEndIsKnownBeforeTheDirectoryIsGone(t *testing.T) {
 			t.Fatal(status)
 		}
 		if out := observed(t, c); out.TimedOut || out.CancelRequested || out.AuthorityLost || out.Completed() != process.Exited {
+			t.Fatalf("%+v", out)
+		}
+	})
+}
+
+// unproven reads a command that has ended and whose end is not yet told. Nothing
+// is pending of an ended command: a reader refuses that pair and answers that the
+// outcome is unknown, for good.
+func unproven(t *testing.T, c client.Child) {
+	t.Helper()
+	if out := observed(t, c); out.Root != process.RootExited || out.Supervisor != process.SupervisorRunning ||
+		out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
+		t.Fatalf("an ended command with a cleanup pending: %s %s, group %s, descendants %s",
+			out.Root, out.Supervisor, out.GroupCleanup, out.DescendantCleanup)
+	}
+}
+
+// slowStop is a command that ended by itself and whose stop has not answered.
+type slowStop struct {
+	fencedDouble
+	answer chan struct{}
+}
+
+func (d *slowStop) Kill() error { <-d.answer; return os.ErrProcessDone }
+
+func TestAnEndThatWaitsForItsStopHasNothingPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		double := &slowStop{fencedDouble: fencedDouble{result: ended(), ended: make(chan struct{})}, answer: make(chan struct{})}
+		release := sync.OnceFunc(func() { close(double.answer) })
+		defer func() { release(); synctest.Wait() }()
+		c := newChild("process-1", "")
+		c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now(), Check: func(context.Context) error { return nil }})
+		synctest.Wait()
+		close(double.ended)
+		synctest.Wait()
+		unproven(t, c)
+		release()
+		if err := c.WaitForCompletion(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if out := observed(t, c); out.Completed() != process.Exited {
 			t.Fatalf("%+v", out)
 		}
 	})

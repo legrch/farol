@@ -38,11 +38,11 @@ The desktop writes nothing and judges nothing about the file.
 
 `desktop/policy.Document` is the wire surface: `computer.settings.document.` +
 
-| Method    | What it asks                                                                             |
-| --------- | ---------------------------------------------------------------------------------------- |
-| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
-| `publish` | Serve the approval of the saved document anew.                                           |
-| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
+| Method    | What it asks                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.                                                                                                |
+| `publish` | Serve the approval of the saved document anew.                                                                                                                                         |
+| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). It also starts the publication of an approval [left unpublished](#the-owner-of-the-document). |
 
 Acknowledging an older delivery's pending edit and giving up a guarded edit have
 no method: the [folder commands](folder.md) do both in Go. The
@@ -127,6 +127,28 @@ and writes. The one exception is the stop of a connector runtime whose unknown
 outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 `app/services/settings` alone writes.
 
+## A Codex version that is not proven
+
+A failed check is recorded only against the file that is saved: a check of
+another file, picked in its place and refused, answers with its refusal and
+changes nothing. So does another file whose handoff schema is not proven, where
+the saved one is proven and still there; where nothing proven is saved, or the
+saved file is gone, it takes its place.
+
+The Task route is the owner's choice and is used only while it is of the current
+host generation. A check whose handoff schema is refused, or that could not run,
+moves the generation and leaves the saved route where it is: nothing reads it as
+a grant, it holds back no connector resume, and the next check that proves a host
+of the same saved file takes it back as it was saved, within the time it was
+approved for. A check of another file drops it, so that the owner chooses the
+route again; so does a proven host that replaces a proven one in use, as do
+removing the host and clearing the route.
+
+Nothing checks by itself when the Codex binary changes: a check is the owner's
+command. The General page of Settings then names the version, and the support log
+holds one row, `host.codex-base-schema`, `host.codex-handoff-schema` or
+`host.codex-followup-schema`, with the check that refused.
+
 ## Unknown outcome
 
 `MarkUnknown` records that a write in a folder may have happened. It withdraws
@@ -154,7 +176,9 @@ nothing and is a failed check for the owner.
 - A running connector is stopped through the confirmed drain first, and the
   drained runtime is saved as owed. A passed check goes on to the ordinary resume,
   which starts it. The debt is the saved runtime, so it outlives a cleared mark, a
-  refused start and a restart of the app.
+  refused start and a restart of the app. No connector is started while an
+  approval is owed or held back: the start is kept and asked again after 30
+  seconds or a command.
 - The owner's Stop is taken at once: it cancels an automatic start and then ends
   what was started. An unconfirmed stop is not tried again.
 - A failed check is tried once more after 30 seconds. After the second failure,
@@ -164,9 +188,17 @@ nothing and is a failed check for the owner.
 - A measurement that did not end within the
   [bound](folder.md#a-folder-on-a-volume-that-hangs), Farol's own look before the
   check too, or an inspection that was not begun, judged nothing: it costs no
-  attempt, nothing is withdrawn and Farol looks again. A time-out inside the
-  inspection is unknown: it withdraws nothing, is not sent again while the mark
-  stands and leaves the ordinary check of the folder to the owner.
+  attempt, nothing is withdrawn and Farol looks again.
+- A check of unknown outcome, such as one whose inspection timed out or whose
+  record was not read back, is settled by reading the file again. Without the
+  mark it was recorded and passed. Where the document is as before the check,
+  nothing was recorded or judged: it counts as one of the two tries above, so
+  that Farol checks once more by itself, and it withdraws nothing. Where the
+  second try ends so, no third is sent and the window shows the check failed
+  with its ordinary action; a second try that is answered as failed keeps the
+  rule above, being a judgement of the folder. Where the file cannot be read, or
+  holds another document that still has the mark, the check is not sent again
+  either.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.
@@ -204,10 +236,46 @@ TypeScript writer with their answers, the order of the serving calls and the
 digest of the file. It is frozen; `tests/integration/settings` replays it.
 
 A write that was submitted and never read back leaves the document from before
-it shown, and nothing more. The approval stays withdrawn, and nothing is judged,
-served or saved over that document: the next publication, change, stop, clear or
-delivery reads the file once more first and is refused while it cannot. The
-change itself is never sent again.
+it shown, and nothing more. Nothing is judged, served or saved over that
+document: the next publication, change, stop, clear or delivery reads the file
+once more first and is refused while it cannot. The change itself is never sent
+again.
+
+A write that withdrew the approval and published none, whether it was not read
+back, the file refused it, a check stopped it before it was sent or a pending
+original Stop refused the withdrawal or the publication, leaves the approval
+owed. It is published again from the first reading of the file that
+succeeds and says what that file says, unless the file would give back a right
+that a refused write was to take away: what each such write asked for must give
+at least as much as the file (`domain/settings.Covers`). A folder removed or
+changed, read in place of write, a new excluded path, lost Shell evidence, Git
+history or commands turned off and another file mode keep the approval
+withdrawn. So does a Task route turned off or replaced, and, while the file holds
+a route, a folder verification or read that the write was to withdraw. Held back,
+the approval stays withdrawn over later refused writes, over the writes Farol
+makes itself and over `publish`, which the desktop also asks on its own. It ends
+with a change the owner makes (`computer.authority.change`), also one that
+changes nothing served, since the file is then what they last confirmed, or when
+the core starts anew. A check of a folder (`computer.verify-workspace`) and the
+record of a failed Codex check are no such change: they write when they fail or
+before they have succeeded.
+
+No timer is added. The window's `next`, which it asks without pause, starts one
+restore beside itself and answers in its own time; what comes of it is a later
+state. The resume restores before it starts a connector and when it reads the
+file again. A restore reads the file and writes a test file as large as the
+publication's state before it takes the authority, as a key change does, so that
+no command of the owner is refused over a slow or full disk; nothing is published
+beside a change, a start, an unfinished original stop, Quit or an update. A
+volume that took no test write is asked again after 30 seconds, because a
+publication that cannot be stored ends publishing until a restart. Retirement and
+close stop the restores and join the one under way before the publication is
+closed.
+
+An approval stays withdrawn where the writer is lost or fenced, until a restart,
+and where a withdrawal or publication itself failed, which is not made again; one
+that a pending original Stop refused is no such failure. A
+Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
 

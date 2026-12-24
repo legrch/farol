@@ -68,7 +68,7 @@ func (d *drain) complete() bool {
 }
 
 // ValidOpenArguments recognizes only the ordinary or closed Sidecar launch
-// shape, each with -n in front for a reopening.
+// shape, each with -n in front when a new instance is asked for.
 func ValidOpenArguments(arguments []string) bool {
 	if len(arguments) > 1 && arguments[1] == "-n" {
 		arguments = append(arguments[:1:1], arguments[2:]...)
