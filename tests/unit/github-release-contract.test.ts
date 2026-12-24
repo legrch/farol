@@ -395,7 +395,7 @@ describe("GitHub update discovery", () => {
     const listed = [...older.slice(0, 100), newer, ...older.slice(100)];
     const published = [...drafts(1), ...older];
     for (const source of [
-      moving(listed, listed.toSpliced(5, 1)),
+      moving(listed, [...listed.slice(0, 5), ...listed.slice(6)]),
       // A publication moves the last entry of the first page onto the second.
       moving(older, published),
     ])
