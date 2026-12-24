@@ -74,22 +74,50 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 // that he is connected; a write that fails changes nothing about the refusal.
 func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 	const state = "connectors.secureMcp.runtime.state"
-	for name, failing := range map[string]string{"written": "", "a write that fails": "fail"} {
+	for name, left := range map[string]struct{ question, answer, write string }{
+		"a released Stop":                     {"original-stop", "released", ""},
+		"a write that fails":                  {"original-stop", "released", "fail"},
+		"the owner's Stop without its answer": {"owner-stop", "stands", ""},
+	} {
 		w, first := newWorld(t, "stopped")
 		if outcome := run(t, first, StartCommand{}); outcome.Status != Done || w.document.Text(state) != "ready" {
 			t.Fatal(name, "nothing was saved as running:", outcome.Status, outcome.Code)
 		}
-		// The next lifetime: nothing runs, and a Stop of the last one is released.
+		// The next lifetime: nothing runs, and a Stop of the last one is left.
 		w.running, w.opened = false, nil
-		w.answers["original-stop"], w.answers["stopped"] = "released", failing
+		w.answers[left.question], w.answers["stopped"] = left.answer, left.write
 		outcome := run(t, w.service(), StartCommand{Resume: true, Repair: true})
 		want := ""
-		if failing != "" {
+		if left.write != "" {
 			want = "ready"
 		}
 		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
 			len(w.opened) != 0 || w.document.Text(state) != want {
 			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
+		}
+	}
+}
+
+// While the owner's own Stop has no saved answer, or that cannot be read, Farol
+// starts nothing by itself; the owner does.
+func TestFarolStartsNothingOverAnOwnersStopWithoutItsAnswer(t *testing.T) {
+	for _, mark := range []string{"stands", "unreadable"} {
+		w, s := newWorld(t, "stopped")
+		w.answers["owner-stop"] = mark
+		outcome := run(t, s, StartCommand{Resume: true})
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
+			t.Fatal(mark, outcome.Status, outcome.Code, w.calls())
+		}
+		w, s, original := lost(t)
+		w.answers["owner-stop"] = mark
+		recovered := recovery(t, s, RecoverCommand{Original: original})
+		if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
+			t.Fatal(mark, recovered.Status, recovered.Code, w.calls())
+		}
+		w, s = newWorld(t, "stopped")
+		w.answers["owner-stop"] = mark
+		if outcome = run(t, s, StartCommand{}); outcome.Status != Done {
+			t.Fatal(mark, "the owner's own start:", outcome.Status, outcome.Code)
 		}
 	}
 }

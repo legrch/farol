@@ -87,6 +87,13 @@ type ConnectionStarts interface {
 	Signal(context.Context, ConnectionEvent)
 }
 
+// OwnerStopMarks keeps, on disk, that the owner asked to stop and has no saved
+// answer yet. While it does, Farol starts no connector by itself.
+type OwnerStopMarks interface {
+	MarkOwnerStop(context.Context) error
+	ClearOwnerStop(context.Context) error
+}
+
 // ConnectionLaunch is what the desktop knows about the run that is starting.
 type ConnectionLaunch struct {
 	Environment, BuildEnvironment string
