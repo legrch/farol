@@ -172,8 +172,8 @@ export function Settings({
           : undefined,
       );
       const resolved = facade.reconcileWorkspaceReadback(receipt, id, pending);
-      if (!resolved) return null;
       if (
+        resolved &&
         flow.access.reconcileReadback(
           receipt.configuration.settings,
           receipt.buildId,
@@ -188,6 +188,15 @@ export function Settings({
               text: actionFeedback(resolved),
             };
         }
+        feedback.changed();
+      } else if (flow.access.lapseCheck()) {
+        // The saved settings were read, so the check holds nothing more.
+        facade.lapseFolderCheck?.(id);
+        const answered = facade.getSnapshot().intents[id];
+        if (answered) feedback.intents[id] = answered;
+        for (const [page, entry] of Object.entries(feedback.pages))
+          if (entry?.result?.id === id)
+            delete feedback.pages[page as FeedbackPage];
         feedback.changed();
       }
       return resolved;
@@ -355,6 +364,12 @@ export function Settings({
         )}
       </div>
     );
+  const openChatGpt = () =>
+    facade.navigate({
+      area: "chatgpt",
+      taskId: "",
+      connectionCheckReturn: true,
+    });
   const props: PageProps = {
     snapshot,
     facade,
@@ -430,6 +445,7 @@ export function Settings({
                   className="text-button"
                   onClick={() => {
                     if (gate.action?.kind === "refresh") void actions.refresh();
+                    else if (gate.action?.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
@@ -448,13 +464,16 @@ export function Settings({
               <button
                 type="button"
                 className="text-button"
-                onClick={() =>
-                  void actions.run({
-                    kind: "onboarding.open-help",
-                    destination:
-                      gate.actionError?.action.destination ?? "setup-guide",
-                  })
-                }
+                onClick={() => {
+                  if (gate.actionError?.action.kind === "chatgpt")
+                    openChatGpt();
+                  else
+                    void actions.run({
+                      kind: "onboarding.open-help",
+                      destination:
+                        gate.actionError?.action.destination ?? "setup-guide",
+                    });
+                }}
               >
                 {gate.actionError.action.label}
               </button>

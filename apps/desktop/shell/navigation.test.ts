@@ -78,6 +78,7 @@ function fixture() {
     liveTaskRoutes: { has: (taskId: string) => world.live.has(taskId) },
     signInSurfaceId: "sign-in",
     compactBrowser: () => false,
+    browserPageLost: () => false,
     productTasksState: () => ({
       tasks: [...taskViews.keys()].map((taskId) => ({ taskId })),
     }),
@@ -95,7 +96,17 @@ function fixture() {
     sent
       .filter(([channel]) => channel === channels.shellAction)
       .map(([, action]) => action as Record<string, unknown>);
-  return { navigation, state, world, shell, events, sent, actions, taskViews };
+  return {
+    navigation,
+    ports: ports as unknown as SurfaceNavigationPorts,
+    state,
+    world,
+    shell,
+    events,
+    sent,
+    actions,
+    taskViews,
+  };
 }
 
 function key(input: Record<string, unknown>) {
@@ -295,11 +306,13 @@ describe("native commands", () => {
   it("asks the renderer to toggle the sidebar and to dismiss an open overlay", () => {
     const f = fixture();
     f.navigation.requestSidebarToggle();
+    f.navigation.requestSidebarToggle("show-sidebar");
     f.navigation.closeShellOverlay();
     f.state.shellOverlay = "task-menu";
     f.navigation.closeShellOverlay();
     expect(f.actions()).toMatchObject([
       { action: "toggle-sidebar", source: "sidebar-command" },
+      { action: "show-sidebar", source: "sidebar-command" },
       { action: "close-overlay", source: "overlay-dismissed" },
     ]);
     // The overlay stays until the renderer acknowledges the dismissal.
@@ -450,5 +463,22 @@ describe("renderer layout report", () => {
     f.navigation.applyRendererLayout(null);
     expect(f.state.section).toBe("browser");
     expect(f.events).toEqual([]);
+  });
+});
+
+describe("a page that cannot be shown", () => {
+  it.each([
+    [false, true],
+    [true, false],
+  ])("is left off the words about it: lost %s", (lost, attached) => {
+    const h = fixture();
+    h.state.selectedTaskId = "";
+    h.state.browserHomeSurfaceOpen = true;
+    h.taskViews.set("sign-in", h.taskViews.get("first")!);
+    surfaceNavigation({
+      ...h.ports,
+      browserPageLost: () => lost,
+    }).applyLayout();
+    expect(h.events.includes("sign-in:attach")).toBe(attached);
   });
 });

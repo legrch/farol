@@ -904,10 +904,13 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
   leaves its outcome unknown. A search is the exception: it reads only and may
-  wait for its place, so a Stop ends it at once and refuses it. Only
-  `operation.log.{append,labels,flush}`, which record what the member did, need
-  the join alone. A refused lookup in that log reaches the tool answer with its
-  class and code.
+  wait for its place, so a Stop ends it at once and refuses it. So does whoever
+  takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
+  summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
+  way and holds new ones back until it has the fence, two seconds at the most.
+  Only `operation.log.{append,labels,flush}`, which record what the member did,
+  need the join alone. A refused lookup in that log reaches the tool answer with
+  its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are

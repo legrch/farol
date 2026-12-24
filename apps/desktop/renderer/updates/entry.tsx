@@ -3,6 +3,7 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   confirmedRestartAllowed,
+  installClearsHold,
   updateCheckAllowed,
 } from "../../../../src/ui/renderer/update-eligibility";
 import { useEffect, useState } from "react";
@@ -226,11 +227,9 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
       {update &&
         "blockedBy" in update &&
         update.blockedBy &&
-        !(
-          update.phase === "ready" &&
-          (update.blockedBy === "UPDATE_BROWSER_OPEN" ||
-            update.blockedBy === "UPDATE_BROWSER_DRAFT")
-        ) && <p role="status">{updateBlockMessage(update.blockedBy)}</p>}
+        !installClearsHold(update) && (
+          <p role="status">{updateBlockMessage(update.blockedBy)}</p>
+        )}
       {projection && (
         <div className="automatic-update-choice">
           <label>
