@@ -61,6 +61,8 @@ function setup({
   dismissed = false,
   allowed = true,
   testHost = false,
+  testedTunnel = tunnelId,
+  chosenTunnel = tunnelId,
 }: {
   environment?: "preview" | "dev" | "owner-preview";
   tunnelId?: string | null;
@@ -68,15 +70,22 @@ function setup({
   dismissed?: boolean;
   allowed?: boolean;
   testHost?: boolean;
+  testedTunnel?: string | null;
+  chosenTunnel?: string | null;
 } = {}) {
   const value = settings();
   value.connectors.secureMcp.tunnelId = tunnelId;
-  if (appName && tunnelId)
+  if (appName && chosenTunnel)
     value.connectors.secureMcp.chatgptApp = {
       name: appName,
-      tunnelId,
+      tunnelId: chosenTunnel,
       connectorGeneration: 1,
     };
+  // A finished Setup left the proof of one tunnel behind.
+  if (dismissed && testedTunnel)
+    Object.assign(value.connectors.secureMcp, {
+      lastVerifiedAttachment: { tunnelId: testedTunnel },
+    });
   value.setup.journey.dismissed = dismissed;
   const snapshot = {
     environment,
@@ -206,6 +215,14 @@ describe("AddToChatGPT", () => {
     const { host, testActionHost } = setup({ allowed: false, testHost: true });
     expect(field(host).disabled).toBe(true);
     expect(button(testActionHost, "Test in ChatGPT")!.disabled).toBe(true);
+  });
+  it.each([
+    ["only the tunnel it replaced was tested", { testedTunnel: "earlier" }],
+    ["the app was chosen for another tunnel", { chosenTunnel: "earlier" }],
+  ])("does not call the app tested when %s", (_case, made) => {
+    const { host } = setup({ dismissed: true, appName: "Farol", ...made });
+    expect(host.textContent).not.toContain("App added and tested");
+    expect(host.textContent).not.toContain("was added and tested");
   });
   it("shows the saved-setup headings once Setup is completed", () => {
     const { host } = setup({ dismissed: true, appName: "Farol" });

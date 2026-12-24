@@ -55,7 +55,14 @@ export function AddToChatGPT({
     previousName.current = selectedName;
   }, [appName, selectedName]);
   const nameChanged = appName !== selectedName;
-  const savedSetup = settings.setup.journey.dismissed && !nameChanged;
+  // Setup's success is about the tunnel it used. A proof or an app choice of
+  // another tunnel says nothing about this one.
+  const replaced = [
+    connector.attachment ?? connector.lastVerifiedAttachment,
+    connector.chatgptApp,
+  ].some((made) => made != null && made.tunnelId !== connector.tunnelId);
+  const savedSetup =
+    settings.setup.journey.dismissed && !nameChanged && !replaced;
   useEffect(() => {
     onSetupInputsChange?.(nameChanged);
   }, [nameChanged, onSetupInputsChange]);
@@ -568,7 +575,7 @@ export function AddToChatGPT({
               <p className="description">
                 {nameChanged
                   ? "Save the app name above before preparing a new test."
-                  : settings.setup.journey.dismissed
+                  : savedSetup
                     ? "This test is optional. It does not change the connection status."
                     : setup.canVerifyEmbeddedApp
                       ? "Create the app above, then run the check once."
