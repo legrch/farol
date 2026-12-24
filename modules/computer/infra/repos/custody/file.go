@@ -4,6 +4,7 @@
 package custody
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"syscall"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -19,6 +21,10 @@ import (
 )
 
 const name = "control-plane-api-key"
+
+// temporaries are the names Store gives the sibling it writes. An engine that
+// dies before the rename leaves the key in one.
+var temporaries = regexp.MustCompile(`^\.` + name + `\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$`)
 
 var (
 	errRoot    = errors.New("CONNECTOR_CREDENTIAL_ROOT_NOT_ABSOLUTE")
@@ -168,6 +174,45 @@ func (f *File) Reference() (string, error) {
 	return "file:" + f.path(), nil
 }
 
+// Sweep removes what a Store that never ended left of its key: regular files of
+// this user under exactly its names. A link is not followed and not removed. The
+// caller is the only writer of the folder. An error says that a copy may be left
+// and names neither the path nor the key.
+func (f *File) Sweep() error {
+	err := f.sweep()
+	var at *fs.PathError
+	if errors.As(err, &at) {
+		return at.Err
+	}
+	return err
+}
+
+func (f *File) sweep() error {
+	if err := f.prepare(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(f.root)
+	removed := false
+	for _, entry := range entries {
+		if !temporaries.MatchString(entry.Name()) {
+			continue
+		}
+		info, looked := entry.Info()
+		if looked == nil && (!info.Mode().IsRegular() || !owned(info)) || errors.Is(looked, fs.ErrNotExist) {
+			continue
+		}
+		if looked == nil {
+			looked = os.Remove(filepath.Join(f.root, entry.Name()))
+			removed = removed || looked == nil
+		}
+		err = cmp.Or(err, looked)
+	}
+	if removed {
+		err = cmp.Or(err, f.synced(f.root))
+	}
+	return err
+}
+
 // Store replaces the key through a synced sibling. A failure before the rename
 // is repo.CredentialKept; from the rename on it is unknown which key is saved.
 func (f *File) Store(value connector.Secret) (err error) {
@@ -190,6 +235,9 @@ func (f *File) Store(value connector.Secret) (err error) {
 	if _, err = f.check(); err != nil {
 		return err
 	}
+	// A copy that stays is tried again by the next look. It does not keep the
+	// owner from replacing a key.
+	_ = f.Sweep()
 	var id [16]byte
 	if _, err = rand.Read(id[:]); err != nil {
 		return err

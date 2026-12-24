@@ -34,7 +34,8 @@ export type PreloadApi = Readonly<{
   publishUpdates?(value: UpdatesProjection): void;
   onUpdatesCommand?(listener: (value: unknown) => void): () => void;
   settleUpdates?(value: { sequence: number }): void;
-  operations?(): Promise<unknown>;
+  /** With the revision held, the reply carries no log while that stands. */
+  operations?(known?: string): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
   /** With settle, read behind every change of the settings under way. */
   bootstrap(settle?: true): Promise<unknown>;

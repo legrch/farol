@@ -466,6 +466,13 @@ something did or a row or count ages out of the window. A log that did not read
 whole, with a file that did not open or an append that may be in flight, is read
 every time.
 
+Nor does an unchanged log cross into the window again. The desktop checks a row
+and resolves its workspace name once for one set of names, and hashes each name's
+identity once. The window names the revision of what it holds: while the rows and
+what surrounds them are the same, the answer is that name alone. A window that
+names none, or a name the desktop does not hold, is answered in full. A revision
+belongs to one run of the desktop.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100
 entries and adds 100 older ones on request; filters and search read all of them,
