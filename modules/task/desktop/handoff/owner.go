@@ -131,7 +131,7 @@ func wireOwned(rows []handoffsvc.OwnedRow) wire.TaskHandoffOwnedList {
 	out := wire.TaskHandoffOwnedList{Rows: []wire.TaskHandoffOwnedRow{}}
 	for _, row := range rows {
 		out.Rows = append(out.Rows, wire.TaskHandoffOwnedRow{TaskId: row.TaskID, DispatchId: optional(row.DispatchID), Lifecycle: string(row.Lifecycle), Pending: optional(string(row.Pending)),
-			CancelRequested: row.CancelRequested, Folder: row.Folder, StartedAt: utc(row.StartedAt), SeenAt: utc(row.SeenAt), CanStop: row.CanStop})
+			ReportedLifecycle: optional(string(row.Reported)), CancelRequested: row.CancelRequested, Folder: row.Folder, StartedAt: utc(row.StartedAt), SeenAt: utc(row.SeenAt), CanStop: row.CanStop})
 	}
 	return out
 }

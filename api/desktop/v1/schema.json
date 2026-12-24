@@ -3644,6 +3644,11 @@
           "optional": true,
           "values": ["create", "continue", "resume", "message", "cancel"]
         },
+        "reportedLifecycle": {
+          "type": "text",
+          "optional": true,
+          "values": ["completed", "failed", "interrupted"]
+        },
         "cancelRequested": { "type": "boolean" },
         "folder": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
         "startedAt": { "type": "utc", "optional": true },

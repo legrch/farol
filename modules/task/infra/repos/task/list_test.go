@@ -134,3 +134,21 @@ func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+// The end Codex reported of a turn is told beside the task, which nobody looked
+// at since.
+func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != "" {
+		t.Fatal(rows, err)
+	}
+	ended := retainedEvent(running, 1)
+	ended.Kind, ended.ReportedLifecycle, ended.ItemID = task.ProviderTerminal, task.Interrupted, ""
+	if err := j.RecordEvent(filesystemCtx, ended); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(rows, err)
+	}
+}

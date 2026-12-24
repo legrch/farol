@@ -53,11 +53,12 @@
         "taskId": "t-000000000000000000000001",
         "dispatchId": "dispatch-1",
         "lifecycle": "running",
+        "reportedLifecycle": "completed",
         "cancelRequested": false,
         "folder": "/fixture/project",
         "startedAt": "2026-12-24T01:00:00.000Z",
         "seenAt": "2026-12-24T01:05:00.000Z",
-        "canStop": true
+        "canStop": false
       },
       {
         "taskId": "t-000000000000000000000002",
