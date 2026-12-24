@@ -26,6 +26,14 @@ export const folderSetupByWindow = new WeakMap<
   }
 >();
 
+function connected(facade: RendererFacade): boolean {
+  const configuration = facade.getSnapshot().configuration;
+  return (
+    configuration?.status === "ready" &&
+    configuration.settings.connectors.secureMcp.runtime !== null
+  );
+}
+
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
   const [adding, setAdding] = useState(false);
@@ -84,8 +92,11 @@ export function Folders(props: PageProps) {
         )
       )
         return;
-      folderFlow.stopped = false;
-      const checked = await folderFlow.access.run(
+      const wasRunning =
+        stillOwed() ||
+        (picking.configuration?.status === "ready" &&
+          picking.configuration.settings.connectors.secureMcp.runtime !== null);
+      await folderFlow.access.run(
         {
           settings: () => {
             const configuration = facade.getSnapshot().configuration;
@@ -140,11 +151,7 @@ export function Folders(props: PageProps) {
         onboardingFacts(current.configuration.settings, current.buildId ?? ""),
       );
       // From before the pick: adding the folder may itself have stopped it.
-      noteStopped(
-        !checked.ok,
-        picking.configuration?.status === "ready" &&
-          picking.configuration.settings.connectors.secureMcp.runtime !== null,
-      );
+      noteStopped(wasRunning);
     } finally {
       folderFlow.busy = false;
       setAdding(false);
@@ -240,12 +247,9 @@ export function Folders(props: PageProps) {
         current.configuration?.status === "ready"
           ? current.configuration.settings.computer
           : null;
-      folderFlow.stopped = false;
       const wasRunning =
-        connectWhenConfigured ||
-        (current.configuration?.status === "ready" &&
-          current.configuration.settings.connectors.secureMcp.runtime !== null);
-      const checked = await folderFlow.access.run(
+        stillOwed() || connectWhenConfigured || connected(facade);
+      await folderFlow.access.run(
         {
           settings: () => {
             const value = facade.getSnapshot().configuration;
@@ -285,15 +289,19 @@ export function Folders(props: PageProps) {
           current.buildId ?? "",
         ),
       );
-      noteStopped(!checked.ok, wasRunning);
+      noteStopped(wasRunning);
     } finally {
       folderFlow.busy = false;
       setAdding(false);
     }
   }
-  // The flow restarts the connection only after a check that passed.
-  function noteStopped(failed: boolean, wasRunning: boolean) {
-    folderFlow.stopped = failed && wasRunning;
+  function stillOwed() {
+    return folderFlow.stopped === true && !connected(facade);
+  }
+  // The flow restarts only what it stopped itself in the same run, after a
+  // check that passed: a connection still down after it stays owed.
+  function noteStopped(wasRunning: boolean) {
+    folderFlow.stopped = wasRunning && !connected(facade);
     folderFlow.connectFailed = false;
   }
   async function connect() {

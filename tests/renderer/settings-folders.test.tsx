@@ -608,6 +608,40 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
   });
 
+  // The page sends the owner to check again: the connection stays owed.
+  it.each(["passes", "fails"])(
+    "still offers Connect after a second check that %s",
+    async (second) => {
+      const h = await folders(readySettings());
+      let saved = h.configuration();
+      let checks = 0;
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop") {
+          const settings = structuredClone(saved.settings);
+          settings.revision += 1;
+          settings.connectors.secureMcp.runtime = null;
+          settings.connectors.secureMcp.challenge = null;
+          saved = { status: "ready" as const, settings };
+          return { ok: true, snapshot: saved };
+        }
+        if (command.kind !== "computer.verify-workspace")
+          return { ok: true, snapshot: saved };
+        checks += 1;
+        return checks === 1 || second === "fails"
+          ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+          : { ok: true, snapshot: saved };
+      });
+      const check = () => h.row("project").querySelector("button")!;
+      await act(async () => check().click());
+      expect(h.host.textContent).toContain("still stopped");
+      await act(async () => check().click());
+      expect(checks).toBe(2);
+      expect(h.host.textContent).toContain("still stopped");
+      await h.click("Connect");
+      expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
+    },
+  );
+
   it("forgets the folder check once the connection is back", async () => {
     const h = await folders(readySettings());
     const connected = h.configuration();
