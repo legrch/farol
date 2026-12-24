@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ProductConfigurationResultSchema } from "../pkg/product-settings/result";
 import type { ConfigurationOutcome } from "./outcome";
 import {
   workspaceEditRefusalMessage,
@@ -151,4 +153,28 @@ describe("A6 unknown guarded-edit outcome message", () => {
     ).toBeNull();
     expect(workspaceEditRefusalMessage("WORKSPACE_PATH_REFUSED")).toBeNull();
   });
+});
+
+// Every code a failed edit record may hold, and what the observation of that
+// record answers. After a restart the answer comes from the stored record, and
+// each one is the outcome of the edit: the window must be able to record it.
+const storedRefusals = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../tests/fixtures/stored-edit-refusals.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+) as Record<string, string>;
+
+describe("observing a stored refusal", () => {
+  it.each(Object.entries(storedRefusals))(
+    "delivers the edit refused with %s",
+    (_stored, answered) => {
+      expect(
+        workspaceEditToAcknowledge(observe, refused(answered, operationId)),
+      ).toBe(operationId);
+    },
+  );
 });

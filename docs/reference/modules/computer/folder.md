@@ -106,6 +106,11 @@ and nothing records them again. `tests/integration/go-core-startup.test.ts` and
 Kept as the desktop has it:
 
 - An acknowledgement needs the outcome offered in this process.
+- The window records delivery for every refusal that is the edit's own outcome,
+  among them every code a failed record can be answered with, so a refused edit
+  observed after a restart does not stay pending.
+  `tests/fixtures/stored-edit-refusals.json` names each stored code and its
+  answer; the owner's test and the window's test both read it.
 - An edit of the desktop's own journal is answered from that journal: a completed
   or failed record as it says, no record as never admitted, a prepared or unknown
   record as unknown with the mark on the Computer. A record that cannot be read
