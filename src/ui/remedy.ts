@@ -36,8 +36,6 @@ export function connectorRefusal(
     return "Farol could not use the key storage on this Mac.";
   if (code === "CONNECTOR_POLLING_EXPIRED")
     return "The connection started, but its health check did not finish. The connection is not confirmed.";
-  if (code === "CONNECTOR_START_LIMIT")
-    return "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again.";
   return null;
 }
 

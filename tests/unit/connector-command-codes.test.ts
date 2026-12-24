@@ -56,9 +56,12 @@ const folders = new Set([
   "COMPUTER_AUTHORITY_ALREADY_BOUND",
 ]);
 
-// Answered to a Stop or to a change of access, from files that a start shares
-// with them: the receipt of Save-and-connect never carries it.
-const neverSaveAndConnect = new Set(["AUTHORITY_STOP_UNFINISHED"]);
+// Answered to a Stop, to a change of access or to a recovery, from files that a
+// start shares with them: the receipt of Save-and-connect never carries them.
+const neverSaveAndConnect = new Set([
+  "AUTHORITY_STOP_UNFINISHED",
+  "CONNECTOR_RECOVERY_UNAVAILABLE",
+]);
 
 const source = (file: string) =>
   fs

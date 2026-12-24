@@ -525,19 +525,21 @@ export function setupStepCheck(
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
-        : (connectorRefusal(refusal?.code) ??
-          (step === "folders"
-            ? workspaceCheckRefusalReason(refusal?.code)
-            : null) ??
-          (confirmed && !blockingRefusal
-            ? "The action could not be completed. Check the setup guide before trying again."
-            : step === "folders"
-              ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
-              : step === "attachment"
-                ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                : step === "signin"
-                  ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                  : `${label} could not be checked. Review this step before continuing.`)));
+        : refusal?.code === "CONNECTOR_START_LIMIT"
+          ? "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again."
+          : (connectorRefusal(refusal?.code) ??
+            (step === "folders"
+              ? workspaceCheckRefusalReason(refusal?.code)
+              : null) ??
+            (confirmed && !blockingRefusal
+              ? "The action could not be completed. Check the setup guide before trying again."
+              : step === "folders"
+                ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
+                : step === "attachment"
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                  : step === "signin"
+                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                    : `${label} could not be checked. Review this step before continuing.`)));
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
     turnedAway && !blockingRefusal
