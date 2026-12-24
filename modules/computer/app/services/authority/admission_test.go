@@ -118,6 +118,16 @@ func TestAdmissionAnswers(t *testing.T) {
 		"the same after an unconfirmed stop": {`{"kind":"computer.update-commands"}`,
 			func(w *world) { w.unconfirmed, w.pending, w.failures["status"] = true, true, true },
 			Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
+		// Forgetting the chosen Codex takes a route away: what cannot be read
+		// or finished does not hold it, and a running connector still does.
+		"a Codex removed over an unread journal": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed over an unfinished stop": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.pending = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed beside a connector": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"another Codex over an unread journal": {`{"kind":"host.select-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Unknown, codeUnconfirmed, []string{"status"}},
 		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
 			Refused, codeTransition, []string{"status"}},
 		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },

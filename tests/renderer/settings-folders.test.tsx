@@ -716,6 +716,45 @@ describe("Setup Folders page", () => {
     },
   );
 
+  // Go says it with its state until its core ends, so no later answer takes the
+  // sentence away: not a check that fails and withdraws what it had.
+  it.each([
+    [
+      "SETTINGS_SAVED_ACCESS_HELD",
+      "Saved. Farol stopped serving the earlier access but could not record that.",
+    ],
+    [
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+      "Saved, but Farol cannot confirm that the earlier access has ended.",
+    ],
+  ] as const)("keeps saying %s until the next core", async (held, said) => {
+    const home = await mount({
+      shell: true,
+      value: reducible(),
+      accessHeld: held,
+    });
+    await act(async () => home.c.navigate({ area: "home" }));
+    expect(home.host.textContent!.split(said)).toHaveLength(2);
+    await home.dispose();
+    const value = reducible();
+    value.computer.workspaces[1]!.accessCheck = null;
+    const h = await mount({ step: "folders", value, accessHeld: held });
+    const once = () => expect(h.host.textContent!.split(said)).toHaveLength(2);
+    once();
+    h.reply(async () => ({
+      ok: false,
+      error: "WORKSPACE_VERIFICATION_FAILED",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.f.api.configure).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "computer.verify-workspace" }),
+      ),
+    );
+    once();
+  });
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({

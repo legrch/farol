@@ -79,8 +79,9 @@ type Outcome struct {
 	Document *document.Object
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
-	// Error and Served belong to that same state.
+	// Error, Held and Served belong to that same state.
 	Error  string
+	Held   string
 	Served peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -125,8 +126,11 @@ type Service struct {
 	served peer.Served
 	held   *document.Object
 	fault  string
-	floor  uint64
-	fenced bool
+	// holding says that a reduction was saved over a withdrawal that failed: the
+	// code of that answer, shown until this engine ends.
+	holding string
+	floor   uint64
+	fenced  bool
 	// sequence counts the states shown; changed is closed at each one.
 	sequence uint64
 	changed  chan struct{}
@@ -197,6 +201,7 @@ type SnapshotQuery struct{}
 type SnapshotResult struct {
 	Document *document.Object
 	Error    string
+	Held     string
 	Sequence uint64
 	Served   peer.Served
 }
@@ -212,9 +217,9 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 // its place in the order of shown states. The caller holds mu.
 func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return &SnapshotResult{Error: s.fault, Sequence: s.sequence, Served: s.served}
+		return &SnapshotResult{Error: s.fault, Held: s.holding, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
@@ -237,7 +242,7 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Served: shown.Served}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.

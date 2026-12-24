@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
@@ -1182,5 +1183,155 @@ func TestAWriteThatTakesNothingIsNotSavedOverAFailedWithdrawal(t *testing.T) {
 	outcome(t, change(t, s, ChangeCommand{Edit: rename}), Unknown, "SETTINGS_WRITE_FAILED")
 	if order := w.order(); order != "withdraw hold" || w.served {
 		t.Fatal(order, w.served)
+	}
+}
+
+// Forgetting the chosen Codex takes a route to the owner's files and account
+// away, with or without a Task route on it: it is saved over a failed
+// withdrawal as the removal of a folder is. Another choice takes nothing.
+func TestForgettingTheChosenCodexIsSavedWhereTheWithdrawalFails(t *testing.T) {
+	chosen := func(t *testing.T) *document.Object {
+		return verified(t).With("nativeHosts.codex", document.New(document.Pair{Key: "executablePath", Value: "/x/codex"}))
+	}
+	for name, saved := range map[string]*document.Object{
+		"alone":              chosen(t),
+		"under a Task route": chosen(t).With("nativeHosts.taskRoute", route(t, "1")),
+	} {
+		s, w := open(t, saved)
+		w.served, w.withdraw, w.asked, w.moved = true, errPort, nil, true
+		another := func(d *document.Object) (*document.Object, error) {
+			return d.With("revision", d.Count("revision")+1).With("nativeHosts.codex.executablePath", "/y/codex"), nil
+		}
+		if name == "alone" {
+			outcome(t, change(t, s, ChangeCommand{Edit: another, Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
+		}
+		outcome(t, change(t, s, ChangeCommand{Edit: settings.ClearHost, Host: true}), Done, "SETTINGS_SAVED_ACCESS_HELD")
+		if w.file.At("nativeHosts.codex") != nil || w.served || w.fenced.Load() {
+			t.Error(name, w.file.At("nativeHosts.codex"), w.served, w.fenced.Load())
+		}
+	}
+}
+
+// What is held is said with every state until this core ends, once a reduction
+// was saved over it and not before.
+func TestTheStateSaysWhatIsHeld(t *testing.T) {
+	for held, hold := range map[string]error{"SETTINGS_SAVED_ACCESS_HELD": nil, "SETTINGS_SAVED_ACCESS_UNPROVEN": errPort} {
+		s, w := failedWithdrawal(t)
+		w.hold = hold
+		shown := func() string {
+			t.Helper()
+			got, err := s.Snapshot(t.Context(), SnapshotQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.Held
+		}
+		if got := change(t, s, ChangeCommand{Edit: access("write")}); got.Held != "" || shown() != "" {
+			t.Fatal(held, "said before anything was saved", got.Held)
+		}
+		if got := change(t, s, ChangeCommand{Edit: narrow}); got.Held != held || shown() != held {
+			t.Fatal(held, got.Held, shown())
+		}
+		// Neither a later refusal nor a publication that is asked ends it.
+		if got := change(t, s, ChangeCommand{Edit: access("write")}); got.Status == Done || got.Held != held {
+			t.Fatal(held, got.Status, got.Held)
+		}
+		if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Held != held || shown() != held {
+			t.Fatal(held, got, err)
+		}
+	}
+}
+
+// What only takes away is read in the document where the approvals cannot say
+// it, and what changes something published beside them is no reduction.
+func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
+	ruled := func(rule func(rules.State) (rules.Delta, error)) func(*document.Object) (*document.Object, error) {
+		return rules.Ruled(rule)
+	}
+	removal := ruled(func(s rules.State) (rules.Delta, error) { return rules.Remove(s, folderID) })
+	readOnly := ruled(func(s rules.State) (rules.Delta, error) { return rules.SetAccess(s, folderID, authority.ReadAccess) })
+	rename := ruled(func(s rules.State) (rules.Delta, error) { return rules.Rename(s, "Desk") })
+	noCommands := ruled(func(s rules.State) (rules.Delta, error) { return rules.SetCommands(s, authority.NoCommands) })
+	with := func(t *testing.T, edit func(folder *document.Object) *document.Object) *document.Object {
+		d := verified(t)
+		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return d.With("computer.workspaces", []any{edit(folder)})
+	}
+	writable := func(t *testing.T) *document.Object {
+		return with(t, func(f *document.Object) *document.Object { return f.With("access", "write") })
+	}
+	// A folder an old profile saved without its identity is in no approval.
+	unidentified := func(t *testing.T) *document.Object {
+		return with(t, func(f *document.Object) *document.Object {
+			return f.With("access", "write").Without("rootIdentity").Without("accessCheck")
+		}).With("setup.computer.verified", nil)
+	}
+	excluded := func(t *testing.T) *document.Object {
+		paths := []any{}
+		for n := range 33 {
+			paths = append(paths, "/a/x"+strconv.Itoa(n))
+		}
+		return with(t, func(f *document.Object) *document.Object { return f.With("excludedPaths", paths) })
+	}
+	chosen := func(t *testing.T) *document.Object {
+		return verified(t).With("nativeHosts.codex", document.New(document.Pair{Key: "executablePath", Value: "/x/codex"})).
+			With("nativeHosts.taskRoute", route(t, "1"))
+	}
+	another := func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("nativeHosts.codex.executablePath", "/y/codex").
+			With("nativeHosts.taskRoute", nil), nil
+	}
+	for name, row := range map[string]struct {
+		saved func(*testing.T) *document.Object
+		edit  func(*document.Object) (*document.Object, error)
+		takes bool
+	}{
+		"a rename, which drops what the generation proved": {verified, rename, false},
+		"another Codex file, which drops the route":        {chosen, another, false},
+		"a folder without identity removed":                {unidentified, removal, true},
+		"a folder without identity made read only":         {unidentified, readOnly, true},
+		"a folder under more exclusions than one holds":    {excluded, removal, true},
+		"commands off with no folder left": {func(t *testing.T) *document.Object {
+			return verified(t).With("computer.workspaces", []any{}).With("setup.computer.verified", nil)
+		}, noCommands, true},
+		"read only": {writable, readOnly, true},
+	} {
+		s, w := open(t, row.saved(t))
+		w.served, w.withdraw, w.asked, w.moved = true, errPort, nil, true
+		got := change(t, s, ChangeCommand{Edit: row.edit})
+		want, code, order := Unknown, "SETTINGS_WRITE_FAILED", "withdraw hold"
+		if row.takes {
+			want, code, order = Done, "SETTINGS_SAVED_ACCESS_HELD", "withdraw hold save"
+		}
+		if asked := w.order(); got.Status != want || got.Code != code || asked != order {
+			t.Error(name, got.Status, got.Code, asked)
+		}
+	}
+}
+
+// The same reduction asked again finds the file holding it: it is answered as
+// it was, and nothing is asked of the authority.
+func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
+	for code, hold := range map[string]error{"SETTINGS_SAVED_ACCESS_HELD": nil, "SETTINGS_SAVED_ACCESS_UNPROVEN": errPort} {
+		d := verified(t)
+		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+		s, w := open(t, d.With("computer.workspaces", []any{folder.With("access", "write")}))
+		w.served, w.withdraw, w.asked, w.hold = true, errPort, nil, hold
+		status := Done
+		if hold != nil {
+			status = Unknown
+		}
+		readOnly := rules.Ruled(func(s rules.State) (rules.Delta, error) {
+			return rules.SetAccess(s, folderID, authority.ReadAccess)
+		})
+		outcome(t, change(t, s, ChangeCommand{Edit: readOnly}), status, code)
+		if order := w.order(); order != "withdraw hold save" {
+			t.Fatal(code, order)
+		}
+		outcome(t, change(t, s, ChangeCommand{Edit: readOnly}), status, code)
+		if order := w.order(); strings.Contains(order, "withdraw") || strings.Contains(order, "hold") {
+			t.Fatal(code, order)
+		}
+		outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	}
 }

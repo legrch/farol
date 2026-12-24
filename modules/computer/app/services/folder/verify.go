@@ -78,7 +78,9 @@ func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	// The saved evidence moved on: the refusal itself stands.
 	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
 		return v.refuse(code)
-	case recorded.Status != Done:
+	// A save with a code says what of it could not be recorded, which the owner
+	// is told over the folder's own refusal.
+	case recorded.Status != Done || recorded.Code != "":
 		return v.answer(passed(recorded))
 	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
 		return v.refuse(code)

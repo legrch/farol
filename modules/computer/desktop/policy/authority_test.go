@@ -132,3 +132,15 @@ func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
 		t.Fatal("a failed hold reads as proven")
 	}
 }
+
+// What the owner holds travels with its state, and only where it holds anything.
+func TestAStateCarriesWhatIsHeld(t *testing.T) {
+	none := peer.Served{Kind: peer.ServedNone}
+	held := "SETTINGS_SAVED_ACCESS_HELD"
+	if got := state(1, nil, "", held, none); got.Held == nil || *got.Held != held {
+		t.Fatal(got.Held)
+	}
+	if got := state(1, nil, "", "", none); got.Held != nil {
+		t.Fatal(*got.Held)
+	}
+}

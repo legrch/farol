@@ -121,6 +121,7 @@ export async function mount({
   connectionStatus,
   credentialRecovery,
   folderCheck,
+  accessHeld,
 }: {
   step?: SetupStep;
   page?: SettingsPage;
@@ -130,6 +131,7 @@ export async function mount({
   connectionStatus?: WindowSnapshot["connectionStatus"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
+  accessHeld?: "SETTINGS_SAVED_ACCESS_HELD" | "SETTINGS_SAVED_ACCESS_UNPROVEN";
 } = {}) {
   const f = fixture();
   let saved = value;
@@ -139,6 +141,7 @@ export async function mount({
     status: "ready" as const,
     settings: saved,
     ...(folderCheck ? { folderCheck } : {}),
+    ...(accessHeld ? { accessHeld } : {}),
   });
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
