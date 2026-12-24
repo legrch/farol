@@ -150,6 +150,24 @@ describe("one-click connector verification receipt", () => {
     expect(readback).toHaveBeenCalledTimes(2);
   });
 
+  it("reads once more when a read slept past the window", async () => {
+    let elapsed = 0;
+    const readback = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        elapsed += 3_600_000;
+        return null;
+      })
+      .mockResolvedValueOnce({ challenge: "current" });
+    const result = await waitForConnectorAppReceipt<{ challenge: string }>(
+      readback,
+      (receipt) => receipt.challenge === "current",
+      { now: () => elapsed },
+    );
+    expect(result).toEqual({ challenge: "current" });
+    expect(readback).toHaveBeenCalledTimes(2);
+  });
+
   it("bounds a stalled read-only probe without starting another read", async () => {
     const readback = vi.fn(() => new Promise<never>(() => {}));
     expect(

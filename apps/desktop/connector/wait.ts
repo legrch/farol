@@ -88,7 +88,8 @@ export async function waitForConnectorAppReceipt<T>(
     const receipt = await read(deadline - now());
     if (receipt !== null) return receipt;
     const remaining = deadline - now();
-    if (remaining <= 0) return null;
+    // A read that slept far past the bound gets the same last look.
+    if (remaining <= 0) return remaining < -interval ? read(interval) : null;
     await pause(Math.min(interval, remaining));
     // A sleep or a stall can carry one pause past the whole window: what
     // arrived meanwhile is still looked for once.
