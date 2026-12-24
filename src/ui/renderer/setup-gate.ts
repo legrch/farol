@@ -240,6 +240,17 @@ const SAID_ON_EVERY_STEP: readonly {
     id: STOP_INTENT,
     said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
   },
+  // Nothing says later that a refused narrowing or removal was not saved, and a
+  // later core serves again what it was to take away: a confirmed step says it
+  // too.
+  {
+    code: "SETTINGS_CHANGE_NOT_SAVED",
+    said: "This change was not saved. Make it again.",
+  },
+  {
+    code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+    said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
+  },
 ];
 export function everyStepRefusal(
   result: Intent | null | undefined,

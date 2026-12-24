@@ -2,19 +2,29 @@
   "computer-journal": [
     {
       "why": "Never saved: the record gets WORKSPACE_PATH_REFUSED, which the release reads (codec.go, durable).",
-      "added": ["WORKSPACE_METADATA_NOT_KEPT"]
+      "added": [
+        "WORKSPACE_METADATA_NOT_KEPT"
+      ]
     },
     {
       "why": "The directory of dead stage files lies outside the profile, where the release lists nothing.",
-      "added": ["computer-leftovers"]
+      "added": [
+        "computer-leftovers"
+      ]
     },
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
-      "added": ["FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"]
+      "added": [
+        "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"
+      ]
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["computer", "go-core", "mutation-leftovers"]
+      "added": [
+        "computer",
+        "go-core",
+        "mutation-leftovers"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -242,7 +252,11 @@
     },
     {
       "why": "Answers of the process service, declared with its types and written into no record.",
-      "gone": ["already_terminal", "existing", "requested"]
+      "gone": [
+        "already_terminal",
+        "existing",
+        "requested"
+      ]
     }
   ],
   "computer-access": [
@@ -256,7 +270,9 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["create"]
+      "added": [
+        "create"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the one new type, connector.Challenge, keeps the members the release's codec wrote itself. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -465,7 +481,11 @@
     },
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
-      "added": ["0123456789abcdef", "Key", "Value"]
+      "added": [
+        "0123456789abcdef",
+        "Key",
+        "Value"
+      ]
     }
   ],
   "operations-log": [
@@ -683,6 +703,7 @@
         "SELF_TEST_PROCESS_NOT_RUNNING",
         "SELF_TEST_RESULT_MISMATCH",
         "SELF_TEST_SCAN_LIMITED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_FOLDER_SAVED",
@@ -823,7 +844,11 @@
   "chat-conversation": [
     {
       "why": "Modes of a session in memory, and the text null; the record has neither as a new value.",
-      "added": ["new-saved", "null", "owned-saved"]
+      "added": [
+        "new-saved",
+        "null",
+        "owned-saved"
+      ]
     },
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
@@ -1110,7 +1135,9 @@
   "chat-task-journal": [
     {
       "why": "The record takes any upper-case code, in the release too.",
-      "added": ["CHATGPT_TASK_INTERRUPTED_AFTER_INTENT"]
+      "added": [
+        "CHATGPT_TASK_INTERRUPTED_AFTER_INTENT"
+      ]
     },
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
@@ -1246,7 +1273,9 @@
   "chat-lifecycle": [
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
-      "added": ["CHAT_PRESERVED_RECOVERY_REFUSED"]
+      "added": [
+        "CHAT_PRESERVED_RECOVERY_REFUSED"
+      ]
     },
     {
       "why": "Names of the closed profile's inventory, which the release spells in boot/.",
@@ -1713,7 +1742,9 @@
   "task-journal": [
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
-      "added": ["TASK_PROJECT_BUSY"]
+      "added": [
+        "TASK_PROJECT_BUSY"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new; the profile's fields are an input. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -1743,27 +1774,40 @@
   "quit-receipt": [
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
-      "added": ["ENOENT", "QUIT_RECEIPT_STATE_UNSAFE", "directory"]
+      "added": [
+        "ENOENT",
+        "QUIT_RECEIPT_STATE_UNSAFE",
+        "directory"
+      ]
     }
   ],
   "profile": [
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["linux"]
+      "added": [
+        "linux"
+      ]
     }
   ],
   "file-names": [
     {
       "why": "Sidecar files of the operations log, which the release wrote under the same suffixes.",
-      "added": [".diagnostics.json", ".index.json"]
+      "added": [
+        ".diagnostics.json",
+        ".index.json"
+      ]
     },
     {
       "why": "A lock in the connector's root, a directory the release does not list.",
-      "added": ["client.lock"]
+      "added": [
+        "client.lock"
+      ]
     },
     {
       "why": "A method of the pipe, not a file.",
-      "added": ["computer.custody.claim"]
+      "added": [
+        "computer.custody.claim"
+      ]
     }
   ],
   "computer-fence": [
