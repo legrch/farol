@@ -18,6 +18,7 @@ import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
 import { runCodexChatGptHostRoute } from "../provider/route";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
@@ -355,7 +356,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       verifyCodexExecutable: ports.verifyCodexExecutable,
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(operationsStore, probeCodexHost),
       statePaths,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       runRouteBHostCheck,

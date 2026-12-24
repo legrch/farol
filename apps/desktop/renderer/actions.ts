@@ -23,12 +23,14 @@ const unresolved = (intent: Intent) =>
 /**
  * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
  * so only the newest of the stops, starts and repairs still points at
- * Disconnect.
+ * Disconnect, and none does while the engine that would stop is down.
  */
 export function stopRowCause(
   activity: WindowSnapshot["activity"],
   row: Readonly<{ at: number }>,
+  down = false,
 ): string {
+  if (down) return "This Stop was not confirmed.";
   const later = activity.some(
     (entry) =>
       entry.at > row.at &&
@@ -48,6 +50,8 @@ export function unresolvedActions(
     Object.values(snapshot.intents).map((intent) => [intent.id, intent]),
   );
   retained.forEach((intent) => intents.set(intent.id, intent));
+  // Nothing is offered to read or to press while the engine is down.
+  const down = engineDown(snapshot.engine);
   const rows: UnresolvedAction[] = [...intents.values()]
     .filter(
       (intent) =>
@@ -76,7 +80,7 @@ export function unresolvedActions(
         intent.state === "pending"
           ? "This action is still waiting for its result. Wait for it to finish."
           : unconfirmedStop(intent)
-            ? STOP_UNCONFIRMED
+            ? stopRowCause([], { at: 0 }, down)
             : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
       code: intent.code,
     }));
@@ -131,7 +135,7 @@ export function unresolvedActions(
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
             : entry.kind === "connection.stop"
-              ? stopRowCause(snapshot.activity, entry)
+              ? stopRowCause(snapshot.activity, entry, down)
               : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
     });
   }
@@ -139,8 +143,6 @@ export function unresolvedActions(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings
       : null;
-  // Nothing is offered to read while the engine is down.
-  const down = engineDown(snapshot.engine);
   if (settings) {
     for (const [step, value] of Object.entries(settings.setup)) {
       if (!("outcomeUnknown" in value && value.outcomeUnknown)) continue;

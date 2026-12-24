@@ -88,9 +88,12 @@ func (s *Service) live() liveDependencies {
 		ready:     s.ready,
 		execute:   s.execute,
 		measure:   s.measure,
-		now:       d.Clock.Now,
-		recovery:  d.Recovery,
-		shared:    s.shared(),
+		reopen: func(ctx context.Context, config client.UpdaterConfig, build release.HelperBuild) error {
+			return s.dependencies.Installation.Reopen(ctx, config, build)
+		},
+		now:      d.Clock.Now,
+		recovery: d.Recovery,
+		shared:   s.shared(),
 	}
 }
 

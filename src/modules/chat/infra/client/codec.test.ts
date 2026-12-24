@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  boundedHistory,
   buildHostCompactionHandoff,
+  KEPT_HISTORY_BYTES,
   parseHostCompactionRequest,
   replayHostCheckpoint,
   type ParsedHostCompaction,
@@ -15,6 +17,27 @@ const metadata = JSON.stringify({
   thread_id: "thread-atlantic",
   turn_id: "turn-compact-1",
 });
+
+// The compaction metadata of Codex 0.177.4 to 0.180.0, identifiers replaced.
+const declared = (
+  phase: string,
+  trigger: string,
+  reason: string,
+  implementation = "responses_compaction_v2",
+) =>
+  JSON.stringify({
+    thread_id: "thread-atlantic",
+    turn_id: "turn-compact-1",
+    request_kind: "compaction",
+    compaction: {
+      implementation,
+      phase,
+      reason,
+      strategy: "memento",
+      trigger,
+    },
+  });
+const manual = declared("standalone_turn", "manual", "user_requested");
 
 const userMessage = (text: string) => ({
   type: "message",
@@ -111,9 +134,32 @@ describe("native host compaction codec", () => {
     expect(parsed).toMatchObject({ ok: true, value: { history } });
   });
 
+  it("accepts a status as Codex returns it, with both its empty fields", () => {
+    const history = [
+      ...baseInput,
+      {
+        type: "reasoning",
+        id: "rs_1",
+        summary: [{ type: "summary_text", text: "status" }],
+        content: null,
+        encrypted_content: null,
+      },
+    ];
+    expect(
+      parseHostCompactionRequest(
+        "responses",
+        {
+          model: "chatgpt",
+          stream: true,
+          input: [...history, { type: "compaction_trigger" }],
+        },
+        manual,
+      ),
+    ).toMatchObject({ ok: true, value: { history } });
+  });
+
   it.each([
     { encrypted_content: "opaque" },
-    { encrypted_content: null },
     { content: [{ type: "reasoning_text", text: "private" }] },
     { call_id: "invented-effect" },
     { summary: [{ type: "output_text", text: "wrong channel" }] },
@@ -170,57 +216,70 @@ describe("native host compaction codec", () => {
     }
   });
 
-  it("recognizes the qualified manual trigger in the header, not only in embedded metadata", () => {
-    const trigger = JSON.stringify({
-      thread_id: "thread-atlantic",
-      turn_id: "turn-compact-1",
-      request_kind: "compaction",
-      compaction: {
-        implementation: "responses",
-        phase: "standalone_turn",
-        reason: "user_requested",
-        strategy: "memento",
-        trigger: "manual",
+  const triggered = [...baseInput, { type: "compaction_trigger" }];
+  const streamed = (header?: string, embedded?: string, input = triggered) =>
+    parseHostCompactionRequest(
+      "responses",
+      {
+        model: "chatgpt",
+        stream: true,
+        input,
+        ...(embedded
+          ? { client_metadata: { "x-codex-turn-metadata": embedded } }
+          : {}),
       },
-    });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        { model: "chatgpt", stream: true, input: baseInput },
-        trigger,
-      ),
-    ).toMatchObject({ ok: true, value: { history: baseInput } });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt",
-          stream: true,
-          input: baseInput,
-          client_metadata: { "x-codex-turn-metadata": trigger },
-        },
-        metadata,
-      ),
-    ).toMatchObject({ ok: true });
-    const conflicting = JSON.parse(trigger);
-    conflicting.compaction.trigger = "automatic";
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt",
-          stream: true,
-          input: baseInput,
-          client_metadata: {
-            "x-codex-turn-metadata": JSON.stringify(conflicting),
-          },
-        },
-        trigger,
-      ),
-    ).toMatchObject({
+      header,
+    );
+
+  it.each([
+    ["standalone_turn", "manual", "user_requested"],
+    ["pre_turn", "auto", "context_limit"],
+  ])("takes the measured %s compaction", (phase, trigger, reason) => {
+    const form = declared(phase, trigger, reason);
+    for (const parsed of [
+      streamed(form, form),
+      streamed(form),
+      streamed(undefined, form),
+      streamed(metadata, form),
+    ]) {
+      expect(parsed).toMatchObject({
+        ok: true,
+        value: { variant: "streamed_compaction_item", history: baseInput },
+      });
+    }
+  });
+
+  it.each([
+    [["standalone_turn", "manual", "user_requested", "responses"], "LOCAL"],
+    [["mid_turn", "auto", "context_limit", "responses"], "LOCAL"],
+    [["mid_turn", "auto", "context_limit"], "MID_TURN"],
+    [["post_turn", "auto", "context_limit"], "PHASE"],
+    [["pre_turn", "auto", "model_downshift"], "TRIGGER"],
+    [["standalone_turn", "auto", "user_requested"], "TRIGGER"],
+    [["pre_turn", "auto", "context_limit", "responses_compaction_v3"], "FORM"],
+  ])("refuses the form %j by its own code", (form, code) => {
+    const [phase = "", trigger = "", reason = "", implementation] = form;
+    const spelled = declared(phase, trigger, reason, implementation);
+    expect(streamed(spelled, spelled)).toMatchObject({
       ok: false,
-      error: { code: "HOST_COMPACTION_IDENTITY_MISMATCH" },
+      error: { code: `HOST_COMPACTION_${code}_UNSUPPORTED` },
     });
+  });
+
+  it("refuses a trigger without metadata, metadata without a trigger and two carriers that differ", () => {
+    for (const [parsed, code] of [
+      [streamed(metadata), "HOST_COMPACTION_FORM_UNSUPPORTED"],
+      [
+        streamed(manual, manual, baseInput as never),
+        "HOST_COMPACTION_TRIGGER_MISSING",
+      ],
+      [
+        streamed(manual, declared("pre_turn", "auto", "context_limit")),
+        "HOST_COMPACTION_IDENTITY_MISMATCH",
+      ],
+    ] as const) {
+      expect(parsed).toMatchObject({ ok: false, error: { code } });
+    }
   });
 
   it("parses unary replacement-history and streamed-item variants separately", () => {
@@ -248,48 +307,11 @@ describe("native host compaction codec", () => {
         stream: true,
         input: [...baseInput, { type: "compaction_trigger" }],
       },
-      metadata,
+      manual,
     );
     expect(streamed).toMatchObject({
       ok: true,
       value: { variant: "streamed_compaction_item", history: baseInput },
-    });
-    const installedMetadata = JSON.stringify({
-      thread_id: "thread-atlantic",
-      turn_id: "turn-compact-installed",
-      compaction: {
-        implementation: "responses",
-        phase: "standalone_turn",
-        reason: "user_requested",
-        strategy: "memento",
-        trigger: "manual",
-      },
-      request_kind: "compaction",
-    });
-    const installed = parseHostCompactionRequest(
-      "responses",
-      {
-        model: "chatgpt-web/high",
-        stream: true,
-        input: baseInput,
-        client_metadata: {
-          thread_id: "thread-atlantic",
-          turn_id: "turn-compact-installed",
-          "x-codex-turn-metadata": installedMetadata,
-        },
-      },
-      undefined,
-    );
-    expect(installed).toMatchObject({
-      ok: true,
-      value: {
-        variant: "streamed_compaction_item",
-        history: baseInput,
-        identity: {
-          threadId: "thread-atlantic",
-          turnId: "turn-compact-installed",
-        },
-      },
     });
     if (unary.ok && streamed.ok) {
       expect(unary.value.sourceBoundary).not.toBe(
@@ -299,16 +321,6 @@ describe("native host compaction codec", () => {
   });
 
   it("rejects unsupported shapes before any summarizer can run", () => {
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        { model: "chatgpt-web/high", stream: true, input: baseInput },
-        metadata,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: "HOST_COMPACTION_TRIGGER_MISSING" },
-    });
     expect(
       parseHostCompactionRequest(
         "responses_compact",
@@ -332,36 +344,6 @@ describe("native host compaction codec", () => {
     ).toMatchObject({
       ok: false,
       error: { code: "HOST_COMPACTION_IDENTITY_MISSING" },
-    });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt-web/high",
-          stream: true,
-          input: baseInput,
-          client_metadata: {
-            thread_id: "thread-atlantic",
-            turn_id: "turn-not-compaction",
-            "x-codex-turn-metadata": JSON.stringify({
-              thread_id: "thread-atlantic",
-              turn_id: "turn-not-compaction",
-              compaction: {
-                implementation: "responses",
-                phase: "standalone_turn",
-                reason: "user_requested",
-                strategy: "memento",
-                trigger: "automatic",
-              },
-              request_kind: "compaction",
-            }),
-          },
-        },
-        undefined,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: "HOST_COMPACTION_TRIGGER_MISSING" },
     });
   });
 
@@ -412,7 +394,7 @@ describe("native host compaction codec", () => {
           stream: true,
           input: [...baseInput, { type: "compaction_trigger" }],
         },
-        metadata,
+        manual,
       ),
     );
     const checkpoint = checkpointFor(parsed);
@@ -549,7 +531,7 @@ describe("native host compaction codec", () => {
                 stream: true,
                 input: [...baseInput, { type: "compaction_trigger" }],
               },
-          metadata,
+          endpoint === "responses" ? manual : metadata,
         ),
       );
       const checkpoint = checkpointFor(parsed);
@@ -600,5 +582,164 @@ describe("native host compaction codec", () => {
     expect("tools" in parsed).toBe(false);
     expect("tool_choice" in parsed).toBe(false);
     expect("parallel_tool_calls" in parsed).toBe(false);
+  });
+
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const pair = (id: string, output: string) => [
+    { type: "function_call", call_id: id, name: "exec", arguments: "{}" },
+    { type: "function_call_output", call_id: id, output },
+  ];
+  const unanswered = {
+    type: "function_call",
+    call_id: "write-17",
+    name: "apply_patch",
+    arguments: "{}",
+  };
+
+  it("cuts a history to what is kept of it, the same every time", () => {
+    const history = [
+      userMessage("the oldest words"),
+      unanswered,
+      {
+        type: "message",
+        role: "user",
+        content: [
+          { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        ],
+      },
+      ...Array.from({ length: 100 }, (_, n) =>
+        pair(`call-${n}`, `output ${n} ${"x".repeat(40_000)}`),
+      ).flat(),
+      userMessage("the newest words"),
+      { type: "compaction_trigger" },
+    ];
+    const parse = () =>
+      value(
+        parseHostCompactionRequest(
+          "responses",
+          { model: "chatgpt", stream: true, input: history },
+          manual,
+        ),
+      );
+    const first = parse();
+    expect(parse()).toEqual(first);
+    expect(bytes(first.history)).toBeLessThanOrEqual(KEPT_HISTORY_BYTES);
+    const text = JSON.stringify(first.history);
+    expect(text).toContain("the newest words");
+    expect(text).toContain("write-17");
+    expect(text).toContain("output 99 ");
+    expect(text).not.toContain("output 0 ");
+    expect(text).not.toContain("the oldest words");
+    expect(text).toContain("earlier items of this history were left out");
+    expect(text).not.toContain("data:image");
+    // A result never stays without its call, nor a call without its result.
+    const ids = (type: string) =>
+      (first.history as { type: string; call_id?: string }[])
+        .filter((item) => item.type === type && item.call_id !== "write-17")
+        .map((item) => item.call_id);
+    expect(ids("function_call_output")).toEqual(ids("function_call"));
+  });
+
+  it("keeps the checkpoint item whole, whatever else is left out", () => {
+    const checkpoint = {
+      type: "compaction",
+      encrypted_content: `farol-checkpoint-v1:${"A".repeat(10_000)}`,
+    };
+    const kept = boundedHistory(
+      [checkpoint, ...pair("a", "x".repeat(20_000)), userMessage("last")],
+      16_000,
+    );
+    expect(kept?.[0]).toEqual(checkpoint);
+    expect(JSON.stringify(kept)).toContain("last");
+  });
+
+  it("refuses a history whose newest item cannot be kept", () => {
+    expect(boundedHistory([userMessage("x".repeat(9_000))], 60)).toBeNull();
+  });
+
+  it("keeps text that only begins like a data URL", () => {
+    const history = [
+      userMessage(`data: {"x":1}\n\n${"y".repeat(400)}`),
+      pair("a", `data:${"z".repeat(400)}`),
+    ].flat();
+    expect(boundedHistory(history, 100_000)).toEqual(history);
+  });
+
+  it("cuts texts further before it gives a history up", () => {
+    const many = {
+      type: "message",
+      role: "user",
+      content: Array.from({ length: 20 }, () => ({
+        type: "input_text",
+        text: "x".repeat(4_000),
+      })),
+    };
+    const open = Array.from({ length: 12 }, (_, n) => ({
+      ...unanswered,
+      call_id: `open-${n}`,
+      arguments: "y".repeat(4_000),
+    }));
+    for (const history of [[many], [...open, userMessage("last")]]) {
+      const kept = boundedHistory(history, 16_000);
+      expect(kept).toHaveLength(history.length);
+      expect(bytes(kept)).toBeLessThanOrEqual(16_000);
+    }
+  });
+
+  it("keeps the proof of an answered call whose text is left out", () => {
+    const history = [
+      ...pair("old", "receipt-token-1"),
+      ...pair("long", "a long answer ".repeat(100)),
+      ...Array.from({ length: 30 }, (_, n) =>
+        userMessage(`message ${n} ${"x".repeat(1_000)}`),
+      ),
+    ];
+    const kept = boundedHistory(history, 12_000) as Record<string, unknown>[];
+    expect(kept).toContainEqual({
+      type: "function_call",
+      call_id: "old",
+      name: "exec",
+      arguments: "",
+    });
+    expect(kept).toContainEqual({
+      type: "function_call_output",
+      call_id: "old",
+      output: "receipt-token-1",
+    });
+    expect(JSON.stringify(kept)).not.toContain("a long answer");
+    expect(kept).toContainEqual({
+      type: "function_call_output",
+      call_id: "long",
+      output: "[left out]",
+    });
+    expect(bytes(kept)).toBeLessThanOrEqual(12_000);
+  });
+
+  it("returns a unary replacement's user messages as they were sent", () => {
+    const sent = {
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        { type: "input_text", text: "w".repeat(40_000) },
+      ],
+    };
+    const parsed = value(
+      parseHostCompactionRequest(
+        "responses_compact",
+        { model: "chatgpt-web/high", input: [sent] },
+        metadata,
+      ),
+    );
+    const handoff = value(
+      buildHostCompactionHandoff(parsed, checkpointFor(parsed), {
+        maximumCheckpointContentBytes: 16_384,
+        retainedTailMaximumBytes: 256 * 1_024,
+        maximumHandoffBytes: 512 * 1_024,
+      }),
+    );
+    expect(handoff).toMatchObject({
+      response: { output: [sent, expect.anything()] },
+    });
   });
 });

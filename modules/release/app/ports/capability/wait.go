@@ -16,6 +16,10 @@ import (
 type ProcessWaiter interface {
 	ConfirmIdentity(context.Context, time.Time) error
 	WaitExit(context.Context, time.Time) error
+	// AwaitAbsence asks, until the bound and at least once, for the kernel's
+	// "no such process" about the confirmed process. It reads no ps output, so
+	// it still answers after a wait that ended unknown.
+	AwaitAbsence(context.Context, time.Time) error
 }
 
 // UpdaterWaits is the process-wait owner of the live updater.

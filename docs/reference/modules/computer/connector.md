@@ -174,8 +174,8 @@ Go serves it, and room for transport.
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
-second authority Store. Go failure is terminal; explicit legacy launch fixtures
-remain a separate entry path. Ordinary Dev now has external
+second authority Store. Go failure is terminal; the loader refuses any other
+launch file. Ordinary Dev now has external
 catalogue/bootstrap/read/search and guarded create/edit/conflict/readback evidence; see
 [the current evidence boundary](../../../../docs/computer-parity.md#current-go-dev-evidence).
 This does not qualify installed routing, shell or provider tasks.
@@ -974,7 +974,8 @@ A core that is killed gives up its own locks before its anchor has ended the
 group. So each client inherits the lock of `client.lock` in the private root,
 through the anchor, and the core closes its own copy after the spawn: the lock is
 taken while the client, or anything it started that inherited the descriptor,
-lives. A start takes it first and only then checks what the client runs from, so
+lives. A start takes it first and only then checks again what the client runs
+from, the app's resources at their configured places and the client's digest, so
 that the check is right before the spawn; a `Stop` that withdraws a preparation
 lets its lock go at once. It waits up to five seconds for an earlier client to
 end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned

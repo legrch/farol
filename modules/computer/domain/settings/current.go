@@ -145,7 +145,7 @@ func agent(d *document.Object) *document.Object {
 }
 
 // source withdraws Task source evidence that no longer matches its host, with
-// the route that relied on it.
+// the route that relied on it. A route already set aside stays.
 func source(d *document.Object) *document.Object {
 	host := d.At("nativeHosts.codex")
 	held := host.At("taskSource")
@@ -173,9 +173,11 @@ func source(d *document.Object) *document.Object {
 	if held.Count("hostGeneration") == generation {
 		generation++
 	}
-	return d.With("nativeHosts.generation", generation).
-		With("nativeHosts.codex.taskSource", nil).
-		With("nativeHosts.taskRoute", nil)
+	next := d.With("nativeHosts.generation", generation).With("nativeHosts.codex.taskSource", nil)
+	if relying(d) {
+		next = next.With("nativeHosts.taskRoute", nil)
+	}
+	return next
 }
 
 // Floored keeps a Task source withdrawn that could not be saved as withdrawn.

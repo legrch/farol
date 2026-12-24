@@ -73,7 +73,7 @@ export function Update({
   const localDismiss = !release || disabled || update.deferred;
   const stateCopy =
     !recoveryMode && snapshot.status !== "current"
-      ? "Update status could not be confirmed. Review Diagnostics."
+      ? "Update status could not be confirmed."
       : recoveryMode && !recovery
         ? rollbackVersion
           ? `Previous version ${rollbackVersion} is retained for update safety.`
@@ -95,7 +95,7 @@ export function Update({
               : update.phase === "unavailable"
                 ? updateResultMessage("unavailable")
                 : update.phase === "recovery"
-                  ? "The update didn’t finish. Check Diagnostics to confirm the installed application."
+                  ? "The update didn’t finish. Farol checks it again the next time it starts."
                   : update.phase === "applying"
                     ? `Applying version ${update.version}…`
                     : update.phase === "checking"
@@ -232,11 +232,9 @@ export function Update({
                   : "Update needs attention"}
             </strong>
             <p>
-              {recoveryMode || recovery
-                ? updateBlockMessage(blockedBy)
-                : confirmedRestartAllowed(update)
-                  ? "The last restart did not begin. You can try again or review the current work."
-                  : "Review Diagnostics before restarting."}
+              {!recoveryMode && !recovery && confirmedRestartAllowed(update)
+                ? "The last restart did not begin. You can try again or review the current work."
+                : updateBlockMessage(blockedBy)}
             </p>
             {recoveryMode && (
               <details>

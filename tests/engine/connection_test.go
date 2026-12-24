@@ -505,6 +505,33 @@ func (e *engine) stops(operation string) string {
 	return strings.TrimSpace(halted.Status + " " + value(halted.Code))
 }
 
+// What the client runs from is read again after a start's wait for a client
+// which was left: an app that has it elsewhere by then spawns nothing.
+func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	held := fx.left(t)
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	// The resources were read and the client configured with them.
+	fx.asks(t, "doctor", 1)
+	kept := true
+	e.pushes++
+	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh,
+		Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &kept},
+		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: fx.root,
+			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-moved")
+	must(t, held.Close())
+	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting))
+	if made.Status == "done" || value(made.Code) != "CONNECTOR_RUNTIME_UNREACHABLE" || len(fx.runs(t)) != 0 {
+		t.Fatalf("the connect: %s %s, %d runs", made.Status, value(made.Code), len(fx.runs(t)))
+	}
+}
+
 // The owner's Stop wakes a start that waits for a client which was left, and is
 // not confirmed until that client has let go.
 func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {

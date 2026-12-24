@@ -25,6 +25,18 @@ type probeFunc func(context.Context, time.Time) (client.ProcessObservation, erro
 func (f probeFunc) Observe(ctx context.Context, until time.Time) (client.ProcessObservation, error) {
 	return f(ctx, until)
 }
+func (probeFunc) Absent() bool { return false }
+
+// absentAfter answers "no such process" from its nth ask on.
+type absentAfter struct {
+	probeFunc
+	asks, from int
+}
+
+func (p *absentAfter) Absent() bool {
+	p.asks++
+	return p.asks >= p.from
+}
 
 type clock struct {
 	mu      sync.Mutex
@@ -603,6 +615,8 @@ type measureProbe struct {
 	joined      int
 }
 
+func (p *measureProbe) Absent() bool { return false }
+
 func (p *measureProbe) Observe(context.Context, time.Time) (client.ProcessObservation, error) {
 	p.observed++
 	return p.observation, p.observeErr
@@ -815,5 +829,46 @@ func TestMeasureKeepsAnExplicitUnknownUncertain(t *testing.T) {
 		if errors.As(err, &refusal) && refusal.Code == "launch_helper_identity" || !errors.As(err, &f) || !f.Uncertain() {
 			t.Fatalf("%s: %#v", name, err)
 		}
+	}
+}
+
+// After an unknown wait the kernel's "no such process" is still askable: until
+// the bound, at least once, and only for a confirmed process.
+func TestAwaitAbsenceAsksTheKernelUntilTheBound(t *testing.T) {
+	alive := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) { return present(birth), nil })
+	for _, c := range []struct {
+		name       string
+		from, asks int
+		bound      time.Duration
+		gone       bool
+	}{
+		{"gone on the third ask", 3, 3, time.Second, true},
+		{"still there at the bound", 100, 4, 250 * time.Millisecond, false},
+		{"bound already passed, gone", 1, 1, 0, true},
+		{"bound already passed, there", 2, 1, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, clk := &absentAfter{probeFunc: alive, from: c.from}, &clock{now: epoch}
+			s := service(t, p, clk)
+			ctx := context.Background()
+			_, err := s.AwaitAbsence(ctx, wait.AwaitAbsenceCommand{Until: epoch.Add(c.bound)})
+			checkFailure(t, err, "process_identity", false)
+			if p.asks != 0 {
+				t.Fatal("an unconfirmed process was asked about")
+			}
+			if err := confirmIdentity(s, ctx, epoch.Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			result, err := s.AwaitAbsence(ctx, wait.AwaitAbsenceCommand{Until: epoch.Add(c.bound)})
+			if c.gone && (err != nil || result == nil) {
+				t.Fatal(err)
+			}
+			if !c.gone {
+				checkFailure(t, err, "process_running", false)
+			}
+			if p.asks != c.asks {
+				t.Fatal("asks", p.asks)
+			}
+		})
 	}
 }

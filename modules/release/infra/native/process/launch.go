@@ -67,8 +67,12 @@ func (d *drain) complete() bool {
 	return d.eof && !d.overflow
 }
 
-// ValidOpenArguments recognizes only the ordinary or closed Sidecar launch shape.
+// ValidOpenArguments recognizes only the ordinary or closed Sidecar launch
+// shape, each with -n in front for a reopening.
 func ValidOpenArguments(arguments []string) bool {
+	if len(arguments) > 1 && arguments[1] == "-n" {
+		arguments = append(arguments[:1:1], arguments[2:]...)
+	}
 	if len(arguments) != 5 && len(arguments) != 7 {
 		return false
 	}

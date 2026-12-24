@@ -1,6 +1,7 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stopRowCause } from "../../apps/desktop/renderer/actions";
 import { actionFeedback } from "../../apps/desktop/renderer/intents";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { Services } from "../../src/ui/renderer/services";
@@ -57,7 +58,7 @@ const sheets = [
 
 // Words of a window that judges a connection or a check, or that asks for one.
 const untrue =
-  /[Rr]efresh|[Oo]bserve |Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
+  /[Rr]efresh|[Oo]bserve |press Disconnect|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
 // Actions that need the engine.
 const needsEngine =
   /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name)/u;
@@ -251,5 +252,14 @@ describe("a support report too large to save", () => {
         code: "SUPPORT_EXPORT_TOO_LARGE",
       }),
     ).toBe("Farol cannot save a support file: the report is too large.");
+  });
+});
+
+describe("the recorded row of a Stop nobody confirmed", () => {
+  it("points at no button while the engine is down", () => {
+    expect(stopRowCause([], { at: 1 }, true)).toBe(
+      "This Stop was not confirmed.",
+    );
+    expect(stopRowCause([], { at: 1 })).toContain("press Disconnect again");
   });
 });

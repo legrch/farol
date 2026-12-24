@@ -323,7 +323,8 @@ export function Settings({
     ? said?.text
     : !said?.result
       ? undefined
-      : said.result.state === "unknown" && !fencesNothing(said.result.id)
+      : unconfirmedStop(said.result) ||
+          (said.result.state === "unknown" && !fencesNothing(said.result.id))
         ? "Farol could not confirm the last action; do not repeat it."
         : said.text;
   if (!displayedSettings)

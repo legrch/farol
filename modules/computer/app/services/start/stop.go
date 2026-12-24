@@ -323,6 +323,10 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		closure, err := s.deps.Session.Close(kept, session)
 		if left != nil {
 			s.prove(false)
+			// A client that was left makes this a stop with a row of its own.
+			if asked.source != "" {
+				s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})(kept, stopEnd(haltUnconfirmed))
+			}
 		}
 		return closure, ended(errors.Join(left, err) == nil)
 	}

@@ -1197,3 +1197,51 @@ describe("tools offered without a relay", () => {
     }
   });
 });
+
+describe("a prompt cut for one conversation", () => {
+  it.each([
+    ["stays", "c/a", true],
+    ["moved", "c/b", false],
+    ["is gone", null, false],
+  ])("is sent only while the page %s", async (_name, atSend, sent) => {
+    let shown: string | null = "c/a";
+    let allowed: boolean | undefined;
+    const surface = {
+      currentConversationUrl: () => shown,
+      runReadonlyTask: async (
+        _prompt: string,
+        _attachments: readonly [],
+        observer: ChatGptTaskObserver,
+      ) => {
+        shown = atSend;
+        allowed = observer.beforeSend?.() ?? true;
+        return {
+          state: "completed",
+          code: null,
+          outputText: "",
+        } as ChatGptReadonlyTaskResult;
+      },
+    };
+    const conversation = chatGptTaskConversation({
+      admit: async () => ({
+        ok: true,
+        open: async () => ({ ok: true, surface }),
+        release: () => undefined,
+      }),
+    });
+    await conversation.run(
+      { identity: { threadId: "t" }, prompt: "all", tools: [] } as never,
+      {
+        promptFor: (url: string | null) => ({
+          prompt: "cut",
+          conversation: url,
+        }),
+        turn: {
+          claim: async () => ({ kind: "claimed" }),
+          start: async () => ({ kind: "started" }),
+        },
+      } as never,
+    );
+    expect(allowed).toBe(sent);
+  });
+});

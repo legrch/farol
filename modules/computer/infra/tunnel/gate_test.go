@@ -151,7 +151,7 @@ func TestAStartInPreparationHoldsTheGate(t *testing.T) {
 	configuration := h.configuration()
 	hold, entered, release := holdFirst()
 	defer release()
-	h.supervisor.config.Recheck = hold
+	h.start.Recheck = hold
 	first := later(func() error { h.ready(); return nil })
 	<-entered
 	refusal(t, "configuration", within(t, "configuration",
@@ -202,7 +202,7 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 			defer release()
 			switch step {
 			case "recheck":
-				h.supervisor.config.Recheck = hold
+				h.start.Recheck = hold
 			case "check":
 				h.start.Check = hold
 			default:
@@ -226,7 +226,7 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 	t.Run("cancelled preparation", func(t *testing.T) {
 		h := newHarness(t, "ready")
 		entered := make(chan struct{})
-		h.supervisor.config.Recheck = func(ctx context.Context) error {
+		h.start.Recheck = func(ctx context.Context) error {
 			close(entered)
 			<-ctx.Done()
 			return ctx.Err()
@@ -242,7 +242,7 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 		h := newHarness(t, "ready")
 		hold, entered, release := holdFirst()
 		defer release()
-		h.supervisor.config.Recheck = hold
+		h.start.Recheck = hold
 		old := later(func() error { _, err := h.supervisor.Start(context.Background(), h.start); return err })
 		<-entered
 		must(t, within(t, "stop", later(h.supervisor.Stop)))
@@ -326,7 +326,7 @@ func TestNothingRunsWithoutTheFinalYes(t *testing.T) {
 		}
 	}
 	no := errors.New("no")
-	h.supervisor.config.Recheck = note("recheck", nil)
+	h.start.Recheck = note("recheck", nil)
 	h.start.Check, h.start.Confirm = note("check", nil), note("yes", no)
 	result, err := h.run()
 	refusal(t, "start", err, withdrawn)
@@ -338,7 +338,7 @@ func TestNothingRunsWithoutTheFinalYes(t *testing.T) {
 	configuration.Check, configuration.Confirm = note("check", nil), note("yes", no)
 	refusal(t, "configure", h.supervisor.Configure(context.Background(), configuration), withdrawn)
 	if len(h.arguments()) != 0 || h.supervisor.State().Unresolved ||
-		!slices.Equal(asked, []string{"check", "recheck", "check", "check", "yes"}) {
+		!slices.Equal(asked, []string{"check", "check", "yes"}) {
 		t.Fatal(h.arguments(), asked)
 	}
 	asked = nil

@@ -288,7 +288,7 @@ func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
 			held, err := tryLock(lockFile(h.root))
 			must(t, err)
 			defer held.Close()
-			h.supervisor.config.Recheck = func(context.Context) error {
+			h.start.Recheck = func(context.Context) error {
 				if h.changed.Load() {
 					return errors.New("changed")
 				}
@@ -612,11 +612,23 @@ func TestStartRunsOnlyTheSelectedExecutable(t *testing.T) {
 // Withdrawn resources or admission at the last step start nothing.
 func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 	h := newHarness(t, "ready")
-	h.supervisor.config.Recheck = func(context.Context) error { return errors.New("changed") }
+	h.start.Recheck = func(context.Context) error { return errors.New("changed") }
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
 
-	h.supervisor.config.Recheck = nil
+	// A read that the start's own withdrawal ended is that withdrawal.
+	withdrew := false
+	h.start.Recheck = func(context.Context) error { withdrew = true; return errors.New("ended") }
+	h.start.Wait = func(context.Context) error {
+		if withdrew {
+			return errors.New("withdrawn")
+		}
+		return nil
+	}
+	_, err = h.run()
+	refusal(t, "withdrawn during the read", err, withdrawn)
+
+	h.start.Recheck, h.start.Wait = nil, nil
 	checks := 0
 	h.start.Check = func(context.Context) error {
 		if checks++; checks == 3 {

@@ -413,6 +413,26 @@ func TestSelectionAuthorityInterruptBindsFullOriginalSelection(t *testing.T) {
 	}
 }
 
+func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
+	plain := authoritySnapshot()
+	proven := plain
+	proven.Message = messageQualification(plain.Selection)
+	a, _ := authorityFixture(t, proven)
+	if err := a.Recheck(context.Background(), proven.Selection.Binding); err != nil {
+		t.Fatal(err)
+	}
+	// The proof moves with a route that is bound to the snapshot, and only then.
+	if moved := proven.WithRoute("another-host", "/cpu/scratch"); moved.Message.Selection != moved.Selection {
+		t.Fatal("route left the message proof behind")
+	}
+	unbound := proven
+	unbound.Message.Selection.SocketPath = "/cpu/other.sock"
+	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("unbound message proof accepted", err)
+	}
+}
+
 func TestSelectionAuthorityExpiryAndCancellationAcrossEveryAwait(t *testing.T) {
 	for _, stage := range []string{"before", "first-read", "verify", "second-read"} {
 		for _, reason := range []string{"expiry", "cancel"} {

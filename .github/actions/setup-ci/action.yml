@@ -13,7 +13,6 @@ runs:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 24.20.0
-        cache: npm
     # Checkout leaves a detached HEAD with only origin/main; repository tools
     # read the local main branch, as in a developer checkout.
     - name: Provide the local main branch
@@ -41,11 +40,21 @@ runs:
         rm "$RUNNER_TEMP/$archive"
         echo "$RUNNER_TEMP/go-sdk/go/bin" >> "$GITHUB_PATH"
         "$RUNNER_TEMP/go-sdk/go/bin/go" version
-    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+    # Downloads are restored everywhere and saved only by a run of main: a
+    # cache saved for a pull request or a scratch branch serves no other pull
+    # request, and pushes main's own out of the repository's quota.
+    - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      id: npm-downloads
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      id: go-modules
       with:
         path: ~/go/pkg/mod
         key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'resources/native/go/go.sum') }}
-    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+    - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      id: electron-downloads
       with:
         path: ${{ runner.temp }}/electron-cache
         key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -90,6 +99,26 @@ runs:
         echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
         go mod download
         (cd resources/native/go && go mod download)
+    # Right after the downloads, so that a later failure of the job's own work
+    # does not lose them.
+    - name: Save the npm downloads for main
+      if: github.ref == 'refs/heads/main' && steps.npm-downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ~/.npm
+        key: ${{ steps.npm-downloads.outputs.cache-primary-key }}
+    - name: Save the Go module downloads for main
+      if: github.ref == 'refs/heads/main' && steps.go-modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ~/go/pkg/mod
+        key: ${{ steps.go-modules.outputs.cache-primary-key }}
+    - name: Save the Electron download for main
+      if: github.ref == 'refs/heads/main' && inputs.native == 'true' && steps.electron-downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ${{ runner.temp }}/electron-cache
+        key: ${{ steps.electron-downloads.outputs.cache-primary-key }}
     - name: Select native tools at the existing clean search paths
       if: inputs.native == 'true'
       shell: bash

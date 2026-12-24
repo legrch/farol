@@ -463,6 +463,8 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 	if !w.called("tunnel-stop") || !w.called("close-session") {
 		t.Fatal(w.calls())
 	}
+	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
+		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
 	clear(w.answers)
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
