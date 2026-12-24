@@ -103,9 +103,12 @@ Retention runs with an append and at least once a day.
 Age retention deletes a complete segment only when its newest valid record is
 strictly older than 30 days. Segment creation names never decide record age or
 visibility. Each segment has a private `.jsonl.index.json` sidecar containing
-minimum/maximum valid record times and raw nonempty record count. The core
-verifies this index against bounded segment contents on each retention pass and
-atomically rebuilds missing, corrupt or stale indexes. An unreadable or oversized
+minimum/maximum valid record times and raw nonempty record count. The core keeps
+the index in memory and makes the sidecar equal to it, rebuilding a missing,
+corrupt or stale one atomically. A retention pass opens a segment and its sidecar
+again only when a stat finds either no longer as it was last judged: private and
+single-linked, of the same size and modification time, the sidecar also the same
+file. What the core appends itself it counts as it writes. An unreadable or oversized
 segment and one without valid record times cannot establish age expiry. Readers
 filter individual valid records against the 30-day cutoff, including in legacy
 segments spanning that cutoff; a record exactly at the cutoff stays visible.

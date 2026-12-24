@@ -128,23 +128,6 @@ export function createGoComputerMcpServer(
       return workspaceId;
     }
   };
-  // A refusal names the workspace as its owner does now. No other answer needs
-  // the names, so no other call asks the engine for them.
-  const explained = async <
-    T extends { readonly status: string; readonly refusalReason?: string },
-  >(
-    result: T,
-    workspaceId: string,
-    effect?: "removed",
-  ) => {
-    if (result.refusalReason === "workspace_read_only")
-      try {
-        await options.refreshWorkspaceLabels?.();
-      } catch {
-        // The last names known, or the ID, serve.
-      }
-    return explainReadOnlyRefusal(result, workspaceName(workspaceId), effect);
-  };
   const stopping = async (): Promise<boolean> => {
     try {
       return lifecycle ? (await lifecycle.isStopping()) !== false : false;
@@ -328,6 +311,30 @@ export function createGoComputerMcpServer(
           options.onEffectUnknown?.();
       };
       retainUnknown();
+      // A Read only refusal names the workspace as its owner does now. The
+      // names are asked for only here, once the engine's refusal is judged: a
+      // Stop during that wait cannot make it an unknown effect.
+      const refusal = result.structuredContent as
+        { status: string; refusalReason?: string } | undefined;
+      if (
+        effect &&
+        refusal?.status === "refused" &&
+        refusal.refusalReason === "workspace_read_only"
+      ) {
+        try {
+          await options.refreshWorkspaceLabels?.();
+        } catch {
+          // The last names known, or the ID, serve.
+        }
+        result = encode(
+          explainReadOnlyRefusal(
+            refusal,
+            workspaceName(metadata.target.workspace!),
+            metadata.kind === "computer_workspace_remove" ? "removed" : "wrote",
+          ),
+          true,
+        );
+      }
       try {
         release?.();
       } catch {
@@ -524,18 +531,15 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explained(
-              await mutations.write(
-                {
-                  ...input,
-                  ...(expectedSha256 === null
-                    ? {}
-                    : { expectedSHA256: expectedSha256 }),
-                },
-                operationId,
-                call,
-              ),
-              input.workspaceId,
+            await mutations.write(
+              {
+                ...input,
+                ...(expectedSha256 === null
+                  ? {}
+                  : { expectedSHA256: expectedSha256 }),
+              },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -560,13 +564,10 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explained(
-              await mutations.edit(
-                { ...input, expectedSHA256: expectedSha256 },
-                operationId,
-                call,
-              ),
-              input.workspaceId,
+            await mutations.edit(
+              { ...input, expectedSHA256: expectedSha256 },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -614,14 +615,10 @@ export function createGoComputerMcpServer(
             },
             ctx.mcpReq.signal,
             async (call) =>
-              explained(
-                await removal.remove(
-                  { ...input, expectedSHA256: expectedSha256 },
-                  operationId,
-                  call,
-                ),
-                input.workspaceId,
-                "removed",
+              await removal.remove(
+                { ...input, expectedSHA256: expectedSha256 },
+                operationId,
+                call,
               ),
             operationId,
             undefined,
