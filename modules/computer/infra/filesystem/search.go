@@ -159,6 +159,8 @@ type searchScan struct {
 	entries, directories, bytes, output int
 	stop                                bool
 	scratch                             *store.ScratchReadBinding
+	// stores are the repository directories to search last.
+	stores []searchStore
 }
 
 func (s *searchScan) checkpoint() error {
@@ -379,6 +381,10 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		switch kind {
 		case unix.S_IFDIR:
+			if strings.EqualFold(name, ".git") {
+				s.stores = append(s.stores, searchStore{target, rules, depth + 1})
+				continue
+			}
 			kept := s.mark()
 			err := s.descend(fd, name, listed, target, rules, depth+1)
 			if s.gap(err) {
@@ -397,7 +403,58 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			}
 		}
 	}
+	if depth == 0 {
+		if err := s.searchStores(); err != nil {
+			return err
+		}
+	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// searchStore is a repository's own directory met by the walk.
+type searchStore struct {
+	parts []string
+	rules []searchIgnoreRule
+	depth int
+}
+
+// searchStores walks the repository stores after everything else under the
+// selected directory. They sort first by name, and their own text could fill
+// the result before the sources are read.
+func (s *searchScan) searchStores() error {
+	for next := 0; next < len(s.stores); next++ {
+		if err := s.checkpoint(); err != nil {
+			return err
+		}
+		if s.stop {
+			break
+		}
+		kept := s.mark()
+		err := s.reach(s.stores[next])
+		if s.gap(err) {
+			s.drop(kept)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reach walks one store from the root, as it is now.
+func (s *searchScan) reach(target searchStore) error {
+	last := len(target.parts) - 1
+	parent, err := walk(s.root, target.parts[:last])
+	if err != nil {
+		return err
+	}
+	defer unix.Close(parent)
+	var listed unix.Stat_t
+	if unix.Fstatat(parent, target.parts[last], &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
+		return refusal("WORKSPACE_RACE_DETECTED")
+	}
+	return s.descend(parent, target.parts[last], listed, target.parts, target.rules, target.depth)
 }
 
 // descend walks the directory that parent listed under name.
@@ -431,14 +488,15 @@ func (s *searchScan) gap(err error) bool {
 	return false
 }
 
-// searchMark is what the result held before a directory was walked.
+// searchMark is what the result held, and the stores still to search, before a
+// directory was walked.
 type searchMark struct {
-	matches, output int
-	limited         bool
+	matches, output, stores int
+	limited                 bool
 }
 
 func (s *searchScan) mark() searchMark {
-	return searchMark{len(s.result.Matches), s.output, s.result.ResultLimited}
+	return searchMark{len(s.result.Matches), s.output, len(s.stores), s.result.ResultLimited}
 }
 
 // drop takes back what was found since mark. Where those matches had filled the
@@ -448,6 +506,7 @@ func (s *searchScan) drop(mark searchMark) {
 		s.stop = false
 	}
 	s.result.Matches, s.output, s.result.ResultLimited = s.result.Matches[:mark.matches], mark.output, mark.limited
+	s.stores = s.stores[:mark.stores]
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {

@@ -25,6 +25,9 @@ claimed. Unsupported patterns produce `WORKSPACE_INVALID_REQUEST`; they do not
 select the old helper. External tool documentation must expose this limitation
 before activating this adapter.
 
+A `.git` directory below the selected path is searched after everything else, so
+that it cannot fill the result before the sources are read.
+
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.
