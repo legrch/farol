@@ -7,6 +7,7 @@ import { AutomaticUpdateChoice } from "../../../src/ui/renderer/choice";
 import { acknowledgeUpdateNotice } from "../../../src/ui/renderer/notice";
 import {
   confirmedRestartAllowed,
+  installClearsHold,
   isConfirmedBrowserBlock,
   updateVersionLabel,
 } from "../../../src/ui/renderer/update-eligibility";
@@ -15,7 +16,6 @@ import {
   updateDownloadMessage,
 } from "../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
   updateHoldMessage,
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
@@ -74,7 +74,7 @@ export function Update({
   const localDismiss = !release || disabled || update.deferred;
   const stateCopy =
     !recoveryMode && snapshot.status !== "current"
-      ? "Update status could not be confirmed. Review Diagnostics."
+      ? "Update status could not be confirmed."
       : recoveryMode && !recovery
         ? rollbackVersion
           ? `Previous version ${rollbackVersion} is retained for update safety.`
@@ -101,7 +101,7 @@ export function Update({
               : update.phase === "unavailable"
                 ? updateResultMessage("unavailable")
                 : update.phase === "recovery"
-                  ? "The update didn’t finish. Check Diagnostics to confirm the installed application."
+                  ? "The update didn’t finish. Farol checks it again the next time it starts."
                   : update.phase === "applying"
                     ? `Applying version ${update.version}…`
                     : update.phase === "checking"
@@ -150,7 +150,7 @@ export function Update({
                       : updateSheetTitles[update.phase]
       }
       onClose={() => facade.overlay("none")}
-      dismissible={update.phase !== "applying"}
+      dismissible={update.phase !== "applying" || snapshot.engine === "stopped"}
       className="update-sheet"
       initialFocus={update.phase === "applying" ? progressStatus : safeAction}
       headingIcon={
@@ -190,8 +190,7 @@ export function Update({
           </details>
         )}
       {recoveryMode &&
-        (update.phase === "failed" || update.phase === "unavailable") &&
-        (recovery || !isConfirmedBrowserBlock(update.code)) && (
+        (update.phase === "failed" || update.phase === "unavailable") && (
           <details className="update-technical-code">
             <summary>Technical code</summary>
             <code>{update.code}</code>
@@ -223,7 +222,7 @@ export function Update({
         </p>
       ) : null}
       {blockedBy &&
-        (recoveryMode || recovery || !isConfirmedBrowserBlock(blockedBy)) && (
+        (recoveryMode || recovery || !installClearsHold(update)) && (
           <div
             className={
               recoveryMode || recovery ? "update-block" : "update-issue"
@@ -238,16 +237,18 @@ export function Update({
                   : "Update needs attention"}
             </strong>
             <p>
-              {recoveryMode || recovery
-                ? updateBlockMessage(blockedBy)
-                : confirmedRestartAllowed(update)
-                  ? `The last restart did not begin. ${updateHoldMessage(
-                      blockedBy,
-                      update.phase === "ready" && update.installsByItself,
-                    )} You can try again.`
-                  : blockedBy === "UPDATE_DISK_FULL"
-                    ? updateBlockMessage(blockedBy)
-                    : "Review Diagnostics before restarting."}
+              {!recoveryMode &&
+              !recovery &&
+              confirmedRestartAllowed(update) &&
+              !isConfirmedBrowserBlock(blockedBy)
+                ? `The last restart did not begin. ${updateHoldMessage(
+                    blockedBy,
+                    update.phase === "ready" && update.installsByItself,
+                  )} You can try again.`
+                : updateHoldMessage(
+                    blockedBy,
+                    update.phase === "ready" && update.installsByItself,
+                  )}
             </p>
             {recoveryMode && (
               <details>
@@ -349,7 +350,7 @@ export function Update({
           unresolvedActions(snapshot, retainedSetupIntents(facade, snapshot))
             .length > 0 &&
           (recovery ||
-            (!!blockedBy && !isConfirmedBrowserBlock(blockedBy)) ||
+            (!!blockedBy && !installClearsHold(update)) ||
             update.phase === "failed" ||
             update.phase === "unavailable") && (
             <button onClick={() => facade.overlay("unresolved-actions")}>

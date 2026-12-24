@@ -4,7 +4,7 @@ import {
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record.ts";
-import type { Client } from "./client.ts";
+import { behindSaveMillis, type Client } from "./client.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { neverSent } from "./registry.ts";
 import {
@@ -282,8 +282,8 @@ export async function askOnce<T>(
     out = await written(client, method, body, {
       id,
       ...(operationId === undefined ? {} : { operationId }),
-      // A timeout ends the whole client, so a save is given its time.
-      timeoutMs: call.timeoutMs ?? (effect ? 8_000 : 5_000),
+      // Losing an effect ends the client (client.ts), so a save gets its time.
+      timeoutMs: call.timeoutMs ?? (effect ? 8_000 : behindSaveMillis),
     });
   } catch (error) {
     if (!(error instanceof BridgeError)) return unknown(failed);

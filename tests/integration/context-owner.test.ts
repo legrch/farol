@@ -305,13 +305,7 @@ describe("a crash at each phase of a compaction", () => {
     await second.controller.restore([thread], true, model);
     // A prompt that never left holds no fence; one that may have does.
     expect(await fenced()).toBe(cut === "prepared" ? 0 : 1);
-    if (cut === "prepared") {
-      // The attempt that never left ends first; the next request compacts.
-      await expect(compact(second)).resolves.toMatchObject({
-        ok: false,
-        error: { code: "HOST_CHECKPOINT_NOT_FOUND" },
-      });
-    }
+    // The start took back an attempt that never left, so this one compacts.
     const result = await compact(second);
     if (ends === "unknown") {
       expect(result).toMatchObject({
@@ -438,7 +432,7 @@ describe("Quit and the task registry", () => {
     await expect(open).resolves.toMatchObject({ ok: true });
   });
 
-  it("removes a closed task's context only once the host took it and the registry was read", async () => {
+  it("removes a closed task's context, also one the host never took, only once the registry was read", async () => {
     const page = new Page();
     const { start } = await product({ [thread]: page });
     const owner = await start();
@@ -447,10 +441,9 @@ describe("Quit and the task registry", () => {
       return answer.status === "done" ? answer.value.swept : answer;
     };
     expect((await compact(owner)).ok).toBe(true);
-    // A handoff the host has not taken keeps its records.
-    await expect(restore(true)).resolves.toEqual([]);
-    await expect(confirm(owner)).resolves.toMatchObject({ ok: true });
+    // Which tasks are closed is not known yet.
     await expect(restore(false)).resolves.toEqual([]);
+    // No host is left to take what a closed task was offered.
     await expect(restore(true)).resolves.toEqual([{ task: thread }]);
     await expect(confirm(owner)).resolves.toMatchObject({ ok: false });
   });

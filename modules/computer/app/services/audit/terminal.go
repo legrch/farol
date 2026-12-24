@@ -40,7 +40,7 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	if !ok {
 		return Unavailable
 	}
-	if s.Repository.Append([]audit.Entry{entry}) != nil {
+	if s.add([]audit.Entry{entry}) != nil {
 		s.unknown[key] = true
 		s.failed(1)
 		return Unknown

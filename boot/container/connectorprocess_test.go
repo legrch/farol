@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -19,6 +21,8 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -115,6 +119,22 @@ type connectorProcessJournalDouble struct {
 	selections  int
 	reserves    int
 	reserveFail bool
+	// recorded answers as a journal that held the operation before this
+	// lifetime: with the stored record, or, after a restart changed the call,
+	// generation and deadline, with a refusal that keeps none.
+	recorded, rebound bool
+}
+
+// storedProcessJournalDouble is a journal that also reads stored results, and
+// holds none. It counts the lookups.
+type storedProcessJournalDouble struct {
+	*connectorProcessJournalDouble
+	lookups int
+}
+
+func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processsvc.TerminalResult, error) {
+	j.lookups++
+	return nil, nil
 }
 
 func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope processsvc.ConnectorReservationScope) (processsvc.Reservation, error) {
@@ -128,6 +148,12 @@ func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent proces
 	j.intent = intent
 	if j.reserveFail {
 		return nil, errors.New("controlled lost reservation ACK")
+	}
+	if j.rebound {
+		return nil, errors.Join(errors.New("controlled binding mismatch"), computerrepo.ErrOperationRecorded)
+	}
+	if j.recorded {
+		return &processsvc.ReservationReceipt{Status: processsvc.Existing, Intent: intent}, nil
 	}
 	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: intent}, nil
 }
@@ -253,7 +279,7 @@ func (n *connectorProcessNativeDouble) Cancel(context.Context) (*processsvc.Canc
 	return nil, errors.New("observation must never cancel")
 }
 
-func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *connectorProcessJournalDouble, *connectorProcessNativeDouble, wire.ComputerConnectorOpen) {
+func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble) (*computerConnector, *connectorJournalFixture, *connectorProcessJournalDouble, *connectorProcessNativeDouble, wire.ComputerConnectorOpen) {
 	t.Helper()
 	s, access, _, _, input := newConnectorFixture(t)
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Shell}
@@ -264,6 +290,10 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	deps, journal, _ := chatMutationDependencies()
 	j := &connectorProcessJournalDouble{chatMutationJournal: journal}
 	deps.Repository = j
+	for _, journal := range stored {
+		journal.connectorProcessJournalDouble = j
+		deps.Repository = journal
+	}
 	var err error
 	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
@@ -451,6 +481,75 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An operation ID the journal already holds, from before a restart, starts
+// nothing. That attempt leaves nothing of its own to settle: the operation is
+// read from its stored result, and the root can still retire.
+func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
+	for _, mode := range []string{"same binding", "after a restart"} {
+		t.Run(mode, func(t *testing.T) {
+			stored := &storedProcessJournalDouble{}
+			s, _, journal, native, _ := connectorProcessFixture(t, stored)
+			journal.recorded, journal.rebound = mode == "same binding", mode == "after a restart"
+			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", native.selectLaunch)
+			var refused *processct.Failure
+			if out != nil || !errors.As(err, &refused) || refused.Outcome != "outcome_unknown" || native.spawns != 0 {
+				t.Fatal("a recorded operation was started again", out, err)
+			}
+			if disposition, err := s.mutations().Records.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
+				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
+			}
+			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
+			if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
+				t.Fatal("the stored result was not looked up", read, err, stored.lookups)
+			}
+			if err := s.mutations().freezeForRetirement(); err != nil {
+				t.Fatal("an attempt that started nothing held retirement", err)
+			}
+		})
+	}
+}
+
+// A command and a file edit share one operation ledger. The one the journal
+// refused because the other held the ID owns nothing, so it hides no stored
+// result.
+func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
+	t.Run("a command reused the ID of an edit", func(t *testing.T) {
+		s, _, journal, native, _ := connectorProcessFixture(t)
+		journal.rebound = true
+		if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", native.selectLaunch); out != nil || err == nil {
+			t.Fatal("a recorded operation was started again", out, err)
+		}
+		loads := journal.loads
+		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		var classified *mutationct.Failure
+		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
+			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
+		}
+	})
+	t.Run("an edit reused the ID of a command", func(t *testing.T) {
+		earlier, _, held, _, _ := connectorMutationFixture(t)
+		if _, err := earlier.mutate(context.Background(), connectorSlotHandle(t, earlier), "process-operation", "earlier-call", connectorWriteFixture()); err != nil {
+			t.Fatal(err)
+		}
+		stored := &storedProcessJournalDouble{}
+		s, access, journal, _, input := connectorProcessFixture(t, stored)
+		access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}
+		access.approval.Workspaces[0].Access = authority.WriteAccess
+		access.PutApproval(access.approval)
+		s.root.known().Approval = access.approval.Clone()
+		selectConnectorProcessSlot(t, s, access, input, "writer")
+		maps.Copy(journal.records, held.records)
+		if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", connectorWriteFixture()); out != nil || err == nil {
+			t.Fatal("a recorded operation was run again", out, err)
+		}
+		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
+		var refused *processct.Failure
+		if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
+			t.Fatal("the stored command result was not looked up", read, err, stored.lookups)
+		}
+	})
 }
 
 func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {

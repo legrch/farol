@@ -52,6 +52,8 @@ func TestFencesConcurrentCoordinators(t *testing.T) {
 func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	s := opened(t, root(t))
 	check(t, s.Release(ctx, granted(t, s)))
+	// The session holds the compaction: without one the admission is withdrawn.
+	check(t, s.Save(ctx, requestedSession(t, session.New(binding), asked), nil))
 	changed := asked
 	changed.OperationID = "automatic-atlantic-1"
 	foreign := binding
@@ -78,6 +80,37 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	for _, epoch := range []int64{0, -1, largest + 1} {
 		_, err := s.Admit(ctx, binding, epoch, asked)
 		refusal(t, err, "CONTEXT_ADMISSION_EPOCH_INVALID")
+	}
+}
+
+// The admission that a compaction which left nothing gives up takes its kept
+// original with it, except the one the next admission is asked from.
+func TestAWithdrawnAdmissionTakesItsOriginal(t *testing.T) {
+	for _, c := range []struct {
+		name, next string
+		kept       bool
+	}{{"another compaction", "automatic-atlantic-1", false}, {"the same operation", asked.OperationID, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			s := opened(t, root(t))
+			check(t, s.PutSource(ctx, session.Original{
+				OperationID: asked.OperationID, Binding: binding, Source: asked.Source,
+				SourceBoundary: asked.SourceBoundary, Variant: session.CompactionItem, History: []any{},
+			}))
+			check(t, s.Release(ctx, granted(t, s)))
+			next := asked
+			next.OperationID, next.SourceBoundary = c.next, "boundary-2"
+			got, err := s.Admit(ctx, binding, 1, next)
+			check(t, err)
+			if got.Grant == nil {
+				t.Fatalf("%+v", got)
+			}
+			check(t, s.Release(ctx, *got.Grant))
+			_, found, err := s.Source(ctx, binding, asked.OperationID)
+			check(t, err)
+			if found != c.kept {
+				t.Error(found)
+			}
+		})
 	}
 }
 

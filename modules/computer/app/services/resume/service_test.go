@@ -99,7 +99,11 @@ type world struct {
 	missing bool
 	// unmeasured: the folder is not measured within the bound.
 	unmeasured bool
-	inode      string
+	// unreadable: the file cannot be read anew.
+	unreadable bool
+	// unpublished: an approval that a write left is still owed.
+	unpublished bool
+	inode       string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
@@ -178,6 +182,27 @@ func (w *world) Current(context.Context) *document.Object {
 		reading()
 	}
 	return w.document()
+}
+
+// Reread answers the file, which here is what is held.
+func (w *world) Reread(context.Context) *document.Object {
+	w.note("reread")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unreadable {
+		return nil
+	}
+	return w.held
+}
+
+// Owed notes only an approval that is owed: none is, by default.
+func (w *world) Owed(context.Context) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unpublished {
+		w.log = append(w.log, "owed")
+	}
+	return w.unpublished
 }
 
 // RecordDrained writes what Go's stop rule publishes for a drain.
@@ -685,7 +710,8 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 	w.idle()
 	w.set(func() { w.taken["slot"] = false })
 	w.mu.Lock()
-	armed := w.waits[len(w.waits)-1]
+	before := len(w.waits)
+	armed := w.waits[before-1]
 	w.mu.Unlock()
 	// A sleep the goroutine was not woken for.
 	w.service.mu.lock()
@@ -695,6 +721,12 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 	case armed.fire <- time.Time{}:
 	case <-time.After(time.Second):
 	}
+	// Taking what the wait gave is no run, so Idle does not wait for it.
+	until(t, func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(w.waits) > before
+	})
 	w.idle()
 	if events := w.events(); strings.Contains(events, "verify") || !strings.HasSuffix(events, "wait") {
 		t.Fatal(events)

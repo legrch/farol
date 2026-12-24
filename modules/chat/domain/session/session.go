@@ -223,6 +223,17 @@ func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
 	return s, nil
 }
 
+// WithdrawUnsent abandons a compaction on proof that nothing of its summary
+// left. An answer short of a result may be recorded already, and the proof
+// outweighs it. A received result is never taken back.
+func (s Session) WithdrawUnsent() (Session, error) {
+	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch == ResultReceived {
+		return Session{}, InvalidTransition
+	}
+	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	return s, nil
+}
+
 func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	if !s.in(CheckpointRequested) {
 		return Session{}, InvalidTransition
@@ -271,6 +282,22 @@ func (s Session) MarkCheckpointStored() (Session, error) {
 
 func (s Session) OfferCheckpointHandoff() (Session, error) {
 	return s.move(DurablyStored, HandoffOffered)
+}
+
+// Unconfirmed reports a compaction whose summary is complete and whose
+// replacement the host was never heard to hold.
+func (s Session) Unconfirmed() bool {
+	return s.in(Validated) || s.in(DurablyStored) || s.in(HandoffOffered)
+}
+
+// GiveUpUnconfirmed abandons such a compaction. The epoch and the checkpoint it
+// stands on stay as they were.
+func (s Session) GiveUpUnconfirmed() (Session, error) {
+	if !s.Unconfirmed() {
+		return Session{}, InvalidTransition
+	}
+	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	return s, nil
 }
 
 // RestoreStoredBeforeHostOffer takes back an offer the host never received.

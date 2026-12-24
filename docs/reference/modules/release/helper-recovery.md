@@ -277,12 +277,13 @@ could not write a journal phase, or the rejected-target record of a
 compensation, after a swap opens the slot's build once as well, when every
 exchange it asked for returned success: the target after an apply's exchange
 (`completed`, after its executable signatures are checked), the source after a
-compensated apply or a rollback's exchange (`rollback_completed`). The failed
-write leaves the runtime unable to do anything further, and startup settles by
-the installed content, whatever phase the journal kept; it reads no
-rejected-target record. Either counts as not written whatever stopped the write,
-a custody check that failed inside it too; custody is checked again before the
-open.
+compensated apply or a rollback's exchange (`rollback_completed`). A write that
+was attempted and failed leaves the runtime unable to do anything further; where
+only a check before the write failed, the compensation may still run. Either way
+startup settles by the installed content, whatever phase the journal kept; it
+reads no rejected-target record. Either counts as not written whatever stopped
+the write, a custody check that failed inside it too; custody is checked again
+before the open.
 
 Each of these opens happens only on certainty: the wait saw the process gone, or
 signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
@@ -320,8 +321,8 @@ pre-ACK readiness (the original `inspect_recovery`, observation only), process
 identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `recovery.Policies` adapts `recovery.ObserveCaptured`
 and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper attaches it
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
-helper still refuses recover. A recovery relaunches only when it settled `verified`
-(then it follows the relaunch contract below, with the hint action `recover` and phase
+helper still refuses recover. A recovery relaunches when it settled `verified` or `rolled_back`
+(for `verified` it follows the relaunch contract below, with the hint action `recover` and phase
 `completed`). A `cancelled` outcome never launches; a `rolled_back` one launches
 the restored source with `-n`, as a compensated apply does. A live
 rollback gets no post-Quit reconcile: its preflight phase set plus `Readiness.Recheck`

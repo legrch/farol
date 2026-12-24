@@ -1,6 +1,7 @@
 package start
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,8 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// entry is where the app now has what the client runs, /entry where empty.
+	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -259,9 +262,12 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 		return journal.StopLedger{}, nil
 	case "restricted":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	case "released":
+		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
 	}
 	return journal.StopLedger{}, errors.New("unreadable")
 }
+func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
 func (w *world) revision() capability.StartRevision {
 	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
@@ -423,6 +429,26 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	if hook := c.w.hooks["preparing"]; hook != nil {
 		hook()
 	}
+	// An earlier client holds the lock: the owner waits, a bounded time.
+	if hook := c.w.hooks["lock-held"]; hook != nil {
+		hook()
+		for bound := time.After(2 * time.Second); start.Wait == nil || start.Wait(ctx) == nil; {
+			select {
+			case <-bound:
+				c.w.call("waited-out")
+				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+			case <-time.After(time.Millisecond):
+			}
+		}
+		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+	}
+	// The owner reads again what the client runs from, after its wait.
+	if start.Recheck != nil && start.Recheck(ctx) != nil {
+		if start.Wait != nil && start.Wait(ctx) != nil {
+			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+		}
+		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -497,7 +523,7 @@ func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
+	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

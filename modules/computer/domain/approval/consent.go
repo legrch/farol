@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strconv"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // Consent is the canonical document of the owner's own choices: folders, access,
@@ -22,9 +22,9 @@ func Consent(computer snapshot.Computer) []byte {
 	slices.SortStableFunc(workspaces, func(a, b snapshot.Workspace) int { return compare(a.WorkspaceID, b.WorkspaceID) })
 
 	out := []byte(`{"schema":1,"ownerId":`)
-	out = quote(out, owner)
+	out = codec.Quote(out, owner)
 	out = append(out, `,"computerId":`...)
-	out = quote(out, computer.ComputerID)
+	out = codec.Quote(out, computer.ComputerID)
 	out = append(out, `,"workspaces":[`...)
 	write := false
 	for i, workspace := range workspaces {
@@ -32,11 +32,11 @@ func Consent(computer snapshot.Computer) []byte {
 			out = append(out, ',')
 		}
 		out = append(out, `{"workspaceId":`...)
-		out = quote(out, workspace.WorkspaceID)
+		out = codec.Quote(out, workspace.WorkspaceID)
 		out = append(out, `,"root":`...)
-		out = quote(out, workspace.Root)
+		out = codec.Quote(out, workspace.Root)
 		out = append(out, `,"access":`...)
-		out = quote(out, string(workspace.Access))
+		out = codec.Quote(out, string(workspace.Access))
 		excluded := slices.Clone(workspace.ExcludedPaths)
 		slices.SortFunc(excluded, compare)
 		out = append(out, `,"excludedPaths":`...)
@@ -62,11 +62,11 @@ func Consent(computer snapshot.Computer) []byte {
 	out = append(out, `],"capabilityLimits":`...)
 	out = list(out, limits)
 	out = append(out, `,"network":`...)
-	out = quote(out, string(authority.NoNetwork))
+	out = codec.Quote(out, string(authority.NoNetwork))
 	out = append(out, `,"commands":`...)
-	out = quote(out, string(computer.Commands))
+	out = codec.Quote(out, string(computer.Commands))
 	out = append(out, `,"filePolicy":`...)
-	out = quote(out, string(computer.FilePolicy))
+	out = codec.Quote(out, string(computer.FilePolicy))
 	return append(out, '}')
 }
 
@@ -89,37 +89,7 @@ func list(out []byte, values []string) []byte {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		out = quote(out, value)
+		out = codec.Quote(out, value)
 	}
 	return append(out, ']')
-}
-
-// quote spells a string as JSON.stringify does. encoding/json differs: it
-// escapes U+2028 and U+2029, and by default <, > and &.
-func quote(out []byte, value string) []byte {
-	const digits = "0123456789abcdef"
-	out = append(out, '"')
-	for _, r := range value {
-		switch r {
-		case '"', '\\':
-			out = append(out, '\\', byte(r))
-		case '\b':
-			out = append(out, '\\', 'b')
-		case '\t':
-			out = append(out, '\\', 't')
-		case '\n':
-			out = append(out, '\\', 'n')
-		case '\f':
-			out = append(out, '\\', 'f')
-		case '\r':
-			out = append(out, '\\', 'r')
-		default:
-			if r < 0x20 {
-				out = append(out, '\\', 'u', '0', '0', digits[r>>4], digits[r&15])
-			} else {
-				out = utf8.AppendRune(out, r)
-			}
-		}
-	}
-	return append(out, '"')
 }

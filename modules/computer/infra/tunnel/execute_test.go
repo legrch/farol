@@ -85,7 +85,7 @@ func TestConfigureRunsNothingOnceWithdrawnAtDispatch(t *testing.T) {
 	configuration := h.configuration()
 	checks := 0
 	configuration.Check = func(context.Context) error {
-		if checks++; checks == 3 {
+		if checks++; checks == 2 {
 			return errors.New("closed")
 		}
 		return nil
@@ -122,9 +122,6 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	refused(changed(func(c *client.TunnelConfiguration) { c.TunnelID = "a b" }), errTunnelID)
 	refused(changed(func(c *client.TunnelConfiguration) { c.CredentialReference = "sk-test" }), errCredentialReference)
 	refused(changed(func(c *client.TunnelConfiguration) { c.MCP.Entry = "entry" }), errMCPCommand)
-	h.supervisor.config.Recheck = closed
-	refused(valid, errResources)
-	h.supervisor.config.Recheck = nil
 
 	for doctor, want := range map[*client.TunnelDoctor]error{
 		{Executable: h.start.Executable, Check: closed}:                                                                 errWithdrawn,

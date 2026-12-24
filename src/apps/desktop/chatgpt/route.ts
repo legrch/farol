@@ -470,6 +470,11 @@ export class ChatGptRoute {
   private routeSession: Session | null = null;
   private load: "failed" | "loaded" = "failed";
   private routeDocumentLoadFailed = false;
+  // Why the current page shows nothing the owner can use. It ends when another
+  // document commits, or a new surface is made.
+  private lost: "no" | "failed" | "crashed" | "unresponsive" = "no";
+  // A document has committed on the current surface.
+  private committed = false;
   private routeDocumentAwaitingCommit = false;
   private routeDocumentGeneration = 0;
   private disposing = false;
@@ -751,8 +756,51 @@ export class ChatGptRoute {
     }
   }
 
+  /** The page shows nothing the owner can use: its load failed, it crashed or
+   * it does not respond. The shell leaves it off the words that say so. */
+  pageLost(): boolean {
+    const surface = this.routeWindow;
+    return surface !== null && !surface.isDestroyed() && this.lost !== "no";
+  }
+
+  // The one way a load state leaves the route: a lost page is never "loaded".
+  private publishLoadState(state: "loading" | "loaded" | "failed"): void {
+    this.options.onLoadStateChanged?.(this.lost === "no" ? state : "failed");
+  }
+
+  private discardSurface(): void {
+    const failed = this.routeWindow;
+    if (!failed) return;
+    // A reload shows what the owner was looking at, where that is a page of
+    // the home origin; a sign-in step is not replayed.
+    const shown = URL.parse(failed.webContents.getURL?.() ?? "");
+    if (
+      shown?.origin === new URL(this.options.homeUrl).origin &&
+      !shown.pathname.startsWith("/api/auth/")
+    )
+      this.entryUrl = shown.href;
+    else if (this.signInMode) this.entryUrl = this.options.homeUrl;
+    this.disposing = true;
+    // Released first: its closing is no end of a sign-in.
+    this.routeWindow = null;
+    try {
+      if (!failed.isDestroyed()) failed.destroy();
+    } finally {
+      this.disposing = false;
+    }
+  }
+
+  private setUnresponsive(surface: ChatGptRouteSurface, value: boolean): void {
+    if (this.routeWindow !== surface) return;
+    if (value && this.lost === "no") this.lost = "unresponsive";
+    else if (!value && this.lost === "unresponsive") this.lost = "no";
+    else return;
+    this.publishLoadState(this.load);
+  }
+
   /** Current presentation state, also available if a renderer missed the load event. */
   loadState(): "loading" | "loaded" | "failed" {
+    if (this.lost !== "no") return "failed";
     return this.opening !== null && this.load !== "loaded"
       ? "loading"
       : this.load;
@@ -909,7 +957,7 @@ export class ChatGptRoute {
     )
       return;
     try {
-      this.options.onLoadStateChanged?.("loaded");
+      this.publishLoadState("loaded");
     } catch {
       // Observers cannot turn a completed browser open into an unknown result.
     }
@@ -1063,9 +1111,12 @@ export class ChatGptRoute {
     const plan = decideRetryFailedOpen({
       updateAdmission: this.updateAdmission,
       taskInFlight: this.taskInFlight,
-      signInMode: this.signInMode,
+      // A sign-in already reported as not opened holds nothing back.
+      signInMode: this.signInMode && !this.signInReported,
       opening: this.opening !== null,
-      failedSurface: this.load === "failed" && Boolean(this.routeWindow),
+      failedSurface:
+        (this.load === "failed" || this.lost !== "no") &&
+        Boolean(this.routeWindow),
     });
     if (plan === "refuse") return { status: "unreachable" };
     const joined = this.opening;
@@ -1077,22 +1128,13 @@ export class ChatGptRoute {
         decideRetryAfterJoin(opened.status, {
           updateAdmission: this.updateAdmission,
           taskInFlight: this.taskInFlight,
-          signInMode: this.signInMode,
+          signInMode: this.signInMode && !this.signInReported,
         }) === "refuse"
       )
         return { status: "unreachable" };
       return this.open();
     }
-    if (plan === "discard-failed" && this.routeWindow) {
-      const failed = this.routeWindow;
-      this.disposing = true;
-      try {
-        if (!failed.isDestroyed()) failed.destroy();
-      } finally {
-        if (this.routeWindow === failed) this.routeWindow = null;
-        this.disposing = false;
-      }
-    }
+    if (plan === "discard-failed") this.discardSurface();
     return this.open();
   }
 
@@ -1107,6 +1149,9 @@ export class ChatGptRoute {
   // ends the sign-in surface.
   async openForSignIn(title: string): Promise<ChatGptOpenResult> {
     if (this.updateAdmission) return { status: "unreachable" };
+    // "Sign in" is the owner asking for the page: a lost one is loaded anew.
+    if (!this.taskInFlight && this.opening === null && this.pageLost())
+      this.discardSurface();
     const attempt = ++this.signInAttempt;
     this.pendingSignInObservation = null;
     this.setTitle(title);
@@ -1239,10 +1284,17 @@ export class ChatGptRoute {
       : this.createWindowSurface();
     this.routeDocumentLoadFailed = false;
     this.routeDocumentAwaitingCommit = false;
+    this.lost = "no";
+    this.committed = false;
     this.routeWindow = candidate;
     this.disposing = false;
     this.hardenContents(candidate.webContents, true);
-    let closingConversationObserved = false;
+    candidate.webContents.on("unresponsive", () =>
+      this.setUnresponsive(candidate, true),
+    );
+    candidate.webContents.on("responsive", () =>
+      this.setUnresponsive(candidate, false),
+    );
     let closingConversationUrl: string | null = null;
     let closingTaskRunning = false;
     candidate.onPageTitleUpdated((event) => {
@@ -1250,7 +1302,6 @@ export class ChatGptRoute {
       candidate.setTitle(this.displayTitle);
     });
     candidate.onClosing(() => {
-      closingConversationObserved = true;
       closingConversationUrl = this.captureConversationUrl(
         candidate.webContents,
       );
@@ -1300,13 +1351,12 @@ export class ChatGptRoute {
         })();
       }
       if (!this.disposing) {
-        const retainedConversationUrl = closingConversationObserved
-          ? closingConversationUrl
-          : canonicalChatGptConversationUrl(
-              this.entryUrl,
-              this.options.e2eOrigin,
-            );
-        this.options.onClosed?.(retainedConversationUrl, closingTaskRunning);
+        // A page that is no conversation says nothing about the one the route
+        // had, which stays.
+        this.options.onClosed?.(
+          closingConversationUrl ?? this.retainedConversationUrl(),
+          closingTaskRunning,
+        );
       }
       setTimeout(() => {
         if (
@@ -1389,7 +1439,9 @@ export class ChatGptRoute {
       return { status: "opened" };
     } catch (error) {
       this.load = "failed";
-      this.options.onLoadStateChanged?.("failed");
+      if (!this.committed && this.routeWindow === candidate)
+        this.lost = "failed";
+      this.publishLoadState("failed");
       hideAfterOpenTimeout(
         error,
         candidate,
@@ -3502,6 +3554,7 @@ export class ChatGptRoute {
         loadFailed: () => this.routeDocumentLoadFailed,
         setLoadFailed: (failed) => {
           this.routeDocumentLoadFailed = failed;
+          if (failed) this.lost = "failed";
         },
         awaitingCommit: () => this.routeDocumentAwaitingCommit,
         setAwaitingCommit: (awaiting) => {
@@ -3528,7 +3581,14 @@ export class ChatGptRoute {
         observesTaskActivity: () => Boolean(this.options.onTaskActivityChanged),
       },
       events: {
-        loadState: (state) => this.options.onLoadStateChanged?.(state),
+        loadState: (state) => this.publishLoadState(state),
+        committed: () => {
+          this.committed = true;
+          this.lost = "no";
+        },
+        crashed: () => {
+          this.lost = "crashed";
+        },
         conversationUrl: () => this.reportConversationUrl(contents),
         blocked: (diagnostic) => this.reportSignInBlocked(diagnostic),
         signInReturn: () => this.requestSignInReturn(),
@@ -3720,7 +3780,7 @@ export class ChatGptRoute {
   private blockUnsafeManualSurface(contents: WebContents): void {
     if (!this.ownsRouteContents(contents)) return;
     this.load = "failed";
-    this.options.onLoadStateChanged?.("failed");
+    this.publishLoadState("failed");
     this.activity.stop();
     const candidate = this.routeWindow;
     if (candidate && !candidate.isDestroyed()) candidate.destroy();

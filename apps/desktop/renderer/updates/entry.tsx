@@ -3,6 +3,7 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   confirmedRestartAllowed,
+  installClearsHold,
   updateCheckAllowed,
 } from "../../../../src/ui/renderer/update-eligibility";
 import { useEffect, useState } from "react";
@@ -223,14 +224,18 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
           <p className="update-notes">{update.notes}</p>
         </details>
       )}
-      {update && "blockedBy" in update && update.blockedBy && (
-        <p role="status">
-          {updateHoldMessage(
-            update.blockedBy,
-            update.phase === "ready" && update.installsByItself,
-          )}
-        </p>
-      )}
+      {/* Install and Relaunch closes tabs and drafts itself, nothing else. */}
+      {update &&
+        "blockedBy" in update &&
+        update.blockedBy &&
+        !installClearsHold(update) && (
+          <p role="status">
+            {updateHoldMessage(
+              update.blockedBy,
+              update.phase === "ready" && update.installsByItself,
+            )}
+          </p>
+        )}
       {projection && (
         <div className="automatic-update-choice">
           <label>

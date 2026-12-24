@@ -45,6 +45,10 @@ const (
 // binary is the engine under test, built once for the package.
 var binary string
 
+// engineFlags are what a run adds to that build, and engineEnvironment to the
+// environment the engine starts with.
+var engineFlags, engineEnvironment []string
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -62,7 +66,8 @@ func run(m *testing.M) int {
 	}
 	defer os.RemoveAll(directory)
 	binary = filepath.Join(directory, "farol")
-	build := exec.Command("go", "build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID="+buildID, "-o", binary, "./cmd/farol")
+	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
+	build := exec.Command("go", append(arguments, "./cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build the engine: %v\n%s", err, out)
@@ -322,13 +327,22 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 		"--host-lifetime", lifetime, "--child-launch", lifetime + "-1", "--settings-mutations",
 		"--state-directory", fx.state}
 	command := exec.Command(binary, append(arguments, flags...)...)
-	command.Env = []string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}
+	command.Env = append([]string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}, engineEnvironment...)
 	command.Dir = fx.home
 	return command
 }
 
 // start launches serve and completes the handshake.
 func (fx *fixture) start(t *testing.T) *engine {
+	t.Helper()
+	e := fx.launch(t)
+	e.hello(t)
+	return e
+}
+
+// launch starts serve and asks it nothing yet: a start that waits for the
+// engine before it answers only once that one is gone.
+func (fx *fixture) launch(t *testing.T) *engine {
 	t.Helper()
 	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -362,10 +376,23 @@ func (fx *fixture) start(t *testing.T) *engine {
 			e.end(t)
 		}
 	})
-	hello := e.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}, "")
+	return e
+}
+
+func greeting() wire.Handshake {
+	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
+}
+
+// hello completes the handshake of a launched engine.
+func (e *engine) hello(t *testing.T) {
+	t.Helper()
+	e.greeted(t, e.ok("core.handshake", greeting(), ""))
+}
+
+func (e *engine) greeted(t *testing.T, hello wire.Outcome) {
+	t.Helper()
 	e.context = &hello.Context
 	e.identity = data[wire.Identity](t, "Identity", hello)
-	return e
 }
 
 // stop is the desktop's graceful Quit: the retirement of this run and its

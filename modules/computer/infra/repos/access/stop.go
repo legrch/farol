@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	stop "github.com/legrch/farol/modules/computer/domain/journal"
@@ -51,6 +52,52 @@ func (s *Store) restoreStopLedger() error {
 	s.stops = parsed
 	s.stopLedgerDigest = digest(raw)
 	s.stopPresent = true
+	if parsed.Pending() {
+		// Its writer held this store, which is held here: that lifetime is over.
+		s.inheritedStopID = parsed.Entries[len(parsed.Entries)-1].Request.OperationID
+	}
+	return nil
+}
+
+// SettleInheritedStop releases the original Stop an earlier lifetime of this
+// store left unfinished, and reports whether one still restricts. proven is the
+// caller's word that a fresh start found no member and no shell command of that
+// lifetime left. Nothing is written and nothing of the Stop is acknowledged or
+// repeated: the next lifetime reads the same entry and asks again.
+func (s *Store) SettleInheritedStop(ctx context.Context, proven bool) (held bool, err error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if err := s.checkStorage(ctx); err != nil {
+		return false, err
+	}
+	if proven && s.inheritedStopID != "" {
+		s.stops.Released = s.inheritedStopID
+	}
+	return s.stops.Pending(), nil
+}
+
+// ForgetReleasedStop drops the released Stop: the owner has connected over what
+// it left, so no later start asks him again. Nothing of it is acknowledged or
+// repeated.
+func (s *Store) ForgetReleasedStop(ctx context.Context) error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if err := s.checkStorage(ctx); err != nil {
+		return err
+	}
+	next, held := s.stops.WithoutReleased()
+	if !held {
+		return nil
+	}
+	raw, err := encodeStopLedger(s.binding, next)
+	if err != nil {
+		return err
+	}
+	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
+		s.poisoned = true
+		return err
+	}
+	s.stops, s.stopLedgerDigest = next, digest(raw)
 	return nil
 }
 
@@ -121,6 +168,37 @@ func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) 
 	return s.stops.Clone(), nil
 }
 
+// admission is the ledger with request, which it does not hold yet, admitted,
+// and its bytes. A full one gives up its oldest history until the whole Stop
+// fits: never custody that still binds or certifies.
+func (s *Store) admission(request stop.StopRequest) (stop.StopLedger, []byte, error) {
+	history := s.stops
+	for {
+		next, _, err := history.Begin(request)
+		if err == nil {
+			raw, encoded := encodeStopLedger(s.binding, next)
+			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
+				return next, raw, nil
+			}
+			err = stop.ErrStopCapacity
+		}
+		if !errors.Is(err, stop.ErrStopCapacity) {
+			return stop.StopLedger{}, nil, err
+		}
+		var retired bool
+		if history, retired = history.Retire(s.certifies); !retired {
+			return stop.StopLedger{}, nil, stop.ErrStopCapacity
+		}
+	}
+}
+
+// certifies reports whether a recorded transition names this Stop as its parent.
+func (s *Store) certifies(operationID string) bool {
+	return slices.ContainsFunc(s.journal.Entries, func(e stop.Entry) bool {
+		return e.Parent != nil && e.Parent.ParentOperationID == operationID
+	})
+}
+
 // BeginStop admits only the original parent. The FIRST durable witness and
 // admission record both finish readback before returning first=true. Existing
 // identity is strictly observational; competing requests cannot dispatch.
@@ -145,13 +223,9 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 	if s.transitionRestricted() {
 		return stop.StopEntry{}, false, stop.ErrStopPending
 	}
-	next, first, err := s.stops.Begin(request)
-	if err != nil || !first {
+	next, raw, err := s.admission(request)
+	if err != nil {
 		return stop.StopEntry{}, false, err
-	}
-	raw, err := encodeStopLedger(s.binding, next)
-	if err != nil || !stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
-		return stop.StopEntry{}, false, stop.ErrStopCapacity
 	}
 	if !s.stopPresent {
 		if err = s.disk.markStopWitness(); err == nil {

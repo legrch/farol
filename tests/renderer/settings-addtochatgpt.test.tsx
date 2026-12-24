@@ -103,7 +103,8 @@ describe("Setup Add to ChatGPT page", () => {
       "No additional sign-in" +
         "Choose None in the app’s authentication settings. Your ChatGPT account stays signed in separately.",
     ]);
-    expect(h.button("Save app name")).toBeUndefined();
+    // Nothing is chosen yet: the prefilled name still has to be saved.
+    expect(h.button("Save app name")).toBeTruthy();
     expect(h.host.querySelector('[role="status"]')?.textContent).not.toContain(
       "Enter 1–64",
     );
@@ -399,7 +400,7 @@ describe("Setup Add to ChatGPT page", () => {
   it.each([
     [
       "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
-      "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel.",
+      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
     ],
     [
       "CHATGPT_COMPOSER_DRAFT_PRESENT",
@@ -456,15 +457,15 @@ describe("Setup Add to ChatGPT page", () => {
       "Waiting for confirmation",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "This Mac has not received confirmation. Check the saved result, or compare the app’s tunnel ID with the connection shown above.",
+      // Farol reads the saved result itself; only the app's own setting is
+      // the owner's to check.
+      "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above.",
     );
     expect(texts(status, "button")).toEqual(["Refresh status"]);
     const test = h.button("Test in ChatGPT")!;
     expect(test.disabled).toBe(true);
     expect(test.getAttribute("aria-describedby")).toBe("setup-test-blocked");
-    expect(test.title).toBe(
-      "Check the saved result first. The earlier test has no confirmed outcome.",
-    );
+    expect(test.title).toBe("The earlier test has no confirmed outcome yet.");
     expect(h.host.querySelector("#setup-test-blocked")?.textContent).toBe(
       "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result.",
     );
@@ -538,6 +539,27 @@ describe("Setup Add to ChatGPT page", () => {
     expect(
       h.sent().filter((c) => c.kind === "connector.verify-separate-app"),
     ).toHaveLength(1);
+  });
+
+  it("offers the test again after its confirmation dialog is cancelled", async () => {
+    const h = await attach({ value: unconfirmed() });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+      snapshot: h.configuration(),
+    }));
+    const tests = () =>
+      h.sent().filter((c) => c.kind === "connector.verify-separate-app");
+    await act(async () => h.button("Test in ChatGPT")!.click());
+    await vi.waitFor(() => expect(tests()).toHaveLength(1));
+    await h.navigate("attachment");
+    expect(h.gate().querySelector("strong")?.textContent).not.toBe(
+      "The check stopped",
+    );
+    const test = h.button("Test in ChatGPT")!;
+    expect(test.disabled).toBe(false);
+    await act(async () => test.click());
+    await vi.waitFor(() => expect(tests()).toHaveLength(2));
   });
 
   it("reads a pending confirmation on arrival and says what it found", async () => {

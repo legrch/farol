@@ -2,17 +2,17 @@ import { unresolvedStageCodes } from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
-    "A connector command or check was still running, so Farol did not restart.",
+    "Wait for the connection action in progress to finish before restarting.",
   UPDATE_TASK_ROUTE_NEEDS_DRAIN:
     "A task was not idle, or its state could not be read, so Farol did not restart.",
   UPDATE_BROWSER_OPEN:
     "Close open ChatGPT tabs before restarting so browser work is not interrupted.",
   UPDATE_BROWSER_BUSY:
-    "ChatGPT was busy with a reply, sign-in, popup or voice session, so Farol did not restart.",
+    "Wait for the active ChatGPT response, sign-in, popup or voice session to finish before restarting.",
   UPDATE_BROWSER_DRAFT:
-    "ChatGPT held an unsent draft or attachment, so Farol did not restart. Send or clear it first.",
+    "Send or clear the unsent ChatGPT draft and attachments before restarting.",
   UPDATE_BROWSER_STATE_UNKNOWN:
-    "Farol could not tell whether ChatGPT was idle, so it did not restart. Keep your current work before you restart.",
+    "Farol could not confirm that ChatGPT is idle, so it did not restart. Keep your current work before you restart.",
   UPDATE_BROWSER_RELEASE_UNCONFIRMED:
     "Farol could not confirm that ChatGPT resumed. Quit Farol and reopen it before updating.",
   UPDATE_WORK_PENDING:
@@ -37,13 +37,13 @@ const messages: Readonly<Record<string, string>> = {
     "A newer Farol is available that this version can’t install by itself. Download it from the releases page.",
   UPDATE_STATE_UNREADABLE: "Farol couldn’t read its update status.",
   UPDATE_VERIFICATION_RECOVERY_REQUIRED:
-    "An earlier package check did not finish. Its files are saved. Review Diagnostics to recover that check before updating.",
+    "An earlier package check did not finish. Its files are saved. Farol checks them again the next time it starts.",
   UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED:
-    "Farol could not confirm that an interrupted update download left no unfinished package check. Its files are kept. Review Diagnostics before updating again; do not repeat the download.",
+    "Farol could not confirm that an interrupted update download left no unfinished package check. Its files are kept, and Farol checks them again the next time it starts.",
   UPDATE_DOWNLOAD_STAGE_CHANGED:
-    "The folder of an interrupted update download changed while Farol was cleaning it up. Nothing was deleted. Review Diagnostics before updating again.",
+    "The folder of an interrupted update download changed while Farol was cleaning it up. Nothing was deleted. Farol checks it again the next time it starts.",
   UPDATE_DOWNLOAD_STAGE_DISPLACED:
-    "Farol moved an interrupted update download aside to clean it up and could not put it back. Its files are kept. Review Diagnostics before updating again.",
+    "Farol moved an interrupted update download aside to clean it up and could not put it back. Its files are kept, and Farol checks them again the next time it starts.",
 };
 
 // Why a check or a download stopped, each with its one next step. Nothing was
@@ -93,7 +93,7 @@ const adoptionResultCodes: ReadonlySet<string> = new Set([
 
 export function updateBlockMessage(
   code: string,
-  fallback = "Farol can’t restart safely yet. Review active work and Diagnostics before updating.",
+  fallback = "Farol can’t restart safely yet.",
 ): string {
   return messages[code] ?? fallback;
 }
@@ -120,7 +120,7 @@ export function updateResultMessage(
   retryAt?: number,
 ): string {
   if (phase === "unavailable")
-    return "Farol cannot confirm update availability in this session. Review Diagnostics before another check.";
+    return "Farol cannot confirm update availability in this session.";
   if (code === "UPDATE_NETWORK_FAILURE")
     return "Farol couldn't get update data from GitHub. Check your connection before trying again.";
   if (code === "UPDATE_VERIFICATION_RECOVERY_REQUIRED") return messages[code]!;
@@ -135,6 +135,6 @@ export function updateResultMessage(
   // Recovery verifies the retained package again, at the next start.
   if (code === "UPDATE_DISK_FULL") return messages[code]!;
   return recoveryRequired
-    ? "The update result needs recovery. Check Diagnostics and the installed version before another update action."
-    : "The update did not finish. Check Diagnostics and the installed version before trying again.";
+    ? "The update result needs recovery. Farol checks it again the next time it starts."
+    : "The update did not finish. Check for updates to try again.";
 }

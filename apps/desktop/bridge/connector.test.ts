@@ -13,6 +13,7 @@ import {
 import { ComputerBridge } from "./computer.ts";
 import { ConnectorProcessBridge, connectorProcessMethods } from "./process.ts";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
+import { ConnectorVerificationBridge } from "./verification.ts";
 import { Decoder, frame, parseJSON } from "./frame.ts";
 import {
   maxFrameBytes,
@@ -911,7 +912,7 @@ it("accepts one slow catalogue after 2s using its bounded explicit socket deadli
     ),
   ).toHaveLength(1);
 
-  // Other socket methods retain the original 2s deadline and terminal fence.
+  // A call with no deadline of its own gets the same budget and terminal fence.
   const ordinary = f.client.request(
     "computer.workspace.list",
     {},
@@ -920,7 +921,7 @@ it("accepts one slow catalogue after 2s using its bounded explicit socket deadli
   const rejected = expect(ordinary).rejects.toMatchObject(
     error("unknown", "response_timeout"),
   );
-  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.advanceTimersByTimeAsync(18_000);
   await rejected;
   expect(f.socket.destroyed).toBe(true);
   expect(f.factory).toHaveBeenCalledTimes(1);
@@ -964,6 +965,131 @@ it("terminates an unanswered catalogue at its finite 18s deadline without replay
     f.client.request("computer.workspace.catalogue", {}),
   ).rejects.toMatchObject(error("unavailable", "connector_unavailable"));
   expect(f.factory).toHaveBeenCalledTimes(1);
+});
+
+it("waits for Go's whole execution lease before it gives a search up", async () => {
+  // The tools pass no deadline of their own: the stream's is what they get.
+  const f = await ready();
+  const selected = {
+    ownerId: "owner",
+    sessionId: "session",
+    taskId: "task",
+    taskEpoch: "1",
+    participantId: "participant",
+    turnId: "turn",
+    generation: "1",
+    callId: "long-search",
+    workspaceId: "workspace",
+    relativePath: ".",
+    pattern: "needle",
+  };
+  const pending = new ComputerBridge(f.client).search(selected, {
+    requestId: "long-search",
+    context,
+  });
+  const sent = requestAt(f.socket);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(f.socket.destroyed).toBe(false);
+  const { pattern: _, ...named } = selected;
+  f.socket.receive(
+    response(sent.id, {
+      ...named,
+      pattern: "needle",
+      matches: [],
+      resultLimited: false,
+      scanLimited: true,
+    }),
+  );
+  await expect(pending).resolves.toMatchObject({ status: "ok" });
+});
+
+// Sends one effect with no deadline of its own, as the change bridge does.
+function queuedEffect(
+  f: Awaited<ReturnType<typeof ready>>,
+  operationId: string,
+) {
+  const pending = f.client.request(effectMethods[0]!, {}, { operationId });
+  return { pending, id: requestAt(f.socket).id };
+}
+
+it("lets a status observation wait behind a 12 s catalogue", async () => {
+  // The core serves the observation after the catalogue, not beside it.
+  const f = await ready();
+  const catalogue = f.client.request("computer.workspace.catalogue", {});
+  const first = requestAt(f.socket);
+  const { binding } = endpoint();
+  const status = new ConnectorVerificationBridge(f.client, {
+    binding,
+  }).observe();
+  const second = requestAt(f.socket);
+  await vi.advanceTimersByTimeAsync(12_000);
+  f.socket.receive(response(first.id));
+  f.socket.receive(response(second.id, { binding } as unknown as Json));
+  await expect(catalogue).resolves.toMatchObject({ status: "ok" });
+  await expect(status).resolves.toEqual({ binding });
+  expect(f.socket.destroyed).toBe(false);
+});
+
+it("counts the engine's silence, not the age of a queued call", async () => {
+  const f = await ready();
+  const first = queuedEffect(f, "first");
+  const second = queuedEffect(f, "second");
+  await vi.advanceTimersByTimeAsync(15_000);
+  f.socket.receive(effectResponse(first.id, "first"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  f.socket.receive(effectResponse(second.id, "second"));
+  await expect(first.pending).resolves.toMatchObject({ status: "ok" });
+  await expect(second.pending).resolves.toMatchObject({ status: "ok" });
+  expect(f.socket.destroyed).toBe(false);
+});
+
+it("gives a queued call up after 30 s however busy the engine stays", async () => {
+  const f = await ready();
+  const ahead = ["a", "b", "c"].map((name) => queuedEffect(f, name));
+  const last = queuedEffect(f, "last");
+  const unknown = expect(last.pending).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  for (const [index, name] of ["a", "b", "c"].entries()) {
+    await vi.advanceTimersByTimeAsync(9_000);
+    f.socket.receive(effectResponse(ahead[index]!.id, name));
+    await ahead[index]!.pending;
+  }
+  await vi.advanceTimersByTimeAsync(2_999);
+  expect(f.socket.destroyed).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
+});
+
+it("does not let the answer of a later call extend an earlier one", async () => {
+  const f = await ready();
+  const hung = queuedEffect(f, "hung");
+  const later = queuedEffect(f, "later");
+  const unknown = expect(hung.pending).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+  f.socket.receive(effectResponse(later.id, "later"));
+  await later.pending;
+  await vi.advanceTimersByTimeAsync(8_000);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
+});
+
+it("keeps a deadline its caller named, whatever was answered before it", async () => {
+  const f = await ready();
+  const first = queuedEffect(f, "first");
+  const named = f.client.request(methods[0]!, {}, { timeoutMs: 18_000 });
+  const unknown = expect(named).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  await vi.advanceTimersByTimeAsync(15_000);
+  f.socket.receive(effectResponse(first.id, "first"));
+  await first.pending;
+  await vi.advanceTimersByTimeAsync(3_000);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
 });
 
 it("rejects operation IDs, invalid IDs/deadlines/body and oversized frames before writing", async () => {
@@ -2250,14 +2376,15 @@ it.each([
       for (let n = 0; n < 32; n++) {
         outcomes.push(
           f.client
-            .request(methods[0]!, {}, { id: `ordinary-${n}` })
+            // Two of them, since one alone may have sixteen calls out.
+            .request(methods[n % 2]!, {}, { id: `ordinary-${n}` })
             .catch((error: unknown) => error),
         );
         ordinary.push(f.calls.at(-1)!);
       }
-      expect(ordinary.every((request) => request.method === methods[0])).toBe(
-        true,
-      );
+      expect(
+        ordinary.every((request, n) => request.method === methods[n % 2]),
+      ).toBe(true);
       expect(new Set(ordinary.map((request) => request.id)).size).toBe(32);
     };
     try {
@@ -2273,7 +2400,7 @@ it.each([
       }
       const sent = f.calls.length;
       await expect(
-        f.client.request(methods[0]!, {}, { id: "ordinary-overflow" }),
+        f.client.request(methods[2]!, {}, { id: "ordinary-overflow" }),
       ).rejects.toBeInstanceOf(RequestNotSentError);
       for (const selected of ["health", "polling"] as const)
         await expect(
@@ -2398,3 +2525,83 @@ it("does not accept a duplicate original late diagnostic after consuming its cor
     await f.client.close();
   }
 });
+
+const handoffReads = [
+  "task.handoff.catalogue",
+  "task.handoff.list",
+  "task.handoff.status",
+  "task.handoff.result",
+  "task.handoff.operation",
+];
+const handoffEffects = [
+  "task.handoff.create",
+  "task.handoff.message",
+  "task.handoff.continue",
+  "task.handoff.stop",
+];
+function handoffIdentity(
+  names: readonly string[] = [...handoffReads, ...handoffEffects],
+): Identity {
+  return {
+    ...identity(),
+    capabilities: [...identity().capabilities, ...names],
+  };
+}
+
+// The handshake itself refuses a name given twice.
+it.each([...handoffReads, ...handoffEffects])(
+  "sends %s only where the identity names it once, an effect only beside every read",
+  async (method) => {
+    const effect = handoffEffects.includes(method);
+    const all = [...handoffReads, ...handoffEffects];
+    for (const names of [
+      [],
+      all.filter((name) => name !== method),
+      ...(effect
+        ? handoffReads.map((read) => all.filter((n) => n !== read))
+        : []),
+    ]) {
+      const f = await ready(handoffIdentity(names));
+      await expect(
+        f.client.request(method, {}, effect ? { operationId: "original" } : {}),
+      ).rejects.toMatchObject(
+        error("unsupported", "connector_method_unsupported"),
+      );
+      expect(f.socket.writes).toHaveLength(2);
+      expect(f.client.hasUnresolvedEffect).toBe(false);
+    }
+  },
+);
+
+it("sends the handoff reads alone where no effect is named", async () => {
+  const f = await ready(handoffIdentity(handoffReads));
+  const pending = f.client.request("task.handoff.list", {}, { id: "list" });
+  expect(requestAt(f.socket).method).toBe("task.handoff.list");
+  expect(requestAt(f.socket).params).not.toHaveProperty("operationId");
+  f.socket.receive(response("list"));
+  await expect(pending).resolves.toMatchObject({ status: "ok" });
+});
+
+it.each(handoffEffects)(
+  "carries %s with its operation id and remembers a lost answer",
+  async (method) => {
+    const f = await ready(handoffIdentity());
+    await expect(f.client.request(method, {})).rejects.toMatchObject(
+      error("refused", "connector_operation_id_required"),
+    );
+    const pending = f.client.request(method, {}, { operationId: "original" });
+    expect(requestAt(f.socket)).toMatchObject({
+      method,
+      params: { context, operationId: "original" },
+    });
+    const rejected = expect(pending).rejects.toMatchObject({
+      state: "unknown",
+    });
+    f.socket.emit("end");
+    await rejected;
+    expect(f.client.hasUnresolvedEffect).toBe(true);
+    expect(f.client.terminal).toMatchObject({ submittedEffectCount: 1 });
+    expect(f.factory).toHaveBeenCalledTimes(1);
+    expect(f.socket.writes).toHaveLength(3);
+  },
+);

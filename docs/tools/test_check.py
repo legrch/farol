@@ -108,6 +108,10 @@ This Mac has folders. Diagnostics can be useful evidence.
         (self.root / name).unlink()
         self.assertTrue(any("stale placement exception" in error for error in self.errors()))
 
+    def test_an_emptied_page_is_refused(self):
+        self.write("docs/setup.md", "\n")
+        self.assertTrue(any("docs/setup.md: empty page" in error for error in self.errors()))
+
     def test_links_outside_reader_pages_are_checked(self):
         self.write("docs/reference/modules/chat/lifecycle.md", "# Lifecycle\n\n[Missing](absent.md)\n")
         self.assertTrue(any("missing target: absent.md" in error for error in self.errors()))

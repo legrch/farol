@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"slices"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -24,11 +25,15 @@ func (s *Service) next() (audit.Reference, bool) {
 	if s.Ends == nil {
 		return audit.Reference{}, false
 	}
-	read := s.read(s.current())
-	if read.Incomplete || read.Corrupt > 0 {
-		return audit.Reference{}, false
+	if !s.known {
+		read := s.read(s.current())
+		if read.Incomplete || read.Corrupt > 0 {
+			return audit.Reference{}, false
+		}
+		s.executions = slices.DeleteFunc(slices.Clone(read.Entries), func(entry audit.Entry) bool { return entry.Execution == nil })
+		s.known = true
 	}
-	return s.observer.Next(read.Entries, s.Clock.Now().UnixMilli())
+	return s.observer.Next(s.executions, s.Clock.Now().UnixMilli())
 }
 
 func (s *Service) observed(reference audit.Reference, result string) {

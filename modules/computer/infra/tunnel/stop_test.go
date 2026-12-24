@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestStopEndsAClientThatIgnoresTerm(t *testing.T) {
@@ -239,4 +241,57 @@ func TestStateNoticesALaterEndOfALostGroup(t *testing.T) {
 	if len(f.signals()) != 0 {
 		t.Fatalf("events %q", f.events)
 	}
+}
+
+// A supervisor that never started anything owns nothing, and yet a client may
+// have been left: only a free lock says none was.
+func TestStopAsksTheLockWhereItOwnsNothing(t *testing.T) {
+	h := newHarness(t, "ready")
+	var waits atomic.Int32
+	after := h.supervisor.system.after
+	h.supervisor.system.after = func(d time.Duration) <-chan time.Time {
+		waits.Add(1)
+		return after(d)
+	}
+	// A first run made no lock: the answer is immediate and nothing is made.
+	must(t, h.supervisor.Stop())
+	if waits.Load() != 0 || exists(lockFile(h.root)) {
+		t.Fatalf("%d waits, a lock %t", waits.Load(), exists(lockFile(h.root)))
+	}
+	must(t, ensureRoots(h.root))
+	held, err := tryLock(lockFile(h.root))
+	must(t, err)
+	defer held.Close()
+	h.supervisor.limits.held = 200 * time.Millisecond
+	for range 2 {
+		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Fatalf("beside a client: %v", err)
+		}
+	}
+	if h.supervisor.State() != (client.TunnelState{}) || waits.Load() == 0 {
+		t.Fatalf("state: %+v, %d waits", h.supervisor.State(), waits.Load())
+	}
+	// A client that ends while the Stop waits for it.
+	h.supervisor.limits.held = 30 * time.Second
+	waiting := h.waiting()
+	stopped := later(h.supervisor.Stop)
+	<-waiting
+	must(t, held.Close())
+	must(t, within(t, "stop", stopped))
+}
+
+func TestUnownedWaitsForTheLockUnderTheRoot(t *testing.T) {
+	root := t.TempDir()
+	must(t, Unowned(root))
+	held, err := tryLock(lockFile(root))
+	must(t, err)
+	defer held.Close()
+	stopped := later(func() error { return Unowned(root) })
+	select {
+	case err := <-stopped:
+		t.Fatalf("did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	must(t, held.Close())
+	must(t, within(t, "stop", stopped))
 }

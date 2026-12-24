@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  inspectCodexMessageHostContract,
   inspectCodexTaskTitleHostContract,
   inspectCodexProjectTasksHostContract,
 } from "../../apps/desktop/provider/contract";
@@ -730,6 +731,67 @@ describe("installed Codex saved-project handoff schema", () => {
     ).rejects.toThrow("CODEX_HOST_HANDOFF_UNAVAILABLE");
   });
 
+  // Names what the rows of thread/turns/list refer to, as a newer Codex does,
+  // and leaves no definition called Turn behind.
+  const renamedRows = async (
+    change: (row: Record<string, any>) => void = () => undefined,
+  ) => {
+    const root = await schemaRoot();
+    await changeSchema(root, "v2/ThreadTurnsListResponse.json", (schema) => {
+      const row = schema.definitions.Turn;
+      delete schema.definitions.Turn;
+      schema.definitions.ThreadTurnsListTurn = row;
+      schema.properties.data.items = ref("ThreadTurnsListTurn");
+      change(row);
+    });
+    return root;
+  };
+
+  it("proves the turn rows by the definition they name", async () => {
+    await expect(
+      inspectCodexHandoffHostContract(
+        await renamedRows((row) => {
+          row.properties.metadata = { anyOf: [ref("Page"), typed("null")] };
+        }),
+        "codex-cli 0.177.4",
+      ),
+    ).resolves.toMatchObject({ projectBoundCreateStatus: true });
+  });
+
+  it.each<[string, (row: Record<string, any>) => void]>([
+    ["no id", (row) => delete row.properties.id],
+    ["an id that is no string", (row) => (row.properties.id = typed("number"))],
+    ["no status", (row) => delete row.properties.status],
+    ["a status of another kind", (row) => (row.properties.status = ref("X"))],
+    ["an optional id", (row) => (row.required = ["status"])],
+    ["an optional status", (row) => (row.required = ["id"])],
+    ["no object type", (row) => delete row.type],
+  ])("refuses renamed turn rows with %s", async (_name, change) => {
+    await expect(
+      inspectCodexHandoffHostContract(
+        await renamedRows(change),
+        "codex-cli 0.177.4",
+      ),
+    ).rejects.toThrow("CODEX_HOST_HANDOFF_UNAVAILABLE");
+  });
+
+  // A sound definition called Turn says nothing about rows that name another.
+  it.each([
+    ["a definition that is not there", ref("Missing")],
+    ["a definition that lacks the fields", ref("Empty")],
+    ["no definition", { type: "object" }],
+    ["a reference out of the schema", { $ref: "Turn.json" }],
+  ])("refuses turn rows that name %s", async (_name, items) => {
+    const root = await schemaRoot();
+    await changeSchema(root, "v2/ThreadTurnsListResponse.json", (schema) => {
+      schema.definitions.Empty = { type: "object", properties: {} };
+      schema.properties.data.items = items;
+    });
+    await expect(
+      inspectCodexHandoffHostContract(root, "codex-cli 0.177.4"),
+    ).rejects.toThrow("CODEX_HOST_HANDOFF_UNAVAILABLE");
+  });
+
   it("refuses a host without project-bound thread creation", async () => {
     const root = await schemaRoot({
       "v2/ThreadStartParams.json": {
@@ -1089,4 +1151,108 @@ describe("independent completed-parent follow-up schema witness", () => {
     );
     expect(version.schemaSha256).not.toBe(after.schemaSha256);
   });
+});
+
+const noClientMessageId = async (root: string) => {
+  await changeSchema(root, "v2/TurnStartParams.json", (schema) => {
+    delete schema.properties.clientUserMessageId;
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    delete schema.definitions.TurnStartParams.properties.clientUserMessageId;
+  });
+};
+const noClientId = (root: string) =>
+  changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
+    for (const variant of schema.definitions.ThreadItem.oneOf)
+      delete variant.properties.clientId;
+  });
+
+const noItemOrder = async (root: string) => {
+  await changeSchema(root, "v2/ThreadItemsListParams.json", (schema) => {
+    delete schema.properties.sortDirection;
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    delete schema.definitions.ThreadItemsListParams.properties.sortDirection;
+  });
+};
+
+/**
+ * A follow-up host that also takes a client message ID, gives it back and lists
+ * a turn's items oldest first.
+ */
+async function messageSchemaRoot(): Promise<string> {
+  const root = await followupSchemaRoot();
+  await changeSchema(root, "v2/ThreadItemsListParams.json", (schema) => {
+    schema.properties.sortDirection = nullableRef("SortDirection");
+    schema.definitions = {
+      ...schema.definitions,
+      SortDirection: { type: "string", enum: ["asc", "desc"] },
+    };
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    schema.definitions.ThreadItemsListParams.properties.sortDirection =
+      nullableRef("SortDirection");
+  });
+  await changeSchema(root, "v2/TurnStartParams.json", (schema) => {
+    schema.properties.clientUserMessageId = optional("string");
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    schema.definitions.TurnStartParams.properties.clientUserMessageId =
+      optional("string");
+  });
+  await changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
+    schema.definitions.ThreadItem.oneOf.push({
+      type: "object",
+      required: ["id", "type"],
+      properties: {
+        id: typed("string"),
+        type: { type: "string", enum: ["userMessage"] },
+        clientId: optional("string"),
+      },
+    });
+  });
+  return root;
+}
+
+describe("independent lost-start message schema witness", () => {
+  it("names a separate digest bound to the baseline snapshot", async () => {
+    const root = await messageSchemaRoot();
+    const base = await inspectCodexHandoffHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    const witness = await inspectCodexMessageHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    expect(witness).toEqual({
+      kind: "codex-message-schema/v1",
+      protocol: "codex-app-server/v2",
+      baseSchemaSha256: base.schemaSha256,
+      schemaSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    });
+    expect(witness.schemaSha256).not.toBe(base.schemaSha256);
+  });
+
+  it.each([
+    ["neither field", [noClientMessageId, noClientId]],
+    ["a turn start that takes no client message ID", [noClientMessageId]],
+    ["a user message that gives none back", [noClientId]],
+    ["an item list that takes no order", [noItemOrder]],
+  ])(
+    "keeps handoff and follow-up and refuses only itself for %s",
+    async (_name, without) => {
+      const root = await messageSchemaRoot();
+      for (const drop of without) await drop(root);
+      await expect(
+        inspectCodexHandoffHostContract(root, "codex-cli 0.200.0"),
+      ).resolves.toMatchObject({ projectBoundCreateStatus: true });
+      await expect(
+        inspectCodexFollowupHostContract(root, "codex-cli 0.200.0"),
+      ).resolves.toMatchObject({ kind: "codex-followup-schema/v1" });
+      await expect(
+        inspectCodexMessageHostContract(root, "codex-cli 0.200.0"),
+      ).rejects.toThrow("CODEX_HOST_MESSAGE_UNAVAILABLE");
+    },
+  );
 });

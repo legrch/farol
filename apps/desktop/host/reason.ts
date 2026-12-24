@@ -1,4 +1,7 @@
+import type { Dialog } from "electron";
+import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
+import type { PrimaryStartup } from "./single";
 import { BridgeError } from "../bridge/client";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
@@ -87,13 +90,29 @@ const PREVIOUS_DRAIN_FAILURE_CODES = new Set([
   "GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED",
 ]);
 
-// First-launch adoption failures and an update relaunch out of time are the
-// startup failures a recipient can act on, and the process has no window yet:
-// these are shown in a native error box and repeated in the stderr remedy. Keyed by closed code, never by text.
-const USER_NOTICES: ReadonlyMap<
-  string,
-  Readonly<{ title: string; message: string }>
-> = new Map([
+// A startup failure comes before any window, so without a native box it ends in
+// silence. These are the words for the owner; the developer's remedy stays in
+// the stderr report. A code listed here also gives the report its remedy. Keyed
+// by closed code, never by text.
+type StartupNotice = Readonly<{ title: string; message: string }>;
+
+const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
+  [
+    "DESKTOP_DISK_FULL",
+    {
+      title: "Your disk is full",
+      message:
+        "Farol could not write to your disk because it is full, so it did not start. Free up some space, then open Farol again.",
+    },
+  ],
+  [
+    "DESKTOP_DISK_READ_ONLY",
+    {
+      title: "Your disk is read-only",
+      message:
+        "Farol could not write to your disk because it is read-only, so it did not start. Restart your Mac, then open Farol again.",
+    },
+  ],
   [
     PROFILE_NEWER_THAN_BUILD_CODE,
     {
@@ -107,23 +126,23 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol did not open after the update",
       message:
-        "Farol could not finish checking the update in time, so it did not start; open Farol again in a few minutes.",
+        "Farol could not finish checking the update in time, so it did not start. Your folders were not changed. Open Farol again in a few minutes.",
     },
   ],
   [
     "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
     {
-      title: "Farol installation needs review",
+      title: "Farol installation is not confirmed",
       message:
-        "Farol cannot confirm that its installation finished. If the installer is still running, wait for it to end and open Farol again. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
+        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
     },
   ],
   [
     "UPDATE_INSTALLER_RECORD_DISK_FULL",
     {
-      title: "Not enough disk space",
+      title: "Your disk is full",
       message:
-        "Farol could not finish recording its installation because the disk is full. Free disk space and open Farol again.",
+        "Farol could not finish recording its installation because the disk is full, so it did not start. Free up some space, then open Farol again.",
     },
   ],
   [
@@ -131,7 +150,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol can't verify this copy yet",
       message:
-        "Connect to the internet to verify Farol on first launch, then open Farol again.",
+        "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
     },
   ],
   [
@@ -139,7 +158,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol can't verify this copy yet",
       message:
-        "GitHub is limiting requests from this network, so Farol couldn't check this copy. Wait up to an hour, then open Farol again.",
+        "GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Wait up to an hour, then open Farol again.",
     },
   ],
   [
@@ -147,7 +166,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol can't verify this copy",
       message:
-        "GitHub no longer has this version's release file. Download Farol from its releases page.",
+        "GitHub no longer has this version's release file, so Farol could not check this copy and did not start. Nothing was changed. Download Farol from its releases page.",
     },
   ],
   [
@@ -155,7 +174,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol isn't a published release",
       message:
-        "This copy of Farol isn't a published release. Download Farol from its releases page.",
+        "This copy of Farol isn't a published release. Nothing was changed. Download Farol from its releases page.",
     },
   ],
   [
@@ -163,7 +182,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol doesn't match its release",
       message:
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
     },
   ],
   [
@@ -171,17 +190,57 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol doesn't match its release",
       message:
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
     },
   ],
 ]);
 
-/** The user-facing notice for a recoverable startup code, or null. */
+const UNLISTED_NOTICE: StartupNotice = {
+  title: "Farol could not start",
+  message:
+    "Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.",
+};
+const UNCONFIRMED_NOTICE: StartupNotice = {
+  title: "Farol could not confirm its start",
+  message:
+    "Farol could not tell how its start ended, so it closed. Your folders were not changed. Keep Farol's saved data and open Farol again. If this happens again, report the code below.",
+};
+
+// A launch beside a running update leaves at once and shows nothing: a box
+// would keep this process open while the update helper opens the new version,
+// which it does only once.
+const BESIDE_AN_UPDATE_CODES = new Set([
+  "STARTUP_PROMOTION_BUSY",
+  "UPDATE_HELPER_EXIT_UNCONFIRMED",
+]);
+
+/** The owner's notice for a startup failure, or null beside a running update. */
 export function desktopStartupFailureNotice(
   code: string,
-): Readonly<{ title: string; message: string }> | null {
-  return USER_NOTICES.get(code) ?? null;
+  outcomeUnknown = false,
+): StartupNotice | null {
+  if (BESIDE_AN_UPDATE_CODES.has(code)) return null;
+  const { title, message } = outcomeUnknown
+    ? UNCONFIRMED_NOTICE
+    : (USER_NOTICES.get(code) ?? UNLISTED_NOTICE);
+  return { title, message: `${message}\n\nCode: ${code}` };
 }
+
+function outcomeUnconfirmed(error: unknown, code: string): boolean {
+  return (
+    (error instanceof BridgeError && error.state === "unknown") ||
+    (error instanceof StartupBoundaryFailure && error.outcomeUnknown) ||
+    code === "GO_CORE_UNKNOWN"
+  );
+}
+
+// A full or read-only disk fails whichever write comes first, under a system
+// message that names a private path: the errno says which of the two it is.
+const DISK_FAILURE_CODES: Readonly<Record<string, string>> = {
+  ENOSPC: "DESKTOP_DISK_FULL",
+  EDQUOT: "DESKTOP_DISK_FULL",
+  EROFS: "DESKTOP_DISK_READ_ONLY",
+};
 
 export function desktopStartupFailureCode(error: unknown): string {
   if (error instanceof BridgeError) {
@@ -201,6 +260,10 @@ export function desktopStartupFailureCode(error: unknown): string {
         return "GO_CORE_FAILURE";
     }
   }
+  const errno = (error as NodeJS.ErrnoException | null | undefined)?.code;
+  const disk =
+    typeof errno === "string" ? DISK_FAILURE_CODES[errno] : undefined;
+  if (disk) return disk;
   const message = error instanceof Error ? error.message : "";
   return SAFE_FAILURE_CODE.test(message) ? message : "DESKTOP_STARTUP_FAILED";
 }
@@ -216,11 +279,8 @@ export function desktopStartupFailureReport(
       : environment === "owner-preview"
         ? "Farol Preview"
         : "Farol";
-  const notice = desktopStartupFailureNotice(code);
-  const outcomeUnknown =
-    (error instanceof BridgeError && error.state === "unknown") ||
-    (error instanceof StartupBoundaryFailure && error.outcomeUnknown) ||
-    code === "GO_CORE_UNKNOWN";
+  const notice = USER_NOTICES.get(code);
+  const outcomeUnknown = outcomeUnconfirmed(error, code);
   const remedy =
     code === "DEV_SECONDARY_DISPLAY_UNAVAILABLE"
       ? "No non-primary display is available. Connect a second display, then run task dev -- --display=secondary again."
@@ -256,14 +316,79 @@ export function desktopStartupFailureReport(
 }
 
 // A native notice is modal: it holds the exit until someone dismisses it. A
-// launch nobody is watching (E2E harness, CI, an explicit non-interactive
-// run) must never get one, or it would block instead of exiting.
-export function startupNoticeAllowed(env: NodeJS.ProcessEnv): boolean {
+// launch nobody is watching (E2E harness, CI, an explicit non-interactive or
+// hidden run) must never get one, or it would block instead of exiting.
+export function startupNoticeAllowed(
+  env: NodeJS.ProcessEnv,
+  argv: readonly string[],
+): boolean {
   return (
+    !argv.includes("--owner-background-only") &&
+    !argv.includes("--preview-window-mode=hidden") &&
     env.FAROL_E2E !== "1" &&
     env.FAROL_NONINTERACTIVE !== "1" &&
     (env.CI === undefined || env.CI === "" || env.CI === "false")
   );
+}
+
+// What the owner can do about a window that did not open, by its cause.
+const WINDOW_FAILURE_ADVICE: Readonly<Record<string, string>> = {
+  DESKTOP_DISK_FULL:
+    "Your disk is full. Free up some space, then open the window again.",
+  DESKTOP_DISK_READ_ONLY:
+    "Your disk is read-only. Restart your Mac, then open Farol again.",
+};
+
+/**
+ * A window that could not open after startup, told as a failed start is: the
+ * reason on stderr, and a box for a launch somebody is watching. Before startup
+ * succeeded the failed start has its own notice, and during Quit or an update
+ * Farol is leaving: then the line is all. The box holds nothing, and only one is
+ * open at a time.
+ */
+export function windowFailureReporter(
+  ports: Readonly<{
+    env: NodeJS.ProcessEnv;
+    argv: readonly string[];
+    stderr: Readonly<{ write: (message: string) => unknown }>;
+    dialog: Pick<Dialog, "showMessageBox">;
+    startup: Pick<PrimaryStartup, "succeeded">;
+    admission: Pick<
+      DesktopAdmission,
+      "quitInProgress" | "installedUpdateAdmission"
+    >;
+  }>,
+): (error: unknown) => void {
+  let open = false;
+  return (error) => {
+    const cause = desktopStartupFailureCode(error);
+    const code =
+      cause === "DESKTOP_STARTUP_FAILED" ? "WINDOW_OPEN_FAILED" : cause;
+    ports.stderr.write(`FAROL_WINDOW_FAILURE:${code}\n`);
+    if (
+      open ||
+      !ports.startup.succeeded ||
+      ports.admission.quitInProgress ||
+      ports.admission.installedUpdateAdmission ||
+      !startupNoticeAllowed(ports.env, ports.argv)
+    )
+      return;
+    open = true;
+    const closed = () => {
+      open = false;
+    };
+    try {
+      void ports.dialog
+        .showMessageBox({
+          type: "error",
+          message: "Farol could not open its window",
+          detail: `${WINDOW_FAILURE_ADVICE[code] ?? "Farol is still running. Quit it, then open it again."}\n\nCode: ${code}`,
+        })
+        .then(closed, closed);
+    } catch {
+      closed();
+    }
+  };
 }
 
 export function terminateDesktopStartup(
@@ -272,21 +397,24 @@ export function terminateDesktopStartup(
   sink: Readonly<{
     write: (message: string) => void;
     exit: (code: number) => void;
-    // Optional native notice for recoverable first-launch failures only. It is
-    // shown once and never retried. It cannot skip the exit, but a modal notice
+    // The native notice. It is shown once and never retried. It cannot skip the exit, but a modal notice
     // delays it until dismissed, so callers pass it only for an interactive
-    // launch (`startupNoticeAllowed`).
-    notify?: (title: string, message: string) => void;
+    // launch (`startupNoticeAllowed`). A notice that holds nothing answers with
+    // a promise, and the exit follows its dismissal.
+    notify?: (title: string, message: string) => void | Promise<unknown>;
   }>,
 ): void {
+  let shown: void | Promise<unknown> = undefined;
   try {
     sink.write(desktopStartupFailureReport(error, environment));
+    const code = desktopStartupFailureCode(error);
     const notice = desktopStartupFailureNotice(
-      desktopStartupFailureCode(error),
+      code,
+      outcomeUnconfirmed(error, code),
     );
     if (notice && sink.notify) {
       try {
-        sink.notify(notice.title, notice.message);
+        shown = sink.notify(notice.title, notice.message);
       } catch {
         // The report above already carries the remedy; the exit still follows.
       }
@@ -295,6 +423,8 @@ export function terminateDesktopStartup(
     // Startup has not been accepted as ready, so there is no useful process
     // to keep alive. Electron's default uncaught-exception path can otherwise
     // show a native JavaScript dialog and leave the main process running.
-    sink.exit(1);
+    const leave = () => sink.exit(1);
+    if (shown instanceof Promise) void shown.then(leave, leave);
+    else leave();
   }
 }

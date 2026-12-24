@@ -867,7 +867,8 @@ describe("ChatReadonly bounded component", () => {
     await h.select();
     await h.click("Choose file…");
     expect(h.button("Choose file…").disabled).toBe(false);
-    expect(h.host.textContent).toContain("Prepare was refused");
+    expect(h.host.textContent).toContain("Cancelled.");
+    expect(h.host.textContent).not.toContain("refused");
     await h.click("Choose file…");
     expect(h.calls()).toHaveLength(2);
     expect(h.button("Discard preview").disabled).toBe(false);

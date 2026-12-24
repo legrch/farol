@@ -120,7 +120,7 @@ func TestADrainIsHeldUntilItIsReleasedOrTheDesktopGoes(t *testing.T) {
 
 	drain("ok")
 	drain("refused EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
-	expect(t, member.write(t), "refused COMPUTER_SUMMARY_PHASE_ACTIVE")
+	expect(t, member.write(t), "refused COMPUTER_UPDATE_DRAIN_ACTIVE")
 	release()
 	release()
 	expect(t, member.write(t), "ok")

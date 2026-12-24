@@ -2,11 +2,12 @@ package registry
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // The file is read and written by JavaScript, and encoding/json differs from it
@@ -203,7 +204,7 @@ func write(out []byte, value any, indent string) []byte {
 				out = append(out, ',')
 			}
 			out = append(append(out, '\n'), deeper...)
-			out = append(quote(out, member.key), ": "...)
+			out = append(codec.QuoteUTF16(out, member.key), ": "...)
 			out = write(out, member.value, deeper)
 		}
 		return append(append(append(out, '\n'), indent...), '}')
@@ -220,43 +221,11 @@ func write(out []byte, value any, indent string) []byte {
 		}
 		return append(append(append(out, '\n'), indent...), ']')
 	case string:
-		return quote(out, v)
+		return codec.QuoteUTF16(out, v)
 	case uint64:
 		return strconv.AppendUint(out, v, 10)
 	case bool:
 		return strconv.AppendBool(out, v)
 	}
 	return append(out, "null"...)
-}
-
-// quote escapes a quote, a backslash, a control character and a lone surrogate,
-// and nothing else.
-func quote(out []byte, s string) []byte {
-	out = append(out, '"')
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '"' || c == '\\':
-			out = append(out, '\\', c)
-		case c == '\b':
-			out = append(out, `\b`...)
-		case c == '\f':
-			out = append(out, `\f`...)
-		case c == '\n':
-			out = append(out, `\n`...)
-		case c == '\r':
-			out = append(out, `\r`...)
-		case c == '\t':
-			out = append(out, `\t`...)
-		case c < 0x20:
-			out = fmt.Appendf(out, `\u%04x`, c)
-		// In a string the domain accepted, 0xED before 0xA0 or more begins a
-		// surrogate and nothing else.
-		case c == 0xED && i+2 < len(s) && s[i+1] >= 0xA0:
-			out = fmt.Appendf(out, `\u%04x`, 0xD000|int(s[i+1]&0x3F)<<6|int(s[i+2]&0x3F))
-			i += 2
-		default:
-			out = append(out, c)
-		}
-	}
-	return append(out, '"')
 }
