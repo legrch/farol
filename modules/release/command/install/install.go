@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"time"
 
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
 	"github.com/legrch/farol/transport/cli"
@@ -23,6 +24,9 @@ type Swap func(context.Context, installapp.SwapCommand) (*installapp.SwapResult,
 
 // Dependencies are what the command needs from its caller.
 type Dependencies struct {
+	// WriteAhead writes the staged tree to the disk before the swap's limit
+	// starts, giving up at until.
+	WriteAhead func(staged string, until time.Time) error
 	// Swap runs the install swap.
 	Swap Swap
 }
@@ -45,6 +49,11 @@ func New(dependencies Dependencies) cli.Command {
 		if f.Parse(args) != nil || f.NArg() != 0 || cmd.Installed != "/Applications/Farol.app" || cmd.Evidence == "" || cmd.Staged != filepath.Join(cmd.Evidence, "staged.app") || cmd.Manifest != filepath.Join(cmd.Evidence, "farol-release.json") {
 			fmt.Fprintln(diagnostics, "INSTALL_INPUT_INVALID")
 			return 2
+		}
+		// A tree copied moments ago can take most of the limit to reach the disk.
+		if dependencies.WriteAhead(cmd.Staged, time.Now().Add(installapp.WriteAheadTimeout)) != nil {
+			fmt.Fprintln(diagnostics, "INSTALL_SWAP_UNAVAILABLE")
+			return 1
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), installapp.Timeout)
 		defer cancel()
