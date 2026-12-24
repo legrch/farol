@@ -14,8 +14,8 @@ import (
 // by the next key change; a restart forgets it. It is bound to the exact fenced
 // document (generation and the revision the begin step published): any other
 // write moves the revision, after which the owner can no longer prove it owns
-// the fence. An unknown key file outcome retains nothing and stays fenced,
-// since nothing in memory can prove what the disk holds. A new key that names the
+// the fence. A key file outcome that reading the file back did not settle
+// retains nothing and stays fenced. A new key that names the
 // fence takes it over, whether anybody retains it or not: see adopt.
 type retained struct {
 	generation, revision uint64
