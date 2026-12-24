@@ -6,8 +6,9 @@ import {
 import type { DesktopAdmission } from "../host/admission";
 
 // The way of one Settings request into its command: a desktop that quits or
-// updates takes none, nor does one whose engine is not there, the count tells both that one is under way, and the reply
-// is published once. What a command may change is its owner's to admit.
+// updates takes none, nor does one whose engine is not there, the count tells
+// both that one is under way, and the reply is published once. What a command may
+// change is its owner's to admit.
 
 export type ConfigurationRequestPorts = Readonly<{
   configuration: () => object | null;
