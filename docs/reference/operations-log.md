@@ -456,10 +456,13 @@ engine is gone:
 - `engine.sha256`, the digest of the engine binary this build declares; `build`
   already names the application's version and source;
 - `update`, the updater's phase with its code, what blocks it and the version;
-- `tunnel`, whether it runs or is unresolved, and its exit code or signal;
+- `tunnel`, whether it runs or is unresolved, and its exit code or signal. Where
+  no engine answers, `current` is false and `wasRunning` stands for `running`:
+  what was last known, which nobody read now;
 - `ends`, up to 16 of the latest ends of the engine and of the tunnel since the
   application started, each with its time, source, phase, event, code, state,
-  exit code, signal and whether it was forced.
+  exit code, signal and whether it was forced. A tunnel's own end during an
+  admitted Stop is not listed unless its cleanup could not be confirmed.
 
 Each is a closed word or a number. The desktop leaves out whatever does not fit
 the wire's shape, and the core takes nothing else, so a member nobody knew of is
@@ -467,17 +470,18 @@ absent and never refuses a report. Nothing of them survives a restart of the
 application.
 
 `domain/evidence` is the allowlist: only the members named there leave, so a new
-field of an entry or of the settings does not appear by itself. The kind, path and
-code of a rejected report are read back from files and are reported as
-`unrecognized` where they are not shaped like words of the schema. The report
-without its operations is at most
-64 KiB, or it is refused with `SUPPORT_EXPORT_TOO_LARGE`, and the whole at most
-12 MiB. A log that does not fit loses its oldest entries in the report, not in the
-log, and `operations.omittedEntries` says how many. As in the Activity view, a log directory or a
-segment that cannot be opened counts in `corruptLines`. A report is marked
-`readIncomplete` when a segment written within the last minute ends in an append
-that was not completed, or the log was not read at all; an older torn line counts
-in `corruptLines`. Unread settings are reported by their code.
+field of an entry or of the settings does not appear by itself. The kind, path
+and code of a rejected report are read back from files: a kind that is not one
+of the operation kinds, a code that is not one of the validator's and a path
+that does not consist of member names of an entry is reported as `unrecognized`.
+The report without its operations is at most 64 KiB, or it is refused with
+`SUPPORT_EXPORT_TOO_LARGE`, and the whole at most 12 MiB. A log that does not
+fit loses its oldest entries in the report, not in the log, and
+`operations.omittedEntries` says how many. As in the Activity view, a log
+directory or a segment that cannot be opened counts in `corruptLines`. A report
+is marked `readIncomplete` when a segment written within the last minute ends in
+an append that was not completed, or the log was not read at all; an older torn
+line counts in `corruptLines`. Unread settings are reported by their code.
 
 `infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
 must be a folder of this user and is held open; the target must be absent or one

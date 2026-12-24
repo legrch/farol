@@ -25,7 +25,10 @@ export type SupportHostPorts = Readonly<{
   update: () => InstalledUpdateView;
   // The tunnel as last known; null before the desktop has one.
   tunnel: () => Readonly<{
-    running: boolean;
+    // False where no engine answers: then the rest is what was last known.
+    current: boolean;
+    running?: boolean;
+    wasRunning?: boolean;
     unresolved: boolean;
     exit?: Readonly<{ exited: boolean; code?: number; signal?: string }>;
   }> | null;
@@ -92,8 +95,11 @@ export function supportHostFacts(ports: SupportHostPorts): SupportHostFacts {
     if (!seen) return;
     const tunnel = closed<SupportTunnel>(
       "SupportTunnel",
-      { running: seen.running, unresolved: seen.unresolved },
+      { current: seen.current, unresolved: seen.unresolved },
       {
+        // Never "running" of a tunnel that nobody read now.
+        running: seen.current ? seen.running : undefined,
+        wasRunning: seen.current ? undefined : seen.wasRunning,
         exited: seen.exit?.exited,
         exitCode: seen.exit?.code,
         signal: seen.exit?.signal,

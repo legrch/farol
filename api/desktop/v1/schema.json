@@ -9135,7 +9135,9 @@
     "SupportTunnel": {
       "type": "object",
       "fields": {
-        "running": { "type": "boolean" },
+        "current": { "type": "boolean" },
+        "running": { "type": "boolean", "optional": true },
+        "wasRunning": { "type": "boolean", "optional": true },
         "unresolved": { "type": "boolean" },
         "exited": { "type": "boolean", "optional": true },
         "exitCode": { "type": "int32", "optional": true },

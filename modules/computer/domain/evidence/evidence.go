@@ -48,7 +48,11 @@ type Update struct {
 
 // Tunnel is the tunnel as the desktop last knew it.
 type Tunnel struct {
-	Running    bool
+	// Current is false where no engine answers: Running is then absent and
+	// WasRunning is what was last known.
+	Current    bool
+	Running    *bool
+	WasRunning *bool
 	Unresolved bool
 	Exited     *bool
 	ExitCode   *int32

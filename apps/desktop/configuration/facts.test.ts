@@ -29,6 +29,7 @@ function facts(change: Partial<Record<keyof SupportHostPorts, unknown>> = {}) {
       notes: canary,
     }),
     tunnel: () => ({
+      current: true,
       running: false,
       unresolved: true,
       runtimeGeneration: canary,
@@ -49,7 +50,13 @@ describe("what only the desktop knows of a fault", () => {
         version: "0.2.8",
         blockedBy: "UPDATE_BROWSER_OPEN",
       },
-      tunnel: { running: false, unresolved: true, exited: true, exitCode: 1 },
+      tunnel: {
+        current: true,
+        running: false,
+        unresolved: true,
+        exited: true,
+        exitCode: 1,
+      },
       ends: [
         {
           at: end.at,
@@ -71,6 +78,7 @@ describe("what only the desktop knows of a fault", () => {
       engine: () => ({ binary: { sha256: canary } }),
       update: () => ({ phase: "failed", code: canary, version: canary }),
       tunnel: () => ({
+        current: true,
         running: false,
         unresolved: false,
         exit: { exited: true, signal: canary },
@@ -95,6 +103,20 @@ describe("what only the desktop knows of a fault", () => {
         ends: broken,
       }),
     ).toEqual({});
+  });
+
+  it("never says running of a tunnel nobody read now", () => {
+    const tunnel = () => ({
+      current: false,
+      running: true,
+      wasRunning: true,
+      unresolved: false,
+    });
+    expect(facts({ tunnel }).tunnel).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
   });
 
   it("is a request the wire takes", () => {

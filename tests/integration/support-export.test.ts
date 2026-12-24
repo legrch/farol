@@ -30,6 +30,8 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
+import { supportHostFacts } from "../../apps/desktop/configuration/facts";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];
@@ -404,7 +406,13 @@ describe("content-free support export", () => {
         osVersion: "15.1.0",
         engineSha256: "d".repeat(64),
         update: { phase: "failed", code: "UPDATE_NETWORK_FAILURE" },
-        tunnel: { running: false, unresolved: true, exited: true, exitCode: 1 },
+        tunnel: {
+          current: false,
+          wasRunning: true,
+          unresolved: true,
+          exited: true,
+          exitCode: 1,
+        },
         ends: [
           {
             at: "2026-12-23T10:00:00.000Z",
@@ -430,6 +438,37 @@ describe("content-free support export", () => {
       });
     },
   );
+
+  it("does not say running of the tunnel of a core that is gone", async () => {
+    // As the desktop keeps it: the dead core's last observation still stands.
+    const link = {
+      tunnel: {} as never,
+      connection: { seen: { running: true, unresolved: false } as never },
+      backendAvailable: false,
+    };
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => link },
+    );
+    const s = await scene("gone", "read", () =>
+      supportHostFacts({
+        systemVersion: () => undefined,
+        engine: () => {
+          throw new Error("undeclared");
+        },
+        update: () => ({ phase: "unavailable" }) as never,
+        tunnel: () => tunnel.lastKnown(),
+        ends: () => [],
+      }),
+    );
+    expect(await s.run()).toMatchObject({ ok: true });
+    const { report } = await s.written();
+    expect((report as { tunnel?: unknown }).tunnel).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+  });
 
   it("names a removed folder's operations as unknown, whatever the desktop queued", async () => {
     const s = await scene();

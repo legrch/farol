@@ -15,11 +15,11 @@ func TestOnlyWhatWasFoundIsReported(t *testing.T) {
 	code, exit := "UPDATE_NETWORK_FAILURE", int32(2)
 	got := string(document.Compact(document.New(Facts{
 		Update: &Update{Phase: "failed", Code: &code},
-		Tunnel: &Tunnel{Unresolved: true, ExitCode: &exit},
+		Tunnel: &Tunnel{WasRunning: new(true), Unresolved: true, ExitCode: &exit},
 		Ends:   []End{{At: "a", Source: "go-backend", Phase: "active", Event: "failure", Code: "c", State: "observed"}},
 	}.found()...)))
 	want := `{"update":{"phase":"failed","code":"UPDATE_NETWORK_FAILURE"},` +
-		`"tunnel":{"running":false,"unresolved":true,"exitCode":2},` +
+		`"tunnel":{"current":false,"wasRunning":true,"unresolved":true,"exitCode":2},` +
 		`"ends":[{"at":"a","source":"go-backend","phase":"active","event":"failure","code":"c","state":"observed","forced":false}]}`
 	if got != want {
 		t.Fatal(got)

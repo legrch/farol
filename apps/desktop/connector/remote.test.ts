@@ -359,6 +359,58 @@ describe("what the desktop reads of Go's tunnel", () => {
     expect(tunnel.isRunning()).toBe(true);
   });
 
+  it("says what it last knew of a core that is gone, and not as running", () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.run();
+    expect(tunnel.lastKnown()).toEqual({
+      current: true,
+      running: true,
+      unresolved: false,
+    });
+    host.kill();
+    expect(tunnel.lastKnown()).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+    // The host saw its child end: what it knew of the tunnel stays on record.
+    tunnel.reset(host.link);
+    expect(tunnel.lastKnown()).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+  });
+
+  it("is current again only when the successor has shown its tunnel", () => {
+    const old = core();
+    const next = core();
+    let current = old;
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => current.link },
+    );
+    old.run();
+    old.kill();
+    tunnel.reset(old.link);
+    current = next;
+    const past = { current: false, wasRunning: true, unresolved: false };
+    expect(tunnel.lastKnown()).toEqual(past);
+    next.show({ running: false, unresolved: false });
+    expect(tunnel.lastKnown()).toEqual({
+      current: true,
+      running: false,
+      unresolved: false,
+    });
+  });
+
+  it("knows nothing of a tunnel no core ever showed", () => {
+    const host = core();
+    host.kill();
+    expect(runtime(host).lastKnown()).toBeNull();
+  });
+
   it("ends the call an ended core never answered and serves the next", async () => {
     const old = core();
     const next = core();

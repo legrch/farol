@@ -18,8 +18,8 @@ func (f Facts) found() []document.Pair {
 		add("update", object(present("phase", u.Phase, "code", u.Code, "blockedBy", u.BlockedBy, "version", u.Version)...))
 	}
 	if t := f.Tunnel; t != nil {
-		add("tunnel", object(present("running", t.Running, "unresolved", t.Unresolved, "exited", t.Exited,
-			"exitCode", t.ExitCode, "signal", t.Signal)...))
+		add("tunnel", object(present("current", t.Current, "running", t.Running, "wasRunning", t.WasRunning,
+			"unresolved", t.Unresolved, "exited", t.Exited, "exitCode", t.ExitCode, "signal", t.Signal)...))
 	}
 	if len(f.Ends) > 0 {
 		ends := make([]any, len(f.Ends))

@@ -139,8 +139,8 @@ func command(body wire.SupportExportRequest) service.PublishCommand {
 		out.Facts.Update = &evidence.Update{Phase: u.Phase, Code: u.Code, BlockedBy: u.BlockedBy, Version: u.Version}
 	}
 	if t := body.Tunnel; t != nil {
-		out.Facts.Tunnel = &evidence.Tunnel{Running: t.Running, Unresolved: t.Unresolved, Exited: t.Exited,
-			ExitCode: t.ExitCode, Signal: t.Signal}
+		out.Facts.Tunnel = &evidence.Tunnel{Current: t.Current, Running: t.Running, WasRunning: t.WasRunning,
+			Unresolved: t.Unresolved, Exited: t.Exited, ExitCode: t.ExitCode, Signal: t.Signal}
 	}
 	if body.Ends != nil {
 		for _, e := range *body.Ends {

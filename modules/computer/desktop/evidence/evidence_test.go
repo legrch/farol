@@ -171,7 +171,7 @@ func TestTheReportSaysWhatEndedAndWhatItRunsOn(t *testing.T) {
 		in["osVersion"] = "15.1.0"
 		in["engineSha256"] = strings.Repeat("d", 64)
 		in["update"] = map[string]any{"phase": "failed", "code": "UPDATE_NETWORK_FAILURE"}
-		in["tunnel"] = map[string]any{"running": false, "unresolved": true, "exited": true, "exitCode": 1}
+		in["tunnel"] = map[string]any{"current": false, "wasRunning": true, "unresolved": true, "exited": true, "exitCode": 1}
 		in["ends"] = []any{map[string]any{"at": "2026-12-23T10:00:00.000Z", "source": "go-backend", "phase": "active",
 			"event": "child-close", "code": "backend_child_closed", "state": "observed", "signal": "SIGKILL", "forced": false}}
 	}))
@@ -190,7 +190,7 @@ func TestTheReportSaysWhatEndedAndWhatItRunsOn(t *testing.T) {
 		"system": map[string]any{"osVersion": "15.1.0"},
 		"engine": map[string]any{"sha256": strings.Repeat("d", 64)},
 		"update": map[string]any{"phase": "failed", "code": "UPDATE_NETWORK_FAILURE"},
-		"tunnel": map[string]any{"running": false, "unresolved": true, "exited": true, "exitCode": 1.0},
+		"tunnel": map[string]any{"current": false, "wasRunning": true, "unresolved": true, "exited": true, "exitCode": 1.0},
 		"ends": []any{map[string]any{"at": "2026-12-23T10:00:00.000Z", "source": "go-backend", "phase": "active",
 			"event": "child-close", "code": "backend_child_closed", "state": "observed", "signal": "SIGKILL", "forced": false}},
 	} {
@@ -208,7 +208,7 @@ func TestPlantedFactsAreNoRequest(t *testing.T) {
 	for key, value := range map[string]any{
 		"osVersion": canary, "engineSha256": canary, "ends": []any{end},
 		"update": map[string]any{"phase": "failed", "code": canary},
-		"tunnel": map[string]any{"running": false, "unresolved": false, "signal": canary},
+		"tunnel": map[string]any{"current": true, "running": false, "unresolved": false, "signal": canary},
 	} {
 		if _, ok := Read(body(func(in map[string]any) { in[key] = value })); ok {
 			t.Error(key)
