@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"slices"
 
@@ -16,9 +17,10 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 		return "", false, task.ErrUnknown
 	}
 	defer leave()
-	// A known turn is a follow-up's parent, and only the follow-up witness covers
-	// the newest-first order that finds what came after it.
-	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !providerID(known.ThreadID) ||
+	// The message witness covers the ID and the order of a turn's items. A known
+	// turn is a follow-up's parent, and only the follow-up witness covers the
+	// newest-first order that finds what came after it.
+	if !task.ID(messageID) || !c.message.valid(c.selection) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !providerID(known.ThreadID) ||
 		(known.TurnID != "" && (!providerID(known.TurnID) || !c.followup.valid(c.selection))) {
 		return "", false, task.ErrUnknown
 	}
@@ -71,13 +73,18 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 	}
 	// Older turns may follow the known one. A thread that had none has no more.
 	if known.TurnID == "" {
+		// A page with a cursor and no turn has not read the history.
+		if len(ids) == 0 && !last {
+			return "", task.ErrUnknown
+		}
 		if len(ids) == 1 && last {
 			return ids[0], nil
 		}
 		return "", nil
 	}
-	// A thread that ends without the turn it is known to have was not read.
-	if last && !slices.Contains(ids, known.TurnID) {
+	// The known turn bounds what is newer. A thread that ends without it, or a
+	// page that had room for it and holds no such turn, was not read.
+	if !slices.Contains(ids, known.TurnID) && (last || len(ids) < 2) {
 		return "", task.ErrUnknown
 	}
 	if len(ids) != 2 || ids[1] != known.TurnID {
@@ -92,7 +99,8 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 
 // opensWith reports that the first user message of a turn names the sent one. A
 // turn somebody else started has another client ID or none, whatever it says, and
-// so does every turn of a Codex that keeps none.
+// so does every turn of a Codex that keeps none. A client ID that is no string
+// cannot be compared.
 func (c *Client) opensWith(ctx context.Context, threadID, turnID, messageID string) (bool, error) {
 	m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": nil, "limit": pageSize, "sortDirection": "asc"})
 	if err != nil {
@@ -114,7 +122,14 @@ func (c *Client) opensWith(ctx context.Context, threadID, turnID, messageID stri
 			return false, task.ErrUnknown
 		}
 		if kind == "userMessage" {
-			return equals(item, "clientId", messageID), nil
+			if raw, present := item["clientId"]; !present || bytes.Equal(raw, []byte("null")) {
+				return false, nil
+			}
+			sent, named := str(item, "clientId")
+			if !named {
+				return false, task.ErrUnknown
+			}
+			return sent == messageID, nil
 		}
 	}
 	// The first user message may be on a page that was not read.

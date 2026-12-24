@@ -402,9 +402,10 @@ export type CodexMessageSchemaWitness = Readonly<{
 }>;
 
 /**
- * Independent source evidence that a turn start takes a client message ID and
- * that the turn's user message gives it back, which a lost start of a handed off
- * task is known again by. It decides nothing else; no serving grant.
+ * Independent source evidence that a turn start takes a client message ID, that
+ * the turn's user message gives it back and that a turn's items can be asked
+ * oldest first, which a lost start of a handed off task is known again by. It
+ * decides nothing else; no serving grant.
  */
 export async function inspectCodexMessageHostContract(
   root: string,
@@ -413,6 +414,7 @@ export async function inspectCodexMessageHostContract(
   const base = await inspectCodexHandoffHostContract(root, versionOutput);
   const names = [
     "v2/TurnStartParams.json",
+    "v2/ThreadItemsListParams.json",
     "v2/ThreadItemsListResponse.json",
   ] as const;
   const entries = await Promise.all(
@@ -437,8 +439,14 @@ export async function inspectCodexMessageHostContract(
       hasRequired(variant, "id", "type") &&
       hasShape(child(variant, "properties", "clientId"), "string|null"),
   );
+  const items = schemas.get("v2/ThreadItemsListParams.json");
   if (
     !givenBack ||
+    !hasShape(
+      child(items, "properties", "sortDirection"),
+      "nullable-ref:SortDirection",
+    ) ||
+    !hasEnumValues(child(items, "definitions", "SortDirection"), "asc") ||
     !hasShape(
       child(
         schemas.get("v2/TurnStartParams.json"),

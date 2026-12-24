@@ -39,7 +39,27 @@
       }
     ]
   },
-  "TaskHandoffStatusRequest": { "taskId": "t-0123456789abcdef01234567" },
+  "TaskHandoffStatusRequest": {
+    "taskId": "t-0123456789abcdef01234567",
+    "includeEvidence": true
+  },
+  "TaskHandoffReportedCommand": { "reportedExitCode": 3 },
+  "TaskHandoffGap": { "kind": "changed_paths" },
+  "TaskHandoffEvidence": {
+    "reportedCommands": [{ "reportedExitCode": 0 }, {}],
+    "commandCount": 2,
+    "reportedPaths": ["src/main.go"],
+    "unnamedPathCount": 1,
+    "fileChangeCount": 2,
+    "failedFileChangeCount": 1,
+    "otherCount": 0,
+    "gaps": [
+      { "kind": "changed_paths" },
+      { "kind": "command_lines" },
+      { "kind": "history_completeness" },
+      { "kind": "exit_codes" }
+    ]
+  },
   "TaskHandoffStatus": {
     "row": {
       "taskId": "t-0123456789abcdef01234567",

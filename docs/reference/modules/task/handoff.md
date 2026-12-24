@@ -88,6 +88,25 @@ was stored last: Codex did not answer, or another call was observing or changing
 a task at that moment. A list always comes from the journal. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 
+## What an ended turn reported
+
+A status that asks for evidence also reads what Codex stored of the turn that its
+`reference` names, once that turn is seen to have ended and no outcome is
+pending. It carries the exit codes of command items, the names of changed files
+under the project folder, counts, and the gaps.
+
+All of it is **as Codex reported it**, which is what `reportedCommands`,
+`reportedExitCode` and `reportedPaths` say. Farol has seen no process exit and
+looks at no file. Paths are never all that changed: a command writes files too,
+and `failedFileChangeCount` counts file changes marked failed, some of whose
+files may have been written and none of whose names are given.
+
+The read is slow and opens a connection to Codex of its own, so a status does it
+only when asked. `evidence` that was asked for and is missing for an ended turn
+means it could not be read, never that the turn did nothing. It needs the Codex
+message witness. The rules of what is given and dropped are those of
+[the Codex client](infra/clients/codex.md).
+
 ## Lost answers
 
 An operation is claimed for one call at a time; a second call meanwhile gets

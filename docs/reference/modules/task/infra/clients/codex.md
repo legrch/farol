@@ -65,6 +65,74 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
+`Evidence` reads what the same stored items show of the work of one exact ended
+turn, under the checks of Observe; a running turn is refused. The result is the
+port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
+items, the names of changed files, counts of command, file change, failed file
+change and other items, and a list of gaps. [The handoff status](../../handoff.md)
+is its one caller, and no composition builds that yet.
+
+It needs the message witness, which covers the `asc` order it asks
+`thread/items/list` in, and is unknown without it. A stored item carries diffs
+and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
+paging while a quarter of its time is left, which `truncated` tells. One reply
+over the transport's 8 MiB still ends the connection it came on. So the profile
+lifetime opens a client for each such read, with no dispatch check, and closes it
+after: the client that controls live work is not the one at risk. A turn with so
+large a page has no answer, and asking again gives the same.
+
+**What it gives is what Codex reported, not what Farol saw.** Farol has seen no
+process exit and looks at no file, which is why the fields are called
+`ReportedCommands`, `ReportedExitCode` and `ReportedPaths`. A caller that shows
+them says so.
+
+- An exit code is an integer 0 to 255 of a command marked `completed` or
+  `failed`. A `declined` or `inProgress` one has none, and neither has a command
+  that could not be started, for which Codex stores -1.
+- A name is the `path`, and for a move also the `move_path`, of a file change
+  item marked `completed`; the diff is never decoded. It is given relative to the
+  writer root, and only when the stored path is absolute and clean, lies under
+  that root by name, and is at most 1024 bytes of valid text without control,
+  format or line-separating characters, variation selectors or characters drawn
+  as nothing. U+FE0F alone of those stays, as part of an emoji in a name. Every
+  other mention is counted in `UnnamedPathCount`, so a name with a joined emoji
+  is counted and not given. The first 64 distinct names are given. A name may be
+  of a file that a move or a delete took away.
+- A command or file change item whose status is missing or is none of
+  `completed`, `failed`, `declined` and `inProgress`, and a completed change that
+  cannot be read, make the whole answer unknown.
+- Names are the owner's project data. They are only in the returned value; the
+  client logs and stores none, and the answer holds no command line, output, file
+  content or other vendor text.
+
+No path, command or file change field is part of the host schema selection in
+`apps/desktop/hostschema`, which covers only `thread/items/list`, its entries
+(`turnId`, `item`) and the `agentMessage` item. The shapes above are those of the
+schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
+exit code field gives no code, and a changed file change shape gives no answer.
+
+CLI 0.177.4 was run once on macOS with a temporary `CODEX_HOME`, no account and a
+scripted model on the loopback interface. It stored:
+
+| What happened                             | Stored                               |
+| ----------------------------------------- | ------------------------------------ |
+| `false`, `exit 3`, a missing program      | `failed` with 1, 3 and 127           |
+| a shell that killed itself                | `failed` with 137                    |
+| a working directory that does not exist   | `failed` with -1                     |
+| a patch with relative and `..` paths      | `completed`, absolute clean paths    |
+| a move                                    | old `path`, new `kind.move_path`     |
+| a patch that could not write one file     | `failed`, and another file written   |
+| a patch that did not match                | no item at all                       |
+| a command still running at the turn's end | no item until the command has exited |
+
+That is one version with one permission setting, and no refused approval: it is
+not a qualification of any host. So every answer carries `changed_paths` (commands
+write files, and a failed change may have written), `command_lines` (what ran is
+not read) and `history_completeness` (a late command is added afterwards, and
+nothing proves that history keeps everything). `exit_codes` means some command
+has none; `other_items` means an item that is no command, file change or message
+may have done work; `truncated` means a bound was reached.
+
 Task's profile lifetime claims this same lazy client for one read over the exact
 thread and turn of the existing Computer authority publication, which Root names
 to it. It
@@ -224,15 +292,17 @@ of the lost start, and reads only `thread/read`,
 when all of this holds: the exact project/writer/model-bound thread has exactly
 one newer turn; the same page reaches the known, ended turn, or with no known
 turn the thread has one turn and no more; and the `clientId` of the first user
-message of that turn is that ID. A known turn also needs the follow-up witness,
-which covers the newest-first order.
+message of that turn is that ID. A lookup needs the message witness below, and a
+known turn also the follow-up witness, which covers the newest-first order.
 
 Not found is a complete, valid read without exactly one such turn. A lookup that
 could not be made or read is an error that wraps `task.ErrUnknown`, never "not
 found": an unavailable client, a lost connection or an elapsed budget, another
-thread, a page without rows or cursor, a malformed or repeated row, a thread
-that ends without its known turn, a newer turn after one that still runs, and a
-first user message that may be on a page that was not read.
+thread, a missing message witness, a page without rows or cursor, a malformed or
+repeated row, a thread that ends without its known turn, a page that holds no
+known turn although it had room for it, a page with a cursor and no turn at all,
+a newer turn after one that still runs, a `clientId` that is neither null nor a
+string, and a first user message that may be on a page that was not read.
 
 Not found never says that there will be no turn. A server that accepted a start
 may run it later, after the sending client and its connection are gone, and no
@@ -246,14 +316,16 @@ does not change. Message text is compared nowhere, so a turn typed by hand in
 Codex does not settle the operation, whatever it says. A turn with another
 `clientId`, none, or from a Codex that keeps none is not found, never a guess.
 
-That the schema has `TurnStartParams.clientUserMessageId` and the user message's
-`clientId` is a fact of its own: a `codex-message-schema/v1` witness from
+That the schema has `TurnStartParams.clientUserMessageId`, the user message's
+`clientId` and the `asc` order of `thread/items/list`, which makes the first
+message read the first one sent, is a fact of its own: a
+`codex-message-schema/v1` witness from
 `inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
 whole selection like the follow-up one. The handoff witness does not ask for the
-two fields, so a Codex without them keeps everything else. Without the witness
+any of them, so a Codex without them keeps everything else. Without the witness
 this client refuses create and follow-up of a handed off task with
-`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything. A lookup needs no
-witness: it only reads, and nothing but the same ID settles.
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
+an error before it reads anything.
 
 The host probe computes the schema fact beside the handoff witness and keeps it
 in memory; no saved form has a place for it, and nothing carries it to the
@@ -391,6 +463,7 @@ Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
+`evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,
 `proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
 parser and field accessors. Each file has its co-located unit test; exported

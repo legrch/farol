@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -11,17 +12,26 @@ import (
 type StatusQuery struct {
 	Caller capability.HandoffCaller
 	TaskID string
+	// IncludeEvidence asks for what an ended turn reported too, which is a slow
+	// read of Codex of its own.
+	IncludeEvidence bool
 }
 
 // StatusResult has the actions the task takes now. Without Observed the row is
 // what was stored last, and the turn may have ended since. A turn that
 // MayNeedApproval can wait for the owner in Codex, which nothing here can see.
+//
+// Evidence is what Codex reported of the ended turn that Reference names; Farol
+// has checked none of it. It is nil when not asked for, for a turn that is not
+// seen to have ended, and when it could not be read, never because the turn did
+// nothing.
 type StatusResult struct {
 	Row             Row
 	Reference       task.Reference
 	Capabilities    task.Capabilities
 	MayNeedApproval bool
 	Observed        bool
+	Evidence        *clientport.TurnEvidence
 }
 
 // Status observes a running turn, or says that it did not.
@@ -44,6 +54,12 @@ func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, err
 	}
 	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: s.now(ctx, grant, found),
 		MayNeedApproval: found.Task.Lifecycle == task.Running && grant.ApprovalPolicy != "never"}
+	if q.IncludeEvidence && observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
+		// A turn whose work cannot be read is still a turn that ended.
+		if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
+			out.Evidence = &read
+		}
+	}
 	if err := s.disclose(ctx, q.Caller, grant); err != nil {
 		return nil, err
 	}

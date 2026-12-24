@@ -5,8 +5,64 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
+
+func (c *codexClient) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asked = append(c.asked, at)
+	if c.reading != nil {
+		c.reading()
+	}
+	if c.reported == nil {
+		return clientport.TurnEvidence{}, task.ErrUnknown
+	}
+	return *c.reported, nil
+}
+
+// What an ended turn reported is read only when asked, over a client of its own,
+// and a turn that cannot be read still answers its status.
+func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.reported = &clientport.TurnEvidence{CommandCount: 2}
+	asking := StatusQuery{Caller: allowed, TaskID: id, IncludeEvidence: true}
+	asked := func() *StatusResult {
+		t.Helper()
+		out, err := e.Status(context.Background(), asking)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if s := asked(); s.Evidence != nil || len(e.codex.asked) != 0 {
+		t.Fatal("a running turn was read", s)
+	}
+	e.codex.end("op", task.Failed, "")
+	if s := e.status(id); s.Row.Lifecycle != task.Failed || s.Evidence != nil || len(e.codex.asked) != 0 {
+		t.Fatal("read without being asked", s)
+	}
+	before := len(e.clients)
+	s := asked()
+	if s.Evidence == nil || s.Evidence.CommandCount != 2 || len(e.codex.asked) != 1 || e.codex.asked[0] != s.Reference {
+		t.Fatal("not the ended turn's evidence", s, e.codex.asked)
+	}
+	if len(e.clients) != before+1 || !e.clients[before].closed.Load() {
+		t.Fatal("the read had no client of its own, or kept it", len(e.clients)-before)
+	}
+	e.codex.reported = nil
+	if s := asked(); s.Evidence != nil || s.Row.Lifecycle != task.Failed || !s.Capabilities.Continue {
+		t.Fatal("an unread turn", s)
+	}
+	// What was read is told only under a grant that still holds.
+	e.codex.reported = &clientport.TurnEvidence{CommandCount: 2}
+	e.codex.reading = func() { e.recheck = task.ErrIdentity }
+	if out, err := e.Status(context.Background(), asking); err == nil {
+		t.Fatal("told after the grant was withdrawn", out)
+	}
+}
 
 func TestStatusTellsWhatTheTaskCanDoNow(t *testing.T) {
 	e := start(t)

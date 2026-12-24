@@ -12,6 +12,15 @@ import (
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
+// newLookupFixture is a client qualified to look for a lost turn, after a known
+// one or in a thread that had none.
+func newLookupFixture(t *testing.T) (*Client, *pipeFixture) {
+	t.Helper()
+	c, f := newFollowupFixture(t)
+	c.message = messageQualification(c.selection)
+	return c, f
+}
+
 func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 	row := func(id, status string) any { return map[string]any{"id": id, "status": status} }
 	parent, added := row("turn-exact", "completed"), row("turn-lost", "inProgress")
@@ -26,6 +35,9 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 		"only turn of an empty thread":    {rows: []any{added}, want: "turn-lost"},
 		"nothing after the known turn":    {known: true, rows: []any{parent}},
 		"known turn not reached":          {known: true, more: true, rows: []any{added, row("turn-other", "completed")}},
+		"short page before the known":     {known: true, more: true, rows: []any{added}, unread: true},
+		"page without a turn":             {known: true, more: true, rows: []any{}, unread: true},
+		"page without a turn, no known":   {more: true, rows: []any{}, unread: true},
 		"known turn still running":        {known: true, rows: []any{added, row("turn-exact", "inProgress")}, unread: true},
 		"known turn gone":                 {known: true, rows: []any{added}, unread: true},
 		"known turn listed twice":         {known: true, rows: []any{parent, parent}, unread: true},
@@ -37,7 +49,7 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			c, f := newFollowupFixture(t)
+			c, f := newLookupFixture(t)
 			f.handle = func(q fixtureRequest) (any, bool) {
 				if q.method == "thread/items/list" {
 					return openedWith(q, userMessage("op-lost", "lost message")), false
@@ -70,9 +82,22 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 // turn can be said to have come after a known one.
 func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	c, f := newFixture(t)
+	c.message = messageQualification(c.selection)
 	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
 	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
+	}
+}
+
+// Without the message witness neither the ID nor the order it is read in is
+// qualified, so nothing is read.
+func TestSourceOnlyNewTurnNeedsTheMessageWitness(t *testing.T) {
+	for _, known := range []task.Reference{completeRef(), {ThreadID: "thread-exact"}} {
+		c, f := newFollowupFixture(t)
+		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
+		if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.requests) != 0 {
+			t.Fatal(known, id, found, err, len(f.requests))
+		}
 	}
 }
 
@@ -109,13 +134,12 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 		"named only by a later one":  {items: []map[string]any{userMessage("codex-window", sent), userMessage("op-lost", sent)}},
 		"no client ID field":         {items: []map[string]any{unnamed}},
 		"null client ID":             {items: []map[string]any{userMessage(nil, sent)}},
-		"client ID not a string":     {items: []map[string]any{userMessage(7, sent)}},
 		"no user message":            {items: []map[string]any{agent}},
 		"no item":                    {},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			c, f := newFollowupFixture(t)
+			c, f := newLookupFixture(t)
 			f.handle = func(q fixtureRequest) (any, bool) {
 				switch q.method {
 				case "thread/items/list":
@@ -140,7 +164,7 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 // Without the ID of the send no turn can be called ours, not even one that
 // carries none.
 func TestSourceOnlyNewTurnWithoutAMessageIDCannotTell(t *testing.T) {
-	c, f := newFollowupFixture(t)
+	c, f := newLookupFixture(t)
 	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "")
 	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
@@ -157,6 +181,7 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 		reply  any
 		drop   bool
 	}{
+		"client ID not a string":     {method: "thread/items/list", reply: map[string]any{"data": []any{map[string]any{"turnId": "turn-lost", "item": userMessage(7, "")}}, "nextCursor": nil}},
 		"membership lost":            {method: "thread/read", drop: true},
 		"another thread":             {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
 		"turns lost":                 {method: "thread/turns/list", drop: true},
@@ -170,7 +195,7 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			c, f := newFollowupFixture(t)
+			c, f := newLookupFixture(t)
 			f.handle = func(q fixtureRequest) (any, bool) {
 				switch {
 				case q.method == tc.method:
@@ -189,7 +214,7 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 		})
 	}
 	t.Run("caller gone", func(t *testing.T) {
-		c, _ := newFollowupFixture(t)
+		c, _ := newLookupFixture(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		if id, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "op-lost"); id != "" || found || !errors.Is(err, task.ErrUnknown) {

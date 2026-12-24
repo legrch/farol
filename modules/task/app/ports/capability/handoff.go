@@ -99,6 +99,9 @@ type HandoffLifetime interface {
 	// ends with the call: whoever uses the route takes one that does not, for a
 	// write or a read of the journal that is cut short fences it.
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
+	// Evidence reads what one exact ended turn reported, over a client opened for
+	// this read alone and closed after it. It takes no turn at the turnstile.
+	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (client.TurnEvidence, error)
 	// Standing says whether this run still holds the turn's admission. An unknown
 	// outcome ends it for the run, also when the outcome is learned later.
 	Standing(context.Context, task.CurrentBinding) bool

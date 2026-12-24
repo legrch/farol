@@ -3623,7 +3623,50 @@
     "TaskHandoffStatusRequest": {
       "type": "object",
       "fields": {
-        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" }
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "includeEvidence": { "type": "boolean", "optional": true }
+      }
+    },
+    "TaskHandoffReportedCommand": {
+      "type": "object",
+      "fields": {
+        "reportedExitCode": {
+          "type": "uint32",
+          "optional": true,
+          "maximum": 255
+        }
+      }
+    },
+    "TaskHandoffGap": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": [
+            "changed_paths",
+            "command_lines",
+            "history_completeness",
+            "exit_codes",
+            "other_items",
+            "truncated"
+          ]
+        }
+      }
+    },
+    "TaskHandoffEvidence": {
+      "type": "object",
+      "fields": {
+        "reportedCommands": {
+          "type": "TaskHandoffReportedCommand[]",
+          "maxItems": 64
+        },
+        "commandCount": { "type": "uint32" },
+        "reportedPaths": { "type": "text[]", "maxItems": 64 },
+        "unnamedPathCount": { "type": "uint32" },
+        "fileChangeCount": { "type": "uint32" },
+        "failedFileChangeCount": { "type": "uint32" },
+        "otherCount": { "type": "uint32" },
+        "gaps": { "type": "TaskHandoffGap[]", "maxItems": 6 }
       }
     },
     "TaskHandoffStatus": {
@@ -3633,7 +3676,8 @@
         "reference": { "type": "TaskReference" },
         "capabilities": { "type": "TaskCapabilities" },
         "mayNeedApproval": { "type": "boolean" },
-        "observed": { "type": "boolean" }
+        "observed": { "type": "boolean" },
+        "evidence": { "type": "TaskHandoffEvidence", "optional": true }
       }
     },
     "TaskHandoffResultRequest": {
