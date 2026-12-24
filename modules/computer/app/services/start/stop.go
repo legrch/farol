@@ -279,21 +279,6 @@ func stopEnd(end halting) capability.ConnectorEnd {
 	return capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}
 }
 
-// row opens the row of a halt that has one of its own and answers what ends it.
-func (s *Service) row(ctx context.Context, asked order) func(halting) {
-	source := asked.source
-	if stop := asked.ordinary; stop != nil {
-		s.mu.lock()
-		source, stop.told = stop.source, true
-		s.mu.unlock()
-	}
-	if source == "" {
-		return func(halting) {}
-	}
-	told := s.deps.Log.Begin(ctx, capability.ConnectorOperation{Kind: capability.LogStop, Source: source})
-	return func(end halting) { told(ctx, stopEnd(end)) }
-}
-
 // take gets the one turn of a halt, waiting for another's until ctx ends. A free
 // turn is taken whatever became of ctx.
 func (s *Service) take(ctx context.Context) bool {
@@ -373,7 +358,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		closure, err := s.deps.Session.Close(kept, session)
 		if left != nil {
 			// A client that was left makes this a stop with a row of its own.
-			s.row(kept, asked)(haltUnconfirmed)
+			s.haltRow(kept, asked)(haltUnconfirmed)
 		}
 		if left != nil && err == nil && !s.unresolved() {
 			return closure, haltLeft
@@ -385,7 +370,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	}
 	// Opened only here, past every look that may refuse: a halt that asked
 	// nothing leaves no row, however often it is tried.
-	told := s.row(kept, asked)
+	told := s.haltRow(kept, asked)
 	defer func() { told(end) }()
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
 	// owner is told first, and told again where the stop failed.
