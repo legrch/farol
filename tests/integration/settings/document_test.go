@@ -671,19 +671,36 @@ func TestDocumentRows(t *testing.T) {
 			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources), dropped: map[string]bool{}}
 			ctx := t.Context()
 			last := d.fileDigest()
+			stopped := false
 			for at, step := range c.Steps {
+				if stopped = stopped && step.M != "initialize"; stopped {
+					continue
+				}
 				d.step, d.events, d.plain, d.armed = step, nil, nil, false
+				var before []byte
+				if step.Fault == "withdraw" {
+					if before, err = os.ReadFile(filepath.Join(d.root, "config.json")); err != nil {
+						t.Fatal(err)
+					}
+				}
 				got, answered := d.run(ctx)
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
-				if c.Name == "fault/withdraw/approval" && at == 1 {
-					// The desktop refused a reduction whose withdrawal failed. Go
-					// saves it, so that access can always be taken away, and what
-					// the desktop recorded after its refusal no longer applies.
-					if got != "ok" || step.R != "SETTINGS_WRITE_FAILED" || file == last || strings.Join(d.events, " ") != "withdraw-failed" {
-						t.Fatalf("%s: answered %s after %q, the file %s then %s", where, got, d.events, last, file)
+				if strings.Join(d.events, " ") == "withdraw-failed" {
+					// After a failed withdrawal the desktop showed no settings and
+					// wrote nothing before its next start. Go shows them, and saves
+					// what only takes access away: the replay goes on at that start,
+					// from the file as it was.
+					saved := got == "ok" && file != last && (step.M == "updateComputerCommands" && d.text(0) == "none" ||
+						step.M == "recordComputerMutationOutcomeUnknown")
+					if held, fault := d.snapshot(ctx); held == nil || !saved && (got != step.R || file != last) {
+						t.Fatalf("%s: answered %s, the desktop %s; the file %s then %s; shown %q", where, got, step.R, last, file, fault)
 					}
-					return
+					if err := os.WriteFile(filepath.Join(d.root, "config.json"), before, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					stopped = true
+					continue
 				}
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
