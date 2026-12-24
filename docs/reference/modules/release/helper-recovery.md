@@ -275,8 +275,9 @@ the hint phase `rollback_completed`, the target of a rollback with `completed`.
 It does so only on certainty: the wait saw the process gone, or signal zero
 answers ESRCH later (an app slower to quit than `waitSeconds` is asked about
 until 180 s before the original bound, which leaves room for the lease, the
-digest and the open); the promotion lease and the Quit observation succeed; the
-custody check passes; and the slot's tree digest is the expected build's. It
+digest and the open); the promotion lease and the Quit observation succeed; a
+custody check passes right before the open; and the slot's tree digest is the
+expected build's. It
 reads and writes no journal, so startup settles the operation as after any
 interrupted helper, and it leaves the terminal outcome unchanged.
 
@@ -286,9 +287,12 @@ helper; without `-n` `open` may count it as the running app, only activate it,
 drop the arguments and return zero. A second start of the root from the same slot
 neither refuses nor hands over: it holds no lock and starts its own Electron, and
 Electron's single-instance lock and the promotion lease keep a second app out. A frame that
-could not be sent, a failed Quit or custody check, a panic, a recover request,
-a launch that was asked for and an exchange that happened or may have happened
-open nothing.
+could not be sent, a failed Quit, a custody check that fails right after the
+exit or right before the open, a panic while waiting for the exit, a recover
+request, a launch that was asked for and an exchange that happened or may have
+happened open nothing. A panic inside the execution before an exchange, or a
+custody check that fails during it, does not stop the reopening by itself:
+custody and the digest are checked again before the open.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process

@@ -54,6 +54,9 @@ func TestLiveHelperReopensTheUntouchedApp(t *testing.T) {
 	}{
 		{name: "apply failed before the exchange", action: "apply", set: func(f *liveHelperFixture) { f.execFn = failing }},
 		{name: "rollback failed before the exchange", action: "rollback", set: func(f *liveHelperFixture) { f.execFn = failing }},
+		{name: "execution panicked before the exchange", action: "apply", set: func(f *liveHelperFixture) {
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { panic("boom") }
+		}},
 		{name: "the wait ended unknown, the app is gone", action: "apply", set: func(f *liveHelperFixture) { f.waitErr = errors.New("ps timed out") }, gone: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
