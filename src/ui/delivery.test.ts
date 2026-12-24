@@ -169,6 +169,14 @@ describe("observing a stored refusal", () => {
   it.each(Object.entries(storedRefusals))(
     "delivers the edit refused with %s",
     (_stored, answered) => {
+      // A code the result cannot carry would reach the window as another one.
+      expect(
+        ProductConfigurationResultSchema.safeParse({
+          ok: false,
+          error: answered,
+          snapshot: { status: "error", error: "SETTINGS_CORRUPT" },
+        }).success,
+      ).toBe(true);
       expect(
         workspaceEditToAcknowledge(observe, refused(answered, operationId)),
       ).toBe(operationId);
