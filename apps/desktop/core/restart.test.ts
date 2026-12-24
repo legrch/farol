@@ -170,6 +170,13 @@ describe("restart waits", () => {
     expect(policy.observed()).toEqual(start);
   });
 
+  it("takes a second, observed end of the same core as its exit", () => {
+    const { policy } = setup();
+    expect(policy.lost(false)).toEqual(wait);
+    expect(policy.lost(false)).toEqual(wait);
+    expect(policy.lost(true)).toEqual(start);
+  });
+
   it.each([
     "backend_cleanup_unconfirmed",
     "backend_terminal_unobserved",

@@ -30,9 +30,12 @@ export type RestartConditions = Readonly<{
 export type RestartPolicy = Readonly<{
   /** The first startup finished; a core lost before this is not started again. */
   startupFinished(): void;
-  /** The client of the current core ended; was its child's exit observed? */
+  /**
+   * The client of the current core ended; was its child's exit observed? Told
+   * again when an exit that was not observed is seen after all.
+   */
   lost(observed: boolean): RestartDecision;
-  /** The exit that was not observed has been observed now. */
+  /** As above, for a child of a failed start, whose client nobody holds. */
   observed(): RestartDecision;
   started(): RestartDecision;
   /** The start itself was rejected with this. */
@@ -100,6 +103,13 @@ export function createRestartPolicy(
     asked = false;
   }
 
+  // The exit that was not observed has been observed now.
+  function seen(): void {
+    if (gone) return;
+    gone = true;
+    since = now();
+  }
+
   function look(): RestartDecision {
     if (quitting()) return { kind: "wait" };
     if (phase === "stopped") return { kind: "stop", cause };
@@ -127,14 +137,12 @@ export function createRestartPolicy(
     lost: (observed) => {
       if (finished && phase === "running") down(observed);
       else if (phase === "starting") lostAgain = { observed };
+      else if (observed) seen();
       return look();
     },
     observed: () => {
       if (phase === "starting" && lostAgain) lostAgain = { observed: true };
-      else if (!gone) {
-        gone = true;
-        since = now();
-      }
+      else seen();
       return look();
     },
     started: () => {
