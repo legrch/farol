@@ -31,17 +31,18 @@ func (fx *fixture) published(t *testing.T) bool {
 	return err == nil
 }
 
-// first is the command of a desktop whose engine never served: it creates what
-// is not published, in a fresh session. The desktop asks to create only where
-// the profile holds no more than this (neverServed, apps/desktop/bridge/
-// storage.ts), so an interrupted start that leaves anything else there fails.
-func (fx *fixture) first(t *testing.T) {
+// desktop sets what the desktop would ask of the next engine of a profile whose
+// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
+// fresh session: create while no store is published and the profile holds no
+// more than is made on the way to one, and else open. It answers what else is
+// there.
+func (fx *fixture) desktop(t *testing.T) []string {
 	t.Helper()
-	fx.before, fx.mode = dirty, "create"
+	fx.before, fx.mode = dirty, "open"
 	if fx.published(t) {
-		fx.mode = "open"
-		return
+		return nil
 	}
+	var other []string
 	for directory, allowed := range map[string]string{
 		".":                  "chat computer profile.json task",
 		"chat":               "",
@@ -50,12 +51,28 @@ func (fx *fixture) first(t *testing.T) {
 		"computer/mutations": "",
 	} {
 		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
+		if os.IsNotExist(err) {
+			continue
+		}
 		must(t, err)
 		for _, entry := range entries {
 			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
-				t.Fatalf("the desktop would ask to open over %s/%s", directory, entry.Name())
+				other = append(other, directory+"/"+entry.Name())
 			}
 		}
+	}
+	if len(other) == 0 {
+		fx.mode = "create"
+	}
+	return other
+}
+
+// first is the command of a desktop whose engine never served. An interrupted
+// start that leaves what makes the desktop ask to open over no store fails.
+func (fx *fixture) first(t *testing.T) {
+	t.Helper()
+	if other := fx.desktop(t); len(other) != 0 {
+		t.Fatal("the desktop would ask to open over", other)
 	}
 }
 
