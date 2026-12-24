@@ -62,6 +62,26 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
+`Evidence` reads what the same stored items show of the work of one exact ended
+turn, under the checks of Observe; a running turn is refused. It has no caller
+and no wire shape: the result is a Go value with the lifecycle, the exit codes of
+the first 64 command items, counts of command, file change and other items, and a
+list of gaps. It holds no changed path, command line, output, file content or
+other vendor text. It follows at most 32 pages of 100 items.
+
+Where an item shape comes from decides what it may hold. The host schema
+selection in `apps/desktop/hostschema` covers only `thread/items/list`, its
+entries (`turnId`, `item`) and the `agentMessage` item. The `commandExecution`
+and `fileChange` types and a command's `status` and `exitCode` are not covered by
+it: they are the names the execution events already read. An exit code is
+accepted as there, an integer 0 to 255 of a `completed` command. Nothing in the
+repository proves a field with a changed path or a command line, or that stored
+history keeps every command and change. Every answer therefore carries
+`changed_paths`, `command_lines` and `history_completeness`. `exit_codes` means
+some command has none, which includes one that ended in any other status;
+`other_items` means an item that is no command, file change or message may have
+done work; `truncated` means a bound was reached.
+
 Task's profile lifetime claims this same lazy client for one read over the exact
 thread and turn of the existing Computer authority publication, which Root names
 to it. It
@@ -288,6 +308,7 @@ Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
+`evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,
 `proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
 parser and field accessors. Each file has its co-located unit test; exported
