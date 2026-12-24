@@ -18,12 +18,19 @@ type Starts interface {
 type Process struct {
 	Tunnel func() client.TunnelState
 	Starts Starts
+	// Left proves that no client of an earlier core runs.
+	Left func(context.Context) error
 }
 
 var _ capability.ConnectorProcess = Process{}
 
 // Running reports a tunnel client under way.
 func (p Process) Running(context.Context) bool { return p.Tunnel().Running }
+
+// Absent reports that this process runs no client and that none was left.
+func (p Process) Absent(ctx context.Context) bool {
+	return !p.Running(ctx) && !p.Unresolved(ctx) && p.Left != nil && p.Left(ctx) == nil
+}
 
 // Unresolved reports an effect of a start or a stop whose outcome is not known.
 // An owner that cannot say does not know it.
