@@ -222,9 +222,15 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
           <p className="update-notes">{update.notes}</p>
         </details>
       )}
-      {update && "blockedBy" in update && update.blockedBy && (
-        <p role="status">{updateBlockMessage(update.blockedBy)}</p>
-      )}
+      {/* Install and Relaunch closes tabs and drafts itself, nothing else. */}
+      {update &&
+        "blockedBy" in update &&
+        update.blockedBy &&
+        !(
+          update.phase === "ready" &&
+          (update.blockedBy === "UPDATE_BROWSER_OPEN" ||
+            update.blockedBy === "UPDATE_BROWSER_DRAFT")
+        ) && <p role="status">{updateBlockMessage(update.blockedBy)}</p>}
       {projection && (
         <div className="automatic-update-choice">
           <label>

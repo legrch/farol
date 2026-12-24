@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
@@ -132,12 +133,24 @@ const (
 	phaseQuit
 )
 
+// predecessor is what the live admission asks of the running marker and Quit
+// owner (*handoff.Live).
+type predecessor interface {
+	CaptureMarker(context.Context) error
+	ConfirmIdentity(context.Context) error
+	CheckMarker(context.Context) error
+	WaitExit(context.Context, time.Time) error
+	AwaitAbsent(context.Context, time.Time) error
+	CheckUpdateStopped(context.Context) error
+	ObserveUpdateQuit(context.Context) (string, error)
+}
+
 // liveAdmission is the live custody proof (client.UpdaterLiveAdmission).
 type liveAdmission struct {
 	quitNote          string
 	files             route.Files
 	until             time.Time
-	live              *handoff.Live
+	live              predecessor
 	slot              *slot.Verifier
 	update, promotion *lock.Lease
 	probeJoin         func() error // Original observer only; no replacement observation.
@@ -244,11 +257,18 @@ func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
 	return a.live.WaitExit(ctx, until)
 }
 
+func (a *liveAdmission) Gone(ctx context.Context, until time.Time) error {
+	if a.phase.Load() != phaseMarked {
+		return fail(false)
+	}
+	return a.live.AwaitAbsent(ctx, until)
+}
+
 func (a *liveAdmission) Quit(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked || a.promotion != nil {
 		return fail(false)
 	}
-	lease, err := lock.AcquirePromotion(ctx, lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}, a.until)
+	lease, err := a.takePromotion(ctx)
 	a.promotion = lease
 	if err != nil {
 		return err
@@ -262,6 +282,39 @@ func (a *liveAdmission) Quit(ctx context.Context) error {
 	}
 	a.phase.Store(phaseQuit)
 	return nil
+}
+
+const promotionPause = 250 * time.Millisecond
+
+// takePromotion asks for the promotion lease again while the answer is "held",
+// until PromotionWaitSeconds or the original bound. Every other answer is final.
+// A launch that went on to run has published its own marker, which ends the
+// wait: nothing is taken from a running app.
+func (a *liveAdmission) takePromotion(ctx context.Context) (*lock.Lease, error) {
+	state := lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}
+	stop := updaterdomain.WaitUntil(a.until, time.Now(), updaterdomain.PromotionWaitSeconds)
+	for waiting := false; ; {
+		lease, err := lock.AcquirePromotion(ctx, state, a.until)
+		if !leaseHeld(err) || !time.Now().Add(promotionPause).Before(stop) {
+			return lease, err
+		}
+		if !waiting {
+			waiting = true
+			write(a.files.Operation, "waiting_for_promotion", "owner_lease_held")
+		}
+		if ran := a.live.CheckUpdateStopped(ctx); ran != nil {
+			return nil, ran
+		}
+		if ended := (Clock{}).Sleep(ctx, promotionPause); ended != nil {
+			return nil, join(false, err, ended)
+		}
+	}
+}
+
+// leaseHeld is only the inspected "another holder" refusal of the lock owner.
+func leaseHeld(err error) bool {
+	failure, ok := err.(*lock.Failure)
+	return ok && failure.Code == "owner_lease_held" && !failure.Internal && !failure.Uncertain
 }
 
 func (a *liveAdmission) Close() error {

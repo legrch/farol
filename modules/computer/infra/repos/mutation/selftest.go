@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"unicode/utf8"
 
@@ -235,13 +234,7 @@ func encodeSelfTest(s *domain.SelfTestState) ([]byte, error) {
 			r.Result.Steps = append(r.Result.Steps, selfTestStepRecord{Name: step.Name, Status: step.Status, Code: step.Code, Operation: step.Operation, Handle: step.Handle, CancelOperation: step.CancelOperation, DescendantCleanup: step.DescendantCleanup})
 		}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(selfTestEnvelope{Version: selfTestVersion, Kind: selfTestKind, Record: r}) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(selfTestEnvelope{Version: selfTestVersion, Kind: selfTestKind, Record: r})
 	if err != nil {
 		return nil, err
 	}

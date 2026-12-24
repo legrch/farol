@@ -14,8 +14,28 @@ import "time"
 // launcher's readinessTimeoutMs ceiling), then the updater's own wait for the
 // predecessor to exit or for the continuation frame (at most the 120 seconds
 // waitSeconds admits). 600 seconds is those two maxima plus 180 seconds for the
-// staged copy, verification, promotion and relaunch.
+// staged copy, verification, promotion (with PromotionWaitSeconds for a held
+// lease) and relaunch.
 const EntryBudget = 600 * time.Second
+
+// PromotionWaitSeconds is how long the live updater keeps asking for a held
+// promotion lease after the predecessor exited. A launch in that window holds
+// the lease while it hashes the app and then refuses itself. WaitUntil applies it,
+// so the wait never passes the original bound.
+const PromotionWaitSeconds = 60
+
+// reopenReserve is what the entry budget keeps past the predecessor's exit: the
+// promotion wait, measuring the installed app again and the open.
+const reopenReserve = 180 * time.Second
+
+// GoneUntil bounds asking whether a predecessor that outlived the wait has left:
+// as late as still leaves room to reopen the app, never before the wait's end.
+func GoneUntil(until, waitUntil time.Time) time.Time {
+	if latest := until.Add(-reopenReserve); latest.After(waitUntil) {
+		return latest
+	}
+	return waitUntil
+}
 
 // WaitUntil is the live predecessor's exit bound: waitSeconds from now, never
 // beyond the original bound.

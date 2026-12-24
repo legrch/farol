@@ -59,6 +59,14 @@ func (b Binding) Valid() bool {
 		root(b.Project) && root(b.Writer) && b.Project.GitCommonDirectory == b.Writer.GitCommonDirectory &&
 		ID(b.ModelAlias) && ID(b.Model) && (b.Effort == "" || ID(b.Effort)) && ID(b.ConfigDigest)
 }
+
+// Same compares what the owner bound: a folder is its path. Device and inode are
+// diagnostic, since a reboot may renumber the volume.
+func (b Binding) Same(other Binding) bool {
+	other.Project.Device, other.Project.Inode = b.Project.Device, b.Project.Inode
+	other.Writer.Device, other.Writer.Inode = b.Writer.Device, b.Writer.Inode
+	return b == other
+}
 func root(r Root) bool {
 	return Text(r.Path, 4096) && Text(r.Device, 64) && Text(r.Inode, 64) && Text(r.GitCommonDirectory, 4096)
 }
@@ -141,6 +149,12 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 	return false
 }
 
+// Occupies says that a worker of the task writes to the folder, or may: it runs,
+// or an operation of it is pending.
+func (t Task) Occupies(folder Root, pending string) bool {
+	return t.Binding.Writer.Path == folder.Path && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+}
+
 type Intent struct {
 	// Omit zero to preserve fingerprints of the existing unowned preparation.
 	Admission                   AdmissionBinding `json:",omitzero"`
@@ -173,6 +187,9 @@ type Receipt struct {
 var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
 var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
+
+// ErrBusy refuses a second worker in a folder that a task occupies.
+var ErrBusy = errors.New("TASK_PROJECT_BUSY")
 var ErrUnsupported = errors.New("TASK_CAPABILITY_UNAVAILABLE")
 var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")
 var ErrNotFound = errors.New("TASK_NOT_FOUND")

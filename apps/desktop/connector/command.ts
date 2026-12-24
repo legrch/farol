@@ -36,7 +36,10 @@ export type SaveAndConnectCommand = Extract<
 
 export type ConnectorCommandPorts = Readonly<{
   connection: () => Pick<ConnectionBridge, "start" | "stop" | "connect"> | null;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  desktopAdmission: Pick<
+    DesktopAdmission,
+    "occupied" | "reserveAdmitted" | "hurry"
+  >;
   setStartInFlight: (value: Promise<void> | null) => void;
   operationsStore: () => OperationsStore;
   configurationFailure: (
@@ -204,6 +207,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     const admission = ports.desktopAdmission.occupied("connector-task")
       ? null
       : ports.desktopAdmission.reserveAdmitted("connector-task");
+    const unhurried = ports.desktopAdmission.hurry();
     try {
       ports.observeStatus("stopping");
       return await observeOperation(
@@ -225,6 +229,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       );
     } finally {
       stopping = false;
+      unhurried();
       admission?.release();
       ports.observeStatus("stopped");
     }

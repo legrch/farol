@@ -59,7 +59,15 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 		facts := f.Process.Process()
 		entry.Process = &facts
 	}
+	entry.Earlier = ownsNothing(f.Mutation) || ownsNothing(f.Process)
 	return entry
+}
+
+// ownsNothing asks an attempt, which may be the zero value, whether the
+// journal held its operation before it.
+func ownsNothing(attempt any) bool {
+	earlier, ok := attempt.(interface{ Earlier() bool })
+	return ok && earlier.Earlier()
 }
 
 // row is one ledger record.

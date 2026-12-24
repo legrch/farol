@@ -1,5 +1,6 @@
 import { app, dialog, ipcMain, nativeImage } from "electron";
 import os from "node:os";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
@@ -23,7 +24,7 @@ import { createInstance } from "../host/instance";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
-import { createRuntimeStatus } from "../runtime/status";
+import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
@@ -75,12 +76,20 @@ export function composeStatus(
   } = base.environment;
   const { connectorHost } = done;
 
+  // Until the restart of the engine is wired, it is always running.
+  const engine: EnginePort = {
+    state: () => "running",
+    restarts: () => 0,
+    retry: () => {},
+  };
+
   // The bootstrap's credentialRecovery read never constructs the connector owner:
   // nothing is retained before it exists.
   function runtimeStatus() {
     return (runtimeStatusCache ??= createRuntimeStatus({
       runtime: cells.run.ready.get,
       runtimeState: cells.run.state.get,
+      engine,
       desktopGoCore: cells.desk.goCore.get,
       configuration: cells.desk.configuration.get,
       selectedTaskId: cells.surface.selectedTaskId.get,
@@ -232,7 +241,7 @@ export function composeStatus(
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
       probeTunnelClient,
       env: process.env,
     }));
@@ -276,6 +285,8 @@ export function composeStatus(
         connectorHost.connectionAdmissionInProgress,
       runSelfTestCommand,
       desktopGoCore: cells.desk.goCore.get,
+      engine,
+      quit: () => app.quit(),
       installedUpdateCommandSchema: InstalledUpdateCommandSchema,
       bootstrap,
       configureProduct: later.configureProduct,
@@ -316,6 +327,8 @@ export function composeStatus(
       writeInstanceAcknowledgement,
       waitForInstanceAcknowledgement,
       foreignAcknowledgementCount,
+      dialog,
+      env: process.env,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;

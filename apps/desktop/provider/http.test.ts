@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   authorized,
   json,
@@ -11,6 +11,8 @@ import {
   writeChunk,
   writeEvent,
 } from "./http";
+
+const MIB = 1_024 * 1_024;
 
 function fakeResponse(options: { accept?: boolean } = {}) {
   const emitter = new EventEmitter();
@@ -87,11 +89,43 @@ describe("provider http", () => {
       "FAROL_REQUEST_INVALID",
     );
     await expect(
-      readBody(request([Buffer.alloc(1_024 * 1_024 + 1)])),
+      readBody(request([Buffer.alloc(3 * MIB + 1)])),
     ).rejects.toThrow("FAROL_REQUEST_TOO_LARGE");
     await expect(
-      readBody(request([Buffer.alloc(1_024 * 1_024, "x")])),
+      readBody(request([Buffer.alloc(3 * MIB, "x")])),
     ).rejects.toThrow("FAROL_REQUEST_INVALID");
+  });
+
+  it("gives a request that may have it the larger bound, once asked", async () => {
+    const parts = () => [Buffer.from(`"${"x".repeat(4 * MIB)}"`)];
+    const enlarge = vi.fn(() => true);
+    await expect(
+      readBody(request(parts()), 8 * MIB, enlarge),
+    ).resolves.toHaveLength(4 * MIB);
+    expect(enlarge).toHaveBeenCalledOnce();
+    await expect(
+      readBody(request(parts()), 8 * MIB, () => false),
+    ).rejects.toThrow("FAROL_COMPACTION_BUSY");
+    await expect(readBody(request(parts()))).rejects.toThrow(
+      "FAROL_REQUEST_TOO_LARGE",
+    );
+  });
+
+  it("takes a history as large as the upload bound", async () => {
+    const history = "x".repeat(2 * MIB);
+    await expect(
+      readBody(request([JSON.stringify({ history })])),
+    ).resolves.toEqual({ history });
+  });
+
+  it("reads an oversized upload to its end, so that it can be answered", async () => {
+    const upload = request([
+      Buffer.alloc(3 * MIB),
+      Buffer.alloc(MIB),
+      Buffer.alloc(MIB),
+    ]);
+    await expect(readBody(upload)).rejects.toThrow("FAROL_REQUEST_TOO_LARGE");
+    expect((upload as unknown as Readable).readableEnded).toBe(true);
   });
 
   it("opens an event stream with the buffering headers off", () => {

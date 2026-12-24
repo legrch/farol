@@ -25,8 +25,16 @@ export type ConnectorResumePorts = Readonly<{
     previousRunClean: boolean;
     /** False when the drifted-workspace withdrawal did not settle. */
     settled: boolean;
+    /**
+     * This core takes the place of one that was lost in this run of the app, so
+     * Go may resume although that run did not end cleanly. Only after the lost
+     * core's end was observed, and never while a Stop of the owner, or a change
+     * that stops the connector, has no answer that it is done: the settings
+     * then still name a running connector.
+     */
+    successor?: true;
   }>;
-  /** Set by Quit's claim: a launch-time resume must not start after Quit. */
+  /** The owner took the connector over, or Quit claimed the run. */
   cancelled: () => boolean;
   desktopAdmission: Pick<DesktopAdmission, "closed" | "quitInProgress">;
   startupStage: (stage: StartupStage) => void;
@@ -51,12 +59,16 @@ export async function startConnectorResume(
   try {
     const link = ports.connection();
     // Without a core there is nothing to tell, and nothing to resume.
-    if (!link || ports.cancelled() || ports.desktopAdmission.closed())
+    if (!link || ports.desktopAdmission.closed())
       ports.startupStage("connector-resume-skipped");
     else {
+      // To Go `settled: false` means one thing: look after a file mark and never
+      // make the plain start. So it is also said once the owner took the
+      // connector over, inside the one call, which Go needs all the same.
+      const mayStart = ports.launch.settled && !ports.cancelled();
       const reply = await link.resume({
         kind: "launch",
-        launch: ports.launch,
+        launch: { ...ports.launch, settled: mayStart },
       });
       const outcome = reply.answer?.outcome;
       ports.startupStage(

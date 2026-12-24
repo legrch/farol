@@ -1206,19 +1206,29 @@ describe("installed updater startup correlation (pure ports only)", () => {
     await admission!.recheck();
   });
 
-  it.each(["wrong-action", "wrong-target"])(
+  // A rollback that exchanged nothing reopens the target it left installed.
+  it("admits the completed target a rollback did not leave", async () => {
+    const f = forwardRecoveryFixture();
+    f.receipt.action = "rollback";
+    f.hint.action = "rollback";
+    const args = [prefix + JSON.stringify(f.hint)];
+    expect(
+      await waitForInstalledUpdateRelaunch({ ...f.options, args }),
+    ).not.toBeNull();
+    f.builds.set(slot, f.pair.source);
+    await expect(
+      waitForInstalledUpdateRelaunch({ ...f.options, args }),
+    ).rejects.toThrow();
+  });
+
+  it.each(["wrong-target"])(
     "refuses forward recovery with %s",
     async (change) => {
       const f =
         change === "compatible-pair"
           ? forwardRecoveryFixture("0.2.0-owner.beta.10", "0.2.0-owner.beta.11")
           : forwardRecoveryFixture();
-      let options = f.options;
-      if (change === "wrong-action") {
-        f.receipt.action = "rollback";
-        f.hint.action = "rollback";
-        options = { ...options, args: [prefix + JSON.stringify(f.hint)] };
-      }
+      const options = f.options;
       if (change === "wrong-journal") f.journal.phase = "rolled_back";
       if (change === "wrong-target") f.builds.set(slot, f.pair.source);
       if (change === "wrong-predecessor")
@@ -1264,18 +1274,55 @@ describe("installed updater startup correlation (pure ports only)", () => {
     expect(await waitForInstalledUpdateRelaunch(f.options)).not.toBeNull();
   });
 
-  it("times out a live helper without another operation or startup acquire", async () => {
+  it("gives up on a live helper only at the helper's own budget", async () => {
     const f = fixture();
     f.journal.phase = "launch_requested";
     f.observation.readProcess.mockResolvedValue({
       stdout: helper.processStart,
       stderr: "",
     });
-    await expect(waitForInstalledUpdateRelaunch(f.options)).rejects.toThrow(
-      "UPDATE_RELAUNCH_TIMEOUT",
-    );
-    expect(f.options.pause).toHaveBeenCalledTimes(10);
+    let time = 0;
+    const pause = vi.fn(async () => {
+      time += 60_000;
+    });
+    await expect(
+      waitForInstalledUpdateRelaunch({ ...f.options, now: () => time, pause }),
+    ).rejects.toThrow("UPDATE_RELAUNCH_TIMEOUT");
+    expect(pause).toHaveBeenCalledTimes(10);
     expect(f.journal.phase).toBe("launch_requested");
+  });
+
+  it("outlasts a helper that runs past the measuring budget, then measures with a whole one", async () => {
+    const f = fixture();
+    f.journal.phase = "launch_requested";
+    f.observation.readProcess.mockResolvedValue({
+      stdout: helper.processStart + "\n",
+      stderr: "",
+    });
+    let time = 0;
+    let polls = 0;
+    const pause = async () => {
+      time += 40_000;
+      if (++polls < 3) return;
+      f.journal.phase = "completed";
+      f.observation.readProcess.mockRejectedValue({
+        code: 1,
+        stdout: "",
+        stderr: "",
+      });
+    };
+    expect(
+      await waitForInstalledUpdateRelaunch({
+        ...f.options,
+        now: () => time,
+        pause,
+      }),
+    ).not.toBeNull();
+    expect(f.observation.readBuild).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      f.options.timeoutMs,
+    );
   });
 
   it("bounds a read that never settles", async () => {
@@ -1545,7 +1592,11 @@ describe("installed updater startup correlation (pure ports only)", () => {
       if (failure === "build")
         options = f.withHint({ ...f.hint, buildId: source.buildId });
       if (failure === "action")
-        options = f.withHint({ ...f.hint, action: "rollback" });
+        options = f.withHint({
+          ...f.hint,
+          action: "rollback",
+          phase: "cancel_completed",
+        });
       if (failure === "mapping")
         options = f.withHint({ ...f.hint, phase: "cancel_completed" });
       await expect(waitForInstalledUpdateRelaunch(options)).rejects.toThrow();

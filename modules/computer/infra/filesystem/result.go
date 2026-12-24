@@ -3,27 +3,35 @@ package filesystem
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
-func searchExcerpt(line string, startByte, endByte int) (string, bool) {
-	runes := []rune(line)
-	start, end := utf8.RuneCountInString(line[:startByte]), utf8.RuneCountInString(line[:endByte])
-	for i, r := range runes {
-		if r != '\t' && (r < 32 || r == 127) {
-			runes[i] = '�'
-		}
-	}
-	if len(runes) <= searchLineRunes {
-		return string(runes), false
-	}
+// searchExcerpt is up to searchLineRunes characters of a line around its match,
+// and copies no more of the line than that.
+func searchExcerpt(line []byte, startByte, endByte int) (string, bool) {
+	length := utf8.RuneCount(line)
+	start, end := utf8.RuneCount(line[:startByte]), utf8.RuneCount(line[:endByte])
 	begin := 0
-	if end > searchLineRunes {
-		begin = min(start-min(start, searchLineRunes/4), len(runes)-searchLineRunes)
+	if length > searchLineRunes && end > searchLineRunes {
+		begin = min(start-min(start, searchLineRunes/4), length-searchLineRunes)
 	}
-	return string(runes[begin : begin+searchLineRunes]), true
+	for range begin {
+		_, size := utf8.DecodeRune(line)
+		line = line[size:]
+	}
+	var excerpt strings.Builder
+	for taken := 0; taken < searchLineRunes && len(line) != 0; taken++ {
+		r, size := utf8.DecodeRune(line)
+		line = line[size:]
+		if r != '\t' && (r < 32 || r == 127) {
+			r = '\uFFFD'
+		}
+		excerpt.WriteRune(r)
+	}
+	return excerpt.String(), length > searchLineRunes
 }
 func searchMatchBytes(match store.SearchMatch) int {
 	value := struct {

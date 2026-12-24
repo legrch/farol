@@ -94,7 +94,7 @@ export class SelectedCodexReadBridge {
     const out = await this.client.request(
       selectedCodexReadMethod,
       body as Json,
-      { id, timeoutMs: 21000 },
+      { id },
     );
     if (
       !validate("Outcome", out) ||

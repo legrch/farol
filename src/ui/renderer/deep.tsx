@@ -1,10 +1,13 @@
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { PreviousSelfTests } from "./previous";
 
 export function DeepTestPrompt({
   snapshot,
   facade,
 }: Readonly<{ snapshot: WindowSnapshot; facade: RendererFacade }>) {
+  // Every result here is read from the engine.
+  if (engineDown(snapshot.engine)) return null;
   const evidence = snapshot.evidence?.value;
   const attempts =
     evidence?.kind === "chatgpt.deep-test-status" ? evidence.attempts : [];

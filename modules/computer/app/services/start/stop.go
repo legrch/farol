@@ -312,10 +312,23 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this
 	// lifetime that nobody confirmed still has to be. An admitted original stop
-	// takes the whole way: the journal waits for its close.
+	// takes the whole way: the journal waits for its close. A client that run left
+	// may live, so the Stop itself asks the tunnel's owner all the same; what
+	// follows another halt is a start, which takes the client's lock first.
 	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
+		var left error
+		if asked.ordinary {
+			left = s.deps.Tunnel.Stop()
+		}
 		closure, err := s.deps.Session.Close(kept, session)
-		return closure, ended(err == nil)
+		if left != nil {
+			s.prove(false)
+			// A client that was left makes this a stop with a row of its own.
+			if asked.source != "" {
+				s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})(kept, stopEnd(haltUnconfirmed))
+			}
+		}
+		return closure, ended(errors.Join(left, err) == nil)
 	}
 	// Opened only here, past every look that may refuse: a halt that asked
 	// nothing leaves no row, however often it is tried.

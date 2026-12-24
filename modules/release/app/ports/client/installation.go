@@ -68,6 +68,7 @@ type UpdaterRuntime interface {
 	HelperInstallationRuntime
 	HelperInstallationObservation
 	HelperRelaunchEffects
+	HelperRollbackRelaunchEffects
 }
 
 // UpdaterInstallation is the journal, rejection and installation runtime
@@ -77,4 +78,7 @@ type UpdaterInstallation interface {
 	OpenJournal(context.Context, string, release.Operation, repo.JournalAdmission) (repo.UpdaterJournal, error)
 	OpenRejection(context.Context, UpdaterFiles, release.JournalDirectory, release.Operation, repo.JournalAdmission, time.Time) (store.UpdaterRejection, error)
 	Install(context.Context, UpdaterConfig, func(UpdaterRuntime) error) error
+	// Reopen launches the build an abandoned helper left installed: once, after
+	// verifying it in the permanent slot. It reads and writes no journal.
+	Reopen(context.Context, UpdaterConfig, release.HelperBuild) error
 }

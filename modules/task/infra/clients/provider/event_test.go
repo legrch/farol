@@ -53,6 +53,8 @@ func TestSelectedCodexEventRejectsForeignMalformedAndDeniedInput(t *testing.T) {
 		`{"method":"turn/plan/updated","params":{"threadId":"thread","turnId":"turn","plan": null }}`,
 		`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"PRIVATE BODY","type":"agentMessage"}}}`,
 		`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode":-1}}}`,
+		`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode":256}}}`,
+		`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode":"3"}}}`,
 	} {
 		t.Run(raw, func(t *testing.T) {
 			mapper, _ := NewCodexEvents(eventSelection(), func(context.Context, task.Binding) error { return nil }, func(context.Context, task.ExecutionEvent) error { t.Fatal("bad input reached journal"); return nil }, func() uint64 { return 100 })
@@ -73,6 +75,43 @@ func TestNullCommandExitNeverBecomesZeroReceipt(t *testing.T) {
 	err := mapper.Record(context.Background(), 1, []byte(`{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode": null }}}`))
 	if err != nil || captured.HasExitCode || captured.Source != task.RuntimeEvidence {
 		t.Fatal("null promoted to receipt", captured, err)
+	}
+}
+
+// CLI 0.177.4 announced a non-zero exit as failed, and a command it could not
+// start as failed with -1.
+func TestCommandExitComesFromACompletedOrFailedCommand(t *testing.T) {
+	for _, test := range []struct {
+		fields string
+		code   int
+		has    bool
+	}{
+		{fields: `"status":"completed","exitCode":0`, has: true},
+		{fields: `"status":"failed","exitCode":1`, code: 1, has: true},
+		{fields: `"status":"failed","exitCode":127`, code: 127, has: true},
+		{fields: `"status":"failed","exitCode":137`, code: 137, has: true},
+		{fields: `"status":"failed","exitCode":-1`},
+		{fields: `"status":"failed","exitCode":256`},
+		{fields: `"status":"failed","exitCode":1.5`},
+		{fields: `"status":"failed","exitCode":"PRIVATE"`},
+		{fields: `"status":"failed","exitCode":null`},
+		{fields: `"status":"failed"`},
+		{fields: `"status":"declined","exitCode":1`},
+		{fields: `"status":"inProgress","exitCode":0`},
+		{fields: `"exitCode":0`},
+	} {
+		t.Run(test.fields, func(t *testing.T) {
+			var got task.ExecutionEvent
+			mapper, _ := NewCodexEvents(eventSelection(), func(context.Context, task.Binding) error { return nil }, func(_ context.Context, e task.ExecutionEvent) error { got = e; return nil }, func() uint64 { return 100 })
+			raw := `{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution",` + test.fields + `}}}`
+			source := task.RuntimeEvidence
+			if test.has {
+				source = task.ToolReceiptEvidence
+			}
+			if err := mapper.Record(context.Background(), 1, []byte(raw)); err != nil || got.Kind != task.ToolFinished || got.HasExitCode != test.has || got.ExitCode != test.code || got.Source != source {
+				t.Fatal(got, err)
+			}
+		})
 	}
 }
 

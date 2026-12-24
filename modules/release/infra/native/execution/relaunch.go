@@ -7,6 +7,7 @@ import (
 	helperprocess "github.com/legrch/farol/modules/release/infra/native/process"
 	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
+	"slices"
 )
 
 var _ client.HelperRelaunchEffects = (*runtime)(nil)
@@ -157,25 +158,103 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		if err := verify(c); err != nil {
 			return err
 		}
-		hint, err := (protocol.JSONCodec{}).Relaunch(client.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
+		arguments, err := r.previousArguments(self)
 		if err != nil {
 			return err
-		}
-		app := r.config.Request.Home + "/Applications/Farol.app"
-		if r.config.Files.SharedParent {
-			app = "/Applications/Farol.app"
 		}
 		open := r.config.open
 		if open == nil {
 			open = helperprocess.Open
 		}
-		arguments := []string{"/usr/bin/open", "-a", app, "--args", "--farol-installed-update-relaunch=" + string(hint)}
-		if mode := r.config.Request.RelaunchPresentation; mode != nil {
-			if *mode != "sidecar-only" {
+		return open(c, r.until, arguments, verify)
+	})
+}
+
+// previousArguments launches the accepted source from the permanent slot with
+// the hint of a completed rollback.
+func (r *runtime) previousArguments(self release.HelperSelfIdentity) ([]string, error) {
+	hint, err := (protocol.JSONCodec{}).Relaunch(client.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
+	if err != nil {
+		return nil, err
+	}
+	app := r.config.Request.Home + "/Applications/Farol.app"
+	if r.config.Files.SharedParent {
+		app = "/Applications/Farol.app"
+	}
+	arguments := []string{"/usr/bin/open", "-a", app, "--args", "--farol-installed-update-relaunch=" + string(hint)}
+	if mode := r.config.Request.RelaunchPresentation; mode != nil {
+		if *mode != "sidecar-only" {
+			return nil, fail("launch_image_unconfirmed", false, false, nil)
+		}
+		arguments = append(arguments, "--preview-window-mode=secondary-visible", "--sidecar-display-only")
+	}
+	return arguments, nil
+}
+
+// noJournal is the reader of a scope that records nothing.
+type noJournal struct{}
+
+func (noJournal) ReadHelper(context.Context) (*release.JournalView, error) {
+	return nil, fail("internal", true, false, nil)
+}
+
+// Reopen launches the build an abandoned helper left in the permanent slot:
+// once, after verifying it there. It neither reads nor writes the journal, so
+// startup settles the operation as it would after any interrupted helper.
+func Reopen(ctx context.Context, config Config, build release.HelperBuild) error {
+	return reopen(ctx, config, config.Files.Reverify, build)
+}
+
+func reopen(ctx context.Context, config Config, routes func(context.Context) error, build release.HelperBuild) error {
+	return withReader(ctx, config, noJournal{}, routes, func(native client.HelperRecoveryRuntime) error {
+		r := native.(*runtime)
+		self, err := r.SelfIdentity(ctx)
+		if err != nil {
+			return err
+		}
+		return r.invoke(ctx, "launch:untouched", func(c context.Context) error {
+			verify := func(ctx context.Context) error {
+				if err := r.fence(ctx); err != nil {
+					return err
+				}
+				negative, err := r.tree(ctx, client.EntryApp, build)
+				if err != nil {
+					return err
+				}
+				if negative {
+					return fail("tree_mismatch", false, false, nil)
+				}
+				return r.fence(ctx)
+			}
+			if err := verify(c); err != nil {
+				return err
+			}
+			// The source runs where a rollback would have put it back; a target
+			// left by a rollback that never began runs as a completed update.
+			var arguments []string
+			if build == r.config.Request.Source {
+				arguments, err = r.previousArguments(self)
+			} else if r.config.RelaunchArguments == nil {
+				err = fail("launch_helper_identity", false, false, nil)
+			} else {
+				arguments, err = r.config.RelaunchArguments(c, self)
+			}
+			if err != nil {
+				return err
+			}
+			if !launchBound(r.config.Request, r.config.Files.SharedParent, arguments) {
 				return fail("launch_image_unconfirmed", false, false, nil)
 			}
-			arguments = append(arguments, "--preview-window-mode=secondary-visible", "--sidecar-display-only")
-		}
-		return open(c, r.until, arguments, verify)
+			// The launcher waiting for this helper still runs from this very
+			// bundle: without -n LaunchServices may only activate it, drop the
+			// arguments and report success.
+			arguments = slices.Insert(slices.Clone(arguments), 1, "-n")
+			open := r.config.open
+			if open == nil {
+				open = helperprocess.Open
+			}
+			r.effected = true
+			return open(c, r.until, arguments, verify)
+		})
 	})
 }

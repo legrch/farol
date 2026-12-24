@@ -481,6 +481,17 @@ export function readAccountReceipt(
   };
 }
 
+// The owner closed a native dialog: their own choice, and nothing was done.
+const dismissedDialogs: ReadonlySet<string> = new Set([
+  "CHATGPT_ATTACHMENT_PICKER_CANCELLED",
+  "CODEX_HOST_PICKER_CANCELLED",
+  "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+  "SUPPORT_EXPORT_CANCELLED",
+  "TUNNEL_CLIENT_PICKER_CANCELLED",
+  "WORKSPACE_FILE_PICKER_CANCELLED",
+  "WORKSPACE_PICKER_CANCELLED",
+]);
+
 /**
  * The intent an answered reply settles to. A valid refusal can still describe
  * an effect whose acknowledgement was lost, so the state comes from the
@@ -500,8 +511,7 @@ export function configurationIntent(
         ? result.evidence.code
         : null
       : result.error,
-    // The owner closed the save dialog: nothing failed, and nothing to repair.
-    ...(!result.ok && result.error === "SUPPORT_EXPORT_CANCELLED"
+    ...(!result.ok && dismissedDialogs.has(result.error)
       ? { cancelled: true as const }
       : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),

@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // Field order, nullable fields, receipt vocabulary and newline are the existing
@@ -124,40 +125,8 @@ func (i identity) domain() domain.Identity {
 	return domain.Identity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID}
 }
 
-// quoteJS preserves valid UTF-8 HTML/U+2028/U+2029, astral characters and control
-// escaping exactly; invalid UTF-16 surrogate input is outside the Go contract.
-func quoteJS(text string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	const digits = "0123456789abcdef"
-	for _, ch := range text {
-		switch ch {
-		case '"', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(ch)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			if ch < 32 {
-				b.WriteString(`\u00`)
-				b.WriteByte(digits[ch>>4])
-				b.WriteByte(digits[ch&15])
-			} else {
-				b.WriteRune(ch)
-			}
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
-}
+// quoteJS is JSON.stringify of a string; an identity is valid UTF-8.
+func quoteJS(text string) string { return string(codec.Quote(nil, text)) }
 func recordKey(i domain.Identity) (string, error) {
 	if !domain.ValidIdentity(i) {
 		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
@@ -227,13 +196,7 @@ func encode(state *domain.State) ([]byte, error) {
 			ComputerGeneration: b.ComputerGeneration, WorkspaceID: b.WorkspaceID, RelativePath: b.RelativePath, Origin: toConnector(b.Connector), RequestDigest: b.RequestDigest, Phase: r.Phase, Outcome: r.Outcome,
 		}}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(value) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(value)
 	if err != nil {
 		return nil, err
 	}
@@ -243,29 +206,13 @@ func encode(state *domain.State) ([]byte, error) {
 	return raw, nil
 }
 
-// Go JSON escapes these separators even with EscapeHTML=false. Replace only
-// actual escapes inside JSON strings; a literal backslash-u remains literal.
-func jsSeparators(raw []byte) ([]byte, error) {
-	var out bytes.Buffer
-	for n := 0; n < len(raw); n++ {
-		if raw[n] == '\\' && n+1 < len(raw) {
-			if n+6 <= len(raw) && (string(raw[n:n+6]) == `\u2028` || string(raw[n:n+6]) == `\u2029`) {
-				if raw[n+5] == '8' {
-					out.WriteRune('\u2028')
-				} else {
-					out.WriteRune('\u2029')
-				}
-				n += 5
-			} else {
-				out.WriteByte(raw[n])
-				n++
-				out.WriteByte(raw[n])
-			}
-		} else {
-			out.WriteByte(raw[n])
-		}
+// spell is the line a record is stored as: JSON.stringify of it and a newline.
+func spell(value any) ([]byte, error) {
+	raw, err := ipc.Stringify(value)
+	if err != nil {
+		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	return out.Bytes(), nil
+	return append(raw, '\n'), nil
 }
 func decodeStrict(raw []byte, value any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))

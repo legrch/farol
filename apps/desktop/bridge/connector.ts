@@ -4,8 +4,9 @@ import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
 import { BridgeError, RequestNotSentError } from "./client.ts";
 import { connectorProcessMethods } from "./process.ts";
+import { handoffOffered, type HandoffMethod } from "./handoff.ts";
 import { Decoder, frame } from "./frame.ts";
-import { leaseAnswerMillis } from "./lane.ts";
+import { leaseAnswerMillis, queuedAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -39,6 +40,9 @@ type Pending = {
   resolve: (outcome: Outcome) => void;
   reject: (error: BridgeError) => void;
   timer: ReturnType<typeof setTimeout>;
+  // Set for a call that names no deadline: it bounds how often `timer` may
+  // start anew.
+  cap?: ReturnType<typeof setTimeout>;
   submitted: boolean;
   handshake: boolean;
   operationId?: string;
@@ -122,6 +126,10 @@ const effectMethods = new Set([
   "computer.workspace.remove",
   "computer.process.start",
   "computer.process.cancel",
+  "task.handoff.create",
+  "task.handoff.message",
+  "task.handoff.continue",
+  "task.handoff.stop",
 ]);
 const validTimeout = (value: number): boolean =>
   Number.isFinite(value) && value > 0 && value <= 30000;
@@ -256,13 +264,19 @@ export class SocketConnectorClient {
     const effect = effectMethods.has(method);
     const processMethod = connectorProcessMethods.includes(method);
     const selectedRead = method === "task.codex.selected.read";
+    const handoff = method.startsWith("task.handoff.");
     if (
       (!workspaceMethods.has(method) &&
         !memberMethods.has(method) &&
         !logMethods.has(method) &&
         !effect &&
         !processMethod &&
-        !selectedRead) ||
+        !selectedRead &&
+        !handoff) ||
+      (handoff &&
+        !handoffOffered(this.identity?.capabilities ?? [])?.has(
+          method as HandoffMethod,
+        )) ||
       (processMethod &&
         !connectorProcessMethods.every(
           (candidate) =>
@@ -294,7 +308,7 @@ export class SocketConnectorClient {
       method,
       body,
       options.id ?? randomUUID(),
-      options.timeoutMs ?? leaseAnswerMillis,
+      options.timeoutMs,
       options.operationId,
     );
   }
@@ -382,7 +396,7 @@ export class SocketConnectorClient {
     method: string,
     body: Json,
     id: string,
-    timeoutMs: number,
+    timeoutMs: number | undefined,
     operationId?: string,
     handshake = false,
   ): Promise<Outcome> {
@@ -411,7 +425,7 @@ export class SocketConnectorClient {
       return Promise.reject(new BridgeError("refused", "reserved_request_id"));
     if (live.some((item) => item.callerId === id))
       return Promise.reject(new BridgeError("refused", "duplicate_request_id"));
-    if (!validTimeout(timeoutMs))
+    if (timeoutMs !== undefined && !validTimeout(timeoutMs))
       return Promise.reject(new BridgeError("refused", "invalid_deadline"));
     if (!validate("id", id))
       return Promise.reject(new BridgeError("refused", "invalid_request"));
@@ -453,13 +467,39 @@ export class SocketConnectorClient {
         handshake,
         ...(operationId !== undefined ? { operationId } : {}),
         submitted: false,
-        timer: setTimeout(() => this.fail("response_timeout"), timeoutMs),
+        timer: this.expiry(timeoutMs ?? leaseAnswerMillis),
+        ...(timeoutMs === undefined
+          ? { cap: this.expiry(queuedAnswerMillis) }
+          : {}),
       };
       this.pending.set(wireId, pending);
       pending.submitted = true;
       if (handshake && this.connection) this.connection.submitted = true;
       this.write(bytes);
     });
+  }
+
+  private expiry(millis: number): ReturnType<typeof setTimeout> {
+    return setTimeout(() => this.fail("response_timeout"), millis);
+  }
+
+  // An answer to an earlier call shows the engine at work, and a call sent
+  // after it may still be waiting for its turn. The map keeps the order sent.
+  private heard(wireId: string): void {
+    let later = false;
+    for (const [id, pending] of this.pending) {
+      if (id === wireId) later = true;
+      else if (later && pending.cap !== undefined) {
+        clearTimeout(pending.timer);
+        pending.timer = this.expiry(leaseAnswerMillis);
+      }
+    }
+  }
+
+  private settle(wireId: string, pending: Pending): void {
+    clearTimeout(pending.timer);
+    clearTimeout(pending.cap);
+    this.pending.delete(wireId);
   }
 
   private receive(value: unknown): void {
@@ -512,6 +552,7 @@ export class SocketConnectorClient {
       this.fail("crossed_response_id");
       return;
     }
+    this.heard(response.id!);
     const result = response.result;
     if (!result) {
       // Raw peer messages/data are never copied into diagnostics.
@@ -520,8 +561,7 @@ export class SocketConnectorClient {
         this.fail("uncorrelated_effect_response");
         return;
       }
-      clearTimeout(pending.timer);
-      this.pending.delete(response.id!);
+      this.settle(response.id!, pending);
       pending.reject(new BridgeError("refused", "connector_protocol_refused"));
       if (pending.handshake) this.fail("connector_protocol_refused", "refused");
       return;
@@ -578,8 +618,7 @@ export class SocketConnectorClient {
           result.data.phase === "outcome_unknown"))
     )
       this.#hasUnresolvedEffect = true;
-    clearTimeout(pending.timer);
-    this.pending.delete(response.id!);
+    this.settle(response.id!, pending);
     // The exact wire reply was checked above; return the caller's own ID.
     pending.resolve({ ...result, requestId: pending.callerId });
   }
@@ -611,13 +650,12 @@ export class SocketConnectorClient {
       );
       this.connection = undefined;
     }
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer);
+    for (const [id, pending] of this.pending) {
+      this.settle(id, pending);
       pending.reject(
         new BridgeError(pending.submitted ? "unknown" : "unavailable", code),
       );
     }
-    this.pending.clear();
     this.context = undefined;
     this.identity = undefined;
     this.decoder = new Decoder();

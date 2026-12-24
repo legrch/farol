@@ -26,6 +26,9 @@ type ContextStore interface {
 	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
 	// one already there proves that again.
 	PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error
+	// DeleteCheckpoint removes the checkpoint of a compaction that is given up.
+	// There being none is done.
+	DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error
 	Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error)
 	// PutSource keeps the original history before a summary of it is asked
 	// for.

@@ -47,6 +47,9 @@ type Retirement struct {
 // its key alone when that session cannot say.
 type TaskBinding struct {
 	Readable bool
+	// Unstored: there is no session record and no summary request, as a
+	// compaction that ended before its session was stored leaves a context.
+	Unstored bool
 	Binding  Binding
 	Key      string
 }
