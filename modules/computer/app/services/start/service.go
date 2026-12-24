@@ -128,6 +128,9 @@ type Service struct {
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
+	// abandoned says that the pipe to the desktop ended, with or without a Quit
+	// before it.
+	abandoned bool
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
 	// the signals which closed this service.
 	left   []func(halting)
@@ -201,6 +204,13 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 		cancel()
 		close(run.done)
 	}, true
+}
+
+// unheard reports that the desktop is gone: no answer of it comes any more.
+func (s *Service) unheard() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.abandoned
 }
 
 func (s *Service) starting() bool {

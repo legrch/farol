@@ -238,6 +238,8 @@ const (
 	Suppressed
 	// Closed ends the supervision.
 	Closed
+	// Abandoned: the desktop is gone. It admits nothing more in this process.
+	Abandoned
 )
 
 // SignalCommand passes one event.
@@ -260,6 +262,8 @@ func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalRes
 	case Invalidated, Suppressed:
 		s.supervision.Invalidate()
 		s.again = false
+	case Abandoned:
+		s.abandoned = true
 	case Closed:
 		s.supervision.Close()
 		s.again = false
