@@ -30,6 +30,7 @@ import { RetiredReplies } from "./retired";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
+import { keepFocus } from "../../../apps/desktop/renderer/focus";
 import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
@@ -49,6 +50,8 @@ export function Shell() {
     .at(-1);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const stage = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => keepFocus(frame.current!), []);
   const deepTestMenuItem = useRef<HTMLButtonElement>(null);
   const deepTestBusy = useRef(false);
   const activityHeading = useRef<HTMLHeadingElement>(null);
@@ -160,6 +163,7 @@ export function Shell() {
   }, [facade]);
   return (
     <div
+      ref={frame}
       className="desktop"
       data-theme={state.appearance.theme}
       data-accent={state.appearance.accent}
