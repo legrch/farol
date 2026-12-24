@@ -12,6 +12,8 @@ import {
   writeEvent,
 } from "./http";
 
+const MIB = 1_024 * 1_024;
+
 function fakeResponse(options: { accept?: boolean } = {}) {
   const emitter = new EventEmitter();
   const written: string[] = [];
@@ -87,11 +89,28 @@ describe("provider http", () => {
       "FAROL_REQUEST_INVALID",
     );
     await expect(
-      readBody(request([Buffer.alloc(1_024 * 1_024 + 1)])),
+      readBody(request([Buffer.alloc(3 * MIB + 1)])),
     ).rejects.toThrow("FAROL_REQUEST_TOO_LARGE");
     await expect(
-      readBody(request([Buffer.alloc(1_024 * 1_024, "x")])),
+      readBody(request([Buffer.alloc(3 * MIB, "x")])),
     ).rejects.toThrow("FAROL_REQUEST_INVALID");
+  });
+
+  it("takes a history that compaction still takes whole", async () => {
+    const history = "x".repeat(2 * MIB);
+    await expect(
+      readBody(request([JSON.stringify({ history })])),
+    ).resolves.toEqual({ history });
+  });
+
+  it("reads an oversized upload to its end, so that it can be answered", async () => {
+    const upload = request([
+      Buffer.alloc(3 * MIB),
+      Buffer.alloc(MIB),
+      Buffer.alloc(MIB),
+    ]);
+    await expect(readBody(upload)).rejects.toThrow("FAROL_REQUEST_TOO_LARGE");
+    expect((upload as unknown as Readable).readableEnded).toBe(true);
   });
 
   it("opens an event stream with the buffering headers off", () => {

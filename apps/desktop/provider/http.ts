@@ -1,12 +1,19 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { once } from "node:events";
 import { timingSafeEqual } from "node:crypto";
+import { UPLOAD_BYTES } from "../bridge/session";
 
 // The provider's HTTP plumbing: bearer check, JSON and refusal replies, the
 // bounded request-body read and the server-sent-event stream writes. None of
 // it knows what a turn is.
 
-const MAX_REQUEST_BYTES = 1 * 1_024 * 1_024;
+// Codex sends its whole history with every request. Compaction takes a history
+// of up to UPLOAD_BYTES, so a request must hold that much, with a megabyte more
+// for the instructions and the tool catalogue beside it.
+const MAX_REQUEST_BYTES = UPLOAD_BYTES + 1_024 * 1_024;
+// How much of a larger one is read and dropped, so that its sender is still
+// there to take the answer; past this the connection is cut.
+const MAX_DRAINED_BYTES = 8 * MAX_REQUEST_BYTES;
 
 export function authorized(request: IncomingMessage, token: string): boolean {
   const expected = Buffer.from(`Bearer ${token}`, "utf8");
@@ -34,10 +41,13 @@ export function refusal(
   response: ServerResponse,
   status: number,
   code: string,
+  message?: string,
 ): void {
   // A closing provider may have answered this request already.
   if (response.writableEnded) return;
-  json(response, status, { error: { code } });
+  json(response, status, {
+    error: { code, ...(message === undefined ? {} : { message }) },
+  });
 }
 
 export async function readBody(request: IncomingMessage): Promise<unknown> {
@@ -46,11 +56,12 @@ export async function readBody(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > MAX_REQUEST_BYTES) {
-      throw new Error("FAROL_REQUEST_TOO_LARGE");
-    }
-    chunks.push(bytes);
+    if (size > MAX_DRAINED_BYTES) break;
+    // Leaving the loop early destroys the request and its connection.
+    if (size > MAX_REQUEST_BYTES) chunks.length = 0;
+    else chunks.push(bytes);
   }
+  if (size > MAX_REQUEST_BYTES) throw new Error("FAROL_REQUEST_TOO_LARGE");
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
   } catch {

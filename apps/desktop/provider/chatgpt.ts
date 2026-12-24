@@ -922,7 +922,11 @@ async function prepareInput(
   data: ResponseRequest,
   options: Pick<ProviderOptions, "compaction">,
   onRefusal: (code: string) => void,
-  refuse: (status: number, code: string) => void | Promise<void>,
+  refuse: (
+    status: number,
+    code: string,
+    message?: string,
+  ) => void | Promise<void>,
 ): Promise<Readonly<{ prompt: string; completed?: () => void }> | null> {
   let trustedContext: string | null = null;
   let contextDelivered: (() => void) | undefined;
@@ -943,7 +947,11 @@ async function prepareInput(
     HOST_CHECKPOINT_PREFIX,
   );
   if (prompt === null) {
-    await refuse(422, "FAROL_INPUT_UNSUPPORTED");
+    await refuse(
+      422,
+      "FAROL_INPUT_UNSUPPORTED",
+      `This turn has no text to send, or its newest message is longer than the ${MAX_PROMPT_CHARACTERS} characters one ChatGPT turn takes.`,
+    );
     return null;
   }
   try {
@@ -990,9 +998,9 @@ async function serveInitialRequest(
   const { owner, answerMs = ANSWER_MS } = options;
   // Before the record is asked for, the request is given up and then refused.
   const abandon = () => ask(owner.abandon(ref), answerMs);
-  const refuse = async (status: number, code: string) => {
+  const refuse = async (status: number, code: string, message?: string) => {
     await abandon();
-    refusal(response, status, code);
+    refusal(response, status, code, message);
   };
   // Preparing writes the thread's private context, which a restart removes
   // for a task that was never stored.
@@ -1135,9 +1143,26 @@ async function handleCompaction(
   response.end();
 }
 
+// Codex reads `context_length_exceeded` as a full context window and compacts
+// before its next turn; after any other word the same history comes back.
+async function refuseTooLarge(
+  response: ServerResponse,
+  model: string,
+  unary: boolean,
+): Promise<void> {
+  if (unary) {
+    refusal(response, 400, "context_length_exceeded");
+    return;
+  }
+  const round = new ResponseRound(response, model);
+  await round.open();
+  await round.fail("context_length_exceeded");
+}
+
 async function readProviderBody(
   request: IncomingMessage,
   response: ServerResponse,
+  tooLarge: () => Promise<void>,
 ): Promise<Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false }>> {
   if (
     request.headers["content-type"]?.split(";", 1)[0] !== "application/json"
@@ -1150,7 +1175,8 @@ async function readProviderBody(
   } catch (error) {
     const code =
       error instanceof Error ? error.message : "FAROL_REQUEST_INVALID";
-    refusal(response, code === "FAROL_REQUEST_TOO_LARGE" ? 413 : 400, code);
+    if (code === "FAROL_REQUEST_TOO_LARGE") await tooLarge();
+    else refusal(response, 400, code);
     return { ok: false };
   }
 }
@@ -1217,7 +1243,14 @@ export async function startCodexChatGptProvider(
         (url.pathname === "/v1/responses" ||
           url.pathname === "/v1/responses/compact")
       ) {
-        const body = await readProviderBody(request, response);
+        const body = await readProviderBody(request, response, () => {
+          lastRefusalCode = "FAROL_REQUEST_TOO_LARGE";
+          return refuseTooLarge(
+            response,
+            options.model,
+            url.pathname === "/v1/responses/compact",
+          );
+        });
         if (!body.ok) return;
         if (!server.listening) {
           refusal(response, 409, "FAROL_PROVIDER_CLOSED");
