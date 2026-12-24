@@ -18,7 +18,7 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/settings";
-import { unrecordedEffect } from "../connector/unrecorded";
+import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
@@ -43,7 +43,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "follow" | "custody"
+  "change" | "follow" | "custody" | "settled"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -89,7 +89,8 @@ function custodyFailure(
     ProductConfigurationResultSchema.options[1].shape.error.safeParse(
       reply.code,
     ).data;
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? CUSTODY_UNKNOWN[call],
     CUSTODY_UNKNOWN[call],
@@ -99,7 +100,8 @@ function custodyFailure(
 // An unknown answer never reads as a refusal: the change may be saved.
 function failureOf(reply: SettingsReply): Refused {
   const known = REFUSALS.find((code) => code === reply.code);
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return known?.endsWith("_OUTCOME_UNKNOWN") ? known : "SETTINGS_WRITE_FAILED";
 }
 
@@ -197,6 +199,14 @@ export class ProductConfigurationService {
         ? this.fault
         : { status: "ready", settings: structuredClone(this.held) },
     );
+  }
+
+  /**
+   * Shows what is saved behind every change under way; false where that cannot
+   * be read now, and the snapshot may then predate one.
+   */
+  settled(): Promise<boolean> {
+    return this.link?.settled() ?? Promise.resolve(false);
   }
 
   async captureLiveAttachment(): Promise<MutationResult> {

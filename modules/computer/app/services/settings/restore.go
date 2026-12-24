@@ -15,8 +15,8 @@ import (
 // back a right that a refused write was to take away. Then it is held back: no
 // publication gives that right again until the owner writes (ByOwner).
 
-// How long after a volume took no write as large as a publication it is asked
-// again.
+// How long after a volume took no write as large as a publication, or a Stop
+// restricted, it is asked again.
 const roomRetry = 30 * time.Second
 
 // owe records that a write withdrew the approval and published none, whatever
@@ -95,12 +95,26 @@ func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult
 	return &RestoreResult{Outcome: outcome, Owed: s.owed}, nil
 }
 
+// later puts the next try off.
+func (s *Service) later() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.retry = s.deps.Now().Add(roomRetry)
+}
+
 // restore is Restore's one try.
 func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.owes() {
 		return s.done()
 	}
 	if s.deps.Hold == nil {
+		return s.refused(codeAuthority)
+	}
+	// A Stop that restricts has every publication refused, and trying one shows
+	// a new state, which a window answers by asking again. It is paced as a
+	// volume without room is.
+	if s.restricted(ctx) {
+		s.later()
 		return s.refused(codeAuthority)
 	}
 	// The file and the volume are asked first, outside the authority, so that no
@@ -111,9 +125,7 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	// A publication that the volume does not take ends publishing until a
 	// restart, so none is tried then: it stays owed, and nothing is adopted.
 	if s.deps.Documents.Room() != nil {
-		s.mu.lock()
-		s.retry = s.deps.Now().Add(roomRetry)
-		s.mu.unlock()
+		s.later()
 		return s.refused(codeWriteFailed)
 	}
 	// The authority is taken before the turn, as every change takes them.

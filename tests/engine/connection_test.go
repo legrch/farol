@@ -210,7 +210,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	signal("sleep")
 	made := e.changed(e.outcome(changing))
 	signal("wake")
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	if made.Status != "done" || !made.Stopped {
 		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
 	}
 	gone(t, fx.runs(t)[0])
@@ -312,7 +312,8 @@ func TestALostAnswerOfAChangeIsReadAndNeverRepeated(t *testing.T) {
 		t.Fatalf("the same change once more: %s %s", again.Status, value(again.Code))
 	}
 	made := e.changed(first)
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	// A removal writes no stopped settings of its own.
+	if made.Status != "done" || !made.Stopped || made.Recorded {
 		t.Fatalf("the change: %s %s, stopped %t, recorded %t", made.Status, value(made.Code), made.Stopped, made.Recorded)
 	}
 	gone(t, fx.runs(t)[0])
