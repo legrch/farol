@@ -436,6 +436,14 @@ describe("rendered Setup gate", () => {
     expect(
       h.host.querySelector(".setup-action-error")?.querySelectorAll("button"),
     ).toHaveLength(1);
+    // One refusal, one alert, and it stays the refusal's after a new render.
+    const role = (name: string) =>
+      h.host.querySelector(name)?.getAttribute("role");
+    for (let render = 0; render < 2; render++) {
+      expect(role(".setup-gate-status")).toBe("status");
+      expect(role(".setup-action-error")).toBe("alert");
+      await h.renderSetup({ ...snapshot }, facade);
+    }
     await h.remount(snapshot, facade);
     expect(h.button("Continue")?.disabled).toBe(false);
     expect(h.host.textContent).toContain("✓ Connected");

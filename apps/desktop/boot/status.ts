@@ -336,6 +336,7 @@ export function composeStatus(
       runtimeStopping: cells.run.stopping.get,
       runtimeState: cells.run.state.get,
       window: cells.view.window.get,
+      openedAtStartup: cells.view.openedAtStartup.get,
       taskViewKinds: cells.views.taskViewKinds,
       expectedTasks,
       ensureWindow: done.ensureWindow,

@@ -96,6 +96,9 @@ func ReadMethodForOperation(resolve ReadFactory, peer wire.Context) Method {
 			return nil, errors.New("crossed Computer result")
 		}
 		result := wire.ComputerReadResponse{OwnerId: output.OwnerID, SessionId: output.SessionID, TaskId: output.TaskID, TaskEpoch: strconv.FormatUint(output.TaskEpoch, 10), ParticipantId: output.ParticipantID, TurnId: output.TurnID, Generation: strconv.FormatUint(output.Generation, 10), CallId: output.CallID, WorkspaceId: output.WorkspaceID, RelativePath: output.RelativePath, Text: output.Text, Bytes: strconv.FormatUint(output.Bytes, 10), Sha256: output.SHA256}
+		if output.FileSHA256 != "" {
+			result.FileSha256 = &output.FileSHA256
+		}
 		if output.Page != nil {
 			result.Page = &wire.ComputerReadPage{Offset: strconv.FormatUint(output.Page.Offset, 10), Size: strconv.FormatUint(output.Page.Size, 10)}
 			if output.Page.NextOffset != nil {

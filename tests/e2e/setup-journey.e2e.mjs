@@ -670,7 +670,7 @@ async function runScenario(scenario) {
       assert.equal(
         await page
           .locator(".setup-wizard-footer")
-          .getByRole("button", { name: "Back", exact: true })
+          .getByRole("button", { name: "Previous step", exact: true })
           .evaluate((element) => document.activeElement === element),
         true,
       );
@@ -684,7 +684,7 @@ async function runScenario(scenario) {
       report.footer320 = {
         viewport: "Chromium device metrics, not native Mac window sizing",
         box,
-        keyboard: "Back then Test",
+        keyboard: "Previous step then Test",
       };
       await page.setViewportSize(originalViewport);
     }

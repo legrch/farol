@@ -110,6 +110,7 @@ function host({
     runtimeStopping: () => context.runtimeStopping as boolean,
     runtimeState: () => context.runtimeState as "starting" | "ready",
     window: () => context.window,
+    openedAtStartup: () => false,
     taskViewKinds: new Map(),
     expectedTasks: [],
     ensureWindow: context.ensureWindow as () => Promise<void>,

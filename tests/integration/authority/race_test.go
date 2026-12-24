@@ -5,6 +5,7 @@ package authority_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/modules/computer/app/services/settings"
@@ -27,6 +29,7 @@ import (
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // racing is what serves the connector, as both owners reach it. It says so where
@@ -38,6 +41,8 @@ type racing struct {
 	serving, running, changing bool
 	binding                    *connector.Binding
 	crossed                    []string
+	// configuring runs while the client of a start is configured.
+	configuring func()
 }
 
 func (r *racing) set(change func()) { r.mu.Lock(); defer r.mu.Unlock(); change() }
@@ -93,6 +98,9 @@ func (racingTunnel) Probe(context.Context, client.TunnelSelection) (*client.Tunn
 func (racingTunnel) Verify(context.Context, client.TunnelExecutable) error { return nil }
 func (r racingTunnel) Configure(context.Context, client.TunnelConfiguration) error {
 	r.serves("configure")
+	if r.configuring != nil {
+		r.configuring()
+	}
 	return nil
 }
 func (r racingTunnel) Doctor(context.Context, client.TunnelDoctor) error {
@@ -140,10 +148,17 @@ func (idleJournal) Status(context.Context) (journal.StopLedger, error) {
 }
 func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 
-func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
-	t.Parallel()
-	const rounds = 200
-	ctx := context.Background()
+// around is both real owners over one settings file whose connector is stopped.
+type around struct {
+	*racing
+	saved   *owner.Service
+	records starting.Records
+	changes *service.Service
+	stops   lateStops
+}
+
+func composed(t *testing.T) *around {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	must(t, os.Mkdir(filepath.Join(root, "launch"), 0o700))
@@ -163,20 +178,124 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		named++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
-	saved := owner.New(owner.Dependencies{Documents: file, NewID: name})
-	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
+	a := &around{racing: &racing{}, saved: owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}})}
+	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 
-	world, slot, lifecycle := &racing{}, new(admission.Slot), launchRoot(t, root)
+	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
-	var stops lateStops
-	changes := service.New(service.Dependencies{Records: adapter.Records{Settings: saved}, Stops: idleJournal{}, Continuity: world,
-		Lifecycle: lifecycle, Connector: adapter.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &stops},
+	a.changes = service.New(service.Dependencies{Records: adapter.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
+		Lifecycle: lifecycle, Connector: adapter.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops},
 		Receipts: world, Desktop: world, Now: time.Now, NewID: name})
-	records := starting.Records{Settings: saved}
-	stops.Service = start.New(start.Dependencies{Records: records, Reservation: starting.Reservation{Authority: changes}, Slot: slot,
+	a.records = starting.Records{Settings: a.saved}
+	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Receipts: world, Desktop: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})
+	return a
+}
+
+// unselected is what running Tasks were given, which no change here moves.
+type unselected struct{ peer.DocumentTasks }
+
+func (unselected) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+	return false, nil
+}
+
+// approval counts what is withdrawn and published, and runs withdrawing inside
+// each withdrawal.
+type approval struct {
+	withdrawing          func()
+	withdrawn, published int
+}
+
+func (*approval) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
+	a.withdrawn++
+	if a.withdrawing != nil {
+		a.withdrawing()
+	}
+	return a, nil
+}
+func (a *approval) Publish(context.Context, *document.Object) error { a.published++; return nil }
+
+// The preview of a file publishes the approval again, and the core of a
+// connector serves only the publication its session was opened with. Whichever of
+// the two comes first, the other is refused having withdrawn and opened nothing.
+func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a := composed(t)
+	served := &approval{}
+	if _, err := a.saved.Attach(ctx, owner.AttachCommand{Authority: served}); err != nil {
+		t.Fatal(err)
+	}
+	methods := policy.Document{Owner: a.saved, Claim: policy.Lifetime(),
+		Hold: adapter.Reservation{Authority: a.changes}.HoldPublication}.Methods()
+	asked := 0
+	publishes := func() string {
+		t.Helper()
+		asked++
+		out, err := methods["computer.settings.document.publish"].Handle(ctx, desktop.Request{
+			OperationID: fmt.Sprintf("publish-%d", asked), Body: []byte(`{}`)})
+		must(t, err)
+		var answer wire.SettingsDocumentAnswer
+		must(t, json.Unmarshal(out.Data, &answer))
+		if answer.Code != nil {
+			return answer.Status + " " + *answer.Code
+		}
+		return answer.Status
+	}
+	starts := func() string {
+		t.Helper()
+		began, err := a.stops.Start(ctx, start.StartCommand{})
+		must(t, err)
+		if began.Status == start.Done {
+			return "done"
+		}
+		return began.Code
+	}
+
+	beside := ""
+	a.configuring = func() { beside = publishes() }
+	if got := starts(); got != "done" {
+		t.Fatal("the start beside a preview:", got)
+	}
+	if beside != "refused CONNECTOR_STOP_REQUIRED" {
+		t.Fatal("a preview while the client is configured:", beside)
+	}
+	if got := publishes(); got != "refused CONNECTOR_STOP_REQUIRED" {
+		t.Fatal("a preview while the connector runs:", got)
+	}
+	if served.withdrawn != 0 || served.published != 0 {
+		t.Fatalf("under the connector %d withdrawn, %d published", served.withdrawn, served.published)
+	}
+	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != start.Done {
+		t.Fatal(stopped, err)
+	}
+	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != capability.RecordDone {
+		t.Fatal(withdrawn.Code)
+	}
+
+	a.configuring = func() { t.Error("a start beside a preview went on") }
+	served.withdrawing = func() { beside = starts() }
+	if got := publishes(); got != "done" || served.withdrawn != 1 || served.published != 1 {
+		t.Fatal("a preview over a stopped connector:", got, served.withdrawn, served.published)
+	}
+	if _, opened := a.Binding(); beside != "AUTHORITY_CHANGE_IN_PROGRESS" || opened {
+		t.Fatal("a start while the approval is published:", beside, opened)
+	}
+	a.configuring = nil
+	if got := starts(); got != "done" {
+		t.Fatal("the start after a preview:", got)
+	}
+}
+
+func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
+	t.Parallel()
+	const rounds = 200
+	ctx := context.Background()
+	world := composed(t)
+	saved, records, changes, stops := world.saved, world.records, world.changes, &world.stops
 
 	made, started := 0, 0
 	for round := range rounds {

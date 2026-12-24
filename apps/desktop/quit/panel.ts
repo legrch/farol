@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { BrowserWindow, screen, type Rectangle } from "electron";
 
 import {
+  atDeadline,
+  type DeadlineClock,
+} from "../../../src/pkg/deadline/deadline";
+
+import {
   createQuitProgress,
   presentQuitProgress,
   reduceQuitProgress,
@@ -17,6 +22,13 @@ import {
 // Quit, appears after a short grace period and runs the owner-supplied
 // `onForce`; it never changes the drain itself. Electron's terminal exit
 // destroys the window directly.
+
+// Never keeps the process alive on its own.
+const idleTimer: DeadlineClock["after"] = (callback, ms) => {
+  const timer = setTimeout(callback, ms);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+};
 
 export const QUIT_PROGRESS_DELAY_MS = 1_500;
 export const QUIT_PANEL_SIZE = { width: 380, height: 270 } as const;
@@ -89,7 +101,7 @@ export function createQuitProgressWindow(
   let panel: BrowserWindow | null = null;
   let showTimer: NodeJS.Timeout | undefined;
   let refreshTimer: NodeJS.Timeout | undefined;
-  let graceTimer: NodeJS.Timeout | undefined;
+  let cancelGrace: (() => void) | undefined;
 
   // A supplied placement policy that cannot select a display means no panel:
   // the optional window never falls back onto a display the policy excludes.
@@ -221,12 +233,13 @@ export function createQuitProgressWindow(
       render();
       refreshTimer = setInterval(render, 1_000);
       // The button appears at the grace threshold itself, not at the next
-      // one-second refresh after it.
-      graceTimer = setTimeout(
+      // one-second refresh after it: `render` asks the clock, so the clock has
+      // to be there.
+      cancelGrace = atDeadline(
+        (startedAt ?? now()) + QUIT_FORCE_GRACE_MS,
+        { now, after: idleTimer },
         render,
-        Math.max(0, (startedAt ?? now()) + QUIT_FORCE_GRACE_MS - now()),
       );
-      graceTimer.unref?.();
       // Never keeps the process alive on its own.
       refreshTimer.unref?.();
     } catch {
@@ -259,7 +272,7 @@ export function createQuitProgressWindow(
       unwatchDisplays();
       clearTimeout(showTimer);
       clearInterval(refreshTimer);
-      clearTimeout(graceTimer);
+      cancelGrace?.();
       try {
         if (panel && !panel.isDestroyed()) panel.destroy();
       } catch {
