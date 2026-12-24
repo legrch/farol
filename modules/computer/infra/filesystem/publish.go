@@ -53,8 +53,10 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
 	}()
-	// The content of a replacement is never staged under a list that the
-	// folder passes down to what is created in it.
+	// The content of a replacement is never staged under a list that the folder
+	// passes down to what is created in it. A new file is: it takes those
+	// entries from the kernel, so on macOS whoever they admit can read its
+	// content before publication, also when publication is then refused.
 	if previous != nil {
 		if err = m.fs.private(stage); err != nil {
 			return err
