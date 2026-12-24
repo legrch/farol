@@ -11,9 +11,25 @@ const failure = (error: string) => ({ ok: false, error }) as never;
 
 describe("the owner's commands over the authority", () => {
   it("know the commands that change what the Computer authorizes", () => {
-    for (const kind of ["computer.add-workspace", "host.remove-codex"])
+    for (const kind of [
+      "computer.rename",
+      "computer.add-workspace",
+      "computer.verify-workspace",
+      "computer.update-commands",
+      "host.verify-codex",
+      "host.remove-codex",
+      "host.clear-codex-tasks",
+    ])
       expect(changesComputerAuthority(kind)).toBe(true);
-    for (const kind of ["computer.apply-workspace-edit", "connector.stop"])
+    for (const kind of [
+      "computer.choose-workspace",
+      "computer.apply-workspace-edit",
+      "connector.start",
+      "connector.stop",
+      "connector.configure",
+      "chatgpt.verify",
+      "setup.progress",
+    ])
       expect(changesComputerAuthority(kind)).toBe(false);
   });
 

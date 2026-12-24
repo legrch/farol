@@ -58,6 +58,8 @@ type stopping struct {
 	// owner's mu.
 	source string
 	told   bool
+	// finishes says that it finishes the answer of an earlier one.
+	finishes bool
 }
 
 // Stop withdraws what is under way and halts the connector. One asked while
@@ -112,7 +114,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 			return &StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 		}
 	}
-	mine := &stopping{done: make(chan struct{}), source: command.source()}
+	mine := &stopping{done: make(chan struct{}), source: command.source(), finishes: command.Since != nil}
 	s.stop = mine
 	begun := s.begun
 	s.mu.unlock()
@@ -487,7 +489,10 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 			if came != haltLeft {
 				s.prove(false)
 			}
-			// A client that was left makes this a stop with a row of its own.
+		}
+		// A client that was left makes this a stop with a row of its own, and
+		// the one that finishes it, once the client is gone, tells its end.
+		if left != nil || asked.ordinary != nil && asked.ordinary.finishes {
 			s.haltRow(kept, asked)(came)
 		}
 		return closure, came

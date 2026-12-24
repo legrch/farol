@@ -441,12 +441,18 @@ func (d *desktop) replace(ctx context.Context) string {
 		return n
 	}
 	expected := change.Expected
+	// The rows were recorded before the slot said that a folder has passed its
+	// check. What they expected of it is what the document held.
+	var shown settings.Slot
+	if held, _ := d.snapshot(ctx); held != nil {
+		shown, _ = settings.Project(held, scope)
+	}
 	return publications[answered(d.service.Replace(ctx, service.ReplaceCommand{
 		Scope: scope,
 		Expected: settings.Slot{Revision: number(expected.Revision), ProfileID: expected.Current.ProfileID,
 			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
 			Generation: number(expected.Current.Generation), Pending: pending(d.t, expected.Pending),
-			Invalidated: expected.VerificationInvalidated},
+			Invalidated: expected.VerificationInvalidated, Checked: shown.Checked},
 		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
 	})).Publication]
 }

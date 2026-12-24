@@ -325,8 +325,11 @@ or another mutation engine. The writer preserves unrelated fields and enforces
 the original deadline immediately before publication. Lost, late or crossed
 storage outcomes permanently fence that lifetime. An acknowledged uncertainty
 warning can clear the UI obligation but cannot settle execution or retirement
-uncertainty. Normal retirement freezes delivery, reconciles original pending
-work, then quiesces the storage pump before the existing handoff.
+uncertainty. An edit stays fenced until its own folder, and retirement until the
+folder of the uncertain edit, has passed a check after the warning; the check of
+another folder settles nothing of that one. The uncertain edit stays unknown and
+is never sent again. Normal retirement freezes delivery, reconciles original
+pending work, then quiesces the storage pump before the existing handoff.
 
 Existing profile/1 is not migrated and cannot enable the new writer. Historical
 TS pending records retain their existing-only observer and ACK path. Cross-build
