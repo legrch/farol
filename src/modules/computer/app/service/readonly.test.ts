@@ -21,7 +21,7 @@ import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
 } from "../../infra/native/readonly";
-import { ReadonlyComputerContractHandler } from "../../infra/readonly-contract-handler";
+import { ReadonlyComputerContractHandler } from "../../../../../tests/support/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../infra/repo/approvals";
 import {

@@ -1,3 +1,4 @@
+import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
 import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
@@ -71,6 +72,8 @@ export type PreloadApi = Readonly<{
   }): Promise<unknown>;
   onBrowserHistoryState?(listener: (value: unknown) => void): () => void;
   onTaskSurfaceState(listener: (value: unknown) => void): () => void;
+  pageNotice?(request: PageNoticeRequest): Promise<unknown>;
+  onPageNotice?(listener: (value: unknown) => void): () => void;
   onLayout(listener: (value: unknown) => void): () => void;
   onShellAction(listener: (value: unknown) => void): () => void;
   onWindowState(listener: (value: unknown) => void): () => void;
@@ -267,6 +270,8 @@ export type WindowSnapshot = Readonly<{
    */
   recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
   route: "loading" | "loaded" | "failed";
+  /** What main says about the embedded page, above it. */
+  pageNotice?: PageNotice | null;
   signInObservation: SignInObservation | null;
   /** Presentation context only; never evidence that sign-in succeeded. */
   setupSignInReturn?: Destination | null;
@@ -376,6 +381,7 @@ export interface RendererFacade {
   /** Try again or Quit, of an engine that keeps stopping. */
   engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
+  answerPageNotice?(action: "open" | "again" | "dismiss", id: number): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
   /** Releases a folder check that a later read could not confirm. */
   lapseFolderCheck?(intention: string): void;
