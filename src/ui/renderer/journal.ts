@@ -26,6 +26,15 @@ function same(a: unknown, b: unknown): boolean {
 const idOf = (entry: unknown): unknown =>
   entry && typeof entry === "object" ? (entry as { id?: unknown }).id : entry;
 
+/** The rows a delta stands for: stretches of the rows held, as `[from, count]`,
+ * and the rows that are new or changed, each in its place. */
+const rebuilt = (before: readonly unknown[], delta: readonly unknown[]) =>
+  delta.flatMap((part) =>
+    Array.isArray(part)
+      ? before.slice(part[0] as number, (part[0] + part[1]) as number)
+      : [part],
+  );
+
 /** The row, marked as under way exactly when its writer says it is. */
 function marked(
   row: ActivityEntry,
@@ -39,13 +48,19 @@ function marked(
   return rest;
 }
 
-type Named = Readonly<{ revision?: unknown; unchanged?: unknown }>;
+type Named = Readonly<{
+  revision?: unknown;
+  unchanged?: unknown;
+  since?: unknown;
+  delta?: unknown;
+}>;
 
 /**
  * The window reads the operations log every 1.5 seconds. It names the revision
- * it holds, and while that stands the reply carries no log. A reply that repeats
- * the last one publishes nothing, and only the entries that changed are checked
- * and projected: the others keep the row they had.
+ * it holds: while that stands the reply carries no log, and after a change only
+ * what the window lacks. A reply that repeats the last one publishes nothing,
+ * and only the entries that changed are checked and projected: the others keep
+ * the row they had.
  */
 export function journalReader() {
   let published: unknown;
@@ -62,13 +77,28 @@ export function journalReader() {
       let reply = answer;
       let revision = "";
       if (answer && typeof answer === "object") {
-        const { revision: name, unchanged, ...log } = answer as Named;
+        const {
+          revision: name,
+          unchanged,
+          since,
+          delta,
+          ...log
+        } = answer as Named;
         if (unchanged === true) {
           // Only what is held can be unchanged: else all of it is asked for.
           if (name !== held) held = "";
           return null;
         }
         if (typeof name === "string") [reply, revision] = [log, name];
+        if (Array.isArray(delta)) {
+          // And only what is held can be built upon.
+          if (!held || since !== held) {
+            held = "";
+            return null;
+          }
+          const before = (published as { entries: unknown[] }).entries;
+          reply = { ...log, entries: rebuilt(before, delta) };
+        }
       }
       if (published !== undefined && same(published, reply)) {
         held = revision;
