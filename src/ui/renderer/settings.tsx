@@ -167,8 +167,8 @@ export function Settings({
           : undefined,
       );
       const resolved = facade.reconcileWorkspaceReadback(receipt, id, pending);
-      if (!resolved) return null;
       if (
+        resolved &&
         flow.access.reconcileReadback(
           receipt.configuration.settings,
           receipt.buildId,
@@ -183,6 +183,15 @@ export function Settings({
               text: actionFeedback(resolved),
             };
         }
+        feedback.changed();
+      } else if (flow.access.lapseCheck()) {
+        // The saved settings were read, so the check holds nothing more.
+        facade.lapseFolderCheck?.(id);
+        const answered = facade.getSnapshot().intents[id];
+        if (answered) feedback.intents[id] = answered;
+        for (const [page, entry] of Object.entries(feedback.pages))
+          if (entry?.result?.id === id)
+            delete feedback.pages[page as FeedbackPage];
         feedback.changed();
       }
       return resolved;

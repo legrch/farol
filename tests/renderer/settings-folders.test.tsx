@@ -536,6 +536,49 @@ describe("Setup Folders page", () => {
   });
 });
 
+describe("Setup Folders page after a folder check nobody confirmed", () => {
+  // A read cannot show a check that recorded nothing, and Go's read of a
+  // folder ends within its own bound: past it, nothing of the check can land.
+  it.each(["a lost reply", "an unconfirmed record"])(
+    "frees the controls by itself after %s, without asking again",
+    async (ending) => {
+      vi.useFakeTimers();
+      try {
+        const h = await folders(quiet());
+        h.reply(async (command) => {
+          if (command.kind !== "computer.verify-workspace")
+            return { ok: true, snapshot: h.configuration() };
+          if (ending === "a lost reply") throw Error("scripted lost reply");
+          return {
+            ok: false,
+            error: "SETTINGS_WRITE_FAILED",
+            snapshot: h.configuration(),
+          };
+        });
+        const add = () => h.button("+ Add workspace")!;
+        await act(async () =>
+          h.row("scratch").querySelector("button")!.click(),
+        );
+        expect(add().disabled).toBe(true);
+        await act(async () => vi.advanceTimersByTimeAsync(59_000));
+        expect(add().disabled).toBe(true);
+        await act(async () => vi.advanceTimersByTimeAsync(2_000));
+        expect(add().disabled).toBe(false);
+        expect(h.row("scratch").querySelector("button")!.disabled).toBe(false);
+        expect(h.host.textContent).toContain(
+          "The last folder check was not confirmed. Each folder shows what is saved; use Check access where it has not passed.",
+        );
+        expect(h.host.textContent).not.toContain("could not be confirmed");
+        expect(
+          h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
+        ).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
 describe("Setup Folders page after an edit of unknown outcome", () => {
   const operationId = "55555555-5555-4555-8555-555555555555";
   const intention = `settings:computer.apply-workspace-edit:${operationId}`;

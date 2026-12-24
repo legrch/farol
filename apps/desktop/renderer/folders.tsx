@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
 import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
@@ -267,6 +267,18 @@ export function Folders(props: PageProps) {
       setAdding(false);
     }
   }
+  // A check whose record never came is read again once its bound has passed.
+  const lapsesAt = folderFlow.access.checkLapsesAt();
+  const refresh = useRef(actions.refresh);
+  refresh.current = actions.refresh;
+  useEffect(() => {
+    if (lapsesAt === null) return;
+    const timer = setTimeout(
+      () => void refresh.current(),
+      Math.max(0, lapsesAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [lapsesAt]);
   const paused =
     adding || folderFlow.busy || folderFlow.access.requiresReadback();
   const commandsReady =
@@ -277,6 +289,12 @@ export function Folders(props: PageProps) {
     );
   return (
     <>
+      {folderFlow.access.checkLapsed() && (
+        <p className="description" role="status">
+          The last folder check was not confirmed. Each folder shows what is
+          saved; use Check access where it has not passed.
+        </p>
+      )}
       <div className="setup-workspaces" aria-label="Approved workspaces">
         {settings.computer.workspaces.map((workspace) => {
           const checked =

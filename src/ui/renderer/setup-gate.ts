@@ -206,6 +206,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(

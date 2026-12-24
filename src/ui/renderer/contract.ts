@@ -375,6 +375,8 @@ export interface RendererFacade {
   engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
+  /** Releases a folder check that a later read could not confirm. */
+  lapseFolderCheck?(intention: string): void;
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,
