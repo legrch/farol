@@ -2,7 +2,10 @@ package custody
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
@@ -78,6 +81,17 @@ func (s *Service) owned(ctx context.Context) *retained {
 	return nil
 }
 
+// RecoveryQuery asks what can still be settled.
+type RecoveryQuery struct{}
+
+// RecoveryResult is nil where nothing can.
+type RecoveryResult struct{ Recovery *Recovery }
+
+// Recovery answers without waiting for a command under way.
+func (s *Service) Recovery(ctx context.Context, _ RecoveryQuery) (*RecoveryResult, error) {
+	return &RecoveryResult{Recovery: s.owned(ctx).recovery()}, nil
+}
+
 // standing is the fence of a key change in the document as it is, whoever set
 // it; nil where there is none, or where it is not the only thing unknown.
 func (s *Service) standing(ctx context.Context) *retained {
@@ -92,13 +106,27 @@ func (s *Service) standing(ctx context.Context) *retained {
 	return &retained{generation: record.Connector.Generation, revision: record.Revision}
 }
 
-// RecoveryQuery asks what can still be settled.
-type RecoveryQuery struct{}
-
-// RecoveryResult is nil where nothing can.
-type RecoveryResult struct{ Recovery *Recovery }
-
-// Recovery answers without waiting for a command under way.
-func (s *Service) Recovery(ctx context.Context, _ RecoveryQuery) (*RecoveryResult, error) {
-	return &RecoveryResult{Recovery: s.owned(ctx).recovery()}, nil
+// adopt puts a new key behind a fence whose own change nobody can finish any
+// more: which key that one left is not known. The new key replaces it whatever
+// it is, and nothing of the old change can still land, since the calls of a
+// change end before its owner lets go of the gate or of the profile. The fence
+// falls only over a file that is known to hold the new key.
+func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
+	// A client an earlier core left would go on with the old key.
+	if !s.deps.Process.Absent(ctx) {
+		return s.refused(ctx, codeBusy)
+	}
+	switch err := s.deps.Keys.Store(key); {
+	case errors.Is(err, repo.CredentialKept):
+		// This attempt wrote nothing. The fence is the earlier change's and stays.
+		return s.refused(ctx, codeStore)
+	case err != nil:
+		return s.unknown(ctx, codeCredential)
+	}
+	digest, stored, err := s.deps.Keys.Digest()
+	if err != nil || !stored || digest != key.Digest() {
+		return s.unknown(ctx, codeCredential)
+	}
+	left.complete, left.digest, left.tunnelID = true, digest, tunnelID
+	return s.settle(ctx, left)
 }

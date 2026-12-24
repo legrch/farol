@@ -202,31 +202,6 @@ func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Se
 	return s.settle(ctx, retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
 }
 
-// adopt puts a new key behind a fence whose own change nobody can finish any
-// more: which key that one left is not known. The new key replaces it whatever
-// it is, and nothing of the old change can still land, since the calls of a
-// change end before its owner lets go of the gate or of the profile. The fence
-// falls only over a file that is known to hold the new key.
-func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
-	// A client an earlier core left would go on with the old key.
-	if !s.deps.Process.Absent(ctx) {
-		return s.refused(ctx, codeBusy)
-	}
-	switch err := s.deps.Keys.Store(key); {
-	case errors.Is(err, repo.CredentialKept):
-		// This attempt wrote nothing. The fence is the earlier change's and stays.
-		return s.refused(ctx, codeStore)
-	case err != nil:
-		return s.unknown(ctx, codeCredential)
-	}
-	digest, stored, err := s.deps.Keys.Digest()
-	if err != nil || !stored || digest != key.Digest() {
-		return s.unknown(ctx, codeCredential)
-	}
-	left.complete, left.digest, left.tunnelID = true, digest, tunnelID
-	return s.settle(ctx, left)
-}
-
 // settle completes the fence over a stored key, which is retained until then.
 func (s *Service) settle(ctx context.Context, stored retained) Outcome {
 	s.retain(&stored)
