@@ -480,6 +480,22 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 	}
 }
 
+// The Stop that finishes it has its row, although nothing runs in this process.
+func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.answers["tunnel-stop"] = true, "held"
+	first, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || !first.Left {
+		t.Fatal(first, err, w.calls())
+	}
+	clear(w.answers)
+	w.rows = nil
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &first.Begun}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+}
+
 // Whatever else fails at the tunnel's owner is no client that was left.
 func TestAStopTheTunnelsOwnerFailedIsNotOneOfAClientThatWasLeft(t *testing.T) {
 	w, s := newWorld(t, "stopped")
