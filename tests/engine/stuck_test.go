@@ -269,14 +269,16 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	e.kill(t)
 	gone(t, address)
 	next := fx.start(t)
-	narrow := func(operation string) {
+	narrow := func(when string, state wire.SettingsDocumentState) {
 		t.Helper()
-		state, served := next.publish(operation)
-		if state.Served != "empty" || strings.Contains(string(served), fx.workspace) {
-			t.Fatalf("%s: the next core serves %s: %s", operation, state.Served, served)
+		served, err := base64.StdEncoding.DecodeString(value(state.Document))
+		must(t, err)
+		if state.Served != "empty" || len(served) == 0 || strings.Contains(string(served), fx.workspace) {
+			t.Fatalf("%s: the next core serves %s: %s", when, state.Served, served)
 		}
 	}
-	narrow("publish-next")
+	state, _ := next.publish("publish-next")
+	narrow("published", state)
 	next.push(client, false)
 	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
 		next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
@@ -286,7 +288,9 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	if got := next.starts("start", "again"); got != "done" {
 		t.Fatal("a start of the next core:", got)
 	}
-	narrow("publish-started")
+	// Under a running connector nothing is published, so what it serves is read.
+	narrow("started", data[wire.SettingsDocumentState](t, "SettingsDocumentState", next.ok("computer.settings.document.next",
+		wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")))
 	next.end(t)
 }
 
