@@ -102,7 +102,7 @@ const edits = {
       'const migratedFloor: Record<string, string[]> = {\n  GO_TRANSPORT_ROOT: ["transport"],\n',
     ],
   ],
-  "boot/container/connectorprocesswire_test.go": [
+  "tests/integration/computerroot/connectorprocesswire_test.go": [
     ["(transport/desktop server.go)", "(pkg/server/server.go)"],
   ],
   "docs/architecture.md": [["`pkg/`, `transport/`, ", "`pkg/`, "]],
