@@ -215,9 +215,11 @@ describe("an unfinished stop that a later command outlived", () => {
   const keyed =
     "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01";
   const unfinished = "AUTHORITY_STOP_UNFINISHED";
+  type Later = Partial<Intent> & Readonly<{ id: string }>;
+  type Order = Readonly<Record<string, number>>;
   const said = async (
-    later: Partial<Intent> & Readonly<{ id: string }>,
-    order: Readonly<Record<string, number>>,
+    later: Later,
+    order: Order,
     step: SetupCheckpoint = "connection",
     earlier = start,
   ) => {
@@ -262,7 +264,7 @@ describe("an unfinished stop that a later command outlived", () => {
       ).not.toContain(old);
   });
 
-  it.each([
+  it.each<[string, Later, Order]>([
     [
       "an older refusal",
       { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
@@ -274,11 +276,7 @@ describe("an unfinished stop that a later command outlived", () => {
       { [keyed]: 1001 },
     ],
     ["the same refusal", { id: keyed, code: unfinished }, newer(keyed)],
-    [
-      "an unconfirmed one",
-      { id: keyed, state: "unknown" as const },
-      newer(keyed),
-    ],
+    ["an unconfirmed one", { id: keyed, state: "unknown" }, newer(keyed)],
     ["a cancelled one", { id: keyed, cancelled: true }, newer(keyed)],
   ])("still speaks beside %s", async (_name, later, order) => {
     expect(await said(later, order)).toContain(old);
