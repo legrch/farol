@@ -192,6 +192,9 @@ own ten seconds, as at startup. An engine that takes longer to start than that i
 not closed by it: the Quit is recorded as not confirmed, and the engine ends with
 the pipe of the app.
 
+`tests/integration/engine-kills.test.ts` kills the built engine at each step of
+the owner's flows and checks what holds after the restart.
+
 ## Independent fresh admission
 
 Ordinary compiled-Go desktop startup selects fresh admission, including after a

@@ -160,6 +160,7 @@ export const fileSeconds = Object.freeze({
   "tests/integration/codex-task-title.test.ts": 6,
   "tests/integration/dev-core-resources.test.mjs": 7,
   "tests/integration/dev-terminal-drain.test.mjs": 5,
+  "tests/integration/engine-kills.test.ts": 95,
   "tests/integration/evidence-observe.test.mjs": 5,
   "tests/integration/farol-model-lifecycle.test.ts": 9,
   "tests/integration/farol-model-sealed-body.test.ts": 10,
