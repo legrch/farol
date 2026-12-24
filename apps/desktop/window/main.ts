@@ -347,14 +347,20 @@ export function mainWindow(host: MainWindowPorts) {
     }
   }
 
+  // The window is gone before anything is said about it, and it is said even
+  // when the cleanup fails.
   function recoverWindowOpenFailure(error?: unknown): void {
-    host.reportWindowFailure(error);
-    host.surfaces.disposeTaskViews("runtime");
-    host.surfaces.detachTaskViews();
-    host.taskSurfaceFailures.clear();
-    const failedWindow = host.state.window;
-    host.state.window = null;
-    if (failedWindow && !failedWindow.isDestroyed()) failedWindow.destroy();
+    try {
+      host.surfaces.disposeTaskViews("runtime");
+      host.surfaces.detachTaskViews();
+      host.taskSurfaceFailures.clear();
+      const failedWindow = host.state.window;
+      host.state.window = null;
+      host.state.windowPresentationReady = false;
+      if (failedWindow && !failedWindow.isDestroyed()) failedWindow.destroy();
+    } finally {
+      host.reportWindowFailure(error);
+    }
   }
   return {
     currentWindowState,

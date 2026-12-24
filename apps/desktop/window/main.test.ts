@@ -176,3 +176,26 @@ it("says why the window did not open, whatever the cleanup does", () => {
   expect(() => windows.recoverWindowOpenFailure(cause)).toThrow("DISPOSE");
   expect(report).toHaveBeenCalledExactlyOnceWith(cause);
 });
+
+it("clears the failed window away before saying so, even when saying it fails", () => {
+  const destroy = vi.fn();
+  const state = {
+    window: { isDestroyed: () => false, destroy },
+    windowPresentationReady: true,
+  };
+  const windows = mainWindow({
+    state,
+    surfaces: { disposeTaskViews: vi.fn(), detachTaskViews: vi.fn() },
+    taskSurfaceFailures: new Set(),
+    reportWindowFailure: () => {
+      expect(destroy).toHaveBeenCalledTimes(1);
+      throw new Error("REPORT");
+    },
+  } as never);
+  expect(() => windows.recoverWindowOpenFailure(new Error("OPEN"))).toThrow(
+    "REPORT",
+  );
+  expect(destroy).toHaveBeenCalledTimes(1);
+  expect(state.window).toBeNull();
+  expect(state.windowPresentationReady).toBe(false);
+});

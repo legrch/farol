@@ -577,7 +577,15 @@ describe("a start that could not write to the disk", () => {
 });
 
 describe("a window that could not open after startup", () => {
-  function reporter(env: NodeJS.ProcessEnv = {}, argv: string[] = []) {
+  function reporter(
+    env: NodeJS.ProcessEnv = {},
+    argv: string[] = [],
+    state: Partial<{
+      succeeded: boolean;
+      quitInProgress: boolean;
+      installedUpdateAdmission: boolean;
+    }> = {},
+  ) {
     let dismiss!: () => void;
     const show = vi.fn(
       () =>
@@ -591,6 +599,11 @@ describe("a window that could not open after startup", () => {
       argv,
       stderr: { write },
       dialog: { showMessageBox: show as never },
+      startup: { succeeded: state.succeeded ?? true },
+      admission: {
+        quitInProgress: state.quitInProgress ?? false,
+        installedUpdateAdmission: state.installedUpdateAdmission ?? false,
+      },
     });
     return { report, show, write, dismiss: () => dismiss() };
   }
@@ -634,6 +647,31 @@ describe("a window that could not open after startup", () => {
     h.dismiss();
     await Promise.resolve();
     await Promise.resolve();
+    h.report(new Error("A_FAILED"));
+    expect(h.show).toHaveBeenCalledTimes(2);
+  });
+
+  // A failed start has its own notice, and a Farol that is leaving is not
+  // "still running".
+  it.each([
+    ["before startup succeeded", { succeeded: false }],
+    ["during a Quit", { quitInProgress: true }],
+    ["during an update", { installedUpdateAdmission: true }],
+  ])("writes only the line %s", (_name, state) => {
+    const h = reporter({}, [], state);
+    h.report(new Error("A_FAILED"));
+    expect(h.show).not.toHaveBeenCalled();
+    expect(h.write).toHaveBeenCalledExactlyOnceWith(
+      "FAROL_WINDOW_FAILURE:A_FAILED\n",
+    );
+  });
+
+  it("can still show the next failure when a box could not be shown", () => {
+    const h = reporter();
+    h.show.mockImplementationOnce(() => {
+      throw new Error("DIALOG");
+    });
+    expect(() => h.report(new Error("A_FAILED"))).not.toThrow();
     h.report(new Error("A_FAILED"));
     expect(h.show).toHaveBeenCalledTimes(2);
   });

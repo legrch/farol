@@ -1,5 +1,7 @@
 import type { Dialog } from "electron";
+import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
+import type { PrimaryStartup } from "./single";
 import { BridgeError } from "../bridge/client";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
@@ -315,8 +317,10 @@ const WINDOW_FAILURE_ADVICE: Readonly<Record<string, string>> = {
 
 /**
  * A window that could not open after startup, told as a failed start is: the
- * reason on stderr, and a box for a launch somebody is watching. Farol is
- * ready by then, so the box holds nothing, and only one is open at a time.
+ * reason on stderr, and a box for a launch somebody is watching. Before startup
+ * succeeded the failed start has its own notice, and during Quit or an update
+ * Farol is leaving: then the line is all. The box holds nothing, and only one is
+ * open at a time.
  */
 export function windowFailureReporter(
   ports: Readonly<{
@@ -324,6 +328,11 @@ export function windowFailureReporter(
     argv: readonly string[];
     stderr: Readonly<{ write: (message: string) => unknown }>;
     dialog: Pick<Dialog, "showMessageBox">;
+    startup: Pick<PrimaryStartup, "succeeded">;
+    admission: Pick<
+      DesktopAdmission,
+      "quitInProgress" | "installedUpdateAdmission"
+    >;
   }>,
 ): (error: unknown) => void {
   let open = false;
@@ -332,18 +341,29 @@ export function windowFailureReporter(
     const code =
       cause === "DESKTOP_STARTUP_FAILED" ? "WINDOW_OPEN_FAILED" : cause;
     ports.stderr.write(`FAROL_WINDOW_FAILURE:${code}\n`);
-    if (open || !startupNoticeAllowed(ports.env, ports.argv)) return;
+    if (
+      open ||
+      !ports.startup.succeeded ||
+      ports.admission.quitInProgress ||
+      ports.admission.installedUpdateAdmission ||
+      !startupNoticeAllowed(ports.env, ports.argv)
+    )
+      return;
     open = true;
     const closed = () => {
       open = false;
     };
-    void ports.dialog
-      .showMessageBox({
-        type: "error",
-        message: "Farol could not open its window",
-        detail: `${WINDOW_FAILURE_ADVICE[code] ?? "Farol is still running. Quit it, then open it again."}\n\nCode: ${code}`,
-      })
-      .then(closed, closed);
+    try {
+      void ports.dialog
+        .showMessageBox({
+          type: "error",
+          message: "Farol could not open its window",
+          detail: `${WINDOW_FAILURE_ADVICE[code] ?? "Farol is still running. Quit it, then open it again."}\n\nCode: ${code}`,
+        })
+        .then(closed, closed);
+    } catch {
+      closed();
+    }
   };
 }
 

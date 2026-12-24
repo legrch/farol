@@ -125,6 +125,8 @@ export function composeViews(
       argv: process.argv,
       stderr: process.stderr,
       dialog,
+      startup: done.primaryStartup,
+      admission: done.desktopAdmission,
     }),
   });
 
