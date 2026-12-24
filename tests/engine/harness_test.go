@@ -84,6 +84,8 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
+	// mode, where set, is the store mode the desktop asks for.
+	mode string
 	// client is the stand-in, once it was placed.
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
@@ -320,6 +322,9 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 		flags = []string{"--previous-host-drain-confirmed"}
 	case dirty:
 		flags = []string{"--startup-mode", "fresh"}
+	}
+	if fx.mode != "" {
+		mode = fx.mode
 	}
 	arguments := []string{"serve", "--profile", profileID,
 		"--profile-root", fx.profile, "--profile-device", strconv.FormatUint(fx.device, 10), "--profile-inode", strconv.FormatUint(fx.inode, 10),

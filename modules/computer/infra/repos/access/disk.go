@@ -17,6 +17,10 @@ import (
 const stateName = "computer-access.json"
 const lockName = "computer-access.lock"
 
+// The first snapshot until it takes the store's name. One name, so a create
+// clears what an interrupted one left and nothing of it stays in the root.
+const firstName = ".computer-access-first.tmp"
+
 type disk struct {
 	root          string
 	dir, lock     int
@@ -182,22 +186,37 @@ func (d *disk) read() (raw []byte, err error) {
 	return raw, nil
 }
 func digest(raw []byte) [32]byte { return sha256.Sum256(raw) }
+
+// create publishes the first snapshot and never replaces one. It is written and
+// synced under a private name and only then given the store's, so that no part
+// of a store is ever at that name: a start that was killed, or met a full disk,
+// leaves at most that private file, and the next create goes through.
 func (d *disk) create(raw []byte) error {
 	if err := d.check(); err != nil {
 		return err
 	}
-	fd, err := unix.Openat(d.dir, stateName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	// Alone under the held lock, so what is absent stays absent until the rename.
+	var standing unix.Stat_t
+	if err := unix.Fstatat(d.dir, stateName, &standing, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+		return refuse(unix.EEXIST, err)
+	}
+	if err := unix.Unlinkat(d.dir, firstName, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+		return refuse(err)
+	}
+	fd, err := unix.Openat(d.dir, firstName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return refuse(err)
 	}
-	f := os.NewFile(uintptr(fd), stateName)
+	f := os.NewFile(uintptr(fd), firstName)
 	_, err = f.Write(raw)
 	if err == nil {
 		err = f.Sync()
 	}
-	closeErr := d.closeFile(f)
-	if err != nil || closeErr != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(err, closeErr)}
+	if err = errors.Join(err, d.closeFile(f)); err == nil {
+		err = unix.Renameat(d.dir, firstName, d.dir, stateName)
+	}
+	if err != nil {
+		return refuse(err, unix.Unlinkat(d.dir, firstName, 0))
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}

@@ -21,6 +21,11 @@ never replaces an existing file. It does not fabricate approval or participants.
 unavailable. Do not turn an `Open` failure into a `Create` fallback. A possibly
 published creation is observed through `Open`, not repeated.
 
+`Create` writes the first snapshot under the private name
+`.computer-access-first.tmp`, syncs it and renames it into place, so no part of a
+store is ever at the store's name: a creation that was killed or met a full disk
+published nothing and can be run again.
+
 The owner holds an exclusive native `flock` on its private lock file until
 `Close`. A second owner, including another process, cannot acquire this state.
 The root assembler drains admitted work, then calls `Close` once. The current
