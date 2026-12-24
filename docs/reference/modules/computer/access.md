@@ -60,8 +60,9 @@ name. A kill or a full disk before the witness leaves a journal that was never
 there. From the moment the witness may be published the bytes stay: after a kill,
 or a failure that the write reports as unknown and after which the store takes
 nothing more, the next opening names them. It does so only for bytes it reads as
-a whole first journal of this binding, a ledger whose newest entry is at
-admission or a check history whose last entry is a claim.
+a whole first journal of this binding, a ledger of one entry, at admission, or a
+check history whose last entry is a claim. A Stop named that way restricts until
+the next proven fresh start, which may be the one that named it.
 
 0.5.34 neither reads nor removes those bytes, so a witness left without its
 journal stays refused there until this release has opened the store. The other
