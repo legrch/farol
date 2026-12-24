@@ -1183,7 +1183,7 @@ func TestTheNextEngineCountsTheRestartsOn(t *testing.T) {
 		}
 	}
 	successor := true
-	for kill, want := range []string{"started", "refused"} {
+	for kill, want := range []string{"started", "start-refused"} {
 		taken := e.connection().Restarts
 		if len(taken) != kill+2 {
 			t.Fatalf("told before kill %d: %+v", kill, taken)

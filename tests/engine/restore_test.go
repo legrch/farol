@@ -132,6 +132,7 @@ func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 			t.Fatalf("published after the restart: %s, %+v", answer.Status, answer.State)
 		}
 	}
+	next.push(fx.standIn(t), false)
 	made := next.authority("narrow-again", fx.access("read"))
 	if made.State.Served != "granted" || made.State.Withheld != nil {
 		t.Fatalf("the owner's write published nothing: %+v", made.State)
