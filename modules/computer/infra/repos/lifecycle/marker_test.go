@@ -64,6 +64,43 @@ func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 
 // A Stop cut short by its write stands: it is neither written over nor taken
 // for absent, and the owner's start removes it like a whole one.
+// A preparation that a write cut short can be revoked and admits nobody. One
+// that is not private, or holds anything else, is refused to both.
+func TestOnlyARevocationTakesAPreparationCutShort(t *testing.T) {
+	repo := fixture(t)
+	if err := repo.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	name := domain.Prepared(strings.Repeat("a", 64))
+	path := filepath.Join(repo.directory, name)
+	if there, err := repo.Revocable(name); there || err != nil {
+		t.Fatal("one that is not there", there, err)
+	}
+	for _, content := range []string{"", "1", domain.Content} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if there, err := repo.Revocable(name); !there || err != nil {
+			t.Fatalf("%q cannot be revoked: %v", content, err)
+		}
+		if _, err := repo.Marker(name); (err == nil) != (content == domain.Content) {
+			t.Fatalf("%q read as a marker: %v", content, err)
+		}
+	}
+	if err := os.WriteFile(path, []byte("2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrMarker) {
+		t.Fatal("a foreign one", there, err)
+	}
+	if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrMarker) {
+		t.Fatal("a public one", there, err)
+	}
+}
+
 func TestAStopCutShortStands(t *testing.T) {
 	repo := fixture(t)
 	if err := repo.Ensure(); err != nil {

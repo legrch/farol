@@ -22,6 +22,9 @@ type Lifecycle interface {
 	// Marker reports whether a marker is there, and refuses one that is not
 	// whole and private.
 	Marker(name string) (bool, error)
+	// Revocable is Marker for a preparation that a revocation is about to end:
+	// one that a write cut short counts too.
+	Revocable(name string) (bool, error)
 	// Mark makes a marker durably; created is false when a whole one was there.
 	Mark(name string) (created bool, err error)
 	// Entries lists the directory in byte order.
