@@ -15,7 +15,7 @@ body,
 }
 body {
   font:
-    13px/1.45 -apple-system,
+    0.8125rem/1.45 -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
@@ -80,30 +80,30 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 25px;
+  font-size: 1.5625rem;
   font-weight: 650;
   letter-spacing: -0.7px;
   line-height: 1.25;
 }
 h2 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 620;
 }
 h3 {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 small,
 .description {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 small {
   display: block;
 }
 code {
   font:
-    12px ui-monospace,
+    0.75rem ui-monospace,
     SFMono-Regular,
     monospace;
   overflow-wrap: anywhere;
@@ -241,7 +241,7 @@ code {
 .toolbar-title strong,
 .toolbar-title h1 {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: normal;
   line-height: inherit;
@@ -257,7 +257,7 @@ code {
 }
 .toolbar-title span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .separator {
   margin-left: 12px;
@@ -268,12 +268,12 @@ code {
   align-items: center;
   gap: 9px;
   background: transparent;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 kbd {
   font:
-    10px -apple-system,
+    0.625rem -apple-system,
     sans-serif;
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -319,7 +319,7 @@ kbd {
 }
 .setup-count {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--accent);
   white-space: nowrap;
 }
@@ -343,7 +343,7 @@ kbd {
   padding: 0 8px 2px 36px;
   color: var(--muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 0.6875rem;
   overflow-wrap: anywhere;
 }
 .rail .rail-version:hover {
@@ -366,7 +366,7 @@ kbd {
   background: var(--bg);
   color: var(--fg);
   box-shadow: 0 4px 12px #0002;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   text-align: left;
   white-space: pre-line;
@@ -393,12 +393,12 @@ kbd {
 /* The collapsed rail keeps the real number visible (62px fits "0.10.13"). */
 .desktop[data-sidebar="rail"] .rail-version-compact {
   display: inline;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rail-connection {
-  font-size: 12px;
+  font-size: 0.75rem;
   border-radius: 8px;
   color: var(--warn);
 }
@@ -412,7 +412,7 @@ kbd {
   color: var(--muted);
 }
 .rail-connection small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: inherit;
   margin-top: 3px;
 }
@@ -422,6 +422,15 @@ kbd {
   border-radius: 50%;
   background: currentColor;
   flex: none;
+}
+/* The collapsed rail shows the dot without its words: a ring is not connected,
+ * and a square asks to be looked at. */
+.rail-connection[data-connected="false"] .connection-dot {
+  background: transparent;
+  border: 2px solid currentColor;
+}
+.rail-connection[data-attention="true"] .connection-dot {
+  border-radius: 1px;
 }
 .rail-connection:focus-visible {
   outline: 2px solid var(--accent);
@@ -488,7 +497,7 @@ kbd {
 .update-options {
   margin: 16px 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .update-options > summary {
   cursor: pointer;
@@ -522,7 +531,7 @@ kbd {
 }
 .setup-eyebrow {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-bottom: 8px;
 }
 .setup-page .settings-page {
@@ -585,7 +594,7 @@ kbd {
 }
 .setup-step-number {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .stage {
   grid-column: 2;
@@ -636,7 +645,7 @@ kbd {
 .text-button {
   background: transparent;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 0;
 }
 .readiness {
@@ -649,7 +658,7 @@ kbd {
   padding-top: 20px;
 }
 .readiness p {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
   margin: 8px 0 16px;
 }
@@ -698,7 +707,7 @@ kbd {
   margin-top: 4px;
 }
 .phase {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--good);
 }
 .work-list + .description {
@@ -713,7 +722,7 @@ kbd {
   width: 35px;
   flex: none;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .activity-row > span {
   flex: 1;
@@ -800,7 +809,7 @@ kbd {
   background: var(--tint);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .notice button {
@@ -895,7 +904,7 @@ kbd {
   background: var(--tint);
 }
 .workspace-choice span {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .workspace-choice-path {
   color: var(--muted);
@@ -999,7 +1008,7 @@ kbd {
 }
 .appearance-copy p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-top: 5px;
 }
 .appearance-theme {
@@ -1022,7 +1031,7 @@ kbd {
   background: none;
   padding: 7px 7px 9px;
   text-align: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   flex-shrink: 0;
 }
 .appearance-page .theme-choice[aria-pressed="true"] {
@@ -1082,7 +1091,7 @@ kbd {
   border: 1px solid var(--line);
   padding: 7px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   background: none;
   color: var(--muted);
 }
@@ -1215,7 +1224,7 @@ kbd {
   height: 26px;
 }
 .update-heading h2 {
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1.3;
   margin-bottom: 7px;
 }
@@ -1225,7 +1234,7 @@ kbd {
 }
 .update-sheet .update-release {
   margin: 3px 0 20px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .update-sheet .update-release summary {
   color: var(--accent);
@@ -1251,7 +1260,7 @@ kbd {
 }
 .automatic-update-choice strong {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 .automatic-update-choice .description {
@@ -1273,7 +1282,7 @@ kbd {
 }
 .automatic-update-choice p,
 .update-issue {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .update-issue {
@@ -1291,12 +1300,12 @@ kbd {
 }
 .update-block p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 7px 0;
 }
 .update-block summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .update-actions {
   display: flex;
@@ -1309,7 +1318,7 @@ kbd {
   justify-content: flex-end;
 }
 .update-actions button {
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1332,7 +1341,7 @@ kbd {
   }
 }
 .sheet dt {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
   width: 115px;
   flex: none;
@@ -1447,7 +1456,7 @@ kbd {
     align-items: flex-start;
   }
   h1 {
-    font-size: 23px;
+    font-size: 1.4375rem;
   }
   .phase {
     max-width: 90px;
@@ -1539,7 +1548,7 @@ kbd {
   display: grid;
   gap: 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 16px 0 13px;
 }
 .activity-filter select {
@@ -1588,7 +1597,7 @@ kbd {
   flex: none;
 }
 .activity-header p {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
   margin: 5px 0 0;
 }
@@ -1624,18 +1633,18 @@ kbd {
 .activity-event p,
 .activity-history-limit p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .activity-event p {
   margin-top: 5px;
 }
 .activity-event time {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
   margin-right: 12px;
 }
 .activity-event strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
 }
 .activity-facts {
@@ -1645,11 +1654,11 @@ kbd {
   margin: 18px 0;
 }
 .activity-facts dt {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
 }
 .activity-facts dd {
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 4px 0 0;
 }
 
@@ -1706,7 +1715,7 @@ kbd {
   border-radius: 12px;
   background: var(--sheet);
   box-shadow: 0 8px 28px rgb(0 0 0 / 12%);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .update-notice p {
@@ -1783,7 +1792,7 @@ kbd {
   background: var(--fg);
   color: var(--bg);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   white-space: nowrap;
   pointer-events: none;
@@ -1812,7 +1821,7 @@ kbd {
 .activity-status-slot {
   min-height: 20px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1820,7 +1829,7 @@ kbd {
 }
 .activity-log-details {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .activity-log-details > summary {
   cursor: pointer;
@@ -1859,7 +1868,7 @@ kbd {
 }
 .operation-outcome {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 .operation-outcome[data-outcome="pending"] {
@@ -1900,7 +1909,7 @@ kbd {
 }
 .sign-in-context > span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 .sign-in-context button {
@@ -1935,7 +1944,7 @@ kbd {
   padding: 12px;
 }
 .connection-tests-menu .section-heading h2 {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .connection-tests-menu .sheet-content > button {
   width: 100%;
@@ -1949,7 +1958,7 @@ kbd {
   border: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
@@ -1964,7 +1973,7 @@ kbd {
   border-radius: 8px;
   background: var(--surface, white);
   box-shadow: 0 4px 12px #0002;
-  font-size: 12px;
+  font-size: 0.75rem;
   z-index: 5;
 }
 body.native-updates-document {
@@ -1985,7 +1994,7 @@ body.native-updates-document {
   margin: 0 auto;
 }
 .native-updates h1 {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.25;
 }
 .native-updates .update-notes {

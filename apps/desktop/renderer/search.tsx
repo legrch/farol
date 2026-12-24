@@ -33,6 +33,10 @@ export function Search({
       page,
     })),
   ];
+  const matches = [
+    ...targets.map((item) => item.label),
+    ...snapshot.tasks.tasks.map((task) => task.label),
+  ].some((label) => label.toLowerCase().includes(query.toLowerCase()));
   return (
     <Overlay
       title="Find a page"
@@ -55,6 +59,7 @@ export function Search({
           }
         }}
       />
+      {!matches && <p role="status">No page matches.</p>}
       <div className="search-results">
         {targets
           .filter((item) =>
