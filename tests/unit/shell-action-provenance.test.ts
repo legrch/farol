@@ -159,7 +159,7 @@ describe("shell action provenance", () => {
     const calls = [...source.matchAll(/publishShellAction\(\s*([^;]*?)\)/gsu)]
       .map((match) => match[1] ?? "")
       .filter((body) => !body.includes("action:"));
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(10);
     expect(
       calls.filter((body) => body.includes('"update-command"')),
     ).toHaveLength(1);
@@ -184,6 +184,7 @@ describe("shell action provenance", () => {
       calls.filter((body) => body.includes('"verification-completed"')),
     ).toHaveLength(0);
     expect(calls).toContain('"toggle-sidebar", "sidebar-command"');
+    expect(calls).toContain('"show-sidebar", "sidebar-command"');
     // Every publish is stamped: no call site may omit provenance.
     for (const body of calls) {
       expect(body).toMatch(

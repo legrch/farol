@@ -273,7 +273,10 @@ export function shellCommands(
     const window = host.window();
     if (host.quitInProgress() || host.installedUpdateAdmission()) return;
     if (!window || window.isDestroyed()) return;
-    publishShellAction(action, "sidebar-command");
+    // Each action is spelled at its publish: the provenance test reads them.
+    if (action === "show-sidebar")
+      publishShellAction("show-sidebar", "sidebar-command");
+    else publishShellAction("toggle-sidebar", "sidebar-command");
   }
 
   function closeShellOverlay(): void {

@@ -99,6 +99,17 @@ export function createShellChrome(ports: ShellChromePorts) {
     shellRequests().requestSettings();
   }
 
+  // With no window there is nothing to hide, and the one that opens shows the
+  // sidebar.
+  function requestSidebar(): void {
+    const window = ports.window();
+    const action =
+      window === null || window.isDestroyed()
+        ? "show-sidebar"
+        : "toggle-sidebar";
+    shellRequests().inWindow(() => ports.requestSidebarToggle(action));
+  }
+
   function installApplicationMenu(): void {
     ports.menu.setApplicationMenu(
       ports.menu.buildFromTemplate(
@@ -110,18 +121,7 @@ export function createShellChrome(ports: ShellChromePorts) {
             about: requestAbout,
             updates: requestUpdates,
             settings: requestSettings,
-            // With no window there is nothing to hide: the one that opens
-            // shows the sidebar.
-            toggleSidebar: () => {
-              const window = ports.window();
-              const action =
-                window === null || window.isDestroyed()
-                  ? "show-sidebar"
-                  : "toggle-sidebar";
-              shellRequests().inWindow(() =>
-                ports.requestSidebarToggle(action),
-              );
-            },
+            toggleSidebar: requestSidebar,
             quickSwitcher: () =>
               shellRequests().inWindow(ports.requestQuickSwitcher),
           },

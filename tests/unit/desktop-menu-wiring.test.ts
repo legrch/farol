@@ -31,14 +31,15 @@ describe("application menu wiring", () => {
       about: "requestAbout",
       updates: "requestUpdates",
       settings: "requestSettings",
+      toggleSidebar: "requestSidebar",
     });
     // The two commands on the window open it first.
-    const flat = actions.replace(/\s+/g, " ");
-    for (const command of [
-      "toggleSidebar: () => shellRequests().inWindow(ports.requestSidebarToggle),",
+    expect(actions.replace(/\s+/g, " ")).toContain(
       "quickSwitcher: () => shellRequests().inWindow(ports.requestQuickSwitcher),",
-    ])
-      expect(flat).toContain(command);
+    );
+    expect(source.replace(/\s+/g, " ")).toContain(
+      "shellRequests().inWindow(() => ports.requestSidebarToggle(action));",
+    );
     expect(body).toContain("ports.menu.setApplicationMenu(");
     expect(source).toMatch(/const requestAbout = aboutCommand\(/);
   });
