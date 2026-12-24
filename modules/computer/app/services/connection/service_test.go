@@ -39,6 +39,8 @@ type world struct {
 	receipts    error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
+	// late, where set, is what a start that waits in starting answers.
+	late *capability.ConnectionAnswer
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// withheld counts the Stops that let no check begin.
@@ -124,6 +126,9 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 	if s.starting != nil {
 		close(s.starting)
 		<-ctx.Done()
+		if s.late != nil {
+			return *s.late
+		}
 		return capability.ConnectionAnswer{Status: capability.RecordRefused, Code: "WITHDRAWN"}
 	}
 	return s.world.start

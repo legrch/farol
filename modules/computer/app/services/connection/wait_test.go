@@ -257,3 +257,29 @@ func TestAPlainStopSaysNothingOfAnEarlierClient(t *testing.T) {
 	stopBy(t, s, Owner)
 	says(t, s, "")
 }
+
+// A repair that waited for the client while the owner's Stop ran: the Stop that
+// is then done says that the client closed.
+func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
+	w := held(func(w *world) {
+		w.stop, w.starting, w.late = capability.ConnectionAnswer{Status: Done}, make(chan struct{}), &w.start
+		w.halting, w.halted = make(chan struct{}), make(chan struct{})
+	})
+	s := serve(t, w)
+	repaired, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(repaired)
+		_, _ = s.Start(context.Background(), StartCommand{Repair: true})
+	}()
+	<-w.starting
+	go func() {
+		defer close(stopped)
+		_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+	}()
+	<-w.halting
+	<-repaired
+	close(w.halted)
+	<-stopped
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, len(w.noted()))
+}

@@ -37,13 +37,14 @@ func (s *Service) cancelOwed() {
 
 // started takes up the answer of a start that only waited for an earlier client:
 // its runtime is saved as unknown, which the Stop settles. A Stop that runs
-// beside it, or ran, decides for itself.
+// beside it, or ran, decides for itself, and once done says that it closed.
 func (s *Service) started(answer capability.ConnectionAnswer) {
 	if answer.Code != client.TunnelEarlierClient {
 		return
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
+	s.waited, s.earlierClosed = true, false
 	if s.stopping == 0 && s.owed == nil {
 		s.owe(false, answer.Begun)
 	}
