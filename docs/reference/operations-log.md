@@ -207,6 +207,11 @@ HTTP model adapter uses the same vocabulary before returning upstream refusal
 codes. Model SSE frames and action results remain
 unchanged outside the diagnostic projection.
 
+A code that an earlier build recorded and the vocabulary has since lost is not an
+invalid line. The core reads it as `OPERATION_CODE_UNMAPPED` and keeps the
+recorded outcome; `domain/audit/retired.go` holds those codes, and a code taken
+out of the vocabulary is added there. No new row takes one.
+
 | Stored field                            | Origin and recording rule                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `source`                                | Farol adapter selection; exact `ChatGPT`, `Setup`, `You`, `Updater`, `Codex` enum.                                                                                                                                                 |
