@@ -1,0 +1,256 @@
+//go:build darwin || linux
+
+package handoff_test
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"testing"
+	"time"
+
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+// An ordinary connector lease lasts this long; one create has to fit in it.
+const lease = 15 * time.Second
+
+func observe(t *testing.T, client clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
+	t.Helper()
+	observed, err := client.Observe(context.Background(), f.selection.Binding, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return observed
+}
+
+func create(t *testing.T, client clientport.Provider, f *fixture) task.Reference {
+	t.Helper()
+	receipt, err := client.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
+	if err != nil || receipt.State != task.Known || receipt.Lifecycle != task.Running || !receipt.Reference.Complete(task.Codex) {
+		t.Fatal(receipt, err)
+	}
+	return receipt.Reference
+}
+
+func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
+	f := newFixture(t)
+	client, native := f.client(t)
+	ctx := context.Background()
+	events := make(chan task.ExecutionEvent, 8)
+
+	began := time.Now()
+	created, err := client.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
+		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
+	took := time.Since(began)
+	if err != nil || created.State != task.Known || created.Lifecycle != task.Running || !created.Reference.Complete(task.Codex) {
+		t.Fatal(created, err)
+	}
+	info, err := os.Stat(f.selection.ExecutablePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("one create: %d verifications of a %d byte executable, %s of a %s lease", native.verifications(), info.Size(), took, lease)
+	if took >= lease {
+		t.Fatal("one create outlasted the lease: ", took)
+	}
+	ref := created.Reference
+	if got := observe(t, client, f, ref); got.Lifecycle != task.Running || got.Result != "" {
+		t.Fatal(got)
+	}
+
+	steered, err := client.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", ref), keep)
+	if err != nil || steered.State != task.Known || steered.Reference != ref {
+		t.Fatal(steered, err)
+	}
+	f.server.finish(t, ref.ThreadID, "first answer")
+	for _, kind := range []task.EventKind{task.ProviderStarted, task.ProviderTerminal} {
+		select {
+		case event := <-events:
+			if event.Kind != kind || event.Reference != ref {
+				t.Fatal(event)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no event", kind)
+		}
+	}
+	if got := observe(t, client, f, ref); got.Lifecycle != task.Completed || got.Result != "first answer" {
+		t.Fatal(got)
+	}
+
+	continued, err := client.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", ref), keep)
+	if err != nil || continued.State != task.Known || continued.Reference.ThreadID != ref.ThreadID || continued.Reference.TurnID == ref.TurnID {
+		t.Fatal(continued, err)
+	}
+	f.server.finish(t, ref.ThreadID, "second answer")
+	if got := observe(t, client, f, continued.Reference); got.Lifecycle != task.Completed || got.Result != "second answer" {
+		t.Fatal(got)
+	}
+
+	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "turn/start": 2, "turn/steer": 1}); !maps.Equal(got, want) {
+		t.Fatal(got)
+	}
+	turns := f.server.turns(ref.ThreadID)
+	if len(turns) != 2 || !slices.Equal(turns[0].inputs, []string{"goal", "correction"}) || !slices.Equal(turns[1].inputs, []string{"next"}) {
+		t.Fatal(turns)
+	}
+}
+
+func TestAcceptedTurnOutlivesALostReplyAndTheEngine(t *testing.T) {
+	f := newFixture(t)
+	first, _ := f.client(t)
+	f.server.drop("turn/start")
+	lost, err := first.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
+	if err != nil || lost.State != task.Uncertain || lost.Reference.ThreadID == "" || lost.Reference.TurnID != "" {
+		t.Fatal(lost, err)
+	}
+	stop(t, first)
+
+	turns := f.server.turns(lost.Reference.ThreadID)
+	if len(turns) != 1 || turns[0].status != "inProgress" {
+		t.Fatal(turns)
+	}
+	f.server.finish(t, lost.Reference.ThreadID, "done without an engine")
+	second, _ := f.client(t)
+	got := observe(t, second, f, task.Reference{ThreadID: lost.Reference.ThreadID, TurnID: turns[0].id})
+	if got.Lifecycle != task.Completed || got.Result != "done without an engine" {
+		t.Fatal(got)
+	}
+	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "turn/start": 1}); !maps.Equal(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestScriptedEndsAreObserved(t *testing.T) {
+	for name, end := range map[string]struct {
+		script func(*appServer, *testing.T, string)
+		want   task.Lifecycle
+	}{
+		"failed":      {(*appServer).fail, task.Failed},
+		"interrupted": {(*appServer).interrupt, task.Interrupted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			client, _ := f.client(t)
+			ref := create(t, client, f)
+			end.script(f.server, t, ref.ThreadID)
+			if got := observe(t, client, f, ref); got.Lifecycle != end.want {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestLostConnectionIsFinalForItsClient(t *testing.T) {
+	f := newFixture(t)
+	first, _ := f.client(t)
+	ref := create(t, first, f)
+	f.server.disconnect()
+	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(got, err)
+	}
+	second, _ := f.client(t)
+	if got := observe(t, second, f, ref); got.Lifecycle != task.Running {
+		t.Fatal(got)
+	}
+}
+
+func TestApprovalRequestStaysUnanswered(t *testing.T) {
+	f := newFixture(t)
+	client, _ := f.client(t)
+	ref := create(t, client, f)
+	f.server.askApproval(t, ref.ThreadID)
+	// An answer would be written before the client reads the first read's reply,
+	// so the server has it by the time it answers the second.
+	for range 2 {
+		if got := observe(t, client, f, ref); got.Lifecycle != task.Running {
+			t.Fatal(got)
+		}
+	}
+	if n := f.server.answered(); n != 0 {
+		t.Fatal("the client answered a consent request of another owner", n)
+	}
+}
+
+func TestAccountChangeRefusesASteer(t *testing.T) {
+	f := newFixture(t)
+	client, _ := f.client(t)
+	ref := create(t, client, f)
+	arrived, release := f.server.hold("thread/read")
+	answer := make(chan task.Receipt, 1)
+	message := f.dispatch(task.Message, "message-1", "correction", ref)
+	go func() {
+		receipt, _ := client.Dispatch(context.Background(), message, keep)
+		answer <- receipt
+	}()
+	select {
+	case <-arrived:
+	case <-time.After(lease):
+		t.Fatal("the steer never read its thread")
+	}
+	select {
+	case receipt := <-answer:
+		t.Fatal("answered while the reply was held", receipt)
+	case <-time.After(50 * time.Millisecond):
+	}
+	f.server.changeAccount()
+	release()
+	if receipt := <-answer; receipt.State != task.Rejected || receipt.Code != "CODEX_SELECTION_CHANGED" {
+		t.Fatal(receipt)
+	}
+	if n := f.server.mutations()["turn/steer"]; n != 0 {
+		t.Fatal("steered across an account change", n)
+	}
+}
+
+// The client cannot stop a turn yet, so the server is asked directly.
+func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
+	f := newFixture(t)
+	client, _ := f.client(t)
+	ref := create(t, client, f)
+	stale := map[string]any{"threadId": ref.ThreadID, "turnId": "another-turn"}
+	if reply, err := f.server.answer("turn/interrupt", stale); err == nil {
+		t.Fatal("interrupted a turn that is not active", reply)
+	}
+	if _, err := f.server.answer("turn/interrupt", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observe(t, client, f, ref); got.Lifecycle != task.Running {
+		t.Fatal(got)
+	}
+	// It may still finish first.
+	f.server.finish(t, ref.ThreadID, "finished first")
+	if got := observe(t, client, f, ref); got.Lifecycle != task.Completed {
+		t.Fatal(got)
+	}
+}
+
+// An engine that dies closes its ends of the streams and signals nothing.
+func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), lease)
+	defer cancel()
+	orphan := exec.CommandContext(ctx, f.selection.ExecutablePath, "app-server", "proxy", "--sock", f.selection.SocketPath)
+	stdin, err := orphan.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := orphan.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := orphan.Wait(); err != nil {
+		t.Fatal("the proxy stayed or failed: ", err)
+	}
+	var exit *exec.ExitError
+	other := exec.CommandContext(ctx, f.selection.ExecutablePath, "app-server", "--sock", f.selection.SocketPath)
+	if err := other.Run(); !errors.As(err, &exit) || exit.ExitCode() != 64 {
+		t.Fatal("accepted another command line: ", err)
+	}
+}
