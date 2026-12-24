@@ -235,6 +235,9 @@ def check(root):
     for name in names:
         if name.startswith(FROZEN_CONTENT):
             continue
+        # A page that lost its text has no broken link to be found by.
+        if not (root / name).read_text().strip():
+            errors.append(f"{name}: empty page")
         local_links(root / name)
     return errors, totals
 
