@@ -56,11 +56,15 @@ func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeRes
 	s.turn.lock()
 	defer s.turn.unlock()
 	lost := s.lost()
-	change := command.Rule
-	if change == nil {
-		change = command.Edit
+	return &ChangeResult{s.ended(ctx, lost, command.change(), s.change(ctx, command))}, nil
+}
+
+// change is what the command makes of a document.
+func (c ChangeCommand) change() settings.Change {
+	if c.Rule != nil {
+		return c.Rule
 	}
-	return &ChangeResult{s.ended(ctx, lost, change, s.change(ctx, command))}, nil
+	return c.Edit
 }
 
 func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
@@ -68,7 +72,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 		return s.refused(codeInvalid)
 	}
 	if !s.readable() {
-		return s.refused(codeReadFailed)
+		return s.unheard(ctx, command.change())
 	}
 	current := s.current()
 	if command.Settle && current == nil {

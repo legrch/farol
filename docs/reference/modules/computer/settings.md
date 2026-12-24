@@ -316,6 +316,9 @@ what the saved settings gained since stands.
 - A mark that is damaged, cut, newer, not private or not readable counts as
   `unknown`: everything is held until the owner says that the saved settings
   stand. It never gives access and never keeps the core from starting.
+- A change that is refused because the file cannot be read after a write is
+  compared with the last document known: what it was to take away is withdrawn,
+  held and marked. One that only gives access holds nothing.
 - Only what the owner took away himself is marked. A record that Farol makes, and
   a check that no longer stands after a rename or a wider approval, are held in
   the core's memory alone.

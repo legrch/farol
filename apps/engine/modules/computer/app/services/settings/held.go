@@ -285,20 +285,50 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 		s.miss(ctx, command.Change)
 		s.record(s.asked)
 		s.judge()
-	case s.readable() && s.current() != nil:
-		before := s.floored(s.current())
-		s.mu.lock()
-		floor := s.floor
-		s.mu.unlock()
-		// Whether the connector stops is not known yet, and is no part of what the
-		// change takes away.
-		candidate, err := settings.Publication(before, command.Change, settings.Write{Floor: floor, Unstopped: true})
-		if err == nil && takesByHim(before, candidate) {
-			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
+	default:
+		// Over a file that cannot be read, the last document known is compared.
+		s.readable()
+		if s.announced = s.lowers(command.Change); s.announced != nil {
 			s.record(s.asked)
 		}
 	}
 	return &AnnounceResult{}, nil
+}
+
+// lowers is what the owner's change is to take away from the last document
+// known, nil where that is nothing of what he chose.
+func (s *Service) lowers(change settings.Change) *settings.Reduction {
+	current := s.current()
+	if current == nil {
+		return nil
+	}
+	before := s.floored(current)
+	s.mu.lock()
+	floor := s.floor
+	s.mu.unlock()
+	// Whether the connector stops is not known yet, and is no part of what the
+	// change takes away.
+	candidate, err := settings.Publication(before, change, settings.Write{Floor: floor, Unstopped: true})
+	if err != nil || !takesByHim(before, candidate) {
+		return nil
+	}
+	return &settings.Reduction{Before: before, Lowered: candidate}
+}
+
+// unheard refuses a change over a file that a write left unread. What the owner
+// was to take away with it is held.
+func (s *Service) unheard(ctx context.Context, change settings.Change) Outcome {
+	code := codeReadFailed
+	if byOwner(ctx) && change != nil {
+		if taken := s.lowers(change); taken != nil {
+			s.announced = nil
+			s.retain(ctx, *taken)
+			if s.unkept(taken) {
+				code = heldHere[Refused]
+			}
+		}
+	}
+	return s.refused(code)
 }
 
 // RetractCommand says that the announced change was not made. Unknown says that

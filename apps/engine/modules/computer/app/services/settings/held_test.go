@@ -348,6 +348,58 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	withheld(t, s, w, false)
 }
 
+// A write that was not read back leaves the file unread, and the next change
+// finds it so still. A reduction is held by the last document known, and a change
+// that only gives access holds nothing.
+func TestAReductionOverAFileThatCannotBeReadIsHeld(t *testing.T) {
+	for name, row := range map[string]struct {
+		change ChangeCommand
+		mark   error
+		code   string
+		held   bool
+	}{
+		"a removal":          {removal, nil, codeReadFailed, true},
+		"a removal unmarked": {removal, errPort, codeNotSavedHeldHere, true},
+		"a further folder":   {another(true), nil, codeReadFailed, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := verified(t)
+			s, w := open(t, saved)
+			answer(t)(s.Publish(t.Context(), PublishCommand{}))
+			// Neither the readback, nor the reading after it, nor the one before the
+			// next change.
+			w.submit, w.stays, w.loads = errPort, true, 1
+			if got := change(t, s, ChangeCommand{Edit: opensComputer}); got.Status != Unknown || got.Withheld || !w.served {
+				t.Fatal(got.Status, got.Code, got.Withheld, w.served)
+			}
+			w.submit, w.loads, w.mark.write = nil, 1, row.mark
+			got := owned(t, s, row.change)
+			outcome(t, got, Refused, row.code)
+			if got.Withheld != row.held || w.served == row.held || w.mark.held.None() == (row.held && row.mark == nil) {
+				t.Fatal(got.Withheld, w.served, w.mark.held)
+			}
+			if row.mark == nil {
+				withheld(t, relaunch(t, w), w, row.held)
+			}
+		})
+	}
+}
+
+// A reduction asked twice over an unread file is held once, and ends with the
+// reading that shows it.
+func TestAReductionThatWasSavedUnreadEndsWithTheReading(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.submit, w.loads = errPort, 3
+	outcome(t, owned(t, s, removal), Unknown, codeWriteFailed)
+	outcome(t, owned(t, s, removal), Refused, codeReadFailed)
+	if len(w.mark.held.Reductions) != 1 {
+		t.Fatal(w.mark.held)
+	}
+	w.submit, w.loads = nil, 0
+	answer(t)(s.Restore(t.Context(), RestoreCommand{}))
+	withheld(t, s, w, false)
+}
+
 // Without a mark the access is withdrawn and the save is tried all the same. A
 // saved change is a success; any other says that only this engine withholds.
 func TestAMarkThatCannotBeWrittenIsSaidUnlessTheChangeIsSaved(t *testing.T) {
