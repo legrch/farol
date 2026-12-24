@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -35,6 +36,7 @@ type appServer struct {
 	open    map[net.Conn]*peer
 	threads []*thread
 	counts  map[string]int // every mutation that reached the server
+	seen    map[string]int // the same by what the sender called it
 	drops   map[string]bool
 	holds   map[string]*hold
 	delays  map[string]*delayed
@@ -50,8 +52,9 @@ type peer struct {
 }
 
 type thread struct {
-	id, cwd, model string
-	turns          []*turn
+	id, projectID, cwd, model string
+
+	turns []*turn
 }
 
 type turn struct {
@@ -73,6 +76,7 @@ func serve(t *testing.T, socket string, s *appServer) {
 		t.Fatal(err)
 	}
 	s.listener, s.open = listener, map[net.Conn]*peer{}
+	s.seen = map[string]int{}
 	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
 	released := make(chan struct{})
 	s.serving.Add(1)
@@ -200,6 +204,14 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		s.counts[method]++
 	}
 	text := func(key string) string { value, _ := params[key].(string); return value }
+	// A start names its message; a correction is known by its turn and its words,
+	// so a test gives no two the same.
+	switch name := text("clientUserMessageId"); {
+	case method == "turn/start" && name != "":
+		s.seen[method+" "+name]++
+	case method == "turn/steer":
+		s.seen[method+" "+text("expectedTurnId")+" "+strings.Join(inputs(params), " ")]++
+	}
 	switch method {
 	case "initialize":
 		// "macos" on every system: the client accepts nothing else. A run on
@@ -215,7 +227,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 			return nil, errors.New("unknown project")
 		}
 		kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[text("sandbox")]
-		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), cwd: text("cwd"), model: text("model")}
+		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), projectID: s.projectID, cwd: text("cwd"), model: text("model")}
 		s.threads = append(s.threads, started)
 		return map[string]any{"thread": s.describe(started), "cwd": started.cwd, "model": started.model,
 			"approvalPolicy": text("approvalPolicy"), "sandbox": map[string]any{"type": kind}}, nil
@@ -306,7 +318,7 @@ func inputs(params map[string]any) (texts []string) {
 }
 
 func (s *appServer) describe(t *thread) map[string]any {
-	return map[string]any{"id": t.id, "projectId": s.projectID, "cwd": t.cwd, "model": t.model}
+	return map[string]any{"id": t.id, "projectId": t.projectID, "cwd": t.cwd, "model": t.model}
 }
 
 func (s *appServer) find(id string) *thread {
@@ -369,6 +381,14 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 		t.Fatal("no idle thread to type into", threadID)
 	}
 	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
+}
+
+// move is the owner giving the folder to another project. A thread stays with the
+// project it was started in.
+func (s *appServer) move(projectID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.projectID = projectID
 }
 
 // disconnect closes every connection; threads and turns stay.
@@ -466,6 +486,19 @@ func (s *appServer) mutations() map[string]int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return maps.Clone(s.counts)
+}
+
+// repeated names every start and correction that reached the server more than
+// once.
+func (s *appServer) repeated() (again []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, times := range s.seen {
+		if times > 1 {
+			again = append(again, name)
+		}
+	}
+	return again
 }
 
 // turns copies the turns of one thread, oldest first.

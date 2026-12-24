@@ -116,10 +116,13 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 		return refused("CODEX_SELECTION_CHANGED"), nil
 	}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(i.Expected), nil }
-	// Every error from this write boundary is uncertain. No RPC error, missing
+	// Every error from the first byte on is uncertain. No RPC error, missing
 	// ACK or callback failure attests that the vendor did not accept the control.
 	m, err := c.mutationRPC(ctx, t.method, t.params, i, qualified)
-	if err != nil || !t.acknowledged(m) {
+	if err != nil {
+		return c.unanswered(err, i, i.Expected)
+	}
+	if !t.acknowledged(m) {
 		return uncertain()
 	}
 	if err := publish(progress, i.Expected); err != nil {

@@ -16,12 +16,12 @@ func (c *Client) rpc(ctx context.Context, method string, params any) (map[string
 // errNotWritten says that Farol kept a mutation back before its first byte.
 var errNotWritten = errors.New("CODEX_MUTATION_NOT_WRITTEN")
 
-// unanswered is the receipt of a start without a reply. This client sends nothing
-// more either way. Only a handed off task, one with an admission and no Chat
-// parent, is told that nothing was sent: a Chat delegation keeps its fence.
+// unanswered is the receipt of a mutation without a reply. This client sends
+// nothing more either way. Only a handed off task is told that nothing was sent: a
+// Chat delegation keeps its fence.
 func (c *Client) unanswered(err error, i task.Intent, ref task.Reference) (task.Receipt, error) {
 	c.blocked = true
-	if errors.Is(err, errNotWritten) && i.Parent == (task.Parent{}) && i.Admission != (task.AdmissionBinding{}) {
+	if errors.Is(err, errNotWritten) && handedOff(i) {
 		return refused(task.NotSent), nil
 	}
 	return unknown(ref), nil

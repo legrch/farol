@@ -251,11 +251,10 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	ref.ThreadID = id
-	if err := publish(progress, ref); err != nil {
-		return uncertain()
-	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return uncertain()
+	// No turn was asked for yet: whatever changed leaves only an empty thread. A
+	// thread that could not be stored binds the journal's owner, not this answer.
+	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
+		return c.unanswered(errNotWritten, i, ref)
 	}
 	policy := map[string]any{"type": kind, "networkAccess": false}
 	if c.selection.Sandbox == "workspace-write" {

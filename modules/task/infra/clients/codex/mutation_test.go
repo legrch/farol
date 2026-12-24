@@ -613,6 +613,7 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 						}
 						return respond(q)
 					}
+					c.message = messageQualification(c.selection)
 					d := guardDispatch(c, followup, "kept-back")
 					d.Intent.Parent = task.Parent{}
 					d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
@@ -633,6 +634,97 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 					requireGuardNoRetry(t, c, f, followup, observed, d)
 				})
 			}
+		}
+	}
+}
+
+// The same of a control of a running turn.
+func TestAHandedOffControlThatWasKeptBackIsRefused(t *testing.T) {
+	for _, method := range []string{"turn/steer", "turn/interrupt"} {
+		for _, cause := range []string{"withdrawn", "connection lost", "time out", "answer lost"} {
+			t.Run(method+"/"+cause, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				c, f := newMessageFixture(t)
+				d, noRetry := messageDispatch(c.selection, "kept-back"), requireNoMessageRetry
+				if method == "turn/interrupt" {
+					c, f = newCancelFixture(t)
+					d, noRetry = cancelDispatch(c.selection, "kept-back"), requireNoCancelRetry
+				}
+				d.Intent.Parent = task.Parent{}
+				c.dispatchRecheck = func(context.Context, task.Intent) error {
+					switch cause {
+					case "withdrawn":
+						return task.ErrState
+					case "connection lost":
+						c.connection.fail()
+					case "time out":
+						cancel()
+					}
+					return nil
+				}
+				respond := f.handle
+				f.handle = func(q fixtureRequest) (any, bool) {
+					if q.method == method && cause == "answer lost" {
+						return nil, true
+					}
+					return respond(q)
+				}
+				r, err := c.Dispatch(ctx, d, func(task.Reference) error { return nil })
+				sent, want := 0, refused(task.NotSent)
+				if cause == "answer lost" {
+					sent, want = 1, unknown(d.Intent.Expected)
+				}
+				if err != nil || r != want || len(f.seen(method)) != sent {
+					t.Fatal(r, err, len(f.seen(method)))
+				}
+				noRetry(t, c, f, d)
+			})
+		}
+	}
+}
+
+// The thread is there and the turn was not asked for: whatever changed between the
+// two, there is no worker.
+func TestAHandedOffCreateThatStopsAtItsThreadIsRefused(t *testing.T) {
+	for _, observed := range []bool{false, true} {
+		for _, cause := range []string{"grant renewed", "account changed", "time out", "connection lost"} {
+			t.Run(testGuardName(false, observed)+"/"+cause, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				c, f, _ := newGuardFixture(t, false, func(context.Context, task.Intent) error { return nil })
+				c.message = messageQualification(c.selection)
+				var renewed atomic.Bool
+				c.recheck = func(context.Context, task.Binding) error {
+					if renewed.Load() {
+						return task.ErrIdentity
+					}
+					return nil
+				}
+				d := dispatch(c.selection, "thread-only")
+				d.Intent.Parent = task.Parent{}
+				d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+				var refs []task.Reference
+				r, err := guardInvoke(c, ctx, observed, d, func(ref task.Reference) error {
+					refs = append(refs, ref)
+					switch cause {
+					case "grant renewed":
+						renewed.Store(true)
+					case "account changed":
+						c.connection.epoch.Add(1)
+					case "time out":
+						cancel()
+					case "connection lost":
+						c.connection.fail()
+					}
+					return nil
+				})
+				if err != nil || r != refused(task.NotSent) || !reflect.DeepEqual(refs, []task.Reference{{ThreadID: "thread-exact"}}) || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 0 {
+					t.Fatal(r, err, refs)
+				}
+				renewed.Store(false)
+				requireGuardNoRetry(t, c, f, false, observed, d)
+			})
 		}
 	}
 }

@@ -127,6 +127,67 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 	}
 }
 
+// What Farol kept back at the write is refused, and the turn runs on: it takes
+// another message, and it can be stopped.
+func TestAControlThatFarolKeptBackIsRefused(t *testing.T) {
+	for _, action := range []task.Action{task.Message, task.Cancel} {
+		kept := 0
+		for at, asking := 0, true; asking; at++ {
+			e := start(t)
+			id := e.created("op")
+			asked := 0
+			asking = false
+			caller := func(context.Context) error {
+				if op, err := e.store.Lookup(context.Background(), "gone"); err != nil || op == nil || op.Settled {
+					return err
+				}
+				if asked++; asked > at && !asking {
+					asking = true
+					return task.ErrUnavailable
+				}
+				return nil
+			}
+			ask := func(caller func(context.Context) error, operation string) (receipt task.Receipt, err error) {
+				if action == task.Cancel {
+					command := stopping(id, "op", operation)
+					if caller != nil {
+						command.Caller = caller
+					}
+					out, err := e.Stop(context.Background(), command)
+					if out != nil {
+						receipt = out.Receipt
+					}
+					return receipt, err
+				}
+				command := following(id, "op", operation)
+				if caller != nil {
+					command.Caller = caller
+				}
+				out, err := e.Message(context.Background(), command)
+				if out != nil {
+					receipt = out.Receipt
+				}
+				return receipt, err
+			}
+			receipt, err := ask(caller, "gone")
+			known := receipt.State == task.Known
+			if err != nil || receipt.State == task.Uncertain || known != (e.codex.sent() == 2) || e.status(id).Row.Pending != "" {
+				t.Fatal(action, at, receipt, err)
+			}
+			if receipt.Code != task.NotSent {
+				continue
+			}
+			kept++
+			if again, err := ask(nil, "next"); err != nil || again.State != task.Known {
+				t.Fatal(action, at, "the turn takes no other one", again, err)
+			}
+		}
+		if kept == 0 {
+			t.Fatal(action, "was never kept back at the write")
+		}
+	}
+}
+
 // The approval changed and nothing else: the task stays the caller's.
 func TestAFollowUpUnderARenewedGrantUsesANewClient(t *testing.T) {
 	e := start(t)
