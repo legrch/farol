@@ -116,6 +116,7 @@ export function Shell() {
     !setupEntries.some((entry) => entry.liveState === "pending") &&
     setupReadyCount < setupEntries.length;
   const connected = connectionState.connected;
+  const down = engineDown(state.engine);
   const connectionLabel = connectionState.label;
   const version = state.installedVersion;
   const versionDetails = version
@@ -271,24 +272,26 @@ export function Shell() {
           <span>Find a page</span>
           <kbd>⌘ K</kbd>
         </button>
-        {destination.area === "chatgpt" && !state.setupSignInReturn && (
-          <ConnectionTestButton
-            facade={facade}
-            toolbar
-            manualFeedback={
-              !deepTestIntent
-                ? ""
-                : deepTestIntent.state === "pending"
-                  ? "Preparing Full check…"
-                  : deepTestIntent.state === "unknown"
-                    ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
-                    : deepTestIntent.state === "refused"
-                      ? fullCheckNotSent(deepTestIntent.code)
-                      : "Full check sent. View ChatGPT."
-            }
-          />
-        )}
-        {destination.area === "chatgpt" && destination.taskId && (
+        {destination.area === "chatgpt" &&
+          !state.setupSignInReturn &&
+          !down && (
+            <ConnectionTestButton
+              facade={facade}
+              toolbar
+              manualFeedback={
+                !deepTestIntent
+                  ? ""
+                  : deepTestIntent.state === "pending"
+                    ? "Preparing Full check…"
+                    : deepTestIntent.state === "unknown"
+                      ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
+                      : deepTestIntent.state === "refused"
+                        ? fullCheckNotSent(deepTestIntent.code)
+                        : "Full check sent. View ChatGPT."
+              }
+            />
+          )}
+        {destination.area === "chatgpt" && destination.taskId && !down && (
           <button
             aria-label="Chat options"
             onClick={() => {

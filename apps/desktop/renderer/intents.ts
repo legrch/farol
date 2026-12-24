@@ -132,6 +132,9 @@ export function actionFeedback(result: Intent): string {
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
+  // Of a support file nothing else needs checking before the next try.
+  if (result.state === "refused" && fencesNothing(result.id))
+    return "The support file was not saved. Try again, or choose another folder.";
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   if (result.state === "refused")

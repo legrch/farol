@@ -1,4 +1,5 @@
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { PreviousSelfTests } from "./previous";
 
 export function DeepTestPrompt({
@@ -12,6 +13,7 @@ export function DeepTestPrompt({
     <section>
       <button
         type="button"
+        disabled={engineDown(snapshot.engine)}
         onClick={() =>
           void facade.configure(
             { kind: "chatgpt.deep-test-status" },
