@@ -184,7 +184,7 @@ export async function drainOwnedChildren(
         confirmed.add(index);
     }),
   );
-  let timer: NodeJS.Timeout | undefined;
+  let cancel: (() => void) | undefined;
   const expire = () => {
     // Latched in the timer itself, before any settlement in the same turn.
     expired = true;
@@ -193,18 +193,18 @@ export async function drainOwnedChildren(
   await Promise.race([
     closing,
     new Promise<void>((resolve) => {
-      timer = setTimeout(
-        () => {
-          expire();
-          resolve();
-        },
+      const end = () => {
+        expire();
+        resolve();
+      };
+      // The closers were handed the same deadline.
+      cancel =
         deadlineAt === undefined
-          ? deadlineMs
-          : Math.max(0, deadlineAt - Date.now()),
-      );
+          ? wallClock.after(end, deadlineMs)
+          : atDeadline(deadlineAt, wallClock, end);
     }),
   ]);
-  clearTimeout(timer);
+  cancel?.();
   expire();
   const unconfirmed = closers
     .filter((_, index) => !confirmed.has(index))
@@ -389,7 +389,7 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
         if (prepare && preparationRemaining() > 0) {
           emit(observe, { stage: "preparation-begin" });
           let preparing = true;
-          let preparationTimer: NodeJS.Timeout | undefined;
+          let cancelPreparationWait: (() => void) | undefined;
           // The decision is made where the baseline made it: at the race's
           // continuation, against the absolute deadline, or by the timer. The
           // same decision feeds both the trace and the receipt. The attempt's
@@ -418,11 +418,16 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
           };
           const expired = new Promise<QuitPreparationResult>((resolve) => {
             // Referenced: pending preparation must not strand normal Quit.
-            // The timeout is decided before the race continues.
-            preparationTimer = setTimeout(() => {
-              decide("timed-out");
-              resolve({ status: "unknown" });
-            }, preparationRemaining());
+            // The timeout is decided before the race continues, and not before
+            // the clock is there: the hook holds the same deadline.
+            cancelPreparationWait = atDeadline(
+              preparationDeadlineAt,
+              wallClock,
+              () => {
+                decide("timed-out");
+                resolve({ status: "unknown" });
+              },
+            );
           });
           try {
             const originalAttempt = prepare(
@@ -461,7 +466,7 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
             final === "blocked"
           );
           preparing = false;
-          clearTimeout(preparationTimer);
+          cancelPreparationWait?.();
         }
         const receipt = await collectAndDrain();
         return unconfirmed

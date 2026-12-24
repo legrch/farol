@@ -727,7 +727,7 @@ export async function startInstalledUpdateHelper(
           );
         }
       } catch {
-        unknown("helper_lifetime_unknown");
+        unknown(effectRefusal() ?? "helper_lifetime_unknown");
         return;
       }
       if (!canSendEffect()) return;

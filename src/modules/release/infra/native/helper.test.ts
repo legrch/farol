@@ -11,6 +11,8 @@ import {
   type PromotionLeaseTransfer,
   type InstalledHelperLifetime,
 } from "./helper.js";
+import type { Socket } from "node:net";
+import { lifetimeChannel } from "./lifetime.js";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,
@@ -1115,6 +1117,36 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
       await retainCompletion(child, result.operation);
     },
   );
+
+  it("names the Quit's deadline when the lifetime ACK never comes and timers fire early", async () => {
+    clock();
+    fireTimersEarly();
+    const transport = new Transport();
+    Object.defineProperty(transport, "pid", { value: process.pid });
+    const pipe = lifetimeChannel(
+      new PassThrough() as unknown as Socket,
+      new PassThrough() as unknown as Socket,
+    );
+    const retain = vi.fn(pipe.retain);
+    const { child, pending } = await launch(
+      1000,
+      request,
+      undefined,
+      undefined,
+      transport,
+      { ...quitOptions(), lifetime: { ...pipe, retain } },
+    );
+    // Not vi.waitFor: under fake timers it moves the clock.
+    while (!retain.mock.calls.length) await tick();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toMatchObject({
+      status: "outcome_unknown",
+      reason: "quit_deadline_expired",
+    });
+    expect(child.requests).toEqual([]);
+    child.finish(79, "unknown");
+    await tick();
+  });
 
   it.each(["verify", "release", "revoked"])(
     "never continues after late transfer %s even before timer dispatch",
