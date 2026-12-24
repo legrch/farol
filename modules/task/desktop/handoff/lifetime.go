@@ -22,17 +22,24 @@ type Shared[L Lifetime] struct {
 	directory store.SelectedDirectory
 	open      func() (L, error)
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// opening is closed once lifetime and err hold the answer of the one
+	// opening. Nothing is opened under mu: a filesystem that stalls must not
+	// hold the end of the run.
+	opening  chan struct{}
 	lifetime L
 	err      error
-	opened   bool
 	ended    bool
+	// abandoned says that Retire stopped waiting for the opening, so whoever
+	// opens ends what arrives.
+	abandoned bool
 	// left is set when a lifetime did not end cleanly: a client of it may run on.
 	left bool
 
-	scratched bool
-	scratch   store.SelectedScratch
-	missing   error
+	// scratching is closed once scratch and missing are answered.
+	scratching chan struct{}
+	scratch    store.SelectedScratch
+	missing    error
 }
 
 // NewShared opens nothing.
@@ -45,35 +52,112 @@ func NewShared[L Lifetime](directory store.SelectedDirectory, open func() (L, er
 // error is still retired.
 func (s *Shared[L]) Open() (L, error) {
 	s.mu.Lock()
+	opening, ended := s.opening, s.ended
+	first := opening == nil && !ended
+	if first {
+		opening = make(chan struct{})
+		s.opening = opening
+	}
+	s.mu.Unlock()
+	switch {
+	case first:
+		s.original(opening)
+	case !ended:
+		<-opening
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ended {
 		var none L
 		return none, task.ErrUnavailable
 	}
-	if !s.opened {
-		s.opened = true
-		s.lifetime, s.err = s.open()
-	}
 	return s.lifetime, s.err
 }
 
-// Retire ends the lifetime that was opened, if one was.
+// original is the one opening. One that Retire no longer waits for ends what it
+// got: nobody else can.
+func (s *Shared[L]) original(opening chan struct{}) {
+	lifetime, err := s.open()
+	s.mu.Lock()
+	s.lifetime, s.err = lifetime, err
+	close(opening)
+	abandoned := s.abandoned
+	s.mu.Unlock()
+	var none L
+	if abandoned && lifetime != none {
+		ctx, cancel := context.WithTimeout(context.Background(), joinBudget)
+		defer cancel()
+		_ = lifetime.Close(ctx) // Retire already told that it may run on.
+	}
+}
+
+// Retire ends the lifetime that was opened, if one was. An opening or an end
+// that outlasts ctx leaves the outcome unknown.
 func (s *Shared[L]) Retire(ctx context.Context) error {
 	s.mu.Lock()
 	s.ended = true
+	opening := s.opening
+	s.mu.Unlock()
+	if opening == nil {
+		return nil
+	}
+	if !await(ctx, opening) {
+		s.mu.Lock()
+		// The opener stores and closes under mu, so exactly one of both ends
+		// what it got.
+		if !closed(opening) {
+			s.abandoned, s.left = true, true
+			s.mu.Unlock()
+			return task.ErrUnknown
+		}
+		s.mu.Unlock()
+	}
+	s.mu.Lock()
 	lifetime := s.lifetime
 	s.mu.Unlock()
 	var none L
 	if lifetime == none {
 		return nil
 	}
-	err := lifetime.Close(ctx)
+	// The end closes a journal, which takes no context.
+	result := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		result <- lifetime.Close(ctx)
+		close(done)
+	}()
+	err := task.ErrUnknown
+	if await(ctx, done) {
+		err = <-result
+	}
 	if err != nil {
 		s.mu.Lock()
 		s.left = true
 		s.mu.Unlock()
 	}
 	return err
+}
+
+// await is true once done is closed. One already closed wins over an ended ctx.
+func await(ctx context.Context, done <-chan struct{}) bool {
+	if closed(done) {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return closed(done)
+	}
+}
+
+func closed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // Scratch is the directory of this run as one SelectedDirectory: it is opened
@@ -86,15 +170,29 @@ type scratch[L Lifetime] struct{ shared *Shared[L] }
 func (d scratch[L]) Open(ctx context.Context) (store.SelectedScratch, error) {
 	s := d.shared
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.ended {
+		s.mu.Unlock()
 		return store.SelectedScratch{}, task.ErrUnavailable
 	}
-	if !s.scratched {
-		s.scratched = true
-		// The directory outlives the call that happened to open it.
-		s.scratch, s.missing = s.directory.Open(context.WithoutCancel(ctx))
+	scratching := s.scratching
+	first := scratching == nil
+	if first {
+		scratching = make(chan struct{})
+		s.scratching = scratching
 	}
+	s.mu.Unlock()
+	if first {
+		// The directory outlives the call that happened to open it.
+		root, err := s.directory.Open(context.WithoutCancel(ctx))
+		s.mu.Lock()
+		s.scratch, s.missing = root, err
+		close(scratching)
+		s.mu.Unlock()
+	} else if !await(ctx, scratching) {
+		return store.SelectedScratch{}, task.ErrUnavailable
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.scratch, s.missing
 }
 

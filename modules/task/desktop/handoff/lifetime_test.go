@@ -3,7 +3,9 @@ package handoff
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -86,6 +88,96 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	if directory.closed[0] != (store.SelectedJoins{ReadHandlersDrained: true}) {
 		t.Fatal(directory.closed)
 	}
+}
+
+// stalled is a lifetime whose opening and whose end wait for the test.
+type stalled struct {
+	entered, release chan struct{}
+	closes           atomic.Int32
+}
+
+func (s *stalled) Close(context.Context) error {
+	s.closes.Add(1)
+	if s.entered != nil {
+		close(s.entered)
+		<-s.release
+	}
+	return nil
+}
+
+// retiredWithin runs Retire under a short budget and refuses one that outlasts it.
+func retiredWithin(t *testing.T, retire func(context.Context) error) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	t.Cleanup(cancel)
+	done := make(chan error, 1)
+	go func() { done <- retire(ctx) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("Retire waited past its budget")
+		return nil
+	}
+}
+
+func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testing.T) {
+	directory, lifetime := &working{}, &stalled{}
+	entered, release := make(chan struct{}), make(chan struct{})
+	shared := NewShared(directory, func() (*stalled, error) { close(entered); <-release; return lifetime, nil })
+	opened := make(chan error, 2)
+	go func() { _, err := shared.Open(); opened <- err }()
+	<-entered
+	go func() { _, err := shared.Open(); opened <- err }()
+	if err := retiredWithin(t, shared.Retire); err != task.ErrUnknown {
+		t.Fatal("a stalled opening was not told as unknown", err)
+	}
+	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
+	if directory.closed[0].OriginalClientExit {
+		t.Fatal("the scratch of an opening still under way was called joined", directory.closed)
+	}
+	close(release)
+	for range 2 {
+		if err := <-opened; err != task.ErrUnavailable {
+			t.Fatal("a lifetime that arrived after the end was handed out", err)
+		}
+	}
+	if lifetime.closes.Load() != 1 {
+		t.Fatal("the late lifetime was not ended", lifetime.closes.Load())
+	}
+}
+
+func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
+	lifetime := &stalled{entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(lifetime.release)
+	directory := &working{}
+	shared := NewShared(directory, func() (*stalled, error) { return lifetime, nil })
+	if _, err := shared.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := retiredWithin(t, shared.Retire); err != task.ErrUnknown {
+		t.Fatal("a stalled end was not told as unknown", err)
+	}
+	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(held.release)
+	stuck := NewShared(held, func() (*stalled, error) { return nil, nil })
+	go func() { _, _ = stuck.Scratch().Open(context.Background()) }()
+	<-held.entered
+	if err := retiredWithin(t, stuck.Retire); err != nil {
+		t.Fatal("the end waited for the scratch", err)
+	}
+}
+
+// holding is a directory whose opening waits for the test.
+type holding struct {
+	working
+	entered, release chan struct{}
+}
+
+func (h *holding) Open(context.Context) (store.SelectedScratch, error) {
+	close(h.entered)
+	<-h.release
+	return store.SelectedScratch{}, nil
 }
 
 func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
