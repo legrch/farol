@@ -25,8 +25,8 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 	var route *taskrepo.Route
 	var armed atomic.Bool
 	monitorDone := make(chan error, 1)
-	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 			if armed.CompareAndSwap(false, true) {
 				held, release := make(chan struct{}), make(chan struct{})
 				holderDone := make(chan error, 1)
@@ -89,8 +89,8 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 			f.input.Authority = order
 			factory := f.profile.clients.New
 			var armed atomic.Bool
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 					order.armed = armed.CompareAndSwap(false, true)
 					defer func() { order.armed = false }()
 					return dispatch(ctx, original)

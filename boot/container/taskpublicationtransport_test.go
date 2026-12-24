@@ -51,7 +51,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
 	resolved := taskWireTestData[wire.TaskResolution](t, peer.call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
-	if !resolved.Capabilities.Create || !resolved.Capabilities.Continue || resolved.Binding.ProjectId != p.metadata.ProjectId || resolved.Binding.HostId != p.input.HostID || resolved.Binding.Model != p.metadata.Model || resolved.Binding.ConfigDigest != p.metadata.ConfigDigest {
+	if !resolved.Capabilities.Create || !resolved.Capabilities.Continue || resolved.Capabilities.Cancel || resolved.Binding.ProjectId != p.metadata.ProjectId || resolved.Binding.HostId != p.input.HostID || resolved.Binding.Model != p.metadata.Model || resolved.Binding.ConfigDigest != p.metadata.ConfigDigest {
 		t.Fatal("framed resolution did not use the published selection", resolved)
 	}
 	created := taskWireTestData[wire.TaskMutation](t, peer.call("task.create", "published-create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "published framed task"})), "TaskMutation")

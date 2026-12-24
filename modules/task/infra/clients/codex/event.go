@@ -28,10 +28,10 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 	if progress == nil || record == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
-	if d.Intent.Action == task.Message {
-		// Steering does not create a new execution dispatch. Preserve the
-		// original active turn's event sink and acknowledge only its exact ref.
-		return c.Message(ctx, d, progress)
+	if d.Intent.Action == task.Message || d.Intent.Action == task.Cancel {
+		// A control of the running turn creates no execution dispatch. Preserve
+		// the original turn's event sink and acknowledge only its exact ref.
+		return c.Dispatch(ctx, d, progress)
 	}
 	var route *eventRoute
 	// Callers hold eventMu; installation happens under the existing dispatch

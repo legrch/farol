@@ -72,3 +72,28 @@ func TestWithRouteRebindsHostScratchAndFollowupTogether(t *testing.T) {
 		t.Fatal("absent follow-up was invented")
 	}
 }
+
+// A grant of stop covers the whole selection, so a route or scratch named later
+// moves it too; one bound elsewhere is left for check to refuse.
+func TestRouteAndScratchMoveABoundInterruptWitness(t *testing.T) {
+	granted := authoritySnapshot()
+	granted.Interrupt = authorityInterrupt(granted.Selection)
+	for name, move := range map[string]func(AuthoritySnapshot) AuthoritySnapshot{
+		"route":   func(s AuthoritySnapshot) AuthoritySnapshot { return s.WithRoute("other-host", "/other/scratch") },
+		"scratch": func(s AuthoritySnapshot) AuthoritySnapshot { return s.WithScratchIdentity(7, 4) },
+	} {
+		if moved := move(granted); moved.Interrupt.Selection != moved.Selection || moved.Selection == granted.Selection || moved.check() != nil {
+			t.Fatal(name, "bound witness was crossed")
+		}
+		crossed := granted
+		crossed.Interrupt.Selection.SocketPath = "/other/socket"
+		if moved := move(crossed); moved.Interrupt != crossed.Interrupt {
+			t.Fatal(name, "unbound witness was repaired")
+		}
+		absent := granted
+		absent.Interrupt = InterruptQualification{}
+		if moved := move(absent); moved.Interrupt != (InterruptQualification{}) {
+			t.Fatal(name, "absent interrupt was invented")
+		}
+	}
+}
