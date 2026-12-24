@@ -7,7 +7,11 @@ import (
 	"errors"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	release "github.com/legrch/farol/modules/release/domain"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -268,21 +272,25 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 			} else {
 				request.Target = installed
 			}
+			request.Drain = release.HelperDrain{Status: "reconciled", AcceptedSource: request.Source.BuildID, AcceptedTarget: request.Target.BuildID}
+			request.PID, request.ProcessStart, request.WaitSeconds, request.Relaunch = 123, "symbolic-process-start", 30, true
 			f.owner.request, f.config.Request = request, request
+			bound, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocol.JSONCodec{}}.Bind(context.Background(), requestWire(t, request))
+			must(t, err)
 			if c.changed {
 				must(t, os.WriteFile(filepath.Join(app, "Contents/Resources/app/added"), []byte("x"), 0600))
 			}
 			var opened [][]string
 			self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}
 			f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return self, nil }
-			f.config.RelaunchArguments = func(context.Context, release.HelperSelfIdentity) ([]string, error) {
-				return []string{"/usr/bin/open", "-a", f.root + "/Applications/Farol.app", "--args", "--farol-installed-update-relaunch={\"phase\":\"completed\"}"}, nil
+			f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
+				return bound.BuildRelaunchArguments(ctx, "completed", self)
 			}
 			f.config.open = func(ctx context.Context, _ time.Time, arguments []string, fence func(context.Context) error) error {
 				opened = append(opened, arguments)
 				return fence(ctx)
 			}
-			err := reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
+			err = reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
 			if c.changed {
 				if err == nil || len(opened) != 0 {
 					t.Fatal("an unverified app was opened", err, opened)

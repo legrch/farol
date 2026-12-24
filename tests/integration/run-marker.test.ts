@@ -601,10 +601,10 @@ describe("run marker after a time zone change", () => {
     ).toBe("boot_unknown");
   });
 
-  it("reads the start in UTC from ps when asked", () => {
+  it("reads the start in UTC from ps when asked", (context) => {
     const utc = readProcessStart(process.pid, "UTC0");
-    if (utc === null) return; // a sandbox may deny ps
+    context.skip(utc === null, "a sandbox denies ps");
     const started = Date.now() - process.uptime() * 1_000;
-    expect(Math.abs(Date.parse(`${utc} UTC`) - started)).toBeLessThan(5_000);
+    expect(Math.abs(Date.parse(`${utc!} UTC`) - started)).toBeLessThan(5_000);
   });
 });
