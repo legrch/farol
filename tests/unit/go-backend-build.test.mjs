@@ -96,7 +96,7 @@ const moduleVersions = [
   ["github.com/google/go-cmp", "v0.7.0", "1.21"],
   [
     "github.com/legrch/netgex",
-    "v1.11.1",
+    "v1.12.0",
     "1.27.0",
     "require (\n\tconnectrpc.com/connect/v2 v2.2.0\n\tgo.opentelemetry.io/otel v1.47.0\n)\n",
   ],

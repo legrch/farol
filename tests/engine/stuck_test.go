@@ -248,12 +248,12 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	}
 	left := fx.unfinished(t)
 	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
-	saved, err := base64.StdEncoding.DecodeString(value(removed.State.Document))
+	narrowed, err := base64.StdEncoding.DecodeString(value(removed.State.Document))
 	must(t, err)
-	if removed.Status != "done" || removed.State.Served != "none" || len(saved) == 0 ||
-		strings.Contains(string(saved), fx.workspace) || fx.unfinished(t) != left {
+	if removed.Status != "done" || removed.State.Served != "none" || len(narrowed) == 0 ||
+		strings.Contains(string(narrowed), fx.workspace) || fx.unfinished(t) != left {
 		t.Fatalf("the reduction: %s %s served %s, saved %s",
-			removed.Status, value(removed.Code), removed.State.Served, saved)
+			removed.Status, value(removed.Code), removed.State.Served, narrowed)
 	}
 	// What gives access, and the owner's own Disconnect, say what ends it.
 	if again := e.changed(e.ok("computer.authority.change", fx.another(t), "add-again")); again.Status != "refused" ||
@@ -264,6 +264,16 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop-same-core"))
 	if bound.Status != "refused" || value(bound.Code) != "AUTHORITY_STOP_UNFINISHED" {
 		t.Errorf("Disconnect in the core the Stop binds: %s %s", bound.Status, value(bound.Code))
+	}
+	// So do his Connect, his repair and a new key.
+	for _, kind := range []string{"start", "repair"} {
+		if got := e.starts(kind, kind+"-same-core"); got != "refused AUTHORITY_STOP_UNFINISHED" {
+			t.Errorf("a %s in the core the Stop binds: %s", kind, got)
+		}
+	}
+	keyed := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, "key-same-core"))
+	if keyed.Status != "refused" || value(keyed.Code) != "AUTHORITY_STOP_UNFINISHED" {
+		t.Errorf("a key in the core the Stop binds: %s %s at %s", keyed.Status, value(keyed.Code), keyed.Step)
 	}
 	e.readable("publish-same-core")
 	e.kill(t)

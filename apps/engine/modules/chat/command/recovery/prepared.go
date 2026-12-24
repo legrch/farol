@@ -10,9 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	emptyrecovery "github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/command"
 )
 
 // InspectPreparedName is the exact first argument of the prepared inspection.

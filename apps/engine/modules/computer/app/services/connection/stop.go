@@ -60,6 +60,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		s.move()
 	}()
+	// saved is what the settings took of the owner's Stop.
+	var saved capability.StopRecord
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
 	if command.By == Quit {
@@ -67,18 +69,23 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
 	} else {
 		_ = s.deps.Resume.Stop(ctx)
-		defer s.deps.Resume.Stopped()
+		defer func() { s.deps.Resume.Stopped(saved) }()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == Renewed,
 		Update: command.By == Update, Renewed: command.By == Renewed})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
+	if owners && halted.Status != Refused {
+		saved = capability.StopUnsaved
+	}
 	if halted.Left && owners {
 		// What an earlier run saved as running is no connector of this one, which
 		// runs none, so his wish is recorded although a client of that run may
 		// live. The window then offers Connect, and a start waits for that client.
-		s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
+		if s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now()).Status == Done {
+			saved = capability.StopSaved
+		}
 	}
 	if command.By != Quit {
 		s.mu.lock()
@@ -117,6 +124,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
 		return result, nil
+	}
+	if owners {
+		saved = capability.StopSaved
 	}
 	if command.By == Update {
 		taken.Stopped = recorded.Document

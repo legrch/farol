@@ -48,10 +48,14 @@ type world struct {
 	waited uint64
 	// late, where set, is what a start that waits in starting answers.
 	late *capability.ConnectionAnswer
+	// lateAfter, where set, is what that answer waits for.
+	lateAfter chan struct{}
 	// recording, where set, runs while a stop is recorded; resumeHeld says that
 	// Farol's own resume is held back then.
 	recording  func()
 	resumeHeld bool
+	// record is what the resume was last told of the owner's Stop.
+	record capability.StopRecord
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// haltTaken says that a Stop has taken the two.
@@ -142,6 +146,9 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 	if s.starting != nil {
 		close(s.starting)
 		<-ctx.Done()
+		if s.lateAfter != nil {
+			<-s.lateAfter
+		}
 		if s.late != nil {
 			return *s.late
 		}
@@ -224,14 +231,25 @@ func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) 
 }
 func (r resumes) Answered()  { r.note("answered") }
 func (r resumes) Supersede() { r.note("supersede") }
+
+// Started keeps the hold as the resume does.
+func (r resumes) Started(ctx context.Context) {
+	r.note("started")
+	r.set(func() {
+		if ctx.Err() == nil {
+			r.record = 0
+		}
+	})
+}
+
 func (r resumes) Stop(context.Context) error {
 	r.note("resume stop")
 	r.set(func() { r.resumeHeld = true })
 	return nil
 }
-func (r resumes) Stopped() {
+func (r resumes) Stopped(record capability.StopRecord) {
 	r.note("resume stopped")
-	r.set(func() { r.resumeHeld = false })
+	r.set(func() { r.resumeHeld, r.record = false, record })
 }
 func (r resumes) Suspend() { r.note("suspend") }
 func (r resumes) Wake()    { r.note("wake") }

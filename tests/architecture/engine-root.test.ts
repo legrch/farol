@@ -55,7 +55,7 @@ describe("the one root of the engine", () => {
     `${engine}/kernel/domain/fence/fence.go`,
     ...modules.map((name) => `${engine}/modules/${name}/domain/turn/turn.go`),
     "pkg/limit/limit.go",
-    "pkg/command/table.go",
+    "pkg/pipe/pipe.go",
   ])("admits %s", (file) => {
     expect(check(file)).toEqual([]);
   });

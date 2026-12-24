@@ -1164,6 +1164,41 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
   });
 
+  it.each([
+    [
+      "AUTHORITY_STOP_UNFINISHED",
+      "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again.",
+    ],
+    [
+      "CONNECTOR_START_FAILED",
+      "Farol could not connect. Check the folder's access, then Connect again.",
+    ],
+  ])("says why that Connect was refused with %s", async (code, sentence) => {
+    const h = await folders(readySettings());
+    let saved = h.configuration();
+    h.reply(async (command) => {
+      if (command.kind === "connector.start")
+        return { ok: false, error: code, snapshot: saved };
+      if (command.kind === "connector.stop") {
+        const settings = structuredClone(saved.settings);
+        settings.revision += 1;
+        settings.connectors.secureMcp.runtime = null;
+        settings.connectors.secureMcp.challenge = null;
+        saved = { status: "ready" as const, settings };
+        return { ok: true, snapshot: saved };
+      }
+      return { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved };
+    });
+    await act(async () => h.row("project").querySelector("button")!.click());
+    await h.click("Connect");
+    const beside = [...h.host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Connect",
+    )!.parentElement!;
+    expect(beside.querySelector("p")!.textContent).toContain(sentence);
+    // No place on the page speaks of a change where a connection was refused.
+    expect(h.host.textContent).not.toContain("Not changed:");
+  });
+
   // The page sends the owner to check again: the connection stays owed.
   it.each(["passes", "fails"])(
     "still offers Connect after a second check that %s",

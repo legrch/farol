@@ -111,6 +111,9 @@ type Service struct {
 	// stopping counts the owner's Stops under way, stops every one taken.
 	stopping int
 	stops    uint64
+	// unsaved: the settings did not take the owner's last Stop. Farol starts
+	// nothing by itself until they do, or the owner connects.
+	unsaved bool
 	// superseded: the owner took the connector over before the launch resume.
 	superseded        bool
 	suspended, closed bool
@@ -292,7 +295,7 @@ func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
 	marked := held != nil && held.Flag("setup.computer.outcomeUnknown")
 	s.mu.lock()
 	defer s.mu.unlock()
-	seen := &ViewResult{Restoring: s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.closed}
+	seen := &ViewResult{Restoring: s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.unsaved && !s.closed}
 	switch {
 	case !marked:
 	case s.shown == "":

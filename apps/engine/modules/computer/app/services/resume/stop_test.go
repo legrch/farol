@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -215,5 +216,85 @@ func TestAStopDuringTheFirstQuestionOfATurnRefusesItsStart(t *testing.T) {
 				t.Fatal(events)
 			}
 		})
+	}
+}
+
+// told ends an owner's Stop and says what the settings took of it.
+func (w *world) told(record capability.StopRecord) {
+	w.t.Helper()
+	w.stopTaken()
+	if _, err := w.service.Stopped(context.Background(), StoppedCommand{Record: record}); err != nil {
+		w.t.Error(err)
+	}
+	w.idle()
+}
+
+func (w *world) superseded() {
+	w.t.Helper()
+	if _, err := w.service.Supersede(context.Background(), SupersedeCommand{}); err != nil {
+		w.t.Error(err)
+	}
+}
+
+func (w *world) started(ctx context.Context) {
+	w.t.Helper()
+	if _, err := w.service.Started(ctx, StartedCommand{}); err != nil {
+		w.t.Error(err)
+	}
+}
+
+// The settings still name the connection as given back after a Stop which they
+// did not take. Every start of Farol's own is held, also one decided since, until
+// the owner connects or a Stop of his is saved.
+func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, row := range map[string]struct {
+		since  func(*world)
+		starts bool
+	}{
+		"held":                    {func(*world) {}, false},
+		"an update's Stop":        {func(w *world) { w.told(0) }, false},
+		"a withdrawn start":       {func(w *world) { w.started(gone) }, false},
+		"a command of the owner":  {func(w *world) { w.superseded() }, false},
+		"the owner connects":      {func(w *world) { w.started(context.Background()) }, true},
+		"the record was made":     {func(w *world) { w.told(capability.StopSaved) }, true},
+		"the next was not either": {func(w *world) { w.told(capability.StopSaved); w.told(capability.StopUnsaved) }, false},
+	} {
+		for path, gives := range map[string]func(*world){
+			"a folder check": func(w *world) { w.write(marked); w.answered() },
+			"a called-off update": func(w *world) {
+				w.calledOff(drained(w))
+			},
+		} {
+			t.Run(name+"/"+path, func(t *testing.T) {
+				w := compose(t, ready())
+				w.launch(unsettled)
+				w.told(capability.StopUnsaved)
+				row.since(w)
+				w.events()
+				gives(w)
+				if events := w.events(); strings.Contains(events, "start") != row.starts || w.State().Running != row.starts {
+					t.Fatal(events)
+				}
+				if w.document().Flag("setup.computer.outcomeUnknown") || w.restoring() {
+					t.Fatal("the lost edit is not settled, or the window says that Farol connects")
+				}
+			})
+		}
+	}
+}
+
+// The window does not say that Farol connects again while a check goes on under
+// the hold.
+func TestAHeldConnectionIsNotSaidToComeBack(t *testing.T) {
+	w := compose(t, ready())
+	w.launch(unsettled)
+	w.told(capability.StopUnsaved)
+	w.set(func() { w.taken["slot"] = true })
+	w.write(marked)
+	w.answered()
+	if w.view() != connector.WaitingFolder || w.restoring() {
+		t.Fatal(w.view(), w.restoring())
 	}
 }

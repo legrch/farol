@@ -2,6 +2,7 @@ package connection
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -19,7 +20,7 @@ func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 	if got, err := s.Start(ctx, StartCommand{Repair: true}); err != nil || got.Status != Done || got.Evidence.BuildID != "b" {
 		t.Fatal(got, err)
 	}
-	expect(t, w, "supersede", "changing", "repair", "answered")
+	expect(t, w, "supersede", "changing", "repair", "started", "answered")
 }
 
 func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
@@ -40,10 +41,14 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
 		"another computer": {func(w *world) { w.saves = saved("a").With("computer.generation", 9.0) }, Refused, ConnectAdmission,
 			"AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, KeySaved, "K",
+			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"start refused": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "S"} }, Refused, Connecting, "S",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
 		"start lost": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Unknown, Code: "S"} }, Unknown, Connecting, "S",
-			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
 		"connected": {func(*world) {}, Done, Connected, "",
-			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, saves: saved("a")}
@@ -135,5 +140,78 @@ func TestAStopWithdrawsAStart(t *testing.T) {
 	}
 	if got := <-ended; got.Status != Refused || got.Code != "WITHDRAWN" {
 		t.Fatal(got)
+	}
+}
+
+// A Stop that the settings did not take holds Farol's own starts until the owner
+// connected, or may have. A Connect that started nothing leaves the hold.
+func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
+	ctx := context.Background()
+	start := func(s *Service) error { _, err := s.Start(ctx, StartCommand{}); return err }
+	connect := func(s *Service) error { _, err := s.Connect(ctx, ConnectCommand{TunnelID: "a"}); return err }
+	for name, row := range map[string]struct {
+		change func(*world)
+		asks   func(*Service) error
+		holds  bool
+	}{
+		"started":              {func(*world) {}, start, false},
+		"start unknown":        {func(w *world) { w.start.Status = Unknown }, start, false},
+		"start refused":        {func(w *world) { w.start.Status = Refused }, start, true},
+		"connected":            {func(*world) {}, connect, false},
+		"key refused":          {func(w *world) { w.key.Status = Refused }, connect, true},
+		"key unknown":          {func(w *world) { w.key.Status = Unknown }, connect, true},
+		"connect unknown":      {func(w *world) { w.start.Status = Unknown }, connect, false},
+		"connect refused last": {func(w *world) { w.start.Status = Refused }, connect, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, saves: saved("a"),
+				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
+			row.change(w)
+			s := serve(t, w)
+			if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+				t.Fatal(err)
+			}
+			w.told(t, capability.StopUnsaved)
+			if err := row.asks(s); err != nil {
+				t.Fatal(err)
+			}
+			if row.holds {
+				w.told(t, capability.StopUnsaved)
+			} else {
+				w.told(t, 0)
+			}
+		})
+	}
+}
+
+// The start is answered as unknown only after a Stop withdrew it and ended
+// unsaved: the Stop is the owner's later word, and its hold stands.
+func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
+	ctx := context.Background()
+	for name, asks := range map[string]func(*Service) error{
+		"start":   func(s *Service) error { _, err := s.Start(ctx, StartCommand{}); return err },
+		"connect": func(s *Service) error { _, err := s.Connect(ctx, ConnectCommand{TunnelID: "a"}); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{key: capability.KeyAnswer{Status: Done}, saves: saved("a"),
+				starting: make(chan struct{}), lateAfter: make(chan struct{}),
+				late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"},
+				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
+			s := serve(t, w)
+			ended := make(chan error, 1)
+			go func() { ended <- asks(s) }()
+			<-w.starting
+			if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+				t.Fatal(err)
+			}
+			close(w.lateAfter)
+			if err := <-ended; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(w.noted(), "started") {
+				t.Fatal("the start was not told", w.noted())
+			}
+			w.told(t, capability.StopUnsaved)
+		})
 	}
 }

@@ -2,11 +2,11 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings. Six rows were since edited. Five
-// for a stop left unfinished: two have a new answer, three gained a read of the
-// stop journal. One for a drain over a continuity record that cannot be read:
-// the desktop said a change was in progress, and none is, so it is refused as
-// SETTINGS_UNAVAILABLE.
+// the same bytes and leave the same settings. Seven rows were since edited. Six
+// for a stop left unfinished: three have a new answer, three gained a read of
+// the stop journal. One for a drain over a continuity record that cannot be
+// read: the desktop said a change was in progress, and none is, so it is
+// refused as SETTINGS_UNAVAILABLE.
 package authority_test
 
 import (

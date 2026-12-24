@@ -4,8 +4,7 @@ Status: Accepted. The owner chose option A on 2026-12-15. This record lands
 with the command table, the checker rules and the characterization tests; each
 command family then moves out of `boot` in its own pull request.
 Date: 2026-12-15
-Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for
-the command kits; see [Relation to ADR-0002](#relation-to-adr-0002)).
+Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for the command table and the command kit; see [Relation to ADR-0002](#relation-to-adr-0002)).
 
 ## Context
 
@@ -77,7 +76,7 @@ A family PR may choose another admitted word; the checker decides.
 ### 3. Import rules (`GO_COMMAND_DEPENDENCY`)
 
 A command adapter may import its own module's `contracts`, `app` and `domain`;
-kernel `domain` and `app`; kits, `pkg/command` and `pkg/pipe` among them;
+kernel `domain` and `app`; kits, `pkg/pipe` among them; `netgex/command`;
 `pkg/ipc`; and `gen/desktop/v1`. This is the set the analyzer allows. It never imports its own `infra`, another module
 (`GO_CROSS_MODULE`), kernel infrastructure, any `desktop` package, another
 `command` package (a subpackage of its own feature included), a framed kit,
@@ -92,29 +91,34 @@ reviewers hold this limit.
 
 Only `boot` imports a command package in production code. Module `infra`,
 `transport/*`, kits, kernel and generated code may not import one, and
-`pkg/command` and `pkg/pipe` are importable by `boot` and by command adapters
-only: they stay refused for every other module layer, contracts, kits and
+`netgex/command` (`GO_RPC_IMPORT`) and `pkg/pipe` are importable by `boot` and by
+command adapters only: they stay refused for every other module layer, contracts, kits and
 desktop adapters.
 
-### 4. The runner (`pkg/command`)
+### 4. The runner (`netgex/command`)
+
+The table is the package `command` of `github.com/legrch/netgex`. Farol has none
+of its own: a `pkg/command` is `GO_UNCLASSIFIED`.
 
 ```go
 type Command struct {
     Name string
     Run  func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int
 }
-func NewTable(commands ...Command) (Table, error)
-func (t Table) Dispatch(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) (int, bool)
-func (t Table) Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer, usage string) int
+func New(commands ...Command) (Table, error)
+func (t Table) Dispatch(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) (code int, found bool)
 ```
 
-`Run` has the exact signature `boot.Run` hands on. `NewTable` refuses an empty
+`Run` has the exact signature `boot.Run` hands on. `New` refuses an empty
 name, a duplicate name and a missing entry. `Dispatch` matches `args[0]`
 exactly, passes `args[1:]` itself (no copy, no edit) and the caller's stream
 values untouched (an `*os.File` stays an `*os.File`), returns the command's code
-unchanged, and returns `(0, false)` for no match or no arguments. `Run` is what
-`boot` calls: it dispatches, and answers no match with the usage line on
-diagnostics and exit 2. `serve` is a table entry too, owned by
+unchanged, and returns `(0, false)` for no match or no arguments. Two things stay
+Farol's. `deferred` in `boot` registers a module's constructor so that its
+dependencies are built only when its command runs. `Dispatch` of
+`computer/command/launch`, which owns the `serve` the usage line names, is what
+`boot.Run` calls: it dispatches, and answers no match with the usage line on
+diagnostics and exit 2; `boot` holds no such condition (`GO_BOOT_LOGIC`). `serve` is a table entry too, owned by
 `computer/command/launch`, which parses and checks the trusted launch and
 receives the Task read decode, the Shell metadata decode and the server from
 `boot`. The runner adds no deadline, logging or
@@ -122,12 +126,12 @@ recovery: each family creates its deadline at the same event as today. An entry
 with another signature is registered through a plain forwarding function that
 passes the same values, never a stream wrapper. The table is static: `boot`
 builds it from a fixed list on each call. That the real table builds is proven
-by the characterization test that recognises every command, and `NewTable`'s
+by the characterization test that recognises every command, and `New`'s
 refusals (empty, duplicate and missing-entry commands) are pinned by the
-`pkg/command` tests. The fallback for a construction error (exit 2, usage line,
-nothing on stdout, as for an unknown command) is therefore unreachable by
-construction and kept only as a guard against a panic; it has no test of its own
-and no injection seam.
+library's tests. A table that cannot be built is the zero one, which `Dispatch`
+answers as an unknown command (exit 2, usage line, nothing on stdout). `boot`
+cannot reach that by construction and keeps it only as a guard against a panic;
+it has no injection seam.
 
 ### 5. Descriptors, infrastructure and shared helpers
 
@@ -147,7 +151,7 @@ and no injection seam.
   adapter, composed in `boot`. The seam keeps the store's lock order,
   synchronous visitor, final rechecks and joined cleanup errors, pinned by tests
   on today's code first.
-- The command table is `pkg/command` and stream setup `pkg/pipe`; the flags of a
+- The command table is `netgex/command` and stream setup `pkg/pipe`; the flags of a
   selected profile are parsed by their owner, `profile.ParseBinding`; Chat
   admission and operation policy to Chat `app`; directory-claim mechanics to
   Chat `infra`. Each shared file moves in the first pull request that depends on
@@ -206,7 +210,7 @@ beside the ADR-0002 rules:
 | `GO_LAYER_DIRECTION` (extended)                        | Module `infra` may not import a `command` package, as for `desktop`; module `app`, `domain` and `contracts` already refuse it.                                             |
 | `GO_KIT_DEPENDENCY`, `GO_KERNEL_TO_MODULE` (unchanged) | Kits and kernel may not import a `command` package.                                                                                                                        |
 | Scope `command`                                        | Files under `modules/*/command/**` form their own scope in `tooling/go-architecture-enforcement.json`, migrated for the naming and test-pairing rules from the first file. |
-| Vocabulary                                             | The word `command` is admitted for `pkg/command` and the `command` layer directory.                                                                                        |
+| Vocabulary                                             | The word `command` is admitted for the `command` layer directory; `pkg/command` is refused.                                                                                |
 
 Each allowance and refusal has a positive and a negative fixture in
 `tests/architecture/go-architecture.test.ts`.
@@ -216,7 +220,7 @@ Each allowance and refusal has a positive and a negative fixture in
 - Each family leaves `boot` with zero analyzer rows for its new files, its
   per-command contract proven, and `boot/boot.go` holds one registration
   table.
-- `pkg/command` holds one public type pair and a reader-visible table; it
+- `netgex/command` holds one public type pair and a reader-visible table; it
   imports only the standard library.
 - The characterization lives in `tests/integration/command` and drives only the
   exported `boot.Run`, so `boot` gains no test file and no baseline row; a
@@ -230,6 +234,6 @@ Each allowance and refusal has a positive and a negative fixture in
 
 ## Relation to ADR-0002
 
-`boot` and module command adapters may import the command kits, `pkg/command` and
-`pkg/pipe`, and nothing else may. What the kits import themselves (other kits,
-the standard library and the kernel domain) is stated in ADR-0002.
+`boot` and module command adapters may import the command table, `netgex/command`,
+and the command kit, `pkg/pipe`, and nothing else may. What the kit imports itself
+(other kits, the standard library and the kernel domain) is stated in ADR-0002.

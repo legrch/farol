@@ -311,7 +311,12 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 			free()
 		}
 	}()
-	if ledger, err := s.deps.Stops.Status(ctx); err != nil || ledger.Pending() {
+	switch ledger, err := s.deps.Stops.Status(ctx); {
+	case ledger.Pending():
+		// The reservation is held here, so no change is under way that would
+		// finish it. Also where the journal cannot be read, by what it last knew.
+		return &ReserveResult{Outcome: s.refused(ctx, codeStopUnfinished)}
+	case err != nil:
 		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
 	}
 	granted = true

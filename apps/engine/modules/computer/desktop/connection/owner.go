@@ -142,8 +142,15 @@ func (r Resume) Supersede() {
 	_, _ = r.Owner.Supersede(context.Background(), resume.SupersedeCommand{})
 }
 
+// Started says that the owner's own start was not refused.
+func (r Resume) Started(ctx context.Context) {
+	_, _ = r.Owner.Started(ctx, resume.StartedCommand{})
+}
+
 // Stopped ends one Stop.
-func (r Resume) Stopped() { _, _ = r.Owner.Stopped(context.Background(), resume.StoppedCommand{}) }
+func (r Resume) Stopped(record capability.StopRecord) {
+	_, _ = r.Owner.Stopped(context.Background(), resume.StoppedCommand{Record: record})
+}
 
 // Suspend holds every run until Wake.
 func (r Resume) Suspend() { _, _ = r.Owner.Suspend(context.Background(), resume.SuspendCommand{}) }

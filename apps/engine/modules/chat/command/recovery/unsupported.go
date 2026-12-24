@@ -5,7 +5,7 @@ package recovery
 import (
 	"io"
 
-	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/netgex/command"
 )
 
 // InspectPreparedName is the exact first argument of the prepared inspection.
