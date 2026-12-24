@@ -106,6 +106,10 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
     }
   },
 }));
+// The process's own stdin is the test runner's here.
+vi.mock("../../apps/desktop/mcp/lines", () => ({
+  boundedStdio: () => undefined,
+}));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     ports.server = factory();
