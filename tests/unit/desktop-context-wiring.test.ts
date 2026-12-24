@@ -198,9 +198,12 @@ describe("Route B and context host wiring in main", () => {
   });
 
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
-    const { flat } = await read();
+    const { source, flat } = await read();
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
+      "proceed: () => void, ): Promise<void> { await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); }",
+    );
+    expect(source.replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, " ")).toContain(
+      'await runDesktopStartupBoundary("context", async () => { await recoverEngineContext(done, proceed); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });',
     );
     for (const call of [
       "initializeCodexContextController",
