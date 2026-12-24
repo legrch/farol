@@ -52,6 +52,8 @@ type world struct {
 	// the model policy was last asked about.
 	published *document.Object
 	judged    uint64
+	// behind says the authority measured something it has not published.
+	behind bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -119,6 +121,8 @@ func (w *world) Fence() {
 		w.onFence()
 	}
 }
+
+func (w *world) Behind() bool { return w.behind }
 
 func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	// A serving call given an ended context does nothing.

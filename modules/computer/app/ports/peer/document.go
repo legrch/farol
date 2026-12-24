@@ -15,6 +15,9 @@ type DocumentAuthority interface {
 	Withdraw(context.Context) (DocumentPublisher, error)
 	// Served is the last acknowledged publication. It waits for no one.
 	Served() Served
+	// Behind reports that the publication of the same document would now say
+	// more, so the next write makes one. It waits for no one.
+	Behind() bool
 }
 
 // The kinds of what a publication of the saved settings serves.

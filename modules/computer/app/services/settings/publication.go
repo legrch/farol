@@ -44,6 +44,10 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	if err != nil || !same {
 		return !same, err
 	}
+	// What the authority measured since it last published travels with this write.
+	if s.authority.Behind() {
+		return true, s.unmoved(original)
+	}
 	if s.deps.Tasks == nil {
 		return false, errTasks
 	}

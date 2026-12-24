@@ -1162,6 +1162,10 @@ const noClientMessageId = async (root: string) => {
     delete schema.definitions.TurnStartParams.properties.clientUserMessageId;
   });
 };
+const noSteerMessageId = (root: string) =>
+  changeSchema(root, "v2/TurnSteerParams.json", (schema) => {
+    delete schema.properties.clientUserMessageId;
+  });
 const noClientId = (root: string) =>
   changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
     for (const variant of schema.definitions.ThreadItem.oneOf)
@@ -1238,6 +1242,7 @@ describe("independent lost-start message schema witness", () => {
   it.each([
     ["neither field", [noClientMessageId, noClientId]],
     ["a turn start that takes no client message ID", [noClientMessageId]],
+    ["a steer that takes no client message ID", [noSteerMessageId]],
     ["a user message that gives none back", [noClientId]],
     ["an item list that takes no order", [noItemOrder]],
   ])(

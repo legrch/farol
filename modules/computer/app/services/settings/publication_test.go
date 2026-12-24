@@ -33,6 +33,19 @@ func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T
 	}
 }
 
+// A measurement the served publication lacks travels with the next write, also
+// one that moves no approval.
+func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.behind = true
+	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("general.openAtLaunch", "computer"), nil
+	}}), Done, "")
+	if order := w.order(); order != "withdraw save publish" {
+		t.Fatal(order)
+	}
+}
+
 // Only a write that provably did not happen is refused. Anything after the
 // replacement was submitted, or after a serving call may have taken effect, is
 // unknown.

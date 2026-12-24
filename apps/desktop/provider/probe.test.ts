@@ -620,18 +620,16 @@ describe("Task source witnesses from the original generated schema run", () => {
     });
     const {
       taskSource,
-      handoffMessage,
-      handoffInterrupt,
-      handoffRefused,
+      taskControls,
+      taskControlsRefused,
       executablePath,
       executableSha256,
       ...contract
     } = result;
     expect(contract).toEqual(base);
-    expect(handoffMessage).toBeNull();
-    expect(handoffInterrupt).toBeNull();
+    expect(taskControls).toEqual({});
     // The handoff's own refusal is the one to name.
-    expect(handoffRefused).toEqual({ message: null, interrupt: null });
+    expect(taskControlsRefused).toEqual({ message: null, interrupt: null });
     expect(taskSource.handoff).toEqual({
       executablePath,
       executableSha256: selected.executableSha256,
@@ -754,9 +752,9 @@ describe("Task source witnesses from the original generated schema run", () => {
       });
       expect(result.taskSource.handoff.status).toBe("supported");
       expect(result.taskSource.followup.status).toBe("supported");
-      expect(result.handoffMessage).toEqual(expected);
-      expect(result.handoffMessage === null).toBe(lacking !== null);
-      expect(result.handoffRefused.message).toBe(
+      expect(result.taskControls.message ?? null).toEqual(expected);
+      expect("message" in result.taskControls).toBe(lacking === null);
+      expect(result.taskControlsRefused.message).toBe(
         lacking === null ? null : "CODEX_HOST_MESSAGE_UNAVAILABLE",
       );
     },
@@ -771,8 +769,8 @@ describe("Task source witnesses from the original generated schema run", () => {
       if (refused === null) await writeInterruptSchema(root);
     });
     expect(result.taskSource.handoff.status).toBe("supported");
-    expect(result.handoffRefused.interrupt).toBe(refused);
-    expect(result.handoffInterrupt?.kind ?? null).toBe(
+    expect(result.taskControlsRefused.interrupt).toBe(refused);
+    expect(result.taskControls.interrupt?.kind ?? null).toBe(
       refused === null ? "codex-interrupt-schema/v1" : null,
     );
     expect(result.taskSource).not.toHaveProperty("interrupt");
@@ -836,8 +834,7 @@ describe("Task source witnesses from the original generated schema run", () => {
       });
       const result = await probeCodexHost(selected, { run: runner });
       expect(result.executableSha256).toBe(selected.executableSha256);
-      expect(result.handoffMessage).toBeNull();
-      expect(result.handoffInterrupt).toBeNull();
+      expect(result.taskControls).toEqual({});
       expect(result.taskSource.handoff).toMatchObject({
         status: "unavailable",
         code: "CODEX_HOST_TASK_SOURCE_CHANGED",

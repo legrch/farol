@@ -25,10 +25,17 @@ type TaskPublicationSource struct {
 	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
 	ProjectBoundCreateStatus                                        bool
 	Followup                                                        *TaskPublicationFollowup
+	Message, Interrupt                                              *TaskPublicationControl
 }
 
 // TaskPublicationFollowup is the independent follow-up schema witness.
 type TaskPublicationFollowup struct {
+	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
+}
+
+// TaskPublicationControl is the independent schema witness of one further
+// control, measured by this run of the desktop and saved nowhere.
+type TaskPublicationControl struct {
 	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
 }
 
@@ -63,4 +70,5 @@ type TaskPublication struct {
 	VerifiedComputerGeneration                                      uint64
 	VerifiedWorkspaceID, Access                                     string
 	Followup                                                        *TaskPublicationFollowup
+	Message, Interrupt                                              *TaskPublicationControl
 }

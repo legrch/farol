@@ -79,6 +79,7 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
+	measured                 *policydesktop.Measured
 	custody                  custodydesktop.Calls
 	folders                  *folderdesktop.Wire
 	tunnel                   *tunneldesktop.Adapter

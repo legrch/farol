@@ -133,3 +133,35 @@ func TestJoinedDerivesThenJoinsForItsProfile(t *testing.T) {
 		t.Fatal("crossed grant joined", got, read, err)
 	}
 }
+
+// The controls are measured and saved nowhere. One that was not measured over the
+// published schema of this executable proves nothing, and costs the publication
+// nothing.
+func TestJoinKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
+	proof := func(kind string) *wire.TaskSourceControl {
+		return &wire.TaskSourceControl{Kind: kind, Protocol: "codex-app-server/v2", BaseSchemaSha256: strings.Repeat("b", 64), SchemaSha256: strings.Repeat("9", 64)}
+	}
+	message, interrupt := "codex-message-schema/v1", "codex-interrupt-schema/v1"
+	for name, tc := range map[string]struct {
+		change             func(*wire.TaskSourceControls)
+		message, interrupt bool
+	}{
+		"both":               {change: func(*wire.TaskSourceControls) {}, message: true, interrupt: true},
+		"message only":       {change: func(c *wire.TaskSourceControls) { c.Interrupt = nil }, message: true},
+		"another executable": {change: func(c *wire.TaskSourceControls) { c.ExecutableSha256 = strings.Repeat("0", 64) }},
+		"another schema":     {change: func(c *wire.TaskSourceControls) { c.Message.BaseSchemaSha256 = strings.Repeat("0", 64) }, interrupt: true},
+		"the schema itself":  {change: func(c *wire.TaskSourceControls) { c.Interrupt.SchemaSha256 = strings.Repeat("b", 64) }, message: true},
+		"in the wrong place": {change: func(c *wire.TaskSourceControls) { c.Message, c.Interrupt = proof(interrupt), proof(message) }},
+	} {
+		source, grant := publicationFixture()
+		source.Controls = &wire.TaskSourceControls{ExecutableSha256: source.ExecutableSha256, Message: proof(message), Interrupt: proof(interrupt)}
+		tc.change(source.Controls)
+		got, _, err := Join(context.Background(), &source, nil, "profile", grant)
+		if err != nil || got == nil || got.Followup == nil || (got.Message != nil) != tc.message || (got.Interrupt != nil) != tc.interrupt {
+			t.Fatal(name, got, err)
+		}
+		if tc.message && *got.Message != (peer.TaskPublicationControl{Kind: message, Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("9", 64)}) {
+			t.Fatal(name, *got.Message)
+		}
+	}
+}

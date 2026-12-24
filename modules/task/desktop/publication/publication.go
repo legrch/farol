@@ -67,5 +67,16 @@ func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 	if q := in.Followup; q != nil {
 		out.Followup = &peer.TaskPublicationFollowup{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
 	}
+	// A measurement of another executable says nothing of this one.
+	if c := in.Controls; c != nil && c.ExecutableSha256 == in.ExecutableSha256 {
+		out.Message, out.Interrupt = publicationControl(c.Message), publicationControl(c.Interrupt)
+	}
 	return out
+}
+
+func publicationControl(q *wire.TaskSourceControl) *peer.TaskPublicationControl {
+	if q == nil {
+		return nil
+	}
+	return &peer.TaskPublicationControl{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
 }

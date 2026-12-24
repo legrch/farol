@@ -320,10 +320,10 @@ does not change. Message text is compared nowhere, so a turn typed by hand in
 Codex does not settle the operation, whatever it says. A turn with another
 `clientId`, none, or from a Codex that keeps none is not found, never a guess.
 
-That the schema has `TurnStartParams.clientUserMessageId`, the user message's
-`clientId` and the `asc` order of `thread/items/list`, which makes the first
-message read the first one sent, is a fact of its own: a
-`codex-message-schema/v1` witness from
+That the schema has `clientUserMessageId` on `TurnStartParams` and
+`TurnSteerParams`, the user message's `clientId` and the `asc` order of
+`thread/items/list`, which makes the first message read the first one sent, is a
+fact of its own: a `codex-message-schema/v1` witness from
 `inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
 whole selection like the follow-up one. The handoff witness does not ask for the
 any of them, so a Codex without them keeps everything else. Without the witness
@@ -331,9 +331,20 @@ this client refuses create and follow-up of a handed off task with
 `TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
 an error before it reads anything.
 
-The host probe computes the schema fact beside the handoff witness and keeps it
-in memory; no saved form has a place for it, and nothing carries it to the
-publication yet, so `Published` never sets `Message`. That an installed Codex
+A steer of a handed off task is named the same way, with its own operation ID,
+where the client has the witness; without it the steer is sent as ever. `Steered` looks for that ID in one turn: it reads
+the turn's items oldest first until a user message has it or the pages end. Not
+found is a read of the whole turn without it. A page that cannot be read or
+trusted, a repeated cursor and a history longer than `maxPages` pages are errors
+that wrap `task.ErrUnknown`; a client without the witness reads nothing and
+answers `task.ErrUnsupported`.
+
+The host probe reads the message witness and the interrupt witness beside the
+handoff one and saves neither. The desktop states them with the record of the
+host, and a launch that may control tasks puts them into the publications of the
+same executable (`TaskCurrentSourceFacts.controls`), where `Published` binds
+them to the selection. A witness that was not measured over the published
+handoff schema is left out, and the publication stands. That an installed Codex
 gives the ID back is established by its schema only, not by a recorded run.
 
 Cancel interrupts one exact active turn. It is unsupported unless trusted
@@ -343,9 +354,9 @@ one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection` carry the witness to the profile lifetime's clients, and
 `ProfileSelection.Interrupts` reports it. It is absent by default:
-`inspectCodexInterruptHostContract` can prove it from a generated schema, no
-probe calls that, and neither saved settings nor a publication has a field for
-it, so production composition cannot enable stop. Granting or withdrawing it
+`inspectCodexInterruptHostContract` proves it from the generated schema and only
+the publications of a launch that may control tasks carry it, as told above for
+the message witness. No launch turns that on yet. Granting or withdrawing it
 changes the sealed snapshot like any other change of the publication. Even over
 a granted selection, a Chat turn's task never advertises stop, because its
 lifetime's write hook refuses the interrupt. With a witness, Cancel takes the

@@ -35,6 +35,8 @@ type Document struct {
 	Owner Owner
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
+	// Measured keeps what a recorded host says beside what is saved of it.
+	Measured *Measured
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -151,6 +153,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		return nil, errInput
 	}
 	return func(ctx context.Context) (capability.Recorded, error) {
+		d.Measured.read(asked)
 		outcome, err := run(ctx, d.Owner)
 		if err != nil {
 			return capability.Recorded{}, err
@@ -177,6 +180,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	if err != nil || !recordable[asked.Kind] {
 		return d.refused(ctx)
 	}
+	d.Measured.read(asked)
 	outcome, err := run(ctx, d.Owner)
 	if err != nil {
 		return nil, err

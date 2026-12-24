@@ -898,6 +898,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
               protocol: probe.protocol,
               schemaSha256: probe.schemaSha256,
               taskSource: probe.taskSource,
+              taskControls: probe.taskControls,
               buildId: buildIdentity().buildId,
             });
             if (!recordedContract.ok) {

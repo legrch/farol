@@ -125,7 +125,20 @@ func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (
 		witness := *q
 		out.Followup = &witness
 	}
+	out.Message = covering(in, in.Message, "codex-message-schema/v1")
+	out.Interrupt = covering(in, in.Interrupt, "codex-interrupt-schema/v1")
 	return out, nil
+}
+
+// covering keeps the witness of a further control that was measured over the
+// published schema. One that was not proves nothing and is left out: the
+// publication itself stands.
+func covering(in peer.TaskPublicationSource, q *peer.TaskPublicationControl, kind string) *peer.TaskPublicationControl {
+	if q == nil || q.Kind != kind || q.Protocol != in.Protocol || q.BaseSchemaSHA256 != in.HandoffSchemaSHA256 || q.SchemaSHA256 == in.HandoffSchemaSHA256 {
+		return nil
+	}
+	witness := *q
+	return &witness
 }
 
 // canonical accepts a clean absolute path below the root.

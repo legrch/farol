@@ -25,11 +25,11 @@ const refused = (code: string) => ({ status: "unavailable", code }) as const;
 const probed = (
   handoff: object,
   followup: object,
-  handoffRefused: object = { message: null, interrupt: null },
+  taskControlsRefused: object = { message: null, interrupt: null },
 ) => ({
   version: "0.177.4",
   taskSource: { handoff, followup },
-  handoffRefused,
+  taskControlsRefused,
 });
 const row = (inspector: string, code: string, outcome = "refused") => [
   {

@@ -21,6 +21,8 @@ type Authority struct {
 	Publish    func(context.Context, string, authority.Approval, wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error)
 	NewID      func() (string, error)
 	Now        func() time.Time
+	// Measured is what each publication says beside the saved facts.
+	Measured *Measured
 
 	mu     sync.Mutex
 	served peer.Served
@@ -43,6 +45,9 @@ func (a *Authority) serve(served peer.Served) {
 	defer a.mu.Unlock()
 	a.served = served
 }
+
+// Behind reports a measurement that no publication has carried yet.
+func (a *Authority) Behind() bool { return a.Measured.behind() }
 
 // Withdraw stops serving the current approval under its own operation.
 func (a *Authority) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
@@ -83,6 +88,7 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 		TaskCurrentSettings: &wire.TaskCurrentSourceFacts{
 			Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
 			NowMillis: desktop.Decimal(uint64(now.UnixMilli())),
+			Controls:  p.authority.Measured.publishing(),
 		},
 	})
 	if err != nil {

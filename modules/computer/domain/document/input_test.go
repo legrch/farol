@@ -38,6 +38,9 @@ func TestInput(t *testing.T) {
 		{"completeCredential", `{"tunnelId":"t","generation":9007199254740992}`},
 		{"exclude", `{"workspaceId":"w","excludedPaths":[` + strings.Repeat(`"a",`, 32) + `"a"]}`},
 		{"clearCodexRoute", `{"a":1}`},
+		// A control is proven by the schema of its own kind, and nothing else.
+		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskControls":{"interrupt":{"kind":"codex-message-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"` + digest + `","schemaSha256":"` + digest + `"}}}`},
+		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskControls":{"steer":null}}`},
 		// The reported source must be of the reported host.
 		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":{}}`},
 	} {

@@ -24,9 +24,8 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
 - What the grant offers follows what the publication proves. Create needs the
   proof that Codex gives back the message ID it was sent
   (`codex-message-schema/v1`), continue needs that and the follow-up proof, stop
-  needs the interrupt proof, and a message needs nothing beyond the grant. No
-  publication carries the message ID proof or the interrupt proof today, so as
-  composed now create, continue and stop are unavailable.
+  needs the interrupt proof, and a message needs nothing beyond the grant. See
+  "What the grant offers" for where the proofs come from.
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
 - The selected read and the handoff share one Task lifetime and one scratch
@@ -145,8 +144,10 @@ Only what is certain is stored:
 | create, continue | exactly one newer turn, with its ID | known                            |
 | create, continue | anything else                       | stays pending                    |
 | message, stop    | the acknowledgement was recorded    | known                            |
+| message          | its turn has its ID                 | known                            |
 | message, stop    | the turn runs                       | stays pending                    |
-| message          | the turn has ended                  | never known                      |
+| message          | the turn ended, read whole, without | never known                      |
+| message          | the turn ended and cannot be read   | stays pending                    |
 | stop             | the turn was interrupted            | known                            |
 | stop             | the turn ended otherwise            | never known                      |
 
@@ -154,6 +155,13 @@ A thread is recorded before a turn is asked for in it, so no thread means no
 turn. A send names its message with its operation ID, and Codex gives that ID
 back with the turn. A turn without it may be the owner's. A next continue has
 another operation ID, so no ID names two messages.
+
+A message that steers is named the same way, and the turn gives its ID back with
+it. A history that could not be read, or is longer than the client reads, is
+never taken for one without the message: the message stays pending, its task
+running and its folder held, until a status reads the turn whole. A turn that
+still runs can be stopped all the same. A Codex that gives no ID back shows
+nothing, and its lost message is never known once the turn has ended.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its
@@ -197,9 +205,18 @@ known. That one is never known then. An acknowledged stop is not sent a second
 time. A turn that is not known cannot be stopped here. A journal that cannot tell
 whether its last write arrived takes no stop until the engine is started again.
 
+## What the grant offers
+
+Create and continue need the message proof of the published Codex, stop needs its
+interrupt proof; a Codex without one has that action refused by name, and keeps
+the rest. Both are read from the schema the Codex generates when the desktop
+checks the host. They are saved nowhere: a launch that may control tasks holds
+the last ones measured and puts them into the publications of the same
+executable, so after a restart there is no create, continue or stop until Codex
+is checked again.
+
 ## Not built yet
 
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
-- A way for the proofs of the message ID and of the interrupt to reach a
-  publication. Until then the grant offers neither a start nor a stop.
+- A check of the host that the desktop runs by itself after a start.

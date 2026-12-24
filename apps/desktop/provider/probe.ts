@@ -86,13 +86,15 @@ export type CodexHostProbe = CodexHostContract &
       handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
       followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
     }>;
-    // Null leaves create and follow-up of a handed off task unproven, and null
-    // below leaves its stop unproven. Both are held in memory only: no saved
-    // form has a place for them.
-    handoffMessage: CodexMessageSchemaWitness | null;
-    handoffInterrupt: CodexInterruptSchemaWitness | null;
-    // Why either is null although the saved project handoff is supported.
-    handoffRefused: Readonly<{
+    // What was proven of the further controls of a handed off task: without the
+    // message one it gets no create and no follow-up, without the interrupt one
+    // no stop. Go holds them for its publications; no saved form has a place.
+    taskControls: Readonly<{
+      message?: CodexMessageSchemaWitness;
+      interrupt?: CodexInterruptSchemaWitness;
+    }>;
+    // Why one is missing although the saved project handoff is supported.
+    taskControlsRefused: Readonly<{
       message: TaskControlRefusal | null;
       interrupt: TaskControlRefusal | null;
     }>;
@@ -430,7 +432,7 @@ export async function probeCodexHost(
       };
       followup = { ...handoff };
     }
-    const controls = {
+    const proven = {
       message: bound(message, handoff),
       interrupt: bound(interrupt, handoff),
     };
@@ -439,11 +441,15 @@ export async function probeCodexHost(
       executableSha256: pinned.sha256,
       ...contract,
       taskSource: { handoff, followup },
-      handoffMessage: controls.message.witness,
-      handoffInterrupt: controls.interrupt.witness,
-      handoffRefused: {
-        message: controls.message.refused,
-        interrupt: controls.interrupt.refused,
+      taskControls: {
+        ...(proven.message.witness ? { message: proven.message.witness } : {}),
+        ...(proven.interrupt.witness
+          ? { interrupt: proven.interrupt.witness }
+          : {}),
+      },
+      taskControlsRefused: {
+        message: proven.message.refused,
+        interrupt: proven.interrupt.refused,
       },
     };
   } finally {

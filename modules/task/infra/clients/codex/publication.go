@@ -32,6 +32,16 @@ func Published(in *peer.TaskPublication) *AuthoritySnapshot {
 			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
 		}}
 	}
+	if q := in.Message; q != nil {
+		out.Message = MessageQualification{Selection: x, Witness: MessageSchemaWitness{
+			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
+		}}
+	}
+	if q := in.Interrupt; q != nil {
+		out.Interrupt = InterruptQualification{Selection: x, Witness: InterruptSchemaWitness{
+			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
+		}}
+	}
 	return out
 }
 

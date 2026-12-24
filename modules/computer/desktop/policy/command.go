@@ -87,7 +87,8 @@ var edits = map[string]func(input *document.Object, now string) (service.ChangeC
 	},
 	"codexHost": func(in *document.Object, now string) (service.ChangeCommand, error) {
 		var host settings.Host
-		if err := onto(in.Without("taskSource"), &host); err != nil {
+		// The controls go to the publications and into no saved record.
+		if err := onto(in.Without("taskSource").Without("taskControls"), &host); err != nil {
 			return service.ChangeCommand{}, err
 		}
 		host.TaskSource = in.At("taskSource")

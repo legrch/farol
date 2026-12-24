@@ -38,7 +38,7 @@ export function recordedCodexProbe(
       throw error;
     }
     const { handoff, followup } = result.taskSource;
-    const { message, interrupt } = result.handoffRefused;
+    const { message, interrupt } = result.taskControlsRefused;
     if (handoff.status === "unavailable") row("handoff", handoff.code);
     else if (followup.status === "unavailable") row("followup", followup.code);
     else if (message) row("message", message);

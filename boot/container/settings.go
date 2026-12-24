@@ -116,11 +116,13 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	// What the desktop measures of its Codex travels beside the saved facts.
+	r.measured = new(policydesktop.Measured)
+	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now, Measured: r.measured}
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
+	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Measured: r.measured}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }
