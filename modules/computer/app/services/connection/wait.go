@@ -94,6 +94,10 @@ func (s *Service) askAgain() {
 		s.mu.unlock()
 		s.move()
 	}()
+	// As for an ordinary Stop: no run of the resume starts anything until what
+	// this one settles is saved.
+	_ = s.deps.Resume.Stop(s.ctx)
+	defer s.deps.Resume.Stopped()
 	// The start owner refuses it where a start did something since the answer.
 	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
 	switch {

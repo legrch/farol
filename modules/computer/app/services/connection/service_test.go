@@ -41,6 +41,10 @@ type world struct {
 	starting chan struct{}
 	// late, where set, is what a start that waits in starting answers.
 	late *capability.ConnectionAnswer
+	// recording, where set, runs while a stop is recorded; resumeHeld says that
+	// Farol's own resume is held back then.
+	recording  func()
+	resumeHeld bool
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// withheld counts the Stops that let no check begin.
@@ -78,6 +82,9 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
 	w.note("record " + string(stop.Purpose))
+	if w.recording != nil {
+		w.recording()
+	}
 	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
@@ -183,12 +190,19 @@ func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) 
 	r.note("called off")
 	return r.run, nil
 }
-func (r resumes) Answered()                  { r.note("answered") }
-func (r resumes) Supersede()                 { r.note("supersede") }
-func (r resumes) Stop(context.Context) error { r.note("resume stop"); return nil }
-func (r resumes) Stopped()                   { r.note("resume stopped") }
-func (r resumes) Suspend()                   { r.note("suspend") }
-func (r resumes) Wake()                      { r.note("wake") }
+func (r resumes) Answered()  { r.note("answered") }
+func (r resumes) Supersede() { r.note("supersede") }
+func (r resumes) Stop(context.Context) error {
+	r.note("resume stop")
+	r.set(func() { r.resumeHeld = true })
+	return nil
+}
+func (r resumes) Stopped() {
+	r.note("resume stopped")
+	r.set(func() { r.resumeHeld = false })
+}
+func (r resumes) Suspend() { r.note("suspend") }
+func (r resumes) Wake()    { r.note("wake") }
 func (r resumes) View(context.Context) connector.FolderCheck {
 	return ""
 }

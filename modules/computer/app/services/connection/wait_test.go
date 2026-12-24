@@ -89,6 +89,7 @@ func stopBy(t *testing.T, s *Service, by Stopper) *StopResult {
 
 func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 	const owners, others = "stop again owner=true since=7", "stop again owner=false since=7"
+	const hold, release = "resume stop", "resume stopped"
 	unknown := func(w *world) { w.document = unknownRuntime() }
 	for name, one := range map[string]struct {
 		by    Stopper
@@ -96,11 +97,11 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 		then  []string
 	}{
 		// The owner's Stop is finished as the owner's own.
-		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", owners, "record stop", "receipt"}},
-		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", owners, "settle", "receipt"}},
+		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", "receipt", release}},
+		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", "receipt", release}},
 		// Nothing is recorded as the owner's for an update's.
-		"an update's":                         {Update, held(), []string{"lock", "lock", "lock", others}},
-		"an update's over an unknown runtime": {Update, held(unknown), []string{"lock", "lock", "lock", others, "settle"}},
+		"an update's":                         {Update, held(), []string{"lock", "lock", "lock", hold, others, release}},
+		"an update's over an unknown runtime": {Update, held(unknown), []string{"lock", "lock", "lock", hold, others, "settle", release}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := one.world
@@ -150,7 +151,7 @@ func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {
 			from := len(w.noted())
 			w.ticks(t, 1)
 			says(t, s, connector.EarlierClosed)
-			w.stays(t, from, "lock", "stop again owner=false since=7", "settle")
+			w.stays(t, from, "lock", "resume stop", "stop again owner=false since=7", "settle", "resume stopped")
 		})
 	}
 }
@@ -230,7 +231,7 @@ func TestAStartBegunSinceEndsWhatWasOwed(t *testing.T) {
 	from := len(w.noted())
 	w.ticks(t, 1)
 	says(t, s, "")
-	w.stays(t, from, "lock", "stop again owner=true since=7")
+	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "resume stopped")
 }
 
 // Where the client holds the lock again as the Stop asks it, the question stays.
@@ -242,7 +243,7 @@ func TestAnEarlierClientThatIsBackIsAskedAboutFurther(t *testing.T) {
 	s := serve(t, w)
 	stopBy(t, s, Owner)
 	from := len(w.noted())
-	once := []string{"lock", "stop again owner=true since=7"}
+	once := []string{"lock", "resume stop", "stop again owner=true since=7", "resume stopped"}
 	w.ticks(t, 1)
 	w.comes(t, from, once...)
 	w.ticks(t, 1)
@@ -301,7 +302,7 @@ func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
 			from := len(w.noted())
 			w.ticks(t, 1)
 			says(t, s, connector.EarlierClosed)
-			w.stays(t, from, "lock", "stop again owner=true since=7", "record stop", "receipt")
+			w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
 		})
 	}
 	t.Run("done", func(t *testing.T) {
@@ -325,8 +326,28 @@ func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 	s := serve(t, w)
 	stopBy(t, s, Owner)
 	from := len(w.noted())
-	once := []string{"lock", "stop again owner=true since=7"}
+	once := []string{"lock", "resume stop", "stop again owner=true since=7", "resume stopped"}
 	w.ticks(t, 2)
 	w.comes(t, from, append(once, once...)...)
 	says(t, s, connector.EarlierClosing)
+}
+
+// No run of Farol's own starts between the owed Stop's halt and its record.
+func TestNoResumeRunsBesideTheOwedStop(t *testing.T) {
+	w := held()
+	w.recording = func() {
+		w.mu.Lock()
+		free := !w.resumeHeld
+		w.mu.Unlock()
+		if free {
+			w.note("resume starts")
+		}
+	}
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	w.set(func() { w.earlier = false })
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
 }
