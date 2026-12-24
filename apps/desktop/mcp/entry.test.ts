@@ -284,6 +284,15 @@ beforeEach(() => {
     (() => undefined) as () => never,
   );
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  // Taken at once: the exit waits until stdout has let go of what was written.
+  vi.spyOn(process.stdout, "write").mockImplementation(((
+    _chunk: unknown,
+    ...rest: unknown[]
+  ) => {
+    const taken = rest.at(-1);
+    if (typeof taken === "function") taken();
+    return true;
+  }) as typeof process.stdout.write);
   closeHandlers = spy("closeHandlers");
   waitForHandlers = spy("waitForHandlers");
   leave = spy("leave");
