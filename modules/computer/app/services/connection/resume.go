@@ -39,13 +39,28 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	if err != nil {
 		return nil, err
 	}
-	// A start that waits for something busy is still the launch's own.
-	if run != runWaiting {
+	// A start that waits for something busy, or for a folder that is checked
+	// again, is still the launch's own.
+	_, restoring := s.deps.Resume.View(context.WithoutCancel(ctx))
+	if run == runWaiting || restoring {
+		s.mu.lock()
+		s.launching = true
+		s.mu.unlock()
+	} else {
 		s.deps.Starts.Launched()
 	}
 	s.takeWaited()
 	s.move()
 	return &LaunchResult{Outcome: ran(run), Run: run}, nil
+}
+
+// launched ends the launch whose start waited, once Farol no longer means to give
+// the connection back: it was started, or the owner or a check ended it.
+func (s *Service) launched() {
+	s.mu.lock()
+	s.launching = false
+	s.mu.unlock()
+	s.deps.Starts.Launched()
 }
 
 func ran(run string) Outcome {

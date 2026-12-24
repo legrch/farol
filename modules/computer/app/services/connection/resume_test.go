@@ -44,6 +44,28 @@ func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
 	expect(t, w, "inherit", "launch")
 }
 
+// The first check of the folder failed and it is checked again: the start that
+// follows is the launch's too, and only then the launch ends.
+func TestAStartAfterARetriedCheckIsStillTheLaunchs(t *testing.T) {
+	w := &world{run: "check-failed", restoring: true}
+	s := serve(t, w)
+	if _, err := s.Launch(context.Background(), LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{Successor: true}}); err != nil {
+		t.Fatal(err)
+	}
+	look := func() {
+		t.Helper()
+		if _, err := s.Watch(context.Background(), WatchQuery{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look()
+	expect(t, w, "inherit", "launch")
+	w.set(func() { w.restoring = false })
+	look()
+	look()
+	expect(t, w, "inherit", "launch", "launched")
+}
+
 func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {
 	ctx := context.Background()
 	w := &world{state: capability.ConnectionState{Running: true}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, run: "started"}
