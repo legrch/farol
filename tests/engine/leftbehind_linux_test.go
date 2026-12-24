@@ -86,7 +86,7 @@ func TestACommandIsRefusedWhereItsFolderIsNone(t *testing.T) {
 // approved and checked too, Git reads it, and commits where it is Read & write.
 func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 	t.Parallel()
-	unopened := regexp.MustCompile(`(?m)^fatal: (?:gitfile does not point to a valid repository|not a git repository): `)
+	unopened := regexp.MustCompile(`(?m)^fatal: (?:gitfile does not point to a valid repository|not a git repository): [^']`)
 	for _, row := range []struct {
 		access         string
 		reads, commits bool
@@ -128,12 +128,14 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 		for i, line := range []string{
 			"cd tree && git status --short && git log --oneline",
 			"cd tree && git -c user.name=a -c user.email=a@a.invalid commit --allow-empty -qm two",
+			// The command names the repository: no .git file sent Git there.
+			"git --git-dir=nowhere status",
 		} {
 			operation := "git-" + strconv.Itoa(i)
 			result, _, stderr := followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution,
 				CallId: c.callID(), WorkspaceId: c.folder, RelativeCwd: ".", Command: line, Write: i == 1}, operation))
 			done := result.ExitCode != nil && *result.ExitCode == 0
-			if want := []bool{row.reads, row.commits}[i]; done != want || unopened.MatchString(stderr) == row.reads {
+			if want := []bool{row.reads, row.commits, false}[i]; done != want || unopened.MatchString(stderr) != (i < 2 && !row.reads) {
 				t.Errorf("repository %q, %q: done %v, want %v: %s", row.access, line, done, want, stderr)
 			}
 		}

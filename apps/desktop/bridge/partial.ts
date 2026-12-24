@@ -44,9 +44,10 @@ function readWindow(
 const streams = ["stdout", "stderr"] as const;
 
 // What Git says of a .git file whose repository it cannot open, which is what
-// one outside the approved folders looks like to a command.
+// one outside the approved folders looks like to a command. A path in quotes is
+// one that the command itself named, with --git-dir or GIT_DIR.
 const repositoryElsewhere =
-  /^fatal: (?:gitfile does not point to a valid repository|not a git repository): /mu;
+  /^fatal: (?:gitfile does not point to a valid repository|not a git repository): (?!')/mu;
 
 function commandOutput(source: Fields): { data: Fields; notes: string[] } {
   const data: Fields = { ...source };

@@ -368,11 +368,10 @@ it.each([
   expect(answer.message).toContain("the .git file is not broken");
 });
 
-it("says nothing of a .git file where Git found no repository at all", () => {
-  const answer = read([
-    ...Buffer.from(
-      "fatal: not a git repository (or any of the parent directories): .git\n",
-    ),
-  ]);
-  expect(answer.message).toBeUndefined();
+it.each([
+  "fatal: not a git repository (or any of the parent directories): .git\n",
+  "fatal: not a git repository: '.git'\n",
+  "fatal: not a git repository: '/w/elsewhere'\n",
+])("says nothing of a .git file where Git was not sent by one", (said) => {
+  expect(read([...Buffer.from(said)]).message).toBeUndefined();
 });
