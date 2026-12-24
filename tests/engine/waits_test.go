@@ -372,7 +372,9 @@ func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 			if !observed.Stopping {
 				t.Fatalf("observed: %+v", observed)
 			}
-			served := "none"
+			// The member that stays leaves the change unapplied, and its Stop
+			// binds only the engine that wrote it: the next serves what is saved.
+			served := "granted"
 			if leaves {
 				served = "empty"
 				e.ended = true

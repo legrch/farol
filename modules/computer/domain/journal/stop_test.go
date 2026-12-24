@@ -397,3 +397,34 @@ func TestStopCertificateGoldenBytes(t *testing.T) {
 		t.Error("certificate no longer reads", err)
 	}
 }
+
+// A released entry restricts nothing and stays where it is: a successor is
+// admitted after it and binds as any Stop. The release is never stored.
+func TestStopReleasedEntryIsHistoryAndTheNewestAloneRestricts(t *testing.T) {
+	l, _, err := (StopLedger{Entries: []StopEntry{}}).Begin(stopTestRequest(1))
+	if err != nil || !l.Pending() {
+		t.Fatal(err)
+	}
+	released := l.Clone()
+	released.Released = l.Entries[0].Request.OperationID
+	if released.Pending() || !released.Clone().Valid() || released.Clone().Pending() {
+		t.Fatal("a released entry still restricts")
+	}
+	raw, err := json.Marshal(released)
+	if err != nil || strings.Contains(string(raw), "eleased") {
+		t.Fatal("the release was stored", string(raw), err)
+	}
+	next, admitted, err := released.Begin(stopTestRequest(2))
+	if err != nil || !admitted || !next.Pending() || len(next.Entries) != 2 || next.Entries[0].Phase != StopAdmissionIntent {
+		t.Fatal(next, err)
+	}
+	next.Released = ""
+	if !next.Valid() || !next.Pending() {
+		t.Fatal("a later reader refused the successor of a released entry")
+	}
+	e, _ := next.Find(stopTestRequest(2).OperationID)
+	e.Phase, e.Refusal = StopRefusedBeforeDispatch, "cancelled_before_dispatch"
+	if done := stopNext(t, next, e); done.Pending() {
+		t.Fatal("an entry with a successor restricts")
+	}
+}

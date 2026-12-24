@@ -5,6 +5,7 @@ package engine
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // tree is every file of the profile's state with a digest of its bytes.
@@ -68,4 +71,153 @@ func TestASecondCoreChangesNothingOfTheLivingOne(t *testing.T) {
 	}
 	e.joins()
 	e.end(t)
+}
+
+// unfinished is the phase of the newest original Stop of the profile where it is
+// not finished, and empty otherwise.
+func (fx *fixture) unfinished(t *testing.T) string {
+	t.Helper()
+	var phase string
+	must(t, filepath.WalkDir(fx.profile, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Name() != "computer-stop-prerequisite.json" {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var ledger struct {
+			Entries []struct {
+				Phase string `json:"phase"`
+			} `json:"entries"`
+		}
+		err = json.Unmarshal(raw, &ledger)
+		if n := len(ledger.Entries); n > 0 {
+			phase = ledger.Entries[n-1].Phase
+		}
+		return err
+	}))
+	if phase == "prerequisite_complete" || phase == "refused_before_stop" {
+		return ""
+	}
+	return phase
+}
+
+// changing serves and starts a change of the folders that cannot end soon: the
+// client ignores its end, or a member never leaves.
+func changing(t *testing.T, member bool) (*fixture, *engine, tunnel) {
+	t.Helper()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	if !member {
+		fx.write(t, filepath.Join("home", deafName), "")
+	}
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	if member {
+		e.joins()
+	}
+	return fx, e, client
+}
+
+// takes is what a later core does after a Stop its predecessor left: it reads
+// the settings, serves them, starts the connector and takes the change again.
+func (e *engine) takes(client tunnel) {
+	e.t.Helper()
+	if state, _ := e.publish("publish-next"); state.Served != "granted" {
+		e.t.Fatal("the saved folders are served as", state.Served)
+	}
+	e.push(client, false)
+	if got := e.starts("start", "again"); got != "done" {
+		e.t.Fatal("a start of the next core:", got)
+	}
+	e.authority("take-away-again", e.fx.takeAway())
+}
+
+// A core killed inside a change of the folders leaves its original Stop
+// unfinished. The next one has proven that run over and is not bound by it.
+func TestTheNextCoreIsNotBoundByAStopItsPredecessorLeft(t *testing.T) {
+	t.Parallel()
+	for name, member := range map[string]bool{"a slow client": false, "a living member": true} {
+		for _, into := range []time.Duration{100 * time.Millisecond, 300 * time.Millisecond} {
+			t.Run(name+" "+into.String(), func(t *testing.T) {
+				t.Parallel()
+				fx, e, client := changing(t, member)
+				address := fx.runs(t)[0]
+				e.start("computer.authority.change", fx.takeAway(), "take-away")
+				time.Sleep(into)
+				e.kill(t)
+				gone(t, address)
+				if fx.unfinished(t) == "" {
+					t.Fatal("the kill left no unfinished Stop")
+				}
+				next := fx.start(t)
+				next.takes(client)
+				next.end(t)
+			})
+		}
+	}
+}
+
+// A member that never leaves ends the change unconfirmed. The core that wrote
+// the Stop stays bound by it, so a second one is refused having written nothing;
+// the one after it takes the profile over.
+func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
+	t.Parallel()
+	fx, e, client := changing(t, true)
+	address := fx.runs(t)[0]
+	made := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
+	if made.Status != "unknown" || fx.unfinished(t) == "" {
+		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
+	}
+	again := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away-same-core"))
+	if again.Status == "done" {
+		t.Fatal("the core that wrote the Stop ran another change")
+	}
+	before := fx.tree(t)
+	fx.refusedBeside(t)
+	if !maps.Equal(before, fx.tree(t)) {
+		t.Fatal("the second core wrote")
+	}
+	e.kill(t)
+	gone(t, address)
+	next := fx.start(t)
+	next.takes(client)
+	next.end(t)
+}
+
+// A shell command that is not proven over keeps the Stop: no later start takes
+// the profile over, and the marker stays where each of them reads it.
+func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
+	t.Parallel()
+	fx, e, client := changing(t, false)
+	address := fx.runs(t)[0]
+	e.start("computer.authority.change", fx.takeAway(), "take-away")
+	time.Sleep(100 * time.Millisecond)
+	e.kill(t)
+	gone(t, address)
+	left := fx.unfinished(t)
+	if left == "" {
+		t.Fatal("the kill left no unfinished Stop")
+	}
+	marker := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "execution-fence",
+		"shell-"+strings.Repeat("a", 64)+".json")
+	must(t, os.MkdirAll(filepath.Dir(marker), 0700))
+	must(t, os.WriteFile(marker, []byte("{}"), 0600))
+	for _, start := range []string{"first", "second"} {
+		next := fx.start(t)
+		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+			next.call("computer.settings.document.publish", wire.Empty{}, "publish-"+start))
+		next.push(client, false)
+		if got := next.starts("start", start); got == "done" || answer.State.Served == "granted" {
+			t.Fatalf("the %s start passed an unproven command: %s, served %s", start, got, answer.State.Served)
+		}
+		if _, err := os.Lstat(marker); err != nil || fx.unfinished(t) != left {
+			t.Fatal("the marker or the entry went", err)
+		}
+		next.kill(t)
+	}
 }

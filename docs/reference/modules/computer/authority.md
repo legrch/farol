@@ -53,6 +53,39 @@ Where Go differs, on purpose:
 - The receipt removal refuses with a plain error. The desktop's names for those
   refusals never reached the window.
 
+## A stop left unfinished
+
+A drain that a death or a member that never left cut short stays in the stop
+journal as it was: it is history, never completed, repeated or acknowledged
+afterwards. Whom it binds:
+
+- While the core that wrote it lives, the authority store refuses every read,
+  stop, start and change.
+- A later core is not bound once its
+  [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
+  finds no shell command unproven. The client of the run before held the store's
+  lock as long as it lived, so it is gone too. The release is held in memory
+  only: nothing of the journal is written.
+- While a shell command is unproven it stays bound, and its markers stay where
+  they are instead of becoming history, so that no later start takes their
+  archive for a proof. No product code writes such a marker.
+
+The saved settings say what holds then. The interrupted change is not applied
+for the owner; the publication of the saved settings restores the approval.
+
+| Left at                                        | The settings file holds                      | The next fresh core                                  |
+| ---------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- |
+| `admission_intent`, `stop_intent`, `stop_ack`  | what it held before the change               | releases it                                          |
+| `settings_intent`                              | that, or the stopped settings: one whole one | releases it                                          |
+| `settings_ack`                                 | the stopped settings                         | releases it                                          |
+| `cleanup_intent`, `cleanup_ack`                | the stopped settings                         | releases it; the verification receipt may be gone    |
+| `unresolved`                                   | as at the phase it was left at               | releases it                                          |
+| `prerequisite_complete`, `refused_before_stop` | the stop is finished; the change may not be  | was never bound: a finished entry restricts no start |
+
+The stopped settings record the connector as stopped and keep the folders and
+their consent, so both documents are read as any other. A released entry is no
+certificate: a transition takes only a `prerequisite_complete` one.
+
 ## A pending folder transition
 
 A drain refuses while a folder continuity transition is recorded or restricts.

@@ -838,7 +838,9 @@ until `release`, or until the desktop connection ends. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 It revokes the contracts of the run before only once the core holds the profile,
-so a core started beside a living one is refused having written nothing.
+so a core started beside a living one is refused having written nothing. An
+[original stop left unfinished](authority.md#a-stop-left-unfinished) by an
+earlier run is released there too.
 So does the successor of a run whose drain it has proven, after it excluded every
 member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
