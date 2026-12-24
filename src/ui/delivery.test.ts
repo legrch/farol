@@ -160,10 +160,7 @@ describe("A6 unknown guarded-edit outcome message", () => {
 // each one is the outcome of the edit: the window must be able to record it.
 const storedRefusals = JSON.parse(
   readFileSync(
-    new URL(
-      "../../tests/fixtures/stored-edit-refusals.json",
-      import.meta.url,
-    ),
+    new URL("../../tests/fixtures/stored-edit-refusals.json", import.meta.url),
     "utf8",
   ),
 ) as Record<string, string>;
