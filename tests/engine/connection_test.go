@@ -485,9 +485,10 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	defer held.Close()
 	must(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
 	connecting := e.start("computer.connector.connect", saved, "connect")
-	// The start waits for the lock once its doctor answered.
+	// The start waits for the lock once its doctor answered. Under the race
+	// detector the stand-in ends a second after it answers.
 	fx.asks(t, "doctor", 1)
-	time.Sleep(time.Second)
+	time.Sleep(3 * time.Second)
 	stop := func(operation string) wire.ComputerConnectorStopped {
 		until := soon(30 * time.Second)
 		return data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
