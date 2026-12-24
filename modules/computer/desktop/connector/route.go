@@ -192,17 +192,26 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 // nothing. It is no method of a connection: the operations log answers a
 // diagnostic lookup under it.
 func (r *Route) ReadAuthorization() desktop.Method {
-	return desktop.ReadDiagnosticAuthorizationMethod(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
-		in := op.Input
-		return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
-	})
+	return desktop.ReadDiagnosticAuthorizationMethod(r.readContract)
+}
+
+// readContract selects the workspace contract of one read.
+func (r *Route) readContract(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
+	in := op.Input
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+}
+
+// Typed are the calls composition opened on the module's typed contract. One it
+// did not open is nil and is not offered.
+type Typed struct {
+	Read func(desktop.ReadFactory, wire.Context) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
 // legitimate state is not filled by a default participant or latest-task lookup.
 // Each is a read with its own lease, so one connection runs them beside each
 // other; Selected, the host pipe's, serves them one at a time.
-func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
+func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Method {
 	methods := map[string]desktop.Method{
 		"computer.workspace.search": desktop.SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
@@ -210,16 +219,15 @@ func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
 		"computer.workspace.list": desktop.ListMethod(func(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
 		}, peer),
-		"computer.workspace.read": desktop.ReadMethodForOperation(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
-			in := op.Input
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
-		}, peer),
 		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
 			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
 		}, peer),
 		"computer.workspace.bootstrap": desktop.BootstrapMethod(func(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 		}, peer),
+	}
+	if typed.Read != nil {
+		methods["computer.workspace.read"] = typed.Read(r.readContract, peer)
 	}
 	for name, method := range methods {
 		method.Shared = true
@@ -231,9 +239,10 @@ func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
 // Selected serves the workspace methods on the route selected when each call
 // arrives, never on a startup route or a mutable method map; the selected route
 // itself rechecks its immutable fence. No selected route is unavailable.
-func Selected(peer wire.Context, selected func() (*Route, error)) map[string]desktop.Method {
+func Selected(peer wire.Context, typed Typed, selected func() (*Route, error)) map[string]desktop.Method {
 	methods := map[string]desktop.Method{}
-	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.list", "computer.workspace.search"} {
+	// The names alone: no route is asked before a call.
+	for name := range (*Route)(nil).Methods(peer, typed) {
 		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			route, err := selected()
 			if err != nil {
@@ -243,7 +252,7 @@ func Selected(peer wire.Context, selected func() (*Route, error)) map[string]des
 				}
 				return nil, err
 			}
-			return route.Methods(peer)[name].Handle(ctx, r)
+			return route.Methods(peer, typed)[name].Handle(ctx, r)
 		}}
 	}
 	return methods
