@@ -54,6 +54,10 @@ Where Go differs, on purpose:
 - The answer carries a status besides the code. It is refused only while the
   journal was asked to hold nothing: a drain that stops being current after the
   admission of its stop is unknown, under the desktop's code.
+- A drain over settings, or over a continuity record, that cannot be read is
+  refused `SETTINGS_UNAVAILABLE`, not as a change under way. A write whose end is
+  unknown leaves the Access Store, which keeps that record, unread until the next
+  start, so room on the disk alone does not end it.
 - `CONNECTOR_STOP_UNCONFIRMED` is always unknown.
 - An admitted change runs to its end whatever becomes of the caller.
 - The receipt removal refuses with a plain error. The desktop's names for those

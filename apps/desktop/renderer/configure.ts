@@ -482,7 +482,7 @@ export function readAccountReceipt(
 }
 
 // The owner closed a native dialog: their own choice, and nothing was done.
-const dismissedDialogs: ReadonlySet<string> = new Set([
+export const dismissedDialogs: ReadonlySet<string> = new Set([
   "CHATGPT_ATTACHMENT_PICKER_CANCELLED",
   "CODEX_HOST_PICKER_CANCELLED",
   "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",

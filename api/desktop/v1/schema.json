@@ -779,6 +779,11 @@
           "type": "string",
           "pattern": "^(|[0-9a-f]{64})$"
         },
+        "fileSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
         "page": {
           "type": "ComputerReadPage",
           "optional": true
