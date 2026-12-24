@@ -15,8 +15,8 @@ import (
 // document (generation and the revision the begin step published): any other
 // write moves the revision, after which the owner can no longer prove it owns
 // the fence. An unknown key file outcome retains nothing and stays fenced,
-// since nothing in memory can prove what the disk holds. A fence that nobody
-// retains is taken over only by a new key that names it: see adopt.
+// since nothing in memory can prove what the disk holds. A new key that names the
+// fence takes it over, whether anybody retains it or not: see adopt.
 type retained struct {
 	generation, revision uint64
 	// complete settles a stored key; otherwise the fence is only released.
@@ -107,8 +107,8 @@ func (s *Service) standing(ctx context.Context) *retained {
 }
 
 // adopt puts a new key behind a fence whose own change nobody can finish any
-// more: which key that one left is not known. The new key replaces it whatever
-// it is, and nothing of the old change can still land, since the calls of a
+// more, or whose key the owner gave up. The new key replaces what that one left,
+// whatever it is, and nothing of the old change can still land, since the calls of a
 // change end before its owner lets go of the gate or of the profile. The fence
 // falls only over a file that is known to hold the new key.
 func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
@@ -116,11 +116,18 @@ func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key
 	if !s.deps.Process.Absent(ctx) {
 		return s.refused(ctx, codeBusy)
 	}
-	switch err := s.deps.Keys.Store(key); {
-	case errors.Is(err, repo.CredentialKept):
+	// That question takes its time, and the settings may have moved on.
+	if now := s.standing(ctx); now == nil || *now != left {
+		return s.refused(ctx, codeStale)
+	}
+	err := s.deps.Keys.Store(key)
+	if errors.Is(err, repo.CredentialKept) {
 		// This attempt wrote nothing. The fence is the earlier change's and stays.
 		return s.refused(ctx, codeStore)
-	case err != nil:
+	}
+	// What was retained names the key the file held before.
+	s.retain(nil)
+	if err != nil {
 		return s.unknown(ctx, codeCredential)
 	}
 	digest, stored, err := s.deps.Keys.Digest()

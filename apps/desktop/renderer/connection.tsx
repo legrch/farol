@@ -22,7 +22,8 @@ export function Connection(props: PageProps) {
   if (props.setupStep === "attachment") return <AddToChatGPT {...props} />;
   return <ConnectMac {...props} />;
 }
-// The fence identity a retry names, read at the moment of sending.
+// The fence the key settles, retained by Go or only shown by the settings, read
+// at the moment of sending. Go judges it.
 function recoveryClaim(snapshot: WindowSnapshot) {
   const recovery = recoverableKeyFence(snapshot);
   return recovery ? ({ recovery } as const) : {};
@@ -159,8 +160,7 @@ function ConnectMac({
           buildId: current.buildId ?? "",
           tunnelId,
           runtimeKey: secret,
-          // Only a retry under a matching flag names the fence it recovers;
-          // main admits it solely over exactly that retained recovery.
+          // Only a key entered over a standing fence names one.
           ...recoveryClaim(facade.getSnapshot()),
         });
         if (saved?.state !== "applied" || saved.cancelled) return;
@@ -300,7 +300,7 @@ function ConnectMac({
           >
             {recovering.tunnelId === null
               ? "The last key change did not finish."
-              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
+              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter that key again to complete it, or connect with a new one.`}
           </p>
         )}
         <div className="connection-actions">

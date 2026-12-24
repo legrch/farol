@@ -11,6 +11,7 @@ import {
   commandAllowed,
   deliveredUnknownEdit,
   dependencyFences,
+  earlierClientSaid,
   folderCheck,
   onlyFileMark,
   recoverableKeyFence,
@@ -122,6 +123,28 @@ export function connectorVerificationInFlight(
         intent.inFlight === true,
     )
   );
+}
+
+const KEY_NOT_SAVED =
+  "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
+
+// Why the last key entered was refused: the fence it left standing asks for a
+// key again and would otherwise never say so.
+function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
+  const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
+  const last = intents
+    .filter(({ id }) => id.startsWith("settings:connector.save-and-connect:"))
+    .reduce<Intent | undefined>(
+      (latest, intent) =>
+        latest && order(latest) > order(intent) ? latest : intent,
+      undefined,
+    );
+  if (last?.state !== "refused" || last.cancelled) return "";
+  return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
+    ? `${KEY_NOT_SAVED} `
+    : last.code === "CONNECTOR_ALREADY_RUNNING"
+      ? "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac. "
+      : "Farol did not take the last key. ";
 }
 
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
@@ -315,7 +338,7 @@ export function setupStepCheck(
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
         : refusal?.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
-          ? "Farol could not save the key on this Mac. Check this account’s key storage before connecting again."
+          ? KEY_NOT_SAVED
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
             : confirmed && !blockingRefusal
@@ -376,7 +399,7 @@ export function setupStepCheck(
       ? successCopy[step]
       : keyLeft
         ? step === "connection"
-          ? "Enter the key again to connect this Mac."
+          ? `${keyRefusal(intents, snapshot)}Enter the key again to connect this Mac.`
           : "The last key change did not finish. Enter the key again in the Connection step."
         : state === "unknown"
           ? intents.some(unconfirmedStop)
@@ -393,10 +416,15 @@ export function setupStepCheck(
                 : step === "signin" && observation?.state === "unknown"
                   ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                   : `${label} has no current confirmed check. Complete this step before continuing.`;
+  // What Go says of an earlier connection's client, while the step waits.
+  const waited =
+    marked || state === "success" || state === "pending" || state === "refused"
+      ? null
+      : earlierClientSaid(intents, snapshot);
   return {
     state,
     allowed: state === "success",
-    cause,
+    cause: waited ?? cause,
     actionError:
       state === "success" && refusals.length > 0
         ? {

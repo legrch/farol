@@ -307,14 +307,16 @@ either.
   fence begun in the settings document, the key file replaced, the fence settled
   or released. A key file failure before its rename keeps the old key and
   releases the fence; from the rename on it is unknown, the fence stays and
-  nothing is repeated. A settlement that failed is retained in memory and retried
-  only by the same key and tunnel over the same document. A core that dies
-  between the first save and the settlement leaves the fence, and after a restart
-  nothing is retained. Then only a new key from the owner reopens the connection:
-  it names the generation and revision of the fence it takes over, the connect
+  nothing is repeated. A settlement that failed is retained in memory, and the
+  same key and tunnel over the same document repeat only the settlement. A core
+  that dies between the first save and the settlement leaves the fence, and after
+  a restart nothing is retained. A new key from the owner reopens the connection
+  in both cases: it names the generation and revision of the fence it takes over, the connect
   fence must be the only thing unknown (no runtime, challenge or attachment
   record and no pending app check), and the lock each tunnel client holds
   (`client.lock`) must be free, so that no client goes on with the old key. The
+  document is read once more after that wait, and one that moved is refused as
+  stale. What was retained is forgotten once the file may be replaced. The
   key is stored, the file is read back, and the same generation is settled. The
   file decides which key counts: nothing of the lost change can land later, since
   its calls ended with its process. Anything that is not proven keeps the fence,
@@ -496,7 +498,9 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   about a client that was left and closes only its own session. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
-  that asks it does.
+  that asks it does. Where only a left client's
+  [lock](#tunnel-client-process) is not confirmed, it answers
+  `CONNECTOR_EARLIER_CLIENT_ENDING`.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -587,7 +591,8 @@ and, once closed, why it `ended`. It is the session of the running or starting
 connector, or the last one of this run; before the first open there is none. It is
 read in the same look as the tunnel, so a binding is never paired with another
 connector, and its change raises the sequence. No endpoint, socket path, launch
-file or secret is told. `open` ends with an acknowledged close: one of unknown
+file or secret is told. `earlierClient` says what became of a
+[left client](#tunnel-client-process) an answer waited for. `open` ends with an acknowledged close: one of unknown
 outcome leaves it `true` while `running` is already `false`.
 
 | `ended`  | Closed by                                                            |
@@ -1021,6 +1026,25 @@ what its core owns it asks the lock, also in a core that has started nothing yet
 A free lock, or none that any start ever made, answers at once. A held one is
 waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
+
+Where only that held lock keeps an answer from being known, the answer is
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+ordinary Stop, also for a start of Farol's own. Every supervision period (30
+seconds) it asks only whether the lock is held, at most 20 times. Once it is
+free it runs that Stop, with Farol's resume held back until the record. It
+starts nothing. The Stop is recorded as the owner's where the owner's is owed,
+also with an update's in between, and otherwise settles the unknown runtime
+alone. A command of the owner or Quit cancels the debt, and so does a start
+begun after the answer that sent or wrote something; one still under way is
+asked about again. `observe` says `earlierClient`: `closing` while it asks,
+`open` after the last question, `closed` once the client ended and what was owed
+is recorded.
+
+A Stop that Farol itself asks at an app start is the owner's to this rule: over
+a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not
+`CONNECTOR_STOP_UNCONFIRMED`, and is owed and recorded as the owner's, so that
+the owner is never locked out. No start may send or write anything between it
+and the owed Stop.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

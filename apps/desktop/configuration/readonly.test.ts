@@ -367,6 +367,7 @@ function submitting() {
     goReadonlyConversation: () => state.conversation,
     pendingChatGptReadonlyTask: () => state.pending,
     readonlyAccountCommands: new ReadAccountCommands(),
+    lostChat: { answer: () => null },
   } as Partial<ConfigurationObservedPorts> as ConfigurationObservedPorts);
   const submit = (n: number) =>
     configureProductObserved({

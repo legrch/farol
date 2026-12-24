@@ -67,6 +67,7 @@ type fake struct {
 	beside              *connector.SeparateScope
 	running, unresolved bool
 	left                bool
+	onAbsent            func()
 	proof               *capability.VerificationProof
 	proofErr            error
 	onProof             func()
@@ -164,7 +165,12 @@ func (f *fake) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
 
 func (f *fake) Running(context.Context) bool    { return f.running }
 func (f *fake) Unresolved(context.Context) bool { return f.unresolved }
-func (f *fake) Absent(context.Context) bool     { return !f.running && !f.unresolved && !f.left }
+func (f *fake) Absent(context.Context) bool {
+	if f.onAbsent != nil {
+		f.onAbsent()
+	}
+	return !f.running && !f.unresolved && !f.left
+}
 
 func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
 	f.calls = append(f.calls, "proof")

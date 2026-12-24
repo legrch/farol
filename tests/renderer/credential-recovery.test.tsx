@@ -477,7 +477,7 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     await change(h.inputs()[1]!, key);
     expect(h.button("Connect")!.disabled).toBe(false);
     expect(h.hintText()).toBe(
-      "The last key change for tunnel synthetic-tunnel did not finish saving. Enter the same key for that tunnel again to complete it.",
+      "The last key change for tunnel synthetic-tunnel did not finish saving. Enter that key again to complete it, or connect with a new one.",
     );
   });
 
@@ -535,6 +535,41 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     // The refusal wrote nothing: the same step is offered again.
     await change(h.inputs()[1]!, key);
     expect(h.button("Connect")!.disabled).toBe(false);
+  });
+
+  it.each([
+    [
+      "CONNECTOR_CREDENTIAL_STORE_FAILED",
+      "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.",
+    ],
+    [
+      "CONNECTOR_ALREADY_RUNNING",
+      "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac.",
+    ],
+    ["CONNECTOR_RECOVERY_STALE", "Farol did not take the last key."],
+  ])("says why a key over the fence was refused: %s", async (code, why) => {
+    const h = await setup(fenced());
+    let reply: "refused" | "unknown" = "refused";
+    h.reply(async (command) =>
+      command.kind === "connector.save-and-connect"
+        ? setupReply(command, {
+            status: reply,
+            step: "credentials",
+            code: reply === "refused" ? code : "SETTINGS_WRITE_FAILED",
+            snapshot: ready(fenced()),
+          })
+        : { ok: true, snapshot: h.configuration() },
+    );
+    await change(h.inputs()[1]!, key);
+    await h.click("Connect");
+    expect(h.gateText()).toBe(
+      `Your next step${why} Enter the key again to connect this Mac.`,
+    );
+    // A later key of unknown outcome was not refused.
+    reply = "unknown";
+    await change(h.inputs()[1]!, key);
+    await h.click("Connect");
+    expect(h.gateText()).not.toContain(why);
   });
 
   it("keeps Connect disabled and silent beside an unknown runtime", async () => {
