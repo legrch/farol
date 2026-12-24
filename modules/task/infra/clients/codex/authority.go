@@ -51,6 +51,8 @@ type AuthoritySnapshot struct {
 	VerifiedComputerGeneration                   uint64
 	Handoff                                      HandoffQualification
 	Followup                                     FollowupQualification
+	// Zero unless somebody grants stop. Published never sets it.
+	Interrupt InterruptQualification
 }
 
 // SelectionVerifier is only the Verify portion of the existing Boundary. The
@@ -91,14 +93,22 @@ func NewSelectionAuthority(o SelectionAuthorityOptions) (*SelectionAuthority, er
 	return &SelectionAuthority{o.Selected, o.ReadCurrent, o.Verifier, o.Now}, nil
 }
 
-// WithScratchIdentity names the directory the scratch owner qualified. A bound
-// follow-up witness covers the whole selection, so it moves with it; any other
-// witness is left as it was for check to judge.
+// WithScratchIdentity names the directory the scratch owner qualified.
 func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySnapshot {
-	bound := s.Followup.Selection == s.Selection
-	s.Selection.ScratchDevice, s.Selection.ScratchInode = device, inode
-	if bound {
+	return s.rebound(func(x *Selection) { x.ScratchDevice, x.ScratchInode = device, inode })
+}
+
+// rebound changes the selection. A bound follow-up or interrupt witness covers
+// the whole selection, so it moves with it; any other witness is left as it was
+// for check to judge.
+func (s AuthoritySnapshot) rebound(change func(*Selection)) AuthoritySnapshot {
+	followup, interrupt := s.Followup.Selection == s.Selection, s.Interrupt.Selection == s.Selection
+	change(&s.Selection)
+	if followup {
 		s.Followup.Selection = s.Selection
+	}
+	if interrupt {
+		s.Interrupt.Selection = s.Selection
 	}
 	return s
 }
@@ -124,7 +134,8 @@ func (s AuthoritySnapshot) check() error {
 		!h.ProjectBoundCreateStatus || h.HostGeneration != s.HostGeneration ||
 		h.ExecutablePath != x.ExecutablePath || h.ExecutableSHA256 != x.ExecutableSHA256 ||
 		h.Protocol != x.Protocol || h.SchemaSHA256 != x.SchemaSHA256 ||
-		(s.Followup != (FollowupQualification{}) && !s.Followup.valid(x)) {
+		(s.Followup != (FollowupQualification{}) && !s.Followup.valid(x)) ||
+		(s.Interrupt != (InterruptQualification{}) && !s.Interrupt.valid(x)) {
 		return task.ErrUnavailable
 	}
 	return nil

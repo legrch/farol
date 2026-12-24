@@ -76,11 +76,17 @@ is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
 reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never
 as a refusal. The next answer or start shows what the file holds. A call that
 outlives its time is lost alone: the core goes on, the state its late answer
-brings is shown, and a `next` not answered in time is followed by another. A core
-that then leaves the client's own question unanswered too is
+brings is shown and the window told, and a `next` not answered in time is
+followed by another. A stop that meets such a wait ends as unknown, never as
+stopped. A core that then leaves the client's own question unanswered too is
 [ended](../../../desktop-core.md#wire-and-generation). Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
+
+`replaceDocuments` takes the link of a core started in place of a lost one. It
+waits for the configuration's turn, so that a change under way ends, unknown, on
+the link it was asked of; from then the old link shows nothing. Nothing composed
+starts a second core yet.
 
 Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check

@@ -388,6 +388,37 @@ describe("Setup Folders page", () => {
     );
   });
 
+  it.each([
+    ["before any workspace", []],
+    ["with a checked workspace", readySettings().computer.workspaces],
+  ])(
+    "shows no failure after a closed folder picker %s",
+    async (_name, workspaces) => {
+      const h = await folders({
+        ...readySettings(),
+        computer: { ...readySettings().computer, workspaces },
+      });
+      h.reply(async () => ({
+        ok: false,
+        error: "WORKSPACE_PICKER_CANCELLED",
+        snapshot: h.configuration(),
+      }));
+      await h.click("+ Add workspace");
+      await vi.waitFor(() =>
+        expect(h.button("+ Add workspace")?.disabled).toBe(false),
+      );
+      expect(h.host.querySelector(".setup-action-error")).toBeNull();
+      expect(
+        h.host.querySelector<HTMLElement>(".setup-gate-status")?.dataset
+          .resultState,
+      ).not.toBe("refused");
+      await act(async () => h.c.navigate({ area: "home" }));
+      expect(
+        h.c.getSnapshot().intents["settings:computer.choose-workspace:"],
+      ).toMatchObject({ state: "refused", cancelled: true });
+    },
+  );
+
   it("stops a live connection before re-checking a folder", async () => {
     const h = await folders();
     const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({

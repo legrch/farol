@@ -550,7 +550,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           const judged = await taskSteps(owner, {
             ...query,
             route: route !== undefined,
-            ...(turn === "none"
+            ...(turn === "none" || turn === "left"
               ? {}
               : { turn: turn === "admitting" ? "admitting" : "running" }),
           });
@@ -561,6 +561,14 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           // Go passes only a Cancel with a page and a turn that can be named.
           if (!route || turn === "admitting") {
             return taskFailure("TASK_NOT_FOUND");
+          }
+          if (turn === "left") {
+            // A page of a Go core that is gone: the core of now knows no turn
+            // to take a ticket for, and the task stays unknown.
+            const result = await route.cancelActiveTask(epoch ?? -1);
+            return result === "cancelled"
+              ? taskSuccess(command.data.taskId)
+              : taskFailure(TURN_CANCEL_FAILURES[result]);
           }
           if (turn !== "none") {
             // Go's turn: it takes the ticket, asks this process to stop the

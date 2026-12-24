@@ -58,13 +58,13 @@ describe("the launch resume", () => {
 
   // An owner's Connect or Stop during the start takes the connector over. Go
   // still has to hear of the launch: it looks after a file mark only from then.
-  it("tells Go of the launch after the owner took the connector over", async () => {
+  // One call says both, so the takeover cannot be lost on its way.
+  it("tells Go of a launch that starts nothing after the owner took over", async () => {
     const h = harness("done", "skipped");
     h.ports.cancelled = () => true;
     await h.run();
     expect(h.resume.mock.calls).toEqual([
-      [{ kind: "supersede" }],
-      [{ kind: "launch", launch: h.ports.launch }],
+      [{ kind: "launch", launch: { ...h.ports.launch, settled: false } }],
     ]);
     expect(h.stages).toEqual(["connector-resume-skipped"]);
   });

@@ -533,13 +533,17 @@ yet told, and keeps what Go last showed once the core is gone.
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
 - `connector/launch.ts` tells Go that the launch is done and that a command was
-  answered. Where the owner took the connector over before that, it says
-  `supersede` first and still tells the launch: Go looks after a file mark only
-  from then. After Quit or an installed update began it tells neither.
-- `connector/supervisor.ts` passes sleep and wake on and projects what Go shows.
-  `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
-  sample.
+  answered. Where the owner took the connector over before that, it still tells
+  the launch, as one that is not settled: Go then looks after a file mark, which
+  it does only from the launch on, and makes no plain start. After Quit or an
+  installed update began it tells no launch.
+- `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
+  the connection, so also during the launch resume, and projects what Go shows.
+  It follows one connection: that of a core started in place of a lost one
+  instead of the old one. `check-health` records nothing: over an ended or
+  unhealthy tunnel it asks Go to sample.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
+  `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
   deadline of the Quit; over a start under way it is eight seconds at most, so that
   the core can close behind it. Only `done` confirms it.
@@ -808,10 +812,24 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
+The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
+of one connection run beside each other, eight at a time: a search, the largest
+of them, holds one file of at most 8 MiB, so eight hold no more than the 64 MiB
+one search may read in all. A ninth waits its turn, and the core reads nothing
+more of the connection until it has one. Each still takes its own authority
+check, lease and record, and answers come in the order the reads end, told apart
+by the request ID. Verification, the selected Codex read, join and leave run
+alone, and an effect starts only after every read sent before it has ended.
+Effects among themselves, and the member's waiting read and log calls, are as
+before. The host pipe serves the same reads one at a time.
+
 A call that expires on the MCP side ends the whole connection, and with it every
-tool. A call with no shorter rule of its own therefore waits 18 seconds: the
-15-second execution lease under which the core answers it, and a margin
-(`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`).
+tool. A call that names no deadline therefore waits out the core: 18 seconds
+without an answer, the 15-second execution lease under which the core answers it
+and a margin (`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`). A lease
+starts when the core reaches the call, so an answer to a call sent before it
+starts that wait anew, up to 30 seconds in all. A core that answers nothing is
+still noticed after 18 seconds, and a deadline a caller names is kept as named.
 
 - `computer.member.join`, with the digest of the launch file, is its first call.
   Until it is answered every other call of the connection is refused, and a

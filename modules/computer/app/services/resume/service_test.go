@@ -685,7 +685,8 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 	w.idle()
 	w.set(func() { w.taken["slot"] = false })
 	w.mu.Lock()
-	armed := w.waits[len(w.waits)-1]
+	before := len(w.waits)
+	armed := w.waits[before-1]
 	w.mu.Unlock()
 	// A sleep the goroutine was not woken for.
 	w.service.mu.lock()
@@ -695,6 +696,12 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 	case armed.fire <- time.Time{}:
 	case <-time.After(time.Second):
 	}
+	// Taking what the wait gave is no run, so Idle does not wait for it.
+	until(t, func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(w.waits) > before
+	})
 	w.idle()
 	if events := w.events(); strings.Contains(events, "verify") || !strings.HasSuffix(events, "wait") {
 		t.Fatal(events)

@@ -5,10 +5,7 @@ import type {
   DesktopGoCore,
   startDesktopGoCore,
 } from "./host";
-import {
-  desktopCoreArtifactRoot,
-  desktopDevShellImageMatches,
-} from "../dev-core-layout";
+import { desktopCoreArtifactRoot, desktopDevShellImageMatches } from "./layout";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
 import type { CoreReporters } from "./report";

@@ -54,12 +54,13 @@ export async function startConnectorResume(
     if (!link || ports.desktopAdmission.closed())
       ports.startupStage("connector-resume-skipped");
     else {
-      // The owner took the connector over meanwhile: Go then starts nothing,
-      // and still has to hear of the launch to look after a file mark.
-      if (ports.cancelled()) await link.resume({ kind: "supersede" });
+      // To Go `settled: false` means one thing: look after a file mark and never
+      // make the plain start. So it is also said once the owner took the
+      // connector over, inside the one call, which Go needs all the same.
+      const mayStart = ports.launch.settled && !ports.cancelled();
       const reply = await link.resume({
         kind: "launch",
-        launch: ports.launch,
+        launch: { ...ports.launch, settled: mayStart },
       });
       const outcome = reply.answer?.outcome;
       ports.startupStage(
