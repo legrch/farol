@@ -44,7 +44,9 @@ export function fenceFact(
   recovery: SummaryFenceRecovery | null,
 ): ComputerDesktopFence | undefined {
   if (recovery === null) return undefined;
-  if (recovery.status === "reconciled") return { status: recovery.status };
+  if (recovery.status === "reconciled" || recovery.status === "untouched") {
+    return { status: recovery.status };
+  }
   return {
     status: recovery.status,
     code: recovery.code,
