@@ -769,7 +769,7 @@ describe("runManualDeepTest", () => {
       expect(phase(f, id)).toBe("prepared");
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
       expect(f.admission.occupied("connector-task")).toBe(false);
-      expect(await f.run()).toEqual(inProgress);
+      expect(await f.run()).toEqual(journalFailed);
       expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
     });
   });

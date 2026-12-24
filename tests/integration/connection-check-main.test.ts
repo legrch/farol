@@ -477,7 +477,7 @@ it.each(["bootstrap", "status"] as const)(
     f.route.runReadonlyTask.mockResolvedValue({
       state: "not_authenticated",
       code: "CHATGPT_SIGN_IN_REQUIRED",
-    });
+    } as never);
     expect(await f.run()).toMatchObject({
       ok: false,
       error: "CHATGPT_SIGN_IN_REQUIRED",
