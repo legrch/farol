@@ -430,3 +430,12 @@ func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 		})
 	}
 }
+
+// Unlike the handler before the typed contract, which judged the digest first
+// and refused: a caller that left before the method began is told so.
+func TestACallerThatLeftIsToldSoOverAZeroDigest(t *testing.T) {
+	got := query{method: "read", body: `{"key":"` + strings.Repeat("a", 64) + `","digest":"` + strings.Repeat("0", 64) + `"}`, left: true}.run(t)
+	if got != (recorded{Status: "unavailable", Code: "CHAT_ARCHIVE_UNAVAILABLE"}) {
+		t.Fatalf("%+v", got)
+	}
+}

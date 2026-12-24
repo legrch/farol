@@ -716,7 +716,7 @@ The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and
 
 The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` and `complete`. The contract has fields for them, and the adapter checks each value before it is written: an entry by its rules, a match, a workspace and an instruction by its own shape in the schema.
 
-`pkg/invocation` holds what every typed call needs: the body is admitted by its shape, the method is asked once and its answer is checked. A call that ended before its method had the request is refused with the code of the module; after that the method's own answer stands, and a lost one stays unknown. No error asks a method again.
+`pkg/invocation` holds what every typed call needs: the body is admitted by its shape, the method is asked once and its answer is checked. A call that ended before its method had the request is refused with the code of the module; after that the method's own answer stands. For a lost answer, or one that does not fit its shape, the kit returns the error, and the module names the outcome: the operation ledger leaves it unknown, and the two archive reads, which have no effect, answer `CHAT_ARCHIVE_UNAVAILABLE`. No error asks a method again.
 
 The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/connector.go`, beside the connector that takes it.
 
