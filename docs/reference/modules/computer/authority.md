@@ -115,9 +115,9 @@ What the owner sees after the app crashed, once it runs again:
 
 Neither row needs another start of the app: a client that was left binds no start by
 anything but its lock. Farol itself finishes the Stop of the second row
-[once that client has ended](connector.md#tunnel-client-process). Until then, or
-until the owner connects or disconnects, a Quit is not confirmed, and the next
-start of the app asks for the Stop again. A saved runtime of unknown outcome is not taken back over an end that is
+[once that client has ended](connector.md#tunnel-client-process), but does not
+tell the desktop: until the owner connects or disconnects, a Quit is not
+confirmed, and the next start of the app asks for the Stop again. A saved runtime of unknown outcome is not taken back over an end that is
 unknown, so in the second row the window then offers Disconnect and not Connect.
 
 The saved settings say what holds then. The interrupted change is not applied
