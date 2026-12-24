@@ -465,7 +465,6 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	})
 	release()
 	awaitProcessReleased(t, s, "journaled")
-	compare("after release")
 	close(stop)
 	reader.Wait()
 	select {
@@ -473,6 +472,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 		t.Fatal(err)
 	default:
 	}
+	compare("after release")
 	// An unrelated write ends unconfirmed and fences the journal.
 	unrelated, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{OperationID: "unrelated", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)})
 	if err != nil {
