@@ -4,10 +4,12 @@ package audit
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -55,5 +57,45 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 				t.Errorf("%s: %+v corrupt %d incomplete %v", name, c, read.Corrupt, read.Incomplete)
 			}
 		}
+	}
+}
+
+// A line torn by a crash is ordinary. Once its segment is written no longer it
+// is damage, not an append in flight, and what was written after it is whole.
+func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	of := func(n int, phase string) audit.Entry {
+		entry := entryAt(n, start+int64(n))
+		if phase != "" {
+			entry.Lifecycle = &audit.Lifecycle{ID: "00000000-0000-4000-8000-0000000000aa", Phase: phase}
+		}
+		return entry
+	}
+	if err := r.Append([]audit.Entry{of(1, ""), of(2, "started")}); err != nil {
+		t.Fatal(err)
+	}
+	torn := segments(t, directory)[0]
+	file, err := os.OpenFile(torn, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = file.WriteString(`{"id":`)
+	old := time.UnixMilli(start - 2*time.Minute.Milliseconds())
+	if err := errors.Join(err, file.Close(), os.Chtimes(torn, old, old)); err != nil {
+		t.Fatal(err)
+	}
+	// The core that starts after the crash writes a segment of its own.
+	later := New(directory, audit.Kept, clockAt(start+1000))
+	if err := later.Append([]audit.Entry{of(3, ""), of(4, "observed")}); err != nil {
+		t.Fatal(err)
+	}
+	read := later.Read(nil)
+	if read.Incomplete || read.Corrupt != 1 || read.Counters.WriteFailures != 0 {
+		t.Fatal(read.Incomplete, read.Corrupt, read.Counters.WriteFailures)
+	}
+	// The end of a lifecycle begun before the damage is not whole either.
+	if len(read.Undamaged) != 1 || !read.Undamaged[of(3, "").ID] {
+		t.Fatal(read.Undamaged)
 	}
 }

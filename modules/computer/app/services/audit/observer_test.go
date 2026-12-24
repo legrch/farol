@@ -87,3 +87,15 @@ func TestRetentionRunsOnceADayEvenWithNoProcesses(t *testing.T) {
 		t.Fatal(store.pruned)
 	}
 }
+
+// A damaged line can hold the end only of a process started before it.
+func TestADamagedLineDoesNotStopTheEndsOfLaterStarts(t *testing.T) {
+	s, store, _ := composed(t)
+	s.Ends = &ends{fact: ended(), found: true}
+	appended(t, s, startedEntry(t, 1))
+	store.corrupt = 1
+	store.undamaged = map[string]bool{store.entries[0].ID: true}
+	if got := observe(t, s, context.Background()); got != "recorded" || len(store.entries) != 2 {
+		t.Fatal(got, len(store.entries))
+	}
+}

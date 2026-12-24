@@ -72,6 +72,13 @@ single-link files are mode 0600 and opened without following symlinks. A segment
 whose last record was torn gets a newline before the next one. An append is
 written and synchronized before it is answered.
 
+An unterminated last line is an append in flight only while its segment was
+written within the last minute. After that a crash tore it: it counts in
+`corruptLines` and no longer marks the read incomplete. An end is written after
+its start, so a damaged line can hold the end only of a start written before it.
+The core records no terminal and observes no process for such a start; starts
+written after the last damaged line keep both.
+
 Recording is observability: `begin`, its completion callback and `record`
 validate bounded metadata, enqueue, and return without waiting. One batch is in
 flight at a time, in the order of recording, and a batch with its frame stays

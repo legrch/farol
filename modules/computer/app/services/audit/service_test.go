@@ -29,6 +29,7 @@ type memory struct {
 	named      []audit.Label
 	incomplete bool
 	corrupt    int64
+	undamaged  map[string]bool
 	appends    int
 	pruned     int
 	ids        int
@@ -62,7 +63,7 @@ func (m *memory) Prune() error {
 
 func (m *memory) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
 	m.named, m.excluded = labels, exclude
-	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete}
+	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete, Undamaged: m.undamaged}
 	for name, counters := range m.counters {
 		if !slices.Contains(exclude, name) {
 			read.Counters.Add(counters)

@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"slices"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -25,10 +26,17 @@ func (s *Service) next() (audit.Reference, bool) {
 		return audit.Reference{}, false
 	}
 	read := s.read(s.current())
-	if read.Incomplete || read.Corrupt > 0 {
+	if read.Incomplete {
 		return audit.Reference{}, false
 	}
-	return s.observer.Next(read.Entries, s.Clock.Now().UnixMilli())
+	entries := read.Entries
+	if read.Corrupt > 0 {
+		// The end of an earlier start may be in a line that cannot be read.
+		entries = slices.DeleteFunc(slices.Clone(entries), func(entry audit.Entry) bool {
+			return entry.Kind == "computer_shell_start" && !read.Undamaged[entry.ID]
+		})
+	}
+	return s.observer.Next(entries, s.Clock.Now().UnixMilli())
 }
 
 func (s *Service) observed(reference audit.Reference, result string) {
