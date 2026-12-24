@@ -73,7 +73,7 @@ func SearchMethod(resolve SearchFactory, peer wire.Context) Method {
 		if err != nil {
 			return nil, err
 		}
-		result := wire.ComputerSearchResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: strconv.FormatUint(out.TaskEpoch, 10), ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: strconv.FormatUint(out.Generation, 10), CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath, Pattern: input.Pattern, Matches: encodedMatches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited}
+		result := wire.ComputerSearchResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: strconv.FormatUint(out.TaskEpoch, 10), ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: strconv.FormatUint(out.Generation, 10), CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath, Pattern: input.Pattern, Matches: encodedMatches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: unshown(out.Unshown)}
 		data, err := json.Marshal(result)
 		if err != nil || wire.Validate("ComputerSearchResponse", data) != nil {
 			return nil, errors.New("invalid Computer search result")

@@ -152,6 +152,33 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 	if _, err = Create(f.root, testBinding, f.clock); err == nil {
 		t.Fatal("Create replaced existing authority")
 	}
+	// The first snapshot alone, as a core published it that still ran when the
+	// desktop chose to create, is what this create would publish.
+	untouched := privateAccessRoot(t)
+	first, err := Create(untouched, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	published, err := os.Stat(filepath.Join(untouched, stateName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Create(untouched, testBinding, f.clock)
+	if err != nil {
+		t.Fatal("Create refused its own first snapshot:", err)
+	}
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := os.Stat(filepath.Join(untouched, stateName)); err != nil || !os.SameFile(published, kept) {
+		t.Fatal("Create replaced the snapshot", err)
+	}
+	if _, err := Create(untouched, Binding{"other-profile", "owner", "computer"}, f.clock); err == nil {
+		t.Fatal("Create took the first snapshot of another binding")
+	}
 	if _, err = Open(filepath.Join(f.home, "missing"), testBinding, f.clock); err == nil {
 		t.Fatal("missing store became default consent")
 	}
@@ -929,10 +956,45 @@ func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 	if err := open("create"); err != nil {
 		t.Fatal(err)
 	}
-	if open("create") == nil {
+	// Its own first snapshot, and nothing else, is taken by another create.
+	if err := open("create"); err != nil {
+		t.Fatal("create refused what it would publish:", err)
+	}
+	f := fixtureState(t)
+	approve(t, f)
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenMode(context.Background(), "create", f.root, testBinding, f.clock); err == nil {
 		t.Fatal("create opened or replaced existing authority")
 	}
 	if err := open("open"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A store is never made over what only a served profile leaves without one.
+func TestCreateRefusesOverWhatOnlyAServedProfileLeaves(t *testing.T) {
+	left := map[string]string{lockName: journalMarker}
+	for _, name := range []string{
+		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
+		historyCheckFile.name, historyCheckFile.witness,
+	} {
+		left[name] = "{}"
+	}
+	for name, content := range left {
+		t.Run(name, func(t *testing.T) {
+			root := privateAccessRoot(t)
+			if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := Create(root, testBinding, newClock()); err == nil {
+				s.Close()
+				t.Fatal("created over it")
+			}
+			if _, err := os.Lstat(filepath.Join(root, stateName)); !os.IsNotExist(err) {
+				t.Fatal("a store was made", err)
+			}
+		})
 	}
 }

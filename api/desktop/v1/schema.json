@@ -779,6 +779,11 @@
           "type": "string",
           "pattern": "^(|[0-9a-f]{64})$"
         },
+        "fileSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
         "page": {
           "type": "ComputerReadPage",
           "optional": true
@@ -4847,7 +4852,20 @@
         },
         "truncated": {
           "type": "boolean"
-        }
+        },
+        "unshown": { "type": "ComputerUnshown", "optional": true }
+      }
+    },
+    "ComputerUnshown": {
+      "type": "object",
+      "fields": {
+        "links": { "type": "uint32" },
+        "hardLinks": { "type": "uint32" },
+        "special": { "type": "uint32" },
+        "unnamed": { "type": "uint32" },
+        "tooLarge": { "type": "uint32" },
+        "notText": { "type": "uint32" },
+        "stoppedEarly": { "type": "boolean" }
       }
     },
     "ComputerListRefusal": {
@@ -5226,7 +5244,8 @@
         },
         "scanLimited": {
           "type": "boolean"
-        }
+        },
+        "unshown": { "type": "ComputerUnshown", "optional": true }
       }
     },
     "ComputerSearchMatch": {

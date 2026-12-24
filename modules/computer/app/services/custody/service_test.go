@@ -68,6 +68,8 @@ type fake struct {
 	running, unresolved bool
 	left                bool
 	onAbsent            func()
+	swept               int
+	sweepErr            error
 	proof               *capability.VerificationProof
 	proofErr            error
 	onProof             func()
@@ -127,6 +129,7 @@ func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, _ time
 }
 
 func (f *fake) Stored() (bool, error) { return f.stored, f.statusErr }
+func (f *fake) Sweep() error          { f.swept++; return f.sweepErr }
 func (f *fake) Digest() (string, bool, error) {
 	f.calls = append(f.calls, "digest")
 	return connector.NewSecret(f.key).Digest(), f.stored, f.statusErr

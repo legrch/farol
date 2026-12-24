@@ -30,16 +30,14 @@ func TestMutationEditUniqueOverlapAndInvalidNormalizedEdits(t *testing.T) {
 		{"alpha", []mutation.TextEdit{{OldText: "missing", NewText: "x"}}, "WORKSPACE_EDIT_NO_MATCH"},
 		{"alpha\r\n", []mutation.TextEdit{{OldText: "alpha\r\n", NewText: "alpha\n"}}, "WORKSPACE_INVALID_REQUEST"},
 		{string([]byte{255}), []mutation.TextEdit{{OldText: "alpha", NewText: "x"}}, "WORKSPACE_NOT_TEXT"},
+		{"alpha\x00tail", []mutation.TextEdit{{OldText: "alpha", NewText: "beta"}}, "WORKSPACE_NOT_TEXT"},
+		{"a\x00b\x00", []mutation.TextEdit{{OldText: "a", NewText: "cc"}}, "WORKSPACE_NOT_TEXT"},         // UTF-16LE
+		{"\x00a\x00b", []mutation.TextEdit{{OldText: "a", NewText: "cc"}}, "WORKSPACE_NOT_TEXT"},         // UTF-16BE
+		{"\xff\xfea\x00b\x00", []mutation.TextEdit{{OldText: "a", NewText: "cc"}}, "WORKSPACE_NOT_TEXT"}, // with a mark
+		{"\xfe\xff\x00a\x00b", []mutation.TextEdit{{OldText: "a", NewText: "cc"}}, "WORKSPACE_NOT_TEXT"}, // with a mark
 	}
 	for _, c := range cases {
 		_, err := editPayload([]byte(c.source), c.edits)
 		nativeCode(t, err, c.code)
-	}
-}
-
-func TestMutationEditPreservesExistingNULAsLegacySourceBytes(t *testing.T) {
-	output, err := editPayload([]byte("alpha\x00tail"), []mutation.TextEdit{{OldText: "alpha", NewText: "beta"}})
-	if err != nil || string(output) != "beta\x00tail" {
-		t.Fatalf("existing source bytes changed %q %v", output, err)
 	}
 }

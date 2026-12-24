@@ -84,6 +84,19 @@ are preserved. Result bytes are bounded. The app validates receipt kind/path,
 preimage hash, replacement bounds and SHA shapes; the native producer computes the
 actual pre/post digest and final observation.
 
+A file that is not UTF-8 or holds a NUL byte is not text: an edit refuses it as
+`WORKSPACE_NOT_TEXT`, as a read does, so that nothing is changed that could not be
+read. That covers UTF-16 with and without a byte-order mark.
+
+A file over 256 KiB cannot be read whole. A window read of a file that can still be
+edited, up to 8 MiB, names the digest of the whole file as `fileSha256`, taken from
+the same read the window is cut from; `sha256` stays the name of the digest of bytes
+that were all shown. The engine does not ask which of the two a write was given.
+
+A write stores exactly its content, while a read's text leaves out a leading
+byte-order mark. The read answer ChatGPT gets says `byteOrderMark: true` for such a
+file, and the tool description says that content beginning with U+FEFF keeps it.
+
 ## Native publication and ownership limits
 
 The native producer uses descriptor-relative no-follow traversal. The saved

@@ -7,7 +7,8 @@ import { createConfigurationService } from "../configuration/service";
 import { createSequence } from "../host/sequence";
 import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
-import { presentLaunch } from "../shell/present";
+import { admitBehindSplash, presentLaunch } from "../shell/present";
+import { quitOnLastWindow } from "../window/listen";
 import { recheckCodexHost } from "../host/recheck";
 import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
@@ -16,7 +17,7 @@ import { createUpdateRelaunchObserver } from "../update/relaunch";
 import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
-import { followWindow, presentDesktop } from "./present";
+import { presentDesktop, warmBrowser } from "./present";
 import { recoverChat } from "./recover";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
@@ -96,25 +97,31 @@ export async function startDesktop(
     phase: cells.quit.tracePhase.get,
   });
   done.instance().listenForSecondInstance();
-  // Admission has no window and can take minutes after an update: a launch of
-  // the running app in that time shows that Farol is starting.
-  const answerLaunch = () => done.showStartupSplash();
-  app.on("activate", answerLaunch);
-  const admission = await admitStartup(base, done, primaryInstanceLock);
-  app.removeListener("activate", answerLaunch);
+  // Stands before anything is shown: until someone listens, Electron quits when
+  // the last window closes.
+  quitOnLastWindow(app, process.platform);
+  // The splash comes first. It is presentation alone and needs neither the lease
+  // nor admission, which measures the whole installed package and can take
+  // minutes after an update.
+  await app.whenReady();
+  presentLaunch({
+    platform: process.platform,
+    setDockIcon: () => {
+      app.dock?.setIcon(done.desktopBrandImage());
+    },
+    showStartupSplash: done.showStartupSplash,
+  });
+  const admission = await admitBehindSplash({
+    platform: process.platform,
+    admit: () => admitStartup(base, done, primaryInstanceLock),
+    closeStartupSplash: done.closeStartupSplash,
+  });
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
   armQuit(base, done, startup, admission);
   await startup.run(async () => {
-    presentLaunch({
-      platform: process.platform,
-      setDockIcon: () => {
-        app.dock?.setIcon(done.desktopBrandImage());
-      },
-      showStartupSplash: done.showStartupSplash,
-    });
     // N03/D2: the run marker is this generation's first durable runtime obligation and the
     // last thing it removes — only after a quit whose drain was confirmed (see
     // the quit drain's `record` below and `run-marker.ts`). A promotion that
@@ -137,7 +144,7 @@ export async function startDesktop(
     // The recovery of the execution fence and the local runtime are there now.
     await done.desktopFacts.changed();
     proceed();
-    followWindow(base, done);
+    warmBrowser(base);
     armSignals(base, done, quitSignals);
     // A reboot can renumber the startup volume; with path-bound approval that
     // no longer refuses calls, so the connector resumes normally. A folder that
