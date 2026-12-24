@@ -92,7 +92,10 @@ pending operation or closed-repair generation supplies the expected full tree
 digest. A private complete image under `installed-updates/installed-execution/`
 binds the executable and scripts; physical ASAR copying and hashing use
 `original-fs`. Invalid, displaced or incomplete images never fall back to public
-slot code. A target generation can authenticate from its pending operation
+slot code. A copy in progress is `.capture-<pid>-<uuid>` beside the images. One
+that was not published is never used; the next capture removes it once that
+process has ended. A directory that names no process, from an earlier version,
+is left alone. A target generation can authenticate from its pending operation
 before recovery writes its new settled receipt.
 
 For new shared-slot updates the helper verifies the accepted target tree in

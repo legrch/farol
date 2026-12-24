@@ -14,6 +14,18 @@ export interface InstalledExecutionSnapshot {
 const refuse = (): never => {
   throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
 };
+// A capture names the process that makes it: `.capture-<pid>-<uuid>`.
+const CAPTURE = /^\.capture-([1-9][0-9]{0,9})-[a-f0-9-]{36}$/u;
+/** True only when the named process has certainly ended. */
+function ended(pid: number): boolean {
+  if (pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
 function same(a: BigIntStats, b: BigIntStats): boolean {
   // Creating our own child directories legitimately changes a directory's
   // link count. A regular executable still binds its single-link identity.
@@ -125,6 +137,20 @@ export async function captureInstalledExecutionSnapshot(
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
   const rootIdentity = await directory(root, true);
+  // A capture is published only by the call that made it. Once the process it
+  // names has ended nobody will use it, and a full disk leaves one per launch.
+  // Removal is best effort: a leftover never fails a capture.
+  for (const name of await files.readdir(root)) {
+    const maker = CAPTURE.exec(name)?.[1];
+    if (!maker || !ended(Number(maker))) continue;
+    const leftover = path.join(root, name);
+    try {
+      await directory(leftover, true);
+      await files.rm(leftover, { recursive: true, force: true });
+    } catch {
+      // Not ours to remove, or an orphaned copier is still writing into it.
+    }
+  }
   const cache = path.join(root, input.expectedDigest);
   const app = path.join(cache, "Farol.app");
   const candidate = async () => {
@@ -147,10 +173,14 @@ export async function captureInstalledExecutionSnapshot(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   if (!existing) {
-    const temporary = path.join(root, `.capture-${randomUUID()}`);
+    const temporary = path.join(
+      root,
+      `.capture-${process.pid}-${randomUUID()}`,
+    );
     await files.mkdir(temporary, { mode: 0o700 });
     const temporaryIdentity = await directory(temporary, true);
-    // Failed/unknown capture directories stay retained and are never adopted.
+    // A failed or unknown capture is never adopted. It stays while this process
+    // lives; a later launch removes it.
     const copied = path.join(temporary, "Farol.app");
     await input.copyApp(input.sourceApp, copied);
     await sourceStable();

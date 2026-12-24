@@ -366,8 +366,8 @@ the hint while the root of the same bundle runs. The case is in the opt-in
 `TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
 Not covered either: that the opened app starts on a disk that is really full. It
 probably does not: the copy of its image into `installed-execution/.capture-*`
-fails, `DESKTOP_STARTUP_FAILED` has no notice, and the partial `.capture-*`
-stays.
+fails and `DESKTOP_STARTUP_FAILED` has no notice. A later launch removes the
+partial copy before it copies again.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then
