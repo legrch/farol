@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 
 	"github.com/legrch/farol/pkg/profile"
@@ -40,7 +41,8 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 // starts: silently, except for the flag package's own message, an invalid Codex
 // read pair and invalid Shell metadata. Descriptor 3 is read only after every
 // flag check and only when asked for. A server failure exits 1 with its error;
-// a finished server exits 0. Stdout belongs to the server.
+// a finished server exits 0, and so does a start that SIGTERM gave up and that
+// left nothing open. Stdout belongs to the server.
 func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) cli.Command {
 	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return serve(dependencies, shellDescriptor, args, in, out, diagnostics)
@@ -115,7 +117,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	// diagnostic line then fails as a write and does not end the process before
 	// serve has saved and closed what it owns.
 	defer cli.BrokenPipeIsAnError()()
-	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
+	// The desktop ends a start it no longer wants with SIGTERM; see Abandonable.
+	ctx, release := cli.Abandonable(os.Exit)
+	defer release()
+	if err := dependencies.Serve(ctx, *id, launch, in, out); err != nil && err != cli.ErrAbandoned {
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1
 	}

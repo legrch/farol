@@ -69,6 +69,7 @@ export async function startOwners(
         await runDesktopStartupBoundary("go-core", () =>
           startGoCore({
             startDesktopGoCore,
+            abandon: done.desktopAdmission.quitSignal,
             operationsStore: done.operationsStore,
             compiledArtifact: declarations.compiledGoCore,
             compiledResources: declarations.compiledGoResources,

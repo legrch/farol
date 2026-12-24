@@ -3,6 +3,8 @@ package launch
 import (
 	"context"
 	"errors"
+
+	"github.com/legrch/farol/transport/cli"
 )
 
 var errRuntimeUnavailable = errors.New("native_runtime_unavailable")
@@ -26,6 +28,9 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 	application, err := open(ctx, *launch, generation)
 	if err != nil {
 		return err
+	}
+	if !cli.Composed(ctx) {
+		return cli.FailedStart(ctx, context.Cause(ctx), application.Close())
 	}
 	defer func() { result = errors.Join(result, application.Close()) }()
 	methods, err := application.Methods()

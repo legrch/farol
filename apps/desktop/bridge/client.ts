@@ -35,6 +35,7 @@ import {
   validCallDeadline,
   wireRequestId,
 } from "./lane.ts";
+import { StartAbandoned, unlessAbandoned } from "./abandon.ts";
 import { qualifyHandshake } from "./handshake.ts";
 import { createSequencer } from "./sequence.ts";
 import {
@@ -1027,6 +1028,19 @@ export class Client {
       );
     }
   }
+  /**
+   * Asks the engine to give its start up and sees it leave. True only when it
+   * left nothing behind: it says so with status 0, and a death by the signal
+   * means that it had not come to handle it yet, before any write. One that
+   * stays is killed as at any close.
+   */
+  async abandon(): Promise<boolean> {
+    if (this.child.exitCode === null && this.child.signalCode === null)
+      this.child.kill("SIGTERM");
+    await this.close();
+    return this.child.exitCode === 0 || this.child.signalCode === "SIGTERM";
+  }
+
   async close(): Promise<void> {
     this.closeRequested = true;
     this.fail("client_closed");
@@ -1072,6 +1086,7 @@ export async function spawnCore(
   try {
     const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
     refuseInvalidStartup(native);
+    if (native?.abandon?.aborted) throw new StartAbandoned(true);
     if (!isAbsolute(executable))
       throw new BridgeError("refused", "executable_path_required");
     if (
@@ -1140,13 +1155,18 @@ export async function spawnCore(
       : timeoutMs;
     if (handshakeBudget <= 0)
       throw new BridgeError("unavailable", "shell_metadata_startup_timeout");
-    await client.handshake(
-      { protocolMajor, protocolMinor, buildId, profileId },
-      handshakeBudget,
+    await unlessAbandoned(
+      client.handshake(
+        { protocolMajor, protocolMinor, buildId, profileId },
+        handshakeBudget,
+      ),
+      native?.abandon,
     );
     return client;
   } catch (error) {
     metadataPipe?.destroy();
+    if (native?.abandon?.aborted)
+      throw new StartAbandoned(await client.abandon().catch(() => false));
     await client.close();
     throw error;
   }

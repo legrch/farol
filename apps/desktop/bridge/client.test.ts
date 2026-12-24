@@ -1549,3 +1549,56 @@ describe("explicit fresh launch", () => {
     await client.close();
   });
 });
+
+describe("a start that is given up", () => {
+  function setup() {
+    const f = fixture(false);
+    f.handshake.mockReturnValue(new Promise(() => {}));
+    const quit = new AbortController();
+    const start = spawnCore("/owned/backend", "profile", "test", 30000, {
+      ...f.native,
+      abandon: quit.signal,
+    });
+    const end = (code: number | null, signal: NodeJS.Signals | null) => {
+      Object.assign(f.child, { exitCode: code, signalCode: signal });
+      f.child.emit("close", code, signal);
+    };
+    return { ...f, quit, start, end };
+  }
+
+  it.each([
+    ["it left nothing behind", 0, null, true],
+    ["it had not come to handle the signal", null, "SIGTERM", true],
+    ["it was already composed", 143, null, false],
+    ["it had to be killed", null, "SIGKILL", false],
+  ] as const)(
+    "asks the engine to stop and says whether %s",
+    async (_name, code, signal, clean) => {
+      const f = setup();
+      const failure = f.start.catch((error: unknown) => error);
+      f.quit.abort();
+      await vi.waitFor(() => expect(f.child.stdin.writableEnded).toBe(true));
+      expect(f.child.kill).toHaveBeenCalledWith("SIGTERM");
+      expect(f.profile.close).not.toHaveBeenCalled();
+      f.end(code, signal);
+      await expect(failure).resolves.toMatchObject({
+        message: "backend_start_abandoned",
+        clean,
+      });
+      expect(f.profile.close).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("spawns nothing once it was given up", async () => {
+    const f = fixture();
+    vi.mocked(spawn).mockClear();
+    await expect(
+      spawnCore("/owned/backend", "profile", "test", 1000, {
+        ...f.native,
+        abandon: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ clean: true });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(f.profile.close).toHaveBeenCalledTimes(1);
+  });
+});

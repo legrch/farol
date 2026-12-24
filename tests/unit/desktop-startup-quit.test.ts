@@ -38,6 +38,7 @@ const host = vi.hoisted(() => {
     userData: "",
     core: null as null | Promise<unknown>,
     menuQuit: null as null | (() => void),
+    abandon: null as null | AbortSignal,
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
     readying: Promise.resolve() as Promise<void>,
@@ -136,8 +137,9 @@ vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
   preserveFreshStartHistory: async () => {},
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
-  startGoCore: () => {
+  startGoCore: (ports: { abandon: AbortSignal }) => {
     host.state.log.push("core-starting");
+    host.state.abandon = ports.abandon;
     return host.state.core;
   },
 }));
@@ -580,6 +582,40 @@ describe("Quit during startup", () => {
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
+
+  it.each([
+    ["a clean", false],
+    ["an unclean", true],
+  ])(
+    "gives the core start up at once and judges the marker after %s previous run",
+    async (_, unclean) => {
+      if (unclean)
+        await writeRunMarker(root, {
+          pid: 2_147_000_000,
+          now: 0,
+          bootTime: null,
+          processStart: null,
+        });
+      const core = deferred<unknown>();
+      const f = fixture({ core: core.promise });
+      f.run();
+      await until(logged("core-starting"));
+      // What the real start answers once nothing is left of a given up one.
+      host.state.abandon!.addEventListener("abort", () => core.resolve(null));
+      host.app.quit();
+      // No time of the drain's budget passes.
+      await until(exited);
+      // An unclean previous run stays so: no core ever excluded its owners.
+      expect(await f.receipt()).toMatchObject({
+        drained: !unclean,
+        unconfirmed: unclean ? ["startup"] : [],
+      });
+      expect(await f.marked()).toBe(unclean);
+      expect(host.state.log).not.toContain("window");
+      expect(f.dialog).not.toHaveBeenCalled();
+      expect(f.stderr).toEqual([]);
+    },
+  );
 
   it("closes a Go core that finishes opening during Quit exactly once", async () => {
     const core = deferred<unknown>();
