@@ -61,6 +61,13 @@ func (p *Probe) PID() int {
 	return p.pid
 }
 
+// Absent reports that signal 0 answered "no such process" just now. It is a
+// primitive of its own, so a probe whose ps observation failed still answers it.
+// False proves nothing.
+func (p *Probe) Absent() bool {
+	return p != nil && p.probeState != nil && p.boundary != nil && validPID(p.pid) && p.boundary.absent(p.pid)
+}
+
 // Join retains custody until the ORIGINAL observation, native Wait, stop (if
 // already requested) and output producers actually return. It starts no probe,
 // kill or replacement cleanup. There is deliberately no renewed deadline: the

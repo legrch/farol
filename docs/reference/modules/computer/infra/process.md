@@ -363,7 +363,7 @@ The opt-in `approved-roots-v1` compiler is documented in [Root-scoped access and
 
 This source slice owns one process operation in Go. Its controlled tests do not
 qualify native execution. The root-scoped product producer reuses the existing
-watchdog resource; separate legacy TypeScript and Claude paths remain in place.
+watchdog resource.
 
 The opt-in Darwin test `TestNativeSeatbeltCredentialAliases` is an explicit
 native policy gate (`go test -tags farol_native_process

@@ -34,7 +34,8 @@ import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
-import { UpdateNotice } from "./notice";
+import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
 export function connection(snapshot: WindowSnapshot) {
   return computerSetup(snapshot).label;
@@ -115,6 +116,7 @@ export function Shell() {
     !setupEntries.some((entry) => entry.liveState === "pending") &&
     setupReadyCount < setupEntries.length;
   const connected = connectionState.connected;
+  const down = engineDown(state.engine);
   const connectionLabel = connectionState.label;
   const version = state.installedVersion;
   const versionDetails = version
@@ -233,6 +235,7 @@ export function Shell() {
           {destination.area === "chatgpt" && state.route === "failed" && (
             <small role="status">ChatGPT page load failed</small>
           )}
+          <EngineLine state={state.engine} restarts={state.engineRestarts} />
           {state.environment === "dev" && <small>Development</small>}
           {state.environment === "owner-preview" && <small>Preview</small>}
         </div>
@@ -269,24 +272,26 @@ export function Shell() {
           <span>Find a page</span>
           <kbd>⌘ K</kbd>
         </button>
-        {destination.area === "chatgpt" && !state.setupSignInReturn && (
-          <ConnectionTestButton
-            facade={facade}
-            toolbar
-            manualFeedback={
-              !deepTestIntent
-                ? ""
-                : deepTestIntent.state === "pending"
-                  ? "Preparing Full check…"
-                  : deepTestIntent.state === "unknown"
-                    ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
-                    : deepTestIntent.state === "refused"
-                      ? fullCheckNotSent(deepTestIntent.code)
-                      : "Full check sent. View ChatGPT."
-            }
-          />
-        )}
-        {destination.area === "chatgpt" && destination.taskId && (
+        {destination.area === "chatgpt" &&
+          !state.setupSignInReturn &&
+          !down && (
+            <ConnectionTestButton
+              facade={facade}
+              toolbar
+              manualFeedback={
+                !deepTestIntent
+                  ? ""
+                  : deepTestIntent.state === "pending"
+                    ? "Preparing Full check…"
+                    : deepTestIntent.state === "unknown"
+                      ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
+                      : deepTestIntent.state === "refused"
+                        ? fullCheckNotSent(deepTestIntent.code)
+                        : "Full check sent. View ChatGPT."
+              }
+            />
+          )}
+        {destination.area === "chatgpt" && destination.taskId && !down && (
           <button
             aria-label="Chat options"
             onClick={() => {
@@ -486,18 +491,27 @@ export function Shell() {
           });
         }}
       >
-        {state.status !== "current" && (
-          <div className="notice" role="status">
-            {state.status === "starting"
-              ? "Connecting to Farol…"
-              : state.status === "incompatible"
-                ? "This renderer and host could not agree on their schema."
-                : state.status === "unavailable"
-                  ? "Farol state is unavailable."
-                  : "State is stale. Observe current state before changing access."}
-            <button onClick={() => void facade.refresh()}>Refresh state</button>
-          </div>
-        )}
+        <EngineStopped snapshot={state} facade={facade} />
+        {/* The engine explains a stale window only when it was just read. */}
+        {state.status !== "current" &&
+          !(
+            state.status === "stale" &&
+            engineDown(state.engine) &&
+            !state.readFailed
+          ) && (
+            <div className="notice" role="status">
+              {state.status === "starting"
+                ? "Connecting to Farol…"
+                : state.status === "incompatible"
+                  ? "This renderer and host could not agree on their schema."
+                  : state.status === "unavailable"
+                    ? "Farol state is unavailable."
+                    : "State is stale. Observe current state before changing access."}
+              <button onClick={() => void facade.refresh()}>
+                Refresh state
+              </button>
+            </div>
+          )}
         <PanelBoundary key={destination.area}>
           {destination.area === "home" ? (
             <Home snapshot={state} facade={facade} />
@@ -576,7 +590,7 @@ export function Shell() {
           >
             Full check
           </button>
-          <button onClick={() => facade.overlay("deep-test")}>
+          <button disabled={down} onClick={() => facade.overlay("deep-test")}>
             Previous check results
           </button>
         </Overlay>

@@ -6,6 +6,7 @@ import { isCompactShell } from "../../src/pkg/shell-layout/geometry";
 import { Shell } from "../../src/ui/renderer/shell";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
 import { Services } from "../../src/ui/renderer/services";
+import { updateBlockMessage } from "../../src/ui/update-block-message";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { bootstrap, fixture, task, settings, deferred } from "./fixture";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -892,7 +893,7 @@ it.each([
   [
     { phase: "failed", code: "UPDATE_FAILED", recoveryRequired: false },
     "The update did not finish",
-    "The update did not finish. Check Diagnostics and the installed version before trying again.",
+    "The update did not finish. Check for updates to try again.",
     ["Dismiss"],
   ],
   [
@@ -914,13 +915,13 @@ it.each([
   [
     { phase: "failed", code: "UPDATE_ROLLED_BACK", recoveryRequired: true },
     "The update did not finish",
-    "The update result needs recovery. Check Diagnostics and the installed version before another update action.",
+    "The update result needs recovery. Farol checks it again the next time it starts.",
     ["Dismiss", "Unresolved actions"],
   ],
   [
     { phase: "recovery", version: "1.0", blockedBy: null },
     "Update needs attention",
-    "The update didn’t finish. Check Diagnostics to confirm the installed application.",
+    "The update didn’t finish. Farol checks it again the next time it starts.",
     ["Dismiss", "Unresolved actions"],
   ],
   [
@@ -1160,7 +1161,7 @@ it.each(["UPDATE_BROWSER_RELEASE_UNCONFIRMED", "UPDATE_STATE_UNREADABLE"])(
     const dialog = host.querySelector("dialog")!;
     expect(dialog.querySelector(".update-block")).toBeNull();
     expect(dialog.querySelector(".update-issue p")?.textContent).toContain(
-      "Review Diagnostics before restarting.",
+      updateBlockMessage(blockedBy),
     );
     expect(dialog.querySelector(".update-issue details")).toBeNull();
     expect(c.getSnapshot().update).toMatchObject({ blockedBy });
@@ -2171,7 +2172,7 @@ it.each([
     expect(copy).not.toContain("Farol will quit");
     if (update.phase === "recovery") {
       expect(host.querySelector("dialog .update-state")?.textContent).toBe(
-        "The update didn’t finish. Check Diagnostics to confirm the installed application.",
+        "The update didn’t finish. Farol checks it again the next time it starts.",
       );
       expect(copy).not.toContain("still installed and works");
     }

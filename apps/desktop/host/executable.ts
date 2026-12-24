@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { probeCodexHost } from "../provider/probe";
@@ -5,6 +6,7 @@ import type { AuthorityCommands } from "../configuration/authority";
 import type { CodexHostCommand } from "../configuration/host";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import { codexRefusal } from "../operations/codex";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -24,7 +26,7 @@ import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 export type ExecutableHostPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
-    "recordSecureMcpTunnelClient"
+    "recordSecureMcpTunnelClient" | "snapshot"
   > | null;
   authorityCommands: () => AuthorityCommands;
   secureMcpConnectorRuntime: () => Pick<
@@ -92,6 +94,18 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       : "invalid";
   }
 
+  // A saved Codex is disproven only by a check of its own file. A file picked in
+  // its place and refused says nothing about it, under whatever name it came.
+  async function ofAnotherFile(executablePath: string): Promise<boolean> {
+    const current = configuration()?.snapshot();
+    const saved =
+      current?.status === "ready"
+        ? current.settings.nativeHosts.codex?.executablePath
+        : undefined;
+    if (saved === undefined || saved === executablePath) return false;
+    return saved !== (await realpath(executablePath).catch(() => null));
+  }
+
   // What was just measured is the change of the owner's command: Go refuses it
   // where that command would change the authority under other work.
   async function verifyCodexExecutable(
@@ -133,12 +147,18 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
       }
       const unsupported = code === "CODEX_HOST_INCOMPATIBLE";
-      const recorded = await authorityCommands().change(
-        command,
-        "codexHostFailure",
-        { failure: unsupported ? "unsupported" : "unreachable" },
-      );
-      if (!recorded.ok) return recorded;
+      if (!(await ofAnotherFile(executablePath))) {
+        const version = codexRefusal(error)?.version;
+        const recorded = await authorityCommands().change(
+          command,
+          "codexHostFailure",
+          {
+            failure: unsupported ? "unsupported" : "unreachable",
+            ...(version ? { version } : {}),
+          },
+        );
+        if (!recorded.ok) return recorded;
+      }
       if (code === "CODEX_HOST_SELECTION_INVALID") {
         return configurationFailure("CODEX_HOST_SELECTION_INVALID");
       }

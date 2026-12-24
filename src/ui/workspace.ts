@@ -175,6 +175,13 @@ export class GuidedWorkspaceAccess {
     return this.unconfirmed;
   }
 
+  // No read of the settings can answer a lost Stop. The owner's later Stop,
+  // once confirmed, does. Any other unknown effect stays held.
+  stopConfirmed(): void {
+    if (this.unconfirmed?.command.kind === "connector.stop")
+      this.unconfirmed = null;
+  }
+
   // Only an explicit request-owned native read may supply this snapshot.
   reconcileReadback(settings: ProductSettings, buildId: string): boolean {
     const confirmed = workspaceReadbackConfirms(
@@ -493,7 +500,9 @@ export class GuidedWorkspaceAccess {
       if (
         facts.runtime === "ready" ||
         (plan.connectWhenConfigured === true &&
-          after.nativeHosts.taskRoute === null &&
+          // A route set aside by an earlier host generation is not in use.
+          after.nativeHosts.taskRoute?.hostGeneration !==
+            after.nativeHosts.generation &&
           facts.client &&
           facts.credentialStored &&
           facts.tunnelId !== null)

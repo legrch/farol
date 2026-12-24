@@ -11,6 +11,7 @@ const (
 	checkpointIDInvalid  = Code("CHECKPOINT_ID_INVALID")
 	checkpointIDMismatch = Code("CHECKPOINT_ID_MISMATCH")
 	checkpointConflict   = Code("CHECKPOINT_ID_CONFLICT")
+	checkpointPublished  = Code("CONTEXT_PUBLICATION_CHECKPOINT_RETAINED")
 )
 
 type envelopeValue interface{ Value() session.Object }
@@ -104,6 +105,29 @@ func (s *Store) PutCheckpoint(ctx context.Context, envelope session.Envelope) er
 	defer s.owner(valid.Binding)()
 	// The checkpoint is written: a failed pruning leaves the call unproven.
 	return unproven(s.prune(valid.Binding, valid.CheckpointID))
+}
+
+// DeleteCheckpoint removes a checkpoint that no publication names. There being
+// none is done.
+func (s *Store) DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error {
+	if err := begin(ctx); err != nil {
+		return err
+	}
+	defer s.owner(binding)()
+	stored, found, err := s.checkpoint(binding, id)
+	if err != nil {
+		return err
+	}
+	if found {
+		_, published, err := s.intent(s.layout.Publication(binding, stored.OperationID), binding)
+		if err != nil {
+			return err
+		}
+		if published {
+			return refused(checkpointPublished)
+		}
+	}
+	return s.remove(Keyed(s.layout.Checkpoints(binding), id))
 }
 
 // createCheckpoint writes a checkpoint, and accepts the same one written by

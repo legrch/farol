@@ -7,6 +7,7 @@ import {
 import { Command, type Actions, type SettingsProps } from "./page";
 import { WorkspaceEditResults } from "./results";
 import { unresolvedActions } from "./actions";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export function UnresolvedActionsContent({
   snapshot,
@@ -100,17 +101,21 @@ export function UnresolvedActionsContent({
           settings={settings}
         />
       )}
-      <button
-        type="button"
-        className="subtle"
-        onClick={() => void actions.refresh()}
-      >
-        Refresh status
-      </button>
-      <p className="description">
-        Refreshing cannot prove that an unknown action did not run. Only
-        existing workspace edits support operation readback.
-      </p>
+      {!engineDown(snapshot.engine) && (
+        <>
+          <button
+            type="button"
+            className="subtle"
+            onClick={() => void actions.refresh()}
+          >
+            Refresh status
+          </button>
+          <p className="description">
+            Refreshing cannot prove that an unknown action did not run. Only
+            existing workspace edits support operation readback.
+          </p>
+        </>
+      )}
       <Command actions={actions} command={{ kind: "support.export" }}>
         Save support file…
       </Command>

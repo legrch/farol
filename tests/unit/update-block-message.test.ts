@@ -109,7 +109,9 @@ describe("interrupted download recovery outcomes", () => {
     (code) => {
       const message = updateResultMessage("failed", true, code);
       expect(message).toBe(updateBlockMessage(code));
-      expect(message).toMatch(/Review Diagnostics before updating again/u);
+      expect(message).toMatch(
+        /Farol checks (it|them) again the next time it starts/u,
+      );
       expect(message).not.toMatch(/did not finish/u);
       expect(message).not.toBe(updateResultMessage("failed", true, "UPDATE_X"));
     },
@@ -162,4 +164,22 @@ describe("the one predicate for an unresolved update outcome", () => {
         updateBlockMessage("UPDATE_NOT_A_CODE"),
       );
   });
+});
+
+it("never sends the owner to the Diagnostics page, which is gone", () => {
+  for (const code of [
+    "UPDATE_BROWSER_STATE_UNKNOWN",
+    "UPDATE_VERIFICATION_RECOVERY_REQUIRED",
+    "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+    "UPDATE_DOWNLOAD_STAGE_CHANGED",
+    "UPDATE_DOWNLOAD_STAGE_DISPLACED",
+    "UPDATE_X",
+  ])
+    for (const message of [
+      updateBlockMessage(code),
+      updateResultMessage("failed", false, code),
+      updateResultMessage("failed", true, code),
+      updateResultMessage("unavailable", false, code),
+    ])
+      expect(message).not.toContain("Diagnostics");
 });

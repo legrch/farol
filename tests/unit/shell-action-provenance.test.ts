@@ -156,9 +156,13 @@ describe("shell action provenance", () => {
   // ipc-registration-contract already uses for this file.
   it("S35-TA-16 every publisher stamps its true source", async () => {
     const source = await publisherSources();
-    const calls = [...source.matchAll(/publishShellAction\(\s*([^;]*?)\)/gsu)]
+    // The application menu publishes through one helper, which takes the stamp
+    // from its callers.
+    const calls = [
+      ...source.matchAll(/\b(?:publishShellAction|inWindow)\(\s*([^;]*?)\)/gsu),
+    ]
       .map((match) => match[1] ?? "")
-      .filter((body) => !body.includes("action:"));
+      .filter((body) => !body.includes("action:") && body !== "action, source");
     expect(calls).toHaveLength(9);
     expect(
       calls.filter((body) => body.includes('"update-command"')),

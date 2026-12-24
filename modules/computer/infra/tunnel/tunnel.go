@@ -31,9 +31,6 @@ type Config struct {
 	// Readiness bounds the wait for a ready tunnel, from 100ms to 30s; zero
 	// means 10s.
 	Readiness time.Duration
-	// Recheck, when set, re-confirms the resources the client's MCP command
-	// runs from, before a configuration and before a start.
-	Recheck func(context.Context) error
 	// Report, when set, receives the lifecycle diagnostics. It is called with
 	// no lock of the supervisor held and must not block or call back.
 	Report func(client.TunnelReport)
@@ -57,6 +54,7 @@ type limits struct {
 	poll        time.Duration // Between readiness observations.
 	probe       time.Duration // Between questions whether a group is gone.
 	register    time.Duration // Stop: for a spawn under way.
+	held        time.Duration // Start: for an earlier client to let the lock go.
 	configure   time.Duration
 	doctor      time.Duration
 }
@@ -119,6 +117,12 @@ func New(config Config) (*Supervisor, error) {
 		config.Readiness = 10 * time.Second
 	}
 	config.Anchor = slices.Clone(config.Anchor)
+	return supervisor(config), nil
+}
+
+// supervisor is one over config as it stands, with the host and the bounds of
+// the product.
+func supervisor(config Config) *Supervisor {
 	return &Supervisor{
 		config: config,
 		system: system{
@@ -127,10 +131,10 @@ func New(config Config) (*Supervisor, error) {
 		},
 		limits: limits{
 			grace: 500 * time.Millisecond, kill: time.Second, startup: time.Second,
-			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second,
+			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second, held: 5 * time.Second,
 			configure: 15 * time.Second, doctor: time.Minute,
 		},
-	}, nil
+	}
 }
 
 func (s *Supervisor) State() client.TunnelState {

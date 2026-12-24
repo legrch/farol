@@ -182,7 +182,8 @@ func (c Calls) resume(ctx context.Context, body wire.ComputerResumeSignal) (*des
 	case "launch":
 		result, err := c.Connection.Launch(ctx, app.LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{
 			Environment: body.Launch.Environment, BuildEnvironment: body.Launch.BuildEnvironment,
-			PreviousRunClean: body.Launch.PreviousRunClean, Settled: body.Launch.Settled}})
+			PreviousRunClean: body.Launch.PreviousRunClean, Settled: body.Launch.Settled,
+			Successor: body.Launch.Successor != nil && *body.Launch.Successor}})
 		if err != nil {
 			return nil, err
 		}

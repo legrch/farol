@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import type { ProductConfigurationEvidence } from "../../pkg/product-settings/contract";
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { PreviousSelfTests } from "./previous";
 
 const reading = "Reading earlier results…";
@@ -28,6 +29,8 @@ export function DeepTestPrompt({
   snapshot,
   facade,
 }: Readonly<{ snapshot: WindowSnapshot; facade: RendererFacade }>) {
+  // Every result here is read from the engine.
+  if (engineDown(snapshot.engine)) return null;
   const evidence = snapshot.evidence?.value;
   const held =
     evidence?.kind === "chatgpt.deep-test-status"

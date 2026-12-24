@@ -49,7 +49,9 @@ func (o *Outcome) WithRefusalReason(explain func(code string) string) *Outcome {
 
 type Method struct {
 	// Trusted boot opts in only for handlers that await a reciprocal desktop
-	// capability. All existing owners remain serialized by default.
+	// capability. All existing owners remain serialized by default, and those
+	// that wire.AnsweredInOrder names always: New refuses them otherwise, also
+	// as Shared.
 	Concurrent bool
 	// Shared is a read that runs beside the other Shared calls of its
 	// connection, up to sharedCalls of them; one past that waits for a place,
@@ -97,16 +99,20 @@ func New(config Config) (*Server, error) {
 		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
 		}
+		// The desktop takes an answer to core.status for the proof that these
+		// were answered before it, which holds only on the reader's own path.
+		if (method.Concurrent || method.Shared) && wire.AnsweredInOrder(name) {
+			return nil, fmt.Errorf("%s is answered in order and cannot run beside others", name)
+		}
 		methods[name] = method
 	}
 	config.Methods = methods
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
 }
 
-// sharedCalls bounds the Shared calls one connection runs at once. The largest
-// of them, a search, holds one file of at most 8 MiB at a time, so eight hold
-// no more than the 64 MiB one search may read in all; it is also how many
-// calls a reciprocal exchange keeps under way.
+// sharedCalls bounds the Shared calls one connection runs at once, as many as
+// a reciprocal exchange keeps under way. What a call holds is bounded for the
+// engine by its owner, as the filesystem bounds its searches.
 const sharedCalls = 8
 
 // Serve owns the supplied pipe endpoints for its lifetime. Cancellation closes
