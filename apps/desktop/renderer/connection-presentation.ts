@@ -4,6 +4,12 @@ import { connectorVerificationInFlight } from "../../../src/ui/renderer/setup-ga
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { dependencyFences } from "../../../src/ui/renderer/command-eligibility";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
+import {
+  connectionFacts,
+  connectionState,
+  connectionTone,
+  connectionWords,
+} from "./tone";
 
 /** Presentation only. Current work and the last confirmed result stay distinct. */
 export function connectionPresentation(
@@ -46,88 +52,65 @@ export function connectionPresentation(
   const verifying = connectorVerificationInFlight(snapshot, local);
   const windowCurrent =
     snapshot.status === "current" && snapshot.runtime === "ready";
-  // A saved runtime that this core does not observe running is no connection:
-  // Farol is giving it back, or it will not try by itself.
-  const held =
-    connector?.runtime?.state === "ready" ||
-    connector?.runtime?.state === "unreachable";
+  const state = connectionState(
+    connectionFacts({
+      // What an out-of-date window holds of the runtime is not news.
+      runtime:
+        (windowCurrent ? snapshot.connectionRuntime : undefined) ?? "stopped",
+      saved: windowCurrent ? connector?.runtime?.state : undefined,
+      current: windowCurrent && computer.facts.runtimeCurrent,
+      limited: snapshot.independentSession === true,
+      // The app check of a verified app does not take its light away.
+      checking:
+        snapshot.status !== "unavailable" &&
+        snapshot.status !== "incompatible" &&
+        (snapshot.connectionChecking === true ||
+          snapshot.status === "starting" ||
+          snapshot.runtime === "starting" ||
+          verifying) &&
+        !(verifying && computer.externalAccessVerified),
+      transport: snapshot.connectionStatus?.state ?? null,
+    }),
+  );
   // While Go gives it back nothing may be saved: the start clears that first.
-  const restoring =
-    windowCurrent &&
-    (snapshot.connectionRuntime === "resuming" ||
-      (held && snapshot.connectionRuntime === "restoring"));
-  const notConnected =
-    windowCurrent &&
-    held &&
-    !restoring &&
-    !snapshot.independentSession &&
-    snapshot.connectionRuntime !== "running";
-  const transportState = snapshot.connectionStatus?.state ?? null;
-  // Failed transport stays attention even after the original expiry is gone.
-  const transportNeedsAttention =
-    !restoring &&
-    !notConnected &&
-    ["reconnecting", "unavailable", "action_required", "stopped"].includes(
-      transportState ?? "",
-    );
-  // The green light is the live tunnel runtime. A missing or expired server
-  // poll is not a user problem. Ping and the ChatGPT test must not be what
-  // turns the light on, and sign-in or workspace checks must not turn it off.
-  const tunnelLive =
-    windowCurrent && computer.facts.runtimeCurrent && !transportNeedsAttention;
-  const working =
-    !tunnelLive &&
-    !snapshot.independentSession &&
-    snapshot.status !== "unavailable" &&
-    snapshot.status !== "incompatible" &&
-    !transportNeedsAttention &&
-    (snapshot.connectionChecking === true ||
-      snapshot.status === "starting" ||
-      snapshot.runtime === "starting" ||
-      verifying) &&
-    !(verifying && computer.externalAccessVerified && !transportNeedsAttention);
-  const checking = restoring || working;
+  const restoring = state === "connecting-again";
+  const notConnected = state === "not-connected";
+  const transportNeedsAttention = state === "needs-attention";
+  const checking = connectionTone(state) === "checking";
+  // The green light is the live tunnel runtime. Ping and the ChatGPT test do
+  // not turn it on, and sign-in or workspace checks do not turn it off.
+  const connected = state === "connected";
   const setupFactsReady =
     computer.localConnectionCurrent &&
     !dependencyFences(snapshot, "computer", local).unknown &&
     setupRemembered;
-  const savedSetupReady = tunnelLive && setupFactsReady;
-  const connected = tunnelLive;
+  const savedSetupReady = connected && setupFactsReady;
   const unconfirmedSavedSetup = false;
   // What stands before every other word about the connection.
-  const unconnected = restoring
-    ? "Connecting again…"
-    : checking
-      ? "Checking connection…"
-      : notConnected
-        ? "Not connected"
-        : null;
-  const label = unconnected
-    ? unconnected
-    : transportNeedsAttention
-      ? "Connection needs attention"
-      : connected && computer.externalAccessVerified
-        ? "Connected — ChatGPT can reach this Mac"
-        : connected && setupRemembered
-          ? "Connected — ChatGPT setup is saved"
-          : connected
-            ? "Connected — tunnel is live"
-            : unconfirmedSavedSetup
-              ? "Connection not confirmed — ChatGPT setup is saved"
-              : computer.localConnectionCurrent
-                ? "Connection available — ChatGPT connection needs a check"
-                : "Not connected yet";
-  const text = unconnected
-    ? unconnected
-    : transportNeedsAttention
-      ? "Connection needs attention"
-      : connected
-        ? "Connected"
-        : unconfirmedSavedSetup
-          ? "Connection not confirmed"
-          : computer.localConnectionCurrent
-            ? "Connection available"
-            : "Not connected yet";
+  const words =
+    state === "connected" || state === "none" ? null : connectionWords[state];
+  const label = words
+    ? words
+    : connected && computer.externalAccessVerified
+      ? "Connected — ChatGPT can reach this Mac"
+      : connected && setupRemembered
+        ? "Connected — ChatGPT setup is saved"
+        : connected
+          ? "Connected — tunnel is live"
+          : unconfirmedSavedSetup
+            ? "Connection not confirmed — ChatGPT setup is saved"
+            : computer.localConnectionCurrent
+              ? "Connection available — ChatGPT connection needs a check"
+              : "Not connected yet";
+  const text = words
+    ? words
+    : connected
+      ? connectionWords.connected
+      : unconfirmedSavedSetup
+        ? "Connection not confirmed"
+        : computer.localConnectionCurrent
+          ? "Connection available"
+          : "Not connected yet";
   return {
     checking,
     connected,
@@ -136,7 +119,7 @@ export function connectionPresentation(
     label,
     text,
     savedSetupReady,
-    attention: !checking && !connected && !savedSetupReady,
+    attention: connectionTone(state) === "attention",
     transportNeedsAttention,
     unconfirmedSavedSetup,
   };
