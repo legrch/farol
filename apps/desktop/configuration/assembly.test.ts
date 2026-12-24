@@ -105,7 +105,7 @@ function fixture(
     deepTestAcknowledgements: new Map(),
     deepTestRequests: new Map(),
     readonlyAccountCommands: {},
-    lostChat: {},
+    lostChat: { answer: () => null },
     operationLedger: createOperationLedger(() => null),
   } as unknown as ConfigurationAssemblyPorts;
   return {
