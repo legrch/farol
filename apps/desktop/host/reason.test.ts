@@ -11,7 +11,6 @@ import {
   desktopStartupFailureNotice,
   runDesktopStartupBoundary,
   startupNoticeAllowed,
-  startupNotifier,
   terminateDesktopStartup,
 } from "./reason";
 import { BridgeError } from "../bridge/client";
@@ -33,21 +32,21 @@ describe("an app reopened by an update", () => {
 
 describe("startup notice interactivity", () => {
   it("allows the modal notice only for an interactive launch", () => {
-    expect(startupNoticeAllowed({})).toBe(true);
-    expect(startupNoticeAllowed({ CI: "false" })).toBe(true);
-    expect(startupNoticeAllowed({ FAROL_E2E: "1" })).toBe(false);
-    expect(startupNoticeAllowed({ FAROL_NONINTERACTIVE: "1" })).toBe(false);
-    expect(startupNoticeAllowed({ CI: "true" })).toBe(false);
-    expect(startupNoticeAllowed({ CI: "1" })).toBe(false);
+    expect(startupNoticeAllowed({}, [])).toBe(true);
+    expect(startupNoticeAllowed({ CI: "false" }, [])).toBe(true);
+    expect(startupNoticeAllowed({ FAROL_E2E: "1" }, [])).toBe(false);
+    expect(startupNoticeAllowed({ FAROL_NONINTERACTIVE: "1" }, [])).toBe(false);
+    expect(startupNoticeAllowed({ CI: "true" }, [])).toBe(false);
+    expect(startupNoticeAllowed({ CI: "1" }, [])).toBe(false);
   });
-});
 
-it("keeps the box away from a launch nobody is watching", () => {
-  const showErrorBox = vi.fn();
-  startupNotifier({ CI: "true" }, { showErrorBox })("title", "message");
-  expect(showErrorBox).not.toHaveBeenCalled();
-  startupNotifier({}, { showErrorBox })("title", "message");
-  expect(showErrorBox).toHaveBeenCalledExactlyOnceWith("title", "message");
+  // The packaged launchers rebuild the environment, so the arguments say it too.
+  it.each(["--owner-background-only", "--preview-window-mode=hidden"])(
+    "keeps the box away from a launch with %s",
+    (argument) => {
+      expect(startupNoticeAllowed({}, ["Farol", argument])).toBe(false);
+    },
+  );
 });
 
 describe("desktop startup failure boundary", () => {

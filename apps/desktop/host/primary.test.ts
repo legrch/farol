@@ -21,6 +21,8 @@ type Options = Readonly<{
   onAbort?: () => void;
   /** The splash is the only window, so closing it begins a Quit. */
   splashQuits?: boolean;
+  /** Electron is ready: the failure can be shown without holding the process. */
+  appReady?: boolean;
 }>;
 
 function deferred() {
@@ -43,6 +45,7 @@ function build(options: Options = {}) {
   const startup = deferred();
   const state = { ready: options.ready ?? true, quitting: false };
   let readiness: Promise<void> | undefined;
+  const dismissal = deferred();
   const ports: PrimaryStartupPorts = {
     primaryInstanceLock: options.lock ?? true,
     runtimeEnvironment: options.environment ?? "preview",
@@ -57,9 +60,17 @@ function build(options: Options = {}) {
         },
       } as NodeJS.Process["stderr"],
     },
-    app: { exit: (code) => void log.push(`exit:${code}`) },
+    app: {
+      exit: (code) => void log.push(`exit:${code}`),
+      isReady: () => options.appReady ?? false,
+    },
     dialog: {
       showErrorBox: (title) => void log.push(`dialog:${title}`),
+      showMessageBox: (async (box: { message: string }) => {
+        log.push(`sheet:${box.message}`);
+        await dismissal.promise;
+        return { response: 0, checkboxChecked: false };
+      }) as never,
     },
     startupStage: (stage: StartupStage) => void log.push(`stage:${stage}`),
     instance: () => ({
@@ -100,7 +111,15 @@ function build(options: Options = {}) {
             },
           },
   };
-  return { ports, log, stderr, startup, state, readiness: () => readiness };
+  return {
+    ports,
+    log,
+    stderr,
+    startup,
+    state,
+    dismissal,
+    readiness: () => readiness,
+  };
 }
 
 describe("primary startup", () => {
@@ -349,6 +368,33 @@ describe("primary startup", () => {
       );
       expect(quiet.log.at(-1)).toBe("exit:1");
     }
+  });
+
+  it.each(["--owner-background-only", "--preview-window-mode=hidden"])(
+    "shows nothing for a hidden launch that fails (%s)",
+    async (argument) => {
+      const { ports, log, startup } = build({ argv: ["farol", argument] });
+      runPrimaryStartup(ports);
+      startup.reject(new Error("PRIMARY_FAILED"));
+      await settle();
+      expect(log.some((entry) => entry.startsWith("dialog:"))).toBe(false);
+      expect(log.at(-1)).toBe("exit:1");
+    },
+  );
+
+  // A dialog that holds the process leaves a second launch unanswered, and it
+  // then shows a box of its own. Closing the splash, the only window, would
+  // begin a Quit under the open dialog.
+  it("once ready, shows the failure without holding the process and exits when it is dismissed", async () => {
+    const { ports, log, startup, dismissal } = build({ appReady: true });
+    runPrimaryStartup(ports);
+    startup.reject(new Error("PRIMARY_FAILED"));
+    await settle();
+    expect(log.at(-1)).toBe("sheet:Farol could not start");
+    expect(log).not.toContain("splash");
+    dismissal.resolve();
+    await settle();
+    expect(log.at(-1)).toBe("exit:1");
   });
 
   it("reads the core when startup fails, not when startup began", async () => {

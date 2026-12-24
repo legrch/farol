@@ -101,13 +101,16 @@ the recheck under the startup lease, the reopened app has no window. A click on
 its Dock icon raises `activate`, and that process then shows the "Farol is
 starting" splash. Opening the app again from Finder is expected to arrive the
 same way, but that has not been observed on a Mac. A second copy of the same
-build hears nothing from it for 10 seconds, says in a native notice that Farol is
-already running and may still be starting, and exits. A copy of another build is
-answered at once: its notice says that a different version of Farol is running
-and must be quit first. A launch that finds the startup lease held by an update
-or by maintenance is still refused without a notice, because it must leave at
-once. No notice is shown to a background-only or non-interactive launch, or by
-Dev.
+build is told after 5 seconds that Farol is still starting, and exits without a
+notice; the window opens in the running one when it can. A copy that hears
+nothing for 10 seconds asks for the instance lock again and looks at the startup
+lease: it says that Farol is already running only if the lock is still taken and
+the lease is free. A copy of another build is answered at once: its notice says
+that a different version of Farol is running and must be quit first, unless the
+running one is quitting or being updated. A launch that finds the startup lease
+held by an update or by maintenance is still refused without a notice, because it
+must leave at once. No notice is shown to a background-only, hidden or
+non-interactive launch, or by Dev.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
@@ -339,18 +342,21 @@ failure is logged and does not change the independently verified OTA outcome.
    another writer published meanwhile must describe this build, else startup
    fails. A failed write is the closed failure `UPDATE_ADOPTION_RECORD_UNWRITTEN`.
 
-Any failure writes nothing. Every startup failure is shown in a native error box
-with its code, since the process has no window yet, then the process exits 1;
-there is no retry loop. These four (network, release not found, tree mismatch,
+Any failure writes nothing. Every startup failure is shown natively with its
+code, since the process has no window yet, then the process exits 1; there is no
+retry loop. Before Electron is ready this is the modal error box; after it, a
+message box that does not hold the process, so that a second launch is still
+answered, and the exit follows its dismissal. These four (network, release not found, tree mismatch,
 release mismatch) and a few others have their own words; any other code gets a
 general text, and the developer's remedy stays on stderr. A launch beside a running
 update (`STARTUP_PROMOTION_BUSY`, `UPDATE_HELPER_EXIT_UNCONFIRMED`) shows nothing
 and leaves at once, so that it does not stand in the way of the new version. A
 second launch of the app says why it left, as described above, unless the running
 one answered `reopen-failed`.
-The box is modal, so a non-interactive launch (`FAROL_E2E=1`, a set `CI`,
-or `FAROL_NONINTERACTIVE=1`) gets no box and exits at once, with the same
-stderr report.
+Either waits for a person, so a non-interactive launch (`FAROL_E2E=1`, a set
+`CI`, `FAROL_NONINTERACTIVE=1`, `--owner-background-only` or
+`--preview-window-mode=hidden`) gets none and exits at once, with the same stderr
+report.
 Once the app is running, the shared-slot updater accepts the same valid record in
 `readAcceptedSource()` and reports no `UPDATE_SOURCE_IDENTITY_UNCONFIRMED`.
 

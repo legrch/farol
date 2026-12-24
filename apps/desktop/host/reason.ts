@@ -1,4 +1,3 @@
-import type { Dialog } from "electron";
 import type { DesktopEnvironment } from "./settings";
 import { BridgeError } from "../bridge/client";
 
@@ -262,24 +261,19 @@ export function desktopStartupFailureReport(
 }
 
 // A native notice is modal: it holds the exit until someone dismisses it. A
-// launch nobody is watching (E2E harness, CI, an explicit non-interactive
-// run) must never get one, or it would block instead of exiting.
-export function startupNoticeAllowed(env: NodeJS.ProcessEnv): boolean {
+// launch nobody is watching (E2E harness, CI, an explicit non-interactive or
+// hidden run) must never get one, or it would block instead of exiting.
+export function startupNoticeAllowed(
+  env: NodeJS.ProcessEnv,
+  argv: readonly string[],
+): boolean {
   return (
+    !argv.includes("--owner-background-only") &&
+    !argv.includes("--preview-window-mode=hidden") &&
     env.FAROL_E2E !== "1" &&
     env.FAROL_NONINTERACTIVE !== "1" &&
     (env.CI === undefined || env.CI === "" || env.CI === "false")
   );
-}
-
-/** The native error box, which a launch nobody is watching never gets. */
-export function startupNotifier(
-  env: NodeJS.ProcessEnv,
-  dialog: Pick<Dialog, "showErrorBox">,
-): (title: string, message: string) => void {
-  return (title, message) => {
-    if (startupNoticeAllowed(env)) dialog.showErrorBox(title, message);
-  };
 }
 
 export function terminateDesktopStartup(
@@ -290,10 +284,12 @@ export function terminateDesktopStartup(
     exit: (code: number) => void;
     // The native notice. It is shown once and never retried. It cannot skip the exit, but a modal notice
     // delays it until dismissed, so callers pass it only for an interactive
-    // launch (`startupNoticeAllowed`).
-    notify?: (title: string, message: string) => void;
+    // launch (`startupNoticeAllowed`). A notice that holds nothing answers with
+    // a promise, and the exit follows its dismissal.
+    notify?: (title: string, message: string) => void | Promise<unknown>;
   }>,
 ): void {
+  let shown: void | Promise<unknown> = undefined;
   try {
     sink.write(desktopStartupFailureReport(error, environment));
     const code = desktopStartupFailureCode(error);
@@ -303,7 +299,7 @@ export function terminateDesktopStartup(
     );
     if (notice && sink.notify) {
       try {
-        sink.notify(notice.title, notice.message);
+        shown = sink.notify(notice.title, notice.message);
       } catch {
         // The report above already carries the remedy; the exit still follows.
       }
@@ -312,6 +308,8 @@ export function terminateDesktopStartup(
     // Startup has not been accepted as ready, so there is no useful process
     // to keep alive. Electron's default uncaught-exception path can otherwise
     // show a native JavaScript dialog and leave the main process running.
-    sink.exit(1);
+    const leave = () => sink.exit(1);
+    if (shown instanceof Promise) void shown.then(leave, leave);
+    else leave();
   }
 }

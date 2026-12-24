@@ -20,6 +20,7 @@ import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
@@ -315,6 +316,8 @@ export function composeStatus(
       foreignAcknowledgementCount,
       dialog,
       env: process.env,
+      argv: process.argv,
+      promotionLeaseHeld: isPromotionLeaseHeldSync,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;

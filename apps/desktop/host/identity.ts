@@ -41,7 +41,7 @@ export function selectBootIdentity(ports: BootIdentityPorts) {
     terminateDesktopStartup(error, environment, {
       write: (message) => stderr.write(message),
       exit: (code) => exit(code),
-      ...(notify && startupNoticeAllowed(env) ? { notify } : {}),
+      ...(notify && startupNoticeAllowed(env, argv) ? { notify } : {}),
     });
   const runtimeEnvironment = (() => {
     try {
