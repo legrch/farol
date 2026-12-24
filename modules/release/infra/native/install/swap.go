@@ -85,11 +85,16 @@ func writeTree(root string, visit func(path string) error) error {
 }
 
 // WriteAhead writes the staged tree to the disk before the swap's limit starts.
-// It decides nothing and stops at the first failure: the placement flushes
-// again before the move, and that flush is the one that must succeed.
-func (f Files) WriteAhead(staged string) {
+// Its failure ends the installation: a failed write may be told only once, so
+// the placement's flush before the move can succeed over data that never
+// reached the disk. An absent tree has nothing to write and is left to the
+// swap, which refuses it under its own code.
+func (f Files) WriteAhead(staged string) error {
+	if _, err := os.Lstat(staged); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	flush := f.fileFlush()
-	_ = writeTree(staged, func(path string) error { return writeOut(path, flush) })
+	return writeTree(staged, func(path string) error { return writeOut(path, flush) })
 }
 
 func (f Files) fileFlush() func(*os.File) error {

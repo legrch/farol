@@ -25,12 +25,14 @@ type swapSpy struct {
 	err      error
 	ahead    string
 	aheadEnd time.Time
+	aheadErr error
 }
 
-func (s *swapSpy) writeAhead(staged string) {
+func (s *swapSpy) writeAhead(staged string) error {
 	s.ahead = staged
 	time.Sleep(10 * time.Millisecond)
 	s.aheadEnd = time.Now()
+	return s.aheadErr
 }
 
 func (s *swapSpy) swap(ctx context.Context, cmd installapp.SwapCommand) (*installapp.SwapResult, error) {
@@ -180,5 +182,15 @@ func TestRunReportsTheSwapError(t *testing.T) {
 		if code != 1 || out.Len() != 0 || diagnostics != text+"\n" || spy.calls != 1 {
 			t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics)
 		}
+	}
+}
+
+// The tree did not reach the disk, and a later flush may not say so again.
+func TestRunStopsWhenTheStagedTreeCannotBeWritten(t *testing.T) {
+	spy := &swapSpy{aheadErr: errors.New("input/output error")}
+	out := &output{}
+	code, diagnostics := run(t, spy, out, flags("/private/tmp/farol-evidence")...)
+	if code != 1 || spy.calls != 0 || out.Len() != 0 || diagnostics != "INSTALL_SWAP_UNAVAILABLE\n" {
+		t.Fatalf("code=%d calls=%d stdout=%q diagnostics=%q", code, spy.calls, out.String(), diagnostics)
 	}
 }
