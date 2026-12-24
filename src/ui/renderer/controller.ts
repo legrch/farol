@@ -669,12 +669,17 @@ export class WindowController implements RendererFacade {
     // Taken before the read: only a write that had ended by then is answered.
     const write = this.state.intents[GENERAL_WRITE];
     const receipt = await this.readback.refresh();
-    if (receipt.status === "adopted") this.answerGeneralWrite(write);
+    if (receipt.status === "adopted") this.answerWrite(write);
     return receipt;
   }
-  // The saved general settings were read, so an unconfirmed write of them holds
-  // nothing more. Nothing is sent again, and its own outcome stays as recorded.
-  private answerGeneralWrite(write: Intent | undefined): void {
+  // A folder check past its bound, which no read can confirm: the saved
+  // settings were read after it.
+  lapseFolderCheck(intention: string): void {
+    this.answerWrite(this.state.intents[intention]);
+  }
+  // The saved settings were read, so an unconfirmed write of them holds nothing
+  // more. Nothing is sent again, and its own outcome stays as recorded.
+  private answerWrite(write: Intent | undefined): void {
     if (
       !write ||
       !outcomeUnconfirmed(write) ||

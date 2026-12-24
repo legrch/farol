@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
 import {
   folderAccessChecked,
@@ -17,12 +17,19 @@ import type { PageProps } from "./page";
 
 export const folderSetupByWindow = new WeakMap<
   RendererFacade,
-  { access: GuidedWorkspaceAccess; busy: boolean }
+  {
+    access: GuidedWorkspaceAccess;
+    busy: boolean;
+    // A folder check stopped the connection and did not put it back.
+    stopped?: boolean;
+    connectFailed?: boolean;
+  }
 >();
 
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
   const [adding, setAdding] = useState(false);
+  const [, setConnects] = useState(0);
   let flow = folderSetupByWindow.get(facade);
   if (!flow) {
     flow = { access: new GuidedWorkspaceAccess(), busy: false };
@@ -77,7 +84,8 @@ export function Folders(props: PageProps) {
         )
       )
         return;
-      await folderFlow.access.run(
+      folderFlow.stopped = false;
+      const checked = await folderFlow.access.run(
         {
           settings: () => {
             const configuration = facade.getSnapshot().configuration;
@@ -130,6 +138,12 @@ export function Folders(props: PageProps) {
             : {}),
         },
         onboardingFacts(current.configuration.settings, current.buildId ?? ""),
+      );
+      // From before the pick: adding the folder may itself have stopped it.
+      noteStopped(
+        !checked.ok,
+        picking.configuration?.status === "ready" &&
+          picking.configuration.settings.connectors.secureMcp.runtime !== null,
       );
     } finally {
       folderFlow.busy = false;
@@ -226,7 +240,12 @@ export function Folders(props: PageProps) {
         current.configuration?.status === "ready"
           ? current.configuration.settings.computer
           : null;
-      await folderFlow.access.run(
+      folderFlow.stopped = false;
+      const wasRunning =
+        connectWhenConfigured ||
+        (current.configuration?.status === "ready" &&
+          current.configuration.settings.connectors.secureMcp.runtime !== null);
+      const checked = await folderFlow.access.run(
         {
           settings: () => {
             const value = facade.getSnapshot().configuration;
@@ -266,11 +285,36 @@ export function Folders(props: PageProps) {
           current.buildId ?? "",
         ),
       );
+      noteStopped(!checked.ok, wasRunning);
     } finally {
       folderFlow.busy = false;
       setAdding(false);
     }
   }
+  // The flow restarts the connection only after a check that passed.
+  function noteStopped(failed: boolean, wasRunning: boolean) {
+    folderFlow.stopped = failed && wasRunning;
+    folderFlow.connectFailed = false;
+  }
+  async function connect() {
+    folderFlow.connectFailed = false;
+    const result = await actions.run({ kind: "connector.start" });
+    // An unknown start says so itself, and is not called a failure here.
+    folderFlow.connectFailed = result?.state === "refused";
+    setConnects((count) => count + 1);
+  }
+  // A check whose record never came is read again once its bound has passed.
+  const lapsesAt = folderFlow.access.checkLapsesAt();
+  const refresh = useRef(actions.refresh);
+  refresh.current = actions.refresh;
+  useEffect(() => {
+    if (lapsesAt === null) return;
+    const timer = setTimeout(
+      () => void refresh.current(),
+      Math.max(0, lapsesAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [lapsesAt]);
   const paused =
     adding || folderFlow.busy || folderFlow.access.requiresReadback();
   const tooMany = folderLimitNotice(settings.computer.workspaces);
@@ -280,8 +324,39 @@ export function Folders(props: PageProps) {
     settings.computer.workspaces.every(
       (workspace) => workspace.gitHistoryApproved === true,
     );
+  // Once the connection is back, a later stop is not the folder check's.
+  if (!folderFlow.busy && settings.connectors.secureMcp.runtime !== null)
+    folderFlow.stopped = false;
+  const leftStopped =
+    folderFlow.stopped === true &&
+    !paused &&
+    !engineDown(snapshot.engine) &&
+    settings.connectors.secureMcp.runtime === null;
   return (
     <>
+      {folderFlow.access.checkLapsed() && (
+        <p className="description" role="status">
+          The last folder check was not confirmed. Each folder shows what is
+          saved; use Check access where it has not passed.
+        </p>
+      )}
+      {leftStopped && (
+        <div className="setup-result" role="alert">
+          <p>
+            {folderFlow.connectFailed
+              ? "Farol could not connect. Check the folder's access, then Connect again."
+              : "The connection to this Mac was stopped for the folder check and is still stopped."}
+          </p>
+          <button
+            type="button"
+            className="text-button"
+            disabled={!actions.allowed("connector.start")}
+            onClick={() => void connect()}
+          >
+            Connect
+          </button>
+        </div>
+      )}
       <div className="setup-workspaces" aria-label="Approved workspaces">
         {settings.computer.workspaces.map((workspace) => {
           const checked =
