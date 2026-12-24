@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// edited is d with its one folder changed.
-func edited(d *document.Object, path string, value any) *document.Object {
+// refolded is d with its one folder changed.
+func refolded(d *document.Object, path string, value any) *document.Object {
 	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
 	return d.With("computer.workspaces", []any{folder.With(path, value)})
 }
@@ -32,9 +32,9 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 	}{
 		"a folder removed, another added": {d.With("computer.workspaces", []any{}),
 			d.With("computer.workspaces", []any{folder, other}), d.With("computer.workspaces", []any{other})},
-		"read only":             {edited(d, "access", "read"), d.With("computer.name", "Desk"), edited(d, "access", "read").With("computer.name", "Desk")},
-		"no Git history":        {edited(d, "gitHistoryApproved", false), d, edited(d, "gitHistoryApproved", false)},
-		"a path beside another": {edited(d, "excludedPaths", []any{docRoot + "/a"}), edited(d, "excludedPaths", []any{docRoot + "/b"}), edited(d, "excludedPaths", []any{docRoot + "/b", docRoot + "/a"})},
+		"read only":             {refolded(d, "access", "read"), d.With("computer.name", "Desk"), refolded(d, "access", "read").With("computer.name", "Desk")},
+		"no Git history":        {refolded(d, "gitHistoryApproved", false), d, refolded(d, "gitHistoryApproved", false)},
+		"a path beside another": {refolded(d, "excludedPaths", []any{docRoot + "/a"}), refolded(d, "excludedPaths", []any{docRoot + "/b"}), refolded(d, "excludedPaths", []any{docRoot + "/b", docRoot + "/a"})},
 		"commands":              {d.With("computer.commands", "none"), d, d.With("computer.commands", "none")},
 		"fewer commands since":  {d.With("computer.commands", "verification"), d.With("computer.commands", "none"), d.With("computer.commands", "none")},
 		"the file policy":       {d.With("computer.filePolicy", ""), d, d.With("computer.filePolicy", "")},
@@ -66,5 +66,11 @@ func TestFewerCommandsReadsTheChoice(t *testing.T) {
 		if FewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
 			t.Error(name)
 		}
+	}
+}
+
+func TestNothingIsHeldOnlyWithoutBoth(t *testing.T) {
+	if !(HeldAccess{}).None() || (HeldAccess{Unknown: true}).None() || (HeldAccess{Lowered: []*document.Object{rich(t)}}).None() {
+		t.Fatal("what is held is misjudged")
 	}
 }

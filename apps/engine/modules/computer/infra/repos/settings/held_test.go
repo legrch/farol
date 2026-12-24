@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
@@ -17,12 +18,12 @@ func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
 		t.Fatal("held without a mark", held)
 	}
 	second := first.With("computer.name", "Desk")
-	if err := mark.Write(repo.HeldAccess{Lowered: []*document.Object{first, second}, Unknown: true}); err != nil {
+	if err := mark.Write(settings.HeldAccess{Lowered: []*document.Object{first, second}, Unknown: true}); err != nil {
 		t.Fatal(err)
 	}
 	// The writer that is lost still says what it could not save.
 	file.Fence()
-	if err := mark.Write(repo.HeldAccess{Lowered: []*document.Object{first, second}}); err != nil {
+	if err := mark.Write(settings.HeldAccess{Lowered: []*document.Object{first, second}}); err != nil {
 		t.Fatal(err)
 	}
 	held := mark.Read()
@@ -57,7 +58,7 @@ func TestAMarkThatIsNotReadIsUnknown(t *testing.T) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	whole := string(heldText(repo.HeldAccess{Lowered: []*document.Object{first}}))
+	whole := string(heldText(settings.HeldAccess{Lowered: []*document.Object{first}}))
 	for name, text := range map[string]string{
 		"empty":            "",
 		"cut":              whole[:len(whole)/2],
@@ -103,7 +104,7 @@ func TestAMarkThatIsNotReadIsUnknown(t *testing.T) {
 // What does not fit is held without its name, and never dropped.
 func TestAMarkThatDoesNotFitIsWrittenAsUnknown(t *testing.T) {
 	_, file, first := folder(t)
-	many := repo.HeldAccess{}
+	many := settings.HeldAccess{}
 	for size := 0; size <= heldMaximum; size += len(document.Compact(first)) {
 		many.Lowered = append(many.Lowered, first)
 	}
@@ -119,7 +120,7 @@ func TestAMarkThatDoesNotFitIsWrittenAsUnknown(t *testing.T) {
 // settings of every state.
 func TestTheSettingsAreReadBesideAMark(t *testing.T) {
 	_, file, first := folder(t)
-	if err := file.Held().Write(repo.HeldAccess{Unknown: true}); err != nil {
+	if err := file.Held().Write(settings.HeldAccess{Unknown: true}); err != nil {
 		t.Fatal(err)
 	}
 	if loaded, err := file.Load(); err != nil || loaded != nil {

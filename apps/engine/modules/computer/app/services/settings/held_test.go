@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -133,7 +132,7 @@ func TestWhatEndsAHold(t *testing.T) {
 
 // A mark that says no more than that something is held ends by his word alone.
 func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
-	w := &world{t: t, file: verified(t), mark: mark{held: repo.HeldAccess{Unknown: true}}}
+	w := &world{t: t, file: verified(t), mark: mark{held: rules.HeldAccess{Unknown: true}}}
 	s := relaunch(t, w)
 	for _, command := range []ChangeCommand{removal, another(true), rename} {
 		outcome(t, owned(t, s, command), Done, "")
@@ -172,7 +171,7 @@ func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, w := open(t, saved)
-	var held repo.HeldAccess
+	var held rules.HeldAccess
 	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
 	outcome(t, owned(t, s, ChangeCommand{Edit: excluding("/a/secrets")}), Done, "")
 	w.mark.held = held

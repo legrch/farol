@@ -33,12 +33,12 @@ func (f *File) Held() Mark { return Mark{f} }
 func (m Mark) path() string { return filepath.Join(m.beside.root, heldName) }
 
 // Read answers nothing held only where there is no mark.
-func (m Mark) Read() repo.HeldAccess {
-	unknown := repo.HeldAccess{Unknown: true}
+func (m Mark) Read() settings.HeldAccess {
+	unknown := settings.HeldAccess{Unknown: true}
 	file, err := os.OpenFile(m.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return repo.HeldAccess{}
+		return settings.HeldAccess{}
 	case err != nil:
 		return unknown
 	}
@@ -58,32 +58,32 @@ func (m Mark) Read() repo.HeldAccess {
 }
 
 // heldFrom reads exactly what heldText writes.
-func heldFrom(raw []byte) (repo.HeldAccess, error) {
+func heldFrom(raw []byte) (settings.HeldAccess, error) {
 	value, err := document.Decode(raw)
 	if err != nil {
-		return repo.HeldAccess{}, err
+		return settings.HeldAccess{}, err
 	}
 	mark, _ := value.(*document.Object)
 	entries, listed := mark.Get("lowered").([]any)
 	unknown, said := mark.Get("unknown").(bool)
 	if mark.Get("version") != heldVersion || !listed || !said || len(mark.Keys()) != 3 {
-		return repo.HeldAccess{}, settings.Corrupt
+		return settings.HeldAccess{}, settings.Corrupt
 	}
-	held := repo.HeldAccess{Unknown: unknown}
+	held := settings.HeldAccess{Unknown: unknown}
 	for _, entry := range entries {
 		lowered, err := document.Parse(entry)
 		if err != nil {
-			return repo.HeldAccess{}, err
+			return settings.HeldAccess{}, err
 		}
 		held.Lowered = append(held.Lowered, lowered)
 	}
 	if held.None() {
-		return repo.HeldAccess{}, settings.Corrupt
+		return settings.HeldAccess{}, settings.Corrupt
 	}
 	return held, nil
 }
 
-func heldText(held repo.HeldAccess) []byte {
+func heldText(held settings.HeldAccess) []byte {
 	lowered := make([]any, 0, len(held.Lowered))
 	for _, entry := range held.Lowered {
 		lowered = append(lowered, entry)
@@ -94,10 +94,10 @@ func heldText(held repo.HeldAccess) []byte {
 
 // Write replaces the mark through a synced sibling. What does not fit, or would
 // not be read back, is written as unknown.
-func (m Mark) Write(held repo.HeldAccess) error {
+func (m Mark) Write(held settings.HeldAccess) error {
 	raw := heldText(held)
 	if _, err := heldFrom(raw); err != nil || len(raw) > heldMaximum {
-		raw = heldText(repo.HeldAccess{Unknown: true})
+		raw = heldText(settings.HeldAccess{Unknown: true})
 	}
 	if err := m.beside.prepare(); err != nil {
 		return err

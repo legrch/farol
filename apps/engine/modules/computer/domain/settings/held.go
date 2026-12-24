@@ -6,6 +6,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
+// HeldAccess is what the owner took away while the saved settings may still
+// grant it.
+type HeldAccess struct {
+	// Lowered are the documents as he lowered them, one for each such change.
+	Lowered []*document.Object
+	// Unknown says that something is held and nobody can say what.
+	Unknown bool
+}
+
+// None reports that nothing is held.
+func (h HeldAccess) None() bool { return !h.Unknown && len(h.Lowered) == 0 }
+
 // commandChoices are the choices of the commands from the least to the most.
 var commandChoices = []string{"none", "verification", "workspace"}
 

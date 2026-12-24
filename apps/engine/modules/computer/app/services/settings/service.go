@@ -174,7 +174,7 @@ type Service struct {
 	// read, onDisk what it was last given to say, and recorded that it does.
 	announced          *document.Object
 	recalled, recorded bool
-	onDisk             repo.HeldAccess
+	onDisk             settings.HeldAccess
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool

@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -97,8 +96,8 @@ func (s *Service) over(before, next *document.Object, all bool) []reduction {
 
 // kept is what the mark is to hold now: the owner's reductions among asked, and
 // the one that is announced.
-func (s *Service) kept(asked []reduction) repo.HeldAccess {
-	var held repo.HeldAccess
+func (s *Service) kept(asked []reduction) settings.HeldAccess {
+	var held settings.HeldAccess
 	for _, one := range asked {
 		switch {
 		case !one.owner:
@@ -139,7 +138,7 @@ func (s *Service) record(asked []reduction) {
 	}
 }
 
-func sameHeld(a, b repo.HeldAccess) bool {
+func sameHeld(a, b settings.HeldAccess) bool {
 	within := func(all, some []*document.Object) bool {
 		return !slices.ContainsFunc(some, func(one *document.Object) bool {
 			return !slices.ContainsFunc(all, func(d *document.Object) bool { return alike(d, one) })
@@ -168,7 +167,7 @@ func (s *Service) recall() {
 	if s.onDisk.Unknown {
 		s.ask(nil, true)
 	}
-	s.hold()
+	s.withhold()
 }
 
 // compare ends what the document that was read shows as saved, for a start.
@@ -186,9 +185,9 @@ func (s *Service) compare() {
 	s.judge()
 }
 
-// hold withholds the approval over what an engine before this one, or a writer
+// withhold holds back the approval over what an engine before this one, or a writer
 // that is lost, left: what is published may still be there.
-func (s *Service) hold() {
+func (s *Service) withhold() {
 	s.inherited = true
 	s.mu.lock()
 	s.owed, s.heldBack = true, true
@@ -287,7 +286,7 @@ func (s *Service) miss(ctx context.Context, change settings.Change) {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		s.ask(nil, true)
-		s.hold()
+		s.withhold()
 		return
 	}
 	s.inherit(ctx, s.floored(saved), change)

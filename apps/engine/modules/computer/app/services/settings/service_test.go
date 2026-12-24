@@ -16,6 +16,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const (
@@ -81,14 +82,14 @@ type world struct {
 // mark is the mark of what is withheld, in memory: what it holds, the failures a
 // test gives it and what was asked of it.
 type mark struct {
-	held          repo.HeldAccess
+	held          settings.HeldAccess
 	write, remove error
 	asked         []string
 }
 
-func (m *mark) Read() repo.HeldAccess { return m.held }
+func (m *mark) Read() settings.HeldAccess { return m.held }
 
-func (m *mark) Write(held repo.HeldAccess) error {
+func (m *mark) Write(held settings.HeldAccess) error {
 	m.asked = append(m.asked, "write")
 	if m.write == nil {
 		m.held = held
@@ -99,7 +100,7 @@ func (m *mark) Write(held repo.HeldAccess) error {
 func (m *mark) Remove() error {
 	m.asked = append(m.asked, "remove")
 	if m.remove == nil {
-		m.held = repo.HeldAccess{}
+		m.held = settings.HeldAccess{}
 	}
 	return m.remove
 }
