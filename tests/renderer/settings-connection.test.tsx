@@ -474,6 +474,12 @@ describe("Setup Connect this Mac page", () => {
       "The previous connection is still closing. You may start again when it has closed.",
     );
     expect(h.button("Connect")!.disabled).toBe(true);
+    // The notice only asks the window to read the bootstrap again.
+    const read = vi.mocked(h.f.api.bootstrap).getMockImplementation()!;
+    vi.mocked(h.f.api.bootstrap).mockImplementation(async () => ({
+      ...(await read()),
+      configuration: told("closed"),
+    }));
     await act(async () => h.f.emit("configuration", told("closed")));
     expect(cause()).toBe(
       "The previous connection has closed. You may start again.",
