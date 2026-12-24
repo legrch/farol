@@ -11,6 +11,8 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
+const deliveryOperation = "00000000-0000-4000-8000-000000000003"
+
 type deliveryStoreFixture struct {
 	value        delivery.Snapshot
 	reads, saves int

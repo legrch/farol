@@ -159,6 +159,7 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 	}
 }
 
+const selfTestFileBefore = selftestsvc.FileBefore
 const selfTestFileAfter = selftestsvc.FileAfter
 
 func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }
