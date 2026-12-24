@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"golang.org/x/sys/unix"
 )
 
 // TestSearchPure* never opens a workspace, touches native storage or spawns a
@@ -60,10 +61,10 @@ func TestSearchPureLimitsAreIndependent(t *testing.T) {
 		t.Fatal("lost serialized-byte ceiling")
 	}
 	s = pureSearch(t, "hit")
+	s.lines("first.md", "hit")
 	s.deadline = time.Now().Add(-time.Second)
-	expectCode(t, s.lines("note.md", "hit"), "WORKSPACE_SEARCH_TIMEOUT")
-	if len(s.result.Matches) != 0 {
-		t.Fatal("deadline became absence")
+	if err := s.lines("note.md", "hit"); err != nil || len(s.result.Matches) != 1 || !s.result.ScanLimited || s.result.ResultLimited || !s.stop {
+		t.Fatalf("deadline lost what was found or became absence: %+v %v", s.result, err)
 	}
 	s = pureSearch(t, "hit")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -247,6 +248,33 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 			t.Fatalf("dropped matches: %+v %v", out, err)
 		}
 	})
+}
+
+// A walk that reaches its deadline keeps what it has proven.
+func TestSearchNativeDeadlineKeepsProvenMatches(t *testing.T) {
+	d := fixture(t)
+	if err := os.Mkdir(filepath.Join(d.Root, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.md", "sub/b.md", "z.md"} {
+		put(t, d, name, []byte("hit"))
+	}
+	w := New(d.Root + "-home")
+	p, err := w.parsePolicy(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _, err := openedRoot(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(root)
+	s := pureSearch(t, "hit")
+	s.workspace, s.root, s.policy = w, root, p
+	onRead(w, 2, func() { s.deadline = time.Now().Add(-time.Second) })
+	if err := s.directory(root, nil, nil, 0); err != nil || found(s.result) != "a.md" || !s.result.ScanLimited || s.result.ResultLimited {
+		t.Fatalf("deadline: %+v %v", s.result, err)
+	}
 }
 
 func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {

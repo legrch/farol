@@ -30,6 +30,10 @@ contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.
 It checks the five-second deadline between native operations. This is not a
 guarantee that an individual blocked filesystem syscall returns within five seconds.
+A search that reaches the deadline answers the matches it has proven, with
+`ScanLimited`; it no longer refuses with `WORKSPACE_SEARCH_TIMEOUT`, which the
+contracts still declare. A cancelled request, a lost right or an ended lease
+still answer nothing.
 
 `ResultLimited` and `ScanLimited` are independent. Neither a partial result nor
 an empty partial result proves absence. A file or directory below the selected

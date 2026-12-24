@@ -165,8 +165,9 @@ func (s *searchScan) checkpoint() error {
 	if err := cancelled(s.ctx); err != nil {
 		return err
 	}
+	// What was proven by the deadline is answered; the rest is a gap.
 	if !time.Now().Before(s.deadline) {
-		return refusal("WORKSPACE_SEARCH_TIMEOUT")
+		s.result.ScanLimited, s.stop = true, true
 	}
 	return nil
 }
