@@ -7,7 +7,6 @@ import type {
 import { WorkspaceReadDiagnosticSchema } from "../renderer/operations-contract";
 import { answered } from "../operations/observe";
 import { createHash, randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { BridgeError } from "./client.ts";
@@ -153,9 +152,12 @@ async function waited<
       (unread.some((bytes) => bytes > 0) && now - since >= readQuiet)
     )
       return answer;
-    await delay(readEvery);
+    await new Promise((resolve) => setTimeout(resolve, readEvery));
     if (await over()) return answer;
-    answer = await read({ ...first, requestId: randomUUID() });
+    const later = await read({ ...first, requestId: randomUUID() });
+    // A look that was never served takes nothing from the one already held.
+    if (later.status === "unavailable") return answer;
+    answer = later;
   }
 }
 
@@ -623,7 +625,7 @@ export function createGoComputerMcpServer(
       {
         title: "Read a retained workspace mutation",
         description:
-          "Read one existing operationId and exact workspace/path through the selected Go owner without executing or retrying the mutation. Original origin and publication remain unchanged, including after reconnect. memory_only is not durable publication.",
+          "Read one existing operationId and exact workspace/path through the selected Go owner without executing or retrying the mutation. Its publication is as it was recorded, also after a reconnect. memory_only is not durable publication.",
         inputSchema: z.strictObject(MutationTargetSchema),
         annotations,
       },
@@ -797,7 +799,11 @@ export function createGoComputerMcpServer(
                   next,
                 ),
               call,
-              async () => ctx.mcpReq.signal.aborted || (await stopping()),
+              // A process that is closing without a Stop waits no longer.
+              async () =>
+                ctx.mcpReq.signal.aborted ||
+                lifecycle?.closing === true ||
+                (await stopping()),
             ),
           input.operationId,
         ),
