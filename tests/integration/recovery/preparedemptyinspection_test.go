@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
@@ -70,7 +71,7 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root
 	for name, file := range files {
 		converted[name] = store.RecoveryFile(file)
 	}
-	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, recoverynative.Digests{}, BuildID)
+	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, recoverynative.Digests{}, boot.BuildID)
 }
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
@@ -145,7 +146,7 @@ func TestPreparedEmptyInspectionPurePendingExactCanonicalOriginal(t *testing.T) 
 func TestPreparedEmptyInspectionPureObservationBuildAndDiagnostic(t *testing.T) {
 	in, chat, head, life, result, files := preparedEmptyPureFixture(t)
 	v, err := preparedEmptyObservation(in, chat, head, life, result, files)
-	if err != nil || v.ObserverBuildID != BuildID || v.Publication.Binding.BuildID != in.Original.Selection.BuildID || v.ObserverBuildID == v.Publication.Binding.BuildID || v.NewChatRoot == in.Original.Selection.Current.ChatRoot || v.Acknowledgement.AckDigest != hex.EncodeToString(head.Digest[:]) || v.LifecycleSHA != hex.EncodeToString(life.SnapshotDigest[:]) {
+	if err != nil || v.ObserverBuildID != boot.BuildID || v.Publication.Binding.BuildID != in.Original.Selection.BuildID || v.ObserverBuildID == v.Publication.Binding.BuildID || v.NewChatRoot == in.Original.Selection.Current.ChatRoot || v.Acknowledgement.AckDigest != hex.EncodeToString(head.Digest[:]) || v.LifecycleSHA != hex.EncodeToString(life.SnapshotDigest[:]) {
 		t.Fatal("observer/original identity or canonical ACK differs", err)
 	}
 	// Inventory digest binds all retained metadata, independent of map order.
@@ -352,7 +353,7 @@ func TestNativeSeamPreparedEmptyObservationBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	inventory := sha256.Sum256([]byte(seamJSON(t, files)))
-	expected := seamInspection(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: recoveryAcknowledgement(ack),
+	expected := seamInspection(t, preparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: boot.BuildID, ProfileID: in.Original.Profile.ProfileID, Publication: publication, Acknowledgement: recoveryAcknowledgement(ack),
 		LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(inventory[:]), NewChatRoot: journal.Root{Device: uint64(chat.Dev), Inode: chat.Ino, OwnerUID: chat.Uid}})
 	if observed != expected {
 		t.Fatalf("prepared observation bytes changed:\n got %s\nwant %s", observed, expected)
@@ -430,14 +431,14 @@ func TestNativePreparedEmptyCommandBytesAndDeliveryFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"inspect-prepared-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			args := []string{"inspect-prepared-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 			out := &emptyRecoveryFaultOutput{}
 			if mode == "short" || mode == "error" {
 				out.fault = mode
 			}
 			input := &emptyRecoveryClosingInput{Reader: bytes.NewReader(raw)}
 			var diagnostics bytes.Buffer
-			code := Run(args, input, out, &diagnostics)
+			code := boot.Run(args, input, out, &diagnostics)
 			if out.closes != 0 || input.closes != 0 {
 				t.Fatal("caller's streams closed")
 			}

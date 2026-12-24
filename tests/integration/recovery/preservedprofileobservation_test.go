@@ -1,4 +1,4 @@
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/boot"
 )
 
 func TestPreservedProfileObservationCommandRejectsBeforeIO(t *testing.T) {
@@ -21,7 +23,7 @@ func TestPreservedProfileObservationCommandRejectsBeforeIO(t *testing.T) {
 	if code := runPreservedProfileObservation(args, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
 		t.Fatal("installed namespace reached observation", code)
 	}
-	if code := Run([]string{"observe-preserved-profile"}, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
+	if code := boot.Run([]string{"observe-preserved-profile"}, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
 		t.Fatal("missing observation dispatch", code)
 	}
 }

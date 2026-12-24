@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"encoding/json"

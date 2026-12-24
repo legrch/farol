@@ -69,15 +69,7 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.
 func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *nativeRuntime) {
-	return retirementStorageFixtureAt(t, mutations, false)
-}
-func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
-	return retirementStorageFixtureOwnerAt(t, mutations, desktopLayout, "owner", false, desktopName...)
-}
-
-func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
-	t.Helper()
-	return retirementStorageFixtureAs(t, mutations, desktopLayout, ownerID, retain, func(*NativeLaunch) {}, desktopName...)
+	return retirementStorageFixtureAs(t, mutations, false, "owner", false, func(*NativeLaunch) {})
 }
 
 // retirementStorageFixtureAs changes the launch before its runtime is built.

@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
@@ -21,7 +22,7 @@ import (
 // models a journal that was always empty; this is never a recovery action.
 func installedEmptyRecoveryFixture(t *testing.T) emptyRecoveryInspectionInput {
 	t.Helper()
-	in := emptyRecoveryFixtureNamed(t, true, false, "io.github.legrch.farol")
+	in := emptyRecoveryFixtureNamed(t, false, "io.github.legrch.farol")
 	for _, expected := range in.Mutations {
 		if err := os.Remove(filepath.Join(in.Profile.Root, "computer", "mutations", expected.Key)); err != nil {
 			t.Fatal(err)
@@ -126,7 +127,7 @@ func TestNativeInstalledEmptyPreparationRequiresItsOwnModeAndOriginalACK(t *test
 			if err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 			var diagnostics bytes.Buffer
 			dev := &emptyRecoveryCommandPeer{input: bytes.NewReader(append(raw, '\n'))}
 			if code := runEmptyRecoveryPreparation(args, dev, dev, &diagnostics); code != 2 || dev.publications != 0 {

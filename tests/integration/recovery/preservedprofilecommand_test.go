@@ -1,4 +1,4 @@
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -7,6 +7,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -60,7 +62,9 @@ func runPreservedProfileDiscovery(args []string, in io.Reader, out, diagnostics 
 }
 
 // preservedRecovery is the preservation role as boot registers it.
-func preservedRecovery() recoverycommand.Dependencies { return ChatPreservation(BuildID) }
+func preservedRecovery() recoverycommand.Dependencies {
+	return container.ChatPreservation(boot.BuildID)
+}
 
 // preservedDeadlineRecovery is the composition whose deadline starts at entry,
 // Timeout before deadline. The removed private deadline seam compared its
@@ -106,7 +110,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 // preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: desktop.ValidID, BuildID: boot.BuildID, Now: time.Now})
 }
 
 func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
@@ -174,7 +178,7 @@ func (w *preservedCommandOutput) SetWriteDeadline(deadline time.Time) error {
 }
 
 func preservedCommandArgs() []string {
-	return []string{"--profile", "synthetic", "--profile-root", "/private/tmp/Farol Dev/farol-state/go-core", "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+	return []string{"--profile", "synthetic", "--profile-root", "/private/tmp/Farol Dev/farol-state/go-core", "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 }
 
 type preservedCommandUntouched struct{}

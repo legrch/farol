@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
@@ -60,13 +61,13 @@ func TestNativeEmptyRecoveryPreparationPreservesAndRetiresNewOwner(t *testing.T)
 	if _, err := prepareEmptyRecovery(context.Background(), in, func(domainhandoff.Publication) error { t.Fatal("replayed ACK"); return nil }); err == nil {
 		t.Fatal("recovery replay")
 	}
-	launch := NativeLaunch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: in.Profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "normal-next-host", ChildLaunchID: "normal-next-child", PreviousHostDrainConfirmed: true}
-	if runtime, err := NewNativeRuntime(context.Background(), launch, "normal-next", BuildID); err == nil {
+	launch := role.Launch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: in.Profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "normal-next-host", ChildLaunchID: "normal-next-child", PreviousHostDrainConfirmed: true}
+	if runtime, err := role.Open(context.Background(), launch, "normal-next"); err == nil {
 		runtime.Close()
 		t.Fatal("pending maintenance permitted runtime")
 	}
 	terminal := wire.CoreTerminalObservation{HandoffId: ack.HandoffId, ReceiptDigest: ack.ReceiptDigest, AckDigest: ack.AckDigest, BackendGeneration: in.Selection.Next.BackendGeneration, HostLifetimeId: in.Selection.HostLifetimeID, ChildLaunchId: in.Selection.ChildLaunchID, ExitCode: "0", Signal: "", Forced: false}
-	if err := recordNativeTerminal(context.Background(), profile.Binding(in.Profile), terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+	if err := role.Record(context.Background(), launch, terminal, role.Known); err != nil {
 		t.Fatal(err)
 	}
 	// Explicit qualified-host completion fixture. No fake Quit and no deletion
@@ -74,7 +75,7 @@ func TestNativeEmptyRecoveryPreparationPreservesAndRetiresNewOwner(t *testing.T)
 	if err := os.Rename(emptyRecoveryPendingPath(in.Profile.Root), filepath.Join(old.Path, "maintenance-intent.json")); err != nil {
 		t.Fatal(err)
 	}
-	next, err := NewNativeRuntime(context.Background(), launch, "normal-next", BuildID)
+	next, err := role.Open(context.Background(), launch, "normal-next")
 	if err != nil {
 		t.Fatal(err)
 	}

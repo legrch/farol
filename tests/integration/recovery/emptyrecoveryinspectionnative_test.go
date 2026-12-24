@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -19,64 +19,42 @@ import (
 	"testing"
 	"time"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 )
 
 // Real native stores/claims and original empty Retire/Capture. The previous
 // child terminal is an explicit fixture, not host/process/maintenance proof.
 func emptyRecoveryFixture(t *testing.T) emptyRecoveryInspectionInput {
-	return emptyRecoveryFixtureAt(t, true)
-}
-func emptyRecoveryFixtureAt(t *testing.T, desktopLayout bool) emptyRecoveryInspectionInput {
-	return emptyRecoveryFixtureStateAt(t, desktopLayout, false)
-}
-func emptyRecoveryFixtureStateAt(t *testing.T, desktopLayout, interrupted bool, unacknowledged ...bool) emptyRecoveryInspectionInput {
-	return emptyRecoveryFixtureNamed(t, desktopLayout, interrupted, "Farol Dev", unacknowledged...)
-}
-func emptyRecoveryFixtureNamed(t *testing.T, desktopLayout, interrupted bool, name string, unacknowledged ...bool) emptyRecoveryInspectionInput {
-	return emptyRecoveryFixtureWithMutations(t, desktopLayout, interrupted, name, true, unacknowledged...)
+	return emptyRecoveryFixtureNamed(t, false, "Farol Dev")
 }
 
-func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted bool, name string, mutations bool, unacknowledged ...bool) emptyRecoveryInspectionInput {
-	fiveResults := interrupted || len(unacknowledged) == 1 && unacknowledged[0]
+// emptyRecoveryFixtureNamed is the closed profile of the desktop called name.
+// An interrupted one has retired without a recorded exit.
+func emptyRecoveryFixtureNamed(t *testing.T, interrupted bool, name string) emptyRecoveryInspectionInput {
 	t.Helper()
-	launch, runtime := retirementStorageFixtureAt(t, true, desktopLayout, name)
-	terminal := preparedTerminal(t, runtime)
-	if err := recordNativeTerminal(context.Background(), launch.Profile, terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+	launch := mutableProfile(t, "owner", name)
+	terminal := role.Start(t, launch, role.Generation).Retire(t, "handoff-1")
+	if err := role.Record(context.Background(), launch, terminal, role.Known); err != nil {
 		t.Fatal(err)
 	}
 	launch.StoreMode = "open"
 	launch.PreviousHostDrainConfirmed = true
 	launch.HostLifetimeID = "failed-host"
 	launch.ChildLaunchID = "failed-child"
-	current, err := NewNativeRuntime(context.Background(), launch, "failed-current", BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	current := role.Start(t, launch, "failed-current")
 	if interrupted {
-		// This in-process fixture has no desktop Settings responder. Preserve
-		// the same explicit store double used by the first fixture lifetime.
-		withDeliveryStore(t, current, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
-		prepared := retirementCall(t, current, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "interrupted-handoff"})
-		var publication wire.CoreRetirementPrepared
-		if prepared.Status != "ok" || json.Unmarshal(prepared.Data, &publication) != nil {
-			t.Fatal("interrupted prepare", prepared.Status)
-		}
-		ack := retirementCall(t, current, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
-		if ack.Status != "ok" {
-			t.Fatal("interrupted ACK", ack.Status)
-		}
+		_ = current.Retire(t, "interrupted-handoff") // Its exit is not recorded.
 	}
 	if err := current.Close(); err != nil {
 		t.Fatal(err)
@@ -112,18 +90,15 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	}
 	expected := make([]mutationrepo.ExpectedSettledRecord, 0, 2)
 	kinds := []domain.Kind{domain.WriteKind, domain.EditKind}
-	if fiveResults {
+	if interrupted {
 		kinds = append(kinds, domain.WriteKind, domain.EditKind, domain.EditKind)
-	}
-	if !mutations {
-		kinds = nil
 	}
 	for index, kind := range kinds {
 		operation := string(kind) + "-fixture"
-		if fiveResults {
+		if interrupted {
 			operation += "-" + strconv.Itoa(index)
 		}
-		b := domain.Binding{Identity: domain.Identity{Scope: domain.ScopeConnector, OperationID: operation, OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: operation + ".md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: BuildID, BackendGeneration: "failed-current", RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: operation, TaskEpoch: 1, Generation: 1, Operation: kind}}
+		b := domain.Binding{Identity: domain.Identity{Scope: domain.ScopeConnector, OperationID: operation, OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: operation + ".md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: boot.BuildID, BackendGeneration: "failed-current", RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: operation, TaskEpoch: 1, Generation: 1, Operation: kind}}
 		prepared, err := domain.NewPrepared(b)
 		if err != nil {
 			t.Fatal(err)
@@ -138,7 +113,7 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 			receipt.BeforeSHA256 = &hash
 		}
 		completed, err := prepared.Complete(receipt)
-		if fiveResults && index == 4 {
+		if interrupted && index == 4 {
 			completed, err = prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
 		}
 		if err != nil {
@@ -170,11 +145,10 @@ func emptyRecoveryFixtureWithMutations(t *testing.T, desktopLayout, interrupted 
 	} else {
 		binding = head.Record.Consumption.NextBinding
 	}
-	in := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerSettledRecord](t, expected), Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	in := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerSettledRecord](t, expected), Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: binding, HeadDigest: head.Digest, LifecycleDigest: l.SnapshotDigest, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "maintenance"}, BuildID: boot.BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 	if interrupted {
 		in.Interrupted = &interruptedRetirementInput{OriginalHandoffID: head.Record.Publication.HandoffID, ExpectedACKDigest: head.Digest}
 	}
-	in.UnacknowledgedDev = !interrupted && fiveResults
 	return in
 }
 
@@ -264,9 +238,9 @@ func TestNativeEmptyRecoveryInspectionCommandUsesBoundedReadonlyProjection(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+	args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 	var out, diagnostics bytes.Buffer
-	if code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 {
+	if code := boot.Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	var projected struct {
@@ -402,7 +376,7 @@ func seamSortedRetained(t *testing.T, records any) []seamRetained {
 func TestNativeSeamEmptyRecoveryObservationAndOutputBytes(t *testing.T) {
 	for _, mode := range []string{"settled", "interrupted"} {
 		t.Run(mode, func(t *testing.T) {
-			in := emptyRecoveryFixtureStateAt(t, true, mode == "interrupted")
+			in := emptyRecoveryFixtureNamed(t, mode == "interrupted", "Farol Dev")
 			computer := filepath.Join(in.Profile.Root, "computer")
 			var access, retained string
 			visits := 0
@@ -444,9 +418,9 @@ func TestNativeSeamEmptyRecoveryObservationAndOutputBytes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 			var out, diagnostics bytes.Buffer
-			if code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+			if code := boot.Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 				t.Fatal(code, diagnostics.String())
 			}
 			var rows []string
@@ -454,7 +428,7 @@ func TestNativeSeamEmptyRecoveryObservationAndOutputBytes(t *testing.T) {
 				rows = append(rows, fmt.Sprintf(`{"key":%q,"sha256":%q}`, r.Key, r.SHA256))
 			}
 			expected := fmt.Sprintf(`{"schema":"farol-empty-recovery-inspection/1","inspectionBuildId":%q,"profileId":%q,"observedChatGeneration":%q,"chatHandoffSha256":%q,"chatLifecycleSha256":%q,"computerAccessSha256":%q,"emptyHandoffSteps":4,"retainedMutationResults":[%s],"recoveryAuthorized":false}`+"\n",
-				BuildID, binding.ProfileID, in.Selection.Current.BackendGeneration, hex.EncodeToString(in.Selection.HeadDigest[:]), hex.EncodeToString(in.Selection.LifecycleDigest[:]), hex.EncodeToString(in.AccessDigest[:]), strings.Join(rows, ","))
+				boot.BuildID, binding.ProfileID, in.Selection.Current.BackendGeneration, hex.EncodeToString(in.Selection.HeadDigest[:]), hex.EncodeToString(in.Selection.LifecycleDigest[:]), hex.EncodeToString(in.AccessDigest[:]), strings.Join(rows, ","))
 			if out.String() != expected {
 				t.Fatalf("command bytes changed:\n got %q\nwant %q", out.String(), expected)
 			}
@@ -558,7 +532,7 @@ func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 			out := &emptyRecoveryFaultOutput{fault: fault}
 			if fault == "late-change" {
 				out.fault = ""
@@ -570,7 +544,7 @@ func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
 			}
 			input := &emptyRecoveryClosingInput{Reader: bytes.NewReader(raw)}
 			var diagnostics bytes.Buffer
-			if code := Run(args, input, out, &diagnostics); code != 1 || diagnostics.String() != "EMPTY_RECOVERY_INSPECTION_REFUSED\n" || out.writes != 1 || out.closes != 0 || input.closes != 0 {
+			if code := boot.Run(args, input, out, &diagnostics); code != 1 || diagnostics.String() != "EMPTY_RECOVERY_INSPECTION_REFUSED\n" || out.writes != 1 || out.closes != 0 || input.closes != 0 {
 				t.Fatal(code, diagnostics.String(), out.writes, out.closes, input.closes)
 			}
 			switch fault {
@@ -624,10 +598,10 @@ func TestNativeEmptyRecoveryInspectionCommandDeliveryFailures(t *testing.T) {
 		}); err != nil || fillErr != nil || !full {
 			t.Fatal("observer not full", err, fillErr)
 		}
-		args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+		args := []string{"inspect-empty-recovery", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 		var diagnostics bytes.Buffer
 		result := make(chan int, 1)
-		go func() { result <- Run(args, io.NopCloser(bytes.NewReader(raw)), output, &diagnostics) }()
+		go func() { result <- boot.Run(args, io.NopCloser(bytes.NewReader(raw)), output, &diagnostics) }()
 		select {
 		case code := <-result:
 			t.Fatal("full observer did not hold the command", code)

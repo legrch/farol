@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"context"
@@ -50,7 +50,7 @@ func interruptedComputerSnapshot(t *testing.T, root string) map[string]string {
 func TestNativeInterruptedRetirementPreparation(t *testing.T) {
 	for _, scenario := range []string{"preserve", "wrong-ACK", "wrong-profile", "changed-head", "archive-exists", "lost-new-ACK", "late-archive-change"} {
 		t.Run(scenario, func(t *testing.T) {
-			in := emptyRecoveryFixtureStateAt(t, true, true)
+			in := emptyRecoveryFixtureNamed(t, true, "Farol Dev")
 			old := profile.Root{Path: filepath.Join(in.Profile.Root, "chat"), ProfileID: in.Profile.ProfileID, Device: in.Selection.Current.ChatRoot.Device, Inode: in.Selection.Current.ChatRoot.Inode, OwnerUID: in.Selection.Current.ChatRoot.OwnerUID}
 			before, err := emptyRecoveryArchiveFiles(context.Background(), old)
 			if err != nil {

@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bufio"
@@ -18,10 +18,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
@@ -104,7 +106,7 @@ func TestNativeEmptyRecoveryPreparationDeadlineUnwindsOwnedPipes(t *testing.T) {
 					t.Fatal("output pipe did not reach backpressure")
 				}
 			}
-			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 			result := make(chan int, 1)
 			started := time.Now()
 			joined := false
@@ -202,7 +204,7 @@ func TestNativeEmptyRecoveryPreparationCommandRequiresSeparateExactACK(t *testin
 				t.Fatal(err)
 			}
 			peer := &emptyRecoveryCommandPeer{input: bytes.NewReader(append(raw, '\n')), wrong: wrong}
-			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 			var diagnostics bytes.Buffer
 			code := runEmptyRecoveryPreparation(args, peer, peer, &diagnostics)
 			if peer.publications != 1 || (!wrong && code != 0) || (wrong && code != 1) {
@@ -249,7 +251,7 @@ func TestNativeEmptyRecoveryPreparationRejectsShortOutput(t *testing.T) {
 			}
 			peer := &emptyRecoveryCommandPeer{input: bytes.NewReader(append(raw, '\n'))}
 			out := &shortRecoveryOutput{emptyRecoveryCommandPeer: peer, shortAt: test.shortAt}
-			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 			var diagnostics bytes.Buffer
 			code := runEmptyRecoveryPreparation(args, peer, out, &diagnostics)
 			if code != 1 || out.writes != test.shortAt || peer.publications != 1 || peer.ack == nil {
@@ -315,7 +317,7 @@ func (h *emptyRecoveryScriptedHost) Write(b []byte) (int, error) {
 }
 
 func emptyRecoveryPreparationArgs(profile profile.Binding) []string {
-	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 }
 
 // emptyRecoveryFrame is the selection as the host sends it: no Profile, one line.
@@ -391,7 +393,7 @@ func emptyRecoveryNewHead(t *testing.T, hosted profile.Binding) (*repo.HandoffHe
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := handoffrepo.New(context.Background(), handoffRoots(NativeLaunch{Profile: hosted}, chat))
+	repo, err := handoffrepo.New(context.Background(), handoffRoots(role.Launch{Profile: hosted}, chat))
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +419,7 @@ func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecovery
 		t.Fatal("publication line", err)
 	}
 	p, s := line.Publication, in.Selection
-	if p.HandoffID != s.OperationID || p.Binding.ProfileID != profile.ProfileID || p.Binding.BackendGeneration != s.Next.BackendGeneration || p.Binding.BuildID != BuildID || p.Binding.HostLifetimeID != s.HostLifetimeID || p.Binding.ChildLaunchID != s.ChildLaunchID || p.Binding.ParentRoot != s.Current.ParentRoot || p.Binding.ChatRoot == s.Current.ChatRoot || p.ReceiptDigest == ([32]byte{}) {
+	if p.HandoffID != s.OperationID || p.Binding.ProfileID != profile.ProfileID || p.Binding.BackendGeneration != s.Next.BackendGeneration || p.Binding.BuildID != boot.BuildID || p.Binding.HostLifetimeID != s.HostLifetimeID || p.Binding.ChildLaunchID != s.ChildLaunchID || p.Binding.ParentRoot != s.Current.ParentRoot || p.Binding.ChatRoot == s.Current.ChatRoot || p.ReceiptDigest == ([32]byte{}) {
 		t.Fatalf("publication does not bind the selection: %+v", p)
 	}
 	return p
@@ -425,11 +427,11 @@ func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecovery
 
 func emptyRecoveryPreparedLine(p handoff.Publication) string {
 	raw, _ := json.Marshal(p)
-	return fmt.Sprintf(`{"schema":"farol-empty-recovery-prepared/1","buildId":%q,"publication":%s}`+"\n", BuildID, raw)
+	return fmt.Sprintf(`{"schema":"farol-empty-recovery-prepared/1","buildId":%q,"publication":%s}`+"\n", boot.BuildID, raw)
 }
 
 func emptyRecoveryAcknowledgedLine(p handoff.Publication, head [32]byte) string {
-	return fmt.Sprintf(`{"schema":"farol-empty-recovery-acknowledged/1","buildId":%q,"acknowledgement":{"handoffId":%q,"receiptDigest":%q,"ackDigest":%q}}`+"\n", BuildID, p.HandoffID, hex.EncodeToString(p.ReceiptDigest[:]), hex.EncodeToString(head[:]))
+	return fmt.Sprintf(`{"schema":"farol-empty-recovery-acknowledged/1","buildId":%q,"acknowledgement":{"handoffId":%q,"receiptDigest":%q,"ackDigest":%q}}`+"\n", boot.BuildID, p.HandoffID, hex.EncodeToString(p.ReceiptDigest[:]), hex.EncodeToString(head[:]))
 }
 
 // Publication, then the exact host ACK, then the final acknowledgement: exact
