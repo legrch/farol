@@ -65,22 +65,57 @@ Provider terminal evidence and parent delivery acknowledgement remain separate.
 `Evidence` reads what the same stored items show of the work of one exact ended
 turn, under the checks of Observe; a running turn is refused. It has no caller
 and no wire shape: the result is a Go value with the lifecycle, the exit codes of
-the first 64 command items, counts of command, file change and other items, and a
-list of gaps. It holds no changed path, command line, output, file content or
-other vendor text. It follows at most 32 pages of 100 items.
+the first 64 command items, the names of changed files, counts of command, file
+change and other items, and a list of gaps. It follows at most 32 pages of 100
+items.
 
-Where an item shape comes from decides what it may hold. The host schema
-selection in `apps/desktop/hostschema` covers only `thread/items/list`, its
-entries (`turnId`, `item`) and the `agentMessage` item. The `commandExecution`
-and `fileChange` types and a command's `status` and `exitCode` are not covered by
-it: they are the names the execution events already read. An exit code is
-accepted as there, an integer 0 to 255 of a `completed` command. Nothing in the
-repository proves a field with a changed path or a command line, or that stored
-history keeps every command and change. Every answer therefore carries
-`changed_paths`, `command_lines` and `history_completeness`. `exit_codes` means
-some command has none, which includes one that ended in any other status;
-`other_items` means an item that is no command, file change or message may have
-done work; `truncated` means a bound was reached.
+**What it gives is what Codex reported, not what Farol saw.** Farol has seen no
+process exit and looks at no file, which is why the fields are called
+`ReportedCommands`, `ReportedExitCode` and `ReportedPaths`. A caller that shows
+them says so.
+
+- An exit code is an integer 0 to 255 of a command marked `completed` or
+  `failed`. A `declined` or `inProgress` one has none, and neither has a command
+  that could not be started, for which Codex stores -1.
+- A name is the `path`, and for a move also the `move_path`, of a file change
+  item marked `completed`; the diff is never decoded. It is given relative to the
+  writer root, and only when the stored path is absolute and clean, lies under
+  that root by name, and is at most 1024 bytes of valid text without control,
+  line-separating or text-direction characters. Every other mention is counted in
+  `UnnamedPathCount`. The first 64 distinct names are given. A name may be of a
+  file that a move or a delete took away.
+- A completed change that cannot be read makes the whole answer unknown.
+- Names are the owner's project data. They are only in the returned value; the
+  client logs and stores none, and the answer holds no command line, output, file
+  content or other vendor text.
+
+No path, command or file change field is part of the host schema selection in
+`apps/desktop/hostschema`, which covers only `thread/items/list`, its entries
+(`turnId`, `item`) and the `agentMessage` item. The shapes above are those of the
+schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
+exit code field gives no code, and a changed file change shape gives no answer.
+
+CLI 0.177.4 was run once on macOS with a temporary `CODEX_HOME`, no account and a
+scripted model on the loopback interface. It stored:
+
+| What happened                             | Stored                               |
+| ----------------------------------------- | ------------------------------------ |
+| `false`, `exit 3`, a missing program      | `failed` with 1, 3 and 127           |
+| a shell that killed itself                | `failed` with 137                    |
+| a working directory that does not exist   | `failed` with -1                     |
+| a patch with relative and `..` paths      | `completed`, absolute clean paths    |
+| a move                                    | old `path`, new `kind.move_path`     |
+| a patch that could not write one file     | `failed`, and another file written   |
+| a patch that did not match                | no item at all                       |
+| a command still running at the turn's end | no item until the command has exited |
+
+That is one version with one permission setting, and no refused approval: it is
+not a qualification of any host. So every answer carries `changed_paths` (commands
+write files, and a failed change may have written), `command_lines` (what ran is
+not read) and `history_completeness` (a late command is added afterwards, and
+nothing proves that history keeps everything). `exit_codes` means some command
+has none; `other_items` means an item that is no command, file change or message
+may have done work; `truncated` means a bound was reached.
 
 Task's profile lifetime claims this same lazy client for one read over the exact
 thread and turn of the existing Computer authority publication, which Root names

@@ -13,7 +13,8 @@ import (
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
-// The item shapes are source-only fixtures; they qualify no installed schema.
+// The item shapes are fixtures after what CLI 0.177.4 stored for a scripted
+// model; they qualify no installed schema.
 func evidenceItem(id, kind string, fields map[string]any) any {
 	item := map[string]any{"id": id, "type": kind}
 	for name, value := range fields {
@@ -24,6 +25,30 @@ func evidenceItem(id, kind string, fields map[string]any) any {
 
 func evidenceCommand(id, status string, exit any) any {
 	return evidenceItem(id, "commandExecution", map[string]any{"status": status, "exitCode": exit, "command": "PRIVATE_COMMAND", "aggregatedOutput": "PRIVATE_OUTPUT"})
+}
+
+func evidenceChange(id, status string, changes ...any) any {
+	return evidenceItem(id, "fileChange", map[string]any{"status": status, "changes": changes})
+}
+
+// pathChange is one entry of a file change item. move is the new name of an
+// updated file and is left out when empty.
+func pathChange(action, path, move string) any {
+	kind := map[string]any{"type": action}
+	if action == "update" {
+		kind["move_path"] = nil
+		if move != "" {
+			kind["move_path"] = move
+		}
+	}
+	return map[string]any{"path": path, "kind": kind, "diff": "PRIVATE_DIFF"}
+}
+
+// inRoot is a stored path under the writer root of the fixtures.
+func inRoot(name string) string { return testSelection().Binding.Writer.Path + "/" + name }
+
+func exited(code int) ReportedCommand {
+	return ReportedCommand{ReportedExitCode: code, HasExitCode: true}
 }
 
 func unprovenGaps(more ...Gap) []Gap {
@@ -47,8 +72,7 @@ func evidencePages(f *pipeFixture, status string, page func(int) (rows []any, cu
 	}
 }
 
-func TestSourceOnlyEvidenceHoldsCountsExitCodesAndGapsOnly(t *testing.T) {
-	change := map[string]any{"status": "completed", "changes": []any{map[string]any{"path": "PRIVATE_PATH", "diff": "PRIVATE_DIFF"}}}
+func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 	for _, test := range []struct {
 		name, status string
 		rows         []any
@@ -56,27 +80,41 @@ func TestSourceOnlyEvidenceHoldsCountsExitCodesAndGapsOnly(t *testing.T) {
 	}{
 		{name: "nothing recorded", status: "completed", rows: []any{},
 			want: Evidence{Lifecycle: task.Completed, Gaps: unprovenGaps()}},
-		{name: "settled exit codes", status: "failed", rows: []any{
+		{name: "settled work", status: "failed", rows: []any{
 			evidenceCommand("zero", "completed", 0),
+			evidenceCommand("false", "failed", 1),
+			evidenceCommand("exit", "failed", 3),
+			evidenceCommand("not-found", "failed", 127),
+			evidenceCommand("killed", "failed", 137),
 			evidenceCommand("last", "completed", 255),
-			evidenceItem("change", "fileChange", change),
+			evidenceChange("made", "completed", pathChange("add", inRoot("added.txt"), ""), pathChange("delete", inRoot("gone.txt"), "")),
+			evidenceChange("moved", "completed", pathChange("update", inRoot("added.txt"), inRoot("sub/moved.txt"))),
+			evidenceChange("edited", "completed", pathChange("update", inRoot("sub/moved.txt"), "")),
 			evidenceItem("claim", "agentMessage", map[string]any{"text": "PRIVATE_TEXT"}),
 			evidenceItem("ask", "userMessage", nil),
 			evidenceItem("thought", "reasoning", nil),
-		}, want: Evidence{Lifecycle: task.Failed, Commands: []Command{{HasExitCode: true}, {ExitCode: 255, HasExitCode: true}}, CommandCount: 2, FileChangeCount: 1, Gaps: unprovenGaps()}},
+		}, want: Evidence{Lifecycle: task.Failed,
+			ReportedCommands: []ReportedCommand{exited(0), exited(1), exited(3), exited(127), exited(137), exited(255)}, CommandCount: 6,
+			ReportedPaths: []string{"added.txt", "gone.txt", "sub/moved.txt"}, FileChangeCount: 3, Gaps: unprovenGaps()}},
 		{name: "unsettled work", status: "interrupted", rows: []any{
 			evidenceCommand("running", "inProgress", 0),
+			evidenceCommand("declined", "declined", 1),
 			evidenceCommand("other-status", "PRIVATE_STATUS", 1),
 			evidenceCommand("null", "completed", nil),
-			evidenceItem("absent", "commandExecution", map[string]any{"status": "completed"}),
-			evidenceCommand("negative", "completed", -1),
+			evidenceItem("absent", "commandExecution", map[string]any{"status": "failed"}),
+			evidenceCommand("not-started", "failed", -1),
 			evidenceCommand("large", "completed", 256),
 			evidenceCommand("fraction", "completed", 1.5),
 			evidenceCommand("text", "completed", "PRIVATE_CODE"),
 			evidenceCommand("known", "completed", 3),
+			evidenceChange("unapplied", "failed", pathChange("add", inRoot("PRIVATE_HALF"), "")),
+			evidenceChange("refused", "declined", pathChange("add", inRoot("PRIVATE_REFUSED"), "")),
+			evidenceChange("applying", "inProgress", pathChange("add", inRoot("PRIVATE_PENDING"), "")),
+			evidenceItem("unread", "fileChange", map[string]any{"status": "failed", "changes": "PRIVATE_SHAPE"}),
 			evidenceItem("tool", "mcpToolCall", map[string]any{"tool": "PRIVATE_TOOL"}),
 			evidenceItem("new", "PRIVATE_KIND", nil),
-		}, want: Evidence{Lifecycle: task.Interrupted, Commands: []Command{{}, {}, {}, {}, {}, {}, {}, {}, {ExitCode: 3, HasExitCode: true}}, CommandCount: 9, OtherCount: 2, Gaps: unprovenGaps(GapExitCodes, GapOtherItems)}},
+		}, want: Evidence{Lifecycle: task.Interrupted, ReportedCommands: []ReportedCommand{{}, {}, {}, {}, {}, {}, {}, {}, {}, exited(3)}, CommandCount: 10,
+			FileChangeCount: 4, OtherCount: 2, Gaps: unprovenGaps(GapExitCodes, GapOtherItems)}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, f := newFixture(t)
@@ -100,6 +138,90 @@ func TestSourceOnlyEvidenceHoldsCountsExitCodesAndGapsOnly(t *testing.T) {
 	}
 }
 
+// Only a printable name under the writer root is given; every other path is only
+// counted.
+func TestSourceOnlyEvidenceNamesOnlyPrintablePathsUnderTheRoot(t *testing.T) {
+	root := testSelection().Binding.Writer.Path
+	longest := strings.Repeat("n", maxPathBytes)
+	for name, test := range map[string]struct {
+		path string
+		want string
+	}{
+		"nested":                {path: inRoot("a/b.txt"), want: "a/b.txt"},
+		"dots that are a name":  {path: inRoot("..a/...b"), want: "..a/...b"},
+		"not ASCII":             {path: inRoot("каталог/файл.txt"), want: "каталог/файл.txt"},
+		"longest name":          {path: inRoot(longest), want: longest},
+		"too long":              {path: inRoot(longest + "n")},
+		"the root itself":       {path: root},
+		"above the root":        {path: "/fixture/PRIVATE"},
+		"beside the root":       {path: root + "-PRIVATE/file"},
+		"elsewhere":             {path: "/PRIVATE"},
+		"relative":              {path: "PRIVATE"},
+		"climbing":              {path: root + "/../PRIVATE"},
+		"not clean":             {path: root + "/a//PRIVATE"},
+		"empty":                 {path: ""},
+		"new line":              {path: inRoot("PRIVATE\nname")},
+		"escape":                {path: inRoot("PRIVATE\x1b[2J")},
+		"C1 control":            {path: inRoot("PRIVATE\u009b")},
+		"line separator":        {path: inRoot("PRIVATE\u2028")},
+		"reorders what follows": {path: inRoot("PRIVATE\u202etxt")},
+		"name that was lost":    {path: inRoot("PRIVATE\ufffd")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFixture(t)
+			rows := []any{evidenceChange("change", "completed", pathChange("add", test.path, ""))}
+			evidencePages(f, "completed", func(int) ([]any, any) { return rows, nil })
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			paths, unnamed := []string(nil), 1
+			if test.want != "" {
+				paths, unnamed = []string{test.want}, 0
+			}
+			if err != nil || !reflect.DeepEqual(got.ReportedPaths, paths) || got.UnnamedPathCount != unnamed || !reflect.DeepEqual(got.Gaps, unprovenGaps()) {
+				t.Fatalf("path: %q %d %v %v", got.ReportedPaths, got.UnnamedPathCount, got.Gaps, err)
+			}
+		})
+	}
+	t.Run("a move out of the root", func(t *testing.T) {
+		c, f := newFixture(t)
+		rows := []any{evidenceChange("change", "completed", pathChange("update", inRoot("kept"), "/PRIVATE"))}
+		evidencePages(f, "completed", func(int) ([]any, any) { return rows, nil })
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		if err != nil || !reflect.DeepEqual(got.ReportedPaths, []string{"kept"}) || got.UnnamedPathCount != 1 {
+			t.Fatalf("move: %q %d %v", got.ReportedPaths, got.UnnamedPathCount, err)
+		}
+	})
+}
+
+// A completed change that cannot be read makes the whole answer unknown: fewer
+// names would pass for fewer changes.
+func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
+	good := func(edit func(map[string]any)) any {
+		change := pathChange("update", inRoot("file"), inRoot("moved")).(map[string]any)
+		edit(change)
+		return []any{change}
+	}
+	for name, changes := range map[string]any{
+		"no list":             nil,
+		"not a list":          "PRIVATE",
+		"entry not an object": []any{"PRIVATE"},
+		"no path":             good(func(c map[string]any) { delete(c, "path") }),
+		"path not a string":   good(func(c map[string]any) { c["path"] = 7 }),
+		"no kind":             good(func(c map[string]any) { delete(c, "kind") }),
+		"unknown kind":        good(func(c map[string]any) { c["kind"] = map[string]any{"type": "PRIVATE"} }),
+		"move not a string":   good(func(c map[string]any) { c["kind"] = map[string]any{"type": "update", "move_path": 7} }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFixture(t)
+			rows := []any{evidenceItem("change", "fileChange", map[string]any{"status": "completed", "changes": changes})}
+			evidencePages(f, "completed", func(int) ([]any, any) { return rows, nil })
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, Evidence{}) {
+				t.Fatalf("disclosed in doubt: %+v %v", got, err)
+			}
+		})
+	}
+}
+
 func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 	t.Run("commands across pages", func(t *testing.T) {
 		c, f := newFixture(t)
@@ -114,12 +236,28 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			return rows, nil
 		})
 		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
-		if err != nil || got.CommandCount != 2*maxCommands || len(got.Commands) != maxCommands || got.Commands[maxCommands-1] != (Command{HasExitCode: true}) || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
-			t.Fatalf("bounded commands: %d %d %v %v", got.CommandCount, len(got.Commands), got.Gaps, err)
+		if err != nil || got.CommandCount != 2*maxCommands || len(got.ReportedCommands) != maxCommands || got.ReportedCommands[maxCommands-1] != exited(0) || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
+			t.Fatalf("bounded commands: %d %d %v %v", got.CommandCount, len(got.ReportedCommands), got.Gaps, err)
 		}
 		asked := f.seen("thread/items/list")
 		if len(asked) != 2 || !equals(asked[1].params, "cursor", "second") {
 			t.Fatal("cursor not followed")
+		}
+	})
+	t.Run("names", func(t *testing.T) {
+		c, f := newFixture(t)
+		evidencePages(f, "completed", func(int) ([]any, any) {
+			changes := []any{}
+			for i := range maxPaths + 2 {
+				changes = append(changes, pathChange("add", inRoot(fmt.Sprintf("file-%d", i)), ""))
+			}
+			// A name already given is not left out a second time.
+			changes = append(changes, pathChange("delete", inRoot("file-0"), ""))
+			return []any{evidenceChange("change", "completed", changes...)}, nil
+		})
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		if err != nil || len(got.ReportedPaths) != maxPaths || got.ReportedPaths[maxPaths-1] != fmt.Sprintf("file-%d", maxPaths-1) || got.UnnamedPathCount != 2 || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
+			t.Fatalf("bounded names: %d %d %v %v", len(got.ReportedPaths), got.UnnamedPathCount, got.Gaps, err)
 		}
 	})
 	t.Run("page limit", func(t *testing.T) {
