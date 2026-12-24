@@ -102,14 +102,15 @@ func (s *Service) clean() error {
 	return domain.Clean(fenced)
 }
 
-// revoke ends every prepared contract. wrote is set once a revocation was made.
+// revoke ends every prepared contract. It runs with the lifetime held alone.
+// wrote is set once a revocation was made.
 func (s *Service) revoke(wrote *bool) error {
 	entries, err := s.files.Entries()
 	if err != nil {
 		return err
 	}
 	return domain.Revocations(entries, func(prepared, revoked string) error {
-		if _, err := s.files.Marker(prepared); err != nil {
+		if _, err := s.files.Revocable(prepared); err != nil {
 			return err
 		}
 		created, err := s.files.Mark(revoked)
