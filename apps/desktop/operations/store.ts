@@ -643,13 +643,10 @@ export class OperationsStore implements OperationsRecorder {
       readPending: true,
     });
     const diagnostics = counted(read, this.diagnostics());
+    // What runs is known here, not read from the log: a gap in the log, which
+    // the counts say, hides none of it. Rows that are not current do.
     const untrusted =
-      this.closed ||
-      read.readPending === true ||
-      read.readIncomplete === true ||
-      read.corruptLines > 0 ||
-      diagnostics.writeFailures > 0 ||
-      diagnostics.droppedEntries > 0;
+      this.closed || read.readPending === true || read.readIncomplete === true;
     const snapshot: OperationsSnapshot = {
       ...read,
       ...diagnostics,

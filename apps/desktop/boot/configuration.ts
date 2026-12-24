@@ -1,5 +1,7 @@
 import { app, shell } from "electron";
+import { parseCoreArtifactDeclaration } from "../bridge/attested";
 import { assembleConfiguration } from "../configuration/assembly";
+import { supportHostFacts } from "../configuration/facts";
 import type { AuthorityStep } from "./authority";
 import { createSupportWithoutCore } from "../core/evidence";
 import { coreArtifactRoot } from "../core/start";
@@ -53,6 +55,17 @@ export function composeConfiguration(
           runtimeEnvironment,
         }),
     }),
+    supportHostFacts: () =>
+      supportHostFacts({
+        // Electron's alone; process.release would name the kernel's instead.
+        systemVersion: () => process.getSystemVersion?.(),
+        // Without a declaration it throws, and the report names no engine.
+        engine: () =>
+          parseCoreArtifactDeclaration(base.declarations.compiledGoCore),
+        update: () => done.installedUpdates.view,
+        tunnel: () => cells.connector.runtime.get()?.lastKnown() ?? null,
+        ends: done.recentEnds,
+      }),
     window: cells.view.window.get,
     runtime: cells.run.ready.get,
     runtimeState: cells.run.state.get,

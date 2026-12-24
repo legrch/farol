@@ -25,15 +25,22 @@ func (s *Service) next() (audit.Reference, bool) {
 	if s.Ends == nil {
 		return audit.Reference{}, false
 	}
-	if !s.known {
-		read := s.read(s.current())
-		if read.Incomplete || read.Corrupt > 0 {
-			return audit.Reference{}, false
-		}
-		s.executions = slices.DeleteFunc(slices.Clone(read.Entries), func(entry audit.Entry) bool { return entry.Execution == nil })
-		s.known = true
+	if s.known {
+		return s.observer.Next(s.executions, s.Clock.Now().UnixMilli())
 	}
-	return s.observer.Next(s.executions, s.Clock.Now().UnixMilli())
+	read := s.read(s.current())
+	if read.Incomplete {
+		return audit.Reference{}, false
+	}
+	entries := slices.DeleteFunc(slices.Clone(read.Entries), func(entry audit.Entry) bool {
+		// The end of an earlier start may be in a line that cannot be read.
+		return entry.Execution == nil ||
+			read.Corrupt > 0 && entry.Kind == "computer_shell_start" && !read.Undamaged[entry.ID]
+	})
+	if read.Corrupt == 0 {
+		s.executions, s.known = entries, true
+	}
+	return s.observer.Next(entries, s.Clock.Now().UnixMilli())
 }
 
 func (s *Service) observed(reference audit.Reference, result string) {

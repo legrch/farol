@@ -1,5 +1,6 @@
 import type { BackendLifecycleObservation } from "../bridge/client";
 import type { QualificationObservation } from "../bridge/metrics";
+import type { SupportEnd } from "../bridge/wire";
 import type { OperationsStore } from "../operations/store";
 import type { ConnectorRuntimeLifecycleObservation } from "../connector/remote";
 
@@ -24,9 +25,15 @@ export type CoreReporters = Readonly<{
     observation:
       BackendLifecycleObservation | ConnectorRuntimeLifecycleObservation,
   ) => void;
+  // The latest ends, oldest first, for the support report: the operations log
+  // may not have taken them, and holds no exit code or signal.
+  recentEnds: () => readonly SupportEnd[];
 }>;
 
+const endsKept = 16;
+
 export function createCoreReporters(ports: CoreReportPorts): CoreReporters {
+  const ends: SupportEnd[] = [];
   function reportQualificationObservation(
     observation: QualificationObservation,
   ): void {
@@ -59,7 +66,21 @@ export function createCoreReporters(ports: CoreReportPorts): CoreReporters {
         observation.source !== "go-backend" &&
         observation.phase === "closing" &&
         observation.event !== "cleanup-unknown";
-      if (!connectorStopNotification)
+      if (!connectorStopNotification) {
+        const { source, phase, event, code, state, forced } = observation;
+        const { exitCode, signal } = observation;
+        ends.push({
+          at: new Date().toISOString(),
+          source,
+          phase,
+          event,
+          code,
+          state,
+          ...(exitCode === null ? {} : { exitCode }),
+          ...(signal === null ? {} : { signal }),
+          forced,
+        });
+        if (ends.length > endsKept) ends.shift();
         ports.operationsStore().record(
           {
             source: "Setup",
@@ -85,6 +106,7 @@ export function createCoreReporters(ports: CoreReportPorts): CoreReporters {
           observation.code,
           0,
         );
+      }
     } catch {
       // Optional operations projection cannot suppress the original diagnostic.
     }
@@ -115,5 +137,9 @@ export function createCoreReporters(ports: CoreReportPorts): CoreReporters {
       // A closed diagnostic output cannot replace the original lifetime outcome.
     }
   }
-  return { reportQualificationObservation, reportOwnedBackendLifecycle };
+  return {
+    reportQualificationObservation,
+    reportOwnedBackendLifecycle,
+    recentEnds: () => ends.slice(),
+  };
 }

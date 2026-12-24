@@ -72,6 +72,13 @@ single-link files are mode 0600 and opened without following symlinks. A segment
 whose last record was torn gets a newline before the next one. An append is
 written and synchronized before it is answered.
 
+An unterminated last line is an append in flight only while its segment was
+written within the last minute. After that a crash tore it: it counts in
+`corruptLines` and no longer marks the read incomplete. An end is written after
+its start, so a damaged line can hold the end only of a start written before it.
+The core records no terminal and observes no process for such a start; starts
+written after the last damaged line keep both.
+
 Recording is observability: `begin`, its completion callback and `record`
 validate bounded metadata, enqueue, and return without waiting. One batch is in
 flight at a time, in the order of recording, and a batch with its frame stays
@@ -110,7 +117,8 @@ segment and one without valid record times cannot establish age expiry. Readers
 filter individual valid records against the 30-day cutoff, including in legacy
 segments spanning that cutoff; a record exactly at the cutoff stays visible.
 Future records do not advance the cutoff, and backwards clocks do not lower a
-segment's maximum record time.
+segment's maximum record time. A temporary file that a crash left in the middle
+of a replacement is deleted once it is a day old.
 
 The independent 8 MiB (including indexes) and 20,000 raw-record caps still delete
 whole segments, ordered by newest record time rather than creation name.
@@ -421,11 +429,18 @@ interrupted-command notice is decided only on a complete read and is otherwise
 not written. The support report is a point-in-time view: the desktop first gives
 its queue up to one second to reach the log, and exports whether or not it did.
 
+Damaged lines and lost or dropped writes hide no running operation in Activity:
+the desktop knows what it has under way, and the counts say the log has gaps.
+The support report is narrower and names one only when nothing was lost.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
-source/outcome filters, search and expandable details. Unknown/pending rows link
-to Unresolved actions, without granting replay. Support export includes the same
-validated metadata and diagnostics; its ordinary non-log fields retain a 64 KiB
-bound, with a separate 12 MiB bound for a report containing a validated log.
+source/outcome filters, search and expandable details. It renders the newest 100
+entries and adds 100 older ones on request; filters and search read all of them,
+a linked entry is always rendered, and a newer entry removes none.
+Unknown/pending rows link to Unresolved actions, without granting replay. Support
+export includes the same validated metadata and diagnostics; its ordinary non-log
+fields retain a 64 KiB bound, with a separate 12 MiB bound for a report
+containing a validated log.
 
 ## Support report
 
@@ -438,13 +453,39 @@ settings from their own owners, writes the file and answers its name, size and
 SHA-256. It does not flush the desktop's queue: what waits there is not in the
 report.
 
+The desktop also sends what a fault is found by, which is in no log once the
+engine is gone:
+
+- `system.osVersion`, the macOS version;
+- `engine.sha256`, the digest of the engine binary this build declares; `build`
+  already names the application's version and source;
+- `update`, the updater's phase with its code, what blocks it and the version;
+- `tunnel`, whether it runs or is unresolved, and its exit code or signal. Where
+  no engine answers, `current` is false and `wasRunning` stands for `running`:
+  what was last known, which nobody read now;
+- `ends`, up to 16 of the latest ends of the engine and of the tunnel since the
+  application started, each with its time, source, phase, event, code, state,
+  exit code, signal and whether it was forced. A tunnel's own end during an
+  admitted Stop is not listed unless its cleanup could not be confirmed.
+
+Each is a closed word or a number. The desktop leaves out whatever does not fit
+the wire's shape, and the core takes nothing else, so a member nobody knew of is
+absent and never refuses a report. Nothing of them survives a restart of the
+application.
+
 `domain/evidence` is the allowlist: only the members named there leave, so a new
-field of an entry or of the settings does not appear by itself. The report without
-its operations is at most 64 KiB and the whole at most 12 MiB, or it is refused
-with `SUPPORT_EXPORT_TOO_LARGE`. As in the Activity view, a log directory or a
-segment that cannot be opened counts in `corruptLines`. A report is marked
-`readIncomplete` when a segment ends in an append that was not completed or the
-log was not read at all. Unread settings are reported by their code.
+field of an entry or of the settings does not appear by itself. The kind, path
+and code of a rejected report are read back from files: a kind that is not one
+of the operation kinds, a code that is not one of the validator's and a path
+that does not consist of member names of an entry is reported as `unrecognized`.
+The report without its operations is at most 64 KiB, or it is refused with
+`SUPPORT_EXPORT_TOO_LARGE`, and the whole at most 12 MiB. A log that does not
+fit loses its oldest entries in the report, not in the log, and
+`operations.omittedEntries` says how many. As in the Activity view, a log
+directory or a segment that cannot be opened counts in `corruptLines`. A report
+is marked `readIncomplete` when a segment written within the last minute ends in
+an append that was not completed, or the log was not read at all; an older torn
+line counts in `corruptLines`. Unread settings are reported by their code.
 
 `infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
 must be a folder of this user and is held open; the target must be absent or one
@@ -465,16 +506,17 @@ settings can be read and the core runs.
 
 A report is wanted most when no core runs. `farol export-support` is one run of
 the bundled executable: it reads the same request from stdin, builds the report
-with the same domain code and writes it through the same writer, then answers one
-line, the receipt with exit 0 or a code with exit 1. It opens no log, no settings,
-no state and no network and starts nothing, so its report says
-`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
-entries. Desktop runs it only where there is no core or the command never left for
-it, never after any other failure, and says after it that the report holds no log
-and no settings. It rechecks the declaration, the resources and
-the executable as a launch does, passes no environment and stops the run after 25
-seconds, which is unknown: Go answers by itself after 20, and a kill at that same
-moment would turn its clear answer into an unknown one.
+with the same domain code and writes it through the same writer, then answers
+one line, the receipt with exit 0 or a code with exit 1. It opens no log, no
+settings, no state and no network and starts nothing, so its report says
+`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and the
+members a fault is found by, and no entries. Desktop runs it only where there is
+no core or the command never left for it, never after any other failure, and
+says after it that the report holds no log and no settings. It rechecks the
+declaration, the resources and the executable as a launch does, passes no
+environment and stops the run after 25 seconds, which is unknown: Go answers by
+itself after 20, and a kill at that same moment would turn its clear answer into
+an unknown one.
 
 A chosen folder may stop answering, and the desktop's request would end after 30
 seconds and take the whole connection with it. So the report is built and written

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/limit"
@@ -102,9 +103,18 @@ func (r *Repository) Prune() error {
 		return err
 	}
 	slices.Reverse(names)
+	// What could not be done without stopping the pass.
+	var failed []error
+	// A crash leaves the temporary file of a replacement behind.
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		if info, err := os.Lstat(r.path(name)); err == nil && owned(info) && r.now().Sub(info.ModTime()) > audit.Day {
+			failed = append(failed, r.remove(name))
+		}
+	}
 	var segments []audit.Retained
-	// A full disk refuses a side file, and only deleting frees it.
-	var unwritten []error
 	for _, name := range names {
 		if !audit.Segment(name) {
 			continue
@@ -122,7 +132,8 @@ func (r *Repository) Prune() error {
 		if err != nil {
 			return err
 		}
-		unwritten = append(unwritten, side)
+		// A full disk refuses a side file, and only deleting frees it.
+		failed = append(failed, side)
 		segments = append(segments, segment)
 	}
 	audit.Order(segments)
@@ -154,5 +165,5 @@ func (r *Repository) Prune() error {
 			}
 		}
 	}
-	return errors.Join(unwritten...)
+	return errors.Join(failed...)
 }

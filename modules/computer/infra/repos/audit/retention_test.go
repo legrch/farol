@@ -5,11 +5,13 @@ package audit
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -240,5 +242,37 @@ func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
 		if left := segments(t, directory); !slices.Equal(left, written[1:]) {
 			t.Error(name, left)
 		}
+	}
+}
+
+// A temporary file that a crash left goes after a day, and nothing else does.
+func TestATemporaryFileACrashLeftIsRemovedAfterADay(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		t.Fatal(err)
+	}
+	left := func(name string, age time.Duration) string {
+		path, at := filepath.Join(directory, name), time.UnixMilli(start).Add(-age)
+		if err := errors.Join(os.WriteFile(path, []byte("x"), 0o600), os.Chtimes(path, at, at)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	old, fresh := left("old.tmp", 25*time.Hour), left("fresh.tmp", time.Hour)
+	other := left("other.txt", 25*time.Hour)
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("left", err)
+	}
+	for _, path := range []string{fresh, other} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(segments(t, directory)) != 1 {
+		t.Fatal(segments(t, directory))
 	}
 }
