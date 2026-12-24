@@ -120,7 +120,7 @@ function searchBounds(data: Fields): string {
     data.resultLimited &&
       "Partial: more lines match than are shown. Narrow the pattern or relativePath.",
     data.scanLimited &&
-      "Partial: not every file was searched. Search a smaller folder.",
+      "Partial: not every file was searched. Search a smaller folder; a file over 8 MiB is never searched.",
     "A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths.",
   ]
     .filter(Boolean)

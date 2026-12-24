@@ -272,7 +272,7 @@ const causes = table([
   ],
   [
     "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
-    "The workspace or its access changed meanwhile: call computer_workspace_catalogue again.",
+    "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces.",
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",
@@ -358,7 +358,7 @@ const ofTool: Readonly<Record<string, string>> = {
   "computer_workspace_search WORKSPACE_FILE_TOO_LARGE":
     "Too large to search: read it in pieces with computer_workspace_read.",
   "computer_workspace_search WORKSPACE_INVALID_REQUEST":
-    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, and drop \\b.",
+    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, and do not nest repetitions, set them side by side or put them in alternatives.",
   "computer_mutation_read COMPUTER_MUTATION_OPERATION_CONFLICT":
     "This operationId belongs to another change: use the workspaceId and relativePath it was sent with.",
   "coding_task_operation_read TASK_NOT_FOUND":
