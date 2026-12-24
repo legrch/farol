@@ -1,5 +1,10 @@
+import { constants } from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { resolveAdoptionManifest } from "./adoption";
+import { openLock } from "../../../src/pkg/lock/open.ts";
+import { holdInstallerCustody, resolveAdoptionManifest } from "./adoption";
 import {
   GITHUB_RELEASES_API,
   type ReleaseManifest,
@@ -114,5 +119,29 @@ describe("first-launch adoption of a newer release format", () => {
         fetchJson: fetchJsonFor({ ...manifest, signing: "developer-id" }),
       }),
     ).toEqual({ ok: false, code: "UPDATE_ADOPTION_INVALID_MANIFEST" });
+  });
+});
+
+// Holding the installer's own lock is the proof that no installer runs.
+describe("installer custody lock", () => {
+  it("is held only while no installer holds it", async () => {
+    const custody = await fs.mkdtemp(path.join(os.tmpdir(), "custody-"));
+    const lock = path.join(custody, "lock");
+    try {
+      // No installer ever made one: nothing to prove with.
+      expect(await holdInstallerCustody(custody)).toBeNull();
+      await fs.writeFile(lock, "", { mode: 0o600 });
+      const installer = await openLock(lock, constants.O_RDWR, "exclusive");
+      expect(await holdInstallerCustody(custody)).toBeNull();
+      await installer.close();
+      const release = await holdInstallerCustody(custody);
+      await expect(
+        openLock(lock, constants.O_RDWR, "exclusive"),
+      ).rejects.toMatchObject({ code: "EAGAIN" });
+      await release!();
+      await (await openLock(lock, constants.O_RDWR, "exclusive")).close();
+    } finally {
+      await fs.rm(custody, { recursive: true, force: true });
+    }
   });
 });

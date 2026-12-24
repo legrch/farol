@@ -56,6 +56,20 @@ baseline before Go starts. The Go artifact and Shell support roots come from
 this owner-private immutable image, satisfying attestation through the child
 lifetime even if the public app pathname is replaced after this trusted startup.
 
+The first installer records its one placement in
+`~/Library/Application Support/io.github.legrch.farol-installer/current.json`:
+`pending` before it, then `completed`, or `refused` when nothing moved. Every
+shared-slot startup reads the record, and a `pending` one refuses the startup
+with `UPDATE_INSTALLER_CUSTODY_UNCONFIRMED`. Startup settles one such state
+itself: a `farol.bootstrap-install/2` record of this profile and of the running
+build, while no installer holds the custody `lock` and the slot's tree is exactly
+the recorded digest. It then writes `completed` under that lock, in the same file
+and schema. Every other pending or unreadable record stays refused. The notice
+names what ends it: moving that folder aside, after which this copy is checked
+against the published releases as a manually placed one is. The installer command
+itself refuses every new attempt while its record is pending, and the same move
+ends that.
+
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before
 Farol can capture the private image. Snapshot authentication covers the resources

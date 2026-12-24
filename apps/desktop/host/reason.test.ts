@@ -386,7 +386,7 @@ describe("desktop startup failure boundary", () => {
       ],
       [
         "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
-        "Farol cannot confirm the previous installation result. Keep the installed app and saved installation files. Do not run the installer again until this result is reviewed.",
+        "Farol cannot confirm that its installation finished. If the installer is still running, wait for it to end and open Farol again. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
       ],
       [
         "UPDATE_ADOPTION_NETWORK_FAILURE",

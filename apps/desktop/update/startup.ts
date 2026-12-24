@@ -12,6 +12,8 @@ import {
   ADOPTED_BASELINE_FILE,
   SHARED_SLOT,
   adoptedRecordFor,
+  completeInstallerPlacement,
+  holdInstallerCustody,
   installerManifestForAdoption,
   publishAdoptedRecord,
   readAdoptedRecord,
@@ -127,6 +129,7 @@ export type InstalledUpdateRelaunchOptions = Readonly<{
     // Startup adoption only: real-absence probe and atomic record publisher.
     recordAbsent?: typeof recordAbsent;
     writeRecord?: (file: string, value: unknown) => Promise<void>;
+    holdInstaller?: typeof holdInstallerCustody;
     rejectedDirectory?: Readonly<{
       openDirectory: typeof openRejectedDirectory;
       lstat: typeof readRejectedEntry;
@@ -305,12 +308,36 @@ export function createStartup(ports: StartupPorts) {
     }
     let raw: unknown | null;
     try {
-      raw = await (options.observation?.readRecord ?? readRecord)(
-        file,
-        true,
-        undefined,
-        4096,
-      );
+      const read = () =>
+        (options.observation?.readRecord ?? readRecord)(
+          file,
+          true,
+          undefined,
+          4096,
+        );
+      // A double without the installer's lock proves nothing about it.
+      const hold =
+        options.observation?.holdInstaller ??
+        (options.observation ? async () => null : holdInstallerCustody);
+      raw = await completeInstallerPlacement({
+        record: await read(),
+        profile,
+        build,
+        read,
+        hold: () => hold(custody),
+        installedDigest: async () =>
+          options.observation
+            ? AcceptedBuild.parse(
+                await options.observation.readBuild(
+                  options.directory,
+                  SHARED_SLOT,
+                  30000,
+                ),
+              ).digest
+            : treeDigest(SHARED_SLOT, options.physicalFiles),
+        write: (record) =>
+          (options.observation?.writeRecord ?? writeRecord)(file, record),
+      });
       if (
         raw === null &&
         !(await (options.observation?.recordAbsent ?? recordAbsent)(file))
