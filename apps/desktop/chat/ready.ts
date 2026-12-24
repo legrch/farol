@@ -1,3 +1,4 @@
+import { refusedAnAddress } from "./harden";
 import { isChatGptPage } from "./policy";
 import type { ChatGptSignInBlockedDiagnostic } from "./signin";
 import {
@@ -430,9 +431,14 @@ export type PopupContents = Readonly<{
     ) => void,
   ): unknown;
   on(
-    event: "did-finish-load" | "render-process-gone",
+    event:
+      | "did-navigate"
+      | "did-finish-load"
+      | "render-process-gone"
+      | "did-stop-loading",
     listener: () => void,
   ): unknown;
+  getURL(): string;
   on(
     event: "did-fail-load",
     listener: (
@@ -455,7 +461,7 @@ export type AdoptedPopup = Readonly<{
   isDestroyed: () => boolean;
   hide: () => void;
   destroy: () => void;
-  on(event: "closed", listener: () => void): unknown;
+  on(event: "closed" | "close", listener: () => void): unknown;
   once(event: "ready-to-show", listener: () => void): unknown;
 }>;
 
@@ -480,7 +486,55 @@ export type PopupAdoptionPorts<Popup> = Readonly<{
   requireApp: () => boolean;
   reconcile: (popup: Popup) => void;
   installGate: (popup: Popup) => Promise<"installed" | "failed" | "stale">;
+  // The popup could not be used and was closed.
+  failed?: () => void;
 }>;
+
+// How long a popup may take to show its first page.
+const POPUP_ANSWER_MS = 30_000;
+
+// Closes a popup that failed to load, lost its process, stayed blank or never
+// answered, and says so. One the owner or the page is closing says nothing,
+// and neither does one left blank by a refused address: that is already said.
+function closeUnusable(popup: AdoptedPopup, failed: () => void): void {
+  let closing = false;
+  // The main-frame navigation now under way: an older one failing late is no
+  // failure of this popup.
+  let current: string | null = null;
+  const contents = popup.webContents;
+  const fail = () => {
+    if (closing || popup.isDestroyed()) return;
+    clearTimeout(timer);
+    const said = refusedAnAddress(contents);
+    popup.destroy();
+    if (!said) failed();
+  };
+  const timer = setTimeout(fail, POPUP_ANSWER_MS);
+  const answered = () => clearTimeout(timer);
+  popup.on("close", () => {
+    closing = true;
+    answered();
+  });
+  popup.on("closed", answered);
+  contents.on("did-navigate", answered);
+  contents.on("did-start-navigation", (_event, url, inPlace, isMainFrame) => {
+    if (isMainFrame && !inPlace) current = url;
+  });
+  contents.on("did-redirect-navigation", (_event, url, _in, isMainFrame) => {
+    if (isMainFrame) current = url;
+  });
+  contents.on(
+    "did-fail-load",
+    (_event, code, _description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      if (current === null || url === current) fail();
+    },
+  );
+  contents.on("render-process-gone", fail);
+  contents.on("did-stop-loading", () => {
+    if (!popup.isDestroyed() && contents.getURL() === "") fail();
+  });
+}
 
 /**
  * Takes a popup the page opened into the route's books and hardens it. With a
@@ -496,6 +550,8 @@ export function adoptPopupWindow<Popup extends AdoptedPopup>(
   books.add(popup);
   books.resetGeneration(popup);
   ports.harden(popup);
+  // A protected surface has its own rule for a popup that fails.
+  if (ports.failed && !ports.requireApp()) closeUnusable(popup, ports.failed);
   popup.on("closed", () => {
     books.release(popup);
   });
