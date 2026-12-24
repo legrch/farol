@@ -427,6 +427,38 @@ describe("saved sign-in read window", () => {
     expect(finished.sign.observationEntry()).toBe(false);
   });
 
+  // A finished setup is quiet until something was refused for a signed-out
+  // page; then Home has to know whether that still is so.
+  it("reads a finished setup's page only after such a refusal", async () => {
+    const refusal = {
+      id: "settings:connector.verify-app:",
+      state: "refused" as const,
+      code: "CHATGPT_SIGN_IN_REQUIRED",
+    };
+    const finished = baseState({
+      destination: browser,
+      configuration: configuration({ verified: true, dismissed: true }),
+    });
+    const quiet = harness(finished);
+    quiet.sign.reconcile();
+    expect(quiet.world.requests).toHaveLength(0);
+    const { world, sign, elapse, reply, lastObservation } = harness({
+      ...finished,
+      intents: { [refusal.id]: refusal },
+    });
+    sign.reconcile();
+    expect(world.requests).toHaveLength(1);
+    reply(0, "unknown");
+    await flush();
+    elapse(500);
+    expect(world.requests).toHaveLength(2);
+    reply(1, "signed_out");
+    await flush();
+    expect(lastObservation()?.state).toBe("signed_out");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(world.configured).toHaveLength(0);
+  });
+
   it("waits for a loaded document", () => {
     const { world, sign } = saved();
     world.state = { ...world.state, route: "loading" } as WindowSnapshot;

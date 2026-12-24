@@ -6,7 +6,7 @@
   margin-bottom: 28px;
 }
 .setup-wizard-intro > .description {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
 }
 .setup-wizard .setup-panel[hidden] {
@@ -25,7 +25,7 @@
   padding: 0 24px 32px;
 }
 .setup-wizard-intro h1 {
-  font-size: 28px;
+  font-size: 1.75rem;
   letter-spacing: -0.7px;
   margin: 0 0 12px;
 }
@@ -36,7 +36,7 @@
   margin: 0 0 20px;
 }
 .setup-overview-summary > strong {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .setup-overview-summary > p {
   margin: 8px 0 0;
@@ -91,11 +91,11 @@
   font-weight: 600;
 }
 .setup-overview-copy > .description {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 .setup-overview-state {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -120,7 +120,7 @@
   padding: 0 0 12px;
   margin: 0 0 22px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
   position: relative;
   z-index: 1;
@@ -166,7 +166,7 @@
     gap: 12px;
   }
   .setup-wizard-intro h1 {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 }
 .setup-workspace-row {
@@ -189,14 +189,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .workspace-row-result {
   display: flex;
   gap: 12px;
   align-items: center;
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .setup-success {
   color: var(--good);
@@ -236,7 +236,7 @@
 }
 .walkthrough-hint {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-bottom: 10px;
 }
 .walkthrough-step {
@@ -267,7 +267,7 @@
   margin: 0;
 }
 .walkthrough-disclosure {
-  font-size: 16px !important;
+  font-size: 1rem !important;
   color: var(--accent) !important;
 }
 .walkthrough-detail {
@@ -279,7 +279,7 @@
 }
 .walkthrough-detail h4 {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .walkthrough-detail ol {
   margin: 12px 0;
@@ -299,7 +299,7 @@
 .walkthrough-cards strong,
 .walkthrough-cards span {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .walkthrough-cards strong {
   margin-top: 8px;
@@ -308,7 +308,7 @@
 .walkthrough-cards span {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .walkthrough-actions {
   display: flex;
@@ -353,7 +353,7 @@
 .setup-result > strong {
   display: block;
   margin-bottom: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .setup-result > p {

@@ -2,6 +2,7 @@ import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
+import { ConnectionTestButton } from "../../apps/desktop/renderer/probe";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
 import { bootstrap, settings } from "./fixture";
@@ -310,6 +311,105 @@ describe("what is said without sight", () => {
     const next = named(h.host, "Continue");
     expect(next.disabled).toBe(true);
     expect(described(next)).toContain("Settings are unavailable.");
+  });
+
+  it("says in the sidebar what its dots show", async () => {
+    const h = await mount({ shell: true });
+    const connection = h.host.querySelector(".rail-connection")!;
+    expect(connection.getAttribute("aria-label")).not.toBe("");
+    expect(connection.getAttribute("title")).toBe(
+      connection.getAttribute("aria-label"),
+    );
+    const update = (seen: boolean) =>
+      act(async () =>
+        h.f.emit("update", {
+          phase: "available",
+          version: "1.0",
+          deferred: false,
+          notice: { key: "version:1.0", seen, blockedBy: null },
+        }),
+      );
+    await update(false);
+    const button = h.host.querySelector(".rail .update-action")!;
+    expect(button.getAttribute("aria-label")).toBe(
+      "Update available, not seen yet",
+    );
+    expect(button.getAttribute("title")).toMatch(/, not seen yet$/u);
+    await update(true);
+    expect(button.getAttribute("aria-label")).toBe("Update available");
+    expect(button.getAttribute("title")).not.toContain("seen");
+  });
+
+  it("says why Ping is dimmed when the window can tell", async () => {
+    const h = await mount({ value: readySettings(true) });
+    const ready = h.c.getSnapshot();
+    const own = {
+      id: "settings:connector.test-connection:",
+      state: "pending" as const,
+      code: null,
+    };
+    const ping = async (snapshot: typeof ready) => {
+      const facade = { getSnapshot: () => snapshot } as unknown as typeof h.c;
+      const host = await render(<ConnectionTestButton facade={facade} />);
+      return host.querySelector("button")!;
+    };
+    const usual = "Check that ChatGPT can reach this Mac, in a temporary chat";
+    const starting = await ping({ ...ready, runtime: "starting" });
+    expect(starting.disabled).toBe(true);
+    expect(starting.title).toBe("Farol is still starting.");
+    const untold = await ping({
+      ...ready,
+      intents: { ...ready.intents, [own.id]: own },
+    });
+    expect(untold.disabled).toBe(true);
+    expect(untold.title).toBe(usual);
+  });
+
+  it("alerts to a failed Setup step only while the owner is on it", async () => {
+    const h = await mount({ step: "connection", value: readySettings() });
+    const gate = () => h.host.querySelector(".setup-gate-status")!;
+    expect(gate().getAttribute("role")).toBe("status");
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_RUNTIME_UNREACHABLE",
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure(
+        { kind: "connector.check-health" },
+        "settings:connector.check-health:",
+      );
+    });
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("alert");
+    await h.navigate("folders");
+    await h.navigate("connection");
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("status");
+    // Nothing that does not hold this step announces the old refusal again.
+    const unrelated = [
+      "connection-test:run:44444444-4444-4444-8444-444444444444",
+      "settings:support.export:",
+      "settings:model.status:",
+    ];
+    await act(async () =>
+      (h.c as unknown as { patch(value: object): void }).patch({
+        intents: {
+          ...h.c.getSnapshot().intents,
+          ...Object.fromEntries(
+            unrelated.map((id) => [id, { id, state: "unknown", code: null }]),
+          ),
+          "settings:connector.start:": {
+            id: "settings:connector.start:",
+            state: "unknown",
+            code: null,
+            savedValueRead: true,
+          },
+        },
+      }),
+    );
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("status");
   });
 
   it("announces an update notice once", async () => {

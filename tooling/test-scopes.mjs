@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { planPortablePart } from "./portable-test-plan.mjs";
 import { planTests, scopes } from "./test-scope-plan.mjs";
 import { colocatedRoots, isColocatedTestCandidate } from "./test-placement.mjs";
 import { waitForOwnedSecondary } from "../tests/e2e/owned-background-secondary.mjs";
@@ -55,6 +56,7 @@ export function discoverTests(root = repository) {
 export function parseScopeArgs(args) {
   let scope,
     only,
+    part,
     list = false;
   for (const arg of args) {
     if (arg === "--list" && !list) list = true;
@@ -62,12 +64,21 @@ export function parseScopeArgs(args) {
       scope = arg.slice(8);
     else if (arg.startsWith("--only=") && arg.length > 7 && only === undefined)
       only = arg.slice(7);
+    else if (arg.startsWith("--part=") && arg.length > 7 && part === undefined)
+      part = arg.slice(7);
     else throw Error("TEST_ARGUMENT_INVALID:" + arg);
   }
   if (!scopes.includes(scope)) throw Error("TEST_SCOPE_INVALID");
   if (only !== undefined && scope !== "cloud")
     throw Error("TEST_ONLY_SCOPE_INVALID");
-  return { scope, list, ...(only === undefined ? {} : { only }) };
+  if (part !== undefined && (scope !== "cloud" || only !== undefined))
+    throw Error("TEST_PART_SCOPE_INVALID");
+  return {
+    scope,
+    list,
+    ...(only === undefined ? {} : { only }),
+    ...(part === undefined ? {} : { part }),
+  };
 }
 
 export function testEnvironment(input, node = process.execPath) {
@@ -302,6 +313,8 @@ export function selectionDigest(
       ...files,
       "tooling/test-scopes.mjs",
       "tooling/test-scope-plan.mjs",
+      "tooling/portable-test-plan.mjs",
+      "tooling/cloud-shards.mjs",
       "tooling/cloud-test-prerequisites.mjs",
       "tooling/test-placement.mjs",
       "tests/e2e/owned-background-secondary.mjs",
@@ -440,13 +453,18 @@ export async function runScope(args = process.argv.slice(2)) {
 }
 
 async function executeScope(args, stopSignal) {
-  const { scope, list, only } = parseScopeArgs(args);
+  const { scope, list, only, part } = parseScopeArgs(args);
   const files = discoverTests();
-  const plan = planTests(
-    scope,
-    files,
-    only === undefined ? undefined : JSON.parse(fs.readFileSync(only, "utf8")),
-  );
+  const plan =
+    part === undefined
+      ? planTests(
+          scope,
+          files,
+          only === undefined
+            ? undefined
+            : JSON.parse(fs.readFileSync(only, "utf8")),
+        )
+      : planPortablePart(files, part);
   if (list) {
     process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
     return 0;
@@ -503,6 +521,7 @@ async function executeScope(args, stopSignal) {
     try {
       for (const suite of plan.suites) {
         if (stopSignal.aborted) break;
+        const started = Date.now();
         const result = await executeSuite(
           suite,
           directory,
@@ -514,6 +533,10 @@ async function executeScope(args, stopSignal) {
             save();
           },
           stopSignal,
+        );
+        // The job log is where the time of a group is read from.
+        process.stderr.write(
+          `test-scopes: ${suite.id} ${result.status} ${Math.round((Date.now() - started) / 1000)}s\n`,
         );
         if (result.status === "PASS") report.passed++;
         else if (result.status === "BLOCKED") report.blocked++;

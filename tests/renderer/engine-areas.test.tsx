@@ -63,7 +63,7 @@ const untrue =
   /[Rr]efresh|[Oo]bserve |press Disconnect|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
 // Actions that need the engine.
 const needsEngine =
-  /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name|Stop$|Allow$|Turn coding tasks off)/u;
+  /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous (?!step$)|Save app name|Stop$|Allow$|Turn coding tasks off)/u;
 
 async function window_(dismissed: boolean) {
   const f = fixture();

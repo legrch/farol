@@ -177,6 +177,11 @@ export function Shell() {
               state.update.phase === "applying"
             ? "Update in progress"
             : null;
+  // The dot on the update button says this much without a word.
+  const unseen =
+    "notice" in state.update && state.update.notice && !state.update.notice.seen
+      ? ", not seen yet"
+      : "";
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (event.isComposing || event.repeat) return;
@@ -422,12 +427,12 @@ export function Shell() {
           {updateRailLabel && (
             <button
               className="update-action"
-              aria-label={updateRailLabel}
+              aria-label={`${updateRailLabel}${unseen}`}
               title={
                 state.update.phase === "available" ||
                 state.update.phase === "ready"
-                  ? `${updateRailLabel}: ${updateVersionLabel(state.update.version)}`
-                  : updateRailLabel
+                  ? `${updateRailLabel}: ${updateVersionLabel(state.update.version)}${unseen}`
+                  : `${updateRailLabel}${unseen}`
               }
               aria-description={
                 state.update.phase === "available" ||
@@ -451,11 +456,7 @@ export function Shell() {
                   state.update.phase === "ready") &&
                   ` · ${updateVersionLabel(state.update.version)}`}
               </span>
-              {"notice" in state.update &&
-                state.update.notice &&
-                !state.update.notice.seen && (
-                  <span className="update-dot" aria-hidden="true" />
-                )}
+              {unseen && <span className="update-dot" aria-hidden="true" />}
             </button>
           )}
           <div

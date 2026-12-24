@@ -9,7 +9,9 @@ import (
 
 // What a change of the settings document asks of the owners around it.
 
-// DocumentAuthority serves the Computer approval of the saved settings.
+// DocumentAuthority serves the Computer approval of the saved settings. What a
+// pending original Stop refuses, here and in a publication, wraps
+// journal.ErrStopPending.
 type DocumentAuthority interface {
 	// Withdraw stops serving the current approval before it is replaced.
 	Withdraw(context.Context) (DocumentPublisher, error)
