@@ -209,7 +209,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	parent := filepath.Join(original.Path, generated)
-	// Exclusive append-only names: failed initialization is retained, never reused.
+	// A name that is there is taken, also by a start that failed after this.
 	if unix.Mkdirat(locked, generated, 0700) != nil {
 		return fail()
 	}
