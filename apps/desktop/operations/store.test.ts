@@ -39,7 +39,9 @@ describe("operations store", () => {
     await record();
     await record();
     const first = await store.view("", 5000);
-    expect((first as { entries: unknown[] }).entries).toHaveLength(2);
+    expect((first as unknown as { entries: unknown[] }).entries).toHaveLength(
+      2,
+    );
     const held = (first as { revision: string }).revision;
     const same = await store.view(held, 5000);
     expect(same).toMatchObject({ revision: held });
@@ -55,7 +57,9 @@ describe("operations store", () => {
     expect(next).not.toHaveProperty("entries");
     // A window that holds anything else is told every row.
     const other = await store.view("another", 5000);
-    expect((other as { entries: unknown[] }).entries).toHaveLength(3);
+    expect((other as unknown as { entries: unknown[] }).entries).toHaveLength(
+      3,
+    );
     // A row that cannot be read keeps its place and is counted.
     log.entries.push({ ...log.entries[0]!, id: "not an id", at: Date.now() });
     const spoilt = await store.view("", 5000);
