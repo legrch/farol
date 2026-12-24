@@ -144,10 +144,14 @@ export const REVIEWED_JOBS = {
   }),
   portable_core_computer: corePart("computer"),
   portable_core_modules: corePart("modules"),
+  portable_core_engine: corePart("engine"),
+  portable_core_lasting: corePart("lasting"),
   portable_core_rest: corePart("rest"),
   portable_core: aggregate("Require every part of the core gate", {
     COMPUTER: "portable_core_computer",
     MODULES: "portable_core_modules",
+    ENGINE: "portable_core_engine",
+    LASTING: "portable_core_lasting",
     REST: "portable_core_rest",
   }),
   native: {

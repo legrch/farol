@@ -42,11 +42,11 @@ allowlist.
   its output. It stops early only after a group that was killed for its time
   limit or whose end is not known. The commands before and after the groups
   still stop at their first failure, and the other part runs either way.
-- `portable_core_computer`, `portable_core_modules` and `portable_core_rest`
-  run on Ubuntu and together execute `task test:core`: generated bindings, Go
+- `portable_core_computer`, `portable_core_modules`, `portable_core_engine`,
+  `portable_core_lasting` and `portable_core_rest` run on Ubuntu and together execute `task test:core`: generated bindings, Go
   import enforcement, root and nested Go race/vet, protocol tests and strict
-  desktop bridge compilation. `portable_core` then succeeds only when all three
-  did.
+  desktop bridge compilation. `portable_core` then succeeds only when all of
+  them did.
 - `native` runs on `macos-26`. The native-selection runner in
   `tooling/ci-native.mjs` runs the union of four lists from
   `tooling/cloud-test-prerequisites.mjs`, each file once:
@@ -90,12 +90,15 @@ its line in `checks`, and one dropped there fails the policy.
 
 `tooling/core-test-plan.mjs` is the one list of the parts. `task test:core` still
 runs every step over every package; a pull request runs `task test:core:computer`,
-`task test:core:modules` and `task test:core:rest`, each on its own machine:
+`task test:core:modules`, `task test:core:engine`, `task test:core:lasting` and
+`task test:core:rest`, each on its own machine:
 
 | Part       | What it runs                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------- |
 | `computer` | the root race tests of `modules/computer`                                                     |
 | `modules`  | the root race tests of `modules/chat`, `modules/release` and `modules/task`                   |
+| `engine`   | the race tests of `tests/engine`, those of `lasting` aside                                    |
+| `lasting`  | the race tests of `tests/engine` that last longest, named in the plan                         |
 | `rest`     | the root race tests of every other package, and every step that is not the root race test run |
 
 A package that no part names, a new one included, falls to `rest`. A step that
@@ -104,7 +107,9 @@ no part names, or that two name, fails the run, and
 parts add up to the whole gate. Each part has 25 minutes, far above what it
 needs. `portable_core` is skipped only for a docs-only change; a part that
 failed, was cancelled, was skipped or did not run fails it. To rebalance, move a
-directory between the parts in that one file.
+directory between the parts in that one file, or a test of the engine into or out
+of the list that `lasting` runs and `engine` skips. A new test of the engine falls
+to `engine`.
 
 A part runs every step, a red one included, so that one run shows every red step.
 It then fails, names them in a line `core-steps failed:` and prints no completion

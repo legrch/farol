@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -36,8 +37,9 @@ const standInPrefix = "stand-in-"
 // health, unreadyName the one that keeps a published stand-in from getting
 // ready, failName the one that names the client's command which ends badly, the
 // writing of its profile where it is empty, sickName the one that makes checking
-// it end badly and deafName
-// the one that makes a stand-in ignore TERM.
+// it end badly, deafName
+// the one that makes a stand-in ignore TERM, and childName the one for which a
+// running stand-in leaves a child behind that lives as long as the file stands.
 const (
 	holdName    = "hold-client"
 	unreadyName = "unready-client"
@@ -45,12 +47,64 @@ const (
 	sickName    = "fail-doctor"
 	deafName    = "deaf-client"
 	commandName = "held-command"
+	childName   = "keep-child"
 )
+
+// childCommand is the mode of the stand-in's child, childReady the file beside
+// childName that stands while the child holds the client's lock.
+const (
+	childCommand = "child"
+	childReady   = childName + ".ready"
+)
+
+// clientLock is the descriptor of its lock that the engine gives a client.
+const clientLock = 4
+
+// leavesChild starts, once a test asks for it, a child outside the client's
+// group that inherited its lock.
+func leavesChild() {
+	for {
+		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), childName)); err == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	child := exec.Command(os.Args[0], childCommand)
+	child.ExtraFiles = []*os.File{os.NewFile(clientLock, "client-lock")}
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := child.Start(); err != nil {
+		noted("no child: " + err.Error() + "\n")
+		return
+	}
+	_ = child.Wait()
+}
+
+// clientChild holds what it inherited until childName is gone.
+func clientChild() int {
+	home := os.Getenv("HOME")
+	ready := filepath.Join(home, childReady)
+	if os.WriteFile(ready, nil, 0600) != nil {
+		return 1
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(home, childName)); err != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if os.NewFile(3, "client-lock").Close() != nil || os.Remove(ready) != nil {
+		return 1
+	}
+	return 0
+}
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
 // runs, the health file and the readiness endpoint on loopback. It reaches no
 // service. Each run notes its command and the names of its environment in HOME.
 func tunnelClient() int {
+	if len(os.Args) == 2 && os.Args[1] == childCommand {
+		return clientChild()
+	}
 	var names []string
 	for _, pair := range os.Environ() {
 		name, _, _ := strings.Cut(pair, "=")
@@ -108,6 +162,7 @@ func tunnelClient() int {
 		os.Rename(written, flags["--health.url-file"]) != nil {
 		return 1
 	}
+	go leavesChild()
 	started := time.Now()
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.String() {
