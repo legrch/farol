@@ -31,6 +31,8 @@ type ConnectionAnswer struct {
 	Code     string
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
 	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
 	// takes it.
 	Begun uint64
@@ -44,6 +46,8 @@ type ConnectionState struct {
 	// Session is that of the running or starting connector, or the last one of
 	// this run.
 	Session connector.Session
+	// KeepsStopping: the lost connector is no longer started again by itself.
+	KeepsStopping bool
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or

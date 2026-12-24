@@ -1052,11 +1052,14 @@ func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
 	if code := e.lose(4); code != "CONNECTOR_RECOVERY_UNAVAILABLE" || len(fx.runs(t)) != 4 {
 		t.Fatalf("the fourth loss: %s, %d runs", code, len(fx.runs(t)))
 	}
-	if seen := e.connection(); seen.Running {
+	if seen := e.connection(); seen.Running || !seen.KeepsStopping {
 		t.Fatalf("after the last loss: %+v", seen)
 	}
 	if got := e.starts("start", "again"); got != "done" || len(fx.runs(t)) != 5 {
 		t.Fatal("the owner's start after it:", got)
+	}
+	if e.connection().KeepsStopping {
+		t.Fatal("still said over the owner's start")
 	}
 	e.end(t)
 }
@@ -1104,4 +1107,44 @@ func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
 		t.Fatalf("a preview over a stopped connector: %+v", state)
 	}
 	e.end(t)
+}
+
+// A client whose check fails, or which ends before it is ready, is gone and
+// recorded so: Go says that beside its answer, and the next start works. The
+// window's test reads the same answers.
+func TestAFailedClientIsSaidToBeGone(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connect-failed-client.json"))
+	must(t, err)
+	var answers map[string]struct {
+		Status, Step, Code string
+		ClientGone         bool
+	}
+	must(t, json.Unmarshal(raw, &answers))
+	for command, want := range answers {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			e.push(client, false)
+			e.choose(client)
+			fail := fx.write(t, filepath.Join("home", failName), command)
+			made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
+				e.ok("computer.connector.connect", saved, "connect"))
+			gone := made.ClientGone != nil && *made.ClientGone
+			if made.Status != want.Status || made.Step != want.Step || value(made.Code) != want.Code || gone != want.ClientGone {
+				t.Fatalf("connect: %s at %s: %s, gone %v", made.Status, made.Step, value(made.Code), gone)
+			}
+			if got := e.starts("start", "again"); got != want.Status+" "+want.Code {
+				t.Fatal("the start after it:", got)
+			}
+			must(t, os.Remove(fail))
+			if got := e.starts("start", "after"); got != "done" {
+				t.Fatal("the start once the client works:", got)
+			}
+			e.end(t)
+		})
+	}
 }

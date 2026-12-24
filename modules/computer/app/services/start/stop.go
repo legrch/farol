@@ -97,6 +97,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	if code := s.barred(kept, command.Owner); code != "" {
 		return s.refused(kept, code)
 	}
+	s.mu.lock()
+	s.gaveUp = false
+	s.mu.unlock()
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
 	s.deps.Slot.EndChecks()

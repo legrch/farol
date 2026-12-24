@@ -82,7 +82,9 @@ func (s *Service) spend(key string) bool {
 func (s *Service) restart() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.supervision.Restart(s.deps.Now())
+	allowed := s.supervision.Restart(s.deps.Now())
+	s.gaveUp = !allowed
+	return allowed
 }
 
 // check is one capture with its samples.

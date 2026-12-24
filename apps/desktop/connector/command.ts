@@ -157,6 +157,17 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     reply.status === "unknown" &&
     withdrawn.includes(reply.code ?? "");
 
+  // Go says of a start it does not call refused that its client is gone and
+  // that is saved: nothing of it is open, so it reads as refused.
+  const ended = <
+    Reply extends Readonly<{
+      status: string;
+      answer?: Readonly<{ clientGone?: boolean | undefined }> | undefined;
+    }>,
+  >(
+    reply: Reply,
+  ) => (reply.answer?.clientGone ? { ...reply, status: "refused" } : reply);
+
   function start(
     repair: boolean,
     resumeAfterQuit = false,
@@ -184,7 +195,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               return ports.configurationFailure("CONNECTOR_START_FAILED");
             return ports.configurationFailure(
               codeOf(
-                reply,
+                ended(reply),
                 "CONNECTOR_START_FAILED",
                 "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
               ),
@@ -398,7 +409,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             false,
           );
         const failure = codeOf(
-          reply,
+          ended(reply),
           "CONNECTOR_START_FAILED",
           "CONNECTOR_SETUP_STEP_UNCONFIRMED",
         );
@@ -412,7 +423,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             attemptOf(answer.attempt),
           ),
           answer.step,
-          reply.status === "unknown",
+          ended(reply).status === "unknown",
         );
       }),
     );

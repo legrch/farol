@@ -107,6 +107,31 @@ describe("the ChatGPT app step over an earlier client", () => {
   });
 });
 
+// Once it closed, only the connection step still says so, of its own results,
+// and only while this Mac is not connected again.
+describe("an earlier client that has closed", () => {
+  const connected = () => snapshot(stop, "closed");
+  const stopped = (id: string) => {
+    const seen = snapshot(id, "closed");
+    if (seen.configuration?.status === "ready")
+      seen.configuration.settings.connectors.secureMcp!.runtime = null;
+    return seen;
+  };
+
+  it("says nothing of it once this Mac is connected again", () => {
+    for (const step of ["folders", "connection", "attachment"] as const)
+      expect(setupStepCheck(connected(), step).waited, step).toBeNull();
+  });
+
+  it("says it in the connection step alone until then", () => {
+    expect(setupStepCheck(stopped(start), "connection").cause).toBe(
+      "The previous connection has closed. You may start again.",
+    );
+    for (const step of ["folders", "attachment"] as const)
+      expect(setupStepCheck(stopped(start), step).waited, step).toBeNull();
+  });
+});
+
 describe("the unresolved actions view", () => {
   it.each([
     [

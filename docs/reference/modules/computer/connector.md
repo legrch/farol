@@ -455,13 +455,23 @@ slot](#the-task-slot-in-checks-and-verifications).
   and challenged as any start is. At most three recoveries within ten minutes
   start a connector. A later one still records the lost one stopped, then answers
   `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
-  again.
+  again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
+  Home and Setup tell the owner why nothing is started.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+A start whose client is proven gone, with `unreachable` recorded, also says
+`clientGone`: the doctor failed, the configuration was refused before the client
+was launched, or the client ended or never published its health. The answer stays
+unknown where something was written, and the desktop reads it as refused, so the
+owner is told why and may connect again. The session such a start opened is
+ended by the next start, before it opens its own. A client that ran `init` and failed, one
+that published its health and never became ready, and an end that is not proven
+say nothing of it.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the

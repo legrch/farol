@@ -206,6 +206,10 @@ const unconfirmedElsewhere = {
   connection: "A connection action",
 };
 
+// Go gave up starting the lost connection again: Connect is the way on.
+const KEEPS_STOPPING =
+  "The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.";
+
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
   /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
@@ -595,23 +599,32 @@ export function setupStepCheck(
                 : refusalCause
               : signedOut
                 ? "ChatGPT is signed out. Choose Sign in, then return here."
-                : state === "stale"
-                  ? staleCopy[step]
-                  : step === "signin" && observation?.state === "unknown"
-                    ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                    : `${label} has no current confirmed check. Complete this step before continuing.`;
+                : step === "connection" &&
+                    snapshot.configuration?.status === "ready" &&
+                    snapshot.configuration.keepsStopping
+                  ? KEEPS_STOPPING
+                  : state === "stale"
+                    ? staleCopy[step]
+                    : step === "signin" && observation?.state === "unknown"
+                      ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                      : `${label} has no current confirmed check. Complete this step before continuing.`;
   // Any step past sign-in waits on a Stop or a start over that client, whichever
-  // step asked for it.
+  // step asked for it. Once it closed, only the connection step still says so,
+  // of its own results, until this Mac is connected again.
+  const closed =
+    snapshot.configuration?.status === "ready" &&
+    snapshot.configuration.earlierClient === "closed";
   const waited =
     always ||
     step === "signin" ||
     marked ||
     state === "success" ||
     state === "pending" ||
-    state === "refused"
+    state === "refused" ||
+    (closed && (step !== "connection" || confirmed))
       ? null
       : earlierClientSaid(
-          [...Object.values(snapshot.intents), ...local],
+          closed ? intents : [...Object.values(snapshot.intents), ...local],
           snapshot,
         );
   // A refusal said on every step is told over an unknown result too.

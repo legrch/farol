@@ -89,6 +89,9 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
       // What became of an earlier connection's client that a Stop or a start
       // waited for, as Go says it now. It is never saved.
       earlierClient: z.enum(["closing", "open", "closed"]).optional(),
+      // Go no longer starts the lost connection again by itself. It is never
+      // saved.
+      keepsStopping: z.literal(true).optional(),
     }),
     z.strictObject({
       status: z.literal("error"),
