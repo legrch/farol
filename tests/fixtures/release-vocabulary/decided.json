@@ -447,6 +447,10 @@
         "wasRunning",
         "withdrawn"
       ]
+    },
+    {
+      "why": "The private name of a first write, which an opening finishes or removes. The release neither reads nor removes it: what a downgrade over one does is in docs/reference/modules/computer/access.md.",
+      "added": ["first.tmp"]
     }
   ],
   "config": [
@@ -1745,6 +1749,19 @@
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
       "added": ["linux"]
+    },
+    {
+      "why": "Text of the implementation: error codes a failed call is compared with, states of the marker read, identifiers, and the name of the Access Store's lock, which the desktop only reads and the release writes itself.",
+      "added": [
+        "ENOENT",
+        "ENOTDIR",
+        "absent",
+        "computer-access.lock",
+        "directory",
+        "parent",
+        "partial",
+        "written"
+      ]
     }
   ],
   "file-names": [
