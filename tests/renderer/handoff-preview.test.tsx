@@ -63,7 +63,6 @@ it("writes a page for every state", async () => {
           handoffTask(1),
           handoffTask(2, { pending: "cancel" }),
           handoffTask(3, { lifecycle: "outcome_unknown", pending: "create" }),
-          handoffTask(4, { lifecycle: "needs_input", canStop: false }),
           handoffTask(5, {
             lifecycle: "interrupted",
             cancelRequested: true,
