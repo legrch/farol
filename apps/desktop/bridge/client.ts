@@ -254,9 +254,14 @@ export class Client {
       );
       this.fail("backend_unavailable");
       clearTimeout(this.endLimit);
-      // Told after the cleanup has let go what this launch held.
+      // Told as seen only once what this launch held is let go, also where the
+      // cleanup had given up before the exit came.
       const { terminal } = this;
-      const tell = (): void => this.tellEnd(terminal);
+      const tell = (): void => {
+        this.releaseOnce();
+        if (!this.resourceError) this.tellEnd(terminal);
+        else if (!this.end) this.tellEnd("unobserved");
+      };
       void this.cleanupOwned().then(tell, tell);
     };
     child.stdout.on("data", onData);
@@ -933,18 +938,20 @@ export class Client {
     await this.terminateOwned();
     // Retain the profile if exact child termination is unknown. Closing these
     // descriptors is not a clean-retirement or successor-admission proof.
-    if (this.owned && this.cleanup === "confirmed" && !this.resourceReleased) {
-      this.resourceReleased = true;
-      try {
-        this.releaseResource?.();
-      } catch {
-        this.resourceError = new BridgeError(
-          "unknown",
-          "profile_cleanup_unconfirmed",
-        );
-      }
-    }
+    if (this.cleanup === "confirmed") this.releaseOnce();
     if (this.resourceError) throw this.resourceError;
+  }
+  private releaseOnce(): void {
+    if (!this.owned || this.resourceReleased) return;
+    this.resourceReleased = true;
+    try {
+      this.releaseResource?.();
+    } catch {
+      this.resourceError = new BridgeError(
+        "unknown",
+        "profile_cleanup_unconfirmed",
+      );
+    }
   }
   async close(): Promise<void> {
     this.closeRequested = true;

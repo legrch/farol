@@ -434,6 +434,52 @@ describe("the end of the child", () => {
   });
 });
 
+describe("what the launch held at the end of the child", () => {
+  it("is let go before an exit is told that came after the cleanup gave up", async () => {
+    vi.useFakeTimers();
+    const release = vi.fn();
+    const f = await connected(release);
+    const told: unknown[] = [];
+    f.client.onEnded(({ terminal }) =>
+      told.push([terminal, release.mock.calls.length]),
+    );
+    f.child.stdout.write(Buffer.alloc(4));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(told).toEqual([["unobserved", 0]]);
+    f.child.emit("close", null, "SIGKILL");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told.slice(1)).toEqual([
+      [{ exitCode: null, signal: "SIGKILL", forced: true }, 1],
+    ]);
+    await expect(f.client.close()).rejects.toMatchObject({
+      code: "backend_cleanup_unconfirmed",
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["in time", 0],
+    ["late", 6000],
+  ])(
+    "keeps the end unobserved when it cannot be let go after an exit %s",
+    async (_name, exitAtMillis) => {
+      vi.useFakeTimers();
+      const f = await connected(() => {
+        throw new Error("the profile is still held");
+      });
+      const ended = vi.fn();
+      f.client.onEnded(ended);
+      f.child.stdout.write(Buffer.alloc(4));
+      await vi.advanceTimersByTimeAsync(exitAtMillis);
+      f.child.emit("close", 0, null);
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(ended.mock.calls).toEqual([
+        [{ phase: "active", terminal: "unobserved" }],
+      ]);
+    },
+  );
+});
+
 describe("inherited Shell startup metadata", () => {
   function setup(pipe: Writable = new PassThrough()) {
     const f = fixture();
