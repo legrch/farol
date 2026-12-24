@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  answered,
-  fakeOperationsLog,
-} from "../../../tests/support/operations-log";
+import { fakeOperationsLog } from "../../../tests/support/operations-log";
 import { OperationsStore } from "./store";
 
 // An in-memory log; the rules of a row belong to the Go log owner.
@@ -26,50 +23,45 @@ describe("operations store", () => {
     ]);
   });
 
-  it("keeps the rows the log sends again as they were", async () => {
-    const row = (n: number, outcome = "done") => ({
-      id: `00000000-0000-4000-8000-00000000000${n}`,
-      at: n,
-      source: "You",
-      kind: "chat.turn",
-      target: {},
-      outcome,
-      code: null,
-      durationMs: 0,
-    });
-    let entries = [row(1), row(2, "pending")];
-    let revision = "r1";
+  it("passes the log's delta to a window that holds what it builds on", async () => {
     const log = fakeOperationsLog();
-    log.intercept = (method, body) =>
-      method !== "operation.log.snapshot"
-        ? undefined
-        : Promise.resolve(
-            answered({
-              revision,
-              unchanged: body.known === revision,
-              // As from the pipe: every answer is new objects.
-              entries: body.known === revision ? [] : structuredClone(entries),
-              diagnostics: { writeFailures: 0 },
-              corruptLines: 0,
-              readIncomplete: false,
-            }),
-          );
     const store = new OperationsStore(() => log.link);
-    const labels = [{ workspaceId: "w1", label: "Project" }];
-    store.setWorkspaceLabels(labels);
-    const first = (await store.snapshot(5000)).entries;
-    // The same names told again change nothing.
-    store.setWorkspaceLabels(structuredClone(labels));
-    const same = (await store.snapshot(5000)).entries;
-    expect(same[0]).toBe(first[0]);
-    expect(same[1]).toBe(first[1]);
+    const record = async () => {
+      store.record(
+        { source: "You", kind: "chat.turn", target: {} },
+        "done",
+        null,
+        0,
+      );
+      await store.flush(5000);
+    };
+    // A delta of fewer parts than rows: two rows stand.
+    await record();
+    await record();
+    const first = await store.view("", 5000);
+    expect((first as { entries: unknown[] }).entries).toHaveLength(2);
+    const held = (first as { revision: string }).revision;
+    const same = await store.view(held, 5000);
+    expect(same).toMatchObject({ revision: held });
+    expect(same).not.toHaveProperty("entries");
+    expect(same).not.toHaveProperty("delta");
 
-    entries = [row(1), row(2), row(3)];
-    revision = "r2";
-    const changed = (await store.snapshot(5000)).entries;
-    expect(changed).toEqual(entries);
-    expect(changed[0]).toBe(first[0]);
-    expect(changed[1]).not.toBe(first[1]);
+    await record();
+    const next = await store.view(held, 5000);
+    expect(next).toMatchObject({
+      since: held,
+      delta: [[0, 2], { kind: "chat.turn" }],
+    });
+    expect(next).not.toHaveProperty("entries");
+    // A window that holds anything else is told every row.
+    const other = await store.view("another", 5000);
+    expect((other as { entries: unknown[] }).entries).toHaveLength(3);
+    // A row that cannot be read keeps its place and is counted.
+    log.entries.push({ ...log.entries[0]!, id: "not an id", at: Date.now() });
+    const spoilt = await store.view("", 5000);
+    expect((spoilt as unknown as { entries: unknown[] }).entries[3]).toBeNull();
+    expect(spoilt.corruptLines).toBe(1);
+    expect((await store.snapshot(5000)).entries).toHaveLength(3);
   });
 
   it("never sends again a batch whose answer was lost", async () => {

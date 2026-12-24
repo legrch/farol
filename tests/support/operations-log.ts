@@ -8,7 +8,8 @@ import {
 } from "../../apps/desktop/renderer/operations-contract";
 
 // The operations log as the recording client sees it, held in memory. It keeps
-// entries and answers reads; it is not the log's rules. Those live in Go and are
+// entries and answers reads, with deltas and names resolved as the core does;
+// it is not the log's rules. Those live in Go and are
 // tested there (modules/computer, `audit` packages). A row here holds what a
 // sender stated; a row of a report says only that no statement was made.
 
@@ -38,6 +39,8 @@ export function fakeOperationsLog(): FakeLog {
   const calls: FakeLogCall[] = [];
   const counters = new Map<string, any>();
   let labels: { id: string; label: string }[] = [];
+  // The read answered last, the only one a delta builds on.
+  let told: { revision: string; rows: string[] } = { revision: "", rows: [] };
   const row = (event: any) => ({
     id: randomUUID(),
     at: event.at,
@@ -88,6 +91,38 @@ export function fakeOperationsLog(): FakeLog {
       ),
     } as OperationEntry;
   };
+  /** A row as it reads under the names told now: by identity, never by name. */
+  const named = (entry: any) => {
+    const { workspace, workspaceIdentity, relativePath, ...rest } =
+      entry.target ?? {};
+    const known = labels.filter(({ id }) => identity(id) === workspaceIdentity);
+    const one = known.length === 1 ? known[0] : undefined;
+    return {
+      ...entry,
+      target: {
+        ...rest,
+        ...(workspace === undefined
+          ? {}
+          : { workspace: one?.label ?? "[unknown workspace]" }),
+        ...(one ? { workspaceIdentity } : {}),
+        ...(one && relativePath !== undefined ? { relativePath } : {}),
+      },
+    };
+  };
+  /** The rows as a reader of `before` lacks them, as `[from, count]` runs and
+   * rows; undefined where that is no shorter. */
+  const lacking = (before: string[], rows: any[]) => {
+    const places = new Map(before.map((row, place) => [row, place]));
+    const parts: any[] = [];
+    for (const row of rows) {
+      const place = places.get(JSON.stringify(row));
+      const run = parts.at(-1);
+      if (place === undefined) parts.push(row);
+      else if (Array.isArray(run) && run[0] + run[1] === place) run[1]++;
+      else parts.push([place, 1]);
+    }
+    return parts.length < rows.length ? parts : undefined;
+  };
   const settled = () => {
     const observed = new Set(
       entries.flatMap(({ lifecycle }) =>
@@ -129,12 +164,19 @@ export function fakeOperationsLog(): FakeLog {
       const others = [...counters].filter(([writer]) => writer !== body.writer);
       const sum = (key: string) =>
         others.reduce((total, [, value]) => total + value[key], 0);
-      const rows = settled();
+      const rows = settled().map(named);
       const revision = identity(JSON.stringify([rows, others]));
+      const unchanged = body.known === revision;
+      const delta =
+        !unchanged && body.known && body.known === told.revision
+          ? lacking(told.rows, rows)
+          : undefined;
+      told = { revision, rows: rows.map((row) => JSON.stringify(row)) };
       return answered({
         revision,
-        unchanged: body.known === revision,
-        entries: body.known === revision ? [] : rows,
+        unchanged,
+        ...(delta ? { since: body.known } : {}),
+        entries: unchanged ? [] : (delta ?? rows),
         diagnostics: {
           unmappedCodes: sum("unmappedCodes"),
           rejectedMetadata: sum("rejectedMetadata"),

@@ -74,13 +74,14 @@ function harness(
     beginDirect: vi.fn(() => true),
     endDirect: vi.fn(),
   };
-  // As the store does: a row that has not changed is the same object.
-  const rows = [{ id: 1 }];
   const operations = {
     setWorkspaceLabels: vi.fn(() => {
       order.push("labels");
     }),
-    snapshot: vi.fn(async () => ({ entries: rows, corruptLines: 2 })),
+    view: vi.fn(async (_known: string) => ({
+      entries: [{ id: 1 }],
+      corruptLines: 2,
+    })),
   };
   const calls = {
     runSelfTestCommand: vi.fn(
@@ -305,7 +306,7 @@ describe("IPC sender trust", () => {
       channel: channels.operations,
       args: [],
       answer: { entries: [], corruptLines: 0, writeFailures: 1 },
-      untouched: (h) => h.operations.snapshot,
+      untouched: (h) => h.operations.view,
     },
     {
       channel: channels.selfTest,
@@ -598,25 +599,13 @@ describe("product channels route to their ports for the owned window", () => {
     ).toMatchObject({ connectionChecking: true });
   });
 
-  it("operations answers from the revision the window names", async () => {
+  it("operations asks the log from the revision the window names", async () => {
     const h = harness();
-    const ask = (known: string) =>
-      h.invoke(channels.operations, h.trusted(), known) as Promise<{
-        revision: string;
-      }>;
-    const first = await ask("");
-    expect(first).toMatchObject({ entries: [{ id: 1 }] });
-    expect(await ask(first.revision)).toEqual({
-      unchanged: true,
-      revision: first.revision,
-    });
-    h.state.startupConnectionChecking = true;
-    const next = await ask(first.revision);
-    expect(next.revision).not.toBe(first.revision);
-    expect(next).toMatchObject({
-      entries: [{ id: 1 }],
-      connectionChecking: true,
-    });
+    await h.invoke(channels.operations, h.trusted(), "run.7");
+    expect(h.operations.view).toHaveBeenLastCalledWith("run.7");
+    // Anything that names no revision asks for the whole log.
+    await h.invoke(channels.operations, h.trusted(), 7);
+    expect(h.operations.view).toHaveBeenLastCalledWith("");
   });
 
   it("selfTest reads the core and the admission when the command runs", async () => {

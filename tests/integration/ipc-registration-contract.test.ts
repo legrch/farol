@@ -117,7 +117,7 @@ function table(): ReadonlyArray<Registered> {
     UPDATES_PANEL_SIZE: { width: 400, height: 340 },
     selectedVisibleTestPlacement: unused,
     configuration: () => null,
-    operationsStore: () => ({ setWorkspaceLabels: unused, snapshot: unused }),
+    operationsStore: () => ({ setWorkspaceLabels: unused, view: unused }),
     startupConnectionChecking: () => false,
     connectionAdmissionInProgress: () => false,
     runSelfTestCommand: unused,
