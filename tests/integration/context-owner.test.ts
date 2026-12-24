@@ -3,6 +3,18 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ContextSessionBridge,
+  type ContextSessionCallbacks,
+} from "../../apps/desktop/bridge/session";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
+import {
+  createContextHost,
+  type ContextHostPorts,
+} from "../../apps/desktop/task/context";
+import { startContextStage } from "../../apps/desktop/task/launch";
+import { startContextCore } from "../../tooling/context-core";
+
 import type { ContextSummaryRoute } from "../../apps/desktop/chat/summary";
 import type { ProductTaskContext } from "../../src/modules/chat/contract/product-task";
 import type {
@@ -11,6 +23,7 @@ import type {
 } from "../../src/apps/desktop/chatgpt/route";
 import {
   CONTEXT_CORE_MS,
+  contextExecutable,
   openContextOwner,
   type ContextOwner,
 } from "../support/context";
@@ -196,7 +209,7 @@ async function product(pages: Record<string, Page>) {
       .catch(() => [] as string[]);
     return names.filter((name) => name.endsWith(".json")).length;
   };
-  return { start, fenced, views };
+  return { start, fenced, views, core };
 }
 
 const said = (role: "user" | "assistant", text: string) => ({
@@ -453,5 +466,69 @@ describe("Quit and the task registry", () => {
     await expect(restore(false)).resolves.toEqual([]);
     await expect(restore(true)).resolves.toEqual([{ task: thread }]);
     await expect(confirm(owner)).resolves.toMatchObject({ ok: false });
+  });
+});
+
+// The state an earlier build keeps: the context store and the raised fences.
+async function kept(core: string): Promise<Record<string, string>> {
+  const state = path.join(core, "state");
+  const roots = [
+    "context-continuity",
+    "secure-mcp-connector/computer-authority/execution-fence",
+  ];
+  const files: Record<string, string> = {};
+  for (const root of roots) {
+    const entries = await fs.readdir(path.join(state, root), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      files[path.relative(state, file)] = await fs.readFile(file, "utf8");
+    }
+  }
+  return files;
+}
+
+describe("a launch with the model route off", () => {
+  it("leaves what an earlier build stored, and its fence still refuses", async () => {
+    const page = new Page();
+    const { start, fenced, core: root } = await product({ [thread]: page });
+    const earlier = await start();
+    // Nothing was sent, so a start that reconciled would lower this fence.
+    page.cut = "prepared";
+    page.crash = earlier.kill;
+    await expect(compact(earlier)).resolves.toMatchObject({ ok: false });
+    expect(await fenced()).toBe(1);
+    const before = await kept(root);
+    expect(Object.keys(before).length).toBeGreaterThan(1);
+
+    const core = await startContextCore(await contextExecutable(), root);
+    try {
+      const contextHost = createContextHost({
+        connectContextSession: (callbacks: ContextSessionCallbacks) =>
+          new ContextSessionBridge(core, callbacks),
+        createCodexContextController,
+      } as unknown as ContextHostPorts);
+      const relay = vi.fn(async () => undefined);
+      await startContextStage(
+        { contextHost, bridge: { initializeCallerRelay: relay } },
+        {},
+        () => undefined,
+      );
+
+      expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
+      expect(contextHost.controller.get()).toBeNull();
+      expect(relay).not.toHaveBeenCalled();
+      await core.request("computer.member.join", { digest: "a".repeat(64) });
+      expect(await core.request("computer.workspace.read", {})).toMatchObject({
+        status: "refused",
+        code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
+      });
+    } finally {
+      await core.close();
+    }
+    expect(await kept(root)).toEqual(before);
   });
 });
