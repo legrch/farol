@@ -45,7 +45,7 @@ const kinds: readonly string[] = ProductConfigurationCommandSchema.options.map(
 );
 // The vocabulary is one list for every command. Which of it a command can be
 // given is read from the prefix, and every code belongs to one family at least.
-const common = /^(SETTINGS_|AUTHORITY_CHANGE_)/u;
+const common = /^(SETTINGS_|AUTHORITY_(CHANGE|STOP)_)/u;
 const families: Record<string, RegExp> = {
   chatgpt: /^CHATGPT_/u,
   connector:
@@ -368,18 +368,19 @@ describe("a refusal from main", () => {
           const before = words();
           answering = true;
           await press(path.at(-1)!);
-          const here = words();
-          const shown = [...here];
-          // A press that opens another page is read there and back here.
+          // A press that opens another page is judged by what the page it was
+          // pressed on shows on the way back.
           if (
             page.h.c.getSnapshot().destination.area !== place.destination.area
           ) {
             await act(async () =>
               page.h.c.navigate(place.destination as Destination),
             );
+            if (place.sheet)
+              await act(async () => page.h.c.overlay(place.sheet!));
             await settle();
-            shown.push(...words());
           }
+          const shown = words();
           const rest = [...before];
           const added = shown.filter((text) => {
             const at = rest.indexOf(text);
@@ -408,9 +409,7 @@ describe("a refusal from main", () => {
             hole("general");
           if (
             !dismissedDialogs.has(code) &&
-            /Ready to continue|✓ Sign-in checked|(^| )Saved\./u.test(
-              here.join(" "),
-            )
+            /Ready to continue|✓ Sign-in checked|(^| )Saved\./u.test(all)
           )
             hole("success");
           const unknown =
@@ -422,8 +421,9 @@ describe("a refusal from main", () => {
             ) === "unknown";
           if (
             (unknown &&
-              /try(ing)? (it )?again|before trying|\\bconnect again|retry/iu.test(
-                said,
+              /try(ing)? (it )?again|before trying|\bconnect again|retry/iu.test(
+                // Ending a connection is safe to say: the retry comes after it.
+                said.replace(/Disconnect[^.]{0,20}, then connect again/giu, ""),
               )) ||
             (/^(support|model|general|host)\./u.test(kind) &&
               /setup guide before/iu.test(said))
@@ -467,4 +467,24 @@ describe("a refusal from main", () => {
       expect(missed).toEqual(unsent);
     },
   );
+});
+
+describe("a setup guide that did not open", () => {
+  it("is said until its section goes", async () => {
+    const h = await mount({ step: "overview" });
+    h.reply((command) => ({
+      ok: command.kind !== "onboarding.open-help",
+      ...(command.kind === "onboarding.open-help"
+        ? { error: "ONBOARDING_HELP_OPEN_FAILED" }
+        : {}),
+      snapshot: h.configuration(),
+    }));
+    const said = "Farol could not open the setup guide in your browser.";
+    await h.click("Read the setup guide");
+    await settle();
+    expect(h.host.textContent).toContain(said);
+    await h.navigate("signin");
+    await h.navigate("overview");
+    expect(h.host.textContent).not.toContain(said);
+  });
 });
