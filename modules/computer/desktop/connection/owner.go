@@ -29,7 +29,7 @@ func (s Starts) State() capability.ConnectionState {
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
-	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code}
+	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun}
 	if attempt := outcome.Attempt; attempt != nil {
 		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}
@@ -62,6 +62,15 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 		return lost(connector.RefusedStopUnconfirmed)
 	}
 	return answered(result.Outcome)
+}
+
+// Waited takes what a resume's start left to settle.
+func (s Starts) Waited() uint64 {
+	result, err := s.Owner.Waited(context.Background(), start.WaitedCommand{})
+	if err != nil {
+		return 0
+	}
+	return result.Begun
 }
 
 // Observe checks the transport once.

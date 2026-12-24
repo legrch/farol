@@ -8993,6 +8993,11 @@
           "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
           "optional": true
         },
+        "earlierClient": {
+          "type": "text",
+          "values": ["closing", "open", "closed"],
+          "optional": true
+        },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }
     },
