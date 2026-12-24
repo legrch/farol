@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
@@ -374,6 +375,9 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		switch kind {
 		case unix.S_IFDIR:
 			child, err := directory(fd, name)
+			if s.unreadable(err) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -391,12 +395,24 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			if listed.Nlink != 1 {
 				continue
 			}
-			if err := s.file(fd, name, path, false); err != nil {
+			if err := s.file(fd, name, path, false); err != nil && !s.unreadable(err) {
 				return err
 			}
 		}
 	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// unreadable reports an entry met by the traversal that the account cannot
+// open. It is a gap in the scan, not a refusal of every search above it; what a
+// request names itself is still refused.
+func (s *searchScan) unreadable(err error) bool {
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Reason != permissionDenied {
+		return false
+	}
+	s.result.ScanLimited = true
+	return true
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {

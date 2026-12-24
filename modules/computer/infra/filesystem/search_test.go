@@ -98,6 +98,50 @@ func TestSearchPureGlobalEntryBudget(t *testing.T) {
 	}
 }
 
+// A file or directory that the account cannot open, such as a container's data
+// directory or a folder under macOS privacy protection, is one gap in the scan.
+// It is not a refusal of every search above it.
+func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission bits do not bind this account")
+	}
+	d := fixture(t)
+	w := New(d.Root + "-home")
+	for _, name := range []string{"closed", "open", "ignoring"} {
+		if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, d, "closed/inside.md", []byte("hit"))
+	put(t, d, "ignoring/.gitignore", []byte("unrelated\n"))
+	put(t, d, "ignoring/kept.md", []byte("hit"))
+	put(t, d, "locked.md", []byte("hit"))
+	put(t, d, "open/visible.md", []byte("hit"))
+	for name, mode := range map[string]os.FileMode{"closed": 0700, "ignoring/.gitignore": 0600, "locked.md": 0600} {
+		path := filepath.Join(d.Root, name)
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, mode) })
+	}
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, match := range out.Matches {
+		found = append(found, match.Path)
+	}
+	if strings.Join(found, ",") != "ignoring/kept.md,open/visible.md" || !out.ScanLimited || out.ResultLimited {
+		t.Fatalf("unreadable entries: %v %+v", found, out)
+	}
+	// What the request names itself is still refused.
+	for _, name := range []string{"closed", "locked.md"} {
+		_, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: name, Pattern: "hit"})
+		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	}
+}
+
 func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")

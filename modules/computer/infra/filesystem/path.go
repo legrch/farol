@@ -55,6 +55,9 @@ func (s *searchScan) ignoreRules(fd int, base string, inherited []searchIgnoreRu
 		return rules, nil
 	}
 	raw, err := s.readSearchBytes(fd, ".gitignore", searchIgnoreBytes, false)
+	if s.unreadable(err) {
+		return rules, nil
+	}
 	if err != nil {
 		return nil, err
 	}
