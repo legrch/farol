@@ -491,7 +491,7 @@ Frames have a four-byte unsigned big-endian length and 1..1,048,576 UTF-8 JSON b
 
 JSON-RPC 2.0 request IDs are opaque ASCII strings, 1..128 characters with letters, digits, `.`, `_`, `:`, `/` and `-`. They are never coerced to numbers. On the wire every request ID is sequenced (see the connection bounds below); a host caller's own ID never reaches the wire and is restored on the reply. Faults without a recoverable request ID use JSON-RPC `id: null`. Requests use `params: { context?, operationId?, body }`. The handshake body carries major/minor, exact expected build and profile. Major must match and the requested minor must be supported. Adopt context only from that verified handshake result. All subsequent requests bind the exact profile and backend generation. The host remains responsible for accepted executable provenance and IPC sender checks; a handshake alone is not product workspace authority.
 
-Every response echoes request and operation IDs. Outcomes are `ok`, `unavailable`, `unsupported`, `refused` or `unknown`. Unknown methods produce a JSON-RPC fault. Known but unregistered module capabilities return unavailable. Owner data and its worst-case JSON escape expansion are bounded before response serialization; oversized owner output returns `unknown`/`owner_output_bound` without content or replay, preserving request/operation identity. This does not prove a module-owned effect was cancelled. Operation status is explicitly unsupported until its authoritative module owner supplies retained state. It must never dispatch a mutation to answer an observation. Request IDs cannot repeat on one connection: each carries the next sequence of its lane, so a connection has no lifetime request count. The server ends a connection after 64 consecutive requests refused before any owner runs; the client limits in-flight requests to 32 and stops admitting while its writer is backpressured. A timeout or loss after dispatch is unknown, closes admission and never resends, restarts or switches executors. Fatal failure ends an owned child's input, waits one second, then stops that exact child; cleanup is confirmed only by a terminal child observation, with a two-second observation budget. Unconfirmed cleanup stays unknown and `close()` reports it. Borrowed children are never stopped. Backend cleanup does not prove cancellation of an OS child/provider operation; module journals still own those unknown outcomes.
+Every response echoes request and operation IDs. Outcomes are `ok`, `unavailable`, `unsupported`, `refused` or `unknown`. Unknown methods produce a JSON-RPC fault. Known but unregistered module capabilities return unavailable. Owner data and its worst-case JSON escape expansion are bounded before response serialization; oversized owner output returns `unknown`/`owner_output_bound` without content or replay, preserving request/operation identity. This does not prove a module-owned effect was cancelled. Operation status is explicitly unsupported until its authoritative module owner supplies retained state. It must never dispatch a mutation to answer an observation. Request IDs cannot repeat on one connection: each carries the next sequence of its lane, so a connection has no lifetime request count. The server ends a connection after 64 consecutive requests refused before any owner runs; the client limits in-flight requests to 32 and stops admitting while its writer is backpressured. A timeout or loss after dispatch is unknown and never resends, restarts or switches executors. A lost effect closes admission; a lost read may expire alone, as described below. Fatal failure ends an owned child's input, waits five seconds, then stops that exact child; cleanup is confirmed only by a terminal child observation, with a six-second observation budget. Unconfirmed cleanup stays unknown and `close()` reports it. Borrowed children are never stopped. Backend cleanup does not prove cancellation of an OS child/provider operation; module journals still own those unknown outcomes.
 
 PID, uint64 counters and sequences use canonical decimal strings (0..18446744073709551615). JSON numbers use IEEE-754 binary64 value semantics in both peers. Bounded integer fields validate the decoded integer value and its range; `1`, `1.0` and `1e0` decode identically. JSON number token precision is not retained: a sub-ULP fraction such as `1.00000000000000001` also decodes to `1`. Decoded non-integers and out-of-range values are refused. Exact uint64 values use decimal strings, independent of JSON number rounding. Timestamps are UTC RFC3339 with up to nine fractional digits. File ranges are UTF-8 byte offsets, never JS UTF-16 indexes. Transport does not add raw filesystem byte-name support. Module adapters own their independent app/contract DTO conversion.
 
@@ -560,9 +560,20 @@ deadlines checked again under the delivery lock. The settings lane only waits fo
 a newer [settings state](reference/modules/computer/settings.md#how-the-desktop-asks);
 it carries no command.
 
+A read that is not answered in time ends alone: its caller gets `unknown`, its
+late answer is checked and dropped, and until then it keeps its place among the 32
+requests in flight. The client then asks `core.status` once, for 15 seconds. Any
+answer keeps the connection; none ends it. Go serves one ordinary request after
+the other, so such a read waits at least 15 seconds, longer than a save takes,
+whatever shorter timeout its caller names; only an absolute host deadline cuts it
+shorter. This does not hold for effects, nor for the methods that are reads by
+their wire kind but hand something out once, record something, or have an owner
+that gives its channel up with the answer: `expiresAlone` in
+[`lane.ts`](../apps/desktop/bridge/lane.ts) names them, and a lost answer of theirs
+still ends the connection.
+
 Wire responses are checked before the host maps a sequenced ID back to its
-caller's ID. Unknown outcomes still
-close admission without retries.
+caller's ID. An unknown outcome is never asked for again by the client.
 
 Caller IDs are checked only against live calls (`duplicate_request_id`); the
 `desktop-call:` and `desktop-poll-` prefixes are reserved. The connector client

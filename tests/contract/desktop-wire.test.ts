@@ -450,7 +450,8 @@ it("cleans up its exact owned child after fatal timeout without an explicit clos
   await expect(client.request("core.status", {})).rejects.toMatchObject({
     state: "unavailable",
   });
-});
+  // The child ignores the end of its input for the five seconds it is given.
+}, 15000);
 
 it("isolates a throwing observer from a response in the same frame buffer", async () => {
   const { client, child } = await fixture(`

@@ -33,7 +33,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
   vi.useRealTimers();
 });
-async function fixture(holdStatus = false) {
+async function fixture() {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
@@ -74,8 +74,7 @@ async function fixture(holdStatus = false) {
           capabilities: [],
           maxFrameBytes: 1048576,
         });
-      if (request.method === "core.status" && !holdStatus)
-        reply(request, { alive: true });
+      if (request.method === "core.status") reply(request, { alive: true });
     }),
   );
   const client = new Client(child as unknown as ChildProcessWithoutNullStreams);
@@ -250,10 +249,14 @@ it("refuses a polling operation ID or invalid body before writing", async () => 
   expect(f.requests).toHaveLength(before);
   expect(f.client.verifiedContext).toEqual(context);
 });
-it("keeps ordinary RPC expiry fatal even if a valid response is already available", async () => {
-  const f = await fixture(true);
+it("keeps the expiry of an effect fatal even if a valid response is already available", async () => {
+  const f = await fixture();
   const pending = f.client
-    .request("core.status", {}, { id: "ordinary-not-polling", timeoutMs: 5000 })
+    .request(
+      "core.fresh.close",
+      {},
+      { id: "effect-not-polling", operationId: "effect", timeoutMs: 5000 },
+    )
     .catch((error) => error);
   vi.advanceTimersByTime(5000);
   f.reply(f.last(), {});

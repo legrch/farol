@@ -394,15 +394,16 @@ describe("desktop Client host deadlines (controlled transport)", () => {
     { timeoutMs: 10000, deadlineOffset: 1000, expiresAfter: 1000 },
     { timeoutMs: undefined, deadlineOffset: undefined, expiresAfter: 2000 },
   ])(
-    "keeps the earlier relative/absolute timer and omitted default ($expiresAfter ms)",
+    "keeps an effect's earlier relative/absolute timer and omitted default ($expiresAfter ms)",
     async ({ timeoutMs, deadlineOffset, expiresAfter }) => {
       const f = await transportFixture();
       try {
         const pending = f.client.request(
-          "task.operation.status",
-          { handleId, request: { operationId: dispatchId } },
+          "task.create",
+          { handleId, request: { message: "once" } },
           {
-            id: "original-read",
+            id: "original-effect",
+            operationId: dispatchId,
             ...(timeoutMs === undefined ? {} : { timeoutMs }),
             ...(deadlineOffset === undefined
               ? {}

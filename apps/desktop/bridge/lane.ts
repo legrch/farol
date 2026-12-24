@@ -1,4 +1,9 @@
-import { validate, type Json } from "./wire.ts";
+import {
+  knownMethod,
+  requiresOperationID,
+  validate,
+  type Json,
+} from "./wire.ts";
 
 // Read-only requests that keep their own wire sequence and expiry rules.
 export type ReadLane = "browser" | "settings" | "health";
@@ -11,6 +16,43 @@ export function laneOf(method: string): ReadLane | undefined {
       : method === "computer.connector.health"
         ? "health"
         : undefined;
+}
+
+// Reads by their wire kind whose lost answer still ends the client, and the
+// pure observations that have an expiry rule of their own.
+const endsClient: ReadonlySet<string> = new Set([
+  // Each hands out work or news once: a dropped answer would lose it.
+  "chat.browser.next",
+  "chat.route.next",
+  "chat.session.next",
+  "computer.settings.document.next",
+  "release.update.next",
+  // The updater holds its channel for lost after one unanswered question.
+  "release.update.status",
+  // They start or record something.
+  "computer.connector.catalogueverify",
+  "computer.connector.verification",
+  "computer.connector.verify",
+  "computer.member.join",
+  "computer.member.leave",
+  "computer.tunnel.probe",
+  "operation.log.append",
+  "operation.log.flush",
+  "operation.log.interrupted",
+  "operation.log.labels",
+  // Diagnostics expire by themselves (observation.ts).
+  "computer.connector.health",
+  "computer.connector.polling",
+]);
+
+// Whether an expired request of this method ends that request alone: its answer
+// changes nothing but what the caller knows.
+export function expiresAlone(method: string): boolean {
+  return (
+    knownMethod(method) &&
+    !requiresOperationID(method) &&
+    !endsClient.has(method)
+  );
 }
 
 // Wire IDs are private to the client: callers may not choose one that could
