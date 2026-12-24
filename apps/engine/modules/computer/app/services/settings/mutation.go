@@ -168,8 +168,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	s.mark()
 	shown := s.shown()
 	s.mu.unlock()
-	outcome.Document, outcome.Sequence, outcome.Error, outcome.Served = shown.Document, shown.Sequence, shown.Error, shown.Served
-	return outcome
+	outcome.Document, outcome.Error = shown.Document, shown.Error
+	// Without the floor a hold shows that it hid.
+	return s.judged(outcome)
 }
 
 // checks are what one fence of a write asks, in order.

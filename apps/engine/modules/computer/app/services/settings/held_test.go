@@ -115,6 +115,49 @@ func TestASentSaveThatLeftTheOldFileKeepsTheHold(t *testing.T) {
 	}
 }
 
+// routed is a chosen Codex under a Task route the owner approved.
+func routed(t *testing.T) *document.Object {
+	t.Helper()
+	return chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1"))
+}
+
+// A host check that is not saved withdraws the Task route in memory alone. The
+// file still has it, so what the owner took away with it stays held.
+func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
+	elsewhere := ChangeCommand{Edit: codexAt("/y/codex"), Host: true}
+	for name, row := range map[string]struct {
+		fail   func(*Service, *world)
+		take   ChangeCommand
+		record *ChangeCommand
+	}{
+		"another Codex file":             {func(_ *Service, w *world) { w.save = errPort }, elsewhere, nil},
+		"a writer lost during the write": {func(s *Service, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
+		"the route off and a failed check": {func(_ *Service, w *world) { w.save = errPort }, ChangeCommand{Edit: rules.ClearRoute},
+			&ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, routed(t))
+			w.served, w.moved = true, true
+			row.fail(s, w)
+			if got := owned(t, s, row.take); got.Status == Done {
+				t.Fatal(got.Code)
+			}
+			if row.record != nil && change(t, s, *row.record).Status == Done {
+				t.Fatal("the check is saved")
+			}
+			if w.mark.held.None() || w.served || w.file.At("nativeHosts.taskRoute") == nil {
+				t.Fatal(w.mark.held, w.served, w.file.At("nativeHosts.taskRoute"))
+			}
+			s = relaunch(t, w)
+			withheld(t, s, w, true)
+			w.moved = true
+			outcome(t, owned(t, s, row.take), Done, "")
+			withheld(t, s, w, false)
+			withheld(t, relaunch(t, w), w, false)
+		})
+	}
+}
+
 // Only what settles the hold ends it, here and after a relaunch alike.
 func TestWhatEndsAHold(t *testing.T) {
 	record := func(d *document.Object) (*document.Object, error) { return opensComputer(d) }

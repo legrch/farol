@@ -1349,9 +1349,6 @@ func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
 		}
 		return with(t, func(f *document.Object) *document.Object { return f.With("excludedPaths", paths) })
 	}
-	routed := func(t *testing.T) *document.Object {
-		return chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1"))
-	}
 	for name, row := range map[string]struct {
 		saved func(*testing.T) *document.Object
 		edit  func(*document.Object) (*document.Object, error)

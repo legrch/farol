@@ -81,7 +81,10 @@ func (s *Service) initialize(ctx context.Context, command InitializeCommand) Out
 		}
 		return s.refused(fault(err))
 	}
-	if !s.adopt(s.floored(loaded)) {
+	s.mu.lock()
+	taken := s.take(settings.Floored(loaded, s.floor), loaded)
+	s.mu.unlock()
+	if !taken {
 		return s.refused(codeReadFailed)
 	}
 	s.compare()

@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -103,6 +105,57 @@ func TestARefusedRemovalOutlivesRelaunches(t *testing.T) {
 			next.end(t)
 		})
 	}
+}
+
+// routed is a profile that serves its folder and has a chosen Codex under a Task
+// route, with no engine left.
+func routed(t *testing.T, fx *fixture) {
+	t.Helper()
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("codex", codexChoice())
+	e.end(t)
+	var file map[string]any
+	must(t, json.Unmarshal(fx.saved(t), &file))
+	hosts, computer := file["nativeHosts"].(map[string]any), file["computer"].(map[string]any)
+	device, inode := identity(t, fx.workspace)
+	hosts["taskRoute"] = map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": filepath.Join(fx.home, "codex.sock"),
+		"expectedCodexHome": filepath.Join(fx.home, "codex"), "workspaceId": fx.folder, "projectId": "00000000-0000-4000-8000-000000000009",
+		"projectRoot": fx.workspace, "projectIdentity": map[string]any{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)},
+		"gitCommonDirectory": filepath.Join(fx.workspace, ".git"), "execution": map[string]any{"sandbox": "read-only", "approvalPolicy": "on-request"},
+		"harness": "codex", "computerGeneration": computer["generation"], "hostGeneration": hosts["generation"],
+		"approvedAt": "2026-12-23T00:00:00.000Z", "expiresAt": time.Now().Add(time.Hour).UnixMilli()}
+	raw, err := json.Marshal(file)
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(fx.state, "config.json"), raw, 0o600))
+}
+
+// Another Codex file ends the Task route. Where the disk refuses that, the core
+// withdraws the route in memory alone, and the mark still holds it for the next.
+func TestARefusedChoiceOfAnotherCodexHoldsTheTaskRoute(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	routed(t, fx)
+	e, answer := fx.relaunched(t)
+	if answer.State.Served != "granted" {
+		t.Fatalf("the route is not served: %s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	faults.arm(&saving, noSpace)
+	refused := e.changed(e.ok("computer.authority.change", codexAt("/usr/bin/false"), "another"))
+	if _, fired := faults.disarm(); !fired || refused.Status == "done" {
+		t.Fatalf("the refused choice: %s %s, %+v", refused.Status, value(refused.Code), refused.State)
+	}
+	e.kill(t)
+	if fx.marked(t) == "" {
+		t.Fatal("no mark holds the route")
+	}
+	next, answer := fx.relaunched(t)
+	closed(t, answer)
+	if made := next.authority("again", codexAt("/usr/bin/false")); made.State.Withheld != nil || fx.marked(t) != "" {
+		t.Fatalf("%+v, the mark %q", made.State, fx.marked(t))
+	}
+	next.end(t)
 }
 
 // The engine and the app are gone at any one step of the removal, from the click

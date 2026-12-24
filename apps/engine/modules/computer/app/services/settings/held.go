@@ -251,12 +251,12 @@ func (s *Service) finish() {
 	s.settleMark()
 }
 
-// settleMark drops what the document as it now stands shows as saved, and has
-// the mark say what is left.
+// settleMark drops what the file shows as saved, and has the mark say what is
+// left. What is only withdrawn under the floor of a host check is still in the
+// file, and the next start serves it.
 func (s *Service) settleMark() {
-	// What is only withdrawn by the floor of a host check is not saved so.
-	if current := s.current(); current != nil && !s.lost() && !s.unread {
-		s.drop(current)
+	if saved := s.inFile(); saved != nil {
+		s.drop(saved)
 	}
 	s.record(s.asked)
 	s.judge()
@@ -387,5 +387,5 @@ func (s *Service) miss(ctx context.Context, change settings.Change) {
 		s.holdBack()
 		return
 	}
-	s.inherit(ctx, s.floored(saved), change)
+	s.inherit(ctx, saved, change)
 }

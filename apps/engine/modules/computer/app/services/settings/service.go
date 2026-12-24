@@ -136,7 +136,10 @@ type Service struct {
 	// served is what the publication served at the last mark.
 	served peer.Served
 	held   *document.Object
-	fault  string
+	// saved is the document as the file has it, as far as it was read. held may
+	// lack what a host check or an older build's settings withdrew unsaved.
+	saved *document.Object
+	fault string
 	// holding says that a reduction was saved over a withdrawal that failed: the
 	// code of that answer, shown until this engine ends.
 	holding string
@@ -279,6 +282,19 @@ func (s *Service) current() *document.Object {
 	return s.held
 }
 
+// inFile is the document as the file has it, nil where nobody can say.
+func (s *Service) inFile() *document.Object {
+	if s.unread {
+		return nil
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.fenced || s.held == nil {
+		return nil
+	}
+	return s.saved
+}
+
 func (s *Service) floored(d *document.Object) *document.Object {
 	s.mu.lock()
 	defer s.mu.unlock()
@@ -296,15 +312,16 @@ func (s *Service) lost() bool {
 func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.take(d)
+	return s.take(d, d)
 }
 
-// take is adopt for a caller that holds mu.
-func (s *Service) take(d *document.Object) bool {
+// take has held as the current document, over the one the file has, for a caller
+// that holds mu.
+func (s *Service) take(held, saved *document.Object) bool {
 	if s.fenced {
 		return false
 	}
-	s.held, s.fault = d, ""
+	s.held, s.saved, s.fault = held, saved, ""
 	s.unread = false
 	s.mark()
 	return true
@@ -312,11 +329,11 @@ func (s *Service) take(d *document.Object) bool {
 
 // reread adopts a document read again after a write, as a load reads it: what
 // a load withdraws is withdrawn, under the floor, and nothing is migrated or
-// written. The floor and the adoption are one.
-func (s *Service) reread(d *document.Object) bool {
+// written. The floor and the adoption are one. saved is what the file has.
+func (s *Service) reread(d, saved *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.take(s.invalidated(d))
+	return s.take(s.invalidated(d), saved)
 }
 
 // invalidated is the document without what settings of an older build may not
@@ -345,7 +362,7 @@ func (s *Service) again() bool {
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.reread(saved)
+	return s.reread(saved, saved)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

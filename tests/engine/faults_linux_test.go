@@ -200,8 +200,11 @@ func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }
 
-func codexChoice() wire.ComputerAuthorityChange {
-	return command("host.select-codex", "codexHost", map[string]any{"executablePath": "/usr/bin/true",
+func codexChoice() wire.ComputerAuthorityChange { return codexAt("/usr/bin/true") }
+
+// codexAt is the owner's choice of that Codex file.
+func codexAt(path string) wire.ComputerAuthorityChange {
+	return command("host.select-codex", "codexHost", map[string]any{"executablePath": path,
 		"executableSha256": digest("codex"), "version": "1.2.3", "protocol": "codex-app-server/v2",
 		"schemaSha256": digest("schema"), "buildId": buildID, "taskSource": nil})
 }

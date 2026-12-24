@@ -493,11 +493,12 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	if fallback == nil && errors.As(err, &moved) {
 		fallback = moved.durable
 	}
-	unread := false
+	unread, file := false, fallback
 	if fallback == nil {
-		fallback, unread = before, sent
+		// What was not sent left the file as it was.
+		fallback, unread, file = before, sent, s.inFile()
 	}
-	if !s.reread(fallback) {
+	if !s.reread(fallback, file) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
