@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initial } from "../../../apps/desktop/renderer/snapshot";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { overtakenStart, pendingStarts } from "./cancel";
+import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
 import { commandAllowed } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
@@ -118,6 +118,16 @@ describe("the owner's Stop", () => {
           Promise.resolve({ id: stop, state, code: null }),
         ),
       ).toBe(refused);
+    // Go's word that the owner disconnected ends only the folder flow's start.
+    const disconnected = { ...refused, code: STOPPED_BY_OWNER };
+    expect(await overtakenStart(disconnected, undefined, true)).toEqual({
+      ...disconnected,
+      cancelled: true,
+    });
+    expect(await overtakenStart(disconnected, undefined)).toBe(disconnected);
+    expect(await overtakenStart(refused, undefined, true)).toBe(refused);
+    const stopped = { ...disconnected, id: stop };
+    expect(await overtakenStart(stopped, undefined, true)).toBe(stopped);
     const unknown: Intent = { id: start, state: "unknown", code: null };
     expect(await overtakenStart(unknown, done)).toBe(unknown);
   });

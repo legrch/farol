@@ -278,6 +278,16 @@ describe("an unfinished stop that a later command outlived", () => {
     ["the same refusal", { id: keyed, code: unfinished }, newer(keyed)],
     ["an unconfirmed one", { id: keyed, state: "unknown" }, newer(keyed)],
     ["a cancelled one", { id: keyed, cancelled: true }, newer(keyed)],
+    [
+      "one refused beside another change",
+      { id: keyed, code: "AUTHORITY_CHANGE_IN_PROGRESS" },
+      newer(keyed),
+    ],
+    [
+      "one refused beside another command",
+      { id: keyed, code: "CONNECTOR_ALREADY_RUNNING" },
+      newer(keyed),
+    ],
   ])("still speaks beside %s", async (_name, later, order) => {
     expect(await said(later, order)).toContain(old);
   });

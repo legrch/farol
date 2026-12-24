@@ -16,8 +16,9 @@ import (
 // start of a launch. Held says that the caller holds the reservation and the
 // slot already, as a key change does: the start takes neither and checks both.
 // Withdraw does not find such a caller before it calls Start, so it passes a
-// context which its own withdrawal cancels.
-type StartCommand struct{ Repair, Resume, Held bool }
+// context which its own withdrawal cancels. Change is asked by the window's folder
+// flow, which is Farol's: it is as any other start but for its row.
+type StartCommand struct{ Repair, Resume, Held, Change bool }
 
 // StartResult is its answer.
 type StartResult struct{ Outcome }

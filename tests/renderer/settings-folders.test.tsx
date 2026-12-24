@@ -437,7 +437,10 @@ describe("Setup Folders page", () => {
     h.reply(reply);
     await h.click("Re-check");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({ kind: "connector.stop" });
+    expect(reply.mock.calls[0]![0]).toEqual({
+      kind: "connector.stop",
+      resume: true,
+    });
   });
 
   it.each(["checking", "waiting"] as const)(
@@ -1168,6 +1171,10 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     [
       "AUTHORITY_STOP_UNFINISHED",
       "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again.",
+    ],
+    [
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+      "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
     ],
     [
       "CONNECTOR_START_FAILED",

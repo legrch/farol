@@ -48,8 +48,8 @@ func lost(code connector.Refusal) capability.ConnectionAnswer {
 }
 
 // Start runs one start or repair.
-func (s Starts) Start(ctx context.Context, repair, held bool) capability.ConnectionAnswer {
-	result, err := s.Owner.Start(ctx, start.StartCommand{Repair: repair, Held: held})
+func (s Starts) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+	result, err := s.Owner.Start(ctx, start.StartCommand{Repair: asked.Repair, Held: asked.Held, Change: asked.Change})
 	if err != nil {
 		return lost(connector.RefusedUnknown)
 	}
@@ -145,6 +145,21 @@ func (r Resume) Supersede() {
 // Started says that the owner's own start was not refused.
 func (r Resume) Started(ctx context.Context) {
 	_, _ = r.Owner.Started(ctx, resume.StartedCommand{})
+}
+
+// Ended says that a stop for a change was confirmed.
+func (r Resume) Ended(live bool) {
+	_, _ = r.Owner.Ended(context.Background(), resume.EndedCommand{Live: live})
+}
+
+// GivesBack takes that up for one start. An owner that does not answer gives
+// nothing back.
+func (r Resume) GivesBack() connector.Refusal {
+	result, err := r.Owner.GivesBack(context.Background(), resume.GivesBackCommand{})
+	if err != nil {
+		return connector.RefusedStart
+	}
+	return result.Refusal
 }
 
 // Stopped ends one Stop.

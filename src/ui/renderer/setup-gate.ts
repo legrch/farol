@@ -541,7 +541,8 @@ export function setupStepCheck(
   const unsaved = changeHeld(snapshot);
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
   // Go took a later command of the connection, so the change that had not
-  // finished before it refuses nothing any more.
+  // finished before it refuses nothing any more. A refusal that Go gives before
+  // it reads the unfinished Stop says nothing of it.
   const finishedAt = Math.max(
     0,
     ...[...Object.values(snapshot.intents), ...local]
@@ -550,7 +551,12 @@ export function setupStepCheck(
           connectionChange.test(intent.id) &&
           !intent.cancelled &&
           (intent.state === "applied" ||
-            (intent.state === "refused" && intent.code !== STOP_UNFINISHED)),
+            (intent.state === "refused" &&
+              ![
+                STOP_UNFINISHED,
+                "AUTHORITY_CHANGE_IN_PROGRESS",
+                "CONNECTOR_ALREADY_RUNNING",
+              ].includes(intent.code ?? ""))),
       )
       .map(order),
   );

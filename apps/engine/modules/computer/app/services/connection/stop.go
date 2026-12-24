@@ -23,6 +23,9 @@ const (
 	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
 	// It is the owner's in all but who the operations log says asked.
 	Renewed Stopper = "renewed"
+	// Change: the window's folder flow, before it checks the folders. It is no
+	// Disconnect: what it ended may be given back.
+	Change Stopper = "change"
 )
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
@@ -40,6 +43,8 @@ type StopResult struct {
 // by Farol, until it ends.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
+	// Looked at before anything is signalled or withdrawn.
+	live := s.live(kept)
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
@@ -47,11 +52,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	s.deps.Starts.Waited()
 	s.mu.lock()
 	s.stopping++
-	s.withdraw()
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under an update's and Quit's.
 	owners := command.By == Owner || command.By == Renewed || s.owed != nil && s.owed.owner
 	s.owed = nil
+	s.withdraw(owners)
 	s.mu.unlock()
 	s.move()
 	defer func() {
@@ -62,6 +67,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}()
 	// saved is what the settings took of the owner's Stop.
 	var saved capability.StopRecord
+	if owners {
+		saved = capability.StopRefused
+	}
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
 	if command.By == Quit {
@@ -73,11 +81,14 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == Renewed,
-		Update: command.By == Update, Renewed: command.By == Renewed})
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == Renewed || command.By == Change,
+		Update: command.By == Update, Renewed: command.By == Renewed, Change: command.By == Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
 	if owners && halted.Status != Refused {
 		saved = capability.StopUnsaved
+	}
+	if command.By == Change && halted.Status == Done {
+		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
 		// What an earlier run saved as running is no connector of this one, which
@@ -104,7 +115,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		return result, nil
 	}
 	purpose := connector.StopRequested
-	if !owners {
+	if !owners && command.By != Change {
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -132,10 +143,22 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
 	}
-	if owners && s.deps.Receipts.Clear(kept) != nil {
+	if (owners || command.By == Change) && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil
+}
+
+// live reports a connector of this engine that nobody stopped: one that runs, one
+// whose client died and whose session is still open, and one that a recovery or
+// the resume is giving back.
+func (s *Service) live(ctx context.Context) bool {
+	state := s.deps.Starts.State()
+	if state.Running || state.Session.Open || state.Recovering {
+		return true
+	}
+	_, restoring := s.deps.Resume.View(ctx)
+	return restoring
 }
 
 // clientEnded reports a saved runtime of unknown outcome whose tunnel client the

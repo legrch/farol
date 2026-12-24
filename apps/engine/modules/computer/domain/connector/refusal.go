@@ -34,10 +34,13 @@ const (
 	RefusedCredentialStore Refusal = "CONNECTOR_CREDENTIAL_STORE_FAILED"
 	RefusedStart           Refusal = "CONNECTOR_START_FAILED"
 	RefusedStopUnconfirmed Refusal = "CONNECTOR_STOP_UNCONFIRMED"
-	RefusedWorkspace       Refusal = "CONNECTOR_WORKSPACE_REQUIRED"
-	RefusedWorkspaceLimit  Refusal = "CONNECTOR_WORKSPACE_LIMIT"
-	RefusedDoctor          Refusal = "CONNECTOR_DOCTOR_FAILED"
-	RefusedUnreachable     Refusal = "CONNECTOR_RUNTIME_UNREACHABLE"
+	// RefusedDisconnected: the owner stopped the connector and did not start it
+	// since, so a folder change gives nothing back.
+	RefusedDisconnected   Refusal = "CONNECTOR_STOPPED_BY_OWNER"
+	RefusedWorkspace      Refusal = "CONNECTOR_WORKSPACE_REQUIRED"
+	RefusedWorkspaceLimit Refusal = "CONNECTOR_WORKSPACE_LIMIT"
+	RefusedDoctor         Refusal = "CONNECTOR_DOCTOR_FAILED"
+	RefusedUnreachable    Refusal = "CONNECTOR_RUNTIME_UNREACHABLE"
 	// Why a confirmed close did not settle recovery.
 	RefusedRecoveryPending   Refusal = "CONNECTOR_RECOVERY_PENDING_OPERATION"
 	RefusedRecoveryAuthority Refusal = "CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE"

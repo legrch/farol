@@ -40,6 +40,24 @@ func (e *engine) stopsUnsaved(t *testing.T, operation string) {
 	}
 }
 
+// drains is an update's Stop of the connector and names what it drained.
+func (e *engine) drains(operation string) string {
+	e.t.Helper()
+	drained := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, operation))
+	if drained.Status != "done" || drained.Drain == nil {
+		e.t.Fatalf("the update's stop: %s %s", drained.Status, value(drained.Code))
+	}
+	return *drained.Drain
+}
+
+// callsOff calls that update off and says what became of the connection.
+func (e *engine) callsOff(operation, drained string) string {
+	e.t.Helper()
+	return value(data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
+		wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, operation)).Outcome)
+}
+
 // unknownEdit leaves the settings as an edit does whose outcome was lost.
 func (fx *fixture) unknownEdit(t *testing.T) {
 	t.Helper()
@@ -73,19 +91,50 @@ func (e *engine) agent(client tunnel, works bool) {
 func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := resumable(t)
-	drained := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, "update"))
-	if drained.Status != "done" || drained.Drain == nil {
-		t.Fatalf("the update's stop: %s %s", drained.Status, value(drained.Code))
-	}
+	drained := e.drains("update")
 	e.stopsUnsaved(t, "disconnect")
-	off := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
-		wire.ComputerResumeSignal{Kind: "calledoff", Drain: drained.Drain}, "called-off"))
-	if ran := len(fx.runs(t)); value(off.Outcome) != "start-refused" || ran != 1 || e.connection().Running {
-		t.Fatalf("Farol connected after the Disconnect: %s, %d clients ran", value(off.Outcome), ran)
+	off := e.callsOff("called-off", drained)
+	if ran := len(fx.runs(t)); off != "start-refused" || ran != 1 || e.connection().Running {
+		t.Fatalf("Farol connected after the Disconnect: %s, %d clients ran", off, ran)
 	}
 	if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != 2 {
 		t.Fatal("the owner's own start:", got)
+	}
+	e.end(t)
+}
+
+// A Connect that is refused before it sends anything is no Connect: the hold of
+// the Disconnect stays.
+func TestARefusedConnectLeavesTheHold(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := resumable(t)
+	drained := e.drains("update")
+	e.stopsUnsaved(t, "disconnect")
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
+	}
+	if got := e.starts("start", "refused"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a start beside an update:", got)
+	}
+	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
+	if got := e.callsOff("called-off", drained); got != "start-refused" || len(fx.runs(t)) != 1 {
+		t.Fatalf("Farol connected under the hold: %s, %d clients ran", got, len(fx.runs(t)))
+	}
+	e.end(t)
+}
+
+// The owner's Connect ends the hold: an update after it is given back.
+func TestADoneConnectEndsTheHold(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := resumable(t)
+	e.stopsUnsaved(t, "disconnect")
+	if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != 2 {
+		t.Fatal("the owner's own start:", got)
+	}
+	if got := e.callsOff("called-off", e.drains("update")); got != "started" || len(fx.runs(t)) != 3 {
+		t.Fatalf("what the update ended was not given back: %s, %d clients ran", got, len(fx.runs(t)))
 	}
 	e.end(t)
 }

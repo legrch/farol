@@ -271,6 +271,7 @@ export class GuidedWorkspaceAccess {
         return null;
       return settings;
     };
+    let refused = false;
     const run = async (
       command: ProductConfigurationCommand,
       delta = 0,
@@ -323,6 +324,7 @@ export class GuidedWorkspaceAccess {
         this.unconfirmed = pending;
         this.unconfirmedSince = Date.now();
       }
+      refused = outcome === "refused";
       if (outcome !== "applied") return false;
       generation += delta;
       const checked = port.settings();
@@ -348,7 +350,7 @@ export class GuidedWorkspaceAccess {
     try {
       if (facts.runtime !== "stopped") {
         if (
-          !(await run({ kind: "connector.stop" })) ||
+          !(await run({ kind: "connector.stop", resume: true })) ||
           onboardingFacts(current(), port.buildId()).runtime !== "stopped"
         )
           return { ok: false, reason: this.unconfirmed ? "unknown" : "failed" };
@@ -535,6 +537,8 @@ export class GuidedWorkspaceAccess {
             workspaceId: workspace.workspaceId,
           };
       }
+      // Only the wish to have it back: Go gives back what a change ended, and
+      // nothing that the owner disconnected.
       if (
         facts.runtime === "ready" ||
         (plan.connectWhenConfigured === true &&
@@ -545,8 +549,10 @@ export class GuidedWorkspaceAccess {
           facts.credentialStored &&
           facts.tunnelId !== null)
       ) {
-        if (!(await run({ kind: "connector.start" })))
-          return { ok: false, reason: this.unconfirmed ? "unknown" : "failed" };
+        if (!(await run({ kind: "connector.start", resume: true })))
+          return refused
+            ? { ok: true, reconnected: false }
+            : { ok: false, reason: this.unconfirmed ? "unknown" : "failed" };
         const reconnected = current();
         if (
           !reconnected ||

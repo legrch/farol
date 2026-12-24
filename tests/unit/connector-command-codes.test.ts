@@ -66,6 +66,8 @@ const folders = new Set([
 const neverSaveAndConnect = new Set([
   "AUTHORITY_STOP_UNFINISHED",
   "CONNECTOR_RECOVERY_UNAVAILABLE",
+  // To the start of the folder flow alone.
+  "CONNECTOR_STOPPED_BY_OWNER",
 ]);
 
 const source = (file: string) =>

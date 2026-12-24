@@ -211,7 +211,7 @@ export function createConfigurationConnector(
         );
       }
       case "connector.start":
-        return connectorCommands().start(false);
+        return connectorCommands().start(false, command.resume);
       case "connector.repair":
         return connectorCommands().start(true);
       case "connector.check-health": {
@@ -347,7 +347,7 @@ export function createConfigurationConnector(
       case "connector.verify-separate-app":
         return verifySecureMcpApp(command.expected);
       case "connector.stop":
-        return connectorCommands().stop();
+        return connectorCommands().stop(command.resume);
     }
     return configurationFailure("SETTINGS_INPUT_INVALID");
   }

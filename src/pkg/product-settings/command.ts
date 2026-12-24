@@ -102,9 +102,17 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
       })
       .optional(),
   }),
-  z.strictObject({ kind: z.literal("connector.start") }),
+  // Marked, the folder flow asks for back what a change ended. The owner's own
+  // buttons never mark it: Go judges the two apart.
+  z.strictObject({
+    kind: z.literal("connector.start"),
+    resume: z.literal(true).optional(),
+  }),
   z.strictObject({ kind: z.literal("connector.repair") }),
-  z.strictObject({ kind: z.literal("connector.stop") }),
+  z.strictObject({
+    kind: z.literal("connector.stop"),
+    resume: z.literal(true).optional(),
+  }),
   z.strictObject({ kind: z.literal("connector.check-attachment") }),
   z.strictObject({ kind: z.literal("connector.check-health") }),
   z.strictObject({ kind: z.literal("connector.verify-app") }),

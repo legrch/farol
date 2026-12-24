@@ -335,7 +335,7 @@ func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, er
 func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) adapter.Connector {
 	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
 		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
-	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}}
+	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from

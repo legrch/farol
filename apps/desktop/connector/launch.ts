@@ -33,7 +33,8 @@ export type ConnectorResumePorts = Readonly<{
   /**
    * This core takes the place of one that was lost in this run of the app, whose
    * end was observed. `ran`: the connector ran under one of those, and no Stop
-   * of the owner was done since, so Go may resume although no clean end is known.
+   * of the owner or of the folder flow was done since, so Go may resume although
+   * no clean end is known.
    */
   replaced: Readonly<{ ran: boolean }> | null;
   /** The starts of a lost connector that the cores before this one made. */

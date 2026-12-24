@@ -8,8 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// StartCommand is the owner's start of the connector, or its repair.
-type StartCommand struct{ Repair bool }
+// StartCommand is the owner's start of the connector, or its repair. Resume is
+// the folder flow's of the window, which no owner pressed: it gives back what a
+// change ended, once, and ends no Stop of his.
+type StartCommand struct{ Repair, Resume bool }
 
 // StartResult is its answer.
 type StartResult struct{ Outcome }
@@ -17,17 +19,26 @@ type StartResult struct{ Outcome }
 // Start takes the connector over from the launch's own resume and runs one start
 // to its recorded end. A Stop withdraws it, and refuses it while under way.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
-	ctx, done, begins := s.begin(ctx, false)
+	mine, done, begins := s.begin(ctx, false)
 	if !begins {
 		return &StartResult{refused(connector.RefusedRunning)}, nil
 	}
 	defer done()
+	ctx = mine.ctx
 	if s.deps.Desktop.Closed() {
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
+	if command.Resume {
+		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
+			return &StartResult{refused(refusal)}, nil
+		}
+		defer s.commanded(ctx)()
+		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
+		s.started(answer)
+		return &StartResult{answered(answer)}, nil
+	}
 	defer s.commanded(ctx)()
-	answer := s.run(ctx, command.Repair, false)
-	return &StartResult{answered(answer)}, nil
+	return &StartResult{answered(s.run(mine, command.Repair, false))}, nil
 }
 
 // commanded begins one command of the owner over the connector and answers its
@@ -46,11 +57,11 @@ func (s *Service) commanded(ctx context.Context) func() {
 
 // run makes one start of the owner's own and takes up its answer. One that was
 // not refused is his word over a Stop of his that was not saved.
-func (s *Service) run(ctx context.Context, repair, held bool) capability.ConnectionAnswer {
-	answer := s.deps.Starts.Start(ctx, repair, held)
+func (s *Service) run(mine *begun, repair, held bool) capability.ConnectionAnswer {
+	answer := s.deps.Starts.Start(mine.ctx, capability.ConnectionStart{Repair: repair, Held: held})
 	s.started(answer)
 	if answer.Status != Refused {
-		s.deps.Resume.Started(ctx)
+		s.deps.Resume.Started(mine.word)
 	}
 	return answer
 }
@@ -85,11 +96,12 @@ type ConnectResult struct {
 // Connect runs both steps. A Stop withdraws the start, never a key change that
 // was sent.
 func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
-	ctx, done, begins := s.begin(ctx, true)
+	mine, done, begins := s.begin(ctx, true)
 	if !begins {
 		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
 	}
 	defer done()
+	ctx = mine.ctx
 	if s.deps.Desktop.Closed() {
 		return &ConnectResult{Outcome: refused(connector.RefusedAuthority), Step: KeyAdmission}, nil
 	}
@@ -120,7 +132,7 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 		result.Outcome, result.Step = refused(connector.RefusedAuthority), ConnectAdmission
 		return result, nil
 	}
-	answer := s.run(ctx, false, true)
+	answer := s.run(mine, false, true)
 	result.Outcome, result.Step = answered(answer), Connecting
 	if result.Status == Done && result.Code == "" {
 		result.Step = Connected
@@ -138,33 +150,42 @@ func (s *Service) record(ctx context.Context) (connector.Settings, bool) {
 	return held, err == nil
 }
 
-// begun is the withdrawal of one start of the owner.
-type begun struct{ cancel context.CancelFunc }
+// begun is one start of the owner. ctx ends with every Stop, and word, that it is
+// his last one, with a Stop of his own alone.
+type begun struct {
+	ctx, word          context.Context
+	cancel, contradict context.CancelFunc
+}
 
 // begin registers one start of the owner, which a Stop then finds. Of those that
 // save and connect there is one at a time.
-func (s *Service) begin(ctx context.Context, connects bool) (context.Context, func(), bool) {
+func (s *Service) begin(ctx context.Context, connects bool) (*begun, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.closed || s.stopping > 0 || connects && s.connecting {
-		return ctx, nil, false
+		return nil, nil, false
 	}
-	own, cancel := context.WithCancel(ctx)
-	mine := &begun{cancel}
+	mine := new(begun)
+	mine.word, mine.contradict = context.WithCancel(ctx)
+	mine.ctx, mine.cancel = context.WithCancel(mine.word)
 	s.starts[mine] = struct{}{}
 	s.connecting = s.connecting || connects
-	return own, func() {
+	return mine, func() {
 		s.mu.lock()
 		delete(s.starts, mine)
 		s.connecting = s.connecting && !connects
 		s.mu.unlock()
-		cancel()
+		mine.contradict()
 	}, true
 }
 
-// withdraw ends every start of the owner under way. The caller holds mu.
-func (s *Service) withdraw() {
+// withdraw ends every start of the owner under way. After a Stop of his own none
+// of them is his last word any more. The caller holds mu.
+func (s *Service) withdraw(owners bool) {
 	for start := range s.starts {
 		start.cancel()
+		if owners {
+			start.contradict()
+		}
 	}
 }

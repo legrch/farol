@@ -223,6 +223,44 @@ describe("the owner's connector commands", () => {
     expect(h.link.stop).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for the folder flow by its own words", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValue({ status: "done" });
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "CONNECTOR_STOPPED_BY_OWNER",
+    });
+    expect((await h.commands.stop(true)).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_STOPPED_BY_OWNER",
+    );
+    expect(h.link.stop.mock.calls).toEqual([["change"]]);
+    expect(h.link.start.mock.calls).toEqual([["resume"]]);
+  });
+
+  it("sends the owner's Disconnect during the folder flow's Stop", async () => {
+    const h = harness();
+    const flows = deferred<object>();
+    const his = deferred<object>();
+    h.link.stop
+      .mockReturnValueOnce(flows.promise)
+      .mockReturnValueOnce(his.promise);
+    const flow = h.commands.stop(true);
+    const owner = h.commands.stop();
+    // The flow's next one joins his.
+    const joined = h.commands.stop(true);
+    expect(h.link.stop.mock.calls).toEqual([["change"], ["owner"]]);
+    flows.resolve({ status: "done" });
+    expect((await flow).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    his.resolve({ status: "unknown" });
+    expect(failure(await owner)).toBe("CONNECTOR_STOP_UNCONFIRMED");
+    expect(await joined).toBe(await owner);
+    expect(h.link.start).not.toHaveBeenCalled();
+  });
+
   describe("a start that a Stop withdrew", () => {
     async function overtaken(answer: object, stopped: object) {
       const h = harness();

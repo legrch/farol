@@ -20,6 +20,7 @@ import {
   folderRefusal,
   NOT_SAVED,
 } from "../../../src/ui/renderer/setup-gate";
+import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
 import {
   earlierClientClosed,
   fencesNothing,
@@ -163,6 +164,16 @@ export function writtenRefusal(result: Intent): string | null {
       : null)
   );
 }
+/** A connection refused beside another change: it changes nothing itself. */
+export function connectRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  return result?.state === "refused" &&
+    result.code === "AUTHORITY_CHANGE_IN_PROGRESS" &&
+    /^settings:connector\.(?:start|repair|save-and-connect):/u.test(result.id)
+    ? "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support."
+    : null;
+}
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)
@@ -172,6 +183,9 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
+  // The last word of a folder change that Go gave no connection back.
+  if (result.cancelled && result.code === STOPPED_BY_OWNER)
+    return "Saved. This Mac stays disconnected, as you left it.";
   // Closing the dialog of a support file is no failure.
   if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
     return "Cancelled.";

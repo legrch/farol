@@ -30,6 +30,9 @@ const UNKNOWN_SETTINGS = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
 
 type Wish = Readonly<{ kind?: unknown; workspaceId?: unknown }>;
 
+/** One that only the owner's word on the connection ends. */
+const owners = (wish: Wish): boolean => wish.kind === "connector.stop";
+
 type StopEngine = Readonly<{
   backendAvailable: boolean;
   connection?: Readonly<{
@@ -132,11 +135,16 @@ export function createConnectorStops(
       value: unknown,
       run: () => Promise<ProductConfigurationResult>,
     ): Promise<ProductConfigurationResult> => {
-      const { kind, workspaceId } = (value ?? {}) as Readonly<
+      const { kind, workspaceId, resume } = (value ?? {}) as Readonly<
         Record<string, unknown>
       >;
       const before = [...open];
-      const wish = { kind, workspaceId };
+      // The folder flow's: no word of the owner. Its start settles nothing, and
+      // its Stop nothing of his. That Stop is no wish either once it is answered:
+      // what an engine may still finish of it is that engine's, and one renewed
+      // would be the owner's Disconnect.
+      const flows = resume === true;
+      const wish = { kind: flows ? "folder flow" : kind, workspaceId };
       const core = engine();
       if (stops(kind)) {
         open.add(wish);
@@ -147,8 +155,13 @@ export function createConnectorStops(
         result = await (open.has(wish) ? asking(run()) : run());
       } finally {
         underWay.delete(wish);
+        if (flows) open.delete(wish);
       }
-      if (result.ok) {
+      if (flows) {
+        if (result.ok && kind === "connector.stop")
+          for (const earlier of before)
+            if (!owners(earlier)) open.delete(earlier);
+      } else if (result.ok) {
         open.delete(wish);
         for (const earlier of before)
           if (

@@ -180,9 +180,10 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Desktop:   area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
+	area.resume = connectiondesktop.Resume{Owner: resume}
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
 		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
-		Resume: connectiondesktop.Resume{Owner: resume}, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
+		Resume: area.resume, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },

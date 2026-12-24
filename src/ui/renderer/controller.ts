@@ -49,6 +49,7 @@ import {
   recoveryRetryPatch,
   releasesLatch,
   keepsUnconfirmedCancel,
+  answeredFlowStopPatch,
   settledOriginalPatch,
 } from "./latch";
 import { overtakenStart, pendingStarts } from "./cancel";
@@ -883,7 +884,11 @@ export class WindowController implements RendererFacade {
       result = keepsUnconfirmedCancel(earlier, displayable(result));
       const stop = this.stops.get(key);
       this.stops.delete(key);
-      result = await overtakenStart(result, stop);
+      result = await overtakenStart(
+        result,
+        stop,
+        (payload as { resume?: unknown } | null)?.resume === true,
+      );
       if (releasesLatch(result, retainSettlement)) this.commands.delete(key);
       this.patch(intentPatch(this.state, key, result));
       // A concurrent bootstrap read can supersede the verification response
@@ -1173,6 +1178,12 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
+    if (command.kind === "connector.stop" && !command.resume)
+      void sent.then((result) => {
+        const answered =
+          result.state === "applied" ? answeredFlowStopPatch(this.state) : null;
+        if (answered) this.patch(answered);
+      });
     if (!overUnknown) return sent;
     // A refusal is shown as it is and says nothing of the answer that was lost.
     return sent.then((result) => {

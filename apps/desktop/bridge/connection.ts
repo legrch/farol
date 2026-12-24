@@ -136,9 +136,9 @@ export class ConnectionBridge {
   }
 
   /**
-   * Whether the connector ran under this core and no Stop of the owner was done
-   * since. It stays true while a lost client is recovered. Undefined where the
-   * core ran none and stopped none.
+   * Whether the connector ran under this core and no Stop of the owner or of the
+   * folder flow was done since. It stays true while a lost client is recovered.
+   * Undefined where the core ran none and stopped none.
    */
   get ran(): boolean | undefined {
     return this.wanted;
@@ -171,12 +171,13 @@ export class ConnectionBridge {
     return this.shown;
   }
 
+  /** To resume is the folder flow's start, which no owner pressed. */
   start(
-    kind: "start" | "repair",
+    kind: "start" | "repair" | "resume",
   ): Promise<ConnectionReply<ComputerConnectorStarted>> {
     return this.command(
       "computer.connector.start",
-      { kind },
+      kind === "resume" ? { kind: "start", resume: true } : { kind },
       "ComputerConnectorStart",
       "ComputerConnectorStarted",
     );
@@ -184,16 +185,17 @@ export class ConnectionBridge {
 
   /**
    * A deadline bounds only the waiting: the halt runs all the same. A renewed
-   * one is the owner's, asked by Farol for a Stop of his without an answer.
+   * one is the owner's, asked by Farol for a Stop of his without an answer. A
+   * change is the folder flow's, which may be given back.
    */
   async stop(
-    kind: "owner" | "quit" | "update" | "renewed",
+    kind: "owner" | "quit" | "update" | "renewed" | "change",
     deadlineAt?: number,
   ): Promise<ConnectionReply<ComputerConnectorStopped>> {
     const reply = await this.command<ComputerConnectorStopped>(
       "computer.connector.stop",
       {
-        kind,
+        ...(kind === "change" ? { kind: "owner", resume: true } : { kind }),
         ...(deadlineAt === undefined
           ? {}
           : { deadlineMillis: String(Math.max(0, Math.round(deadlineAt))) }),
@@ -203,7 +205,7 @@ export class ConnectionBridge {
       deadlineAt,
     );
     if (
-      (kind === "owner" || kind === "renewed") &&
+      (kind === "owner" || kind === "renewed" || kind === "change") &&
       reply.status === "done" &&
       !this.shown?.running
     )
