@@ -563,10 +563,12 @@ it carries no command.
 Two kinds of call end alone when they are not answered in time: a read that stays
 readable, and any call whose caller takes a late answer. The caller gets an error,
 and the late answer is checked and handed to its receiver, or dropped without one.
-At most sixteen expired calls of one method are awaited; a seventeenth is refused
-before it is sent, and other methods are not held up. After such an expiry the
-client asks `core.status` once, for 15 seconds, and one question is out at a time.
-Any answer keeps the connection; none ends it.
+At most sixteen calls of one method that expired alone or still could are out at a
+time; a seventeenth is refused before it is sent, and other methods are not held
+up. After such an expiry the client asks `core.status` once, for 15 seconds, and one
+question is out at a time. Any answer keeps the connection. None ends it, unless a
+call whose loss ends the connection is still within its time then: that call may
+hold Go's reader, so the question decides nothing and that call decides by itself.
 
 A lost answer of any other call ends the connection. That is every effect without
 a receiver, and the methods that are reads by their wire kind but hand something

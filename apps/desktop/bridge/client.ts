@@ -75,7 +75,7 @@ export {
 // any call whose caller takes a late answer, costs itself. The answer of every
 // other call is final for somebody, so losing it ends the client. An engine is
 // taken for silent only once it leaves the question after such an expiry
-// unanswered too.
+// unanswered too, and no final call that may still hold it is within its time.
 //
 // Go reads one request after the other, so any request may wait behind a whole
 // save. A read whose late answer nobody takes is given longer than a save is,
@@ -84,8 +84,9 @@ export {
 // the engine. An absolute host deadline still holds.
 export const behindSaveMillis = 15_000;
 const longestCallMillis = 30_000;
-// So many expired calls of one method are awaited at most. Another method has
-// its own, so that one that is never answered cannot shut the others out.
+// So many calls of one method are awaited at most that expired alone or still
+// could. Another method has its own, so that one that is never answered cannot
+// shut the others out.
 const awaitedPerMethod = 16;
 // How long an owned child has to end by itself once its input is closed, and by
 // when its end must have been seen.
@@ -98,6 +99,8 @@ type CallKind = "plain" | "read" | "final" | "question";
 
 type Pending = {
   callerId: string;
+  method: string;
+  kind: CallKind;
   resolve: (outcome: Outcome) => void;
   reject: (error: BridgeError) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -479,9 +482,12 @@ export class Client {
     // original request slots available even while diagnostics await replies.
     // Active ordinary calls plus active/expired diagnostics total at most 64.
     // The one question goes out even when nothing else may.
-    const awaited = [...this.expiredCalls.values()].filter(
-      (item) => item.method === method,
-    ).length;
+    const awaited =
+      [...this.expiredCalls.values()].filter((item) => item.method === method)
+        .length +
+      [...this.pending.values()].filter(
+        (item) => item.method === method && (item.late || item.kind === "read"),
+      ).length;
     if (
       kind !== "question" &&
       (this.writerBusy ||
@@ -583,6 +589,14 @@ export class Client {
           pending.reject(diagnosticExpired(diagnostic));
           return;
         }
+        if (
+          kind === "question" &&
+          [...this.pending.values()].some((item) => item.kind === "final")
+        ) {
+          // That call may hold Go's reader. Its own expiry decides.
+          pending.reject(new BridgeError("unknown", "response_timeout"));
+          return;
+        }
         reject(new BridgeError("unknown", "response_timeout"));
         this.fail("response_timeout");
       };
@@ -602,6 +616,8 @@ export class Client {
       }, remainingMs);
       this.pending.set(wireId, {
         callerId: id,
+        method,
+        kind,
         resolve,
         reject,
         timer,
@@ -658,7 +674,8 @@ export class Client {
     });
   }
   // A call that expired met a slow engine or a silent one. One bounded question
-  // at a time tells which: any answer keeps the client, none ends it.
+  // at a time tells which: any answer keeps the client. None ends it, unless a
+  // final call is still within its time.
   private askWhetherAlive(): void {
     if (this.asking) return;
     this.asking = true;

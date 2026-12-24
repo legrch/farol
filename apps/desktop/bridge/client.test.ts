@@ -231,6 +231,42 @@ describe("a read that is not answered in time", () => {
     expect(received).not.toHaveBeenCalled();
   });
 
+  it("leaves the end to an effect that may still hold the engine", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const finish = () =>
+      f.client.request(
+        "chat.task.finish",
+        {},
+        { operationId: "effect", timeoutMs: 24_000 },
+      );
+    const observe = () =>
+      failure(
+        f.client.request(
+          "computer.tunnel.observe",
+          {},
+          { timeoutMs: 10_000, late: () => {} },
+        ),
+      );
+    const slow = finish();
+    const expired = observe();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
+    await vi.advanceTimersByTimeAsync(19_000);
+    f.reply(f.asked("chat.task.finish")[0]!);
+    await expect(slow).resolves.toMatchObject({ status: "ok" });
+    // The next question is one of its own, and an effect lost after it ends the
+    // client at its own time.
+    const lost = failure(finish());
+    void observe();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(f.asked("core.status")).toHaveLength(2);
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await lost).toMatchObject({ code: "response_timeout" });
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+  });
+
   it("takes an answer to the question that a stall of this process held up", async () => {
     vi.useFakeTimers();
     const f = await connected();
@@ -297,6 +333,21 @@ describe("a read that is not answered in time", () => {
     const admitted = wait();
     f.reply(f.asked(next).at(-1)!, { sequence: "1", served: "none" });
     await expect(admitted).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it("counts the calls that could still expire alone", async () => {
+    const f = await connected();
+    const reads = Array.from({ length: 16 }, () => f.client.request(read, {}));
+    await expect(f.client.request(read, {})).rejects.toMatchObject({
+      code: "backpressure",
+    });
+    expect(f.asked(read)).toHaveLength(16);
+    const other = f.client.request("task.registry.steps", {});
+    for (const request of [...f.sent]) f.reply(request);
+    await Promise.all([...reads, other]);
+    const next = f.client.request(read, {});
+    f.reply(f.sent.at(-1)!);
+    await expect(next).resolves.toMatchObject({ status: "ok" });
   });
 
   it.each(["its timer ran", "its timer was held up"])(
