@@ -45,8 +45,8 @@ func (fx *fixture) recovery(t *testing.T) error {
 func TestTheRecoveryReadsAComputerRootItsWritersUsed(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := serving(t)
-	// Taking the folder away stops the connector, which writes the Stop ledger.
-	e.authority("take-away", fx.takeAway())
+	// A second folder stops the connector first, under a Stop the ledger records.
+	e.authority("add-another", fx.another(t))
 	e.end(t)
 	computer := filepath.Join(fx.profile, "computer")
 	store, err := accessrepo.Open(computer, accessrepo.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, accessrepo.Clock{})
