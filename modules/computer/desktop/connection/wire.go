@@ -52,6 +52,15 @@ func value(text *string) string {
 	return *text
 }
 
+// millis is a time as the wire spells it, absent where there is none.
+func millis(at time.Time) *string {
+	if at.IsZero() {
+		return nil
+	}
+	text := desktop.Decimal(uint64(at.UnixMilli()))
+	return &text
+}
+
 // proven is a flag the wire carries only where it holds.
 func proven(holds bool) *bool {
 	if !holds {
@@ -101,7 +110,7 @@ func (c Calls) start(ctx context.Context, body wire.ComputerConnectorStart) (*de
 	}
 	state, err := c.shown(ctx)
 	return desktop.ShapedResult("ComputerConnectorStarted", wire.ComputerConnectorStarted{Status: statuses[result.Status],
-		Code: optional(result.Code), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
+		Code: optional(result.Code), RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
 		ClientGone: proven(result.Gone)}, err)
 }
 
@@ -139,7 +148,7 @@ func (c Calls) connect(ctx context.Context, body wire.ComputerConnectorConnect) 
 	}
 	state, err := c.shown(ctx)
 	answer := wire.ComputerConnectorConnected{Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
-		State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), ClientGone: proven(result.Gone)}
+		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), ClientGone: proven(result.Gone)}
 	if held := result.Recovery; held != nil {
 		answer.Recovery = &wire.ComputerCustodyRecovery{Generation: desktop.Decimal(held.Generation), Revision: desktop.Decimal(held.Revision), TunnelId: held.TunnelID}
 	}

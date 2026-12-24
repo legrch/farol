@@ -207,6 +207,14 @@ const unconfirmedElsewhere = {
   connection: "A connection action",
 };
 
+// When the start limit opens again, by the clock the owner reads. A minute is
+// rounded up: the time named is one at which a start works.
+function reconnectFrom(retryAtMillis: string | undefined): string {
+  if (retryAtMillis === undefined)
+    return "Wait up to ten minutes, then connect again.";
+  const at = new Date(Math.ceil(Number(retryAtMillis) / 60_000) * 60_000);
+  return `Connect again at ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} or later.`;
+}
 // Go gave up starting the lost connection again: Connect is the way on.
 const KEEPS_STOPPING =
   "The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.";
@@ -567,19 +575,21 @@ export function setupStepCheck(
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
-        : (connectorRefusal(refusal?.code) ??
-          (step === "folders"
-            ? workspaceCheckRefusalReason(refusal?.code)
-            : null) ??
-          (confirmed && !blockingRefusal
-            ? "The action could not be completed. Check the setup guide before trying again."
-            : step === "folders"
-              ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
-              : step === "attachment"
-                ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                : step === "signin"
-                  ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                  : `${label} could not be checked. Review this step before continuing.`)));
+        : refusal?.code === "CONNECTOR_START_LIMIT"
+          ? `Farol has started the connection too many times in ten minutes, so it did not try again. ${reconnectFrom(refusal.retryAtMillis)}`
+          : (connectorRefusal(refusal?.code) ??
+            (step === "folders"
+              ? workspaceCheckRefusalReason(refusal?.code)
+              : null) ??
+            (confirmed && !blockingRefusal
+              ? "The action could not be completed. Check the setup guide before trying again."
+              : step === "folders"
+                ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
+                : step === "attachment"
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                  : step === "signin"
+                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                    : `${label} could not be checked. Review this step before continuing.`)));
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
     turnedAway && !blockingRefusal

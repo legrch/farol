@@ -536,9 +536,9 @@ func operationClaims(root *ComputerIngress) int {
 	return root.claims().Len()
 }
 
-// NF-1512-CAP (a). The ledger keeps at most 4,096 records of this lifetime,
-// settled ones included. The edit that fills it succeeds; the next fresh edit
-// is refused with the Settings ceiling result before it claims its operation
+// NF-1512-CAP (a). The ledger keeps at most 4,096 records in memory, and a
+// Settings edit never leaves it. The edit that fills it succeeds; the next
+// fresh edit is refused with the Settings ceiling result before it claims its operation
 // ID or reaches any effect. The claim set has no such bound: a fresh claim
 // outside the ledger, even of the refused ID, still succeeds.
 func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {

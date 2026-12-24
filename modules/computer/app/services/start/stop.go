@@ -428,6 +428,11 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		var left error
 		if asked.ordinary {
 			left = s.deps.Tunnel.Stop()
+			session.ClientGone = left == nil
+		} else {
+			// The client's lock says whether the endpoint's files still have a
+			// reader, and the halt's own end does not hang on the answer.
+			session.ClientGone = !s.deps.Tunnel.State().Unresolved && s.deps.Held != nil && !s.deps.Held()
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)
@@ -464,6 +469,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		err = s.deps.Lifecycle.WaitForStop(until)
 	}
 	stopped := s.deps.Tunnel.Stop()
+	session.ClientGone = err == nil && stopped == nil
 	closure, closed := s.deps.Session.Close(kept, session)
 	if errors.Join(err, stopped, closed, until.Err()) != nil || s.deps.Lifecycle.ConfirmStop(kept, revision) != nil {
 		s.deps.Tunnel.Closing(false)

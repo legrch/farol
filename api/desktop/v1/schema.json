@@ -8928,6 +8928,11 @@
       "fields": {
         "status": { "type": "text", "values": ["done", "refused", "unknown"] },
         "code": { "type": "text", "optional": true },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
+        },
         "state": { "type": "SettingsDocumentState" },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
         "clientGone": { "type": "boolean", "optional": true },
@@ -8977,6 +8982,11 @@
             "complete"
           ],
           "description": "The step the status is of. Those before it are done."
+        },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
         },
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },

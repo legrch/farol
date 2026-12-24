@@ -298,7 +298,7 @@ func (j *resumableJournalFixture) WithdrawConnector(ctx context.Context, id stri
 
 // An unacknowledged revocation of the retained participant at a generation
 // change is never retried: that Open, every later Open and shutdown refuse.
-func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
+func TestComputerConnectorUnknownRetainedRevocationIsAskedAgainOnlyByAnOpen(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
 	r := &resumableJournalFixture{connectorJournalFixture: j}
 	s.Journal = r
@@ -315,10 +315,12 @@ func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 	if _, err = s.Open(context.Background(), "next", in); err == nil || j.withdrawals != 1 || j.publications != 1 {
 		t.Fatal("unknown revocation admitted a new participant", err)
 	}
-	if _, err = s.Open(context.Background(), "later", in); err == nil || j.withdrawals != 1 || j.publications != 1 {
-		t.Fatal("unknown revocation retried or replaced", err)
+	// The participant is still read as live: nothing was written, and a later
+	// Open asks one revocation more.
+	if _, err = s.Open(context.Background(), "later", in); err == nil || j.withdrawals != 2 || j.publications != 1 {
+		t.Fatal("unknown revocation not asked again, or replaced", err)
 	}
-	if err = s.Shutdown(); err == nil || j.withdrawals != 1 {
+	if err = s.Shutdown(); err == nil || j.withdrawals != 2 {
 		t.Fatal("shutdown replayed an unknown revocation", err)
 	}
 }
@@ -626,11 +628,13 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 				later, err := s.Open(context.Background(), "later", in)
 				log = probe.take()
 				if mode == "revocation unknown" {
-					// Refused before the claim, whatever the generation; never retried.
-					if later != nil || err == nil || len(log) != 0 || s.root.claims().State("later") != fence.Absent {
-						t.Fatal("an unacknowledged revocation admitted, retried or claimed a later Open", later, err, log)
+					// A later Open reads the journal again, whatever the
+					// generation, and asks one revocation more for a participant
+					// it still reads as live.
+					if later != nil || !errors.Is(err, sentinel) || !slices.Equal(log, []string{"snapshot", "withdraw"}) {
+						t.Fatal("an unacknowledged revocation admitted a later Open", later, err, log)
 					}
-					if err := s.Shutdown(); !errors.Is(err, sentinel) || len(probe.take()) != 0 || !slices.Equal(probe.withdrawn, []string{retained}) {
+					if err := s.Shutdown(); !errors.Is(err, sentinel) || len(probe.take()) != 0 || !slices.Equal(probe.withdrawn, []string{retained, retained}) {
 						t.Fatal("shutdown retried an unacknowledged revocation", err)
 					}
 					return

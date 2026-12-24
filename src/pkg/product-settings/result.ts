@@ -26,6 +26,7 @@ export const ProductConfigurationResultSchema = z
         "SETTINGS_INPUT_INVALID",
         "SETUP_INCOMPLETE",
         "SETTINGS_WRITE_FAILED",
+        "SETTINGS_READ_FAILED",
         "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_SAVED_ACCESS_UNPROVEN",
         "SETTINGS_NOT_SAVED",
@@ -167,6 +168,8 @@ export const ProductConfigurationResultSchema = z
         "CONNECTOR_DOCTOR_FAILED",
         "CONNECTOR_TUNNEL_EXITED",
         "CONNECTOR_START_FAILED",
+        "CONNECTOR_START_LIMIT",
+        "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
         "CONNECTOR_RUNTIME_UNREACHABLE",
         "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
         "CONNECTOR_RECOVERY_PENDING_OPERATION",
@@ -234,6 +237,11 @@ export const ProductConfigurationResultSchema = z
       snapshot: ProductConfigurationSnapshotSchema,
       connectorAttempt: ConnectorAttemptSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
+      // When a start refused for the number made lately is admitted again.
+      retryAtMillis: z
+        .string()
+        .regex(/^[0-9]{1,15}$/u)
+        .optional(),
     }),
   ])
   .superRefine((result, context) => {

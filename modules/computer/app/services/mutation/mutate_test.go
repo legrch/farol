@@ -30,6 +30,7 @@ type mutationRecord struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
+	rested           bool
 }
 
 func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
@@ -66,7 +67,7 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	if r == nil {
 		return ledger.Entry{Missing: true}
 	}
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.attempt.Earlier()}
+	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
 }
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
 func (h mutationHeld) Finish(id string, o ledger.Outcome) {
