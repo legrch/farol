@@ -19,7 +19,7 @@ describe("a link the owner clicked that Farol does not open", () => {
     expect(shown).toEqual({
       id: shown.id,
       kind: "link-refused",
-      site: "example.com",
+      origin: "https://example.com",
     });
     expect(JSON.stringify(h.published)).not.toContain("secret");
     expect(h.effects.openExternal).not.toHaveBeenCalled();
@@ -68,7 +68,32 @@ describe("a link the owner clicked that Farol does not open", () => {
     const h = subject();
     h.notice.refused("https://example.com/", true);
     h.notice.refused("https://ads.example.net/", false);
-    expect(h.notice.current()).toMatchObject({ site: "example.com" });
+    expect(h.notice.current()).toMatchObject({
+      origin: "https://example.com",
+    });
+  });
+});
+
+describe("what the page asks for by itself", () => {
+  it("is said once in a document, so it cannot move the page again", () => {
+    const h = subject();
+    h.notice.refused("https://ads.example.net/", false);
+    h.answer("dismiss", h.notice.current()!.id);
+    h.notice.refused("https://ads.example.net/", false);
+    h.notice.refused("https://other.example.net/", false);
+    expect(h.published).toHaveLength(2);
+    h.notice.left();
+    h.notice.refused("https://ads.example.net/", false);
+    expect(h.notice.current()).toMatchObject({ kind: "address-refused" });
+  });
+
+  it("leaves with the document it was said about", () => {
+    const h = subject();
+    h.notice.refused("https://example.com/", true);
+    h.notice.left();
+    expect(h.notice.current()).toBeNull();
+    h.notice.left();
+    expect(h.published).toHaveLength(2);
   });
 });
 

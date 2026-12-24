@@ -7,7 +7,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 describe("the notice about the page", () => {
   it.each([
-    [{ kind: "link-refused", site: "example.com" }, "example.com", "open"],
+    [
+      { kind: "link-refused", origin: "https://example.com:8443" },
+      "https://example.com:8443",
+      "open",
+    ],
     [{ kind: "link-refused" }, "not opened inside Farol", undefined],
     [{ kind: "address-refused" }, "Farol does not open", undefined],
     [{ kind: "sign-in-failed" }, "sign-in page did not open", "again"],

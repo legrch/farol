@@ -23,7 +23,8 @@ function ordinary(value: string): URL | null {
   )
     return null;
   const host = parsed.hostname.replace(/\.$/u, "");
-  return !host.includes(".") ||
+  return host.length > 253 ||
+    !host.includes(".") ||
     /^[\d.]+$/u.test(host) ||
     host.startsWith("[") ||
     /\.(local|localhost|internal)$/u.test(host)
@@ -35,6 +36,9 @@ export function createPageNotice() {
   let shown: PageNotice | null = null;
   let address: string | null = null;
   let count = 0;
+  // The page may speak by itself once in a document, so that it can neither
+  // repeat a notice nor move itself about.
+  let pageSpoke = false;
   let publish: (notice: PageNotice | null) => void = () => {};
 
   const set = (
@@ -53,19 +57,25 @@ export function createPageNotice() {
     },
     refused(url: string, byOwner: boolean): void {
       if (!byOwner) {
-        // What the page asks for by itself never replaces the owner's own.
-        if (shown === null || shown.kind === "address-refused")
-          set({ kind: "address-refused" });
+        // Nor does it replace the owner's own.
+        if (shown !== null || pageSpoke) return;
+        pageSpoke = true;
+        set({ kind: "address-refused" });
         return;
       }
       const offered = ordinary(url);
       set(
         {
           kind: "link-refused",
-          ...(offered ? { site: offered.hostname } : {}),
+          ...(offered ? { origin: offered.origin } : {}),
         },
         offered?.href ?? null,
       );
+    },
+    /** Another document took the page's place. */
+    left(): void {
+      pageSpoke = false;
+      if (shown !== null) set(null);
     },
     signInFailed(): void {
       set({ kind: "sign-in-failed" });

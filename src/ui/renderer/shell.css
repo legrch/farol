@@ -817,8 +817,12 @@ kbd {
   gap: 12px;
   border-radius: 0;
 }
+/* An origin is never cut off: it wraps, and scrolls if it must. */
 .notice.page-notice span {
   flex: 1;
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .notice.page-notice button {
   margin: 0;

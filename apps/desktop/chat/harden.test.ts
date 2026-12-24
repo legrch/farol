@@ -1060,37 +1060,45 @@ describe("a refused address", () => {
     return {
       emit,
       refused,
-      open: () => windowOpen({ url: "https://example.com/" }),
+      open: (url = "https://example.com/") => windowOpen({ url }),
+      hover: (url: string) => emit("update-target-url", {}, url),
       click: () =>
         emit("before-mouse-event", {}, { type: "mouseUp", button: "left" }),
       wait: (ms: number) => (time += ms),
     };
   }
 
-  it("is the owner's once, shortly after a press of his own", () => {
+  it("is the owner's when the link he pressed leads there", () => {
     const h = refusals();
+    const byOwner = () => h.refused.at(-1)![1];
+    h.hover("https://example.com");
     h.open();
+    expect(byOwner()).toBe(false);
     h.click();
     expect(h.open()).toEqual({ action: "deny" });
+    expect(byOwner()).toBe(true);
     h.open();
+    expect(byOwner()).toBe(false);
+    // What a script opens beside a press is not the link pressed.
+    h.click();
+    h.open("https://elsewhere.example/");
+    expect(byOwner()).toBe(false);
     h.click();
     h.wait(1_001);
     h.open();
+    expect(byOwner()).toBe(false);
     h.emit("before-input-event", {}, { type: "keyDown", key: "Enter" });
     h.open();
+    expect(byOwner()).toBe(true);
     h.emit("before-input-event", {}, { type: "keyDown", key: "a" });
-    h.open();
     h.emit("before-mouse-event", {}, { type: "mouseMove" });
     h.open();
-    expect(h.refused.map(([, byOwner]) => byOwner)).toEqual([
-      false,
-      true,
-      false,
-      false,
-      true,
-      false,
-      false,
-    ]);
+    expect(byOwner()).toBe(false);
+    // A press beside any link names none.
+    h.hover("");
+    h.click();
+    h.open();
+    expect(byOwner()).toBe(false);
   });
 
   it("is named for a navigation and for the main frame's redirect only", () => {

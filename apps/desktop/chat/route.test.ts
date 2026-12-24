@@ -21,7 +21,7 @@ function fixture(overrides: Partial<StartupRoutePorts> = {}) {
       calls.push(["record", generation, status]),
     blocked: { record: (value) => calls.push(["blocked", value]) },
     applyLayout: () => calls.push("layout"),
-    notice: { refused: () => {}, signInFailed: () => {} },
+    notice: { refused: () => {}, signInFailed: () => {}, left: () => {} },
     writeError: (line) => calls.push(line),
     ...overrides,
   };

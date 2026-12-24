@@ -269,6 +269,7 @@ export type ChatGptRouteOptions = Readonly<{
   // The address is for the notice only and is never logged.
   onAddressRefused?: (url: string, byOwner: boolean) => void;
   onSignInPageFailed?: () => void;
+  onDocumentCommitted?: () => void;
   onNavigationHistoryChanged?: (
     state: Readonly<{ back: boolean; forward: boolean }>,
   ) => void;
@@ -3604,6 +3605,7 @@ export class ChatGptRoute {
         committed: () => {
           this.committed = true;
           this.lost = "no";
+          this.options.onDocumentCommitted?.();
         },
         crashed: () => {
           this.lost = "crashed";

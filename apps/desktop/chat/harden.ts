@@ -223,6 +223,10 @@ export type RouteContentsTarget = RouteContents &
       listener: (popup: BrowserWindow) => void,
     ): void;
     on(
+      event: "update-target-url",
+      listener: (event: unknown, url: string) => void,
+    ): void;
+    on(
       event: "before-mouse-event",
       listener: (
         event: unknown,
@@ -282,9 +286,10 @@ export type RouteContentsPorts<Contents extends RouteContentsTarget> =
 // How long after the owner's press an address still counts as his.
 const PRESS_MS = 1_000;
 
-// Reports refused addresses. A press is read from the native input Electron
-// reports before the page sees it, which a page's script cannot make, and it
-// answers for one address only.
+// Reports refused addresses. One is the owner's when he pressed, in the native
+// input a page's script cannot make, a link that leads exactly there: Electron
+// reports the address of the link under the pointer or the keyboard focus. A
+// press answers for one address only.
 function refusals<Contents extends RouteContentsTarget>(
   contents: Contents,
   ports: RouteContentsPorts<Contents>,
@@ -292,16 +297,28 @@ function refusals<Contents extends RouteContentsTarget>(
   const { refused } = ports;
   if (refused === undefined) return () => {};
   const now = ports.now ?? (() => performance.now());
-  let pressedAt = -Infinity;
+  const address = (value: string) => URL.parse(value)?.href;
+  let link: string | undefined;
+  let press: Readonly<{ at: number; link: string | undefined }> | null = null;
+  const pressed = () => {
+    press = { at: now(), link };
+  };
+  contents.on("update-target-url", (_event, url) => {
+    link = address(url);
+  });
   contents.on("before-mouse-event", (_event, mouse) => {
-    if (mouse.type === "mouseUp" && mouse.button !== "right") pressedAt = now();
+    if (mouse.type === "mouseUp" && mouse.button !== "right") pressed();
   });
   contents.on("before-input-event", (_event, input) => {
-    if (input.type === "keyDown" && input.key === "Enter") pressedAt = now();
+    if (input.type === "keyDown" && input.key === "Enter") pressed();
   });
   return (url) => {
-    const byOwner = now() - pressedAt <= PRESS_MS;
-    pressedAt = -Infinity;
+    const byOwner =
+      press !== null &&
+      now() - press.at <= PRESS_MS &&
+      press.link !== undefined &&
+      press.link === address(url);
+    if (byOwner) press = null;
     refused(url, byOwner);
   };
 }

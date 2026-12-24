@@ -25,7 +25,7 @@ export type StartupRoutePorts = Readonly<{
   ) => unknown;
   blocked: Readonly<{ record: (value: BlockedDiagnostic) => void }>;
   applyLayout: () => void;
-  notice: Pick<PageNoticeOwner, "refused" | "signInFailed">;
+  notice: Pick<PageNoticeOwner, "refused" | "signInFailed" | "left">;
   writeError: (line: string) => void;
 }>;
 
@@ -64,6 +64,7 @@ export function startupRouteOptions(
     },
     onAddressRefused: (url, byOwner) => ports.notice.refused(url, byOwner),
     onSignInPageFailed: () => ports.notice.signInFailed(),
+    onDocumentCommitted: () => ports.notice.left(),
     onSignInBlocked: (diagnostic) => {
       ports.blocked.record(diagnostic);
     },

@@ -16,7 +16,7 @@ export function PageNoticeBar({
   onAnswer: (action: "open" | "again" | "dismiss", id: number) => void;
 }) {
   const step =
-    notice.kind === "link-refused" && notice.site !== undefined
+    notice.kind === "link-refused" && notice.origin !== undefined
       ? (["open", "Open in browser"] as const)
       : notice.kind === "sign-in-failed"
         ? (["again", "Try again"] as const)
@@ -25,7 +25,7 @@ export function PageNoticeBar({
     <div className="notice page-notice" role="status">
       <span>
         {words[notice.kind]}
-        {notice.site === undefined ? "" : ` It leads to ${notice.site}.`}
+        {notice.origin === undefined ? "" : ` It leads to ${notice.origin}.`}
       </span>
       {step && (
         <button onClick={() => onAnswer(step[0], notice.id)}>{step[1]}</button>

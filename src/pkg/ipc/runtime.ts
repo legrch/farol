@@ -25,13 +25,13 @@ export const BrowserRouteStatusSchema = z.strictObject({
   state: z.enum(["loading", "loaded", "failed"]),
 });
 
-/** What the window says about the embedded page. `site` is the host of a
- * refused link the owner clicked and may open in his browser; the address
- * itself stays in the main process. */
+/** What the window says about the embedded page. `origin` is that of a
+ * refused link the owner pressed and may open in his browser; the rest of the
+ * address stays in the main process. */
 export const PageNoticeSchema = z.strictObject({
   id: z.number().int().positive(),
   kind: z.enum(["link-refused", "address-refused", "sign-in-failed"]),
-  site: z.string().max(253).optional(),
+  origin: z.string().max(270).optional(),
 });
 export type PageNotice = z.infer<typeof PageNoticeSchema>;
 export const PageNoticeRequestSchema = z.union([
