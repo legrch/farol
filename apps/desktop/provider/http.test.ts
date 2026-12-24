@@ -96,7 +96,7 @@ describe("provider http", () => {
     ).rejects.toThrow("FAROL_REQUEST_INVALID");
   });
 
-  it("takes a history that compaction still takes whole", async () => {
+  it("takes a history as large as the upload bound", async () => {
     const history = "x".repeat(2 * MIB);
     await expect(
       readBody(request([JSON.stringify({ history })])),

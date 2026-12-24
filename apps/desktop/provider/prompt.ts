@@ -12,7 +12,7 @@ export const MAX_PROMPT_CHARACTERS = 128 * 1_024;
 const UNDELIVERED =
   "[Farol: an attachment of this message was not delivered. Only its text reached this conversation.]";
 const LEFT_OUT =
-  "[Farol: earlier messages that did not fit into this one were left out.]";
+  "[Farol: an earlier message did not fit into this turn and was left out here.]";
 
 function textFromContent(content: unknown): string[] {
   if (typeof content === "string") return [content];
@@ -54,23 +54,26 @@ export function promptFromInput(
       ? []
       : [content];
   });
-  const from = (first: number) =>
+  // One note stands where a run of messages was left out.
+  const render = (kept: ReadonlySet<number>) =>
     [
       trustedContext,
-      first > 0 ? LEFT_OUT : null,
-      ...messages.slice(first).flat(),
+      ...messages.flatMap((message, index) => {
+        if (kept.has(index)) return message;
+        return index === 0 || kept.has(index - 1) ? [LEFT_OUT] : [];
+      }),
     ]
       .filter((part): part is string => part !== null)
       .join("\n\n");
   // Codex keeps a message the conversation never answered, a refused one too,
-  // and sends it again in front of the next. The newest always counts.
-  let first = 0;
-  while (
-    first < messages.length - 1 &&
-    from(first).length > MAX_PROMPT_CHARACTERS
-  )
-    first += 1;
-  const prompt = from(first);
+  // and sends it again in front of the next. The newest always counts; each
+  // earlier one, newest first, is kept if it still fits.
+  const kept = new Set([messages.length - 1]);
+  for (let index = messages.length - 2; index >= 0; index -= 1) {
+    kept.add(index);
+    if (render(kept).length > MAX_PROMPT_CHARACTERS) kept.delete(index);
+  }
+  const prompt = render(kept);
   return prompt.length > 0 && prompt.length <= MAX_PROMPT_CHARACTERS
     ? prompt
     : null;

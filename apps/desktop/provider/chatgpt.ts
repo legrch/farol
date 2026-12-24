@@ -950,7 +950,7 @@ async function prepareInput(
     await refuse(
       422,
       "FAROL_INPUT_UNSUPPORTED",
-      `This turn has no text to send, or its newest message is longer than the ${MAX_PROMPT_CHARACTERS} characters one ChatGPT turn takes.`,
+      `This turn has no text to send, or its newest message together with the restored task context is longer than the ${MAX_PROMPT_CHARACTERS} characters one ChatGPT turn takes.`,
     );
     return null;
   }

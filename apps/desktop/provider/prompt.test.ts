@@ -83,6 +83,18 @@ describe("provider prompt", () => {
 
   // Codex keeps a refused message in the history, so it comes back in front of
   // every later one until the conversation answers.
+  it("keeps every earlier message that fits around one that does not", () => {
+    const prompt = promptFromInput(
+      [user("rules"), user("x".repeat(MAX_PROMPT_CHARACTERS)), user("short")],
+      null,
+      CHECKPOINT,
+    );
+    expect(prompt).not.toContain("xxx");
+    expect(prompt).toMatch(
+      /^rules\n\n\[Farol: [^\]]*left out here\.\]\n\nshort$/u,
+    );
+  });
+
   it("leaves out an earlier message that no longer fits and says so", () => {
     const long = "x".repeat(MAX_PROMPT_CHARACTERS + 1);
     const prompt = promptFromInput(

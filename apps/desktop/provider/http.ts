@@ -7,9 +7,10 @@ import { UPLOAD_BYTES } from "../bridge/session";
 // bounded request-body read and the server-sent-event stream writes. None of
 // it knows what a turn is.
 
-// Codex sends its whole history with every request. Compaction takes a history
-// of up to UPLOAD_BYTES, so a request must hold that much, with a megabyte more
-// for the instructions and the tool catalogue beside it.
+// Codex sends its whole history with every request. This bounds the transport
+// only: the upload bound, with a megabyte more for the instructions and the
+// tool catalogue beside it. How much of a history a compaction takes is bounded
+// separately and is smaller.
 const MAX_REQUEST_BYTES = UPLOAD_BYTES + 1_024 * 1_024;
 // How much of a larger one is read and dropped, so that its sender is still
 // there to take the answer; past this the connection is cut.
