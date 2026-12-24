@@ -51,10 +51,13 @@ type AuthoritySnapshot struct {
 	VerifiedComputerGeneration                   uint64
 	Handoff                                      HandoffQualification
 	Followup                                     FollowupQualification
-	// Zero unless somebody grants stop. Published never sets it.
+	// Zero unless the publication carries the proof of the stop.
 	Interrupt InterruptQualification
-	// Zero unless somebody proved it. Published never sets it.
+	// Zero unless the publication carries the proof of the message ID.
 	Message MessageQualification
+	// Measured says that Codex was asked for those two proofs: a zero one is
+	// then one it lacks, and is unknown without it.
+	Measured bool
 }
 
 // SelectionVerifier is only the Verify portion of the existing Boundary. The

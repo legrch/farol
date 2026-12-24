@@ -121,9 +121,13 @@ func (c *Client) Steered(parent context.Context, b task.Binding, at task.Referen
 		return false, task.ErrUnknown
 	}
 	defer leave()
-	// Without the witness a message goes out with no ID, so none comes back.
+	// Without the witness a message goes out with no ID, so none comes back. Of a
+	// Codex that was not asked, that is not known.
 	if !c.message.valid(c.selection) {
-		return false, task.ErrUnsupported
+		if c.measured {
+			return false, task.ErrUnsupported
+		}
+		return false, task.ErrUnknown
 	}
 	if !task.ID(messageID) || b != c.selection.Binding || !at.Complete(task.Codex) || !providerID(at.ThreadID) || !providerID(at.TurnID) {
 		return false, task.ErrUnknown

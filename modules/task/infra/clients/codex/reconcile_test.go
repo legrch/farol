@@ -356,13 +356,16 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 	})
 }
 
-// Without the message witness a steer went out with no ID, so the turn can show
-// none, and nothing is read.
+// Without the message witness nothing is read. A Codex that was measured and
+// lacks it keeps no IDs; of one that was not measured that is not known.
 func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
-	c, f := newFollowupFixture(t)
-	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
-	if found || !errors.Is(err, task.ErrUnsupported) || len(f.requests) != 0 {
-		t.Fatal(found, err, len(f.requests))
+	for measured, want := range map[bool]error{true: task.ErrUnsupported, false: task.ErrUnknown} {
+		c, f := newFollowupFixture(t)
+		c.measured = measured
+		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		if found || !errors.Is(err, want) || len(f.requests) != 0 {
+			t.Fatal(measured, found, err, len(f.requests))
+		}
 	}
 }
 

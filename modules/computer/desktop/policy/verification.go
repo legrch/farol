@@ -15,7 +15,8 @@ const hostKind = "codexHost"
 // Measured holds what the desktop last proved of the further controls of its
 // Codex, for the publications that follow. Nothing of it is saved: a restart
 // forgets it until the host is checked again. A nil one, and one that was not
-// enabled, holds nothing.
+// enabled, holds nothing. A measurement that proves neither control is held
+// too: it says which Codex was asked.
 type Measured struct {
 	mu           sync.Mutex
 	enabled      bool
@@ -56,9 +57,6 @@ func (m *Measured) read(asked Asked) {
 		return
 	}
 	next.ExecutableSha256 = input.Text("executableSha256")
-	if next.Message == nil && next.Interrupt == nil {
-		next = nil
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.enabled {

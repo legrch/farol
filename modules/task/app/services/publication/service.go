@@ -125,6 +125,7 @@ func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (
 		witness := *q
 		out.Followup = &witness
 	}
+	out.Measured = in.Measured
 	out.Message = covering(in, in.Message, "codex-message-schema/v1")
 	out.Interrupt = covering(in, in.Interrupt, "codex-interrupt-schema/v1")
 	return out, nil

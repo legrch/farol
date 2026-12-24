@@ -47,9 +47,13 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	if m.behind() {
 		t.Fatal("nothing moved")
 	}
-	// A check that proves nothing withdraws what an earlier one proved.
+	// A check that proves nothing withdraws what an earlier one proved, and still
+	// says that this Codex was asked.
 	m.read(recorded(`,"taskControls":{}`))
-	if !m.behind() || m.publishing() != nil || m.behind() {
-		t.Fatal("a withdrawn proof stayed published")
+	if !m.behind() {
+		t.Fatal("a withdrawn proof is not owed to a publication")
+	}
+	if got := m.publishing(); got == nil || got.ExecutableSha256 != digest || got.Message != nil || got.Interrupt != nil || m.behind() {
+		t.Fatalf("a withdrawn proof stayed published %+v", got)
 	}
 }

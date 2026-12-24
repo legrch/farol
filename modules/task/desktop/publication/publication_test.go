@@ -160,6 +160,10 @@ func TestJoinKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 		if err != nil || got == nil || got.Followup == nil || (got.Message != nil) != tc.message || (got.Interrupt != nil) != tc.interrupt {
 			t.Fatal(name, got, err)
 		}
+		// Only a measurement of this executable counts as one.
+		if got.Measured != (name != "another executable") {
+			t.Fatal(name, "measured", got.Measured)
+		}
 		if tc.message && *got.Message != (peer.TaskPublicationControl{Kind: message, Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("9", 64)}) {
 			t.Fatal(name, *got.Message)
 		}

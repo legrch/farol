@@ -22,7 +22,8 @@ import (
 // user message of the turn has the ID. Not found is a read of the whole turn
 // without it, which does not say that Codex never had the message. A read that
 // failed, was cut short or could not be made is an error that wraps
-// task.ErrUnknown. A selection that cannot name a message is task.ErrUnsupported.
+// task.ErrUnknown, and so is the look of a selection that was never measured. A
+// selection measured as unable to name a message is task.ErrUnsupported.
 //
 // messageID is the client message ID the lost send was made with: the operation
 // ID, which the journal stores before the send. Only a task without a Chat parent

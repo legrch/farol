@@ -69,6 +69,7 @@ func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 	}
 	// A measurement of another executable says nothing of this one.
 	if c := in.Controls; c != nil && c.ExecutableSha256 == in.ExecutableSha256 {
+		out.Measured = true
 		out.Message, out.Interrupt = publicationControl(c.Message), publicationControl(c.Interrupt)
 	}
 	return out

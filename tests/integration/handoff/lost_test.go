@@ -71,6 +71,43 @@ func TestACorrectionCodexNeverShowedIsNeverKnown(t *testing.T) {
 	m.reached(1, 2, 0, 0)
 }
 
+// The proofs are held in memory only. Until the next engine has had Codex checked
+// again, a correction it cannot look for stays pending, however its turn ended.
+// The check then finds it, or shows a Codex that keeps no IDs.
+func TestACorrectionIsNotGivenUpBeforeCodexIsCheckedAgain(t *testing.T) {
+	t.Parallel()
+	for name, keeps := range map[string]bool{"found by the next proof": true, "never known without it": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := ready(t, control)
+			made := m.create("create-1", "goal")
+			m.codex.drop("turn/steer")
+			lost := m.mutation("task.handoff.message", following(made, "create-1", "correction"), "message-1", "unknown")
+			if !lost.Accepted || lost.Receipt.State != "outcome_unknown" {
+				t.Fatalf("lost %+v", lost)
+			}
+			m.codex.finish(t, threadOf(made), "done")
+			m.restart("killed")
+			m.connect()
+			if seen := m.status(made); text(seen.Row.Pending) != "message" || seen.Row.Lifecycle != "running" || seen.Observed {
+				t.Fatalf("status %+v pending %s", seen, text(seen.Row.Pending))
+			}
+			m.disconnect()
+			state, code := "known", ""
+			if !keeps {
+				m.controls, state, code = []string{"interrupt"}, "outcome_unknown", "TASK_OUTCOME_NEVER_KNOWN"
+			}
+			m.selectCodex(m.version)
+			m.connect()
+			m.is(made, "create-1", "completed")
+			if stored := m.operation("message-1"); stored.Receipt.State != state || stored.Receipt.Code != code {
+				t.Fatalf("operation %+v", stored)
+			}
+			m.reached(1, 1, 1, 0)
+		})
+	}
+}
+
 // The answer to a continue is lost. Its turn is found by the operation's name and
 // it is not started twice.
 func TestALostContinueIsFoundAndNeverRepeated(t *testing.T) {

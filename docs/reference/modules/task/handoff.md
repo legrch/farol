@@ -149,6 +149,7 @@ Only what is certain is stored:
 | message, stop    | the turn runs                       | stays pending                    |
 | message          | the turn ended, read whole, without | never known                      |
 | message          | the turn ended and cannot be read   | stays pending                    |
+| message          | the message proof is not measured   | stays pending                    |
 | stop             | the turn was interrupted            | known                            |
 | stop             | the turn ended otherwise            | never known                      |
 
@@ -161,8 +162,11 @@ A message that steers is named the same way, and the turn gives its ID back with
 it. A history that could not be read, or is longer than the client reads, is
 never taken for one without the message: the message stays pending, its task
 running and its folder held, until a status reads the turn whole. A turn that
-still runs can be stopped all the same. A Codex that gives no ID back shows
-nothing, and its lost message is never known once the turn has ended.
+still runs can be stopped all the same. The proof that Codex gives the ID back
+is held in memory, so after a restart of the engine it is missing until Codex
+is checked again, and a message is not looked for without it: it stays pending
+like one in a history not read. A Codex that was checked and gives no ID back
+shows nothing, and its lost message is never known once the turn has ended.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its
