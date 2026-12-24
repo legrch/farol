@@ -342,3 +342,100 @@ describe("closing a route's window", () => {
     }
   });
 });
+
+// The embedded ChatGPT page as the owner meets it: opened through the surface
+// factory, over native doubles that emit what Electron emits.
+function embeddedPage() {
+  const states: string[] = [];
+  const surfaces: ReturnType<typeof surface>[] = [];
+  let online = true;
+  vi.mocked(session.fromPartition).mockReturnValue({
+    setPermissionRequestHandler: vi.fn(),
+    setPermissionCheckHandler: vi.fn(),
+    on: vi.fn(),
+  } as never);
+  function surface() {
+    let url = "";
+    let crashed = false;
+    const contents = Object.assign(new EventEmitter(), {
+      getURL: () => url,
+      isDestroyed: () => false,
+      isCrashed: () => crashed,
+      setWindowOpenHandler: vi.fn(),
+      executeJavaScript: vi.fn(async () => ({})),
+      navigationHistory: {
+        canGoBack: () => false,
+        canGoForward: () => false,
+      },
+    });
+    const move = (next: string) => {
+      contents.emit("did-start-navigation", {}, next, false, true);
+      url = next;
+      contents.emit("did-navigate", {}, next);
+    };
+    return {
+      kind: "embedded" as const,
+      webContents: contents,
+      isDestroyed: () => false,
+      loadURL: vi.fn(async (target: string) => {
+        if (!online) {
+          contents.emit("did-start-navigation", {}, target, false, true);
+          contents.emit("did-fail-load", {}, -106, "", target, true);
+          throw new Error("ERR_INTERNET_DISCONNECTED");
+        }
+        move(target);
+      }),
+      hide: vi.fn(),
+      reveal: vi.fn(),
+      focus: vi.fn(),
+      setTitle: vi.fn(),
+      destroy: vi.fn(),
+      onPageTitleUpdated: vi.fn(),
+      onClosing: vi.fn(),
+      onClosed: vi.fn(),
+      move,
+      crash: () => {
+        crashed = true;
+        contents.emit("render-process-gone");
+      },
+    };
+  }
+  const route = new ChatGptRoute({
+    homeUrl: "https://chatgpt.com/",
+    initialUrl: "https://chatgpt.com/",
+    e2eOrigin: null,
+    parent: () => null,
+    surfaceFactory: () => {
+      surfaces.push(surface());
+      return surfaces.at(-1)! as never;
+    },
+    onLoadStateChanged: (state) => states.push(state),
+  });
+  return {
+    route,
+    states,
+    surfaces,
+    page: () => surfaces.at(-1)!,
+    network: (up: boolean) => (online = up),
+  };
+}
+
+const CONVERSATION = "https://chatgpt.com/c/abcdefgh-1234";
+
+describe("the embedded page when something goes wrong", () => {
+  it("has no page to show after a failed load or a crash", async () => {
+    const h = embeddedPage();
+    h.network(false);
+    await expect(h.route.open()).resolves.toEqual({ status: "unreachable" });
+    expect(h.route.pageLost()).toBe(true);
+    h.network(true);
+    await expect(h.route.retryFailedOpen()).resolves.toEqual({
+      status: "opened",
+    });
+    expect(h.route.pageLost()).toBe(false);
+    h.page().crash();
+    expect(h.route.pageLost()).toBe(true);
+    expect(h.states.at(-1)).toBe("failed");
+  });
+
+});

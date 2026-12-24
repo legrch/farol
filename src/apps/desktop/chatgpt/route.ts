@@ -751,6 +751,34 @@ export class ChatGptRoute {
     }
   }
 
+  /** The page shows nothing the owner can use: its load failed, it crashed or
+   * it does not respond. The shell leaves it off the words that say so. */
+  pageLost(): boolean {
+    const surface = this.routeWindow;
+    if (!surface || surface.isDestroyed()) return false;
+    const contents = surface.webContents;
+    return (
+      this.routeDocumentLoadFailed ||
+      contents.isCrashed?.() === true ||
+      // The first load ended with nothing committed: a redirect was refused.
+      (this.load === "failed" &&
+        this.opening === null &&
+        contents.getURL?.() === "")
+    );
+  }
+
+  private discardSurface(): void {
+    const failed = this.routeWindow;
+    if (!failed) return;
+    this.disposing = true;
+    try {
+      if (!failed.isDestroyed()) failed.destroy();
+    } finally {
+      if (this.routeWindow === failed) this.routeWindow = null;
+      this.disposing = false;
+    }
+  }
+
   /** Current presentation state, also available if a renderer missed the load event. */
   loadState(): "loading" | "loaded" | "failed" {
     return this.opening !== null && this.load !== "loaded"
@@ -1065,7 +1093,8 @@ export class ChatGptRoute {
       taskInFlight: this.taskInFlight,
       signInMode: this.signInMode,
       opening: this.opening !== null,
-      failedSurface: this.load === "failed" && Boolean(this.routeWindow),
+      failedSurface:
+        this.load === "failed" && Boolean(this.routeWindow),
     });
     if (plan === "refuse") return { status: "unreachable" };
     const joined = this.opening;
@@ -1083,16 +1112,7 @@ export class ChatGptRoute {
         return { status: "unreachable" };
       return this.open();
     }
-    if (plan === "discard-failed" && this.routeWindow) {
-      const failed = this.routeWindow;
-      this.disposing = true;
-      try {
-        if (!failed.isDestroyed()) failed.destroy();
-      } finally {
-        if (this.routeWindow === failed) this.routeWindow = null;
-        this.disposing = false;
-      }
-    }
+    if (plan === "discard-failed") this.discardSurface();
     return this.open();
   }
 
