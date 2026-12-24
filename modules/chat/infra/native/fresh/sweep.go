@@ -46,7 +46,8 @@ const (
 )
 
 // sweep removes the former sessions under the locked root that hold nothing. It
-// reports no failure: what it cannot prove or remove stays.
+// reports no failure: what it cannot prove or remove stays. A lock that another
+// holds is never waited for, also where this start waits for its predecessor.
 func sweep(ctx context.Context, root int, profileID string, uid uint32) {
 	// A name removed under the listing only lets it skip one to a later start.
 	_ = list(ctx, root, func(name string) error {
@@ -61,7 +62,6 @@ func sweep(ctx context.Context, root int, profileID string, uid uint32) {
 // untouched is one directory of a session that was proven to hold nothing: the
 // open directory and the names to remove from it.
 type untouched struct {
-	root  *os.File
 	held  []*os.File // the directory, and the files whose lock is held
 	uid   uint32
 	names []string
@@ -71,6 +71,12 @@ func (u *untouched) close() {
 	for _, f := range u.held {
 		_ = f.Close()
 	}
+}
+
+// lock takes the file's lock or nothing: a context without the start's values
+// gives no time to wait.
+func lock(fd int) bool {
+	return descriptor.Flock(context.Background(), fd, unix.LOCK_EX) == nil
 }
 
 // discard removes one session where it holds nothing.
@@ -92,7 +98,7 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 			return
 		}
 		// The owners of a session hold this directory shared while they live.
-		if descriptor.Flock(ctx, chat, unix.LOCK_EX) != nil {
+		if !lock(chat) {
 			return
 		}
 		if chatNames, ok = u.entries(ctx, chat, handoffName, journalClaim, journalName, resultsChild); !ok {
@@ -102,11 +108,11 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 	for _, leaf := range chatNames {
 		switch leaf {
 		case handoffName, journalClaim:
-			if raw, ok := u.file(ctx, chat, leaf); !ok || len(raw) != 0 {
+			if raw, ok := u.file(chat, leaf); !ok || len(raw) != 0 {
 				return
 			}
 		case journalName:
-			if raw, ok := u.file(ctx, chat, leaf); !ok || !emptyJournal(raw, digest, profileID) {
+			if raw, ok := u.file(chat, leaf); !ok || !emptyJournal(raw, digest, profileID) {
 				return
 			}
 		case resultsChild:
@@ -117,7 +123,7 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 				return
 			}
 			for _, leaf := range resultNames {
-				if raw, ok := u.file(ctx, results, leaf); !ok || len(raw) != 0 && !emptyResults(raw, profileID) {
+				if raw, ok := u.file(results, leaf); !ok || len(raw) != 0 && !emptyResults(raw, profileID) {
 					return
 				}
 			}
@@ -174,7 +180,7 @@ func (u *untouched) entries(ctx context.Context, directory int, allowed ...strin
 }
 
 // file reads a small private file that nothing locks, and keeps it locked.
-func (u *untouched) file(ctx context.Context, at int, leaf string) ([]byte, bool) {
+func (u *untouched) file(at int, leaf string) ([]byte, bool) {
 	fd, err := unix.Openat(at, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, false
@@ -185,7 +191,7 @@ func (u *untouched) file(ctx context.Context, at int, leaf string) ([]byte, bool
 	if unix.Fstat(fd, &found) != nil || uint32(found.Mode) != unix.S_IFREG|0600 || found.Uid != u.uid || found.Nlink != 1 || found.Size > untouchedBytes {
 		return nil, false
 	}
-	if descriptor.Flock(ctx, fd, unix.LOCK_EX) != nil {
+	if !lock(fd) {
 		return nil, false
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, untouchedBytes+1))
