@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthorityReply } from "../bridge/authority";
 import {
   authorityFailure,
+  changesComputerAuthority,
   createAuthorityCommands,
   type AuthorityCommand,
 } from "./authority";
@@ -9,6 +10,13 @@ import {
 const failure = (error: string) => ({ ok: false, error }) as never;
 
 describe("the owner's commands over the authority", () => {
+  it("know the commands that change what the Computer authorizes", () => {
+    for (const kind of ["computer.add-workspace", "host.remove-codex"])
+      expect(changesComputerAuthority(kind)).toBe(true);
+    for (const kind of ["computer.apply-workspace-edit", "connector.stop"])
+      expect(changesComputerAuthority(kind)).toBe(false);
+  });
+
   it.each([
     ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
     ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
