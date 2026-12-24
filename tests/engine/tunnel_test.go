@@ -41,6 +41,7 @@ const (
 	unreadyName = "unready-client"
 	failName    = "fail-profile"
 	deafName    = "deaf-client"
+	commandName = "held-command"
 )
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
@@ -55,6 +56,14 @@ func tunnelClient() int {
 	slices.Sort(names)
 	if len(os.Args) < 2 || !noted(strings.Join(os.Args[1:], " ")+"\n"+"environment "+strings.Join(names, ",")+"\n") {
 		return 1
+	}
+	// A test holds one of the client's commands by naming it in this file.
+	for {
+		held, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), commandName))
+		if err != nil || string(held) != os.Args[1] {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	if os.Args[1] != "run" {
 		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), failName)); err == nil && os.Args[1] == "init" {
