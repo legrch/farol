@@ -116,7 +116,7 @@ func closeConnection(s *connectionsvc.Service) error {
 func (a *taskArea) handoff() *handoffdesktop.Ingress {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: current.taskPublication(), HostID: a.read.HostID, Scratch: shared.Scratch(),
-		Verifier: a.codexOf().native.Verifier, Now: time.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control}
+		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control}
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
 		Tasks: func() (handoffdesktop.Tasks, error) {

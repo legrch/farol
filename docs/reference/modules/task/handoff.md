@@ -17,20 +17,26 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
   create. Message, continue and stop are not registered.
 - Every call takes a lease of its slot and asks that the slot still has a
   publication, before the operation, inside it and again before the answer. A
-  change takes a write lease unless the granted sandbox is known to be
-  `read-only`.
+  change asks the publication before it reads the grant, and takes a write lease
+  unless the granted sandbox is known to be `read-only`.
 - The grant is read from the live publication on each call. An approval policy
   other than `untrusted` or `on-request` gives no grant.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
-- At the end of a run and before retirement, the handoff takes no more calls,
-  waits for those under way, and ends the lifetime. Then the selected read ends,
-  and only then the publication is withdrawn and the connector shut down.
+- At the end of a run and before retirement the selected read takes no more
+  reads, then the handoff takes no more calls. It waits up to five seconds for a
+  change under way, ends the lifetime, which cuts the reads, and joins every
+  call, all within nine seconds. Then the selected read ends and lets go of the
+  scratch, and only then the publication is withdrawn and the connector shut
+  down.
+- What did not end or return in time leaves the end unknown, and so does an
+  opening that was not plainly refused. The scratch is then not released. A call
+  that meets such an opening answers `TASK_OUTCOME_UNKNOWN`.
 
 The answer to a create follows its receipt: `outcome_unknown` answers `unknown`
 and a refused receipt `refused`, both with the data. A caller that lost its lease
-or publication during a call gets no data; a change that may have been stored
-answers `TASK_OUTCOME_UNKNOWN`.
+or publication during a call gets no data; a change that ran answers
+`TASK_OUTCOME_UNKNOWN`, whatever it met, or `TASK_OPERATION_IN_PROGRESS`.
 
 ## Words
 
