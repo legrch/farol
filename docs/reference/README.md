@@ -19,6 +19,7 @@ These pages explain source contracts and evidence. They are separate from the [u
 - [Agent workflow proposal](../agent-workflows/README.md), [inference](../inference/README.md) and [model capability routing](../model-capabilities/README.md). Presence in this list is not activation.
 
 - [App operations log](operations-log.md) — metadata recording, profile retention and Activity evidence.
+- [Tool answers](tool-answers.md) — what a Computer MCP answer that is not `ok` tells ChatGPT to do next.
 
 ## Installation, update and developer diagnostics
 
