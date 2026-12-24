@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { OperationEntry } from "../renderer/operations-contract";
-import { resolveOperationEntries, unknownWorkspace } from "./target";
+import {
+  namesDigest,
+  resolveOperationEntries,
+  unknownWorkspace,
+} from "./target";
 
 const hash = (id: string) => createHash("sha256").update(id).digest("hex");
 const entry = (target: object) => ({
@@ -41,4 +45,16 @@ describe("operation target", () => {
         workspace: unknownWorkspace,
       });
   });
+});
+
+// The core takes the same digest (modules/computer/domain/audit).
+it("digests the names as the log's owner does, whatever their order", () => {
+  const one = { workspaceId: "w1", label: "One" };
+  const two = { workspaceId: "w2", label: "Проект 🗂 <&>" };
+  const want =
+    "d6328fe1ad68ad32b0a622e1e489a9816fd2cc48651f6dea30b847fab8b04bec";
+  expect(namesDigest([one, two])).toBe(want);
+  expect(namesDigest([two, one])).toBe(want);
+  for (const other of [[one], [one, { ...two, label: "Two" }], []])
+    expect(namesDigest(other)).not.toBe(want);
 });

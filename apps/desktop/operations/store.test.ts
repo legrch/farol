@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fakeOperationsLog } from "../../../tests/support/operations-log";
+import {
+  answered,
+  fakeOperationsLog,
+} from "../../../tests/support/operations-log";
 import { OperationsStore } from "./store";
 
 // An in-memory log; the rules of a row belong to the Go log owner.
@@ -66,6 +69,81 @@ describe("operations store", () => {
     expect((spoilt as unknown as { entries: unknown[] }).entries[3]).toBeNull();
     expect(spoilt.corruptLines).toBe(1);
     expect((await store.snapshot(5000)).entries).toHaveLength(3);
+  });
+
+  it("counts rows as resolved only under the names the log says it used", async () => {
+    const log = fakeOperationsLog();
+    const store = new OperationsStore(() => log.link);
+    const names = (...ids: string[]) =>
+      ids.map((workspaceId) => ({ workspaceId, label: `Name ${workspaceId}` }));
+    const record = (workspace: string) =>
+      store.record(
+        {
+          source: "You",
+          kind: "chat.turn",
+          target: { workspace, relativePath: `${workspace}.txt` },
+        },
+        "done",
+        null,
+        0,
+      );
+    type View = {
+      revision: string;
+      entries?: { target: Record<string, unknown> }[];
+    };
+    const view = async (known: string, deadline = 5000) =>
+      (await store.view(known, deadline)) as unknown as View;
+
+    store.setWorkspaceLabels(names("w1"));
+    record("w1");
+    await store.flush(5000);
+    // The log takes the next names, under which it resolves, but cannot save
+    // them.
+    log.intercept = (method, body) =>
+      method === "operation.log.labels"
+        ? Promise.resolve(
+            answered({
+              ...(log.take(method, body) as { data: object }).data,
+              saved: false,
+            }),
+          )
+        : undefined;
+    store.setWorkspaceLabels(names("w1", "w2"));
+    record("w2");
+    await store.flush(5000);
+    const told = await view("");
+    expect(told.entries![1]!.target).toMatchObject({
+      workspace: "Name w2",
+      relativePath: "w2.txt",
+    });
+    // Unsaved names are still the log's: an unchanged read sends no rows.
+    expect(await view(told.revision)).not.toHaveProperty("entries");
+
+    // A workspace is removed, and the read stalls before the log answers.
+    let release!: () => void;
+    const stalled = new Promise<void>((done) => (release = done));
+    log.intercept = (method, body) =>
+      method === "operation.log.snapshot"
+        ? stalled.then(() => log.take(method, body))
+        : undefined;
+    store.setWorkspaceLabels(names("w1"));
+    const fallback = await view(told.revision, 10);
+    expect(fallback.entries!.map((entry) => entry.target)).toEqual([
+      expect.objectContaining({
+        workspace: "Name w1",
+        relativePath: "w1.txt",
+      }),
+      { workspace: "[unknown workspace]" },
+    ]);
+    // Rows resolved here are named, and the same ones are not sent again.
+    expect(fallback.revision).not.toBe(told.revision);
+    expect(await view(fallback.revision, 10)).not.toHaveProperty("entries");
+    release();
+    log.intercept = undefined;
+    const after = await view(fallback.revision);
+    expect(after.entries![1]!.target).toEqual({
+      workspace: "[unknown workspace]",
+    });
   });
 
   it("never sends again a batch whose answer was lost", async () => {

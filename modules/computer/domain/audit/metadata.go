@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -113,6 +114,20 @@ func NewLabel(id, label string) (Label, bool) {
 // Identity binds a stored entry to a configured workspace without its name.
 func Identity(id string) string {
 	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:])
+}
+
+// Names is a digest of a workspace index, the same for the same names under the
+// same identities: by it a reader tells which names rows were resolved under.
+// The desktop takes it the same way (apps/desktop/operations/target.ts).
+func Names(labels []Label) string {
+	parts := make([]string, len(labels))
+	for n, label := range labels {
+		parts[n] = Identity(label.WorkspaceID) + "\x00" + label.Label + "\x00"
+	}
+	// By identity alone: two names of one workspace stay as they stand.
+	slices.SortStableFunc(parts, func(a, b string) int { return strings.Compare(a[:sha256.Size*2], b[:sha256.Size*2]) })
+	sum := sha256.Sum256([]byte(strings.Join(parts, "")))
 	return hex.EncodeToString(sum[:])
 }
 

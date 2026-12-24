@@ -8043,6 +8043,7 @@
       "type": "object",
       "fields": {
         "revision": { "type": "string" },
+        "names": { "type": "string" },
         "unchanged": { "type": "boolean" },
         "since": { "type": "string", "optional": true },
         "entries": { "type": "json" },

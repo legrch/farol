@@ -30,6 +30,8 @@ type held struct {
 	counters   []byte
 	corrupt    int64
 	incomplete bool
+	// names is the digest of the workspace names the rows were resolved under.
+	names string
 	// mark is the state of the log this was read from, empty where the read
 	// stands for no later one. While the state is that one, from the time of
 	// the read until until, the log reads the same.
@@ -54,6 +56,7 @@ type SnapshotQuery struct {
 // stand, and every other entry itself.
 type SnapshotResult struct {
 	Revision   string
+	Names      string
 	Unchanged  bool
 	Since      string
 	Entries    [][]byte
@@ -201,7 +204,7 @@ func (s *Service) take(writer string) held {
 		read.Counters.RecentRejections = []audit.Rejection{}
 	}
 	out := held{rows: read.Entries, entries: written(read.Entries, last), counters: audit.Marshal(read.Counters),
-		corrupt: read.Corrupt, incomplete: read.Incomplete}
+		corrupt: read.Corrupt, incomplete: read.Incomplete, names: audit.Names(labels)}
 	if mark != "" && now < read.Until && s.mark(writer, labels) == mark {
 		out.mark, out.from, out.until = mark, now, read.Until
 	}
@@ -235,7 +238,7 @@ func page(read held, since string, offset int) *SnapshotResult {
 	if since != "" {
 		entries = read.delta
 	}
-	result := &SnapshotResult{Revision: read.revision, Since: since, Counters: read.counters, Corrupt: read.corrupt, Incomplete: read.incomplete}
+	result := &SnapshotResult{Revision: read.revision, Names: read.names, Since: since, Counters: read.counters, Corrupt: read.corrupt, Incomplete: read.incomplete}
 	size, end := 0, offset
 	for end < len(entries) && (end == offset || size+sent(entries[end]) <= pageRoom) {
 		size += sent(entries[end])
@@ -278,7 +281,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	// What is answered now is the newest, also where an earlier read is it.
 	s.hold(read)
 	if query.Known == read.revision {
-		return &SnapshotResult{Revision: read.revision, Unchanged: true}, nil
+		return &SnapshotResult{Revision: read.revision, Names: read.names, Unchanged: true}, nil
 	}
 	// An older revision, or one of another backend, is answered in full.
 	if query.Known != "" && query.Known == last.revision {

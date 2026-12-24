@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
 import type { OperationsLink } from "../../apps/desktop/operations/store";
+import { namesDigest } from "../../apps/desktop/operations/target";
 import {
   OperationLabelSchema,
   OperationTargetSchema,
@@ -174,6 +175,9 @@ export function fakeOperationsLog(): FakeLog {
       told = { revision, rows: rows.map((row) => JSON.stringify(row)) };
       return answered({
         revision,
+        names: namesDigest(
+          labels.map(({ id, label }) => ({ workspaceId: id, label })),
+        ),
         unchanged,
         ...(delta ? { since: body.known } : {}),
         entries: unchanged ? [] : (delta ?? rows),

@@ -310,6 +310,37 @@ func texts(rows [][]byte) []string {
 	return out
 }
 
+func TestEveryAnswerTellsTheNamesItWasResolvedUnder(t *testing.T) {
+	s, store, _ := composed(t)
+	appended(t, s, entry(t, 1, nil))
+	ctx := context.Background()
+	ask := func(known string) *SnapshotResult {
+		result, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: known})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	first := ask("")
+	if first.Names != audit.Names(store.labels) {
+		t.Fatal("saved", first.Names)
+	}
+	// Names that did not reach the disk are the ones resolved under.
+	store.failSave = true
+	told, err := s.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{ID: "w9", Label: "Nine"}}})
+	if err != nil || told.Saved {
+		t.Fatal(err, told)
+	}
+	want := audit.Names([]audit.Label{{WorkspaceID: "w9", Label: "Nine"}})
+	next := ask(first.Revision)
+	if next.Names != want {
+		t.Fatal("unsaved", next.Names)
+	}
+	if still := ask(next.Revision); !still.Unchanged || still.Names != want {
+		t.Fatal("unchanged", still.Unchanged, still.Names)
+	}
+}
+
 func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	s, store, _ := composed(t)
 	for n := range 5 {

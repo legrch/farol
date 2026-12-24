@@ -124,7 +124,11 @@ it.each([1, 2])(
           .filter(() => pick(6) !== 0)
           .map((workspaceId) => ({
             workspaceId,
-            label: `${workspaceId}-${pick(3)}`,
+            // Names the core and the desktop must digest alike.
+            label:
+              workspaceId === "w3"
+                ? `Проект \u200b🗂 <&> ${pick(3)} ${"long ".repeat(40)}`
+                : `${workspaceId}-${pick(3)}`,
           })),
       );
     const writes = [
@@ -202,6 +206,9 @@ it.each([1, 2])(
           seen.lost++;
           continue;
         }
+        // The core answered under the names the owner holds: nothing was
+        // resolved here, which would name the rows by both.
+        expect(answer.revision, `step ${step}`).not.toContain("/");
         if (answer.delta) seen.delta++;
         else if (answer.entries) seen.full++;
         else seen.held++;

@@ -174,7 +174,7 @@ func (l Log) snapshot(ctx context.Context, _ desktop.Request, value wire.Operati
 	if err != nil {
 		return desktop.Result(nil, err)
 	}
-	response := wire.OperationLogSnapshotResponse{Revision: result.Revision, Unchanged: result.Unchanged, Diagnostics: result.Counters,
+	response := wire.OperationLogSnapshotResponse{Revision: result.Revision, Names: result.Names, Unchanged: result.Unchanged, Diagnostics: result.Counters,
 		CorruptLines: uint32(result.Corrupt), ReadIncomplete: result.Incomplete,
 		Entries: append(append([]byte{'['}, bytes.Join(result.Entries, []byte{','})...), ']')}
 	if result.Next != "" {

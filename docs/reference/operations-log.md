@@ -331,10 +331,11 @@ without a relative path or retained identity. Ambiguous duplicate configured IDs
 also fail closed. Caller-supplied identity fields cannot override exact adapter-ID
 resolution, including at settlement.
 
-The core reapplies identity resolution to every read. Desktop applies it itself
-(`apps/desktop/operations/target.ts`) only to rows it returns before the core has
-answered under the names the owner holds now, as when a read stalls after a
-rename or the names are not saved. Legacy label-only records cannot establish identity: their
+The core reapplies identity resolution to every read and says with every answer
+under which names it did, as a digest of them. Desktop applies it itself
+(`apps/desktop/operations/target.ts`) only to rows answered under other names
+than the owner holds now, as when a read stalls after a rename. Names the core
+could not save are still the ones it resolves under while it runs. Legacy label-only records cannot establish identity: their
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 

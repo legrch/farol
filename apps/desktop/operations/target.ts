@@ -35,6 +35,30 @@ function labelIndex(workspaces: OperationWorkspaceLabels): LabelIndex {
   return index;
 }
 
+/**
+ * The digest by which the log's owner tells which names it resolved rows under,
+ * taken as it takes it (modules/computer/domain/audit, Names).
+ */
+export function namesDigest(workspaces: OperationWorkspaceLabels): string {
+  const digest = createHash("sha256");
+  OperationWorkspaceLabelsSchema.parse(
+    workspaces.map(({ workspaceId, label }) => ({ workspaceId, label })),
+  )
+    .map(({ workspaceId, label }) => ({
+      identity: workspaceIdentity(workspaceId),
+      label,
+    }))
+    // By identity alone: two names of one workspace stay as they stand.
+    .sort(
+      (a, b) =>
+        Number(a.identity > b.identity) - Number(a.identity < b.identity),
+    )
+    .forEach(({ identity, label }) =>
+      digest.update(`${identity}\0${label}\0`, "utf8"),
+    );
+  return digest.digest("hex");
+}
+
 /** Persisted targets carry opaque identity and owner labels. A read must prove
  * identity, never a name. */
 function resolveOperationTarget(
@@ -62,10 +86,10 @@ function resolveOperationTarget(
 }
 
 /**
- * The log's owner resolves rows under the names it was told. Until it has
- * answered under the names the owner holds now, rows read before them are
- * resolved here, validating raw targets before the display schema can normalize
- * caller IDs.
+ * The log's owner resolves rows under the names it was told, and says with
+ * every answer which. Rows it answered under other names than the owner holds
+ * now are resolved here, validating raw targets before the display schema can
+ * normalize caller IDs.
  */
 export function resolveOperationEntries(
   entries: readonly OperationEntry[],
