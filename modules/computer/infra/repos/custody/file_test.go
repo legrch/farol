@@ -120,6 +120,116 @@ func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 	holds(t, root, first)
 }
 
+// left puts what a Store that was killed before its rename leaves.
+func left(t *testing.T, root, id string) string {
+	t.Helper()
+	path := filepath.Join(root, ".control-plane-api-key."+id+".tmp")
+	if err := os.WriteFile(path, []byte(second), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+const died, diedToo = "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+func TestTheCopiesOfAStoreThatDiedAreRemoved(t *testing.T) {
+	for label, look := range map[string]func(*File) error{
+		"by a look":    (*File).Sweep,
+		"by a new key": func(file *File) error { return file.Store(connector.NewSecret(first)) },
+		"kept key": func(file *File) error {
+			file.commit = func() error { return errors.New("full") }
+			_ = file.Store(connector.NewSecret(second))
+			return nil
+		},
+	} {
+		t.Run(label, func(t *testing.T) {
+			file, root := open(t)
+			if err := file.Store(connector.NewSecret(first)); err != nil {
+				t.Fatal(err)
+			}
+			left(t, root, died)
+			left(t, root, diedToo)
+			synced := 0
+			file.synced = func(string) error { synced++; return nil }
+			if err := look(file); err != nil || synced == 0 {
+				t.Fatal(err, synced)
+			}
+			holds(t, root, first)
+		})
+	}
+	file, _ := open(t)
+	if err := file.Sweep(); err != nil {
+		t.Fatal("a folder without a key", err)
+	}
+}
+
+// Whatever only looks like such a copy is somebody else's.
+func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(filepath.Dir(root), "outside")
+	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := ".control-plane-api-key." + died + ".tmp"
+	if err := os.Symlink(outside, filepath.Join(root, link)); err != nil {
+		t.Fatal(err)
+	}
+	folder := ".control-plane-api-key." + diedToo + ".tmp"
+	if err := os.Mkdir(filepath.Join(root, folder), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kept := []string{link, folder, "control-plane-api-key", "control-plane-api-key." + died + ".tmp", ".control-plane-api-key.tmp",
+		".control-plane-api-key." + strings.ToUpper(died) + ".tmp", ".control-plane-api-key." + died + ".tmp.bak", ".other." + died + ".tmp",
+		".control-plane-api-key." + strings.Replace(died, "-469f", "-169f", 1) + ".tmp"}
+	for _, other := range kept[3:] {
+		if err := os.WriteFile(filepath.Join(root, other), []byte("other"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := file.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range kept {
+		if _, err := os.Lstat(filepath.Join(root, other)); err != nil {
+			t.Error("removed", other)
+		}
+	}
+	if raw, err := os.ReadFile(outside); err != nil || string(raw) != "outside" {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestACopyThatStaysIsSaid(t *testing.T) {
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	copied := left(t, root, died)
+	file.synced = func(string) error { return errors.New("the folder was not synced") }
+	if err := file.Sweep(); err == nil {
+		t.Fatal("a removal that may not last")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root removes a file from any folder")
+	}
+	left(t, root, died)
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(root, 0o700)
+	err := file.Sweep()
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatal(err)
+	}
+	quiet(t, err, root)
+	if _, err := os.Lstat(copied); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 	file, root := open(t)
 	if err := file.Store(connector.NewSecret(first)); err != nil {
