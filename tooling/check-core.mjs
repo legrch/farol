@@ -32,9 +32,10 @@ for (const step of steps) {
       cwd: step.cwd ?? process.cwd(),
       stdio: "inherit",
     });
-    process.stdout.write(
-      `core-step ${step.id} ${Math.round((Date.now() - start) / 1000)}s\n`,
-    );
+    if (part)
+      process.stdout.write(
+        `core-step ${step.id} ${Math.round((Date.now() - start) / 1000)}s\n`,
+      );
   }
 }
 // This is completion of the unchanged required command chain, not invented
@@ -48,6 +49,8 @@ process.stdout.write(
     ...(part ? { part } : {}),
     completedSteps: steps.map((step) => step.id),
     nested,
-    protocolFiles: coreProtocolFiles,
+    ...(steps.some((step) => step.id === "protocol")
+      ? { protocolFiles: coreProtocolFiles }
+      : {}),
   }) + "\n",
 );

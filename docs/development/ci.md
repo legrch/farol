@@ -293,7 +293,7 @@ which the fixtures point at a closed loopback port.
 ## Linux Go adapters
 
 Linux is a test target, not a supported product platform: some Go adapters are
-also built for Linux so that `portable_core` can test them there, and nothing
+also built for Linux so that the `portable_core_*` jobs can test them there, and nothing
 ships from that build. Where the Linux call gives less than the Darwin one, the
 adapter says so beside the call and its Darwin test remains required.
 

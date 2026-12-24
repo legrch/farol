@@ -476,6 +476,12 @@ describe("dry unstable build workflow", () => {
       },
     ],
     [
+      "a failed warm run that fails the unstable run",
+      (u) => {
+        delete u.jobs.warm["continue-on-error"];
+      },
+    ],
+    [
       "write-capable warm job",
       (u) => {
         u.jobs.warm.permissions = { contents: "write" };

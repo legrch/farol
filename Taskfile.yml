@@ -62,7 +62,7 @@ tasks:
       - task: test:core
 
   ci:cloud:portable:
-    desc: The CI split of ci:cloud (the pull request portable job); must stay equal to ci:cloud minus test:core, which the portable_core job runs in parallel
+    desc: The CI split of ci:cloud (the pull request portable job); must stay equal to ci:cloud minus test:core, which the portable_core_* jobs run in parts, in parallel
     cmds:
       - task: release:preflight
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run ci:cloud

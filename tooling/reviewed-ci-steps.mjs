@@ -344,6 +344,7 @@ export const LINUX_ELECTRON_JOB = {
 // The daily run of main that keeps the Linux downloads in main's cache scope.
 export const WARM_JOB = {
   if: "github.repository == 'legrch/farol' && github.ref == 'refs/heads/main'",
+  "continue-on-error": true,
   "runs-on": "ubuntu-24.04",
   "timeout-minutes": 10,
   steps: [

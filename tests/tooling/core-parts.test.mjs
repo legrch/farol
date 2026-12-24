@@ -10,6 +10,7 @@ import {
   assignCoreSteps,
   corePartSteps,
   coreParts,
+  coreProtocolFiles,
   coreTestSteps,
   dividedStep,
   divideCorePackages,
@@ -188,7 +189,15 @@ printf ']\\n' >> "$LOG"
       expect(all.commands.filter(isRootRace)).toEqual([
         ["go", directory, "test", "-p=2", "-race", "./..."],
       ]);
-      expect(all.output).toContain('"schema":"farol-core-test-completion/1"');
+      // The whole gate prints its receipt and nothing of its own besides.
+      expect(all.output.replace(/^Nested release.*\n/mu, "")).toBe(
+        JSON.stringify({
+          schema: "farol-core-test-completion/1",
+          completedSteps: whole(true).map((step) => step.id),
+          nested: true,
+          protocolFiles: coreProtocolFiles,
+        }) + "\n",
+      );
 
       const raced = [];
       const others = [];
@@ -200,6 +209,12 @@ printf ']\\n' >> "$LOG"
           `{"schema":"farol-core-part-completion/1","part":"${part}"`,
         );
         expect(one.output).not.toContain("farol-core-test-completion");
+        const receipt = JSON.parse(one.output.trim().split("\n").at(-1));
+        expect(receipt.protocolFiles).toEqual(
+          receipt.completedSteps.includes("protocol")
+            ? coreProtocolFiles
+            : undefined,
+        );
         const race = one.commands.filter(isRootRace);
         expect(race).toHaveLength(1);
         expect(race[0].slice(0, 5)).toEqual([

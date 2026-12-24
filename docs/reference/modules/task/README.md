@@ -230,9 +230,9 @@ with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips
-otherwise. The hosted `native` job runs it through `task test:core`; the Linux
-`portable_core` job skips it. Both packages build for macOS and Linux and answer
-unavailable elsewhere.
+otherwise. The hosted `native` job runs it through `task test:core:native`; on
+Linux the `portable_core_rest` job skips it. Both packages build for macOS and
+Linux and answer unavailable elsewhere.
 
 ## Live task service and its desktop methods
 

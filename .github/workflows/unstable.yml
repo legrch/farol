@@ -129,9 +129,11 @@ jobs:
 
   # Pull requests restore the Linux downloads from main's cache scope, and only
   # a run of main saves there. This is main's one Linux run; `build` saves the
-  # Darwin downloads when main changed.
+  # Darwin downloads when main changed. It only fills a cache: a failure must not
+  # fail the run, or the next `decide` would build an unchanged main again.
   warm:
     if: github.repository == 'legrch/farol' && github.ref == 'refs/heads/main'
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
