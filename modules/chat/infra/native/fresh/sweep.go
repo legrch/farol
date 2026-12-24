@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -32,8 +33,16 @@ import (
 //	                                         or that record as a Quit retired it, with no turn
 //	chat/chat-results/chat-results.claim     what binds an empty result store, or empty
 //
-// or a part of it, which an interrupted start or removal leaves. Anything else,
-// a byte, a name, a mode, a held lock or a failed call, keeps the session.
+// or a part of it, where each file is there whole, empty or not at all. An
+// interrupted start or removal can leave that. It can also leave a file torn in
+// its first write, or the .tmp file of a replacement: these keep the session.
+// So does a store that names other directories than those it is in, as one put
+// back from a backup does, and anything else: a byte, a name, a mode, a held lock
+// or a failed call.
+
+// sweepTime bounds what a start spends on former sessions. A later start goes on
+// with those that are left.
+const sweepTime = time.Second
 
 // untouchedBytes bounds a file of such a session; a longer one holds more.
 const untouchedBytes = 4096
@@ -51,9 +60,15 @@ const (
 // reports no failure: what it cannot prove or remove stays. A lock that another
 // holds is never waited for, also where this start waits for its predecessor.
 // The session of the caller's own name stays, so that the name stays taken.
+// It stops between two sessions when its time is over, never inside one.
 func sweep(ctx context.Context, root int, own, profileID string, uid uint32) {
+	limited, end := context.WithTimeout(ctx, sweepTime)
+	defer end()
 	// A name removed under the listing only lets it skip one to a later start.
-	_ = list(ctx, root, func(name string) error {
+	_ = list(limited, root, func(name string) error {
+		if err := limited.Err(); err != nil {
+			return err
+		}
 		digest, session := strings.CutPrefix(name, "fresh-")
 		if raw, err := hex.DecodeString(digest); name != own && session && err == nil && len(raw) == sha256.Size && strings.ToLower(digest) == digest {
 			discard(ctx, root, name, digest, profileID, uid)
@@ -86,7 +101,7 @@ func lock(fd int) bool {
 func discard(ctx context.Context, root int, name, digest, profileID string, uid uint32) {
 	u := &untouched{uid: uid}
 	defer u.close()
-	session, ok := u.directory(root, name)
+	session, _, ok := u.directory(root, name)
 	if !ok {
 		return
 	}
@@ -95,9 +110,10 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 		return
 	}
 	var chat, results int
+	var chatRoot, resultsRoot journal.Root
 	var chatNames, resultNames []string
 	if len(inside) != 0 {
-		if chat, ok = u.directory(session, chatChild); !ok {
+		if chat, chatRoot, ok = u.directory(session, chatChild); !ok {
 			return
 		}
 		// The owners of a session hold this directory shared while they live.
@@ -115,18 +131,18 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 				return
 			}
 		case journalName:
-			if raw, ok := u.file(chat, leaf); !ok || !emptyJournal(raw, digest, profileID) {
+			if raw, ok := u.file(chat, leaf); !ok || len(raw) != 0 && !emptyJournal(raw, digest, profileID, chatRoot) {
 				return
 			}
 		case resultsChild:
-			if results, ok = u.directory(chat, leaf); !ok {
+			if results, resultsRoot, ok = u.directory(chat, leaf); !ok {
 				return
 			}
 			if resultNames, ok = u.entries(ctx, results, resultsName); !ok {
 				return
 			}
 			for _, leaf := range resultNames {
-				if raw, ok := u.file(results, leaf); !ok || len(raw) != 0 && !emptyResults(raw, profileID) {
+				if raw, ok := u.file(results, leaf); !ok || len(raw) != 0 && !emptyResults(raw, profileID, chatRoot, resultsRoot) {
 					return
 				}
 			}
@@ -155,15 +171,16 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 	_ = remove(root, name, unix.AT_REMOVEDIR)
 }
 
-// directory opens a private directory of this user.
-func (u *untouched) directory(at int, leaf string) (int, bool) {
+// directory opens a private directory of this user and says which one it is.
+func (u *untouched) directory(at int, leaf string) (int, journal.Root, bool) {
 	fd, err := unix.Openat(at, leaf, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, false
+		return -1, journal.Root{}, false
 	}
 	u.held = append(u.held, os.NewFile(uintptr(fd), leaf))
 	var found unix.Stat_t
-	return fd, unix.Fstat(fd, &found) == nil && uint32(found.Mode) == unix.S_IFDIR|0700 && found.Uid == u.uid
+	ok := unix.Fstat(fd, &found) == nil && uint32(found.Mode) == unix.S_IFDIR|0700 && found.Uid == u.uid
+	return fd, journal.Root{Device: uint64(found.Dev), Inode: uint64(found.Ino), OwnerUID: found.Uid}, ok
 }
 
 // entries lists a directory that holds no other names than these.
@@ -200,11 +217,11 @@ func (u *untouched) file(at int, leaf string) ([]byte, bool) {
 }
 
 // emptyJournal says whether raw is exactly the record a lifecycle journal begins
-// with, for the backend the session is named after, or that record with the
-// retirement a Quit writes over it when no turn was made: no write and no
-// predecessor. The bytes are compared whole, so that a field this does not know,
-// or one said twice, keeps the session.
-func emptyJournal(raw []byte, digest, profileID string) bool {
+// with, for the backend the session is named after and the directory it is in, or
+// that record with the retirement a Quit writes over it when no turn was made: no
+// write and no predecessor. The bytes are compared whole, so that a field this does
+// not know, or one said twice, keeps the session.
+func emptyJournal(raw []byte, digest, profileID string, root journal.Root) bool {
 	var held struct {
 		Root         journal.Root             `json:"root"`
 		Incarnations []string                 `json:"incarnations"`
@@ -217,7 +234,7 @@ func emptyJournal(raw []byte, digest, profileID string) bool {
 		return false
 	}
 	sum := sha256.Sum256([]byte(held.Scope.BackendGeneration))
-	if held.Version != 3 || held.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
+	if held.Version != 3 || held.Root != root || held.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
 		return false
 	}
 	held.Incarnations, held.Writes = []string{held.Scope.BackendGeneration}, []struct{}{}
@@ -229,14 +246,15 @@ func emptyJournal(raw []byte, digest, profileID string) bool {
 }
 
 // emptyResults says whether raw is exactly the binding a result store of this
-// profile begins with. It names the store's roots and holds no result.
-func emptyResults(raw []byte, profileID string) bool {
+// profile begins with. It names the two directories the store is in and holds no
+// result.
+func emptyResults(raw []byte, profileID string, root, storage journal.Root) bool {
 	var binding struct {
 		Version           uint32
 		ProfileID         string
 		Root, StorageRoot journal.Root
 	}
-	if json.Unmarshal(raw, &binding) != nil || binding.Version != 1 || binding.ProfileID != profileID {
+	if json.Unmarshal(raw, &binding) != nil || binding.Version != 1 || binding.ProfileID != profileID || binding.Root != root || binding.StorageRoot != storage {
 		return false
 	}
 	canonical, err := json.Marshal(binding)

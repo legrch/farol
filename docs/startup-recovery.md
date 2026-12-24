@@ -277,20 +277,25 @@ Before it creates its own, a start removes the former ones that hold nothing,
 under its exclusive Chat root lock, so that no session is live. Nothing opens a
 former session: only the process that made one knows its path, and the names are
 read only by admission itself. "Nothing" is exactly what the three owners of a
-session write before the first message, or a part of it:
+session write before the first message, or a part of it, where each file is there
+whole, empty or not at all:
 
 - an empty `chat-handoff.claim` and an empty `chat-lifecycle.claim`;
 - a `chat-lifecycle.json` that is byte for byte the first record of the backend
   the directory is named after, with no write and no predecessor, as it began or
-  as a Quit retired it without a turn;
+  as a Quit retired it without a turn, and that names the directory it is in;
 - a `chat-results` directory that holds only the claim which binds an empty
-  store, or an empty one.
+  store to the directories it is in.
 
 Any other name or byte, another mode or owner, a second link, a held lock or a
-failed call keeps the whole session. Removal goes from the deepest file up, each
-journal before its claim, so an interrupted removal leaves a part of nothing that
-a later start removes. The root's claim stays, and with it the refusal of
-ordinary owners below.
+failed call keeps the whole session. So does a file torn in its first write or a
+`.tmp` file of a replacement, which an interrupted start can leave, and a store
+that names other directories, as one put back from a backup does. Removal goes
+from the deepest file up, each journal before its claim, so an interrupted
+removal leaves a part of nothing that a later start removes. A start spends at
+most one second on this, stops only between two sessions, and leaves the rest to
+later starts. The root's claim stays, and with it the refusal of ordinary owners
+below.
 
 ### Watchdog group observation
 
