@@ -12,7 +12,7 @@ import (
 )
 
 // What the owner took away, and is not known as saved and published, is served
-// by no engine that takes the place of this one until he writes again.
+// by no engine that takes the place of this one until he settles it.
 
 // A change withdraws the approval, then saves the settings and then writes the
 // next approval.
@@ -32,7 +32,7 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 }
 
 // succeeded has the engine after a killed one serve nothing until the owner
-// writes. left is the change that the desktop names to it.
+// settles it. left is the change that the desktop names to it.
 func (fx *fixture) succeeded(t *testing.T, left, write wire.ComputerAuthorityChange) {
 	t.Helper()
 	next := fx.start(t)
@@ -149,7 +149,7 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 	for name, write := range map[string]func(*fixture) wire.ComputerAuthorityChange{
 		"made again": (*fixture).takeAway,
 		"kept": func(*fixture) wire.ComputerAuthorityChange {
-			return command("computer.keep-settings", "keep", map[string]any{})
+			return keeping()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

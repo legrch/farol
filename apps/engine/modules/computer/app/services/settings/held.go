@@ -38,30 +38,21 @@ func alike(a, b *document.Object) bool {
 	return !takesAway(a, b) && !takesAway(b, a)
 }
 
-// his is what the owner's change of before takes away and nothing beside it: a
-// check that no longer stands for the changed document is none of his. It is nil
-// where he takes nothing.
-func his(before, candidate *document.Object) *document.Object {
+// takesByHim reports that the owner's change of before takes something away by
+// what he chose. A check that no longer stands for the changed document is none
+// of that: it is lost with a rename too.
+func takesByHim(before, candidate *document.Object) bool {
+	if !takesAway(before, candidate) {
+		return false
+	}
 	lowered, err := document.Parse(settings.Lowered(before, candidate, before))
-	if err != nil {
-		lowered = candidate
-	}
-	if !takesAway(before, lowered) {
-		return nil
-	}
-	return lowered
+	return err != nil || takesAway(before, lowered)
 }
 
 // reduce adds what candidate takes away from before, which the caller knows to
 // be something. The caller holds the turn, as for all below.
 func (s *Service) reduce(ctx context.Context, before, candidate *document.Object) {
-	if byOwner(ctx) {
-		if lowered := his(before, candidate); lowered != nil {
-			s.ask(lowered, true)
-			return
-		}
-	}
-	s.ask(candidate, false)
+	s.ask(candidate, byOwner(ctx) && takesByHim(before, candidate))
 }
 
 // ask adds a reduction, once.
@@ -261,25 +252,18 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 		s.judge()
 	case s.readable() && s.current() != nil:
 		before := s.floored(s.current())
-		if asked := decided(command.Change, before); asked != nil {
-			s.announced = his(before, asked)
+		s.mu.lock()
+		floor := s.floor
+		s.mu.unlock()
+		// Whether the connector stops is not known yet, and is no part of what the
+		// change takes away.
+		candidate, err := settings.Publication(before, command.Change, settings.Write{Floor: floor, Unstopped: true})
+		if err == nil && takesByHim(before, candidate) {
+			s.announced = candidate
 			s.record(s.asked)
 		}
 	}
 	return &AnnounceResult{}, nil
-}
-
-// decided is what the change makes of the document, nil where it makes none.
-func decided(change settings.Change, before *document.Object) *document.Object {
-	asked, err := change(before)
-	if err != nil {
-		return nil
-	}
-	lowered, err := document.Parse(asked)
-	if err != nil {
-		return nil
-	}
-	return lowered
 }
 
 // RetractCommand says that the announced change was refused before it was made.

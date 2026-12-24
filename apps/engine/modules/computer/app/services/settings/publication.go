@@ -284,7 +284,10 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	if byOwner(ctx) {
-		s.announced = his(before, candidate)
+		s.announced = nil
+		if takesByHim(before, candidate) {
+			s.announced = candidate
+		}
 	}
 	// What was held before stays held over either document.
 	marked := s.over(before, candidate, false)

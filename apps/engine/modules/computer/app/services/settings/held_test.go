@@ -164,6 +164,23 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	}
 }
 
+// A change that gives beside what it takes is compared as he asked for it: saved
+// before the kill, it is held for nobody.
+func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
+	saved, err := excluding("/a/b")(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, saved)
+	var held repo.HeldAccess
+	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
+	outcome(t, owned(t, s, ChangeCommand{Edit: excluding("/a/secrets")}), Done, "")
+	w.mark.held = held
+	withheld(t, relaunch(t, w), w, false)
+	w.file, w.mark.held = saved, held
+	withheld(t, relaunch(t, w), w, true)
+}
+
 // The mark is there before anything else happens for the change, and until it is
 // saved: a kill at any point leaves it, or the saved document.
 func TestTheMarkIsRaisedBeforeTheChangeAndRemovedAfterIt(t *testing.T) {

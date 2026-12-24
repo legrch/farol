@@ -1,0 +1,262 @@
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+)
+
+// A relaunch of the app starts an engine that is told of nothing: what the owner
+// took away and is not known as saved is held by the mark beside the settings.
+
+// marked is the mark's text, empty where there is none.
+func (fx *fixture) marked(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(fx.root, heldMark))
+	if os.IsNotExist(err) {
+		return ""
+	}
+	must(t, err)
+	return string(raw)
+}
+
+// relaunched is the next engine as a new run of the app starts it: asked to
+// publish and told of no change without an answer.
+func (fx *fixture) relaunched(t *testing.T) (*engine, wire.SettingsDocumentAnswer) {
+	t.Helper()
+	next := fx.start(t)
+	answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+		next.call("computer.settings.document.publish", wire.SettingsDocumentPublish{}, "publish-relaunched"))
+	next.push(fx.standIn(t), false)
+	return next, answer
+}
+
+// closed fails where anything is served, or not said to be withheld.
+func closed(t *testing.T, answer wire.SettingsDocumentAnswer) {
+	t.Helper()
+	if answer.Status != "refused" || answer.State.Served != "none" || answer.State.Withheld == nil || !*answer.State.Withheld {
+		t.Fatalf("served after a relaunch: %s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+}
+
+// refusedRemoval is a profile whose folder was taken away by a change that the
+// disk refused, with no engine left.
+func refusedRemoval(t *testing.T) *fixture {
+	t.Helper()
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	faults.arm(&saving, noSpace)
+	refused := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
+	if _, fired := faults.disarm(); !fired || refused.Status == "done" || strings.HasSuffix(value(refused.Code), "HELD_UNTIL_RESTART") ||
+		refused.State.Served != "none" || refused.State.Withheld == nil {
+		t.Fatalf("the refused removal: %s %s, %+v", refused.Status, value(refused.Code), refused.State)
+	}
+	e.kill(t)
+	return fx
+}
+
+// The removal stays in force after two relaunches. What settles it is the change
+// made again or the owner's word for the saved settings, and nothing else.
+func TestARefusedRemovalOutlivesRelaunches(t *testing.T) {
+	t.Parallel()
+	for name, row := range map[string]struct {
+		does  func(*testing.T, *engine) wire.ComputerAuthorityChange
+		ends  bool
+		serve string
+	}{
+		"made again": {func(_ *testing.T, e *engine) wire.ComputerAuthorityChange { return e.fx.takeAway() }, true, "none"},
+		"kept":       {func(*testing.T, *engine) wire.ComputerAuthorityChange { return keeping() }, true, "granted"},
+		"a rename": {func(*testing.T, *engine) wire.ComputerAuthorityChange {
+			return command("computer.rename", "rename", map[string]any{"name": "Studio"})
+		}, false, "none"},
+		"another folder": {func(t *testing.T, e *engine) wire.ComputerAuthorityChange {
+			second := filepath.Join(e.fx.root, "second")
+			must(t, os.Mkdir(second, 0o700))
+			return e.addition(second, "read")
+		}, false, "none"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := refusedRemoval(t)
+			next, answer := fx.relaunched(t)
+			closed(t, answer)
+			next.stop(t)
+			next, answer = fx.relaunched(t)
+			closed(t, answer)
+			made := next.authority("settles", row.does(t, next))
+			if (made.State.Withheld == nil) != row.ends || (fx.marked(t) == "") != row.ends {
+				t.Fatalf("%+v, the mark %q", made.State, fx.marked(t))
+			}
+			next.kill(t)
+			next, answer = fx.relaunched(t)
+			if !row.ends {
+				closed(t, answer)
+			} else if answer.State.Withheld != nil || (answer.State.Served == "granted") != (row.serve == "granted") {
+				t.Fatalf("after the hold ended: %s %s, %+v", answer.Status, value(answer.Code), answer.State)
+			}
+			next.end(t)
+		})
+	}
+}
+
+// The engine and the app are gone at any one step of the removal, from the click
+// to the answer. From the mark on, the next start serves nothing of the folder:
+// the mark holds it or the settings no longer grant it.
+func TestARemovalKilledAtAnyStepIsNotServedByARelaunch(t *testing.T) {
+	var steps []step
+	if !t.Run("reference", func(t *testing.T) {
+		fx := newFixture(t)
+		faults := newDisk(t, fx)
+		e := fx.start(t)
+		e.approve(fx.workspace, "read")
+		faults.arm(nil, failure{})
+		e.authority("remove", fx.takeAway())
+		steps, _ = faults.disarm()
+		e.kill(t)
+	}) {
+		return
+	}
+	marked := -1
+	var names []string
+	for index, at := range steps {
+		if at == (step{"rename", heldMark, 1}) {
+			marked = index
+		}
+		names = append(names, at.String())
+	}
+	t.Logf("%d steps\n%s", len(steps), strings.Join(names, "\n"))
+	if marked < 0 {
+		t.Fatal("the removal raises no mark")
+	}
+	// Up to the mark's own rename nothing is stopped, withdrawn or saved.
+	for _, at := range steps[:marked] {
+		if at.file == "state/config.json" && at.kind != "open" || strings.HasPrefix(at.file, "state/go-core/computer/.computer-access-") {
+			t.Error("before the mark:", at)
+		}
+	}
+	together(t, 16, names, func(t *testing.T, index int) {
+		fx := newFixture(t)
+		killedAt(t, fx, steps[index], (*fixture).takeAway)
+		marked := fx.marked(t) != ""
+		next, answer := fx.relaunched(t)
+		file, err := parsed(fx.saved(t))
+		must(t, err)
+		_, granted := file.access()[fx.folder]
+		switch {
+		case !granted:
+			if answer.State.Withheld != nil {
+				t.Errorf("withheld though it is saved: %+v", answer.State)
+			}
+		case marked:
+			closed(t, answer)
+		case index > indexOf(steps, step{"rename", heldMark, 1}):
+			t.Errorf("neither marked nor saved: %+v", answer.State)
+		}
+		next.kill(t)
+	})
+}
+
+func indexOf(steps []step, wanted step) int {
+	for index, at := range steps {
+		if at == wanted {
+			return index
+		}
+	}
+	return len(steps)
+}
+
+// One step of the mark's own fails. The change is saved all the same and that is
+// the answer, and no later start withholds anything for it.
+func TestAMarkTheDiskRefusesCostsNoSavedChange(t *testing.T) {
+	t.Parallel()
+	for _, at := range []step{
+		{"create", "state/.resume-held.*.tmp", 1}, {"write", "state/.resume-held.*.tmp", 1},
+		{"sync", "state/.resume-held.*.tmp", 1}, {"rename", heldMark, 1}, {"dirsync", "state", 1}, {"remove", heldMark, 1},
+	} {
+		for _, how := range ways(at, 0) {
+			t.Run(at.String()+" "+how.name, func(t *testing.T) {
+				t.Parallel()
+				fx := newFixture(t)
+				faults := newDisk(t, fx)
+				e := fx.start(t)
+				e.approve(fx.workspace, "read")
+				faults.arm(&at, how)
+				made := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
+				if came, fired := faults.disarm(); !fired {
+					t.Fatal("the step did not come:", came)
+				}
+				if made.Status != "done" || made.State.Withheld != nil {
+					t.Fatalf("%s %s, %+v", made.Status, value(made.Code), made.State)
+				}
+				e.kill(t)
+				next, answer := fx.relaunched(t)
+				if answer.State.Withheld != nil || answer.State.Served == "granted" || fx.marked(t) != "" {
+					t.Fatalf("%+v, the mark %q", answer.State, fx.marked(t))
+				}
+				next.end(t)
+			})
+		}
+	}
+}
+
+// Neither the mark nor the change is written: the answer says that a restart may
+// give the access back, and it does.
+func TestARemovalThatIsNeitherSavedNorMarkedSaysSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	refused := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
+	must(t, os.Chmod(fx.state, 0o700))
+	if refused.Status != "refused" || value(refused.Code) != "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART" || refused.State.Served != "none" {
+		t.Fatalf("%s %s, %+v", refused.Status, value(refused.Code), refused.State)
+	}
+	e.kill(t)
+	next, answer := fx.relaunched(t)
+	if answer.Status != "done" || answer.State.Withheld != nil {
+		t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	next.end(t)
+}
+
+// Whatever the mark holds, Farol starts. One that is not read as it was written
+// withholds everything until the owner's word.
+func TestADamagedMarkHoldsAndNeverKeepsFarolFromStarting(t *testing.T) {
+	t.Parallel()
+	whole := refusedRemoval(t).marked(t)
+	for name, text := range map[string]string{
+		"empty": "", "cut": whole[:len(whole)/2], "newer": strings.Replace(whole, `"version":1`, `"version":2`, 1),
+		"noise": strings.Repeat("\x00", 64),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			e.stop(t)
+			must(t, os.WriteFile(filepath.Join(fx.root, heldMark), []byte(text), 0o600))
+			next, answer := fx.relaunched(t)
+			closed(t, answer)
+			if made := next.authority("keep", keeping()); made.State.Served != "granted" || made.State.Withheld != nil {
+				t.Fatalf("%+v", made.State)
+			}
+			next.stop(t)
+			next, answer = fx.relaunched(t)
+			if answer.Status != "done" || answer.State.Served != "granted" {
+				t.Fatalf("%s, %+v", strconv.Quote(value(answer.Code)), answer.State)
+			}
+			next.end(t)
+		})
+	}
+}

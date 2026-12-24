@@ -64,9 +64,10 @@ func TestTheWindowsAskingServesAnApprovalAgainAfterARefusedWrite(t *testing.T) {
 	e.stop(t)
 }
 
-// After a refused narrowing the approval stays withdrawn until the owner writes
-// again, also where that write changes nothing that is served.
-func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
+// After a refused narrowing the approval stays withdrawn until the owner makes it
+// again or keeps the saved settings. Another write of his leaves it so, also one
+// that names the right he took away.
+func TestTheOwnersWordPublishesAfterARefusedNarrowing(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
 	}
@@ -90,9 +91,12 @@ func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
 		t.Fatalf("served after a refused narrowing: %+v", state)
 	}
 
-	made := e.authority("again", fx.access("write"))
-	if made.State.Served != "granted" {
-		t.Fatalf("the owner's write published nothing: %+v", made.State)
+	if made := e.authority("other", fx.access("write")); made.State.Served != "none" || made.State.Withheld == nil {
+		t.Fatalf("another write of the owner published it: %+v", made.State)
+	}
+	made := e.authority("keep", keeping())
+	if made.State.Served != "granted" || made.State.Withheld != nil {
+		t.Fatalf("the owner's word published nothing: %+v", made.State)
 	}
 	c := e.connect()
 	c.discover()
@@ -103,8 +107,10 @@ func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
 	e.stop(t)
 }
 
-// The hold is in the engine's memory: the engine that takes the place of a killed
-// one is told of it, and serves nothing until the owner writes.
+// Where the disk takes neither the change nor the mark of it, the answer says that
+// only this engine withholds the access. The engine that takes its place in the
+// same run is told that something is held, and serves nothing until the owner
+// keeps what is saved.
 func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
@@ -119,8 +125,8 @@ func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 	refused := e.changed(e.ok("computer.authority.change", fx.access("read"), "narrow"))
 	must(t, os.Chmod(fx.state, 0o700))
 	held := refused.State.Withheld
-	if refused.Status != "refused" || held == nil || !*held {
-		t.Fatalf("the refused write: %s, %+v", refused.Status, refused.State)
+	if refused.Status != "refused" || value(refused.Code) != "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART" || held == nil || !*held {
+		t.Fatalf("the refused write: %s %s, %+v", refused.Status, value(refused.Code), refused.State)
 	}
 	e.kill(t)
 
@@ -133,16 +139,18 @@ func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 		}
 	}
 	next.push(fx.standIn(t), false)
-	made := next.authority("narrow-again", fx.access("read"))
-	if made.State.Served != "granted" || made.State.Withheld != nil {
-		t.Fatalf("the owner's write published nothing: %+v", made.State)
+	if made := next.authority("narrow-again", fx.access("read")); made.State.Withheld == nil {
+		t.Fatalf("one change settled what nobody can name: %+v", made.State)
+	}
+	if made := next.authority("keep", keeping()); made.State.Served != "granted" || made.State.Withheld != nil {
+		t.Fatalf("the owner's word published nothing: %+v", made.State)
 	}
 	next.end(t)
 }
 
 // A refused narrowing stays held while the owner's Stop has no answer, and the
 // Stop that is confirmed afterwards publishes nothing of it, nor does anything
-// but the owner's next change.
+// but the change made again.
 func TestARefusedNarrowingStaysHeldThroughAStopConfirmedLater(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
@@ -362,6 +370,19 @@ func (fx *fixture) unbind(t *testing.T, folder string) {
 	raw, err = json.Marshal(document)
 	must(t, err)
 	must(t, os.WriteFile(file, raw, 0o600))
+}
+
+// keeping is the owner's word that the saved settings are what he wants.
+func keeping() wire.ComputerAuthorityChange {
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.keep-settings"}`,
+		Change: &wire.SettingsDocumentChange{Kind: "keep", Now: "2026-12-23T00:00:00.000Z", Input: `{}`}}
+}
+
+// withholds reports that the window is shown access that is withheld.
+func (e *engine) withholds() bool {
+	e.t.Helper()
+	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
+	return outcome.Status == "ok" && data[wire.SettingsDocumentState](e.t, "SettingsDocumentState", outcome).Withheld != nil
 }
 
 // access is the owner's change of the right over the approved folder.
