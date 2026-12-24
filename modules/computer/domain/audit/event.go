@@ -94,6 +94,10 @@ func ended(kind string, in object) (verdict, bool, bool) {
 	return out, out.code != "", true
 }
 
+// NamesRejection reports whether kind is what a rejection can be named by: a
+// kind of the vocabulary, or "unparsed".
+func NamesRejection(kind string) bool { return kind == unparsedKind || kinds[kind] }
+
 // Observed reads one event of a sender and makes its row, under the new
 // identifier id. The sender says what happened; what the row then says of it is
 // decided here. workspace is the identifier the caller used, matched exactly

@@ -1,7 +1,7 @@
 package evidence
 
 import (
-	"regexp"
+	"strings"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -18,22 +18,64 @@ type Operations struct {
 	Active     []string
 }
 
-// The shapes of what names a rejected report: words of Farol's own schema, with
-// no room for a path, a command line or a sentence.
+// What names a rejected report: the issue codes of the desktop's validator, and
+// the member names of an operation's metadata and entry. The counts are read
+// back from files, so a value is known by being one of these, not by its shape.
 var (
-	kindShape = regexp.MustCompile(`^[A-Za-z0-9_.<>-]{1,80}$`)
-	pathShape = regexp.MustCompile(`^[A-Za-z0-9_#?.()…]{1,120}$`)
-	codeShape = regexp.MustCompile(`^[a-z_]{1,40}$`)
+	issueCodes = words(`custom invalid_element invalid_format invalid_key invalid_type invalid_union invalid_value
+		not_multiple_of too_big too_small unrecognized_keys`)
+	memberNames = words(`at auditDetails authorityLost backendGeneration binding buildId code command descendantCleanup
+		diagnosticBinding durationMs endedAt executionFacts exit groupCleanup handle id kind lifecycle
+		nativeRefusalReason operationId operationRef outcome outputDrained owner phase readDiagnostic reason
+		relativePath requestId requestedAt rootWaited runtimeId schema source stage start startedAt state stderr
+		stdout subjectRef target text timedOut timing value workspace workspaceId workspaceIdentity`)
 )
 
 // unrecognized stands for a value that is none Farol writes there.
 const unrecognized = "unrecognized"
 
-func shaped(value string, shape *regexp.Regexp) string {
-	if shape.MatchString(value) {
-		return value
+func words(list string) map[string]bool {
+	out := map[string]bool{}
+	for _, word := range strings.Fields(list) {
+		out[word] = true
 	}
-	return unrecognized
+	return out
+}
+
+// namesPath reports whether path is where the validator can find fault: member
+// names, "#" for a place in a list and "?" for a key it does not name, or the
+// whole value. A path it cut short ends in an ellipsis.
+func namesPath(path string) bool {
+	if path == "(root)" {
+		return true
+	}
+	for part := range strings.SplitSeq(strings.TrimSuffix(path, "…"), ".") {
+		if part != "#" && part != "?" && !memberNames[part] {
+			return false
+		}
+	}
+	return true
+}
+
+// Closed is the log with every rejected report named only by Farol's own words.
+// Anything else there was put into a file, and does not leave.
+func (o Operations) Closed() Operations {
+	closed := func(value string, known bool) string {
+		if known {
+			return value
+		}
+		return unrecognized
+	}
+	rejections := make([]audit.Rejection, len(o.Counters.RecentRejections))
+	for i, rejection := range o.Counters.RecentRejections {
+		issues := make([]audit.Issue, len(rejection.Issues))
+		for j, issue := range rejection.Issues {
+			issues[j] = audit.Issue{Path: closed(issue.Path, namesPath(issue.Path)), Code: closed(issue.Code, issueCodes[issue.Code])}
+		}
+		rejections[i] = audit.Rejection{Kind: closed(rejection.Kind, audit.NamesRejection(rejection.Kind)), Issues: issues}
+	}
+	o.Counters.RecentRejections = rejections
+	return o
 }
 
 // value is the log without its omitted oldest entries, which come first.
@@ -45,9 +87,9 @@ func (o Operations) value(omitted int) *document.Object {
 	for _, rejection := range o.Counters.RecentRejections {
 		issues := []any{}
 		for _, issue := range rejection.Issues {
-			issues = append(issues, object("path", shaped(issue.Path, pathShape), "code", shaped(issue.Code, codeShape)))
+			issues = append(issues, object("path", issue.Path, "code", issue.Code))
 		}
-		rejections = append(rejections, object("kind", shaped(rejection.Kind, kindShape), "issues", issues))
+		rejections = append(rejections, object("kind", rejection.Kind, "issues", issues))
 	}
 	active := []any{}
 	if !o.Incomplete && o.Corrupt == 0 && o.Counters.WriteFailures == 0 && o.Counters.DroppedEntries == 0 {

@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -113,11 +114,30 @@ func TestNothingPlantedInAStoredLineLeaves(t *testing.T) {
 	}
 }
 
-func TestNothingPlantedInTheCountsLeaves(t *testing.T) {
-	counters := audit.Counters{RejectedMetadata: 1, RecentRejections: []audit.Rejection{
-		{Kind: canary, Issues: []audit.Issue{{Path: canary, Code: canary}}},
-	}}
-	if got := reported(t, &Operations{Counters: counters}, Settings{}); len(got) != 0 {
-		t.Fatal(got)
+// The counts of what was not recorded are read back from files. Only words of
+// Farol's own schema leave them, however a planted value is shaped.
+func TestOnlyTheSchemasWordsLeaveTheCounts(t *testing.T) {
+	rejected := func(kind string, issues ...audit.Issue) Operations {
+		return Operations{Counters: audit.Counters{RecentRejections: []audit.Rejection{{Kind: kind, Issues: issues}}}}
+	}
+	other := audit.Rejection{Kind: "unrecognized", Issues: []audit.Issue{{Path: "unrecognized", Code: "unrecognized"}}}
+	for _, planted := range []string{canary, "sk-live-abc123", "192.168.1.20", "mail.example.com", "ghp_abc123",
+		"target.sk-live-abc123", "target.ghp_abc123…", "custom.host", ""} {
+		operations := rejected(planted, audit.Issue{Path: planted, Code: planted})
+		if got := operations.Closed().Counters.RecentRejections; !reflect.DeepEqual(got, []audit.Rejection{other}) {
+			t.Error(planted, got)
+		}
+		if got := operations.Counters.RecentRejections[0].Kind; got != planted {
+			t.Error("changed what it was given", got)
+		}
+	}
+	known := []audit.Issue{{Path: "(root)", Code: "custom"}, {Path: "target.relativePath", Code: "invalid_type"},
+		{Path: "operationRef.operationId", Code: "invalid_format"}, {Path: "target.#.?", Code: "too_big"},
+		{Path: "executionFacts.groupCleanup…", Code: "invalid_value"}}
+	for _, kind := range []string{"general.update", "unparsed"} {
+		got := rejected(kind, known...).Closed().Counters.RecentRejections
+		if !reflect.DeepEqual(got, rejected(kind, known...).Counters.RecentRejections) {
+			t.Error(kind, got)
+		}
 	}
 }
