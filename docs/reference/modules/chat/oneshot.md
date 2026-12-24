@@ -130,4 +130,5 @@ nor the desktop begins another check in that process.
 
 Both write the settings or nothing, and the settings' owner is not Chat's. Go also
 has the removal of the saved conversation (`chat.conversation.remove`) and the
-attachment task (`chat.task.*`); the desktop sends no command that reaches them.
+writing calls of the prepared task (`chat.task.prepare`, `submit`, `finish`,
+`cancel`); no command of the window reaches them.
