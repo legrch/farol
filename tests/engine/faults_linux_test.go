@@ -782,12 +782,13 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 				t.Errorf("the settings file holds %q, which no normal run writes", member)
 			}
 		}
-		// The way on: this engine where it came up, else the next launch, which
-		// opens: the desktop asks to create only as it makes the profile.
+		// The way on: this engine where it came up, else the next launch, asked as
+		// the desktop asks it: to create until the store is published.
 		came := "came up"
 		if !answered {
 			came = "left"
 			t.Logf("the engine left: %s", e.left())
+			fx.desktop(t)
 			e = fx.launch(t)
 			if !e.shake() {
 				left := e.left()
@@ -809,6 +810,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		said, served, fault := add(e)
 		here, first := said == "done" && served == "granted", came+", add "+said
 		e.kill(t)
+		fx.desktop(t)
 		next := fx.start(t)
 		next.call("computer.settings.document.publish", wire.Empty{}, "publish-next")
 		if !here {

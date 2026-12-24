@@ -258,23 +258,3 @@ restarted | widen | write state/go-core/computer/.computer-access-*.tmp | unknow
 stuck | connector key | dirsync farol-private/secure-mcp-connector | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN
 stuck | connector key | open farol-private/secure-mcp-connector | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN
 stuck | connector key | rename farol-private/secure-mcp-connector/control-plane-api-key | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN
-stuck | folder add | write state/secure-mcp-connector/computer-authority/mcp-lifecycle/.writing-* | unknown CONNECTOR_STOP_UNCONFIRMED
-unmade | first start | create state/go-core/chat/chat-handoff.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/chat/chat-lifecycle.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/chat/chat-results/chat-results.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/computer/computer-access.json | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | create state/go-core/computer/computer-access.lock | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | dirsync state/go-core/chat | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/chat | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/chat | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-handoff-*.attempt | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-handoff-*.commit | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-results | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/computer | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/task | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | sync state/go-core/chat/chat-handoff.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | sync state/go-core/chat/chat-lifecycle.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | write state/go-core/computer/computer-access.json | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unopened | connector key | write state/secure-mcp-connector/computer-authority/mcp-lifecycle/.writing-* | unknown CONNECTOR_STOP_UNCONFIRMED
