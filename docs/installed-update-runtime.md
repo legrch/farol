@@ -577,6 +577,16 @@ proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
 configuration preservation or rollback on the owner's live installation. Those
 require separate release/update receipts from the accepted packaged candidate.
 
+`tests/integration/update-kills.test.ts` runs a whole update on Linux: the
+desktop's own startup, updater and Quit as a process of its own, the real Go
+helper over an app in a disposable `~/Applications`, and a GitHub that is a
+folder. It kills the app and the helper at each durable step, one kill a
+machine, and the owner then does only what the window offers. The Go binary is
+built with the `farol_linux_desk` tag (`pkg/trace`), which has no effect on a
+macOS build and which the product's build refuses. Codesign, `open`,
+`renamex_np`, LaunchServices and `lsof` are stand-ins or absent there, so none
+of them is shown by it.
+
 ## Why a check or a download stopped
 
 A check or a download that ends without a result to recover says its cause and

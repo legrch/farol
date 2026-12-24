@@ -2,6 +2,7 @@ package updater
 
 import (
 	"context"
+	"github.com/legrch/farol/pkg/trace"
 	"os"
 	"runtime"
 	"time"
@@ -42,7 +43,7 @@ func (Custody) TakeLive() (client.UpdaterInput, client.UpdaterAck, error) {
 
 // Open pins the request's existing helper routes. Only darwin has them.
 func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Time) (client.UpdaterRoutes, error) {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && !trace.On {
 		return nil, fail(false)
 	}
 	opened, err := route.OpenExisting(ctx, r.Home, r.OperationID, *r.InstallLocation, until)

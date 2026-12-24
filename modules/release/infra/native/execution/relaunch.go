@@ -45,7 +45,7 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 		}
 		open := r.config.open
 		if open == nil {
-			open = helperprocess.Open
+			open = defaultOpen
 		}
 		verify := func(ctx context.Context, signatures bool) error {
 			if err := r.fence(ctx); err != nil {
@@ -100,7 +100,7 @@ func (r *runtime) launchImage(ctx context.Context, build release.HelperBuild, si
 		}
 		check := r.config.verifyExecutables
 		if check == nil {
-			check = helperprocess.VerifyExecutableSignatures
+			check = defaultVerify
 		}
 		slot := r.config.Request.Home + "/Applications/Farol.app"
 		if r.config.Files.SharedParent {
@@ -109,6 +109,9 @@ func (r *runtime) launchImage(ctx context.Context, build release.HelperBuild, si
 		return check(ctx, r.until, slot)
 	})
 }
+
+// A desk build (pkg/trace) stands in for both on Linux.
+var defaultOpen, defaultVerify = helperprocess.Open, helperprocess.VerifyExecutableSignatures
 
 // newInstance asks LaunchServices for a new process. The launcher waiting for
 // this helper still runs from the slot's bundle or the one swapped out of it:
@@ -178,7 +181,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		}
 		open := r.config.open
 		if open == nil {
-			open = helperprocess.Open
+			open = defaultOpen
 		}
 		return open(c, r.until, newInstance(arguments), verify)
 	})
@@ -264,7 +267,7 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 			}
 			open := r.config.open
 			if open == nil {
-				open = helperprocess.Open
+				open = defaultOpen
 			}
 			r.effected = true
 			return open(c, r.until, newInstance(arguments), func(ctx context.Context) error { return verify(ctx, false) })
