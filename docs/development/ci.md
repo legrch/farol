@@ -106,6 +106,10 @@ needs. `portable_core` is skipped only for a docs-only change; a part that
 failed, was cancelled, was skipped or did not run fails it. To rebalance, move a
 directory between the parts in that one file.
 
+A part runs every step, a red one included, so that one run shows every red step.
+It then fails, names them in a line `core-steps failed:` and prints no completion
+line. `task test:core` without a part stops at its first red step.
+
 ### Downloads in the cache
 
 The setup action restores the npm, Go module and Electron downloads in every
@@ -248,6 +252,13 @@ scope `core` runs all three parts. `linux-dev electron` is described below, and
 the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.
+
+A focused Vitest run on Linux goes through
+`node tooling/focus-vitest.mjs <vitest filters and flags>`. It leaves out the
+files and cases that the portable scope leaves out, from the same list
+(`tooling/cloud-test-prerequisites.mjs`), prints each with its reason, and runs
+the window's files with their own configuration. A selection of which nothing
+runs on Linux fails. It selects nothing for any required job.
 
 This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace
