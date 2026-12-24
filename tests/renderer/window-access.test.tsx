@@ -32,6 +32,12 @@ const named = (host: Element, label: string) => {
   if (!found) throw new Error(`BUTTON_MISSING:${label}`);
   return found;
 };
+const described = (node: Element) =>
+  (node.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => (id ? document.getElementById(id)?.textContent : ""))
+    .join(" ")
+    .trim();
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
@@ -145,5 +151,15 @@ describe("the keyboard keeps its place", () => {
     });
     await settle();
     expect(document.activeElement).toBe(named(h.host, "Remind Me Later"));
+  });
+});
+
+describe("what is said without sight", () => {
+  it("names the state of each step on the Setup overview", async () => {
+    const h = await mount({ value: readySettings() });
+    const step = named(h.host, "Workspaces");
+    const state = step.querySelector(".setup-overview-state")!.textContent!;
+    expect(state).not.toBe("");
+    expect(described(step)).toContain(state);
   });
 });

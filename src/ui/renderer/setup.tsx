@@ -185,7 +185,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                   type="button"
                   className="setup-overview-step"
                   aria-label={entry.label}
-                  aria-describedby={`setup-overview-${entry.step}-status`}
+                  aria-describedby={`setup-overview-${entry.step}-state setup-overview-${entry.step}-status`}
                   onClick={() => navigateToStep(entry.step)}
                 >
                   <span className="setup-overview-marker" aria-hidden="true">
@@ -225,7 +225,10 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                                 }[entry.step]}
                     </span>
                   </span>
-                  <span className="setup-overview-state">
+                  <span
+                    className="setup-overview-state"
+                    id={`setup-overview-${entry.step}-state`}
+                  >
                     {checklist.completed
                       ? "Completed"
                       : entry.liveState === "verified"
