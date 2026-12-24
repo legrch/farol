@@ -213,10 +213,15 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
 	for name, damage := range map[string]func(segment string) error{
 		"another mode": func(segment string) error { return os.Chmod(segment, 0o640) },
+		// Root opens it whatever its mode says.
+		"no mode": func(segment string) error { return os.Chmod(segment, 0) },
 		"side file not written": func(segment string) error {
 			return os.Mkdir(segment+".index.json", 0o700)
 		},
 	} {
+		if name == "no mode" && os.Getuid() == 0 {
+			continue
+		}
 		directory := private(t)
 		r := New(directory, audit.Kept, clockAt(start))
 		for n, at := range []int64{start - 31*audit.Day.Milliseconds(), start} {

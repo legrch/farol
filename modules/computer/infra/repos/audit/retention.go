@@ -109,12 +109,14 @@ func (r *Repository) Prune() error {
 		if !audit.Segment(name) {
 			continue
 		}
-		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) {
+		// Not private: readers count it, and it stays. Its mode may not even
+		// let it be opened.
+		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) || info.Mode().Perm() != 0o600 {
 			continue
 		}
 		segment, side, err := r.index(name)
 		if errors.Is(err, errFile) {
-			// Not private: readers count it, and it stays as an unowned one does.
+			// It stopped being private since.
 			continue
 		}
 		if err != nil {
