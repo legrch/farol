@@ -2,20 +2,19 @@ package desktop
 
 import (
 	"math"
-	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func TestValidateValue(t *testing.T) {
-	if err := ValidateValue("ChatArchiveListRequest", wire.ChatArchiveListRequest{After: strings.Repeat("a", 64)}); err != nil {
+	if err := ValidateValue("Context", wire.Context{ProfileId: "profile", BackendGeneration: "generation"}); err != nil {
 		t.Fatal("valid value refused", err)
 	}
-	if err := ValidateValue("ChatArchiveListRequest", map[string]any{"after": 1}); err == nil {
+	if err := ValidateValue("Context", map[string]any{"profileId": 1, "backendGeneration": "generation"}); err == nil {
 		t.Fatal("wrong type admitted")
 	}
-	if err := ValidateValue("ChatArchiveListRequest", make(chan int)); err == nil {
+	if err := ValidateValue("Context", make(chan int)); err == nil {
 		t.Fatal("unmarshalable value admitted")
 	}
 	if err := ValidateValue("NoSuchShape", "x"); err == nil {

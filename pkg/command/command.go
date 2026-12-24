@@ -1,4 +1,5 @@
-package cli
+// Package command is the exact-match table of the modes of one executable.
+package command
 
 import (
 	"errors"

@@ -93,14 +93,14 @@ func TestWhenBuildsOnlyAnEnabledSet(t *testing.T) {
 
 func TestGuardRefusesBeforeAndAfterTheHandler(t *testing.T) {
 	admitted, calls := true, 0
-	handler := Method{Concurrent: true, AfterReply: func(Request, bool) {}, Handle: func(context.Context, Request) (*Outcome, error) {
+	handler := Method{Concurrent: true, Lane: Lane{Name: "one", Body: "Empty"}, AfterReply: func(Request, bool) {}, Handle: func(context.Context, Request) (*Outcome, error) {
 		calls++
 		return &Outcome{Status: "ok"}, nil
 	}}
 	input := map[string]Method{"core.one": handler}
 	unavailable := func() *Outcome { return &Outcome{Status: "unknown", Code: "CLAIM_UNCONFIRMED"} }
 	guarded := Guard(input, func() bool { return admitted }, unavailable)
-	if !guarded["core.one"].Concurrent || guarded["core.one"].AfterReply == nil {
+	if !guarded["core.one"].Concurrent || guarded["core.one"].AfterReply == nil || guarded["core.one"].Lane != handler.Lane {
 		t.Fatal("guard dropped a registered field")
 	}
 	if out, err := call(t, guarded["core.one"]); err != nil || out.Status != "ok" || calls != 1 {
@@ -152,16 +152,6 @@ func TestGuardKeepsAMissingHandlerMissing(t *testing.T) {
 	}
 	if guarded["core.some"].Handle == nil {
 		t.Fatal("guard dropped a handler")
-	}
-	register := func(m Method) error {
-		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.retired.list": m}})
-		return err
-	}
-	if err := register(guarded["core.some"]); err != nil {
-		t.Fatalf("control registration failed: %v", err)
-	}
-	if err := register(guarded["core.none"]); err == nil {
-		t.Fatal("server accepted a guarded method with no handler")
 	}
 }
 

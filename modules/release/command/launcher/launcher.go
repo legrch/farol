@@ -6,7 +6,7 @@ package launcher
 import (
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	desktopapp "github.com/legrch/farol/modules/release/app/services/desktop"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 	"io"
 	"os"
 )
@@ -32,8 +32,8 @@ type Dependencies struct {
 // when the executable is unknown or either stream is not an *os.File; otherwise
 // it calls Launch with the same files, the arguments themselves and
 // desktopapp.Valid, and returns its code unchanged.
-func New(dependencies Dependencies) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func New(dependencies Dependencies) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		executable, err := dependencies.Executable()
 		input, inputOK := in.(*os.File)
 		output, outputOK := out.(*os.File)

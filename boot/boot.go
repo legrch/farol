@@ -21,7 +21,7 @@ import (
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -78,36 +78,36 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 // boot/container when it runs, so registering builds no graph. An entry with
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
-func commandTable() (cli.Table, error) {
+func commandTable() (command.Table, error) {
 	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
 	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
 	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
-	return cli.NewTable(
-		cli.Defer(launcher.New, container.ReleaseLauncher),
-		cli.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
-		cli.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
-		cli.Defer(recoverycommand.NewDiscover, preservation),
-		cli.Defer(recoverycommand.NewObserve, preservation),
-		cli.Defer(recoverycommand.NewPreserve, preservation),
-		cli.Defer(slotcommand.New, slot),
-		cli.Defer(recoverycommand.NewPrepare, recovery),
-		cli.Defer(recoverycommand.NewInspect, recovery),
-		cli.Defer(recoverycommand.NewInspectPrepared, recovery),
-		cli.Defer(recoverycommand.NewPrepareInstalled, recovery),
-		cli.Defer(inspectioncommand.NewState, inspection),
-		cli.Defer(inspectioncommand.NewTerminated, inspection),
-		cli.Defer(inspectioncommand.NewTerminal, inspection),
-		cli.Defer(installcommand.New, container.ReleaseInstall),
-		cli.Defer(evidencecommand.New, container.SupportReport),
+	return command.NewTable(
+		command.Defer(launcher.New, container.ReleaseLauncher),
+		command.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		command.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
+		command.Defer(recoverycommand.NewDiscover, preservation),
+		command.Defer(recoverycommand.NewObserve, preservation),
+		command.Defer(recoverycommand.NewPreserve, preservation),
+		command.Defer(slotcommand.New, slot),
+		command.Defer(recoverycommand.NewPrepare, recovery),
+		command.Defer(recoverycommand.NewInspect, recovery),
+		command.Defer(recoverycommand.NewInspectPrepared, recovery),
+		command.Defer(recoverycommand.NewPrepareInstalled, recovery),
+		command.Defer(inspectioncommand.NewState, inspection),
+		command.Defer(inspectioncommand.NewTerminated, inspection),
+		command.Defer(inspectioncommand.NewTerminal, inspection),
+		command.Defer(installcommand.New, container.ReleaseInstall),
+		command.Defer(evidencecommand.New, container.SupportReport),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
-		cli.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return tunnelinfra.Anchor(args)
 		}},
 		// The supervisor and the first stage of a fenced Linux command. They
 		// read their own pipes and refuse any parent but this same binary.
-		cli.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
 		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
@@ -120,7 +120,7 @@ func commandTable() (cli.Table, error) {
 func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	commands, err := commandTable()
 	if err != nil {
-		commands = cli.Table{}
+		commands = command.Table{}
 	}
 	return commands.Run(args, in, out, diagnostics, usage)
 }

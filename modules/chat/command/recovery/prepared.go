@@ -10,9 +10,9 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	emptyrecovery "github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // InspectPreparedName is the exact first argument of the prepared inspection.
@@ -20,8 +20,8 @@ const InspectPreparedName = "inspect-prepared-empty-recovery"
 
 // NewInspectPrepared returns the inspect-prepared-empty-recovery command; see
 // RunInspectPrepared.
-func NewInspectPrepared(d Dependencies) cli.Command {
-	return cli.Command{Name: InspectPreparedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewInspectPrepared(d Dependencies) command.Command {
+	return command.Command{Name: InspectPreparedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunInspectPrepared(d, args, in, out, diagnostics)
 	}}
 }
@@ -34,7 +34,7 @@ func NewInspectPrepared(d Dependencies) cli.Command {
 // PREPARED_EMPTY_INSPECTION_REFUSED, and an oversized or failed line exits 1
 // with no diagnostic.
 func RunInspectPrepared(d Dependencies, args []string, in io.Reader, out, diagnostics io.Writer) int {
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok || !(profile.ValidPath(binding.Root) && recovery.DevRoot(binding.Root)) {
 		return 2
 	}

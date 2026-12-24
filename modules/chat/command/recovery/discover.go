@@ -3,7 +3,7 @@ package recovery
 import (
 	"io"
 
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 )
 
 // DiscoverName is the exact first argument of the preserved-profile
@@ -12,8 +12,8 @@ const DiscoverName = "discover-preserved-profile"
 
 // NewDiscover returns the discover-preserved-profile command; see
 // RunDiscover.
-func NewDiscover(d Dependencies) cli.Command {
-	return cli.Command{Name: DiscoverName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewDiscover(d Dependencies) command.Command {
+	return command.Command{Name: DiscoverName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunDiscover(d, args, in, out, diagnostics)
 	}}
 }

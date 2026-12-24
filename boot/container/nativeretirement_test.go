@@ -57,8 +57,8 @@ import (
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -375,7 +375,7 @@ func runTerminalHost(t *testing.T, launch NativeLaunch, observation wire.CoreTer
 			return nil, err
 		}
 		claimed <- os.NewFile(uintptr(ends[1]), "terminal-confirmation-host")
-		return cli.Claim(ends[0], "terminal-confirmation")
+		return pipe.Claim(ends[0], "terminal-confirmation")
 	}
 	var sink io.WriteCloser = output
 	if out == "short" {
@@ -641,7 +641,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 		}
 	case "before-commit":
 		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
-			pipe, err := cli.Claim(3, "terminal-confirmation")
+			pipe, err := pipe.Claim(3, "terminal-confirmation")
 			if err != nil {
 				return nil, err
 			}

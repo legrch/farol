@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // Timeout bounds every recovery command; each command starts it at the moment
@@ -67,8 +67,8 @@ type Dependencies struct {
 // decode is ipc.Decode, kept under the name the family's files and tests use.
 func decode[T any](raw []byte, value *T) bool { return ipc.Decode(raw, value) }
 
-// line is cli.Line, kept under the name the family's files and tests use.
-func line(out io.Writer, value any) error { return cli.Line(out, value) }
+// line is pipe.Line, kept under the name the family's files and tests use.
+func line(out io.Writer, value any) error { return pipe.Line(out, value) }
 
 // selected reports whether a decoded selection left its profile to the flags.
 func selected(in store.EmptyRecoveryInput) bool {
