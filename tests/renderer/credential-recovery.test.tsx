@@ -31,7 +31,12 @@ const tunnelId = "synthetic-tunnel";
 
 function document(at: number, fence: boolean, runtime = false) {
   const value = readySettings();
-  if (!runtime) value.connectors.secureMcp.runtime = null;
+  // Go withdraws the challenge with the runtime it was given to.
+  if (!runtime)
+    Object.assign(value.connectors.secureMcp, {
+      runtime: null,
+      challenge: null,
+    });
   else value.connectors.secureMcp.runtime!.connectorGeneration = generation;
   value.connectors.secureMcp.generation = generation;
   value.revision = at;
