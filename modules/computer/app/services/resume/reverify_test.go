@@ -223,11 +223,12 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 		change func(*world)
 		events string
 	}{
-		"of the check": {func(w *world) {
+		"of a check the file does not settle": {func(w *world) {
+			w.unreadable = true
 			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
 				return capability.ResumeAnswer{Status: capability.RecordUnknown}
 			}
-		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed"},
+		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread changed"},
 		"of the drained record": {func(w *world) { w.recorded = capability.RecordUnknown },
 			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
 		"of the record before a withdrawal": {func(w *world) { w.inode, w.recorded = "99", capability.RecordUnknown },
@@ -257,13 +258,36 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 	}
 }
 
-// A check whose answer was lost had been written: the next look only reads the
-// document, finds the mark gone and gives the connection back.
+// unanswered is a check whose answer did not come: nothing says what became of it.
+func unanswered(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+	return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "WORKSPACE_READ_FAILED"}
+}
+
+// A check whose answer was lost had been written: reading the file again shows
+// it, the check is done and the connection comes back.
 func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 		w.passes(check)
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return unanswered(ctx, check)
+	}
+	if got := w.launch(); got != Started {
+		t.Fatal(got)
+	}
+	w.expect("measure hold:authority hold:slot record release:slot release:authority verify:other/own reread changed start")
+	if w.view() != "" {
+		t.Fatal(w.view())
+	}
+}
+
+// Where the file cannot be read, a written check is found by the next look,
+// which only reads the document.
+func TestAWrittenCheckThatCannotBeReadAgainIsFoundByTheNextLook(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.unreadable = true
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+		w.passes(check)
+		return unanswered(ctx, check)
 	}
 	if got := w.launch(); got != Unknown {
 		t.Fatal(got)
@@ -271,6 +295,92 @@ func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w.events()
 	w.answered()
 	w.expect("start")
+}
+
+// The file is as it was before the check: nothing was recorded. That was one
+// attempt, and Farol looks again after the delay.
+func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running, w.verify = true, unanswered
+	if got := w.launch(); got != CheckFailed || w.pending() != 1 || w.view() != connector.CheckingFolder {
+		t.Fatal(got, w.pending(), w.view())
+	}
+	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread wait")
+	// No command cuts the delay short.
+	w.answered()
+	w.expect("")
+	w.set(func() { w.verify = nil })
+	w.fire()
+	w.expect("measure verify:other/own changed start")
+	if w.view() != "" || w.document().Flag("setup.computer.outcomeUnknown") {
+		t.Fatal(w.view())
+	}
+}
+
+// failed is a check that reached its end and did not pass.
+func failed(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+	return capability.ResumeAnswer{Status: capability.RecordDone, Code: "WORKSPACE_VERIFICATION_FAILED"}
+}
+
+// A check that did not end judged nothing. Farol makes it a second time by
+// itself; where that one does not end either, nothing is withdrawn and no third
+// is sent, whatever happens later.
+func TestTwoUnknownChecksWithdrawNothing(t *testing.T) {
+	for name, first := range map[string]func(context.Context, capability.ResumeVerification) capability.ResumeAnswer{
+		"both unknown": unanswered, "failed and then unknown": failed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.verify = first
+			if got := w.launch(); got != CheckFailed || w.pending() != 1 {
+				t.Fatal(got, w.pending())
+			}
+			w.events()
+			w.set(func() { w.verify = unanswered })
+			w.fire()
+			w.expect("measure verify:other/own reread changed")
+			if w.view() != connector.FailedFolder || w.pending() != 0 {
+				t.Fatal(w.view(), w.pending())
+			}
+			w.answered()
+			w.write(revised)
+			w.answered()
+			w.expect("")
+		})
+	}
+}
+
+// A check that reached its end and failed is a judgement of the folder, and the
+// newest one: as the second attempt it takes the checks away.
+func TestAFailedCheckAfterAnUnknownOneKeepsTheOrdinaryRule(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = unanswered
+	if got := w.launch(); got != CheckFailed {
+		t.Fatal(got)
+	}
+	w.events()
+	w.set(func() { w.verify = failed })
+	w.fire()
+	w.expect("measure verify:other/own withdraw:other withdraw:written changed")
+	if w.view() != connector.FailedFolder || w.pending() != 0 {
+		t.Fatal(w.view(), w.pending())
+	}
+}
+
+// Another document than the one checked, the mark still standing, says nothing
+// about this check: it is not sent again.
+func TestAnUnknownCheckOverAMovedDocumentIsNotSentAgain(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+		w.write(revised)
+		return unanswered(ctx, check)
+	}
+	if got := w.launch(); got != Unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
+		t.Fatal(got, w.view(), w.pending())
+	}
+	w.events()
+	w.answered()
+	w.expect("")
 }
 
 // replaced is the document with another directory bound for the marked folder.
@@ -353,5 +463,57 @@ func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {
 	}
 	if events := w.events(); strings.Contains(events, "stop") {
 		t.Fatal(events)
+	}
+}
+
+// No connector is started while the approval it serves is owed: the start is
+// kept and made once the approval is published.
+func TestNoConnectorIsStartedWhileTheApprovalIsOwed(t *testing.T) {
+	for name, held := range map[string]*document.Object{"the plain resume": ready(), "after a file mark": marked(ready())} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, held)
+			w.unpublished = true
+			if got := w.launch(); got != Waiting {
+				t.Fatal(got)
+			}
+			w.fire()
+			if events := w.events(); strings.Contains(events, "start") || strings.Count(events, "owed") != 2 {
+				t.Fatal(events)
+			}
+			w.set(func() { w.unpublished = false })
+			w.fire()
+			w.expect("start")
+		})
+	}
+}
+
+// A check of unknown outcome in the plain resume is settled by the file: the
+// resume goes on only where it shows exactly this check, and never sends it
+// again.
+func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
+	for name, row := range map[string]struct {
+		written, unreadable bool
+		want                Outcome
+	}{
+		"written and unanswered": {written: true, want: Started},
+		"not written":            {want: Unknown},
+		"unreadable":             {written: true, unreadable: true, want: Unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, older(ready()))
+			w.unreadable = row.unreadable
+			w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+				if row.written {
+					w.passes(check)
+				}
+				return unanswered(ctx, check)
+			}
+			got := w.launch()
+			events := w.events()
+			if got != row.want || strings.Contains(events, "start") != (row.want == Started) || !strings.Contains(events, "reread") ||
+				strings.Count(events, "verify:other") > 1 || strings.Count(events, "verify:written") > 1 {
+				t.Fatal(got, events)
+			}
+		})
 	}
 }

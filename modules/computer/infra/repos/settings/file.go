@@ -310,30 +310,68 @@ func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	return true, f.sync()
 }
 
-// stage writes the synced sibling the rename publishes.
-func (f *File) stage(raw []byte) (string, error) {
+// sibling creates a new private file beside the document.
+func (f *File) sibling() (*os.File, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		return "", err
+		return nil, err
 	}
 	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
 	temporary := filepath.Join(f.root, fmt.Sprintf(".%s.%x-%x-%x-%x-%x.tmp", name, id[:4], id[4:6], id[6:8], id[8:10], id[10:]))
-	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
-	if err != nil {
-		return "", err
-	}
-	_, err = file.Write(raw)
+	return os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+}
+
+// written writes and syncs an open sibling and closes it.
+func written(file *os.File, raw []byte) error {
+	_, err := file.Write(raw)
 	if err == nil {
 		err = file.Sync()
 	}
 	if closed := file.Close(); err == nil {
 		err = closed
 	}
+	return err
+}
+
+// stage writes the synced sibling the rename publishes.
+func (f *File) stage(raw []byte) (string, error) {
+	file, err := f.sibling()
 	if err != nil {
-		os.Remove(temporary)
 		return "", err
 	}
-	return temporary, nil
+	if err := written(file, raw); err != nil {
+		os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
+}
+
+// The publication's state beside the settings may grow this large.
+const room = 1 << 20
+
+// Room writes and syncs a private sibling of that size.
+func (f *File) Room() error {
+	if err := f.prepare(); err != nil {
+		return err
+	}
+	file, err := f.nameless()
+	if err != nil {
+		return err
+	}
+	return written(file, make([]byte, room))
+}
+
+// nameless is an open sibling that no name leads to any more, so a process that
+// ends while it is written leaves nothing behind.
+func (f *File) nameless() (*os.File, error) {
+	file, err := f.sibling()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(file.Name()); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
 }
 
 func (f *File) sync() error {

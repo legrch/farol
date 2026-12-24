@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/desktop/policy"
+	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -435,6 +436,12 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
 		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
+	}
+	// A change of the authority is the owner's write, which ends what a refused
+	// one held back. Where the recorded desktop asked nothing, the owner here
+	// would still publish an owed approval: the replay keeps to what was recorded.
+	if kind, _, _ := d.shape(); admission.Applied(kind) && len(d.step.E) > 0 {
+		ctx = service.ByOwner(ctx)
 	}
 	run := d.command()
 	if run == nil {

@@ -119,7 +119,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 		if command.Admit != nil && !command.Admit() {
 			return s.refused(codeAuthority)
 		}
-		if command.SkipUnchanged && next == before {
+		if command.SkipUnchanged && next == before && !s.confirms(ctx) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }

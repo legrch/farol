@@ -171,6 +171,36 @@ describe("Folders", () => {
     expect(button(host, "+ Add workspace").className).toBe("primary");
     expect(host.textContent).toContain("Add a workspace to continue.");
   });
+  it("says why nothing is shared where the list is too long", () => {
+    const many = (length: number, over: Record<string, unknown> = {}) =>
+      Array.from({ length }, (_, index) =>
+        workspace(`w${index}`, `/work/w${index}`, over),
+      );
+    const excluded = (length: number) =>
+      Array.from({ length }, (_, index) => `/work/x/${index}`);
+    const text = (workspaces: ReturnType<typeof many>) =>
+      setup({ workspaces }).host.textContent;
+
+    expect(text(many(32))).not.toContain("Farol can hold");
+    expect(text(many(33))).toContain("Remove one first.");
+    expect(text(many(34))).toContain(
+      "Farol can hold 32 folders and shares none while there are more. Remove 2 first.",
+    );
+    // A folder without its identity is not part of what is shared.
+    expect(
+      text([
+        ...many(32),
+        workspace("legacy", "/work/legacy", { rootIdentity: undefined }),
+      ]),
+    ).not.toContain("Farol can hold");
+    expect(text(many(2, { excludedPaths: excluded(16) }))).not.toContain(
+      "Farol can hold",
+    );
+    expect(text(many(2, { excludedPaths: excluded(17) }))).toContain(
+      "Farol can hold 32 excluded paths in all and shares no folder while there are more.",
+    );
+  });
+
   it("shows the writable-by-others note only on a checked folder", () => {
     const flagged = workspace(projectId, "/approved/project");
     Object.assign(flagged.accessCheck!, { writableByOthers: true });
