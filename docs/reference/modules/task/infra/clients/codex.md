@@ -342,18 +342,19 @@ with its own digest, bound to the whole immutable selection like the follow-up
 one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection` carry the witness to the profile lifetime's clients, and
-`ProfileSelection.Interrupts` reports it. It is absent by default: no host
-inspection emits it and a publication has no field for it, so production
-composition cannot enable stop. Granting or withdrawing it changes the sealed
-snapshot like any other change of the publication. Even over a granted
-selection, a Chat turn's task never advertises stop, because its lifetime's
-write hook refuses the interrupt. With a witness, Cancel takes the steps of
-Message: the same intent and admission checks (an empty message; a complete or
-absent parent), one unique active turn between two thread membership reads, the
-dispatch hook, and the refusal of the turn whose completion was reported last.
-It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
-matching reply is the acknowledgement, and the client reads nothing from its
-body. A known receipt is `running` with `cancelRequested`: the stop was
+`ProfileSelection.Interrupts` reports it. It is absent by default:
+`inspectCodexInterruptHostContract` can prove it from a generated schema, no
+probe calls that, and neither saved settings nor a publication has a field for
+it, so production composition cannot enable stop. Granting or withdrawing it
+changes the sealed snapshot like any other change of the publication. Even over
+a granted selection, a Chat turn's task never advertises stop, because its
+lifetime's write hook refuses the interrupt. With a witness, Cancel takes the
+steps of Message: the same intent and admission checks (an empty message; a
+complete or absent parent), one unique active turn between two thread membership
+reads, the dispatch hook, and the refusal of a turn whose completion was already
+reported. It then sends one `turn/interrupt` with `threadId` and `turnId`; the
+vendor's matching reply is the acknowledgement, and the client reads nothing
+from its body. A known receipt is `running` with `cancelRequested`: the stop was
 requested and acknowledged, and only a later observation says how the turn
 ended, which may be `completed`. A refusal before the write is a known no-effect
 receipt. A lost reply, an RPC error, a failed persistence callback or a
