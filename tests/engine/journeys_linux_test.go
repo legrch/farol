@@ -725,7 +725,9 @@ func takenAway(c *chat, node, bundle string, checkStayed func()) {
 	}
 	c.call("computer_workspace_bootstrap", map[string]any{"workspaceId": gone, "relativeDirectory": "."})
 	c.write("after.md", "x\n")
-	c.runs("ls", false)
+	if refused, _ := c.runs("ls", false); !strings.Contains(refused.Message, "computer_workspace_catalogue") {
+		t.Errorf("a command in a removed folder: %s", refused.raw)
+	}
 	c.call("computer_shell_read", running)
 	c.call("computer_mutation_read", record)
 	// The folders that stay: files are served and commands run.

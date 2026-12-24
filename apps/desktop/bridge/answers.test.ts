@@ -112,6 +112,11 @@ const rows: readonly (readonly [string, string, string])[] = [
   ],
   [
     "computer_shell_start",
+    "may no longer be approved (computer_workspace_catalogue",
+    "PROCESS_PREPARATION_SCOPE_REFUSED",
+  ],
+  [
+    "computer_shell_start",
     "every folder of this connection",
     "PROCESS_PREPARATION_WORKSPACE_STALE",
   ],

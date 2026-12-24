@@ -293,7 +293,7 @@ const causes = table([
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",
-    "Commands may not run in this folder: use another relativeCwd, or ask the owner.",
+    "Commands may not run here: the folder may no longer be approved (computer_workspace_catalogue lists those that are), or a command may not start in this relativeCwd. Otherwise ask the owner.",
   ],
   [
     "PROCESS_FILESYSTEM_UNSUPPORTED",
