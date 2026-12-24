@@ -894,13 +894,30 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. The fence reconciliation drops what the context store no longer
-  holds as running. A launch runs it when the
+  where it is, the cut markers below apart. The fence reconciliation drops what
+  the context store no longer holds as running. A launch runs it when the
   [context owner starts](../chat/README.md): with the model route off, only
   where a record stands.
+- A `stopping`, `revoked-` or `active-` marker that holds only a beginning of its
+  content, the empty one included, was cut short, as by a full disk, and stands
+  as a whole one does. A Stop or a revocation only closes admission: after a cut
+  Stop it stays closed until the ordinary confirmation under the exclusive
+  `lifetime.lock`, and the owner's next start of the connector removes the
+  marker. A cut `active-` marker, which only an earlier release published, is
+  history like any other: a member holds the shared `lifetime.lock` before it
+  writes its marker and for as long as it lives, and member markers are read only
+  under the exclusive one. Any other content is refused, and so is a cut
+  `prepared-` marker, which admits nobody: one that an earlier release published
+  still refuses the start.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
-  a whole one. No rule reads a file that a crash left under the other name.
+  what its writer left. Where the write failed, a `prepared-` or `active-` marker
+  is taken back and never gets its name; a Stop's or a revocation's gets it. No
+  rule reads a file that a crash left under the other name.
+- 0.5.34 reads every marker only whole. Over a cut `active-` or `revoked-` marker
+  it refuses its own start; over a cut `stopping` marker it refuses a Stop, its
+  confirmation, a preparation and a join. It writes its markers at their own
+  names, so it can leave a cut one itself.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive

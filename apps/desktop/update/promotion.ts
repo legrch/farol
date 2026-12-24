@@ -64,9 +64,9 @@ export class StartupPromotionLeaseReleaseError extends AggregateError {
 }
 
 /**
- * The caller holds this section from before whenReady through the original
- * marker presence check and publication, fencing immediately before the write
- * with verify. Configuration and normal admission belong after this resolves.
+ * The caller takes this section for admission, once Electron is ready and the
+ * splash is up, and holds it through the original marker presence check and
+ * publication, fencing immediately before the write with verify. Configuration and normal admission belong after this resolves.
  * Contention is terminal here; only the existing acquire owns its probes.
  * Trusted maintenance may borrow the exact handle within this callback. The
  * startup owner retains release; a copied or released handle grants no lock.

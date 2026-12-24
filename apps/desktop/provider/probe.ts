@@ -173,6 +173,23 @@ async function pinSelectedExecutable(executablePath: string): Promise<{
   }
 }
 
+// A probe removes its folder when it ends. The one a killed app left holds a
+// generated schema nobody reads; it goes once no probe could still be running.
+const ABANDONED_MS = 24 * 60 * 60 * 1000;
+
+async function removeAbandonedProbes(root: string): Promise<void> {
+  const before = Date.now() - ABANDONED_MS;
+  for (const name of await fs.readdir(root).catch(() => [])) {
+    if (!name.startsWith("probe-")) continue;
+    const work = path.join(root, name);
+    const info = await fs.lstat(work).catch(() => undefined);
+    if (info?.isDirectory() && info.mtimeMs < before)
+      await fs
+        .rm(work, { recursive: true, force: true })
+        .catch(() => undefined);
+  }
+}
+
 async function prepareScratchRoot(root: string): Promise<void> {
   if (!path.isAbsolute(root) || root.includes("\0")) {
     probeError("CODEX_HOST_PROBE_FAILED");
@@ -305,6 +322,7 @@ export async function probeCodexHost(
     probeError("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
   }
   await prepareScratchRoot(input.scratchRoot);
+  await removeAbandonedProbes(input.scratchRoot);
   const work = await fs.mkdtemp(path.join(input.scratchRoot, "probe-"));
   await fs.chmod(work, 0o700);
   const run = dependencies.run ?? runCodexProbe;

@@ -113,7 +113,27 @@ func TestConstructorRejectsEveryLostFileCloseReceipt(t *testing.T) {
 						t.Fatal("file close failure was not retained as unknown cleanup")
 					}
 					safeStoreError(t, err)
-					unknownPublication := (!create && fault == 2) || (create && (fault == 1 || fault == 3))
+					// The first receipt of a create is that of the private file, before
+					// the store has its name: nothing was published, and a create
+					// goes through afterwards.
+					if create && fault == 1 {
+						if OutcomeUnknown(err) {
+							t.Fatal("an unpublished store was reported as possibly published")
+						}
+						if _, statErr := os.Lstat(filepath.Join(root, stateName)); !errors.Is(statErr, os.ErrNotExist) {
+							t.Fatal("a store took its name without a confirmed write")
+						}
+						assertConsumed(t, opened, p, 2)
+						again, err := Create(root, testBinding, newClock())
+						if err != nil {
+							t.Fatal("create after a lost receipt failed")
+						}
+						if err := again.Close(); err != nil {
+							t.Fatal("close after the second create failed")
+						}
+						return
+					}
+					unknownPublication := (!create && fault == 2) || (create && fault == 3)
 					if OutcomeUnknown(err) != unknownPublication {
 						t.Fatal("cleanup uncertainty changed publication semantics")
 					}
