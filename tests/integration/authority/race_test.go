@@ -216,6 +216,7 @@ func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	return a, nil
 }
 func (a *approval) Publish(context.Context, *document.Object) error { a.published++; return nil }
+func (*approval) Behind() bool                                      { return false }
 
 // The preview of a file publishes the approval again, and the core of a
 // connector serves only the publication its session was opened with. Whichever of

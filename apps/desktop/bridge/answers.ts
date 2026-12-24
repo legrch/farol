@@ -324,7 +324,7 @@ const causes = table([
     "The folder is at another revision now: call coding_project_list and use its revision.",
   ],
   [
-    "TASK_STATE_REFUSED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH",
+    "TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH",
     "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status.",
   ],
   [

@@ -470,6 +470,10 @@
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
       "added": ["0123456789abcdef", "Key", "Value"]
+    },
+    {
+      "why": "Not written before the release after this one: only the window's coding-task switch sends it, and no shipped launch lends the window that switch. Release 0.5.34 reads taskRoute strictly and refuses a settings file that holds it, so the switch waits for the release after this one.",
+      "added": ["control"]
     }
   ],
   "operations-log": [
@@ -822,6 +826,26 @@
         "validated",
         "verification-refused",
         "workspace_root_identity"
+      ]
+    },
+    {
+      "why": "Accepted: the release skips a row with a word it does not know, and says how many it skipped (docs/reference/operations-log.md, After going back to an earlier release).",
+      "added": [
+        "CODEX_HOST_INTERRUPT_UNAVAILABLE",
+        "CODEX_MUTATION_NOT_WRITTEN",
+        "HANDOFF_CODEX_UNAVAILABLE",
+        "HANDOFF_FOLDER_REFUSED",
+        "HANDOFF_OUTCOME_UNKNOWN",
+        "HANDOFF_REFUSED",
+        "HANDOFF_UNAVAILABLE",
+        "HANDOFF_UNREAD",
+        "TASK_DISPATCH_CHANGED",
+        "TASK_NOT_SENT",
+        "TASK_OUTCOME_NEVER_KNOWN",
+        "TASK_TURN_NOT_STARTED",
+        "host.codex-interrupt-schema",
+        "host.codex-message-schema",
+        "turn_not_seen_ended"
       ]
     }
   ],
@@ -1743,6 +1767,10 @@
         "WORKFLOW_STATE_REFUSED",
         "WORKFLOW_UNAVAILABLE"
       ]
+    },
+    {
+      "why": "Written only by a coding task handed off from ChatGPT, which no shipped launch offers. The release takes any identifier as a refused receipt's code, so it reads the record; it would tell an outcome nobody learned as a refusal, which the switch has to answer before the release after this one.",
+      "added": ["TASK_NOT_SENT", "TASK_OUTCOME_NEVER_KNOWN"]
     }
   ],
   "quit-receipt": [
