@@ -34,7 +34,7 @@ func (f *File) Held() Mark { return Mark{f} }
 
 func (m Mark) path() string { return filepath.Join(m.beside.root, heldName) }
 
-// Read answers nothing held only where there is no mark.
+// Read answers nothing held only where there is no mark, or one that says so.
 func (m Mark) Read() settings.HeldAccess {
 	unknown := settings.HeldAccess{Unknown: true}
 	file, err := os.OpenFile(m.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -86,9 +86,6 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 			return settings.HeldAccess{}, settings.Corrupt
 		}
 		held.Reductions = append(held.Reductions, settings.Reduction{Before: before, Lowered: lowered})
-	}
-	if held.None() {
-		return settings.HeldAccess{}, settings.Corrupt
 	}
 	return held, nil
 }

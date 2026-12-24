@@ -149,7 +149,10 @@ func (s *Service) record(asked []reduction) {
 	case s.deps.Held == nil:
 		err = errNoMark
 	case held.None():
-		err = s.deps.Held.Remove()
+		// One that stays where it is says that nothing is held.
+		if err = s.deps.Held.Remove(); err != nil {
+			err = s.deps.Held.Write(held)
+		}
 	default:
 		err = s.deps.Held.Write(held)
 	}
@@ -160,6 +163,15 @@ func (s *Service) record(asked []reduction) {
 	if s.unmarked {
 		s.remark = s.deps.Now().Add(roomRetry)
 	}
+}
+
+// release ends the mark for the owner's word that the saved settings stand, and
+// reports that the next start finds nothing held. What was asked stays held here
+// until that word is saved.
+func (s *Service) release() bool {
+	s.announced = nil
+	s.record(nil)
+	return s.recorded || s.deps.Held == nil
 }
 
 func sameHeld(a, b settings.HeldAccess) bool {

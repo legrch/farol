@@ -168,6 +168,40 @@ func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
 	withheld(t, s, w, false)
 }
 
+// His word is durable: a mark that cannot be removed says that nothing is held.
+// Where not even that can be written, the word is refused and the hold stays.
+func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
+	taken := verified(t)
+	s, w := open(t, taken)
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	for name, held := range map[string]rules.HeldAccess{"known": w.mark.held, "unknown": {Unknown: true}} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{t: t, file: taken, mark: mark{held: held}}
+			s := relaunch(t, w)
+			withheld(t, s, w, true)
+			w.mark.remove, w.mark.write = errPort, errPort
+			got := owned(t, s, keep)
+			outcome(t, got, Refused, codeWriteFailed)
+			if !got.Withheld {
+				t.Fatal("the hold ended")
+			}
+			withheld(t, s, w, true)
+			w.mark.write = nil
+			outcome(t, owned(t, s, keep), Done, "")
+			withheld(t, s, w, false)
+			withheld(t, relaunch(t, w), w, false)
+			// A word that is not saved leaves the hold in the mark.
+			w = &world{t: t, file: taken, mark: mark{held: held}}
+			s = relaunch(t, w)
+			w.save = errPort
+			outcome(t, owned(t, s, keep), Refused, codeWriteFailed)
+			withheld(t, s, w, true)
+			withheld(t, relaunch(t, w), w, true)
+		})
+	}
+}
+
 // A start over settings that hold the change already says nothing and removes the
 // mark; one over settings that cannot be read keeps it.
 func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
@@ -374,12 +408,12 @@ func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {
 	withheld(t, relaunch(t, w), w, true)
 
 	s, w = open(t, verified(t))
-	w.mark.remove = errPort
+	w.on = map[string]func(){"saved": func() { w.mark.write, w.mark.remove = errPort, errPort }}
 	outcome(t, owned(t, s, removal), Done, "")
 	if w.mark.held.None() || !w.served {
 		t.Fatal(w.mark.held, w.served)
 	}
-	w.mark.remove = nil
+	w.mark.write, w.mark.remove = nil, nil
 	w.now = w.now.Add(roomRetry)
 	asked(t, s)
 	withheld(t, s, w, false)

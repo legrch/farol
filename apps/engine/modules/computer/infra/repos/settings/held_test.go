@@ -41,6 +41,13 @@ func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
 	if entries, _ := os.ReadDir(root); len(entries) != 1 {
 		t.Fatal("a sibling was left behind")
 	}
+	// One that could not be removed says that nothing is held.
+	if err := mark.Write(settings.HeldAccess{}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = os.ReadFile(filepath.Join(root, "resume-held")); err != nil || string(raw) != `{"version":1,"unknown":false,"reductions":[]}`+"\n" || !mark.Read().None() {
+		t.Fatal(string(raw), err)
+	}
 	for range 2 {
 		if err := mark.Remove(); err != nil {
 			t.Fatal(err)
@@ -68,7 +75,6 @@ func TestAMarkThatIsNotReadIsUnknown(t *testing.T) {
 		"half a pair":      strings.Replace(whole, `"lowered":`, `"other":`, 1),
 		"more than a pair": strings.Replace(whole, `"before":`, `"more":1,"before":`, 1),
 		"no list":          `{"version":1,"unknown":true,"reductions":null}`,
-		"nothing held":     `{"version":1,"unknown":false,"reductions":[]}`,
 		"no object":        `[]`,
 		"more than it can": whole + strings.Repeat(" ", heldMaximum),
 		"unknown":          `{"version":1,"unknown":true,"reductions":[]}`,

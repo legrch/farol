@@ -13,11 +13,11 @@ import (
 // A relaunch of the app starts an engine that is told of nothing: what the owner
 // took away and is not known as saved is held by the mark beside the settings.
 
-// marked is the mark's text, empty where there is none.
+// marked is the mark's text, empty where there is none or it holds nothing.
 func (fx *fixture) marked(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(fx.root, heldMark))
-	if os.IsNotExist(err) {
+	if os.IsNotExist(err) || string(raw) == `{"version":1,"unknown":false,"reductions":[]}`+"\n" {
 		return ""
 	}
 	must(t, err)
@@ -198,6 +198,37 @@ func TestAMarkTheDiskRefusesCostsNoSavedChange(t *testing.T) {
 				next, answer := fx.relaunched(t)
 				if answer.State.Withheld != nil || answer.State.Served == "granted" || fx.marked(t) != "" {
 					t.Fatalf("%+v, the mark %q", answer.State, fx.marked(t))
+				}
+				next.end(t)
+			})
+		}
+	}
+}
+
+// The owner uses the settings as they are and the disk does not remove the mark:
+// the next start serves them all the same.
+func TestTheOwnersWordOutlivesAMarkTheDiskKeeps(t *testing.T) {
+	t.Parallel()
+	for name, spoil := range map[string]string{"known": "", "unknown": "{"} {
+		for _, how := range ways(step{"remove", heldMark, 1}, 0) {
+			t.Run(name+" "+how.name, func(t *testing.T) {
+				t.Parallel()
+				fx := refusedRemoval(t)
+				if spoil != "" {
+					must(t, os.WriteFile(filepath.Join(fx.root, heldMark), []byte(spoil), 0o600))
+				}
+				faults := newDisk(t, fx)
+				next, answer := fx.relaunched(t)
+				closed(t, answer)
+				faults.arm(&step{"remove", heldMark, 1}, how)
+				kept := next.changed(next.ok("computer.authority.change", keeping(), "keep"))
+				if came, fired := faults.disarm(); !fired || kept.Status != "done" || kept.State.Withheld != nil || kept.State.Served != "granted" {
+					t.Fatalf("%s %s, %+v; %v", kept.Status, value(kept.Code), kept.State, came)
+				}
+				next.kill(t)
+				next, answer = fx.relaunched(t)
+				if answer.Status != "done" || answer.State.Withheld != nil || answer.State.Served != "granted" {
+					t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
 				}
 				next.end(t)
 			})

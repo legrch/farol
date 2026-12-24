@@ -253,7 +253,15 @@ func sameChoice(before, after *document.Object) bool {
 // What the owner takes away is marked on disk before all of that. The mark goes
 // once the change is known as saved, and a change that is neither saved nor
 // marked is answered as one that only this engine withholds.
+//
+// The owner's word for the saved settings ends the mark first: nothing in them
+// changes with it, and a mark that cannot be ended would hold them again after a
+// restart. Then the word is refused and the hold stays.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
+	if w.keep && !s.release() {
+		s.settleMark()
+		return s.judged(s.refused(codeWriteFailed))
+	}
 	outcome := s.store(ctx, w)
 	var asked *settings.Reduction
 	if byOwner(ctx) {
@@ -289,7 +297,9 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
 		}
 	}
-	s.record(s.asked)
+	if !w.keep {
+		s.record(s.asked)
+	}
 	var publisher peer.DocumentPublisher
 	// written: the change is saved and published, or said as held.
 	written := false
