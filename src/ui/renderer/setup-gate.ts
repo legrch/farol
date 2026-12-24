@@ -267,8 +267,8 @@ const SAID_ON_EVERY_STEP: readonly {
     id,
     said: "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again. If this stays, export a diagnostic for support.",
   })),
-  // A confirmed step says too that a narrowing or removal was not saved: what it
-  // was to take away is withheld, and the owner has to make it again.
+  // A confirmed step says too that a narrowing or removal was not saved: the owner
+  // has to make it again. Access is withheld for it only where the state says so.
   {
     code: "SETTINGS_CHANGE_NOT_SAVED",
     said: "This change was not saved. Make it again.",

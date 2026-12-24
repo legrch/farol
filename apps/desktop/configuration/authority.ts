@@ -74,7 +74,7 @@ export function authorityFailure(
     if (refused !== "SETTINGS_NOT_SAVED") return refused;
     // What the change stopped stays stopped, and the window has to say so.
     // A refused change of the authority says on every page that it is to be
-    // made again: what it was to take away is withheld until then.
+    // made again. Whether access is withheld for it, the state alone says.
     return reply.answer?.stopped || reply.answer?.recorded
       ? "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
       : "SETTINGS_CHANGE_NOT_SAVED";

@@ -230,7 +230,12 @@ describe("an owner's change that may not be saved", () => {
     const h = setup();
     await h.makes(change("remove"), answered("refused", true));
     const withheld = { ...DONE, answer: { state: { withheld: true } } };
+    await h.makes(change("access"), answered("refused", true));
     await h.makes(change("rename"), withheld);
+    expect(h.kinds()).toEqual(["remove", "access"]);
+    // Made at last, a change is open no longer, whatever another one withholds.
+    const again = change("access");
+    await h.makes({ change: { ...again.change, now: "later" } }, withheld);
     expect(h.kinds()).toEqual(["remove"]);
     await h.makes(change("remove"), DONE);
     expect(h.kinds()).toEqual([]);
