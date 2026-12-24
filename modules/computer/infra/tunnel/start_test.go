@@ -237,6 +237,55 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	}
 }
 
+// What the client runs from is checked after the wait, right before the spawn,
+// and a start that hands the lock to no client lets it go.
+func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
+	for name, change := range map[string]func(*harness) func(*client.TunnelStarted, error){
+		"a replaced executable": func(h *harness) func(*client.TunnelStarted, error) {
+			must(h.t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
+			return func(result *client.TunnelStarted, err error) {
+				if result != nil || !errors.Is(err, errSelectionStale) {
+					h.t.Fatalf("start: %+v %v", result, err)
+				}
+			}
+		},
+		"changed resources": func(h *harness) func(*client.TunnelStarted, error) {
+			h.changed.Store(true)
+			return func(result *client.TunnelStarted, err error) {
+				expect(h.t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "ready")
+			must(t, ensureRoots(h.root))
+			held, err := tryLock(lockFile(h.root))
+			must(t, err)
+			defer held.Close()
+			h.supervisor.config.Recheck = func(context.Context) error {
+				if h.changed.Load() {
+					return errors.New("changed")
+				}
+				return nil
+			}
+			waiting := h.waiting()
+			var result *client.TunnelStarted
+			started := later(func() error {
+				result, err = h.run()
+				return nil
+			})
+			<-waiting
+			answered := change(h)
+			must(t, held.Close())
+			must(t, within(t, "start", started))
+			answered(result, err)
+			if h.spawned() != 0 || h.locked() {
+				t.Fatalf("%d spawns, locked %t", h.spawned(), h.locked())
+			}
+		})
+	}
+}
+
 // A second tunnel is never started while the first is owned.
 func TestStartRefusesWhileATunnelIsOwned(t *testing.T) {
 	h := newHarness(t, "ready")

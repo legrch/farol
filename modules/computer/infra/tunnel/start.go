@@ -122,6 +122,18 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
+	taken, err := s.awaitLock(ctx, start.Check)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Only a permitted attempt is handed the lock.
+	defer func() {
+		if lock == nil {
+			_ = taken.Close()
+		}
+	}()
+	// What the client runs from is checked after that wait, right before the
+	// spawn.
 	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
 		return attempt, nil, nil
 	}
@@ -131,15 +143,11 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 	if !admitted(ctx, start.Check) {
 		return attempt, nil, nil
 	}
-	if lock, err = s.awaitLock(ctx, start.Check); err != nil {
-		return nil, nil, err
-	}
 	// The last question to the caller before the one attempt.
 	if !admitted(ctx, start.Confirm) {
-		_ = lock.Close()
 		return nil, nil, errWithdrawn
 	}
-	return attempt, lock, nil
+	return attempt, taken, nil
 }
 
 // awaitLock takes the lock the next client inherits. A backend that was killed

@@ -148,6 +148,8 @@ esac
 `
 
 type harness struct {
+	// changed makes a test's Recheck refuse.
+	changed    atomic.Bool
 	t          *testing.T
 	supervisor *Supervisor
 	root       string
