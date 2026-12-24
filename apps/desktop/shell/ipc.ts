@@ -79,7 +79,10 @@ export type IpcPorts = Readonly<{
   selectedVisibleTestPlacement: (
     size: typeof UpdatesPanelSize,
   ) => Readonly<{ bounds: Rectangle }>;
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
+  configuration: () => Pick<
+    ProductConfigurationService,
+    "snapshot" | "settled"
+  > | null;
   operationsStore: () => Pick<
     OperationsStore,
     "setWorkspaceLabels" | "snapshot"
@@ -262,11 +265,16 @@ export function createIpc(ports: IpcPorts) {
         }
       },
     );
-    ipcMain.handle(channels.bootstrap, (event) =>
-      isTrustedIpcSender(event, window())
-        ? bootstrap()
-        : { error: "IPC_SENDER_DENIED" },
-    );
+    ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
+      if (!isTrustedIpcSender(event, window()))
+        return { error: "IPC_SENDER_DENIED" };
+      if (settle !== true) return bootstrap();
+      // Read behind every change under way, so that what it shows answers a
+      // write nobody confirmed.
+      return (configuration()?.settled() ?? Promise.resolve(false)).then(
+        (settled) => ({ ...(bootstrap() as object), settled }),
+      );
+    });
     ipcMain.handle(channels.configuration, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? configureProduct(value)

@@ -3,9 +3,11 @@ package settings
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
@@ -352,5 +354,60 @@ func TestTheNarrowingSurvivesAPublicationAndAnotherChange(t *testing.T) {
 	outcome(t, got, Done, "")
 	if !excludes(w.file) || w.file.Text("general.openAtLaunch") != "computer" {
 		t.Fatal("the narrowing was written over")
+	}
+}
+
+// A settled state is behind the write that has the turn, and behind one that
+// was never read back.
+func TestASettledStateIsBehindWhatIsUnderWay(t *testing.T) {
+	ctx := context.Background()
+	settled := func(s *Service, ctx context.Context) *SettledResult {
+		result, err := s.Settled(ctx, SettledQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	s, w := open(t, verified(t))
+	w.on = map[string]func(){}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	w.on["saved"] = func() {
+		if settled(s, ended).Settled {
+			t.Error("settled beside a write")
+		}
+	}
+	w.loads = 2
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	w.loads = 1
+	if got := settled(s, ctx); got.Settled || excludes(got.Document) {
+		t.Fatal("settled over a write never read back")
+	}
+	if got := settled(s, ctx); !got.Settled || !excludes(got.Document) {
+		t.Fatal("the file read now is not the settled state")
+	}
+}
+
+// The write of a change which takes access away with no stop confirmed is told
+// so through its context.
+func TestAWriteToldThatNothingStoppedKeepsTheConnection(t *testing.T) {
+	first := verified(t)
+	runtime, err := document.Decode([]byte(`{"state":"ready","runtimeGeneration":"` + strings.Repeat("b", 64) +
+		`","computerGeneration":1,"buildId":"` + strings.Repeat("c", 64) + `","observedAt":"2026-10-04T09:00:00.000Z","connectorGeneration":` +
+		strconv.FormatUint(first.Count("connectors.secureMcp.generation"), 10) + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := document.Parse(first.With("connectors.secureMcp.runtime", runtime))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := open(t, saved)
+	removal := ChangeCommand{Rule: rules.Ruled(func(state rules.State) (rules.Delta, error) {
+		return rules.Remove(state, folderID)
+	})}
+	result, err := s.Change(context.WithValue(context.Background(), capability.NothingStopped{}, true), removal)
+	if err != nil || result.Status != Done || result.Document.Text("connectors.secureMcp.runtime.state") != "outcome_unknown" {
+		t.Fatal(err, result.Outcome)
 	}
 }

@@ -77,6 +77,8 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	r.authority = area.calls(r.connectionCommanded)
+	// A settled read of the settings waits for a change under way too.
+	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
 	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, Claim: r.document.Claim}
 }
 

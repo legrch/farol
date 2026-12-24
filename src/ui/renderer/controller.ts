@@ -646,9 +646,12 @@ export class WindowController implements RendererFacade {
   async refreshReadback(): Promise<NativeRefreshResult> {
     // Taken before the read: only a write that had ended by then is answered.
     const writes = Object.values(this.state.intents).filter(answeredByRead);
-    const receipt = await this.readback.refresh();
+    // A read may predate a write that is still under way: only a settled one
+    // answers it.
+    const receipt = await this.readback.refresh(writes.length > 0);
     if (
       receipt.status === "adopted" &&
+      receipt.settled &&
       this.state.configuration?.status === "ready"
     )
       for (const write of writes) this.answerWrite(write);

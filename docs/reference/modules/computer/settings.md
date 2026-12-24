@@ -83,6 +83,12 @@ stopped. A core that then leaves the client's own question unanswered too is
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
 
+The window's snapshot may predate a write whose answer was lost, so a read
+answers such a write only where it is settled: `next` with `settled` answers the
+state once no change of the authority is under way, the writer's turn has been
+taken and a write never read back was read from the file. Otherwise it says
+`settings_document_unsettled` and the write stays held until a later Refresh.
+
 `replaceDocuments` takes the link of a core started in place of a lost one. It
 waits for the configuration's turn, so that a change under way ends, unknown, on
 the link it was asked of; from then the old link shows nothing. Nothing composed

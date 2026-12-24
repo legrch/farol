@@ -24,6 +24,7 @@ type Owner interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
+	Settled(context.Context, service.SettledQuery) (*service.SettledResult, error)
 	Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error)
 }
 
@@ -35,6 +36,9 @@ type Document struct {
 	Owner Owner
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
+	// Changing reports a change under way that writes the settings later than it
+	// began; nil where nothing does.
+	Changing func() bool
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -197,7 +201,8 @@ func (d Document) publish(ctx context.Context, request desktop.Request) (*deskto
 }
 
 // next answers the state after the one the caller has, waiting until its
-// deadline for a write the owner makes on its own.
+// deadline for a write the owner makes on its own. Asked for a settled state,
+// it answers the one behind every change under way.
 func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 	var body wire.SettingsDocumentNext
 	if !desktop.DecodeRead(request, "SettingsDocumentNext", &body) {
@@ -209,6 +214,9 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
+	if body.Settled != nil && *body.Settled {
+		return d.settled(waiting)
+	}
 	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: desktop.Uint(body.After)})
 	if err != nil {
 		return nil, err
@@ -216,6 +224,25 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	// A retiring owner is waited for no longer.
 	if shown.Quiet {
 		return &desktop.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
+	}
+	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
+}
+
+// settled answers the state no change is still to write, or that there is none
+// to give by the caller's time. A change of the authority works outside the
+// owner's turn, so it is looked for before the read and after it.
+func (d Document) settled(ctx context.Context) (*desktop.Outcome, error) {
+	changing := func() bool { return d.Changing != nil && d.Changing() }
+	unsettled := &desktop.Outcome{Status: "unavailable", Code: "settings_document_unsettled"}
+	if changing() {
+		return unsettled, nil
+	}
+	shown, err := d.Owner.Settled(ctx, service.SettledQuery{})
+	if err != nil {
+		return nil, err
+	}
+	if !shown.Settled || changing() {
+		return unsettled, nil
 	}
 	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
 }

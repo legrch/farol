@@ -63,6 +63,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
+    settled: vi.fn(async () => true),
     follow: ((follower: typeof show, told = () => {}) => {
       show = follower;
       announce = told;
@@ -168,6 +169,15 @@ describe("what Go answers", () => {
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
     h.show({ document: { schema: 99 } });
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
+  });
+
+  it("asks Go for the settled state, and has none before a core", async () => {
+    const { view } = await service();
+    await expect(view.settled()).resolves.toBe(false);
+    const h = await attached();
+    h.link.settled.mockResolvedValueOnce(false);
+    await expect(h.view.settled()).resolves.toBe(false);
+    await expect(h.view.settled()).resolves.toBe(true);
   });
 
   it("is not replaced by reading the file once the core is attached", async () => {

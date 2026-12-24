@@ -63,6 +63,25 @@ describe.each([
     c.dispose();
   });
 
+  it("stays held over a read that may predate the write", async () => {
+    const { f, c, allowed } = await unconfirmed();
+    // Main could not read behind what is under way.
+    vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
+      ...bootstrap(),
+      settled: false,
+    });
+    await c.refresh();
+    expect(f.api.bootstrap).toHaveBeenLastCalledWith(true);
+    expect(allowed()).toEqual(others.map(() => false));
+    expect(c.getSnapshot().intents[id]).not.toHaveProperty("savedValueRead");
+    await c.refresh();
+    expect(allowed()).toEqual(others.map(() => true));
+    // With nothing to answer, a read waits for nothing.
+    await c.refresh();
+    expect(vi.mocked(f.api.bootstrap).mock.lastCall).toEqual([]);
+    c.dispose();
+  });
+
   it("stays held over a read that did not come back", async () => {
     const { f, c, allowed } = await unconfirmed();
     vi.mocked(f.api.bootstrap).mockRejectedValueOnce(new Error("core lost"));

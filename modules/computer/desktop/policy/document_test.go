@@ -27,6 +27,16 @@ type owner struct {
 	asked   []string
 	outcome service.Outcome
 	quiet   bool
+	unread  bool
+}
+
+func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.SettledResult, error) {
+	o.asked = append(o.asked, "settled")
+	if _, limited := ctx.Deadline(); !limited {
+		o.t.Error("a wait without an end")
+	}
+	return &service.SettledResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: 7,
+		Served: peer.Served{Kind: peer.ServedNone}}, Settled: !o.unread}, nil
 }
 
 func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
@@ -307,6 +317,43 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	} {
 		if apply, err := d.Applied(body); err == nil || apply != nil {
 			t.Fatal(body.Kind, "is read as a change")
+		}
+	}
+}
+
+// A settled read is one behind every change: none under way before it or after
+// it, and no write that was never read back.
+func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
+	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	body := `{"after":"0","deadlineMillis":"` + deadline + `","settled":true}`
+	for name, row := range map[string]struct {
+		unread   bool
+		changing []bool
+		settled  bool
+		asked    string
+	}{
+		"quiet":            {false, []bool{false, false}, true, "settled"},
+		"a change before":  {false, []bool{true}, false, ""},
+		"a change between": {false, []bool{false, true}, false, "settled"},
+		"never read back":  {true, []bool{false}, false, "settled"},
+	} {
+		o := &owner{t: t, unread: row.unread}
+		looks := 0
+		d := Document{Owner: o, Claim: Lifetime(), Changing: func() bool {
+			looks++
+			return looks <= len(row.changing) && row.changing[looks-1]
+		}}
+		outcome, _ := call(t, d, "computer.settings.document.next", "", body)
+		if row.settled {
+			var state wire.SettingsDocumentState
+			if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "7" || state.Document == nil {
+				t.Error(name, state.Sequence, err)
+			}
+		} else if outcome.Code != "settings_document_unsettled" {
+			t.Errorf("%s: %+v", name, outcome)
+		}
+		if got := strings.Join(o.asked, ","); got != row.asked {
+			t.Error(name, "asked", got)
 		}
 	}
 }

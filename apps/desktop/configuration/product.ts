@@ -43,7 +43,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "follow" | "custody"
+  "change" | "follow" | "custody" | "settled"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -199,6 +199,14 @@ export class ProductConfigurationService {
         ? this.fault
         : { status: "ready", settings: structuredClone(this.held) },
     );
+  }
+
+  /**
+   * Shows what is saved behind every change under way; false where that cannot
+   * be read now, and the snapshot may then predate one.
+   */
+  settled(): Promise<boolean> {
+    return this.link?.settled() ?? Promise.resolve(false);
   }
 
   async captureLiveAttachment(): Promise<MutationResult> {
