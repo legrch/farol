@@ -10,6 +10,7 @@ Reopen **Setup** and review saved state before starting again. Returning to a se
 | Credentials are confirmed saved               | Keep the saved key; review connection status.                                                                   |
 | Workspace and attachment checks are current   | **Continue** without rechecking, or **Start using Farol** when all steps pass.                                  |
 | An action is pending or its result is unknown | Observe the original action in **Unresolved actions** before another change.                                    |
+| Setup says the last key change did not finish | Enter the key again in the **Connection** step.                                                                 |
 | An action is explicitly refused               | Read its classified reason and saved state; refusal alone does not prove that every earlier step had no effect. |
 | Configuration cannot be read                  | Preserve it and request scoped maintenance help.                                                                |
 
