@@ -49,7 +49,7 @@ func (r *Repository) path(name string) string { return filepath.Join(r.directory
 // open judges the opened file, never the name it was opened by. It does not
 // block, so that a pipe in a file's place is refused and not waited for.
 func (r *Repository) open(name string, flags int) (*os.File, fs.FileInfo, error) {
-	file, err := os.OpenFile(r.path(name), flags|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
+	file, err := r.openFile(r.path(name), flags|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, nil, err
 	}

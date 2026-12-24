@@ -207,3 +207,57 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 		t.Fatal(string(index), err)
 	}
 }
+
+// Every call of a tool appends, and every append prunes: what a long log holds
+// is neither opened nor read again for it.
+func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
+	directory := private(t)
+	limits := audit.Kept
+	limits.SegmentBytes = 1000
+	r := New(directory, limits, clockAt(start))
+	record := func(n int) {
+		t.Helper()
+		if err := errors.Join(r.Append([]audit.Entry{entryAt(n, start+int64(n))}), r.Prune()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range 40 {
+		record(n)
+	}
+	// A segment begun now, so that the next record extends it.
+	r.segment = ""
+	record(40)
+	past := len(segments(t, directory))
+	if past < 5 {
+		t.Fatal("segments", past)
+	}
+	opened, read := 0, 0
+	open, load := r.openFile, r.load
+	r.openFile = func(path string, flags int, mode os.FileMode) (*os.File, error) {
+		opened++
+		return open(path, flags, mode)
+	}
+	r.load = func(file *os.File, size int64) ([]byte, error) {
+		read++
+		return load(file, size)
+	}
+	record(41)
+	// The segment to append to, the same to judge it, its side file to compare
+	// and the one that replaces it.
+	if opened != 4 || read != 0 || len(segments(t, directory)) != past {
+		t.Fatal(opened, read, len(segments(t, directory)), past)
+	}
+	// What was not read is what reading would have found.
+	for _, name := range segments(t, directory) {
+		held, err := os.ReadFile(name + ".index.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(os.Remove(name+".index.json"), New(directory, limits, clockAt(start)).Prune()); err != nil {
+			t.Fatal(err)
+		}
+		if again, err := os.ReadFile(name + ".index.json"); err != nil || !bytes.Equal(held, again) {
+			t.Fatalf("%s kept %s, a reading finds %s %v", name, held, again, err)
+		}
+	}
+}

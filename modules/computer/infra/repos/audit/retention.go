@@ -23,6 +23,26 @@ func stampOf(info fs.FileInfo) stamp { return stamp{info.Size(), info.ModTime().
 type indexed struct {
 	stamp stamp
 	index audit.Index
+	// side is the side file as it was last found or made equal to index.
+	side fs.FileInfo
+}
+
+// add counts one line of a segment into its index. The times are replaced, never
+// written through: an earlier pass may still hold them.
+func (k *indexed) add(line []byte) {
+	// The side file is equal to it no longer.
+	k.side = nil
+	k.index.Count++
+	at, ok := audit.Time(bytes.TrimSuffix(line, []byte{'\n'}))
+	if !ok {
+		return
+	}
+	if k.index.First == nil || at < *k.index.First {
+		k.index.First = &at
+	}
+	if k.index.Last == nil || at > *k.index.Last {
+		k.index.Last = &at
+	}
 }
 
 // lines are the non-empty lines of a segment.
@@ -30,9 +50,29 @@ func lines(data []byte) [][]byte {
 	return slices.DeleteFunc(bytes.Split(data, []byte{'\n'}), func(line []byte) bool { return len(line) == 0 })
 }
 
+// ownPrivate reports the judgement of open on a file found without opening it.
+func ownPrivate(info fs.FileInfo) bool { return owned(info) && info.Mode().Perm() == 0o600 }
+
+// settled reports that the side file of a segment is still the one known to be
+// equal to its index.
+func (r *Repository) settled(side string, known fs.FileInfo) bool {
+	if known == nil {
+		return false
+	}
+	info, err := os.Lstat(r.path(side))
+	return err == nil && ownPrivate(info) && os.SameFile(known, info) && stampOf(known) == stampOf(info)
+}
+
 // index reads one segment's index, from memory while the segment is unchanged,
-// and keeps the side file equal to it.
-func (r *Repository) index(name string) (audit.Retained, error) {
+// and keeps the side file equal to it. found is the segment as this pass just
+// saw it: while it and its side file are as they were left, neither is opened.
+// Every call of a tool appends, and every append prunes, so a long log must not
+// cost a reading of it each time.
+func (r *Repository) index(name string, found fs.FileInfo) (audit.Retained, error) {
+	side := name + ".index.json"
+	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && ownPrivate(found) && r.settled(side, known.side) {
+		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil
+	}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
 		return audit.Retained{}, err
@@ -53,22 +93,12 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {
-			known.index.Count++
-			at, ok := audit.Time(line)
-			if !ok {
-				continue
-			}
-			if known.index.First == nil || at < *known.index.First {
-				known.index.First = &at
-			}
-			if known.index.Last == nil || at > *known.index.Last {
-				known.index.Last = &at
-			}
+			known.add(line)
 		}
 		r.indexes[name] = known
 	}
 	kept.Index = known.index
-	side, serialized := name+".index.json", audit.Marshal(known.index)
+	serialized := audit.Marshal(known.index)
 	if previous, sideInfo, err := r.open(side, os.O_RDONLY); err == nil {
 		var held []byte
 		if sideInfo.Size() <= 1024 {
@@ -76,10 +106,18 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 		}
 		previous.Close()
 		if bytes.Equal(held, serialized) {
+			known.side = sideInfo
+			r.indexes[name] = known
 			return kept, nil
 		}
 	}
-	return kept, r.replace(side, serialized)
+	if err := r.replace(side, serialized); err != nil {
+		return kept, err
+	}
+	// Unseen, it is read again by the next pass.
+	known.side, _ = os.Lstat(r.path(side))
+	r.indexes[name] = known
+	return kept, nil
 }
 
 func (r *Repository) remove(name string) error {
@@ -106,10 +144,11 @@ func (r *Repository) Prune() error {
 		if !audit.Segment(name) {
 			continue
 		}
-		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) {
+		found, err := os.Lstat(r.path(name))
+		if err != nil || !owned(found) {
 			continue
 		}
-		segment, err := r.index(name)
+		segment, err := r.index(name, found)
 		if err != nil {
 			return err
 		}
