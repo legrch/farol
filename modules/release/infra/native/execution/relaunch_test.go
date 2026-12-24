@@ -176,7 +176,7 @@ func (p *spawnOpen) open(ctx context.Context, _ time.Time, arguments []string, f
 	if p.exit != nil {
 		return p.exit
 	}
-	cmd := exec.Command(p.app+"/Contents/MacOS/Sleeper", arguments[4])
+	cmd := exec.Command(p.app+"/Contents/MacOS/Sleeper", arguments[5])
 	cmd.Dir, cmd.Env = "/", []string{"PATH=/usr/bin:/bin"}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -243,6 +243,56 @@ func TestNativeMilestoneRelaunchEndToEnd(t *testing.T) {
 			}
 			lifecycleRequireTree(t, f.app, f.target)
 		})
+	}
+}
+
+// journalAt answers every read with the operation at one phase.
+type journalAt release.Journal
+
+func (j journalAt) ReadHelper(context.Context) (*release.JournalView, error) {
+	value := release.Journal(j)
+	return &release.JournalView{Value: &value, Revision: "1"}, nil
+}
+
+// The first launch of a verified target asks for a new instance too: the
+// launcher waiting for this helper still runs from the bundle swapped out of the
+// slot, and without -n LaunchServices may only activate it.
+func TestLaunchTargetAsksForANewInstance(t *testing.T) {
+	f := newCompositionFixture(t)
+	app := filepath.Join(f.config.Files.Applications.Name(), "Farol.app")
+	writeLifecycleVector(t, app, "oracle.xml", "")
+	request := f.config.Request
+	request.Schema, request.Action, request.Home = "farol.installed-update/1", "apply", f.root
+	request.Source = request.Target
+	request.Target = release.HelperBuild{Digest: treeDigest(t, app), Version: "1.2.3-preview.4", BuildID: strings.Repeat("a", 64)}
+	request.Drain = release.HelperDrain{Status: "reconciled", AcceptedSource: request.Source.BuildID, AcceptedTarget: request.Target.BuildID}
+	request.PID, request.ProcessStart, request.WaitSeconds, request.Relaunch = 123, "symbolic-process-start", 30, true
+	f.owner.request, f.config.Request = request, request
+	bound, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocol.JSONCodec{}}.Bind(context.Background(), requestWire(t, request))
+	must(t, err)
+	f.config.verifyExecutables = func(context.Context, time.Time, string) error { return nil }
+	f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) {
+		return release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}, nil
+	}
+	f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
+		return bound.BuildRelaunchArguments(ctx, "completed", self)
+	}
+	var opened [][]string
+	f.config.open = func(ctx context.Context, _ time.Time, arguments []string, fence func(context.Context) error) error {
+		opened = append(opened, arguments)
+		return fence(ctx)
+	}
+	reader := journalAt{Operation: operation(request), Phase: "launch_requested"}
+	must(t, withReader(context.Background(), f.config, reader, func(ctx context.Context) error { return ctx.Err() }, func(native client.HelperRecoveryRuntime) error {
+		r := native.(*runtime)
+		self, err := r.SelfIdentity(context.Background())
+		if err != nil {
+			return err
+		}
+		return r.LaunchTarget(context.Background(), self)
+	}))
+	if len(opened) != 1 || opened[0][1] != "-n" || opened[0][3] != f.root+"/Applications/Farol.app" {
+		t.Fatal(opened)
 	}
 }
 

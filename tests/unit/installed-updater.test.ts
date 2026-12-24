@@ -3143,3 +3143,89 @@ describe("explicit browser interruption and scoped automatic installation", () =
     expect(f.ports.restart).not.toHaveBeenCalled();
   });
 });
+
+describe("GitHub's limit", () => {
+  it.each(["discover", "download"] as const)(
+    "asks nothing again before the time %s was given",
+    async (step) => {
+      const f = fixture();
+      f.ports[step].mockResolvedValueOnce({
+        ok: false,
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: 91_000,
+      });
+      await f.updater.initialize();
+      await f.updater.check(true);
+      if (step === "download") await f.updater.download();
+      expect(f.updater.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: 91_000,
+      });
+      InstalledUpdateViewSchema.parse(f.updater.snapshot());
+      const asked = f.ports.discover.mock.calls.length;
+      f.advance(89_999);
+      await f.updater.manualCheck();
+      await f.updater.scheduledCheck();
+      expect(f.ports.discover).toHaveBeenCalledTimes(asked);
+      f.advance(1);
+      await f.updater.check(true);
+      expect(f.ports.discover).toHaveBeenCalledTimes(asked + 1);
+    },
+  );
+});
+
+describe("a ready update that installs by itself", () => {
+  async function ready(blocked: string, automatic = true) {
+    const base = fixture();
+    const ports = {
+      ...base.ports,
+      reportsSelfInstall: true,
+      readAutomaticUpdatePreference: vi
+        .fn<
+          NonNullable<InstalledUpdaterPorts["readAutomaticUpdatePreference"]>
+        >()
+        .mockResolvedValue({
+          status: "confirmed",
+          enabled: automatic,
+          scope: "download-and-install",
+        }),
+    };
+    ports.restart.mockResolvedValue({ status: "blocked", code: blocked });
+    const updater = new InstalledUpdater(ports);
+    await updater.initialize();
+    await updater.check(true);
+    await updater.download();
+    return { updater, ports };
+  }
+
+  it("says so only while the timer will install it", async () => {
+    const { updater } = await ready("UPDATE_WORK_PENDING");
+    expect(updater.snapshot()).toMatchObject({ installsByItself: true });
+    await updater.scheduledCheck();
+    expect(updater.snapshot()).toMatchObject({
+      blockedBy: "UPDATE_WORK_PENDING",
+      installsByItself: true,
+    });
+    InstalledUpdateViewSchema.parse(updater.snapshot());
+    await updater.later();
+    expect(updater.snapshot()).not.toHaveProperty("installsByItself");
+  });
+
+  it("does not say so when the choice is off", async () => {
+    const { updater } = await ready("UPDATE_WORK_PENDING", false);
+    expect(updater.snapshot()).not.toHaveProperty("installsByItself");
+  });
+
+  it.each(["UPDATE_STATE_UNREADABLE", "UPDATE_DISK_FULL"])(
+    "does not say so under %s, which the timer leaves alone",
+    async (blocked) => {
+      const { updater, ports } = await ready(blocked);
+      await updater.scheduledCheck();
+      await updater.scheduledCheck();
+      expect(ports.restart).toHaveBeenCalledTimes(1);
+      expect(updater.snapshot()).toMatchObject({ blockedBy: blocked });
+      expect(updater.snapshot()).not.toHaveProperty("installsByItself");
+    },
+  );
+});
