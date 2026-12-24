@@ -3,32 +3,67 @@ package process
 import (
 	"context"
 	"crypto/sha256"
+	"slices"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
 // released is what an attempt keeps of a published result whose output it no
-// longer holds. It does not change once set.
+// longer holds: the digest of the stored result and of every chunk of each
+// stream. It does not change once set.
 type released struct {
-	stdout, stderr [32]byte
+	publication    string
+	stdout, stderr [][32]byte
+	state          State
 	audit          TerminalAudit
 	observed       bool
 }
 
-// holds reports that result is the published one: the facts the attempt kept,
-// and the same bytes of output.
-func (k released) holds(result, facts TerminalResult) bool {
-	return ValidTerminalResult(result) && result.Scope == facts.Scope && sameIntent(result.Intent, facts.Intent) &&
-		sameTerminalFacts(result.Observation, facts.Observation) &&
-		sha256.Sum256(result.Observation.Stdout) == k.stdout && sha256.Sum256(result.Observation.Stderr) == k.stderr
+// chunkDigests are the digests of the chunks a stream is stored in.
+func chunkDigests(data []byte) [][32]byte {
+	var out [][32]byte
+	for at := 0; at < len(data); at += processdomain.OutputChunkBytes {
+		out = append(out, sha256.Sum256(data[at:min(at+processdomain.OutputChunkBytes, len(data))]))
+	}
+	return out
+}
+
+// windowChunks names the chunks that hold the window of one stream at offset.
+func windowChunks(stream string, digests [][32]byte, total, offset uint64) []OutputChunk {
+	if offset >= total {
+		return nil
+	}
+	var out []OutputChunk
+	for at := offset - offset%processdomain.OutputChunkBytes; at < min(offset+WindowBytes, total); at += processdomain.OutputChunkBytes {
+		out = append(out, OutputChunk{Stream: stream, Offset: at, Bytes: uint32(min(processdomain.OutputChunkBytes, total-at)),
+			SHA256: digests[at/processdomain.OutputChunkBytes]})
+	}
+	return out
+}
+
+// windowOf cuts the window at offset out of the loaded chunks, and reports
+// whether they are the published ones.
+func windowOf(chunks []OutputChunk, loaded [][]byte, total, offset uint64) ([]byte, bool) {
+	var joined []byte
+	for i, chunk := range chunks {
+		if len(loaded[i]) != int(chunk.Bytes) || sha256.Sum256(loaded[i]) != chunk.SHA256 {
+			return nil, false
+		}
+		joined = append(joined, loaded[i]...)
+	}
+	if len(chunks) == 0 {
+		return []byte{}, true
+	}
+	return joined[offset-chunks[0].Offset : min(offset+WindowBytes, total)-chunks[0].Offset], true
 }
 
 // release leaves the output of a published command to the store: once the
 // audit details are projected from it, the retained copy goes, and with the
 // engine the child's buffers. Neither collection nor Quit waits for it, and
 // until it ran reads are served from memory.
-func (c *Connector) release(p *Attempt, operation string, result TerminalResult) {
+func (c *Connector) release(p *Attempt, operation, publication string, result TerminalResult) {
 	if p.auditOnce == nil || p.auditLock == nil {
 		return
 	}
@@ -51,7 +86,8 @@ func (c *Connector) release(p *Attempt, operation string, result TerminalResult)
 	case <-c.d.Lifetime.Done():
 		return
 	}
-	kept := &released{stdout: sha256.Sum256(result.Observation.Stdout), stderr: sha256.Sum256(result.Observation.Stderr)}
+	kept := &released{publication: publication, state: ResultState(result),
+		stdout: chunkDigests(result.Observation.Stdout), stderr: chunkDigests(result.Observation.Stderr)}
 	kept.audit, kept.observed = ProjectTerminalAudit(result)
 	facts := result
 	facts.Observation.Stdout, facts.Observation.Stderr = nil, nil
@@ -63,28 +99,42 @@ func (c *Connector) release(p *Attempt, operation string, result TerminalResult)
 }
 
 // stored reads a released command from the store under the same READ
-// authority. Only the published result answers: a store that cannot give it
-// back is an unknown outcome, never other or empty output.
+// authority. The facts are the ones held, and the store gives only the chunks
+// this window needs, which must be the published ones: a store that cannot give
+// them back is an unknown outcome, never other or empty output.
 func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation string, p *Attempt, kept released, facts TerminalResult,
 	workspace ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
-	if c.d.Results == nil || workspace == nil {
+	if c.d.Outputs == nil || workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	current := &guard{ReadLease: lease, c: c, operation: operation, original: p}
 	if err := current.check(ctx); err != nil {
 		return nil, err
 	}
-	result, err := c.d.Results.LoadProcessTerminal(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
-		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID})
-	if currentErr := current.check(ctx); currentErr != nil {
-		return nil, currentErr
-	}
-	if err != nil || result == nil || !kept.holds(*result, facts) {
-		return nil, uncertain()
-	}
-	reader, err := NewRetainedObserver(*result, current, workspace, c.d.Clock)
+	reader, err := newRetained(facts, kept.state, current, workspace, c.d.Clock)
 	if err != nil {
 		return nil, err
 	}
-	return observed(reader.Read(ctx, request))
+	// A request that names no part of this result does not reach the store.
+	if err := reader.selects(request); err != nil {
+		return nil, engine(err)
+	}
+	published := facts.Observation
+	stdout := windowChunks("stdout", kept.stdout, published.StdoutBytes, request.StdoutOffset)
+	stderr := windowChunks("stderr", kept.stderr, published.StderrBytes, request.StderrOffset)
+	chosen := slices.Concat(stdout, stderr)
+	loaded, err := c.d.Outputs.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
+		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, kept.publication, chosen)
+	if currentErr := current.check(ctx); currentErr != nil {
+		return nil, currentErr
+	}
+	if err != nil || len(loaded) != len(chosen) {
+		return nil, uncertain()
+	}
+	out, outHeld := windowOf(stdout, loaded[:len(stdout)], published.StdoutBytes, request.StdoutOffset)
+	errs, errsHeld := windowOf(stderr, loaded[len(stdout):], published.StderrBytes, request.StderrOffset)
+	if !outHeld || !errsHeld {
+		return nil, uncertain()
+	}
+	return observed(reader.answer(ctx, request, out, errs))
 }

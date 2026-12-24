@@ -33,6 +33,13 @@ type StoredResults interface {
 	LoadProcessTerminal(context.Context, mutation.Identity) (*TerminalResult, error)
 }
 
+// StoredOutput reads back chosen chunks of the result published with the given
+// digest, one slice each, for a command whose facts and chunk digests are still
+// held. Those prove the bytes, so a store whose writer is fenced still answers.
+type StoredOutput interface {
+	LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error)
+}
+
 // Publisher durably publishes one original terminal result and returns its
 // lowercase hex digest.
 type Publisher interface {
@@ -58,7 +65,9 @@ type ConnectorDependencies struct {
 	OwnerID, ComputerID, ProfileID string
 	Reservations                   Reservations
 	Results                        StoredResults
-	Publisher                      Publisher
+	// Outputs reads released output back; without it none is released.
+	Outputs   StoredOutput
+	Publisher Publisher
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
 	Observe func(Seal) (ObservationWorkspace, error)

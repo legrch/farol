@@ -179,6 +179,9 @@ type connectorProcessNativeDouble struct {
 	completionErr error
 	stdoutData    []byte
 	stderrData    []byte
+	// paged, when set, is the whole Read: a child that answers in windows and
+	// may be read while the root is busy.
+	paged func(processsvc.Window) (*processsvc.Observation, error)
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
@@ -237,6 +240,9 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*proce
 }
 
 func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc.Window) (*processsvc.Observation, error) {
+	if n.paged != nil {
+		return n.paged(window)
+	}
 	if !n.unlocked() {
 		return nil, errors.New("read under owner lock")
 	}

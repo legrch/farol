@@ -49,11 +49,16 @@ var _ repo.MutationRepository = (*Repository)(nil)
 
 func newRepository(d storage) *Repository { return &Repository{disk: d} }
 func (r *Repository) ready(ctx context.Context) error {
+	if r != nil && r.disk != nil && !r.closed && r.fenced {
+		return unknown()
+	}
+	return r.readable(ctx)
+}
+
+// readable is ready without the writer's fence.
+func (r *Repository) readable(ctx context.Context) error {
 	if r == nil || r.disk == nil || r.closed {
 		return unavailable()
-	}
-	if r.fenced {
-		return unknown()
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return failure("WORKSPACE_MUTATION_CANCELLED")

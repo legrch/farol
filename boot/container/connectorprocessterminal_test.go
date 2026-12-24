@@ -1,10 +1,17 @@
 package container
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +19,8 @@ import (
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
 // Existing root and current connector owners, with an explicit publication
@@ -159,9 +168,11 @@ type connectorProcessStoreDouble struct {
 	fault  error
 	gone   bool
 	change func(*processsvc.TerminalResult)
+	loads  int
 }
 
 func (d *connectorProcessStoreDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processsvc.TerminalResult, error) {
+	d.loads++
 	if d.fault != nil || d.gone || d.result == nil {
 		return nil, d.fault
 	}
@@ -170,6 +181,22 @@ func (d *connectorProcessStoreDouble) LoadProcessTerminal(context.Context, mutat
 		d.change(&copy)
 	}
 	return &copy, nil
+}
+
+func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+	result, err := d.LoadProcessTerminal(ctx, id)
+	if err != nil || result == nil || publication != d.digest {
+		return nil, errors.Join(err, errors.New("no such output"))
+	}
+	out := make([][]byte, len(chunks))
+	for i, c := range chunks {
+		data := map[string][]byte{"stdout": result.Observation.Stdout, "stderr": result.Observation.Stderr}[c.Stream]
+		if c.Offset+uint64(c.Bytes) > uint64(len(data)) {
+			return nil, errors.New("no such chunk")
+		}
+		out[i] = data[c.Offset : c.Offset+uint64(c.Bytes)]
+	}
+	return out, nil
 }
 
 func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorProcessStoreDouble, *connectorProcessNativeDouble) {
@@ -232,6 +259,15 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	if out, err := s.cancelProcess(ctx, connectorSlotHandle(t, s), "released-cancel", "released", start.Handle); out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_ALREADY_EXITED" {
 		t.Fatal("cancel of an exited command", out, err)
 	}
+	loads := store.loads
+	for name, request := range map[string]processct.ReadRequest{
+		"PROCESS_HANDLE_MISMATCH": {Handle: "another-child"},
+		"PROCESS_INPUT_INVALID":   {Handle: start.Handle, StdoutOffset: 100},
+	} {
+		if out, err := s.observeProcess(ctx, connectorSlotHandle(t, s), "released", request); out != nil || !errors.As(err, &refused) || refused.Code != name || store.loads != loads {
+			t.Fatal("refused after the store was read", name, out, err)
+		}
+	}
 	for name, fault := range map[string]func(){
 		"unreadable": func() { store.fault = errors.New("controlled unreadable store") },
 		"missing":    func() { store.gone = true },
@@ -270,4 +306,227 @@ func TestConnectorProcessKeepsUnpublishedOutput(t *testing.T) {
 	if kept.Service == nil || kept.Result == nil || string(kept.Result.Observation.Stdout) != "alpha-out" {
 		t.Fatal("unpublished output released", kept.Result)
 	}
+}
+
+// connectorProcessRealStore is the mutation repository itself, counting the
+// reservation the native double asks about before it spawns.
+type connectorProcessRealStore struct {
+	*mutationrepo.Repository
+	journal *connectorProcessJournalDouble
+}
+
+func (s connectorProcessRealStore) ConnectorProcessReservation(scope processsvc.ConnectorReservationScope) (processsvc.Reservation, error) {
+	inner, err := s.Repository.ConnectorProcessReservation(scope)
+	s.journal.scope = scope
+	return connectorProcessRealReservation{inner, s.journal}, err
+}
+
+type connectorProcessRealReservation struct {
+	inner   processsvc.Reservation
+	journal *connectorProcessJournalDouble
+}
+
+func (r connectorProcessRealReservation) Reserve(ctx context.Context, intent processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+	r.journal.reserves++
+	r.journal.intent = intent
+	return r.inner.Reserve(ctx, intent)
+}
+
+// cancelledAfter is a request that is cancelled once it has been asked so many
+// times whether it was: the way a write ends unconfirmed here.
+type cancelledAfter struct {
+	context.Context
+	asked, limit int
+}
+
+func (c *cancelledAfter) Err() error {
+	if c.asked++; c.asked > c.limit {
+		return context.Canceled
+	}
+	return nil
+}
+
+func disposableMutations(t *testing.T) (string, *mutationrepo.Repository) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := filepath.Join(root, "mutations")
+	if err := errors.Join(os.Chmod(root, 0700), os.Mkdir(records, 0700)); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	real, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: root, Device: uint64(stat.Dev), Inode: stat.Ino, OwnerUID: uint32(os.Geteuid())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = real.Close() })
+	return records, real
+}
+
+// numbered is output in which every window differs from every other.
+func numbered(mark string, size int) []byte {
+	var out bytes.Buffer
+	for n := 0; out.Len() < size; n++ {
+		fmt.Fprintf(&out, "%s %07d\n", mark, n)
+	}
+	return out.Bytes()[:size]
+}
+
+// A released command is read from the real journal as it was read from memory,
+// also after an unrelated write left the journal fenced, and it takes from the
+// store only what the window needs.
+func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
+	s, _, journal, child, _ := connectorProcessFixture(t)
+	records, real := disposableMutations(t)
+	s.mutations().dependencies.Repository = connectorProcessRealStore{real, journal}
+	// The release projects the output before it lets go of it: holding the
+	// filter holds the release.
+	held := make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	s.AuditFilter = func(value string) (string, error) {
+		if strings.Contains(value, "omega ") {
+			<-held
+		}
+		return value, nil
+	}
+	// The details withhold a stream over 64 KiB without filtering it, so the
+	// filter sees the smaller one.
+	stdout, stderr := numbered("alpha", 150_000), numbered("omega", 60_000)
+	child.terminal = true
+	child.paged = func(window processsvc.Window) (*processsvc.Observation, error) {
+		page := func(data []byte, from uint64) ([]byte, uint64) {
+			from = min(from, uint64(len(data)))
+			to := min(from+processdomain.WindowBytes, uint64(len(data)))
+			return bytes.Clone(data[from:to]), to
+		}
+		code := 7
+		out := &processsvc.Observation{Handle: child.Handle(), Root: processsvc.RootExited, Waited: true, ExitCode: &code,
+			GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupConfirmed, OutputDrained: true,
+			StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset, StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr))}
+		out.Stdout, out.StdoutNext = page(stdout, window.StdoutOffset)
+		out.Stderr, out.StderrNext = page(stderr, window.StderrOffset)
+		return out, nil
+	}
+	ctx := context.Background()
+	start, err := s.startProcess(ctx, connectorSlotHandle(t, s), "journaled", "call", child.selectLaunch)
+	if err != nil || start == nil {
+		t.Fatal("process did not start", err)
+	}
+	done := processCollectionDone(s, "journaled")
+	close(child.completed)
+	awaitProcessCollectionDone(t, done)
+	slot := connectorSlotHandle(t, s)
+	read := func(out, errs uint64) (*processct.ReadResponse, error) {
+		return s.observeProcess(ctx, slot, "journaled", processct.ReadRequest{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
+	}
+	offsets := [][2]uint64{{0, 0}, {1, 1}, {32_767, 32_767}, {32_768, 32_768}, {65_535, 59_999}, {65_536, 32_767}, {100_000, 60_000}, {149_999, 0}, {150_000, 60_000}}
+	before := make([]*processct.ReadResponse, len(offsets))
+	for i, at := range offsets {
+		if before[i], err = read(at[0], at[1]); err != nil {
+			t.Fatal("read before release", at, err)
+		}
+	}
+	if _, snapshot := processSnapshot(s, "journaled"); snapshot.Service == nil {
+		t.Fatal("the release was not held")
+	}
+	compare := func(stage string) {
+		t.Helper()
+		for i, at := range offsets {
+			after, err := read(at[0], at[1])
+			if err != nil || !reflect.DeepEqual(before[i], after) {
+				t.Fatal(stage, at, err)
+			}
+		}
+	}
+	// Reads go on while the output leaves memory.
+	stop, failed := make(chan struct{}), make(chan error, 1)
+	var reader sync.WaitGroup
+	reader.Go(func() {
+		for n := 0; ; n++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			i := n % len(offsets)
+			after, err := read(offsets[i][0], offsets[i][1])
+			if err != nil || !reflect.DeepEqual(before[i], after) {
+				failed <- fmt.Errorf("concurrent read %v: %w", offsets[i], err)
+				return
+			}
+		}
+	})
+	release()
+	awaitProcessReleased(t, s, "journaled")
+	compare("after release")
+	close(stop)
+	reader.Wait()
+	select {
+	case err := <-failed:
+		t.Fatal(err)
+	default:
+	}
+	// An unrelated write ends unconfirmed and fences the journal.
+	unrelated, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{OperationID: "unrelated", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := real.Admit(&cancelledAfter{Context: ctx, limit: 2}, unrelated); err == nil {
+		t.Fatal("the write was confirmed")
+	}
+	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "journaled", OwnerID: journal.scope.OwnerID, ProfileID: journal.scope.Host.ProfileID, ComputerID: journal.scope.ComputerID}
+	if result, err := real.LoadProcessTerminal(ctx, identity); err == nil || result != nil {
+		t.Fatal("a cold read passed the fence", err)
+	}
+	compare("after an unrelated uncertain write")
+	// The last chunk of one stream is damaged: only the windows that hold it
+	// are lost.
+	damageChunk(t, records, "stdout", 131_072)
+	for _, at := range offsets {
+		after, err := read(at[0], at[1])
+		needed := at[0] < 150_000 && at[0]+processdomain.WindowBytes > 131_072
+		var refused *processct.Failure
+		if needed && (after != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN") {
+			t.Fatal("a damaged chunk answered", at, err)
+		}
+		if !needed && err != nil {
+			t.Fatal("a window took a chunk it does not hold", at, err)
+		}
+	}
+}
+
+// damageChunk spoils the stored chunk of one stream at one offset.
+func damageChunk(t *testing.T, records, stream string, offset uint64) {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(records, "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored struct {
+			Kind   string
+			Record struct {
+				Stream string
+				Offset uint64
+			}
+		}
+		if json.Unmarshal(raw, &stored) == nil && stored.Kind == "workspace_connector_process_output" && stored.Record.Stream == stream && stored.Record.Offset == offset {
+			if err := os.WriteFile(name, []byte("{}\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatal("no such chunk")
 }

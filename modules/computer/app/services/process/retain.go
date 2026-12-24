@@ -108,8 +108,8 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 	if err != nil {
 		return nil, err
 	}
-	if c.d.Results != nil {
-		go c.release(original, operation, *result)
+	if c.d.Outputs != nil {
+		go c.release(original, operation, digest, *result)
 	}
 	return &RetainResult{Digest: digest}, nil
 }
