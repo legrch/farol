@@ -79,6 +79,24 @@ describe("update block messages", () => {
     ).toMatch(/cannot confirm update availability/u);
   });
 
+  it.each([
+    [
+      false,
+      "Farol could not confirm the update result. Quit Farol and open it again before updating.",
+    ],
+    [
+      true,
+      "The update result needs recovery. Farol checks it again the next time it starts.",
+    ],
+  ])(
+    "never asks to repeat an unresolved result, recovery required: %s",
+    (recovery, said) => {
+      expect(
+        updateResultMessage("failed", recovery, "UPDATE_HANDOFF_UNKNOWN"),
+      ).toBe(said);
+    },
+  );
+
   it("tells the owner a newer Farol needs a manual download", () => {
     const message = updateBlockMessage("UPDATE_RELEASE_FORMAT_NEWER");
     expect(message).toBe(

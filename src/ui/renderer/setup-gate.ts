@@ -1,7 +1,11 @@
 import { folderLimitRefusal } from "../access";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { setupCompletionChecks } from "../setup-completion";
-import { chatGptPreSubmitRemedy, connectorRefusal } from "../remedy";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+} from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
@@ -468,9 +472,7 @@ export function setupStepCheck(
   const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
   const refusalCause =
     always ??
-    (pageNotReady
-      ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
-      : null) ??
+    (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
     folderRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??

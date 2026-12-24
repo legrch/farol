@@ -1060,7 +1060,11 @@ it.each([
   await act(async () => row.click());
   expect(h.c.getSnapshot().destination.area).toBe(area);
 });
-it("says the key is saved when saving it worked and connecting did not", async () => {
+it.each([
+  null,
+  // Any fault reading the key at the start: the key itself is saved.
+  "CONNECTOR_CREDENTIAL_STORE_FAILED",
+])("says the key is saved when connecting then failed (%s)", async (code) => {
   const id = "settings:connector.save-and-connect:";
   const h = await mount({
     ...working(),
@@ -1068,7 +1072,7 @@ it("says the key is saved when saving it worked and connecting did not", async (
       [id]: {
         id,
         state: "refused",
-        code: null,
+        code,
         connectorSetup: {
           kind: "connector.save-and-connect",
           operationId: "11111111-1111-4111-8111-111111111111",
@@ -1077,7 +1081,7 @@ it("says the key is saved when saving it worked and connecting did not", async (
           stoppedAt: "connect",
           credentials: "saved",
           connection: "refused",
-          code: null,
+          code,
           externalVerification: "not-proven",
         } as never,
       },
@@ -1087,4 +1091,5 @@ it("says the key is saved when saving it worked and connecting did not", async (
     "The key is saved, but Farol did not connect.",
   );
   expect(h.host.textContent).not.toContain("did not go through");
+  expect(h.host.textContent).not.toContain("key storage");
 });
