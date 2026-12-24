@@ -379,6 +379,23 @@ const scenes: readonly Scene[] = [
     never: /Finish Sign in/u,
   },
   {
+    name: "a finished setup behind a connection of unknown outcome",
+    step: "attachment",
+    owner: "finished",
+    settings: unknownRuntime,
+    offers: "Open Connect this Mac",
+    says: /choose Disconnect/u,
+  },
+  {
+    name: "a finished setup behind an unconfirmed connect",
+    step: "attachment",
+    owner: "finished",
+    settings: disconnected,
+    intent: { id: connect, state: "unknown" },
+    offers: "Open Connect this Mac",
+    says: /Open Connect this Mac first/u,
+  },
+  {
     name: "a test blocked by both sign-in and workspaces",
     step: "attachment",
     owner: "new",

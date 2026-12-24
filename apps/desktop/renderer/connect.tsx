@@ -343,7 +343,7 @@ export function AddToChatGPT({
   // after it passed. A finished setup is led only to a step that holds an
   // unconfirmed action. A test that has to be prepared says so itself.
   const earlierStep =
-    !dismissed &&
+    (!dismissed || owner === "connection" || owner === "folders") &&
     // A window that is not current cannot tell which step is unfinished.
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
@@ -611,7 +611,9 @@ export function AddToChatGPT({
               <p className="description" id="setup-test-earlier">
                 {gate.allowed
                   ? `Finish ${earlierName} to start using Farol.`
-                  : `Finish ${earlierName} first. The test cannot run before it.`}
+                  : dismissed
+                    ? `Open ${earlierName} first. The test cannot run until it is settled.`
+                    : `Finish ${earlierName} first. The test cannot run before it.`}
               </p>
               <button
                 type="button"
