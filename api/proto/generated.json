@@ -1,5 +1,13 @@
 {
-  "api/proto/computer/v1/workspace.proto": "d7f62a92daf536ddb9e5f849ec0041cc2af0c63df8e79bfa470199a74e91ff35",
+  "api/proto/chat/v1/archive.proto": "020ac55197c36fac8df85ac55c497e8c53b701dc759fca315935fa2ebd397e1f",
+  "api/proto/chat/v1/operation.proto": "eedf7ff0a1bb6ccb45be0cac17a97b1db1d1a1caaffba276ec2b44ffd758cbca",
+  "api/proto/computer/v1/workspace.proto": "52b73549774fb61c7891972430360f05f3a152ecb375dc31e80bffcc2719b9e2",
+  "api/proto/method/v1/name.proto": "63e3078fab2e61d7e544ea102a5ed22ce484973e71ef6e8c8f8a35bda6fb336e",
+  "gen/chat/v1/archive.pb.go": "5c3b2fff49a1a977e834ea89ef2f1f253c4dcacf3e32ffcae352bc2ae99a5946",
+  "gen/chat/v1/chatv1connect/archive.connect.go": "42d9361a12cc95fd6cfa7f044638ada195bbc5c3866cfcc37be21736d5f3ef85",
+  "gen/chat/v1/chatv1connect/operation.connect.go": "f2fd9ac9a518ade29edc5c0b9553fc60de06272cbc96d78eb35fa367d9e338ef",
+  "gen/chat/v1/operation.pb.go": "8ff6b2910e0cf8ee8ef066b1d94d60f5a31b7b7d9eb3e349b0c2ff01bc42808c",
   "gen/computer/v1/computerv1connect/workspace.connect.go": "fa4ada4df93ab8e52f6c7e26d479212dad193f3cd486b1ab16c8b2288fc50329",
-  "gen/computer/v1/workspace.pb.go": "8387da54ebf8644a391740a130cd670b9679eb1c0efd4d02bbb2146d72e64e99"
+  "gen/computer/v1/workspace.pb.go": "e8212d2baf137e01a0514ce68cacce45c9981240d82377967f8a4ff4a451e6e8",
+  "gen/method/v1/name.pb.go": "af005a13d50643325a36a2e63ee2958c24e0cb7bcf8a788a37aa7a14e8516f44"
 }

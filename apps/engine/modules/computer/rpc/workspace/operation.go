@@ -10,9 +10,9 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -80,6 +80,20 @@ func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, o
 	}
 }
 
+// typed is the operation as a call of the shared kit.
+func (o operation[Body, Out]) typed() invocation.Call[Body, Out] {
+	return invocation.Call[Body, Out]{
+		Request: "Computer" + o.name + "Request", Response: "Computer" + o.name + "Response",
+		Ended:  func(body *Body) error { return o.left(body) },
+		Result: o.result,
+	}
+}
+
+// left is the refusal of a caller that left before the use case was asked.
+func (o operation[Body, Out]) left(body *Body) *refusal {
+	return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed)
+}
+
 // ask admits the body, calls the method once and bounds its answer. No error
 // starts a second call.
 func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], resolve workspacect.Factory[Request], peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
@@ -87,55 +101,22 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if err != nil {
 		return nil, err
 	}
-	left := func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
 	if ctx.Err() != nil {
-		return nil, left()
+		return nil, o.left(body)
 	}
 	if resolve == nil {
 		return nil, errUnavailable
-	}
-	// The admitted values are decoded, not the bytes they came in: protobuf JSON
-	// refuses spellings of a number that the schema admits.
-	admitted, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
 	}
 	ctx = context.WithValue(ctx, callKey{}, call[Request]{
 		resolve:    resolve,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
 		classified: func(err error) *refusal { return o.classified(body, err) },
-		left:       left,
+		left:       func() *refusal { return o.left(body) },
 		staying:    o.staying,
 	})
-	// The method starts when it has its request. A call that ended before that,
-	// whoever ended it, acted on nothing; after that the method's own answer
-	// stands. Call decodes nothing for a caller that left or once it returned.
-	started := false
-	message, err := method.Call(ctx, nil, func(in proto.Message) error {
-		err := protojson.Unmarshal(admitted, in)
-		started = err == nil
-		return err
-	})
-	if err != nil {
-		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			return nil, left()
-		}
-		return nil, err
-	}
-	output, ok := message.(Out)
-	if !ok {
-		return nil, errInvalid
-	}
-	shown, err := o.result(output)
+	data, err := o.typed().Ask(ctx, method, body)
 	if err != nil {
 		return nil, err
-	}
-	data, err := json.Marshal(shown)
-	if err != nil {
-		return nil, err
-	}
-	if wire.Validate("Computer"+o.name+"Response", data) != nil {
-		return nil, errInvalid
 	}
 	// The exact JSON response (including HTML/control escaping and envelope) is
 	// bounded before a frame is written. Native byte bounds alone do not suffice.
@@ -151,11 +132,11 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 
 // admit is the body the schema of the wire admits.
 func (o operation[Body, Out]) admit(request desktopenvelope.Request, peer wire.Context) (*Body, error) {
-	if ipc.ValidateJSON(request.Body) != nil || wire.Validate("Computer"+o.name+"Request", request.Body) != nil {
+	body, err := o.typed().Admit(request)
+	if errors.Is(err, invocation.ErrBody) {
 		return nil, o.refuse(nil, o.invalid, "transport")
 	}
-	body := new(Body)
-	if err := json.Unmarshal(request.Body, body); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	if o.envelope != nil {

@@ -1,0 +1,145 @@
+// Package invocation asks a method of a typed contract for one desktop call. The
+// closed wire decides which body is admitted and which answer leaves; the module
+// spells its refusals and maps its messages by hand.
+package invocation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	methodv1 "github.com/legrch/farol/gen/method/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+var (
+	// ErrBody is a body that the wire does not admit.
+	ErrBody = errors.New("invalid body of a call")
+	// ErrAnswer is an answer that does not fit the wire. The method has run, so
+	// the outcome is not known by it.
+	ErrAnswer = errors.New("invalid answer of a call")
+)
+
+// Name is the name the contract gives method for the desktop, or "" when it
+// gives none.
+func Name(method protoreflect.MethodDescriptor) string {
+	name, _ := proto.GetExtension(method.Options(), methodv1.E_OuterName).(string)
+	return name
+}
+
+// Call is one method as the wire of the desktop knows it. Body is its request
+// there and Out its answer in the contract.
+type Call[Body any, Out proto.Message] struct {
+	// Request and Response are the shapes of the wire.
+	Request, Response string
+	// Ended is the refusal of a call that ended before its method began, whoever
+	// ended it: nothing was done.
+	Ended func(*Body) error
+	// Result is an answer as the wire spells it.
+	Result func(Out) (any, error)
+}
+
+// Admit is the body of request, which is ErrBody unless it is strict JSON of the
+// closed shape. It does not look at the operation ID.
+func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
+	if ipc.ValidateJSON(request.Body) != nil || wire.Validate(c.Request, request.Body) != nil {
+		return nil, ErrBody
+	}
+	body := new(Body)
+	if err := json.Unmarshal(request.Body, body); err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+// Ask calls method once with an admitted body and returns its answer in the
+// shape of the wire. No error starts a second call. An error of the method comes
+// back as it is.
+func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body) (json.RawMessage, error) {
+	// The admitted values are decoded, not the bytes they came in: protobuf JSON
+	// refuses spellings of a number that the schema admits.
+	admitted, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	// The method starts when it has its request. A call that ended before that
+	// acted on nothing; after that the method's own answer stands. Call decodes
+	// nothing for a caller that left or once it returned.
+	started := false
+	message, err := method.Call(ctx, nil, func(in proto.Message) error {
+		err := protojson.Unmarshal(admitted, in)
+		started = err == nil
+		return err
+	})
+	if err != nil {
+		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return nil, c.Ended(body)
+		}
+		return nil, err
+	}
+	out, ok := message.(Out)
+	if !ok {
+		return nil, ErrAnswer
+	}
+	shown, err := c.Result(out)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(shown)
+	if err != nil {
+		return nil, err
+	}
+	if wire.Validate(c.Response, data) != nil {
+		return nil, ErrAnswer
+	}
+	return data, nil
+}
+
+// Served makes the desktop method of an opened one.
+type Served func(rpc.Method) envelope.Method
+
+// Opened are the desktop methods of served that boot opened, by their names. A
+// method that it did not open is served nowhere.
+func Opened(opened map[string]rpc.Method, served map[string]Served) map[string]envelope.Method {
+	methods := make(map[string]envelope.Method, len(served))
+	for name, serve := range served {
+		if method, ok := opened[name]; ok {
+			methods[name] = serve(method)
+		}
+	}
+	return methods
+}
+
+// Failed is the outcome of an error that a call ended with. It returns the error
+// when it cannot tell: the server reports that as unknown.
+type Failed func(error) (*envelope.Outcome, error)
+
+// Read serves a call without effect: a request with an operation ID is refused
+// as an invalid one.
+func (c Call[Body, Out]) Read(failed Failed) Served { return c.served(false, failed) }
+
+// Effect serves a call that may change something and must name its operation.
+// Nothing here deduplicates that name: the desktop resends no call.
+func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, failed) }
+
+func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
+	return func(method rpc.Method) envelope.Method {
+		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			body, err := c.Admit(request)
+			if err != nil || (request.OperationID != "") != effect {
+				return envelope.InvalidRequest()
+			}
+			data, err := c.Ask(ctx, method, body)
+			if err != nil {
+				return failed(err)
+			}
+			return &envelope.Outcome{Status: "ok", Data: data}, nil
+		}}
+	}
+}

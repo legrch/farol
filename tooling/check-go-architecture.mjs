@@ -14,8 +14,8 @@ const inEngine = (name) => path.posix.relative(engineRoot, name);
 // No kernel-to-module peer dependency is approved at K0. Add exact contract
 // package paths here only with a deliberate ownership decision.
 const kernelPeerContracts = new Set([]);
-// The typed inbound calls. Only modules/<module>/rpc, boot and the generated
-// contracts reach these libraries, and only the packages named here: a server,
+// The typed inbound calls. Only modules/<module>/rpc, their kit, boot and the
+// generated contracts reach these libraries, and only the packages named here: a server,
 // telemetry or a transport of netgex or connect is admitted nowhere. The table
 // of commands is of the same library and belongs to boot and the command
 // adapters alone (ADR-0003).
@@ -35,7 +35,7 @@ const libraryAdmitted = (zone, specifier) => {
     inside(specifier, "google.golang.org/protobuf");
   if (zone.kind === "contract") return contract;
   return (
-    (zone.kind === "boot" || zone.layer === "rpc") &&
+    (zone.kind === "boot" || zone.layer === "rpc" || zone.calls) &&
     (contract ||
       specifier === "github.com/legrch/netgex/rpc" ||
       specifier === "github.com/legrch/netgex/errx")
@@ -301,6 +301,9 @@ const scopes = [
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
+// The framed kit that asks a typed method. It alone reaches the call libraries,
+// and only the typed adapters and boot reach it.
+const callKit = "pkg/invocation";
 // All they may name of the generated wire: the envelope, and what is asked of a
 // method by the name a peer sent.
 const envelopeNames = new Set(
@@ -313,6 +316,8 @@ const commandKits = new Set(["pipe"]);
 const enforcementFile = "tooling/go-architecture-enforcement.json";
 // Every composition lives in boot/container, so a file beside boot.go is refused.
 const bootFiles = new Set(["boot"]);
+// boot/bind lists the typed calls that are opened, in one file for each module.
+const bindFiles = modules;
 // ADR-0005: the composition areas and the serve root. The boot limits apply.
 // Boot's own names below are written from the engine's root.
 const containerFiles = new Set(
@@ -1180,6 +1185,7 @@ function classify(directory) {
     // A library has the table of commands; it is no kit of this repository.
     if (parts[1] === "command") return { kind: "unclassified" };
     if (framedKits.has(parts[1])) return { kind: "framed" };
+    if (directory === callKit) return { kind: "framed", calls: true };
     // It imports only kits, the standard library and the kernel domain. boot and
     // module command adapters (ADR-0003) import it; no other module layer, kit,
     // kernel or generated code does.
@@ -1187,6 +1193,9 @@ function classify(directory) {
   }
   if (parts[0] === "gen" && parts[1] === "desktop" && parts[2] === "v1")
     return { kind: "generated" };
+  // What every typed contract says of a method: its name for the desktop.
+  if (directory === "gen/method/v1")
+    return { kind: "contract", module: "method" };
   // The typed contract of a module's inbound calls: messages and their service.
   if (
     parts[0] === "gen" &&
@@ -1787,6 +1796,8 @@ function localRule(from, to, target, source) {
   // ADR-0005: only the composition root assembles.
   if (target === "pkg/assembly" && from.kind !== "boot")
     return "GO_ASSEMBLY_IMPORT";
+  if (target === callKit && from.kind !== "boot" && from.layer !== "rpc")
+    return "GO_RPC_IMPORT";
   if (from.kind === "module") {
     if (to.kind === "boot" || to.kind === "cmd") return "GO_MODULE_TO_BOOT";
     if (to.kind === "kernel" && to.layer === "infra")
@@ -1878,17 +1889,19 @@ function localRule(from, to, target, source) {
   if (from.kind === "generated")
     return to.kind === "generated" ? null : "GO_GENERATED_DEPENDENCY";
   if (from.kind === "contract")
-    return to.kind === "contract" && to.module === from.module
+    return to.kind === "contract" && [from.module, "method"].includes(to.module)
       ? null
       : "GO_GENERATED_DEPENDENCY";
   if (from.kind === "cmd") {
     // The containers are boot's own; a command line enters through boot.
-    if (inEngine(target) === "boot/container") return "GO_CONTAINER_IMPORT";
+    if (["boot/container", "boot/bind"].includes(inEngine(target)))
+      return "GO_CONTAINER_IMPORT";
     return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
   }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
   if (from.kind === "framed")
     return ["ipc", "generated", "kit", "framed"].includes(to.kind) ||
+      (from.calls && to.kind === "contract" && to.module === "method") ||
       (to.kind === "kernel" && ["domain", "app"].includes(to.layer))
       ? null
       : "GO_KIT_DEPENDENCY";
@@ -1935,13 +1948,14 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
       const [stems, owner] = {
         boot: [bootFiles, "Boot"],
         "boot/container": [containerFiles, "A container"],
+        "boot/bind": [bindFiles, "A binding"],
       }[inEngine(directory)] ?? [null, ""];
       for (const [key, file] of entry.sources)
         if (!stems)
           report(
             "GO_BOOT_FILE",
             file,
-            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/container")}`,
+            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/bind")} and ${path.posix.join(engineRoot, "boot/container")}`,
           );
         else if (!stems.has(key))
           report("GO_BOOT_FILE", file, `${owner} holds only ${listed(stems)}`);

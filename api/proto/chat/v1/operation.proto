@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The ledger of one-shot ChatGPT operations. What is prepared, sent and retained
+// is written in process by the owners of the operations: a call could otherwise
+// grant a Send past their rules.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there without the word Chat, and the same JSON fields.
+service OperationService {
+  // Reads what a journal holds. It permits nothing.
+  rpc Read(OperationRead) returns (OperationFound) {
+    option (farol.method.v1.outer_name) = "chat.operation.read";
+  }
+  // Ends an operation whose retained result was delivered.
+  rpc Acknowledge(OperationKey) returns (OperationRecord) {
+    option (farol.method.v1.outer_name) = "chat.operation.acknowledge";
+  }
+  // Reads the journals back at the start of the app, once for the shared one and
+  // once for the deep tests, and answers what waits for delivery. It sends
+  // nothing.
+  rpc Recover(OperationRecover) returns (OperationRecovered) {
+    option (farol.method.v1.outer_name) = "chat.operation.recover";
+  }
+}
+
+message OperationRead {
+  // The deep-test attempt whose journal is meant, absent for the shared one.
+  optional string attempt = 1;
+}
+
+message OperationFound {
+  // Absent when the journal holds nothing.
+  OperationRecord record = 1;
+}
+
+message OperationKey {
+  optional string attempt = 1;
+  string operation_id = 2;
+}
+
+message OperationRecover {
+  bool deep = 1;
+  // A start that keeps the history of an earlier one as it is.
+  bool fresh = 2;
+}
+
+message OperationRecovered {
+  // At most 256.
+  repeated OperationRecord records = 1;
+}
+
+message OperationRecord {
+  string operation_id = 1;
+  string kind = 2;
+  string phase = 3;
+  string created_at = 4;
+  string updated_at = 5;
+  OperationResult result = 6;
+}
+
+message OperationResult {
+  string state = 1;
+  optional string code = 2;
+  uint64 delta_count = 3;
+  uint64 observed_characters = 4;
+  uint64 attachment_count = 5;
+  uint64 total_bytes = 6;
+  optional string staging_cleanup = 7;
+}
