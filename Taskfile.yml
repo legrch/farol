@@ -94,7 +94,7 @@ tasks:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs
 
   test:core:computer:
-    desc: One of the three parts of test:core that pull requests run side by side (tooling/core-test-plan.mjs)
+    desc: One of the parts of test:core that pull requests run side by side (tooling/core-test-plan.mjs)
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=computer
 
@@ -102,6 +102,16 @@ tasks:
     desc: The part of test:core with the race tests of the chat, release and task modules
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=modules
+
+  test:core:engine:
+    desc: The part of test:core with the race tests that run a real engine, the lasting ones aside
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=engine
+
+  test:core:lasting:
+    desc: The part of test:core with the few engine tests that last longest
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=lasting
 
   test:core:rest:
     desc: The part of test:core with the other race tests and every step that is not the root race run

@@ -13,6 +13,23 @@ export const coreProtocolFiles = Object.freeze([
 // `packages: null` takes every package the others do not name, a new one
 // included.
 export const dividedStep = "root-go-race";
+
+// How long one package of the root module may take. The engine package alone
+// takes ten minutes when nothing divides it, which is what Go allows by itself.
+export const goRaceTimeout = "-timeout=20m";
+
+// The engine package starts and kills hundreds of real engines, too much for
+// one machine. Two parts share it: `lasting` runs the tests named here and `engine`
+// every other one, a new one included.
+export const lastingEngineTests = Object.freeze([
+  "TestAWriterKilledAtAnyChangeIsRecovered",
+  "TestAnEngineKeepsNothingOpenForWhatItWasAsked",
+  "TestMoreChangesOfTheFoldersThanTheStopJournalHolds",
+  "TestOneFailedFileStepOfASettingsFlow",
+  "TestTheLimitOfStartsRefusesAndLeavesNothingUnknown",
+]);
+const lasting = `^(${lastingEngineTests.join("|")})$`;
+
 export const coreParts = Object.freeze({
   computer: Object.freeze({
     steps: Object.freeze([]),
@@ -25,6 +42,16 @@ export const coreParts = Object.freeze({
       "modules/release",
       "modules/task",
     ]),
+  }),
+  engine: Object.freeze({
+    steps: Object.freeze([]),
+    packages: Object.freeze(["tests/engine"]),
+    tests: Object.freeze({ skip: lasting }),
+  }),
+  lasting: Object.freeze({
+    steps: Object.freeze([]),
+    packages: Object.freeze(["tests/engine"]),
+    tests: Object.freeze({ run: lasting }),
   }),
   rest: Object.freeze({
     steps: Object.freeze([
@@ -64,10 +91,23 @@ export function assignCoreSteps(ids, parts = coreParts) {
   );
 }
 
+// Two parts share a package when one runs just the tests that the other skips.
+const shareTests = (sharing) => {
+  const run = sharing.flatMap(({ tests }) => tests?.run ?? []);
+  const skip = sharing.flatMap(({ tests }) => tests?.skip ?? []);
+  return (
+    sharing.length === 2 &&
+    run.length === 1 &&
+    skip.length === 1 &&
+    run[0] === skip[0]
+  );
+};
+
 /**
- * The packages of the root module, divided over the parts: each exactly once,
- * and no part without one, because `go test` without a package tests only the
- * current directory.
+ * The packages of the root module, divided over the parts: each in exactly one,
+ * or in two of which one skips just the tests that the other runs, and no part
+ * without one, because `go test` without a package tests only the current
+ * directory.
  */
 export function divideCorePackages(packages, parts = coreParts) {
   const names = Object.keys(parts);
@@ -80,9 +120,11 @@ export function divideCorePackages(packages, parts = coreParts) {
     const owners = names.filter((name) =>
       parts[name].packages?.some((prefix) => under(directory, prefix)),
     );
-    if (owners.length > 1)
+    if (owners.length > 1 && !shareTests(owners.map((name) => parts[name])))
       throw Error(`CORE_PACKAGE_IN_TWO_PARTS:${entry}:${owners.join(",")}`);
-    divided[owners[0] ?? rest[0]].push(entry);
+    if (owners.length === 1 && parts[owners[0]].tests)
+      throw Error("CORE_TESTS_NOT_DIVIDED:" + entry);
+    for (const name of owners.length ? owners : rest) divided[name].push(entry);
   }
   for (const name of names)
     if (!divided[name].length)
@@ -98,12 +140,15 @@ export function corePartSteps(steps, part, listPackages) {
   if (!Object.hasOwn(coreParts, part)) throw Error("CORE_PART_UNKNOWN:" + part);
   const owners = assignCoreSteps(steps.map((step) => step.id));
   const own = divideCorePackages(listPackages())[part];
+  const tests = Object.entries(coreParts[part].tests ?? {}).map(
+    ([flag, pattern]) => `-${flag}=${pattern}`,
+  );
   return steps
     .filter((step) => step.id === dividedStep || owners.get(step.id) === part)
     .map((step) => {
       if (step.id !== dividedStep) return step;
       if (step.args.at(-1) !== "./...") throw Error("CORE_RACE_STEP_CHANGED");
-      return { ...step, args: [...step.args.slice(0, -1), ...own] };
+      return { ...step, args: [...step.args.slice(0, -1), ...tests, ...own] };
     });
 }
 
@@ -130,7 +175,7 @@ export function coreTestSteps({ nested, node, go }) {
     {
       id: "root-go-race",
       executable: go,
-      args: ["test", "-p=2", "-race", "./..."],
+      args: ["test", "-p=2", "-race", goRaceTimeout, "./..."],
     },
     { id: "root-go-vet", executable: go, args: ["vet", "./..."] },
     {
