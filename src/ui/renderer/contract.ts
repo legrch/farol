@@ -121,6 +121,8 @@ export type Intent = Readonly<{
   inFlight?: true;
   /** A start that the owner's own confirmed Stop overtook: no failure. */
   cancelled?: true;
+  /** A later read showed what an unconfirmed settings write left. */
+  savedValueRead?: true;
   /** UI access observation; the original transport outcome is preserved. */
   workspaceReadback?: Readonly<{
     requestId: number;

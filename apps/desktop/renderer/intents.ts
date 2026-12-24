@@ -69,13 +69,12 @@ export function settledEdit(
   result: Intent | "unretained" | null,
   snapshot: WindowSnapshot,
 ) {
-  if (
-    !result ||
-    result === "unretained" ||
-    !result.id.startsWith("settings:computer.apply-workspace-edit:")
-  )
-    return null;
+  if (!result || result === "unretained") return null;
+  // A read answered this write: the window's own record says so.
   const current = snapshot.intents[result.id];
+  if (current?.savedValueRead) return current;
+  if (!result.id.startsWith("settings:computer.apply-workspace-edit:"))
+    return null;
   return current &&
     current !== result &&
     (current.state === "applied" || current.state === "refused")

@@ -32,6 +32,7 @@ export function unresolvedActions(
     .filter(
       (intent) =>
         unresolved(intent) &&
+        !intent.savedValueRead &&
         !fencesNothing(intent.id) &&
         !(
           intent.state === "pending" &&

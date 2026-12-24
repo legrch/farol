@@ -2,6 +2,8 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
+  GENERAL_WRITE,
+  outcomeUnconfirmed,
   supportExportAdmitted,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
@@ -641,8 +643,26 @@ export class WindowController implements RendererFacade {
       return;
     this.signin.observe();
   }
-  refreshReadback(): Promise<NativeRefreshResult> {
-    return this.readback.refresh();
+  async refreshReadback(): Promise<NativeRefreshResult> {
+    // Taken before the read: only a write that had ended by then is answered.
+    const write = this.state.intents[GENERAL_WRITE];
+    const receipt = await this.readback.refresh();
+    if (receipt.status === "adopted") this.answerGeneralWrite(write);
+    return receipt;
+  }
+  // The saved general settings were read, so an unconfirmed write of them holds
+  // nothing more. Nothing is sent again, and its own outcome stays as recorded.
+  private answerGeneralWrite(write: Intent | undefined): void {
+    if (
+      !write ||
+      !outcomeUnconfirmed(write) ||
+      this.state.intents[write.id] !== write
+    )
+      return;
+    this.commands.delete(write.id);
+    this.patch(
+      intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
+    );
   }
   reconcileWorkspaceReadback(
     receipt: NativeRefreshResult,

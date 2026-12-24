@@ -24,15 +24,22 @@ const browserCommands = new Set<Kind>([
   "chatgpt.toggle-sidebar",
 ]);
 
+/** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
+export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
+  return (
+    intent?.state === "unknown" || intent?.code === "SETTINGS_WRITE_FAILED"
+  );
+}
+
+/** A write of the general settings, which a read of the saved value answers. */
+export const GENERAL_WRITE = "settings:general.update:";
+
 /** The window's own Stop. Only one under way holds another. */
 export const STOP_INTENT = "settings:connector.stop:";
 export const STOP_UNCONFIRMED =
   "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.";
 export function unconfirmedStop(intent: Intent | undefined): boolean {
-  return (
-    intent?.id === STOP_INTENT &&
-    (intent.state === "unknown" || intent.code === "SETTINGS_WRITE_FAILED")
-  );
+  return intent?.id === STOP_INTENT && outcomeUnconfirmed(intent);
 }
 
 /**
@@ -47,7 +54,7 @@ export function fencesNothing(id: string): boolean {
 /** The window's intentions that may hold something else up. */
 export function fencingIntents(snapshot: WindowSnapshot): Intent[] {
   return Object.values(snapshot.intents).filter(
-    (intent) => !fencesNothing(intent.id),
+    (intent) => !fencesNothing(intent.id) && !intent.savedValueRead,
   );
 }
 
@@ -220,7 +227,7 @@ export function dependencyFences(
       (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
-    if (fencesNothing(intent.id)) return;
+    if (fencesNothing(intent.id) || intent.savedValueRead) return;
     if (attemptOutgrown(intent, snapshot, local)) return;
     if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
@@ -354,7 +361,9 @@ export function commandAllowed(
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
       (item) =>
         item?.state === "pending" ||
-        (item?.state === "unknown" && id !== STOP_INTENT),
+        (item?.state === "unknown" &&
+          id !== STOP_INTENT &&
+          !item.savedValueRead),
     )
   )
     return false;
