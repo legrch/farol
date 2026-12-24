@@ -1,7 +1,8 @@
 import type { RouteTurnCallbacks } from "../bridge/route.ts";
-import type { RouteTurnOwner, TurnRef } from "../provider/owner";
+import type { RoundRef, RouteTurnOwner, TurnRef } from "../provider/owner";
 import type { WritersEnded } from "./remote";
 import {
+  lost,
   remoteOwner,
   type RemoteTurnOwner,
   type RouteCancellation,
@@ -31,6 +32,11 @@ export type RouteTurns = Readonly<{
   // wrote since.
   mark: (threadId: string) => number;
   cancel: (threadId: string, epoch: number) => Promise<RouteCancellation>;
+  // Another Go core took over: the owner already given goes on over that one.
+  // Called once the core before it has ended and the tasks were read again.
+  // Every turn of the core before stays lost, and its thread is held until its
+  // page ends.
+  replace: () => void;
   // Quit. No turn is claimed or started from this call on; resolves once Go has
   // answered the end of every turn claimed before it, and says whether each of
   // those answers came.
@@ -104,15 +110,30 @@ function unconnected(): RouteTurnLink {
   };
 }
 
+// The turns of one Go core. Every core counts its turns and epochs from 1, so
+// what this process hands out is that number above `base`, the highest handed
+// out before the core was connected: a number up to the current base is of a
+// core that is gone, and no two cores share one.
+type Core = Readonly<{
+  base: number;
+  link: RouteTurnLink;
+  owner: RemoteTurnOwner;
+}>;
+
 export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
-  let remote: RemoteTurnOwner | null = null;
-  let link: RouteTurnLink | null = null;
+  let core: Core | null = null;
+  let highest = 0;
   let given: RouteTurnOwner | null = null;
-  // The claimed turns whose end Go has not answered.
+  let listener: (turn: TurnRef, round: RoundRef, code: string) => void = () =>
+    undefined;
+  // The threads being summarized, each with the core that took it.
+  const summaries = new Map<string, Core>();
+  // The claimed turns whose end Go has not answered, or whose page has not
+  // ended where their core is gone.
   const unended = new Set<TurnRef>();
-  // The thread of each received turn, the threads a turn was claimed on and
-  // whether the answer of a claimed turn's end was lost: kept for the whole
-  // run, since Quit may come long after.
+  // The thread of each received turn; and of the current core the threads a
+  // turn was claimed on and whether the answer of a claimed turn's end was
+  // lost: kept as long as it runs, since Quit may come long after.
   const threads = new Map<TurnRef, string>();
   const claimed = new Set<string>();
   const marks = new Map<string, number>();
@@ -120,15 +141,21 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   let closing: Promise<WritersEnded> | null = null;
   let allEnded = (): void => {};
 
+  const gone = (turn: TurnRef): boolean => turn <= (core?.base ?? 0);
+  // Quit waits for no turn of a core that can answer nothing.
+  const awaited = (): boolean => [...unended].some((turn) => !gone(turn));
+
   const end = (turn: TurnRef): void => {
-    if (unended.delete(turn) && unended.size === 0) allEnded();
+    if (unended.delete(turn) && !awaited()) allEnded();
   };
   // A lost answer ends the wait too: nothing of the turn is sent again. What Go
   // made of that end stays unknown.
   const ending = <T>(turn: TurnRef, answer: Promise<T>): Promise<T> =>
     answer
       .catch((error: unknown) => {
-        unconfirmed = true;
+        // What a core that is gone left was settled as the next one opened the
+        // tasks.
+        if (!gone(turn)) unconfirmed = true;
         throw error;
       })
       .finally(() => {
@@ -141,6 +168,108 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   const bump = (turn: TurnRef): void => {
     const thread = threads.get(turn);
     if (thread !== undefined) marks.set(thread, (marks.get(thread) ?? 0) + 1);
+  };
+
+  const connected = (): Core => {
+    const base = highest;
+    let link!: RouteTurnLink;
+    const owner: RemoteTurnOwner = remoteOwner({
+      connect: (callbacks) =>
+        (link = ports.connect(callbacks) ?? unconnected()),
+      desktop: {
+        ...ports.desktop,
+        stop: async (thread, epoch, bound) =>
+          owner === core?.owner
+            ? ports.desktop.stop(thread, base + epoch, bound)
+            : "outcome_unknown",
+      },
+    });
+    owner.watch((turn, round, code) => {
+      if (owner === core?.owner) listener(base + turn, round, code);
+    });
+    return { base, link, owner };
+  };
+
+  // The number this process hands out for one of a core's own. One that is gone
+  // hands out none: its late answer is lost.
+  const numbered = (from: Core, own: number): number => {
+    if (from !== core) throw lost();
+    highest = Math.max(highest, from.base + own);
+    return from.base + own;
+  };
+  // The current core's own number of a turn. What was asked about a turn of
+  // another core is never asked of this one.
+  const own = (turn: TurnRef): number => {
+    if (gone(turn)) throw lost();
+    return turn - core!.base;
+  };
+  const withEpoch = <T extends Readonly<{ kind: string; epoch?: number }>>(
+    from: Core,
+    answer: T,
+  ): T =>
+    answer.epoch === undefined
+      ? answer
+      : { ...answer, epoch: numbered(from, answer.epoch) };
+
+  // A page or a summary of a core that is gone still works on the thread.
+  const left = (thread: string): boolean =>
+    (summaries.get(thread) ?? core) !== core ||
+    [...unended].some((turn) => gone(turn) && threads.get(turn) === thread);
+
+  // The current core's owner, under the numbers this process hands out.
+  const overCores: RouteTurnOwner = {
+    receive: async (request) => {
+      // Nothing is taken: the host may ask again once the page has ended.
+      if (left(request.thread)) {
+        return { kind: "refused", code: "FAROL_PROVIDER_BUSY" };
+      }
+      const from = core!;
+      const receipt = await from.owner.receive(request);
+      return receipt.kind === "refused"
+        ? receipt
+        : { ...receipt, turn: numbered(from, receipt.turn) };
+    },
+    admit: async (turn, intent) => core!.owner.admit(own(turn), intent),
+    abandon: async (turn) => core!.owner.abandon(own(turn)),
+    claim: async (turn) => {
+      const from = core!;
+      const answer = await from.owner.claim(own(turn));
+      return answer.kind === "claimed" ? withEpoch(from, answer) : answer;
+    },
+    start: async (turn) => {
+      const from = core!;
+      const answer = await from.owner.start(own(turn));
+      return answer.kind === "started" ? withEpoch(from, answer) : answer;
+    },
+    refuse: async (turn, code) => core!.owner.refuse(own(turn), code),
+    call: async (turn, issue) => core!.owner.call(own(turn), issue),
+    output: async (turn, replay) => core!.owner.output(own(turn), replay),
+    deliver: async (turn, answer) => core!.owner.deliver(own(turn), answer),
+    broken: async (turn) => core!.owner.broken(own(turn)),
+    settle: async (turn, page) => core!.owner.settle(own(turn), page),
+    finish: async (turn, round) => core!.owner.finish(own(turn), round),
+    end: async (turn, cause, round) => core!.owner.end(own(turn), cause, round),
+    close: () => core!.owner.close(),
+    summarize: async (thread) => {
+      if (left(thread)) {
+        return { kind: "refused", code: "FAROL_COMPACTION_TURN_ACTIVE" };
+      }
+      const from = core!;
+      const answer = await from.owner.summarize(thread);
+      if (from !== core) throw lost();
+      if (answer.kind === "taken") summaries.set(thread, from);
+      return answer;
+    },
+    summarized: async (thread) => {
+      const from = summaries.get(thread) ?? core!;
+      summaries.delete(thread);
+      if (from !== core) throw lost();
+      await from.owner.summarized(thread);
+    },
+    held: (thread) => left(thread) || core!.owner.held(thread),
+    watch: (ended) => {
+      listener = ended;
+    },
   };
 
   const tracked = (owner: RouteTurnOwner): RouteTurnOwner => ({
@@ -194,7 +323,10 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       // Read by the page in the step that presses Send: a permit it holds then
       // is left unused and reported as withheld.
       return sends
-        ? { ...answer, sends: { ...sends, open: () => closing === null } }
+        ? {
+            ...answer,
+            sends: { ...sends, open: () => closing === null && !gone(turn) },
+          }
         : answer;
     },
     refuse: (turn, code) => {
@@ -209,29 +341,38 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
 
   return {
     owner: () => {
-      if (!given) {
-        remote = remoteOwner({
-          connect: (callbacks) =>
-            (link = ports.connect(callbacks) ?? unconnected()),
-          desktop: ports.desktop,
-        });
-        given = tracked(behindCloses(remote, ports.closeUnderWay));
-      }
-      return given;
+      core ??= connected();
+      return (given ??= tracked(behindCloses(overCores, ports.closeUnderWay)));
     },
-    turn: (threadId) => remote?.turn(threadId) ?? "none",
+    turn: (threadId) => {
+      const turn = core?.owner.turn(threadId) ?? "none";
+      return typeof turn === "number" ? core!.base + turn : turn;
+    },
     mark: (threadId) => marks.get(threadId) ?? 0,
     cancel: async (threadId, epoch) =>
-      remote ? remote.cancel(threadId, epoch) : "unavailable",
+      core && epoch > core.base
+        ? core.owner.cancel(threadId, epoch - core.base)
+        : "unavailable",
+    replace: () => {
+      // Nothing was connected: the first use connects the core of then.
+      if (!core) return;
+      const next = connected();
+      // Told while the numbers of its turns are still the current ones.
+      core.owner.retire();
+      core = next;
+      claimed.clear();
+      unconfirmed = false;
+      if (!awaited()) allEnded();
+    },
     close: () =>
       (closing ??= new Promise<void>((resolve) => {
         allEnded = resolve;
-        if (unended.size === 0) resolve();
+        if (!awaited()) resolve();
       }).then(async () => {
         // Go may still owe the task a write of a turn whose end it answered.
         // Where no turn was claimed there is none, and nothing is asked.
         if (claimed.size > 0) {
-          const drained = await link!.drain().catch(() => null);
+          const drained = await core!.link.drain().catch(() => null);
           if (drained?.status !== "done" || drained.value.owing) {
             unconfirmed = true;
           }

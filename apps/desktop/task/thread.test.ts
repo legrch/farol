@@ -13,6 +13,7 @@ function fixture() {
     dispose: vi.fn(),
   };
   const callerRelay = vi.fn(() => null);
+  const connectRouteTurns = vi.fn(() => null);
   const thread = assembleTaskThread({
     contextOwnerId: "owner",
     contextProviderProfileId: "profile",
@@ -23,8 +24,9 @@ function fixture() {
     liveTaskConversationUrls: new Map(),
     agent: agentCells(),
     callerRelay,
+    connectRouteTurns,
   } as unknown as ThreadAssemblyPorts);
-  return { thread, callerRelay };
+  return { thread, callerRelay, connectRouteTurns };
 }
 
 describe("task thread assembly", () => {
@@ -40,5 +42,13 @@ describe("task thread assembly", () => {
     await thread.contextHost.initializeRouteBRuntime();
     expect(thread.contextHost.routeB.get()).toBeNull();
     expect(callerRelay).not.toHaveBeenCalled();
+  });
+
+  it("moves the turns to another Go core through the context host", () => {
+    const { thread, connectRouteTurns } = fixture();
+    const owner = thread.routeTurns.owner();
+    thread.contextHost.replaceRouteTurns();
+    expect(connectRouteTurns).toHaveBeenCalledTimes(2);
+    expect(thread.routeTurns.owner()).toBe(owner);
   });
 });

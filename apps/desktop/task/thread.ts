@@ -131,5 +131,11 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     startRouteBRuntime,
   });
 
-  return { contextHost, routeBTaskLifecycle, routeTurns };
+  return {
+    // Main also moves the turns to a Go core that replaced another; the
+    // runtime keeps its address and token.
+    contextHost: { ...contextHost, replaceRouteTurns: routeTurns.replace },
+    routeBTaskLifecycle,
+    routeTurns,
+  };
 }

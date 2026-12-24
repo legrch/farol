@@ -4,6 +4,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { admitted, scriptedLink, started } from "../../../tests/support/link";
+import type { RouteTurnCallbacks } from "../bridge/route";
+import type { Replay } from "../provider/owner";
+import type { RouteTurnLink } from "../provider/remote";
+import {
+  startRouteBRuntime,
+  type RouteBConversationSurface,
+} from "../runtime/route";
 import { createRouteTurns } from "./turns";
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -376,5 +383,362 @@ describe("Quit over Go's turns", () => {
       expect(moved(), method).toBe(true);
     }
     expect(h.turns.mark("other")).toBe(0);
+  });
+});
+
+// Two Go cores, one after the other. Each scripted one counts its turns and
+// epochs from 1, as a new Go process does.
+describe("a Go core that replaced another", () => {
+  function core() {
+    const go = scriptedLink();
+    let callbacks!: RouteTurnCallbacks;
+    return {
+      ...go,
+      callbacks: () => callbacks,
+      connect: (heard: RouteTurnCallbacks): RouteTurnLink => {
+        callbacks = heard;
+        return go.link;
+      },
+    };
+  }
+
+  function twoCores() {
+    const before = core();
+    const after = core();
+    let current = before;
+    const connect = vi.fn((heard: RouteTurnCallbacks) =>
+      current.connect(heard),
+    );
+    const stop = vi.fn(async () => "cancelled" as const);
+    const turns = createRouteTurns({
+      connect,
+      closeUnderWay: () => null,
+      desktop: { stop, tasksChanged: () => undefined },
+    });
+    const replace = () => {
+      current = after;
+      turns.replace();
+    };
+    return { before, after, connect, stop, turns, replace };
+  }
+
+  const unknown = "FAROL_TURN_STATE_UNKNOWN";
+  const replay: Replay = {
+    key: "1".repeat(64),
+    binding: "b".repeat(64),
+    unreadable: false,
+    calls: [],
+    outputs: [],
+  };
+
+  it("never takes the end of the old core's turn 1 for its own turn 1", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "old");
+    h.replace();
+    const now = await started(owner, "new");
+    const settle = vi.spyOn(h.after.link, "settle");
+    expect(now).not.toBe(old);
+
+    await expect(owner.settle(old, completed)).rejects.toThrow(unknown);
+    expect(settle).not.toHaveBeenCalled();
+    expect(owner.held("new")).toBe(true);
+    expect(h.turns.turn("new")).not.toBe("none");
+
+    await owner.settle(now, completed);
+    // Both cores number their first turn 1.
+    expect(settle).toHaveBeenCalledExactlyOnceWith(1, completed);
+    expect(owner.held("new")).toBe(false);
+  });
+
+  it("asks no core anything about a turn of the old one", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "old");
+    h.replace();
+    await started(owner, "new");
+    const sent = [h.before.sent.length, h.after.sent.length];
+    const issue = { entropy: "1".repeat(16), digest: "c".repeat(64) };
+    for (const [name, call] of Object.entries({
+      admit: () => owner.admit(old, "1".repeat(64)),
+      abandon: () => owner.abandon(old),
+      claim: () => owner.claim(old),
+      start: () => owner.start(old),
+      call: () => owner.call(old, issue),
+      output: () => owner.output(old, replay),
+      deliver: () => owner.deliver(old, true),
+      broken: () => owner.broken(old),
+      finish: () => owner.finish(old, 1),
+      end: () => owner.end(old, "lost", 1),
+      refuse: () => owner.refuse(old, "TASK_SURFACE_UNREACHABLE"),
+      settle: () => owner.settle(old, completed),
+    })) {
+      await expect(call(), name).rejects.toThrow(unknown);
+    }
+    expect([h.before.sent.length, h.after.sent.length]).toEqual(sent);
+  });
+
+  it("names its epochs apart from the old core's for a Cancel and a Stop", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "thread");
+    const oldEpoch = h.turns.turn("thread") as number;
+    const oldStop = h.before.callbacks().stop;
+    h.replace();
+    // The old page ended, and the same thread takes a turn of the new core.
+    await owner.settle(old, completed).catch(() => undefined);
+    await started(owner, "thread");
+    const epoch = h.turns.turn("thread") as number;
+    expect(epoch).not.toBe(oldEpoch);
+    const cancel = vi.spyOn(h.after.link, "cancel");
+
+    // A Cancel taken for the old turn reaches no turn of the new core.
+    await expect(h.turns.cancel("thread", oldEpoch)).resolves.toBe(
+      "unavailable",
+    );
+    expect(cancel).not.toHaveBeenCalled();
+    await expect(h.turns.cancel("thread", epoch)).resolves.toBe("cancelled");
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("thread", 1);
+
+    // Each core asks to stop its epoch 1.
+    await expect(oldStop("thread", 1)).resolves.toBe("outcome_unknown");
+    expect(h.stop).not.toHaveBeenCalled();
+    await expect(h.after.callbacks().stop("thread", 1)).resolves.toBe(
+      "cancelled",
+    );
+    expect(h.stop).toHaveBeenCalledExactlyOnceWith(
+      "thread",
+      epoch,
+      expect.anything(),
+    );
+  });
+
+  it("gives no number to a late answer of the old core", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const claiming = await admitted(owner, "claiming");
+    const begin = h.before.hold("begin");
+    const claim = owner.claim(claiming);
+    const receive = h.before.hold("receive");
+    const received = admitted(owner, "received");
+    h.replace();
+    receive();
+    begin();
+    await expect(received).rejects.toThrow(unknown);
+    await expect(claim).rejects.toThrow(unknown);
+    // Only its claimed turn may have a page, so only that thread is held.
+    expect(owner.held("received")).toBe(false);
+    expect(owner.held("claiming")).toBe(true);
+  });
+
+  it("tells each host of the old core's turns once that its end is unknown", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const heard = vi.fn();
+    owner.watch(heard);
+    const old = await started(owner, "old");
+    const late = h.before.callbacks();
+    h.replace();
+    expect(heard).toHaveBeenCalledExactlyOnceWith(old, 1, unknown);
+
+    const now = await started(owner, "new");
+    late.ended(1, 1, "FAROL_TURN_EXPIRED");
+    expect(heard).toHaveBeenCalledOnce();
+    h.after.callbacks().ended(1, 1, "FAROL_TURN_EXPIRED");
+    expect(heard).toHaveBeenLastCalledWith(now, 1, "FAROL_TURN_EXPIRED");
+  });
+
+  it("holds the thread of an old page until that page ends", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "thread");
+    // A turn that was never claimed has no page.
+    await admitted(owner, "waiting");
+    h.replace();
+    expect(owner.held("thread")).toBe(true);
+    expect(owner.held("waiting")).toBe(false);
+    await expect(
+      owner.receive({
+        thread: "thread",
+        identity: "2".repeat(64),
+        key: "2".repeat(64),
+        binding: "b".repeat(64),
+        mentions: [],
+      }),
+    ).resolves.toEqual({ kind: "refused", code: "FAROL_PROVIDER_BUSY" });
+    await expect(owner.summarize("thread")).resolves.toEqual({
+      kind: "refused",
+      code: "FAROL_COMPACTION_TURN_ACTIVE",
+    });
+    expect(h.after.sent).toEqual([]);
+
+    await expect(owner.settle(old, completed)).rejects.toThrow(unknown);
+    expect(owner.held("thread")).toBe(false);
+    await started(owner, "thread");
+    expect(h.after.sent).toEqual(["receive", "admit", "begin", "start"]);
+  });
+
+  it("does not end its own summary with the old core's of the same thread", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    await owner.summarize("thread");
+    h.replace();
+    expect(owner.held("thread")).toBe(true);
+    await expect(owner.summarize("thread")).resolves.toMatchObject({
+      kind: "refused",
+    });
+    await expect(owner.summarized("thread")).rejects.toThrow(unknown);
+    expect(owner.held("thread")).toBe(false);
+    expect(h.after.sent).toEqual([]);
+
+    await owner.summarize("thread");
+    expect(owner.held("thread")).toBe(true);
+    await owner.summarized("thread");
+    expect(owner.held("thread")).toBe(false);
+    expect(h.after.sent).toEqual(["summarize", "summarized"]);
+  });
+
+  it("lets an old page press Send no more", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const turn = await admitted(owner);
+    await owner.claim(turn);
+    const start = await owner.start(turn);
+    if (start.kind !== "started") throw new Error("FIXTURE_NOT_STARTED");
+    expect(start.sends!.open!()).toBe(true);
+    h.replace();
+    expect(start.sends!.open!()).toBe(false);
+    await expect(start.sends!.ask()).resolves.toEqual({ kind: "lost" });
+    expect(h.before.sent).not.toContain("grant");
+  });
+
+  it("answers Quit for the turns of the new core only", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const ended = await started(owner, "ended");
+    await started(owner, "open");
+    h.before.hold("settle")(lost);
+    await owner.settle(ended, completed).catch(() => undefined);
+    h.replace();
+    const now = await started(owner, "new");
+    await owner.settle(now, completed);
+    // The page of `open` still runs; no core can answer its end.
+    await expect(h.turns.close()).resolves.toEqual({
+      tasks: new Set(["new"]),
+      unconfirmed: false,
+    });
+    expect(h.before.sent).not.toContain("drain");
+    expect(h.after.sent.filter((method) => method === "drain")).toHaveLength(1);
+  });
+
+  it("ends a Quit that waited for a turn of the old core", async () => {
+    const h = twoCores();
+    await started(h.turns.owner());
+    const ended = vi.fn();
+    void h.turns.close().then(ended);
+    await flush();
+    expect(ended).not.toHaveBeenCalled();
+    h.replace();
+    await flush();
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      tasks: new Set(),
+      unconfirmed: false,
+    });
+  });
+
+  it("connects nothing before the runtime took its owner", async () => {
+    const h = twoCores();
+    h.replace();
+    expect(h.connect).not.toHaveBeenCalled();
+    await started(h.turns.owner());
+    expect(h.connect).toHaveBeenCalledOnce();
+    expect(h.after.sent).not.toEqual([]);
+  });
+
+  it("serves a running host at the same address and token", async () => {
+    const h = twoCores();
+    let release!: () => void;
+    const oldPage = new Promise<void>((resolve) => (release = resolve));
+    const surface = (thread: string): RouteBConversationSurface => ({
+      runReadonlyTask: async (_prompt, _attachments, observer) => {
+        if (thread === "old") await oldPage;
+        await observer.onTextDelta?.({
+          sequence: 1,
+          delta: thread,
+          text: thread,
+          observedCharacters: thread.length,
+        });
+        return {
+          state: "completed",
+          outputText: thread,
+        } as Awaited<ReturnType<RouteBConversationSurface["runReadonlyTask"]>>;
+      },
+    });
+    const runtime = await startRouteBRuntime({
+      owner: h.turns.owner(),
+      ready: () => true,
+      compaction: {
+        compact: async () => {
+          throw new Error("FIXTURE_NOT_ASKED");
+        },
+      },
+      surfaces: {
+        admit: async (thread) => ({
+          ok: true,
+          open: async () => ({ ok: true, surface: surface(thread) }),
+          release: () => undefined,
+        }),
+      },
+    });
+    const { baseUrl, token } = runtime.endpoint;
+    const post = async (thread: string) => {
+      const response = await fetch(`${baseUrl}/responses`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "chatgpt",
+          stream: true,
+          store: false,
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "go" }],
+            },
+          ],
+          tools: [],
+          client_metadata: {
+            session_id: thread,
+            thread_id: thread,
+            turn_id: `turn-${thread}`,
+            root_turn_id: `turn-${thread}`,
+          },
+        }),
+      });
+      return response.text();
+    };
+    try {
+      const old = post("old");
+      await vi.waitFor(() => expect(h.before.sent).toContain("start"));
+      h.replace();
+      await expect(old).resolves.toContain(unknown);
+      expect(runtime.owns("old")).toBe(true);
+
+      const answer = post("new");
+      release();
+      await expect(answer).resolves.toContain("event: response.completed");
+      await vi.waitFor(() => expect(runtime.owns("old")).toBe(false));
+      // Only the new turn's own calls reached the new core.
+      expect(h.after.sent.filter((method) => method === "settle")).toHaveLength(
+        1,
+      );
+      expect(h.before.sent).not.toContain("settle");
+    } finally {
+      release();
+      await runtime.close();
+    }
   });
 });

@@ -535,6 +535,14 @@ request reaches one, since Farol's tasks are not open then.
 `apps/desktop/provider/remote.ts` is that `RouteTurnOwner` over the bridge, and
 the provider adapter serves it or the TypeScript one without asking which it has.
 
+A Go core counts its turns and epochs from 1, so `task/turns.ts` hands out its
+own numbers, which only grow, and knows the current core's from them. When
+another core replaces one (`contextHost.replaceRouteTurns`; nothing calls it
+yet), the runtime keeps its address and token. Each host of the old core's turns
+hears `FAROL_TURN_STATE_UNKNOWN`, and nothing about those turns is sent to
+either core. A thread whose old page or summary still runs takes no request and
+no summary until that ends. The context controller is read at each compaction.
+
 The task of a thread's turn is Go's to write, and `Begin` writes it, so the
 runtime runs a turn in this order (`apps/desktop/runtime/route.ts`,
 `runtime/lifecycle.ts`):
