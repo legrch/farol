@@ -472,4 +472,23 @@ describe("the embedded page when something goes wrong", () => {
     expect(h.surfaces).toHaveLength(2);
     expect(h.route.pageLost()).toBe(false);
   });
+
+  it("stays loaded after a navigation that ends without a new page", async () => {
+    const h = embeddedPage();
+    await h.route.open();
+    // A download, or a redirect the policy refused: nothing commits.
+    h.page().webContents.emit(
+      "did-start-navigation",
+      {},
+      "https://chatgpt.com/backend-api/files/1",
+      false,
+      true,
+    );
+    expect(h.route.loadState()).toBe("failed");
+    h.page().webContents.emit("did-stop-loading");
+    expect([h.route.loadState(), h.states.at(-1)]).toEqual([
+      "loaded",
+      "loaded",
+    ]);
+  });
 });

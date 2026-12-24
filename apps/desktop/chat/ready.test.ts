@@ -177,6 +177,7 @@ describe("the readiness listeners", () => {
       "console-message",
       "did-navigate-in-page",
       "render-process-gone",
+      "did-stop-loading",
     ]);
   });
 });

@@ -51,6 +51,7 @@ export type ReadinessContents = Readonly<{
       isMainFrame: boolean,
     ) => void,
   ): unknown;
+  on(event: "did-stop-loading", listener: () => void): unknown;
   on(
     event: "did-navigate",
     listener: (event: unknown, url: string) => void,
@@ -186,7 +187,7 @@ function installWait() {
 /**
  * Registers the readiness, load-state and submission-gate listeners on the
  * route's contents, in this order: redirect, navigate, dom-ready, start,
- * fail, finish, console, in-page navigation, renderer gone. A full navigation
+ * fail, finish, console, in-page navigation, renderer gone, stopped. A full navigation
  * waits for its commit; a failure or a cancelled earlier navigation never
  * describes the successor's document; the submission gate is installed before
  * a finished load is trusted, and a gate that fails blocks the surface. An
@@ -382,6 +383,21 @@ export function trackRouteReadiness(
     state.setLoad("failed");
     events.loadState("failed");
     surface.hide();
+  });
+  // A navigation that ends with no new document and no failure (a download, a
+  // refused redirect) leaves the old page where it was.
+  contents.on("did-stop-loading", () => {
+    if (
+      options.requireApp() ||
+      !owns() ||
+      !state.awaitingCommit() ||
+      state.loadFailed() ||
+      !allowed(contents.getURL())
+    )
+      return;
+    state.setAwaitingCommit(false);
+    state.setLoad("loaded");
+    events.loadState("loaded");
   });
 }
 
