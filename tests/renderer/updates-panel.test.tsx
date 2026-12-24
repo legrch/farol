@@ -434,6 +434,10 @@ it.each([
 it.each([
   ["UPDATE_BROWSER_OPEN", null],
   ["UPDATE_BROWSER_DRAFT", null],
+  [
+    "UPDATE_CONNECTOR_ACTIVE",
+    "Wait for the connection action in progress to finish before restarting.",
+  ],
 ] as const)("explains a restart held by %s", async (blockedBy, message) => {
   const f = await owner({ ...ready, blockedBy });
   let emit!: (state: unknown) => void;
