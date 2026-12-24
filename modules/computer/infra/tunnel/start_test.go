@@ -195,7 +195,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{}) {
 		t.Fatalf("state: %+v, %d spawns", h.supervisor.State(), h.spawned())
 	}
-	if err := h.supervisor.Left(context.Background()); !errors.Is(err, errStopUnconfirmed) {
+	if err := h.supervisor.Left(context.Background()); !errors.Is(err, errClientHeld) {
 		t.Fatalf("the client that is left is not seen: %v", err)
 	}
 	// No Stop is confirmed while that client lives, none signals it and none is

@@ -160,6 +160,19 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
+A command holds its output in memory while it runs and until its publication is
+acknowledged. Then, once the audit details are projected from it, both copies go,
+the retained result's and the child's. The attempt keeps the facts, the digest of
+the stored result and the digest of each 32 KiB chunk of each stream, and a read
+under the same read authority takes from the store only the chunks its window
+holds: a read after the release answers the bytes that were published. A wrong
+handle or an offset past the end is refused before the store is read. A store
+that cannot be read, lacks the result or holds other bytes for the window answers
+UNKNOWN, never empty output. The kept digests prove the bytes, so this read also
+answers while the journal's writer is fenced by an unrelated uncertain write; the
+fence stays, and a cold read of a result stays behind it. An unpublished command
+keeps its output, and nothing caps what the store holds on disk.
+
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
@@ -884,7 +897,7 @@ states what it may call:
 
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
 of one connection run beside each other, eight at a time. A ninth waits its turn,
-and the core reads nothing more of the connection until it has one. Each still
+and nothing sent after it but the member's waiting read starts before. Each still
 takes its own authority check, lease and record, and answers come in the order
 the reads end, told apart by the request ID.
 
@@ -893,8 +906,12 @@ effect start once the five shared reads sent before them have ended. An effect
 waits for no other read: the retained mutation read
 (`computer.workspace.mutation.read`) and the process read
 (`computer.process.read`) are as before, and so are effects among themselves and
-the member's waiting read and log calls. The host pipe serves the five reads one
-at a time.
+the member's log calls. The host pipe serves the five reads one at a time.
+
+The member's waiting read waits for none of these. The core reads the connection
+beside its calls, up to 32 that wait for their turn, which is as many as the
+process leaves unanswered, and starts that read as soon as it arrives
+(`Method.Ahead` in `transport/desktop/server.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,
@@ -924,7 +941,11 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   need the join alone. A refused lookup in that log reaches the tool answer with
   its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
-  process. It is bounded and asked again; when it fails the process closes.
+  process. It is bounded and asked again; when it fails the process closes. A Stop
+  is heard at once whatever the process has under way, also a call that runs alone
+  or an effect that waits for reads. The Stop is confirmed where that work ends
+  and the process leaves within the five seconds the Stop waits; a longer call
+  leaves it unconfirmed (`tests/engine/hears_test.go`).
 - `computer.member.leave` ends the membership and is refused while calls are
   under way; the process asks again for two seconds, and only one that left says
   on its stderr that it drained. A connection that ends without it is a member

@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, nativeImage } from "electron";
+import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
 import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
@@ -29,6 +29,7 @@ import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
+import { bindPageNotice } from "../chat/notice";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
@@ -269,6 +270,13 @@ export function composeStatus(
     return contextFixture().runContextFixtureControl(taskId, action);
   }
 
+  const answerPageNotice = bindPageNotice(base.pageNotice, {
+    window: cells.view.window.get,
+    applyLayout: () => done.applyLayout(),
+    openExternal: (url) => shell.openExternal(url),
+    again: () => cells.chat.route.get()?.reloadPage(),
+  });
+
   function installIpc(): void {
     createIpc({
       ipcMain,
@@ -306,6 +314,7 @@ export function composeStatus(
       selectedTaskId: cells.surface.selectedTaskId.get,
       chatGptRoute: cells.chat.route.get,
       liveTaskRoutes: done.liveTaskRoutes,
+      pageNotice: answerPageNotice,
       applyRendererLayout: done.applyRendererLayout,
     }).install();
   }
