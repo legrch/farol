@@ -520,6 +520,12 @@ export function AddToChatGPT({
                   if (waitingForConfirmation) void checkConfirmation();
                   else if (gate.action?.kind === "refresh")
                     void actions.refresh();
+                  else if (gate.action?.kind === "chatgpt")
+                    facade.navigate({
+                      area: "chatgpt",
+                      taskId: "",
+                      connectionCheckReturn: true,
+                    });
                   else
                     void actions.run({
                       kind: "onboarding.open-help",

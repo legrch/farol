@@ -1089,3 +1089,25 @@ describe("a refused workspace check names its reason", () => {
     expect(result.cause).toContain(text);
   });
 });
+
+describe("a refused ChatGPT check on the last step", () => {
+  const refusedWith = async (code: string) => {
+    const h = await mount({ step: "attachment" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "attachment",
+      "success-current",
+    );
+    const id = "settings:connector.verify-app:";
+    return setupStepCheck(
+      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+      "attachment",
+    );
+  };
+  it("offers ChatGPT itself when it is signed out", async () => {
+    const result = await refusedWith("CHATGPT_SIGN_IN_REQUIRED");
+    expect((result.action ?? result.actionError?.action)?.label).toBe(
+      "Open ChatGPT",
+    );
+  });
+});

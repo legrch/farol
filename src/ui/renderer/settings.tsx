@@ -359,6 +359,12 @@ export function Settings({
         )}
       </div>
     );
+  const openChatGpt = () =>
+    facade.navigate({
+      area: "chatgpt",
+      taskId: "",
+      connectionCheckReturn: true,
+    });
   const props: PageProps = {
     snapshot,
     facade,
@@ -434,6 +440,7 @@ export function Settings({
                   className="text-button"
                   onClick={() => {
                     if (gate.action?.kind === "refresh") void actions.refresh();
+                    else if (gate.action?.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
@@ -452,13 +459,16 @@ export function Settings({
               <button
                 type="button"
                 className="text-button"
-                onClick={() =>
-                  void actions.run({
-                    kind: "onboarding.open-help",
-                    destination:
-                      gate.actionError?.action.destination ?? "setup-guide",
-                  })
-                }
+                onClick={() => {
+                  if (gate.actionError?.action.kind === "chatgpt")
+                    openChatGpt();
+                  else
+                    void actions.run({
+                      kind: "onboarding.open-help",
+                      destination:
+                        gate.actionError?.action.destination ?? "setup-guide",
+                    });
+                }}
               >
                 {gate.actionError.action.label}
               </button>
