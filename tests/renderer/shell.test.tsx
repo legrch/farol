@@ -1105,6 +1105,15 @@ it.each([
     expect(dialog.textContent).not.toContain("Restart is blocked");
     expect(dialog.textContent).not.toContain(blockedBy);
     expect(dialog.querySelector(".update-block")).toBeNull();
+    // Install and Relaunch closes tabs and drafts itself, nothing else.
+    const held = {
+      UPDATE_BROWSER_BUSY: "Wait for the active ChatGPT response",
+      UPDATE_BROWSER_STATE_UNKNOWN: "could not confirm that ChatGPT is idle",
+    }[blockedBy];
+    expect(dialog.querySelector(".update-issue")?.textContent ?? "").toContain(
+      held ?? "",
+    );
+    expect(dialog.querySelector(".update-issue") === null).toBe(!held);
     const pending = deferred<unknown>();
     vi.mocked(f.api.installedUpdate).mockReturnValueOnce(pending.promise);
     const install = button(dialog, "Install and Relaunch");
