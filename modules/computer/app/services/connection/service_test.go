@@ -192,6 +192,12 @@ func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
+func (s starts) Inherit(restarts connector.Restarts, successor bool) {
+	if successor || restarts != (connector.Restarts{}) {
+		s.note("inherit")
+	}
+}
+
 func (s starts) Waited() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1,6 +1,7 @@
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import type { ConnectionBridge } from "../bridge/connection";
+import type { ComputerConnectorRestart } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import type { StartupStage } from "../host/single";
 import type { ConnectorStops } from "./stops";
@@ -27,6 +28,8 @@ export type ConnectorResumePorts = Readonly<{
     previousRunClean: boolean;
     /** False when the drifted-workspace withdrawal did not settle. */
     settled: boolean;
+    /** The starts of a lost connector that the cores before this one made. */
+    restarts?: readonly ComputerConnectorRestart[];
   }>;
   stops: Pick<ConnectorStops, "settle" | "answered" | "launch">;
   /**

@@ -1,5 +1,6 @@
 import { app } from "electron";
 import { performance } from "node:perf_hooks";
+import type { ComputerConnectorRestart } from "../bridge/wire";
 import { recoverWithin, reopenedLedger } from "../chat/recover";
 import type { DesktopGoCore } from "../core/host";
 import { launchSettings } from "../core/launch";
@@ -36,6 +37,10 @@ export function composeRestart(
   // The connector ran under an engine of this run, which is what makes the next
   // one its successor: a connection an unclean earlier run left is not resumed.
   let connected = false;
+  // What the engines of this run started of a lost connector counts on, so that
+  // a new engine gives it no more starts. One that was not told of them yet says
+  // none.
+  let restarts: readonly ComputerConnectorRestart[] = [];
 
   const recoverRecords = (current: () => void) =>
     recoverEngineRecords(
@@ -72,6 +77,8 @@ export function composeRestart(
     steps: {
       withdraw: (old) => {
         connected ||= cells.connector.runtime.get()?.isRunning() === true;
+        const taken = old.connection.seen?.restarts;
+        if (taken?.length) restarts = taken;
         old.withdrawBrowser();
       },
       pending: () =>
@@ -110,6 +117,7 @@ export function composeRestart(
       resume: (settled) =>
         resumeConnector(base, done, admission, settled, {
           connected,
+          restarts,
           cancelled: () => desktopAdmission.quitInProgress,
         }),
     },

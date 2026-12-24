@@ -163,6 +163,8 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
 - The connector is given back where it ran under the lost engine, or where the
   run of the app before this one ended cleanly and left it saved; and only once
   every Stop of the owner, and every change that stops it, was answered as done.
+  Giving it back counts with the starts of a connector that keeps being lost: at
+  most three in ten minutes over all engines of the run, then the owner starts it.
 - A Stop that was not done, and a change whose engine was lost before its answer,
   is made anew as a Stop: before the new engine is told that it may resume, it is
   asked for an owner's Stop of its own, with an operation of its own. Done, it

@@ -284,6 +284,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		answer.RetryAt = reopens
 		return answer
 	}
+	// The connector may be what ends the core each time. What the lost one ran
+	// does not run any more, and only the owner starts it again.
+	if resume && !s.succession() {
+		a.withdrawSaved()
+		return a.end(connector.RefusedRecovery)
+	}
 	// A repair ends what is there; so does a start over the session which one
 	// with a client that is gone left open.
 	binding, open := deps.Session.Binding()

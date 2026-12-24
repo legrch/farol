@@ -26,7 +26,7 @@ func (s Starts) State() capability.ConnectionState {
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
 		Recovering: held.Recovering,
-		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping}
+		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping, Restarts: held.Restarts}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
@@ -63,6 +63,12 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 		return capability.ConnectionStopped{ConnectionAnswer: lost(connector.RefusedStopUnconfirmed)}
 	}
 	return capability.ConnectionStopped{ConnectionAnswer: answered(result.Outcome), Left: result.Left}
+}
+
+// Inherit counts what the cores before this one started. It changes the owner's
+// memory alone.
+func (s Starts) Inherit(restarts connector.Restarts, successor bool) {
+	_, _ = s.Owner.Inherit(context.Background(), start.InheritCommand{Restarts: restarts, Successor: successor})
 }
 
 // Waited takes what a resume's start left to settle.

@@ -92,8 +92,10 @@ describe("the launch resume", () => {
     const h = harness("done", "started");
     h.ports.launch.previousRunClean = false;
     h.ports.ran = true;
+    Object.assign(h.ports.launch, { restarts: [{ atMillis: "1" }] });
     await h.run();
     const launch = { ...h.ports.launch, successor: true };
+    expect(launch).toHaveProperty("restarts");
     expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
     expect(validate("ComputerResumeSignal", { kind: "launch", launch })).toBe(
       true,

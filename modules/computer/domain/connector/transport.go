@@ -83,9 +83,13 @@ const SupervisedLimit = 64
 
 // A runtime that keeps being lost is not started again without end.
 const (
-	restartLimit  = 3
+	RestartLimit  = 3
 	restartWindow = 10 * time.Minute
 )
+
+// Restarts are the times of the starts that Farol made of a lost connector, in
+// milliseconds, the earliest first and zero where there is none.
+type Restarts [RestartLimit]int64
 
 // Supervision counts what the observations of the transport may still do. Sleep
 // expires an observation; Stop, a settings change, an update and Quit also end
@@ -127,14 +131,34 @@ func (s *Supervision) Fresh(key string) bool {
 }
 
 // Restart takes one of the starts a recovery may still make at now: at most
-// restartLimit within restartWindow. A refused one is not counted.
+// RestartLimit within restartWindow. A refused one is not counted.
 func (s *Supervision) Restart(now time.Time) bool {
 	s.restarted = slices.DeleteFunc(s.restarted, func(at time.Time) bool { return now.Sub(at) >= restartWindow })
-	if len(s.restarted) >= restartLimit {
+	if len(s.restarted) >= RestartLimit {
 		return false
 	}
 	s.restarted = append(s.restarted, now)
 	return true
+}
+
+// Restarts are the starts taken, for the process after this one.
+func (s *Supervision) Restarts() Restarts {
+	var taken Restarts
+	for number, at := range s.restarted {
+		taken[number] = at.UnixMilli()
+	}
+	return taken
+}
+
+// Inherit counts the starts that the processes before this one took, before any
+// is taken here. A clock that was set back makes none of them later than now.
+func (s *Supervision) Inherit(taken Restarts, now time.Time) {
+	s.restarted = nil
+	for _, at := range taken {
+		if at != 0 {
+			s.restarted = append(s.restarted, time.UnixMilli(min(at, now.UnixMilli())))
+		}
+	}
 }
 
 // Spend takes the one action on a runtime; false where it was taken already or

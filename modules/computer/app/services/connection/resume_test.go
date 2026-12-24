@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
@@ -23,6 +24,17 @@ func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
 	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Unknown || got.Code == "" {
 		t.Fatal(got, err)
 	}
+}
+
+// What the cores before this one started is counted before anything is started.
+func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
+	w := &world{run: "started"}
+	s := serve(t, w)
+	command := LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{Successor: true}, Restarts: connector.Restarts{1}}
+	if _, err := s.Launch(context.Background(), command); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, "inherit", "launch")
 }
 
 func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {

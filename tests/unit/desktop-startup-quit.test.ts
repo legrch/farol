@@ -547,7 +547,7 @@ function fixture(
     shellAvailable: false,
     documents: {},
     connection: {
-      seen: undefined,
+      seen: { restarts: [{ atMillis: "1" }] },
       resume: async (signal: unknown) => {
         resumes.push(signal);
         return { status: "done", answer: { outcome: "skipped" } };
@@ -1538,7 +1538,12 @@ describe("a core that is lost", () => {
     expect(f.resumes).toHaveLength(2);
     expect(f.resumes[0]).not.toHaveProperty("launch.successor");
     expect(f.resumes[1]).toMatchObject({
-      launch: { settled: true, successor: true },
+      launch: {
+        settled: true,
+        successor: true,
+        // What the lost engine started of a lost connector counts on.
+        restarts: [{ atMillis: "1" }],
+      },
     });
   });
 

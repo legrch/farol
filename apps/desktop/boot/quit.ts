@@ -1,6 +1,7 @@
 import { app, session } from "electron";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
+import type { ComputerConnectorRestart } from "../bridge/wire";
 import { startConnectorResume } from "../connector/launch";
 import { assembleQuit } from "../host/quit";
 import type { Sequence } from "../host/sequence";
@@ -114,6 +115,7 @@ export function resumeConnector(
   driftSettled: boolean,
   replaced?: Readonly<{
     connected: boolean;
+    restarts: readonly ComputerConnectorRestart[];
     cancelled: () => boolean;
   }>,
 ): void {
@@ -128,6 +130,7 @@ export function resumeConnector(
       buildEnvironment,
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
+      ...(replaced ? { restarts: replaced.restarts } : {}),
     },
     stops: connectorStops,
     ran: replaced?.connected ?? false,

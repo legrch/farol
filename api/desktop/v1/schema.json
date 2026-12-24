@@ -9051,7 +9051,14 @@
           "optional": true
         },
         "keepsStopping": { "type": "boolean" },
+        "restarts": { "type": "ComputerConnectorRestart[]", "maxItems": 3 },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
+      }
+    },
+    "ComputerConnectorRestart": {
+      "type": "object",
+      "fields": {
+        "atMillis": { "type": "decimal" }
       }
     },
     "ComputerConnectorSignal": {
@@ -9076,7 +9083,12 @@
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
         "settled": { "type": "boolean" },
-        "successor": { "type": "boolean", "optional": true }
+        "successor": { "type": "boolean", "optional": true },
+        "restarts": {
+          "type": "ComputerConnectorRestart[]",
+          "maxItems": 3,
+          "optional": true
+        }
       }
     },
     "ComputerResumeSignal": {

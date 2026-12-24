@@ -104,6 +104,7 @@ const seen = (
   reserved: false,
   restoring: false,
   keepsStopping: false,
+  restarts: [],
   reports: [],
   ...over,
 });

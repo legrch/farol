@@ -537,7 +537,12 @@ slot](#the-task-slot-in-checks-and-verifications).
   start a connector. A later one still records the lost one stopped, then answers
   `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
   again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
-  Home and Setup tell the owner why nothing is started.
+  Home and Setup tell the owner why nothing is started. The limit is one for all
+  engines of an app run: `observe` tells the times of the starts that count
+  (`restarts`), the desktop hands them to the engine that takes the place of a lost
+  one, and the start by which that engine gives the connection back counts too.
+  Where none is left it is refused with the same code, and the runtime saved as
+  running is saved as stopped.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 

@@ -13,8 +13,12 @@ const (
 	runUnknown = "unknown"
 )
 
-// LaunchCommand says that the desktop finished its start.
-type LaunchCommand struct{ capability.ConnectionLaunch }
+// LaunchCommand says that the desktop finished its start. Restarts are the starts
+// of a lost connector that the cores before this one made.
+type LaunchCommand struct {
+	capability.ConnectionLaunch
+	Restarts connector.Restarts
+}
 
 // LaunchResult is what the launch's own resume came to. Run is empty where it
 // was refused.
@@ -29,6 +33,7 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	if s.deps.Desktop.Closed() {
 		return &LaunchResult{Outcome: refused(connector.RefusedAuthority)}, nil
 	}
+	s.deps.Starts.Inherit(command.Restarts, command.Successor)
 	run, err := s.deps.Resume.Launch(ctx, command.ConnectionLaunch)
 	if err != nil {
 		return nil, err

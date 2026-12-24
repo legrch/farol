@@ -87,6 +87,37 @@ func (s *Service) restart() bool {
 	return allowed
 }
 
+// InheritCommand hands over what the cores before this one started of a lost
+// connector. Successor says that the launch's own start takes the place of one of
+// theirs.
+type InheritCommand struct {
+	Restarts  connector.Restarts
+	Successor bool
+}
+
+// InheritResult is its answer.
+type InheritResult struct{}
+
+// Inherit counts those starts with this core's own: the limit is one, whichever
+// core made them. It is asked before the launch starts anything.
+func (s *Service) Inherit(_ context.Context, command InheritCommand) (*InheritResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.supervision.Inherit(command.Restarts, s.deps.Now())
+	s.succeeds = command.Successor
+	return &InheritResult{}, nil
+}
+
+// succession counts an automatic start made in the place of one that a lost core
+// ran, once; false where it may not be made.
+func (s *Service) succession() bool {
+	s.mu.lock()
+	succeeds := s.succeeds
+	s.succeeds = false
+	s.mu.unlock()
+	return !succeeds || s.restart()
+}
+
 // check is one capture with its samples.
 func (s *Service) check(ctx context.Context, result *ObserveResult) {
 	s.mu.lock()

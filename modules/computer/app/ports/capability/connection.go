@@ -62,6 +62,8 @@ type ConnectionState struct {
 	Session connector.Session
 	// KeepsStopping: the lost connector is no longer started again by itself.
 	KeepsStopping bool
+	// Restarts are the starts of a lost connector that count against its limit.
+	Restarts connector.Restarts
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
@@ -109,6 +111,9 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionStopped
+	// Inherit counts the starts of a lost connector that the cores before this one
+	// made, and with successor the start of this launch as one more.
+	Inherit(restarts connector.Restarts, successor bool)
 	// Waited takes the Begun of a resume's start or a recovery that only waited
 	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64

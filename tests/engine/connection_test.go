@@ -1162,6 +1162,52 @@ func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
 	e.end(t)
 }
 
+// The limit is one, whichever engine starts the client: the engine that takes the
+// place of a killed one counts on, also the start by which it gives the
+// connection back.
+func TestTheNextEngineCountsTheRestartsOn(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	// Only a verified folder is given back without the owner.
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	for number := 1; number <= 2; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	successor := true
+	for kill, want := range []string{"started", "refused"} {
+		taken := e.connection().Restarts
+		if len(taken) != kill+2 {
+			t.Fatalf("told before kill %d: %+v", kill, taken)
+		}
+		e.kill(t)
+		runs := fx.runs(t)
+		gone(t, runs[len(runs)-1])
+		e = fx.start(t)
+		e.publish("publish-" + strconv.Itoa(kill))
+		e.push(client, false)
+		got := e.launches("launch", wire.ComputerResumeLaunch{Successor: &successor, Restarts: &taken})
+		if seen := e.connection(); value(got.Outcome) != want || seen.Running != (kill == 0) || seen.KeepsStopping != (kill == 1) {
+			t.Fatalf("the launch after kill %d: %s %s, %+v", kill, got.Status, value(got.Outcome), seen)
+		}
+	}
+	if len(fx.runs(t)) != 4 {
+		t.Fatal("runs:", fx.runs(t))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start:", got)
+	}
+	e.end(t)
+}
+
 // The preview of a picked file publishes the approval again, and a connector
 // serves only the publication its session was opened with. From the start on that
 // is refused with nothing withdrawn, so the connector that comes up serves.
