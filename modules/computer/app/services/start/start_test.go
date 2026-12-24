@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -97,6 +98,78 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 	outcome := run(t, s, StartCommand{})
 	if !errors.Is(w.resourcesEnded, context.Canceled) || outcome.Status == Done || w.called("configure") {
 		t.Fatal(w.resourcesEnded, outcome.Status, w.calls())
+	}
+}
+
+// The reads of what the client runs and is, and its doctor, may take long: a
+// withdrawal ends them. One that failed so found nothing wrong: the start answers
+// as any withdrawn one does, never with the step's own refusal, and records
+// nothing. Before the open nothing was written, so the answer is refused.
+func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
+	for step, status := range map[string]Status{"probe": Refused, "resources": Unknown, "doctor": Unknown} {
+		for _, by := range []string{"cancel", "quit"} {
+			w, s := newWorld(t, "stopped")
+			if step == "probe" {
+				// A shipped client that is not the saved one is probed first.
+				s.deps.Shipped = func() *client.TunnelExecutable {
+					return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				}
+			}
+			w.hooks[step] = func() {
+				// Quit closes the desktop's admission, then stops.
+				if by == "quit" {
+					w.mu.Lock()
+					w.closed = true
+					w.mu.Unlock()
+				}
+				withdraw(t, w, s)
+			}
+			outcome := run(t, s, StartCommand{})
+			ended := map[string]error{"probe": w.probeEnded, "resources": w.resourcesEnded, "doctor": w.doctorEnded}[step]
+			if !errors.Is(ended, context.Canceled) {
+				t.Fatal(step, by, "was not ended", ended, w.calls())
+			}
+			if outcome.Status != status || outcome.Code != string(connector.RefusedStart) {
+				t.Fatal(step, by, outcome.Status, outcome.Code, w.calls())
+			}
+			recorded := slices.ContainsFunc(w.calls(), func(event string) bool {
+				return event == "client" || event == "challenge" || event == "start" || strings.HasPrefix(event, "runtime")
+			})
+			if recorded {
+				t.Fatal(step, by, "recorded", w.calls())
+			}
+		}
+	}
+}
+
+// A desktop that is gone admits nothing more: a start under way sends nothing
+// further and waits for no client, and no later one begins an effect.
+func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
+	abandon := func(s *Service) {
+		if _, err := s.Signal(context.Background(), SignalCommand{Signal: Abandoned}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, s := newWorld(t, "stopped")
+	w.hooks["doctor"] = func() { abandon(s) }
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("start") {
+		t.Fatal(outcome.Status, w.calls())
+	}
+
+	w, s = newWorld(t, "stopped")
+	w.hooks["start"] = func() { abandon(s) }
+	outcome := run(t, s, StartCommand{})
+	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || w.called("challenge") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	if runtime := w.runtime(t); runtime != nil && runtime.State == connector.RuntimeReady {
+		t.Fatal("recorded as ready", w.calls())
+	}
+
+	w, s = newWorld(t, "stopped")
+	abandon(s)
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("open") || w.called("configure") {
+		t.Fatal(outcome.Status, w.calls())
 	}
 }
 

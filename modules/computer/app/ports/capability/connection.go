@@ -66,6 +66,9 @@ const (
 	// ConnectionStopping also never acts on the present runtime again.
 	ConnectionStopping
 	ConnectionClosed
+	// ConnectionAbandoned: the desktop is gone. No start sends anything more,
+	// and a client that is not ready is waited for no longer.
+	ConnectionAbandoned
 )
 
 // ConnectionStarts is the owner of the connector's starts, stops and

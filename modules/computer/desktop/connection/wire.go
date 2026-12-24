@@ -226,8 +226,12 @@ func effect[In any](claim func(string) error, shape string, run func(context.Con
 // they wait for, and an observation waits for news, so none holds the ordinary
 // lane: whoever needs an order between two of them waits for the first answer.
 func (c Calls) Methods() map[string]desktop.Method {
+	start := effect(c.Claim, "ComputerConnectorStart", c.start)
+	// One method carries it for every start of this process: a connect's and the
+	// launch's own resume too.
+	start.PeerGone = func() { _, _ = c.Connection.Abandon(context.Background(), app.AbandonCommand{}) }
 	return map[string]desktop.Method{
-		"computer.connector.start":   effect(c.Claim, "ComputerConnectorStart", c.start),
+		"computer.connector.start":   start,
 		"computer.connector.stop":    effect(c.Claim, "ComputerConnectorStop", c.stop),
 		"computer.connector.connect": effect(c.Claim, "ComputerConnectorConnect", c.connect),
 		"computer.connector.signal":  effect(c.Claim, "ComputerConnectorSignal", c.signal),

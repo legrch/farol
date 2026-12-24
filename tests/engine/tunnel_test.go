@@ -41,6 +41,7 @@ const (
 	unreadyName = "unready-client"
 	failName    = "fail-profile"
 	deafName    = "deaf-client"
+	commandName = "held-command"
 )
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
@@ -55,6 +56,14 @@ func tunnelClient() int {
 	slices.Sort(names)
 	if len(os.Args) < 2 || !noted(strings.Join(os.Args[1:], " ")+"\n"+"environment "+strings.Join(names, ",")+"\n") {
 		return 1
+	}
+	// A test holds one of the client's commands by naming it in this file.
+	for {
+		held, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), commandName))
+		if err != nil || string(held) != os.Args[1] {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	if os.Args[1] != "run" {
 		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), failName)); err == nil && os.Args[1] == "init" {
@@ -154,16 +163,24 @@ var launchFile = regexp.MustCompile(`'--launch-contract' '([^']+)'`)
 // host.
 func (fx *fixture) standIn(t *testing.T) tunnel {
 	t.Helper()
-	if fx.client != nil {
-		return *fx.client
+	if fx.client == nil {
+		copied := fx.copies(t, "bin")
+		fx.client = &copied
 	}
-	for _, directory := range []string{"bin", "tmp"} {
+	return *fx.client
+}
+
+// copies stands a copy of the test binary in that directory of the fixture, as
+// the desktop's client at another path.
+func (fx *fixture) copies(t *testing.T, into string) tunnel {
+	t.Helper()
+	for _, directory := range []string{into, "tmp"} {
 		must(t, os.MkdirAll(filepath.Join(fx.root, directory), 0700))
 	}
 	source, err := os.Open(os.Args[0])
 	must(t, err)
 	defer source.Close()
-	path := filepath.Join(fx.root, "bin", standInName)
+	path := filepath.Join(fx.root, into, standInName)
 	sum := sha256.New()
 	// No process may be forked while the copy is open for writing: it would
 	// inherit the descriptor and Linux would refuse to run the copy.
@@ -175,9 +192,8 @@ func (fx *fixture) standIn(t *testing.T) tunnel {
 	}
 	syscall.ForkLock.RUnlock()
 	must(t, err)
-	fx.client = &tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
+	return tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
 		executable: wire.ComputerTunnelExecutable{Path: path, Sha256: hex.EncodeToString(sum.Sum(nil))}}
-	return *fx.client
 }
 
 func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelObservation {

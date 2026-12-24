@@ -85,10 +85,11 @@ func (a *attempt) recovered() bool {
 	return a.from == nil || a.sent || a.observed != nil && a.observed()
 }
 
-// alive says that no Quit overtook the start. It is what the tunnel owner asks
-// while it waits for the client: neither a cancellation nor an expiry is in it,
-// so that what was dispatched is waited for and recorded.
-func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() }
+// alive says that neither a Quit nor the end of the pipe to the desktop overtook
+// the start. It is what the tunnel owner asks while it waits for the client:
+// neither a cancellation nor an expiry is in it, so that what was dispatched is
+// waited for and recorded.
+func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() && !a.s.unheard() }
 
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }
@@ -277,8 +278,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 // rebind probes the shipped client and saves it as the choice.
 func (a *attempt) rebind(shipped client.TunnelExecutable) (Outcome, bool) {
 	deps := a.s.deps
-	probed, err := deps.Tunnel.Probe(a.kept, client.TunnelSelection{Path: shipped.Path, Expected: &shipped})
+	// The probe only asks the client what it is: a withdrawal ends it.
+	probed, err := deps.Tunnel.Probe(a.ctx, client.TunnelSelection{Path: shipped.Path, Expected: &shipped})
 	if err != nil {
+		if !a.permitted() {
+			return a.withdrawn(), false
+		}
 		switch refusal := code(err); refusal {
 		case string(connector.RefusedClientStale), "TUNNEL_CLIENT_SELECTION_INVALID",
 			string(connector.RefusedClientUnsafe), "TUNNEL_CLIENT_INCOMPATIBLE":
@@ -467,7 +472,8 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	if err := deps.Tunnel.Doctor(a.kept, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
+	// The doctor only reads: a withdrawal ends it.
+	if err := deps.Tunnel.Doctor(a.ctx, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
 		// The doctor only reads, so a lost answer of it leaves no effect to keep
 		// as unknown: it is unreachable too.
 		return unreachable("doctor", connector.RefusedDoctor)

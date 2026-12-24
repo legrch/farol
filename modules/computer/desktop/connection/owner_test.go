@@ -38,7 +38,7 @@ func TestTheStartsOwnerIsAskedAndItsAnswerIsWhole(t *testing.T) {
 		t.Fatalf("%+v", held)
 	}
 	// Every event has a signal of the supervision, and a closed one checks nothing.
-	for event := capability.ConnectionSuspended; event <= capability.ConnectionClosed; event++ {
+	for event := capability.ConnectionSuspended; event <= capability.ConnectionAbandoned; event++ {
 		if events[event] == 0 && event != capability.ConnectionSuspended {
 			t.Fatal("no signal for", event)
 		}

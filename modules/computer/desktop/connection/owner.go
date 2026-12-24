@@ -80,7 +80,7 @@ func (s Starts) Observe(ctx context.Context) []capability.ConnectionReport {
 var events = map[capability.ConnectionEvent]start.Signal{
 	capability.ConnectionSuspended: start.Suspended, capability.ConnectionResumed: start.Resumed,
 	capability.ConnectionChanging: start.Invalidated, capability.ConnectionStopping: start.Suppressed,
-	capability.ConnectionClosed: start.Closed,
+	capability.ConnectionClosed: start.Closed, capability.ConnectionAbandoned: start.Abandoned,
 }
 
 // Signal passes one event to the supervision, which refuses none.
