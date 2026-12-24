@@ -228,9 +228,10 @@ export function HandoffSwitch({
             For 12 hours, ChatGPT can start Codex tasks that write only in this
             folder, with no network, and Codex asks you for approvals in Codex.
           </p>
-          {/* Say more here once ChatGPT is given a turn's evidence: changed
-              file names, commands and exit codes (question 4). */}
-          <p className="description">ChatGPT sees their final answers.</p>
+          <p className="description">
+            ChatGPT sees their final answers, and the commands, exit codes and
+            changed file names Codex reports.
+          </p>
           {other && (
             <p className="description">
               This turns it off for {folderDisplayName(other)}.
