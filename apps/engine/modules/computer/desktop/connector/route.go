@@ -15,7 +15,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Route belongs to trusted root composition. It captures the selected live
@@ -191,9 +191,9 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 // ReadAuthorization checks the route's current authority over one read and opens
 // nothing. It is no method of a connection: the operations log answers a
 // diagnostic lookup under it, and finds none where composition gave none.
-func (r *Route) ReadAuthorization(typed Typed) desktop.Method {
+func (r *Route) ReadAuthorization(typed Typed) envelope.Method {
 	if typed.ReadAuthorization == nil {
-		return desktop.Method{}
+		return envelope.Method{}
 	}
 	return typed.ReadAuthorization(r.readContract)
 }
@@ -226,21 +226,21 @@ func (r *Route) bootstrapContract(ctx context.Context, in workspacect.BootstrapR
 // Typed are the calls composition opened on the module's typed contract. One it
 // did not open is nil and is not offered.
 type Typed struct {
-	Read      func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method
-	List      func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
-	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
-	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method
-	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktop.Method
+	Read      func(workspacect.Factory[workspacect.ReadRequest], wire.Context) envelope.Method
+	List      func(workspacect.Factory[workspacect.ListRequest], wire.Context) envelope.Method
+	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) envelope.Method
+	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) envelope.Method
+	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) envelope.Method
 	// ReadAuthorization is the check beside the read, which no connection offers.
-	ReadAuthorization func(workspacect.Factory[workspacect.ReadRequest]) desktop.Method
+	ReadAuthorization func(workspacect.Factory[workspacect.ReadRequest]) envelope.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
 // legitimate state is not filled by a default participant or latest-task lookup.
 // Each is a read with its own lease, so one connection runs them beside each
 // other; Selected, the host pipe's, serves them one at a time.
-func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Method {
-	methods := map[string]desktop.Method{}
+func (r *Route) Methods(peer wire.Context, typed Typed) map[string]envelope.Method {
+	methods := map[string]envelope.Method{}
 	if typed.Read != nil {
 		methods["computer.workspace.read"] = typed.Read(r.readContract, peer)
 	}
@@ -266,16 +266,16 @@ func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Metho
 // Selected serves the workspace methods on the route selected when each call
 // arrives, never on a startup route or a mutable method map; the selected route
 // itself rechecks its immutable fence. No selected route is unavailable.
-func Selected(peer wire.Context, typed Typed, selected func() (*Route, error)) map[string]desktop.Method {
-	methods := map[string]desktop.Method{}
+func Selected(peer wire.Context, typed Typed, selected func() (*Route, error)) map[string]envelope.Method {
+	methods := map[string]envelope.Method{}
 	// The names alone: no route is asked before a call.
 	for name := range (*Route)(nil).Methods(peer, typed) {
-		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		methods[name] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			route, err := selected()
 			if err != nil {
 				var failure *workspacect.Failure
 				if errors.As(err, &failure) {
-					return &desktop.Outcome{Status: "unavailable", Code: failure.Code}, nil
+					return &envelope.Outcome{Status: "unavailable", Code: failure.Code}, nil
 				}
 				return nil, err
 			}

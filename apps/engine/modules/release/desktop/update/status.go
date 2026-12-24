@@ -6,15 +6,15 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // status is one observation. It grants nothing and runs on the pipe reader.
-func (a *Adapter) status() desktop.Method {
-	return desktop.Method{Handle: func(_ context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) status() envelope.Method {
+	return envelope.Method{Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.Empty
-		if !desktop.DecodeRead(r, "Empty", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, "Empty", &body) {
+			return envelope.InvalidRequest()
 		}
 		service := a.current()
 		if service == nil {
@@ -25,7 +25,7 @@ func (a *Adapter) status() desktop.Method {
 }
 
 // state answers open and status.
-func (a *Adapter) state(service *owner.Service) (*desktop.Outcome, error) {
+func (a *Adapter) state(service *owner.Service) (*envelope.Outcome, error) {
 	// Read before the observation, so a state that says initialize ended also
 	// shows what it left.
 	initializing := true
@@ -41,7 +41,7 @@ func (a *Adapter) state(service *owner.Service) (*desktop.Outcome, error) {
 	a.mu.Lock()
 	ports := a.ports
 	a.mu.Unlock()
-	return desktop.ShapedResult("ReleaseUpdateState", wire.ReleaseUpdateState{
+	return envelope.ShapedResult("ReleaseUpdateState", wire.ReleaseUpdateState{
 		Initializing: initializing, View: view(result.View), Quit: quitState(result.Quit),
 		HandoffSafe: result.HandoffSafe, Pending: uint32(result.Pending), Lost: result.Lost,
 		HeldAutomaticUpdatePreference: held(ports.WriteAutomatic, result.Automatic),

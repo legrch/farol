@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type sending struct {
@@ -20,8 +20,8 @@ func (s *sending) Send(_ context.Context, cmd service.SendCommand) (*service.Sen
 	return &service.SendResult{Sent: s.sent}, s.err
 }
 
-func call(owner Owner, operation, body string) (*desktop.Outcome, error) {
-	return Methods(owner)["chat.conversation.dispatch"].Handle(context.Background(), desktop.Request{OperationID: operation, Body: []byte(body)})
+func call(owner Owner, operation, body string) (*envelope.Outcome, error) {
+	return Methods(owner)["chat.conversation.dispatch"].Handle(context.Background(), envelope.Request{OperationID: operation, Body: []byte(body)})
 }
 
 func TestTheNamedTurnIsSentOffTheReader(t *testing.T) {

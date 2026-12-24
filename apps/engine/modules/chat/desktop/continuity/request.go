@@ -10,7 +10,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // contentBytes bounds the content of a checkpoint the host sends back.
@@ -101,7 +101,7 @@ func (a *Adapter) prepare(body wire.ChatSessionPrepare) (job, string) {
 	}, ""
 }
 
-func (a *Adapter) deliver(ctx context.Context, body wire.ChatSessionDeliver) (*desktop.Outcome, error) {
+func (a *Adapter) deliver(ctx context.Context, body wire.ChatSessionDeliver) (*envelope.Outcome, error) {
 	owner, code := a.enter(false)
 	if code != "" {
 		return refused(code)
@@ -168,7 +168,7 @@ func (a *Adapter) remove(body wire.ChatSessionDelete) (job, string) {
 }
 
 // drain stops new compactions and says whether any call is still open.
-func (a *Adapter) drain(context.Context, wire.Empty) (*desktop.Outcome, error) {
+func (a *Adapter) drain(context.Context, wire.Empty) (*envelope.Outcome, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.draining = true

@@ -5,11 +5,11 @@ package model
 
 import (
 	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Methods exposes the pure model reads. They need no native runtime and
 // activate no Task lifecycle.
-func Methods(policy *contract.Contract, catalogue *contract.CatalogueContract) map[string]desktop.Method {
-	return map[string]desktop.Method{"task.model.resolve": resolve(policy), "task.models.describe": describe(catalogue)}
+func Methods(policy *contract.Contract, catalogue *contract.CatalogueContract) map[string]envelope.Method {
+	return map[string]envelope.Method{"task.model.resolve": resolve(policy), "task.models.describe": describe(catalogue)}
 }

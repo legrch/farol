@@ -9,8 +9,8 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 func pollingValue(value *string) (*uint64, error) {
@@ -33,32 +33,32 @@ func pollingDecimal(value *uint64) *string {
 
 // Inherited host pipe only. The external connector endpoint never receives
 // this diagnostic input surface. It changes no journal, proof or lifetime.
-func (a Session) pollingMethod() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (a Session) pollingMethod() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorPollingRequest", request.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var input wire.ComputerConnectorPollingRequest
 		if json.Unmarshal(request.Body, &input) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		cycles, err := pollingValue(input.Samples.Cycles)
 		if err != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		errors, err := pollingValue(input.Samples.Errors)
 		if err != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		last, err := pollingValue(input.Samples.LastSuccessMillis)
 		if err != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		observed, err := a.Polling(ctx, session.PollingQuery{Binding: BindingFromWire(input.Binding), Cycles: cycles, Errors: errors, LastSuccessMillis: last})
 		if err != nil {
-			return desktop.Result(nil, err)
+			return envelope.Result(nil, err)
 		}
-		return desktop.Result(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: observed.State, ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
+		return envelope.Result(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: observed.State, ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
 	}}
 }
 

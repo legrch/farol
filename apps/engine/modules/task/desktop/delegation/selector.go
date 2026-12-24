@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // NewSelector joins Task's selector to the surface its selections are addressed
@@ -18,7 +18,7 @@ func NewSelector(surface *Surface[capability.ProfileTurn], profile Profile[capab
 		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	return profilesvc.NewSelector(lifetime, profilesvc.SelectorDependencies{
-		Gate: gate, NewID: desktop.NewID, ValidID: desktop.ValidID,
+		Gate: gate, NewID: envelope.NewID, ValidID: envelope.ValidID,
 		Surface: func(ctx context.Context, turn capability.ProfileTurn) (string, error) {
 			handle, err := surface.SelectCodex(ctx, turn)
 			if err != nil {

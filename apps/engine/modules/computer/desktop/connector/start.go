@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The bounds of the desktop's own requests, and of what is composed beside
@@ -178,7 +178,7 @@ func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (
 		out.RecoveryFrom = &from
 	}
 	// The session takes its request's shape as given.
-	if desktop.ValidateValue("ComputerConnectorOpen", out) != nil {
+	if envelope.ValidateValue("ComputerConnectorOpen", out) != nil {
 		return none, unsent(codeInvalidOpen)
 	}
 	s.mutex.Lock()

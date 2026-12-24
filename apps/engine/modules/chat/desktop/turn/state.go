@@ -5,19 +5,19 @@ import (
 
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Read the exact live owner. This is a projection, never a Send grant, delivery
 // ACK, physical cleanup claim or reconstruction from a provider URL.
-func (s *Ingress) serveState(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *Ingress) serveState(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var in wire.ChatHandleRequest
-	if r.OperationID != "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
-		return desktop.InvalidRequest()
+	if r.OperationID != "" || envelope.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+		return envelope.InvalidRequest()
 	}
 	h, err := s.Get(in.HandleId)
 	if err != nil {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	var out wire.ChatState
 	err = h.Conversation.WithState(ctx, func(state conversation.State) error {
@@ -27,5 +27,5 @@ func (s *Ingress) serveState(ctx context.Context, r desktop.Request) (*desktop.O
 	if busy(err) {
 		return busyRead()
 	}
-	return desktop.ShapedResult("ChatState", out, err)
+	return envelope.ShapedResult("ChatState", out, err)
 }

@@ -7,7 +7,9 @@ const source = (path: string) => readFileSync(new URL(path, root), "utf8");
 
 // Where a code that a tool answers with can be written.
 const goFolders = [
-  "transport/desktop",
+  "pkg/envelope",
+  "pkg/server",
+  "pkg/socket",
   "apps/engine/modules/computer/desktop/connector",
   ...["workspace", "mutation", "process", "browse"].map(
     (name) => `apps/engine/modules/computer/contracts/${name}`,

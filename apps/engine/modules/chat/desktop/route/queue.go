@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -191,18 +191,18 @@ func (q *Queue) reply(request string, evidence turn.Stop) bool {
 	return true
 }
 
-func (t *Turns) next(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (t *Turns) next(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	item, busy := t.queue.take(ctx)
 	if busy {
-		return &desktop.Outcome{Status: "refused", Code: "route_next_busy"}, nil
+		return &envelope.Outcome{Status: "refused", Code: "route_next_busy"}, nil
 	}
 	return answer("ChatRouteNext", item)
 }
 
 // stopped passes the desktop's answer on as evidence; the turn service decides.
-func (t *Turns) stopped(_ context.Context, body wire.ChatRouteStopped) (*desktop.Outcome, error) {
+func (t *Turns) stopped(_ context.Context, body wire.ChatRouteStopped) (*envelope.Outcome, error) {
 	if !t.queue.reply(body.Request, turn.Stop(body.Evidence)) {
-		return &desktop.Outcome{Status: "refused", Code: "route_stop_unknown"}, nil
+		return &envelope.Outcome{Status: "refused", Code: "route_stop_unknown"}, nil
 	}
 	return answer("Empty", wire.Empty{})
 }

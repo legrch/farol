@@ -15,13 +15,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var testPeer = wire.Context{ProfileId: "test", BackendGeneration: "generation"}
 
 // open binds the read on a registry of its own.
-func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method {
+func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) envelope.Method {
 	t.Helper()
 	return Read(opened(t, interceptors...))
 }
@@ -153,7 +153,7 @@ func readCases() map[string]readCase {
 	return cases
 }
 
-func (c readCase) run(t *testing.T, serve func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method) recorded {
+func (c readCase) run(t *testing.T, serve func(workspacect.Factory[workspacect.ReadRequest], wire.Context) envelope.Method) recorded {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -177,7 +177,7 @@ func (c readCase) run(t *testing.T, serve func(workspacect.Factory[workspacect.R
 	if c.cancelled {
 		cancel()
 	}
-	out, err := serve(resolve, testPeer).Handle(ctx, desktop.Request{RequestID: "request", Body: json.RawMessage(c.body)})
+	out, err := serve(resolve, testPeer).Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(c.body)})
 	if admissions != c.admissions || use.calls != c.calls {
 		t.Errorf("%d admissions and %d calls, want %d and %d", admissions, use.calls, c.admissions, c.calls)
 	}
@@ -197,7 +197,7 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	resolve := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 		return workspacect.New(use), nil
 	}
-	out, err := open(t)(resolve, testPeer).Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(partBody(`"7"`, "2.62144e5"))})
+	out, err := open(t)(resolve, testPeer).Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(partBody(`"7"`, "2.62144e5"))})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}

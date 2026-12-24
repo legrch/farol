@@ -18,7 +18,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Dependencies are the parts of one root a connector is composed over. A
@@ -48,7 +48,7 @@ type Dependencies struct {
 	// Reads adds the socket methods of one slot another module owns, with the
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
-	Reads func(*Slot) (map[string]desktop.Method, *domain.CodexRead)
+	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead)
 	// Typed are the calls of a slot's socket that the typed contract serves.
 	Typed Typed
 	// Log is the root's operations log, nil where this connector offers none.
@@ -56,7 +56,7 @@ type Dependencies struct {
 
 	Journal      repo.ConnectorJournal
 	Clock        port.Clock
-	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (client.ConnectorTransport, error)
+	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
 	Admission    client.Admission
 	OriginalStop repo.OriginalStopValidator
 	Restriction  repo.StopRestriction
@@ -197,7 +197,7 @@ func (c *Connector) sessionMethods() Session {
 }
 
 // Methods merges the host-pipe methods of the session and the operations log.
-func (c *Connector) Methods() map[string]desktop.Method {
+func (c *Connector) Methods() map[string]envelope.Method {
 	methods := c.sessionMethods().Methods()
 	if c.Log != nil {
 		maps.Copy(methods, c.Log.Host())

@@ -45,8 +45,8 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // ComputerIngress belongs to trusted root composition. It never restores live
@@ -225,7 +225,7 @@ func (s *ComputerIngress) bind(service *publication.Service) {
 func computerRoot(root *ComputerIngress) (*publication.Service, error) {
 	return publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: &root.guard.mu, State: &root.mu,
 		Claims: root.claimSet, Store: heldStore(root), Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
-		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
+		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: settingsdesktop.PublicationUnknown})
 }
 
@@ -237,7 +237,7 @@ func heldStore(root *ComputerIngress) accessrepo.Publication {
 // claimSet builds the root's one claim set over the service's state gate.
 func (s *ComputerIngress) claimSet(state publication.Gate, revoked func() bool) (publication.Claims, error) {
 	var err error
-	s.operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	s.operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	return publication.ClaimFunc(s.claim), err
 }
 
@@ -294,14 +294,14 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 
 // SettingsPolicyMethods is the rules of the saved settings. They are pure, so a
 // launch-less serve registers them too.
-func SettingsPolicyMethods() map[string]desktop.Method { return policydesktop.Methods() }
+func SettingsPolicyMethods() map[string]envelope.Method { return policydesktop.Methods() }
 
 // computerIntents builds the root's read intent owner over the root's own
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
 	return intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
 		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
-		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
+		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
 }
 
 // intentRoute selects the native route of one admission; Install publishes it
@@ -342,7 +342,7 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 // newComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime, and the late parts are read from
 // the root when called.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
+func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
@@ -357,7 +357,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 		Authority: connectordesktop.Approval(root.settingsAuthority),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(root.mutations.Writer(root)) },
 		Shell:     func() computercapability.ShellSelection { return root.processes },
-		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
 			return root.codexMethods(connector.Lifetime, slot)
 		},
 		Typed: root.typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
@@ -369,7 +369,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 // ownerMethods is the closed Settings-read surface. An approval is published
 // and withdrawn in process only, by the settings' writer.
 // It creates no Chat, mutation, process, connector or Task capability.
-func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
+func (s *ComputerIngress) ownerMethods() map[string]envelope.Method {
 	return s.settingsReads().Methods()
 }
 
@@ -377,7 +377,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // holder selects only a route minted by this root's known publication+actual
 // admission; body IDs and the presence of a registered read capability create no
 // authority.
-func (s *ComputerIngress) Methods() map[string]desktop.Method {
+func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
 	maps.Copy(methods, connectordesktop.Selected(s.peer, s.typed, s.route.Selected))
@@ -388,6 +388,6 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
 		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
-		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
+		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
 }

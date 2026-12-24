@@ -17,7 +17,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // handle is one session slot; its pointer is its identity.
@@ -115,7 +115,7 @@ func TestJoinMethodsSelectTheCurrentSlotOncePerRequest(t *testing.T) {
 	if len(methods) != 6 || len(host.calls) != 0 {
 		t.Fatal("methods", len(methods), host.calls)
 	}
-	request := desktop.Request{Body: []byte(`{"workspaceId":"work"}`)}
+	request := envelope.Request{Body: []byte(`{"workspaceId":"work"}`)}
 	if _, err := methods["computer.selftest.history"].Handle(context.Background(), request); !slices.Equal(host.calls, []string{"slot"}) {
 		t.Fatal("selection", host.calls, err)
 	}
@@ -173,7 +173,7 @@ func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
 
 func TestJoinBesideKeepsTheConnectorsMethods(t *testing.T) {
 	host := &joinHost{handle: &handle{guardedSlot()}}
-	methods := Join[*handle, *slotFake]{Sessions: host, Host: host}.Beside(map[string]desktop.Method{"connector": {}})
+	methods := Join[*handle, *slotFake]{Sessions: host, Host: host}.Beside(map[string]envelope.Method{"connector": {}})
 	if _, kept := methods["connector"]; !kept || len(methods) != 7 {
 		t.Fatal(methods)
 	}

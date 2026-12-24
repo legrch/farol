@@ -5,18 +5,18 @@ import (
 
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func admit(service *owner.Service) desktop.Method {
-	return effect("TaskRegistryAdmit", func(ctx context.Context, body wire.TaskRegistryAdmit) (*desktop.Outcome, error) {
+func admit(service *owner.Service) envelope.Method {
+	return effect("TaskRegistryAdmit", func(ctx context.Context, body wire.TaskRegistryAdmit) (*envelope.Outcome, error) {
 		cmd := owner.AdmitCommand{Origin: owner.Origin(body.Origin)}
 		thread := cmd.Origin == owner.FromThread
 		if thread != (body.ThreadId != nil) || thread != (body.Epoch != nil) {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		if thread {
-			cmd.Thread, cmd.Epoch = *body.ThreadId, desktop.Uint(*body.Epoch)
+			cmd.Thread, cmd.Epoch = *body.ThreadId, envelope.Uint(*body.Epoch)
 		}
 		result, err := service.Admit(ctx, cmd)
 		if err != nil {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // callBound is how long a log call may take before its answer is given up. A
@@ -28,7 +28,7 @@ type calls struct {
 	idle chan struct{}
 }
 
-type work func(context.Context) (*desktop.Outcome, error)
+type work func(context.Context) (*envelope.Outcome, error)
 
 type givenUpKey struct{}
 
@@ -41,20 +41,20 @@ func givenUp(ctx context.Context) func() bool {
 
 // notRun answers a call that was not begun, as a full pipe does: a writer keeps
 // what it sent and asks again.
-func notRun() *desktop.Outcome {
-	return &desktop.Outcome{Status: "unavailable", Code: "handler_backpressure"}
+func notRun() *envelope.Outcome {
+	return &envelope.Outcome{Status: "unavailable", Code: "handler_backpressure"}
 }
 
 // write answers what serve, which writes the log, answers, or that the log is
 // stalled. The work goes on past a given up answer, holding what it holds; its
 // end is not reported.
-func (c *calls) write(ctx context.Context, serve work) (*desktop.Outcome, error) {
+func (c *calls) write(ctx context.Context, serve work) (*envelope.Outcome, error) {
 	return c.begin(ctx, context.WithoutCancel(ctx), false, serve)
 }
 
 // read is write for work that only reads: its context ends with the answer, so
 // that it asks nothing more of anyone once nobody waits.
-func (c *calls) read(ctx context.Context, serve work) (*desktop.Outcome, error) {
+func (c *calls) read(ctx context.Context, serve work) (*envelope.Outcome, error) {
 	running, cancel := context.WithCancel(ctx)
 	defer cancel()
 	return c.begin(ctx, running, false, serve)
@@ -63,7 +63,7 @@ func (c *calls) read(ctx context.Context, serve work) (*desktop.Outcome, error) 
 // begin runs serve under running and waits for it while waiting lasts and the
 // bound has not passed. own marks the backend's last record, which a closed log
 // still takes.
-func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*desktop.Outcome, error) {
+func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*envelope.Outcome, error) {
 	c.mu.Lock()
 	if c.closed && !own || c.late > 0 {
 		c.mu.Unlock()
@@ -71,7 +71,7 @@ func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*
 	}
 	c.working++
 	c.mu.Unlock()
-	var outcome *desktop.Outcome
+	var outcome *envelope.Outcome
 	var err error
 	done, ended, overdue := make(chan struct{}), false, false
 	running = context.WithValue(running, givenUpKey{}, func() bool {
@@ -110,7 +110,7 @@ func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*
 			c.late++
 		}
 		c.mu.Unlock()
-		return &desktop.Outcome{Status: "unknown", Code: stalled}, nil
+		return &envelope.Outcome{Status: "unknown", Code: stalled}, nil
 	}
 	c.mu.Unlock()
 	<-done
@@ -140,15 +140,15 @@ func (c *calls) join(ctx context.Context) {
 }
 
 // writes is method, which writes the log, with its answer bounded.
-func (c *calls) writes(method desktop.Method) desktop.Method { return timed(method, c.write) }
+func (c *calls) writes(method envelope.Method) envelope.Method { return timed(method, c.write) }
 
 // reads is method, which only reads, with its answer bounded.
-func (c *calls) reads(method desktop.Method) desktop.Method { return timed(method, c.read) }
+func (c *calls) reads(method envelope.Method) envelope.Method { return timed(method, c.read) }
 
-func timed(method desktop.Method, bounded func(context.Context, work) (*desktop.Outcome, error)) desktop.Method {
+func timed(method envelope.Method, bounded func(context.Context, work) (*envelope.Outcome, error)) envelope.Method {
 	serve := method.Handle
-	method.Handle = func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-		return bounded(ctx, func(ctx context.Context) (*desktop.Outcome, error) { return serve(ctx, request) })
+	method.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+		return bounded(ctx, func(ctx context.Context) (*envelope.Outcome, error) { return serve(ctx, request) })
 	}
 	return method
 }

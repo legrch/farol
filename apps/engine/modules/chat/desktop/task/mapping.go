@@ -3,7 +3,7 @@ package task
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Facts takes over what only the desktop knows.
@@ -30,7 +30,7 @@ func files(held []task.File) []wire.ChatTaskFile {
 	out := make([]wire.ChatTaskFile, 0, len(held))
 	for _, file := range held {
 		out = append(out, wire.ChatTaskFile{
-			Name: file.Name, MimeType: file.MIME, Bytes: desktop.Decimal(uint64(file.Bytes)),
+			Name: file.Name, MimeType: file.MIME, Bytes: envelope.Decimal(uint64(file.Bytes)),
 			Sha256: file.SHA256, StagedPath: file.Path,
 		})
 	}

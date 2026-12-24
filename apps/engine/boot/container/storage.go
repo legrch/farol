@@ -50,8 +50,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/socket"
 )
 
 // computerAuthority is the launch root under a state directory that the
@@ -115,18 +116,18 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 
 // members admits the connections of the connector to the launch root. A launch
 // without a state directory has the owners of no root, which admit none.
-func (l launchOwners) members() desktop.Sessions {
+func (l launchOwners) members() socket.Sessions {
 	return memberdesktop.Admit(l.lifetime, l.fence).Session
 }
 
 // publishedMethods is the closed list of what a connector's socket may serve, as
 // the modules give it.
-func publishedMethods() (desktop.Published, error) {
-	return desktop.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
+func publishedMethods() (socket.Published, error) {
+	return socket.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
 }
 
 // dialConnector starts connector endpoints whose every connection is a member.
-func dialConnector(members desktop.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), error) {
+func dialConnector(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), error) {
 	published, err := publishedMethods()
 	if err != nil {
 		return nil, err
@@ -138,7 +139,7 @@ func dialConnector(members desktop.Sessions) (func(context.Context, wire.Compute
 // serves a connector's member itself takes it: the root's owner, which prepares
 // a launch for the member, the sessions that admit members to it and what the
 // desktop asks of it.
-func LaunchRoot(directory string) (memberdesktop.Owner, desktop.Sessions, map[string]desktop.Method, error) {
+func LaunchRoot(directory string) (memberdesktop.Owner, socket.Sessions, map[string]envelope.Method, error) {
 	launch, err := newLaunchOwners(directory)
 	if err != nil {
 		return memberdesktop.Owner{}, nil, nil, err
@@ -210,7 +211,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	chats.handoffs, chats.binding = owner, binding
 	a.owned.retirement = chats.retirement()
 	journal := &chatrepo.Opening{Root: a.journalRoot(), Limits: a.journalLimits()}
-	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: repo.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed, NewAttempt: desktop.NewID, Journal: journal})
+	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: repo.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed, NewAttempt: envelope.NewID, Journal: journal})
 	if err != nil {
 		return err
 	}
@@ -357,8 +358,8 @@ func manualCheck(state func(func(string) error) error, ledger *chatoperation.Ser
 }
 
 // checkMethods are its methods.
-func checkMethods(owned *check.Service) func() map[string]desktop.Method {
-	return func() map[string]desktop.Method {
+func checkMethods(owned *check.Service) func() map[string]envelope.Method {
+	return func() map[string]envelope.Method {
 		return checkdesktop.Methods(owned, checkdesktop.Mapping{Record: operationdesktop.Record})
 	}
 }

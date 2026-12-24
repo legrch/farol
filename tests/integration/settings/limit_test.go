@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	transport "github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // another is a new folder of this test as the picker measures it.
@@ -41,7 +41,7 @@ func (c *composed) add(operation, root string, identity authority.RootIdentity) 
 			"identity": map[string]any{"device": identity.Device, "inode": identity.Inode}}}})
 	must(c.t, err)
 	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
-		transport.Request{OperationID: operation, Body: body})
+		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -157,7 +157,7 @@ func (c *composed) exclude(operation, id string, paths []string) wire.ComputerAu
 		"change": map[string]any{"kind": "exclude", "now": "2026-12-24T09:00:00.000Z", "input": string(input)}})
 	must(c.t, err)
 	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
-		transport.Request{OperationID: operation, Body: body})
+		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -226,7 +226,7 @@ func (c *composed) verify(operation, id string) wire.ComputerAuthorityChanged {
 		"verify": map[string]any{"workspaceId": id}})
 	must(c.t, err)
 	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
-		transport.Request{OperationID: operation, Body: body})
+		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))

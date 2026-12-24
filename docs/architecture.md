@@ -125,7 +125,7 @@ parses every code file under `tests/` and every co-located `*.test.*` or `*.spec
 file elsewhere in the repository, and refuses one that executes code derived, by data
 flow inside the file, from an fs read (or a bundler `?raw` import) of a production
 `.ts`/`.tsx`/`.mts`/`.js`/`.mjs`/`.cjs`/`.go` file under `src/`, `apps/`,
-`pkg/`, `transport/`, `cmd/` or `tooling/`. The path is evaluated as a
+`pkg/`, `cmd/` or `tooling/`. The path is evaluated as a
 bounded set of candidate strings, one per binding alternative with callee names
 skipped; any candidate counts, unless it reaches the production match through a
 `fixtures/` or `node_modules/` segment. It is followed through bindings, assignments,
@@ -169,7 +169,7 @@ only as a parsed `//` line comment starting within the first 30 lines, and a leg
 allowlisted file cannot be waived.
 
 The engine's code lives in `apps/engine`: `cmd`, `boot`, `modules` and `kernel`.
-The root keeps one `go.mod`, `api`, `gen`, the kits in `pkg`, `transport`, `tests` and
+The root keeps one `go.mod`, `api`, `gen`, the kits in `pkg`, `tests` and
 the development tool `cmd/dev`.
 
 The accepted Go layout uses `apps/engine/modules/<module>/contracts/<feature>` as a thin

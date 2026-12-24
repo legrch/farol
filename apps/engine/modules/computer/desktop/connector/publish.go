@@ -1,12 +1,12 @@
 package connector
 
-import "github.com/legrch/farol/transport/desktop"
+import "github.com/legrch/farol/pkg/socket"
 
 // Published are the methods of this package that a connector's socket may serve.
 // The trusted boot owner selects the complete process slice or none of it.
-func Published() desktop.Published {
+func Published() socket.Published {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
-	return desktop.Published{
+	return socket.Published{
 		"computer.workspace.search": nil, "computer.workspace.read": nil, "computer.workspace.list": nil,
 		"computer.workspace.catalogue": nil, "computer.workspace.bootstrap": nil,
 		"computer.connector.verify": nil, "computer.connector.catalogueverify": nil, "computer.connector.verification": nil,

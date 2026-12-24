@@ -13,7 +13,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
@@ -48,7 +48,7 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 			{"used", body, "unknown", codeRepeated}, {"fresh", body, "refused", ""}, {"", body, "refused", ""},
 			{"used", `{"kind":"other"}`, "refused", ""}, {"used", `{}`, "refused", ""},
 		} {
-			got, err := methods[name].Handle(ctx, desktop.Request{OperationID: row.operation, Body: json.RawMessage(row.body)})
+			got, err := methods[name].Handle(ctx, envelope.Request{OperationID: row.operation, Body: json.RawMessage(row.body)})
 			if err != nil || got.Status != row.status || row.code != "" && got.Code != row.code {
 				t.Fatal(name, row, got, err)
 			}
@@ -58,7 +58,7 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 		t.Fatal(claims)
 	}
 	for _, body := range []string{`{"after":"0","deadlineMillis":"1"}`, `{"after":"0"}`} {
-		if got, err := methods["computer.connector.observe"].Handle(ctx, desktop.Request{Body: json.RawMessage(body)}); err != nil || got.Status == "ok" {
+		if got, err := methods["computer.connector.observe"].Handle(ctx, envelope.Request{Body: json.RawMessage(body)}); err != nil || got.Status == "ok" {
 			t.Fatal(body, got, err)
 		}
 	}
@@ -93,7 +93,7 @@ func TestAnAnswerCarriesItsAttemptAndEvidence(t *testing.T) {
 		t.Fatal("made up")
 	}
 	id := strings.Repeat("a", 32)
-	outcome, err := desktop.ShapedResult("ComputerConnectorStarted", wire.ComputerConnectorStarted{Status: statuses[app.Unknown], State: wire.SettingsDocumentState{Sequence: "1", Served: "none"},
+	outcome, err := envelope.ShapedResult("ComputerConnectorStarted", wire.ComputerConnectorStarted{Status: statuses[app.Unknown], State: wire.SettingsDocumentState{Sequence: "1", Served: "none"},
 		Attempt:  attempt(&capability.ConnectionAttempt{RequestID: id, OperationID: id, Unknown: true}),
 		Evidence: evidence(&capability.ConnectionEvidence{RuntimeGeneration: id, ComputerGeneration: 3, BuildID: id})}, nil)
 	if err != nil || !strings.Contains(string(outcome.Data), `"computerGeneration":"3"`) || !strings.Contains(string(outcome.Data), `"unknown":true`) {

@@ -17,7 +17,7 @@ import (
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var requestShapes = map[string]string{
@@ -38,7 +38,7 @@ func (silent) Println(...any) {}
 type host struct {
 	t       *testing.T
 	service *owner.Service
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 }
 
 // stop ends the service, as the end of the run does.
@@ -84,9 +84,9 @@ func opened(t *testing.T) host {
 	return h
 }
 
-func (h host) call(method, operation, body string) *desktop.Outcome {
+func (h host) call(method, operation, body string) *envelope.Outcome {
 	h.t.Helper()
-	out, err := h.methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+	out, err := h.methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
 	if err != nil {
 		h.t.Fatal(method, err)
 	}
@@ -99,7 +99,7 @@ func reads(method string) bool {
 }
 
 // send carries the operation identity an effect needs and a read must not have.
-func (h host) send(method, body string) *desktop.Outcome {
+func (h host) send(method, body string) *envelope.Outcome {
 	h.t.Helper()
 	operation := "operation"
 	if reads(method) {

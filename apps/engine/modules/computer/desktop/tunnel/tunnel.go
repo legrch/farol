@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -81,25 +81,25 @@ func (a *Adapter) State() client.TunnelState {
 }
 
 // Methods exposes the tunnel owner and its queue.
-func (a *Adapter) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a *Adapter) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.tunnel.probe":   read("ComputerTunnelProbe", a.probe),
 		"computer.tunnel.observe": {Concurrent: true, Handle: a.observe},
 	}
 }
 
-func read[T any](shape string, handle func(T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(_ context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func read[T any](shape string, handle func(T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if !desktop.DecodeRead(r, shape, &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, shape, &body) {
+			return envelope.InvalidRequest()
 		}
 		return handle(body)
 	}}
 }
 
-func refused(code string) (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "refused", Code: code}, nil
+func refused(code string) (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "refused", Code: code}, nil
 }
 
 // use answers the owner of this host, and builds it for the first one.
@@ -124,7 +124,7 @@ func (a *Adapter) use(host Host) (client.Tunnel, string) {
 
 // job runs one longer call. Its result goes through the queue under the number
 // answered now.
-func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*desktop.Outcome, error) {
+func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*envelope.Outcome, error) {
 	a.mutex.Lock()
 	if a.shut {
 		a.mutex.Unlock()
@@ -140,10 +140,10 @@ func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*deskt
 		done.Job = number
 		a.queue.push(item{done: &done})
 	}()
-	return desktop.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
+	return envelope.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
 }
 
-func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*desktop.Outcome, error) {
+func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*envelope.Outcome, error) {
 	owner, code := a.use(Host{Root: body.Host.Root, Home: body.Host.Home, Temp: body.Host.Temp})
 	if code != "" {
 		return refused(code)
@@ -188,10 +188,10 @@ func ended(err error) wire.ComputerTunnelDone {
 
 // observe answers the state, with what the caller asked for: the next item of
 // the queue, or one read of the running tunnel.
-func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerTunnelObserve
-	if !desktop.DecodeRead(r, "ComputerTunnelObserve", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(r, "ComputerTunnelObserve", &body) {
+		return envelope.InvalidRequest()
 	}
 	a.mutex.Lock()
 	owner := a.owner
@@ -215,7 +215,7 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	if body.Ready != nil {
 		*answer.Ready, answer.Verdict = judge(answer.State, *body.Ready, *answer.Ready)
 	}
-	return desktop.ShapedResult("ComputerTunnelObservation", answer, nil)
+	return envelope.ShapedResult("ComputerTunnelObservation", answer, nil)
 }
 
 func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {

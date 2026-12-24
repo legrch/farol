@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // owner is a scripted tunnel owner.
@@ -96,13 +96,13 @@ func serve(t *testing.T) *served {
 	return s
 }
 
-func (s *served) call(method string, body any) *desktop.Outcome {
+func (s *served) call(method string, body any) *envelope.Outcome {
 	s.t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	request := desktop.Request{RequestID: "request", Body: raw}
+	request := envelope.Request{RequestID: "request", Body: raw}
 	if wire.RequiresOperationID(method) {
 		request.OperationID = "operation"
 	}
@@ -132,7 +132,7 @@ func (s *served) owned() {
 }
 
 // done waits for the result of the job a call answered.
-func (s *served) done(out *desktop.Outcome) wire.ComputerTunnelDone {
+func (s *served) done(out *envelope.Outcome) wire.ComputerTunnelDone {
 	s.t.Helper()
 	var job wire.ComputerTunnelJob
 	if out.Status != "ok" || json.Unmarshal(out.Data, &job) != nil {

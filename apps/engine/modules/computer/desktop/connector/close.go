@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Close is asked by StartSession alone and is no wire method. It validates the
@@ -22,7 +22,7 @@ func (h Host) Close(ctx context.Context, operation string, in wire.ComputerConne
 // close is Close where clientGone may say that nothing reads the endpoint's
 // files again.
 func (h Host) close(ctx context.Context, operation string, in wire.ComputerConnectorClose, clientGone bool) (*wire.ComputerConnectorClosed, error) {
-	if desktop.ValidateValue("ComputerConnectorClose", in) != nil {
+	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	parent := ""

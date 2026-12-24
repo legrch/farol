@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func pollingNumber(value uint64) *uint64 { return &value }
@@ -28,7 +28,7 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 		got = append(got, q)
 		return &session.PollingResult{State: "recent", ObservedAtMillis: 200_000, Cycles: pollingNumber(7), Errors: pollingNumber(0), AgeSeconds: pollingNumber(1)}, refuse
 	}}.Methods()["computer.connector.polling"]
-	for name, request := range map[string]desktop.Request{
+	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
 		"unknown field":  {Body: sessionUnknown(body)},
 		"operation ID":   {OperationID: "polling", Body: body},
@@ -39,7 +39,7 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatal("an invalid request reached the session")
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{Body: body})
 	if err != nil || out.Status != "ok" || wire.Validate("ComputerConnectorPollingState", out.Data) != nil {
 		t.Fatal("polling", out, err)
 	}
@@ -57,12 +57,12 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 		t.Fatal("polling query", got)
 	}
 	refuse = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" {
 		t.Fatal("refused polling", out, err)
 	}
 	raw := errors.New("unclassified")
 	refuse = raw
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); out != nil || err != raw {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); out != nil || err != raw {
 		t.Fatal("an unclassified failure was mapped", out, err)
 	}
 }

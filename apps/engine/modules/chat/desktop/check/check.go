@@ -17,7 +17,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Mapping spells what the adapters beside this one own. Composition supplies it.
@@ -27,8 +27,8 @@ type Mapping struct {
 }
 
 // Methods exposes the owner of the check.
-func Methods(owner *service.Service, mapping Mapping) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func Methods(owner *service.Service, mapping Mapping) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.check.begin":  begin(owner),
 		"chat.check.intent": intent(owner),
 		"chat.check.finish": finish(owner, mapping),
@@ -38,28 +38,28 @@ func Methods(owner *service.Service, mapping Mapping) map[string]desktop.Method 
 // effect is a method that may change something. It carries an operation
 // identity, which nothing here deduplicates: the desktop never resends a call.
 // The body is strict JSON of the closed wire shape before it is decoded.
-func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}
 }
 
-func done(data any) (*desktop.Outcome, error) {
+func done(data any) (*envelope.Outcome, error) {
 	body, err := json.Marshal(data)
 	if err != nil {
 		return nil, err
 	}
-	return &desktop.Outcome{Status: "ok", Data: body}, nil
+	return &envelope.Outcome{Status: "ok", Data: body}, nil
 }
 
 // refusal is the closed answer to a call that was not done. The code is the
 // failure's own; its kind says whether something may have been written. Any
 // other failure stays an error, which the server reports as unknown.
-func refusal(err error) (*desktop.Outcome, error) {
+func refusal(err error) (*envelope.Outcome, error) {
 	var own *failure.Error
 	if !errors.As(err, &own) {
 		return nil, err
@@ -68,5 +68,5 @@ func refusal(err error) (*desktop.Outcome, error) {
 	if own.Kind() == failure.Refused {
 		status = "refused"
 	}
-	return &desktop.Outcome{Status: status, Code: own.Code()}, nil
+	return &envelope.Outcome{Status: status, Code: own.Code()}, nil
 }

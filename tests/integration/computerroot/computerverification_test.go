@@ -19,7 +19,7 @@ import (
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // verificationFailedNative fails every inspection while fail is set, with
@@ -80,13 +80,13 @@ func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning
 	}
 }
 
-func verificationInvoke(t *testing.T, method desktop.Method, body any) (*desktop.Outcome, error) {
+func verificationInvoke(t *testing.T, method envelope.Method, body any) (*envelope.Outcome, error) {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return method.Handle(context.Background(), desktop.Request{RequestID: "probe", Body: raw})
+	return method.Handle(context.Background(), envelope.Request{RequestID: "probe", Body: raw})
 }
 
 func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
@@ -110,7 +110,7 @@ func verificationOpenThrough(t *testing.T, wrap func(*settingsNativeFixture) com
 	return s, journal, native, out
 }
 
-func verificationState(t *testing.T, out *desktop.Outcome, err error) wire.ComputerConnectorVerificationState {
+func verificationState(t *testing.T, out *envelope.Outcome, err error) wire.ComputerConnectorVerificationState {
 	t.Helper()
 	if err != nil || out == nil || out.Status != "ok" {
 		t.Fatalf("verification failed: %+v %v", out, err)
@@ -516,7 +516,7 @@ func checkClass(err error) string {
 }
 
 // outcomeClass names a handler result the way the pins compare it.
-func outcomeClass(out *desktop.Outcome, err error) string {
+func outcomeClass(out *envelope.Outcome, err error) string {
 	if err != nil || out == nil {
 		return fmt.Sprintf("failure %v", err)
 	}
@@ -558,7 +558,7 @@ func checkCorrelation(parent string, scope check.Scope, proof string) string {
 }
 
 // checkInvoke calls a handler with ctx, an operation ID and body.
-func checkInvoke(ctx context.Context, method desktop.Method, operation string, body any) (*desktop.Outcome, error) {
+func checkInvoke(ctx context.Context, method envelope.Method, operation string, body any) (*envelope.Outcome, error) {
 	raw, ok := body.([]byte)
 	if !ok {
 		var err error
@@ -566,7 +566,7 @@ func checkInvoke(ctx context.Context, method desktop.Method, operation string, b
 			return nil, err
 		}
 	}
-	return method.Handle(ctx, desktop.Request{RequestID: "pin", OperationID: operation, Body: raw})
+	return method.Handle(ctx, envelope.Request{RequestID: "pin", OperationID: operation, Body: raw})
 }
 
 // P6a pins: the host observation and the slot's socket observation reject a
@@ -576,8 +576,8 @@ func checkInvoke(ctx context.Context, method desktop.Method, operation string, b
 // effect.
 func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T) {
 	const refused = "refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-	methods := func(f *checkNativeFixture) map[string]desktop.Method {
-		return map[string]desktop.Method{"host": f.s.Methods()["computer.connector.verification"], "socket": f.endpoint.methods["computer.connector.verification"]}
+	methods := func(f *checkNativeFixture) map[string]envelope.Method {
+		return map[string]envelope.Method{"host": f.s.Methods()["computer.connector.verification"], "socket": f.endpoint.methods["computer.connector.verification"]}
 	}
 	t.Run("before the admission", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
@@ -587,7 +587,7 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 				operation string
 				body      any
 			}{{"operation", query}, {"", []byte(`{"binding":`)}, {"", []byte(`{}`)}} {
-				var out *desktop.Outcome
+				var out *envelope.Outcome
 				err := f.unadmitted(func(ctx context.Context) error {
 					var err error
 					out, err = checkInvoke(ctx, method, row.operation, row.body)
@@ -783,7 +783,7 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 			operation string
 			body      any
 		}{{"operation", body}, {"", []byte(`{"challenge":`)}, {"", []byte(`{}`)}} {
-			var out *desktop.Outcome
+			var out *envelope.Outcome
 			err := f.unadmitted(func(ctx context.Context) error {
 				var err error
 				out, err = checkInvoke(ctx, f.endpoint.methods["computer.connector.verify"], row.operation, row.body)
@@ -799,17 +799,17 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 	// slot") pins its refusal.
 	for _, row := range []struct {
 		name    string
-		prepare func(f *checkNativeFixture) (desktop.Method, func())
+		prepare func(f *checkNativeFixture) (envelope.Method, func())
 	}{
-		{"closing", func(f *checkNativeFixture) (desktop.Method, func()) {
+		{"closing", func(f *checkNativeFixture) (envelope.Method, func()) {
 			f.closeFails()
 			return f.endpoint.methods["computer.connector.verify"], nil
 		}},
-		{"startup uncertain", func(f *checkNativeFixture) (desktop.Method, func()) {
+		{"startup uncertain", func(f *checkNativeFixture) (envelope.Method, func()) {
 			f.uncertain()
 			return f.endpoint.methods["computer.connector.verify"], nil
 		}},
-		{"closed slot after reopen", func(f *checkNativeFixture) (desktop.Method, func()) {
+		{"closed slot after reopen", func(f *checkNativeFixture) (envelope.Method, func()) {
 			old := f.endpoint.methods["computer.connector.verify"]
 			f.close()
 			opened := connectorOpen(f.t, f.s, "reopen", f.input)
@@ -927,7 +927,7 @@ func TestComputerConnectorVerificationRenewsTwice(t *testing.T) {
 	input := wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "call"}
 	for _, test := range []struct {
 		name   string
-		method desktop.Method
+		method envelope.Method
 		body   any
 		want   int
 	}{
@@ -964,7 +964,7 @@ func (j *verificationSnapshots) WithSnapshot(ctx context.Context, participantID 
 // proof the owner holds and the lease's final check. A withdrawal before
 // either, after the proof was recorded, discloses nothing.
 func TestComputerConnectorVerificationWithdrawnBeforeDisclosureDisclosesNothing(t *testing.T) {
-	verify := func(t *testing.T, last int) (*desktop.Outcome, error, int, int) {
+	verify := func(t *testing.T, last int) (*envelope.Outcome, error, int, int) {
 		s, journal, native, _, input := newConnectorFixture(t)
 		snapshots := &verificationSnapshots{connectorJournalFixture: journal}
 		s.Journal = snapshots

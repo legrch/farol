@@ -7,7 +7,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -20,7 +20,7 @@ var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
 }
 
 // List is the desktop method of the opened list.
-func List(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method {
+func List(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktopenvelope.Method {
 	return serve[workspacect.ListRequest](opened, "computer.workspace.list", listing)
 }
 
@@ -91,8 +91,8 @@ func listResult(out *computerv1.ListResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerListResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktop.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktop.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
+	return wire.ComputerListResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
 		Entries: entries, Truncated: out.GetTruncated(), Unshown: unshownResult(out.GetUnshown())}, nil
 }
 

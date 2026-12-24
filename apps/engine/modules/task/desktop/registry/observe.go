@@ -6,15 +6,15 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // observe takes exactly one fact about a task.
-func observe(service *owner.Service) desktop.Method {
-	return effect("TaskRegistryObserve", func(ctx context.Context, body wire.TaskRegistryObserve) (*desktop.Outcome, error) {
+func observe(service *owner.Service) envelope.Method {
+	return effect("TaskRegistryObserve", func(ctx context.Context, body wire.TaskRegistryObserve) (*envelope.Outcome, error) {
 		cmd, ok := fact(body)
 		if !ok {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		result, err := service.Observe(ctx, cmd)
 		if err != nil {

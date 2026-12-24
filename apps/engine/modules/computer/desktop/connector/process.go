@@ -18,8 +18,8 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Process is the connector process socket methods of one live slot.
@@ -41,9 +41,9 @@ func unknown() error {
 // ProcessOutcome maps one connector process result or error to its outcome.
 // A contract or process Failure keeps its code, status and native refusal
 // reason; an authority refusal keeps its code; anything else is unknown.
-func ProcessOutcome(value any, err error) (*desktop.Outcome, error) {
+func ProcessOutcome(value any, err error) (*envelope.Outcome, error) {
 	if err == nil {
-		return desktop.Result(value, nil)
+		return envelope.Result(value, nil)
 	}
 	var failure *processct.Failure
 	if errors.As(err, &failure) {
@@ -51,7 +51,7 @@ func ProcessOutcome(value any, err error) (*desktop.Outcome, error) {
 		if failure.Outcome == "outcome_unknown" {
 			status = "unknown"
 		}
-		return &desktop.Outcome{Status: status, Code: failure.Code, NativeRefusalReason: processct.NativeRefusalReason(failure.Code, failure.NativeRefusalReason)}, nil
+		return &envelope.Outcome{Status: status, Code: failure.Code, NativeRefusalReason: processct.NativeRefusalReason(failure.Code, failure.NativeRefusalReason)}, nil
 	}
 	var local *processsvc.Failure
 	if errors.As(err, &local) {
@@ -59,13 +59,13 @@ func ProcessOutcome(value any, err error) (*desktop.Outcome, error) {
 		if local.Unknown {
 			status = "unknown"
 		}
-		return &desktop.Outcome{Status: status, Code: local.Code, NativeRefusalReason: processct.NativeRefusalReason(local.Code, string(local.NativeRefusalReason))}, nil
+		return &envelope.Outcome{Status: status, Code: local.Code, NativeRefusalReason: processct.NativeRefusalReason(local.Code, string(local.NativeRefusalReason))}, nil
 	}
 	var denied *authority.Failure
 	if errors.As(err, &denied) {
-		return &desktop.Outcome{Status: "refused", Code: denied.Code}, nil
+		return &envelope.Outcome{Status: "refused", Code: denied.Code}, nil
 	}
-	return &desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}, nil
+	return &envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}, nil
 }
 
 // ProcessResult is one read's wire result under the slot's current
@@ -87,8 +87,8 @@ func ProcessResult(execution domain.Execution, in wire.ComputerConnectorProcessR
 	result := &wire.ComputerConnectorProcessResult{Execution: ExecutionToWire(execution), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle,
 		State: string(out.State), RootState: string(out.RootState), RootWaited: out.RootWaited, ExitSignal: uint32(out.ExitSignal),
 		GroupCleanup: string(out.GroupCleanup), DescendantCleanup: string(out.DescendantCleanup),
-		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: desktop.Decimal(out.StdoutOffset), StderrOffset: desktop.Decimal(out.StderrOffset),
-		StdoutNext: desktop.Decimal(out.StdoutNext), StderrNext: desktop.Decimal(out.StderrNext), StdoutBytes: desktop.Decimal(out.StdoutBytes), StderrBytes: desktop.Decimal(out.StderrBytes),
+		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: envelope.Decimal(out.StdoutOffset), StderrOffset: envelope.Decimal(out.StderrOffset),
+		StdoutNext: envelope.Decimal(out.StdoutNext), StderrNext: envelope.Decimal(out.StderrNext), StdoutBytes: envelope.Decimal(out.StdoutBytes), StderrBytes: envelope.Decimal(out.StderrBytes),
 		OutputLimitReached: out.OutputLimitReached, OutputDrained: out.OutputDrained, CancelRequested: out.CancelRequested, TimedOut: out.TimedOut, AuthorityLost: out.AuthorityLost}
 	if out.Supervisor != "" {
 		supervisor := string(out.Supervisor)
@@ -132,7 +132,7 @@ func ProcessResult(execution domain.Execution, in wire.ComputerConnectorProcessR
 		(out.GroupCleanup != processct.CleanupUnverified && out.DescendantCleanup != processct.CleanupUnverified)) {
 		return invalid()
 	}
-	if desktop.ValidateValue("ComputerConnectorProcessResult", result) != nil {
+	if envelope.ValidateValue("ComputerConnectorProcessResult", result) != nil {
 		return invalid()
 	}
 	return result, nil
@@ -146,18 +146,18 @@ func ProcessOffset(value string) (uint64, bool) {
 func mustProcessOffset(value string) uint64 { n, _ := ProcessOffset(value); return n }
 
 // Methods is the start, read and cancel methods, or nil without a producer.
-func (p Process) Methods() map[string]desktop.Method {
+func (p Process) Methods() map[string]envelope.Method {
 	if p.Select == nil || p.Connector == nil || p.Slot == nil || p.Check == nil {
 		return nil
 	}
-	valid := func(r desktop.Request, name string, effect bool) bool {
+	valid := func(r envelope.Request, name string, effect bool) bool {
 		return (r.OperationID != "") == effect && len(r.Body) <= 512*1024 && ipc.ValidateJSON(r.Body) == nil && wire.Validate(name, r.Body) == nil
 	}
-	return map[string]desktop.Method{
-		"computer.process.start": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return map[string]envelope.Method{
+		"computer.process.start": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			var in wire.ComputerConnectorProcessStart
 			if !valid(r, "ComputerConnectorProcessStart", true) || json.Unmarshal(r.Body, &in) != nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			request := client.ShellInput{WorkspaceID: in.WorkspaceId, RelativeCwd: in.RelativeCwd, Command: in.Command, Write: in.Write}
 			if in.Stdin != nil {
@@ -169,20 +169,20 @@ func (p Process) Methods() map[string]desktop.Method {
 			if err != nil {
 				return ProcessOutcome(nil, err)
 			}
-			if out == nil || out.OperationID != r.OperationID || !desktop.ValidID(out.Handle) {
+			if out == nil || out.OperationID != r.OperationID || !envelope.ValidID(out.Handle) {
 				return ProcessOutcome(nil, unknown())
 			}
 			return ProcessOutcome(&wire.ComputerConnectorProcessStarted{Execution: ExecutionToWire(p.Slot.Execution()), CallId: in.CallId, OperationId: r.OperationID, Handle: out.Handle}, nil)
 		}},
-		"computer.process.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"computer.process.read": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			var in wire.ComputerConnectorProcessRead
 			if !valid(r, "ComputerConnectorProcessRead", false) || json.Unmarshal(r.Body, &in) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			stdout, stdoutOK := ProcessOffset(in.StdoutOffset)
 			stderr, stderrOK := ProcessOffset(in.StderrOffset)
 			if !stdoutOK || !stderrOK {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			if err := p.Check(ctx, ExecutionFromWire(in.Execution)); err != nil {
 				return ProcessOutcome(nil, err)
@@ -195,10 +195,10 @@ func (p Process) Methods() map[string]desktop.Method {
 			result, err := ProcessResult(p.Slot.Execution(), in, read)
 			return ProcessOutcome(result, err)
 		}},
-		"computer.process.cancel": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"computer.process.cancel": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			var in wire.ComputerConnectorProcessCancel
 			if !valid(r, "ComputerConnectorProcessCancel", true) || json.Unmarshal(r.Body, &in) != nil || r.OperationID == in.OperationId {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			if err := p.Check(ctx, ExecutionFromWire(in.Execution)); err != nil {
 				return ProcessOutcome(nil, err)
@@ -224,11 +224,11 @@ func (c *Connector) ProcessConnector() *processsvc.Connector {
 func (c *Connector) processDependencies() processsvc.ConnectorDependencies {
 	w := c.writer()
 	if w.Records == nil {
-		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
+		return processsvc.ConnectorDependencies{Valid: envelope.ValidID}
 	}
 	view, err := w.Records.Processes()
 	if err != nil {
-		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
+		return processsvc.ConnectorDependencies{Valid: envelope.ValidID}
 	}
 	reservations, _ := w.Repository.(processsvc.Reservations)
 	results, _ := w.Repository.(processsvc.StoredResults)
@@ -239,7 +239,7 @@ func (c *Connector) processDependencies() processsvc.ConnectorDependencies {
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
 		Reservations: reservations, Results: results, Outputs: outputs, Publisher: publisher, Observe: c.Observe,
 		Clock: c.Clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
-		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: AuditCodec{}, Slots: c.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
+		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: AuditCodec{}, Slots: c.auditSlots, Valid: envelope.ValidID, Retirement: processRetirement}
 }
 
 // processRetirement is the refusal a failed process drain leaves on the ledger.
@@ -271,7 +271,7 @@ func SelectShell(selectLaunch capability.ShellSelection) capability.ShellSelecti
 	}
 }
 
-func (c *Connector) processMethods(slot *Slot, selectLaunch capability.ShellSelection) map[string]desktop.Method {
+func (c *Connector) processMethods(slot *Slot, selectLaunch capability.ShellSelection) map[string]envelope.Method {
 	return Process{Connector: c.ProcessConnector, Slot: c.SlotPort(slot), Select: SelectShell(selectLaunch),
 		Check: func(ctx context.Context, current domain.Execution) error {
 			return c.CheckMutationSlot(ctx, slot, current)

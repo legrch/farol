@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func auditExcerptWire(value processsvc.AuditExcerpt) wire.ComputerProcessAuditExcerpt {
@@ -25,8 +25,8 @@ func auditExcerptWire(value processsvc.AuditExcerpt) wire.ComputerProcessAuditEx
 // host pipe, and to the process attached to a slot under that slot's path
 // authority. The connector only carries the methods.
 type OperationLog interface {
-	Host() map[string]desktop.Method
-	Socket(authorize desktop.Method) map[string]desktop.Method
+	Host() map[string]envelope.Method
+	Socket(authorize envelope.Method) map[string]envelope.Method
 	Close()
 	Stopped(confirmed bool)
 }

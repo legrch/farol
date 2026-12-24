@@ -11,7 +11,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
@@ -55,13 +55,13 @@ var mapping = Mapping{
 	},
 }
 
-func call(t *testing.T, owner Owner, method, operation string, body any) *desktop.Outcome {
+func call(t *testing.T, owner Owner, method, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Methods(owner, mapping)["chat.readonly."+method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+	out, err := Methods(owner, mapping)["chat.readonly."+method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
 	if err != nil {
 		t.Fatal(err)
 	}

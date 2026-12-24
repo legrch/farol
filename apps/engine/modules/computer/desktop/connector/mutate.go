@@ -19,8 +19,8 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var errResultCrossed = errors.New("connector_mutation_result_crossed")
@@ -67,14 +67,14 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	}
 	current := slot.Execution()
 	origin := wire.ComputerConnectorMutationOrigin{
-		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: desktop.Decimal(o.ConnectorGeneration)},
-		Execution: wire.ComputerConnectorExecution{OwnerId: current.OwnerID, SessionId: o.SessionID, TaskId: o.TaskID, TaskEpoch: desktop.Decimal(o.TaskEpoch), ParticipantId: o.ParticipantID, TurnId: o.TurnID, Generation: desktop.Decimal(o.Generation)},
+		Binding:   wire.ComputerConnectorBinding{BuildId: o.BuildID, ProfileId: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeId: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)},
+		Execution: wire.ComputerConnectorExecution{OwnerId: current.OwnerID, SessionId: o.SessionID, TaskId: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantId: o.ParticipantID, TurnId: o.TurnID, Generation: envelope.Decimal(o.Generation)},
 		CallId:    o.CallID, Operation: o.Operation,
 	}
 	var before *string
 	if input != nil {
 		_, kind := mutationTarget(input)
-		if BindingFromWire(origin.Binding) != slot.Binding() || ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || desktop.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
+		if BindingFromWire(origin.Binding) != slot.Binding() || ExecutionFromWire(origin.Execution) != current || origin.CallId != call || origin.Operation != string(kind) || envelope.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
 			return invalid()
 		}
 		switch v := input.(type) {
@@ -88,7 +88,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			return invalid()
 		}
 	}
-	result := &wire.ComputerConnectorMutationResponse{Execution: ExecutionToWire(current), CallId: call, OperationId: operation, WorkspaceId: workspace, RelativePath: path, ComputerGeneration: desktop.Decimal(out.ComputerGeneration), Origin: origin, Phase: out.Phase, Publication: out.Publication}
+	result := &wire.ComputerConnectorMutationResponse{Execution: ExecutionToWire(current), CallId: call, OperationId: operation, WorkspaceId: workspace, RelativePath: path, ComputerGeneration: envelope.Decimal(out.ComputerGeneration), Origin: origin, Phase: out.Phase, Publication: out.Publication}
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
@@ -105,7 +105,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			}
 			result.RemoveReceipt = &wire.ComputerRemoveReceipt{Operation: "remove", RelativePath: v.RelativePath, BeforeSHA256: *v.BeforeSHA256}
 		} else {
-			result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: desktop.Decimal(v.Bytes), Replacements: v.Replacements, AfterSHA256: v.AfterSHA256}
+			result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: envelope.Decimal(v.Bytes), Replacements: v.Replacements, AfterSHA256: v.AfterSHA256}
 			if v.BeforeSHA256 != nil {
 				hash := *v.BeforeSHA256
 				result.Receipt.BeforeSHA256 = &hash
@@ -127,24 +127,24 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	return result, nil
 }
 
-func mutationOutcome(value *wire.ComputerConnectorMutationResponse, err error) (*desktop.Outcome, error) {
+func mutationOutcome(value *wire.ComputerConnectorMutationResponse, err error) (*envelope.Outcome, error) {
 	if err != nil {
 		var unsettled *mutationsvc.Unsettled
 		if errors.As(err, &unsettled) {
-			return &desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, nil
+			return &envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, nil
 		}
 		return classifiedOutcome(nil, err)
 	}
-	return desktop.Result(value, nil)
+	return envelope.Result(value, nil)
 }
 
 // classifiedOutcome maps one connector mutation result or error to
 // its outcome. A mutation, workspace or authority failure keeps its code and
 // is refused, except an unknown mutation outcome; any other error is
 // returned unchanged.
-func classifiedOutcome(value any, err error) (*desktop.Outcome, error) {
+func classifiedOutcome(value any, err error) (*envelope.Outcome, error) {
 	if err == nil {
-		return desktop.Result(value, nil)
+		return envelope.Result(value, nil)
 	}
 	var mutation *mutationct.Failure
 	var workspace *workspacect.Failure
@@ -164,16 +164,16 @@ func classifiedOutcome(value any, err error) (*desktop.Outcome, error) {
 	if code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		status = "unknown"
 	}
-	return &desktop.Outcome{Status: status, Code: code}, nil
+	return &envelope.Outcome{Status: status, Code: code}, nil
 }
 
 // Methods is the write, edit, remove and mutation read methods.
-func (m Mutation) Methods() map[string]desktop.Method {
+func (m Mutation) Methods() map[string]envelope.Method {
 	if m.Connector == nil || m.Slot == nil || m.Check == nil {
 		return nil
 	}
 	slot := m.Slot
-	execute := func(ctx context.Context, r desktop.Request, current domain.Execution, call, workspace string, op mutationct.Operation) (*desktop.Outcome, error) {
+	execute := func(ctx context.Context, r envelope.Request, current domain.Execution, call, workspace string, op mutationct.Operation) (*envelope.Outcome, error) {
 		if err := m.Check(ctx, current); err != nil {
 			return mutationOutcome(nil, err)
 		}
@@ -192,27 +192,27 @@ func (m Mutation) Methods() map[string]desktop.Method {
 		result, err := MutationResult(slot, call, r.OperationID, workspace, path, op, out)
 		return mutationOutcome(result, err)
 	}
-	valid := func(r desktop.Request, name string, effect bool) bool {
+	valid := func(r envelope.Request, name string, effect bool) bool {
 		return (r.OperationID != "") == effect && len(r.Body) <= 512*1024 && ipc.ValidateJSON(r.Body) == nil && wire.Validate(name, r.Body) == nil
 	}
-	return map[string]desktop.Method{
-		"computer.workspace.write": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return map[string]envelope.Method{
+		"computer.workspace.write": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if !valid(r, "ComputerConnectorWrite", true) {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			var in wire.ComputerConnectorWrite
 			if json.Unmarshal(r.Body, &in) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			return execute(ctx, r, ExecutionFromWire(in.Execution), in.CallId, in.WorkspaceId, mutationct.Write{RelativePath: in.RelativePath, Content: in.Content, ExpectedSHA256: in.ExpectedSHA256})
 		}},
-		"computer.workspace.edit": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"computer.workspace.edit": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if !valid(r, "ComputerConnectorEdit", true) {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			var in wire.ComputerConnectorEdit
 			if json.Unmarshal(r.Body, &in) != nil || len(in.Edits) == 0 || len(in.Edits) > 256 {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			edits := make([]mutationct.TextEdit, len(in.Edits))
 			for i, v := range in.Edits {
@@ -220,23 +220,23 @@ func (m Mutation) Methods() map[string]desktop.Method {
 			}
 			return execute(ctx, r, ExecutionFromWire(in.Execution), in.CallId, in.WorkspaceId, mutationct.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits})
 		}},
-		"computer.workspace.remove": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"computer.workspace.remove": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if !valid(r, "ComputerConnectorRemove", true) {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			var in wire.ComputerConnectorRemove
 			if json.Unmarshal(r.Body, &in) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			return execute(ctx, r, ExecutionFromWire(in.Execution), in.CallId, in.WorkspaceId, mutationct.Remove{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256})
 		}},
-		"computer.workspace.mutation.read": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"computer.workspace.mutation.read": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if !valid(r, "ComputerConnectorMutationRead", false) {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			var in wire.ComputerConnectorMutationRead
 			if json.Unmarshal(r.Body, &in) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			execution := ExecutionFromWire(in.Execution)
 			if err := m.Check(ctx, execution); err != nil {
@@ -294,7 +294,7 @@ func (c *Connector) MutationConnector() *mutationsvc.Connector {
 // mutationDependencies reads the root's current state. Without this root's
 // ledger the operations refuse.
 func (c *Connector) mutationDependencies() mutationsvc.ConnectorDependencies {
-	d := mutationsvc.ConnectorDependencies{Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable}
+	d := mutationsvc.ConnectorDependencies{Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable}
 	if c == nil || c.Identify == nil {
 		return d
 	}
@@ -328,7 +328,7 @@ func (c *Connector) CheckMutationSlot(ctx context.Context, slot *Slot, current d
 	return err
 }
 
-func (c *Connector) mutationMethods(slot *Slot) map[string]desktop.Method {
+func (c *Connector) mutationMethods(slot *Slot) map[string]envelope.Method {
 	return Mutation{Connector: c.MutationConnector, Slot: c.SlotPort(slot),
 		Check: func(ctx context.Context, current domain.Execution) error {
 			return c.CheckMutationSlot(ctx, slot, current)

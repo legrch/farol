@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // NewChatComputerMutationIngress binds already qualified concrete owners. It
@@ -63,7 +63,7 @@ func chatMutationWireOutput(t *testing.T, response wire.Response, operation, cal
 	t.Helper()
 	output := taskWireTestData[wire.ChatComputerOutput](t, response, "ChatComputerOutput")
 	digest := sha256.Sum256([]byte(output.Output))
-	if output.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || output.Receipt.OutputBytes != desktop.Decimal(uint64(len(output.Output))) || output.Receipt.CallId != call {
+	if output.Receipt.OutputSHA256 != hex.EncodeToString(digest[:]) || output.Receipt.OutputBytes != envelope.Decimal(uint64(len(output.Output))) || output.Receipt.CallId != call {
 		t.Fatal("crossed receipt", output)
 	}
 	var mutation wire.ComputerMutationResponse

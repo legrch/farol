@@ -23,7 +23,7 @@ import (
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -114,7 +114,7 @@ type host struct {
 	state   string
 	clock   *later
 	ledger  *ledger.Service
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 }
 
 func private(t *testing.T) string {
@@ -175,13 +175,13 @@ func starting(t *testing.T, state string, fresh bool) host {
 }
 
 // send carries the operation identity an effect needs and a read must not have.
-func (h host) send(method, body string) *desktop.Outcome {
+func (h host) send(method, body string) *envelope.Outcome {
 	h.t.Helper()
 	id := "operation"
 	if method == "chat.task.current" {
 		id = ""
 	}
-	outcome, err := h.methods[method].Handle(ctx, desktop.Request{Body: []byte(body), OperationID: id})
+	outcome, err := h.methods[method].Handle(ctx, envelope.Request{Body: []byte(body), OperationID: id})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestAnUnknownShapeOrAnIdentityInTheWrongPlaceIsRefused(t *testing.T) {
 	for method := range h.methods {
 		h.failed(method, `{"unknown":true}`, "refused", "invalid_ingress_request")
 	}
-	outcome, err := h.methods["chat.task.recover"].Handle(ctx, desktop.Request{Body: []byte(`{}`)})
+	outcome, err := h.methods["chat.task.recover"].Handle(ctx, envelope.Request{Body: []byte(`{}`)})
 	if err != nil || outcome.Code != "invalid_ingress_request" {
 		t.Fatal(outcome, err)
 	}

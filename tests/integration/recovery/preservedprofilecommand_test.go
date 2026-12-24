@@ -26,7 +26,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Test-only renames of the family's values that moved to Chat, so the
@@ -110,7 +110,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 // preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: desktop.ValidID, BuildID: boot.BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
 }
 
 func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {

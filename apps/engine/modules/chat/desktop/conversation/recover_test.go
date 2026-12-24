@@ -12,7 +12,7 @@ import (
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -61,7 +61,7 @@ type quiet struct{}
 
 func (quiet) Println(...any) {}
 
-func savedMethods(t *testing.T, records *shelf) map[string]desktop.Method {
+func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
 	service, err := saved.New(saved.Dependencies{Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
 	if err != nil {
@@ -70,9 +70,9 @@ func savedMethods(t *testing.T, records *shelf) map[string]desktop.Method {
 	return Saved(service)
 }
 
-func ask(t *testing.T, methods map[string]desktop.Method, name, body string) (status, code, data string) {
+func ask(t *testing.T, methods map[string]envelope.Method, name, body string) (status, code, data string) {
 	t.Helper()
-	outcome, err := methods["chat.conversation."+name].Handle(context.Background(), desktop.Request{OperationID: "effect", Body: json.RawMessage(body)})
+	outcome, err := methods["chat.conversation."+name].Handle(context.Background(), envelope.Request{OperationID: "effect", Body: json.RawMessage(body)})
 	if err != nil {
 		t.Fatal(name, body, err)
 	}
@@ -91,12 +91,12 @@ func TestSavedNamesNoPlace(t *testing.T) {
 			t.Error(name, "is concurrent")
 		}
 		for _, body := range []string{`{"state":"/tmp/other"}`, `{"directory":"/tmp/other"}`, `[]`, ``} {
-			outcome, err := method.Handle(context.Background(), desktop.Request{OperationID: "effect", Body: json.RawMessage(body)})
+			outcome, err := method.Handle(context.Background(), envelope.Request{OperationID: "effect", Body: json.RawMessage(body)})
 			if err != nil || outcome.Status != "refused" {
 				t.Error(name, body, outcome, err)
 			}
 		}
-		unidentified, err := method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
+		unidentified, err := method.Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{}`)})
 		if err != nil || unidentified.Status != "refused" {
 			t.Error(name, unidentified, err)
 		}

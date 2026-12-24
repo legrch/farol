@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The profile's turn selection is opaque to the surface; a name stands for it.
@@ -86,7 +86,7 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 		t.Fatal(err)
 	}
 	h, err := s.SelectCodex(ctx, "first")
-	if err != nil || !desktop.ValidID(h.HandleId) || handles[h.HandleId] != profile.ingress || profile.inputs[0] != "first" {
+	if err != nil || !envelope.ValidID(h.HandleId) || handles[h.HandleId] != profile.ingress || profile.inputs[0] != "first" {
 		t.Fatal(h, err)
 	}
 	profile.refused = errors.New("selection refused")
@@ -150,7 +150,7 @@ func TestSurfaceRoutesAnAddressToItsFacade(t *testing.T) {
 	cancel()
 	deadline := time.Now().Add(29 * time.Second).Truncate(time.Millisecond)
 	body := surfaceTestBody(t, h.HandleId, create, strconv.FormatInt(deadline.UnixMilli(), 10))
-	out, err := methods["task.create"].Handle(cancelled, desktop.Request{RequestID: "request", OperationID: "create", Body: json.RawMessage(body)})
+	out, err := methods["task.create"].Handle(cancelled, envelope.Request{RequestID: "request", OperationID: "create", Body: json.RawMessage(body)})
 	if err != nil || out.Status != "unknown" || out.Code != "TASK_REQUEST_CANCELLED" || len(f.provider.dispatched) != 0 {
 		t.Fatal("cancellation became a refusal", out, err)
 	}

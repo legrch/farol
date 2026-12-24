@@ -4,7 +4,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // journal is the file a request means: an absent attempt is the shared one.
@@ -41,8 +41,8 @@ func Record(r operation.Record) wire.ChatOperationRecord {
 	if held := r.Result; r.HasResult {
 		out.Result = &wire.ChatOperationResult{
 			State: string(held.State), Code: optional(held.Code),
-			DeltaCount: desktop.Decimal(uint64(held.Deltas)), ObservedCharacters: desktop.Decimal(uint64(held.Characters)),
-			AttachmentCount: desktop.Decimal(uint64(held.Attachments)), TotalBytes: desktop.Decimal(uint64(held.Bytes)),
+			DeltaCount: envelope.Decimal(uint64(held.Deltas)), ObservedCharacters: envelope.Decimal(uint64(held.Characters)),
+			AttachmentCount: envelope.Decimal(uint64(held.Attachments)), TotalBytes: envelope.Decimal(uint64(held.Bytes)),
 			StagingCleanup: optional(string(held.Cleanup)),
 		}
 	}

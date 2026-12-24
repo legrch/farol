@@ -17,7 +17,7 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var shapes = []string{
@@ -252,7 +252,7 @@ var methodNames = map[string]string{
 
 type completion struct {
 	command string
-	outcome desktop.Outcome
+	outcome envelope.Outcome
 }
 
 type replay struct {

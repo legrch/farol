@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Explicit consumer-owned value mapping. Private Chat structs never become wire
@@ -30,7 +30,7 @@ func fromIdentity(v wire.BrowserIdentity) bridge.Identity {
 		TaskID:         v.TaskId,
 		TurnID:         v.TurnId,
 		OperationID:    v.OperationId,
-		TurnGeneration: desktop.Uint(v.TurnGeneration),
+		TurnGeneration: envelope.Uint(v.TurnGeneration),
 	}
 }
 
@@ -48,7 +48,7 @@ func fromLease(v wire.BrowserLease) bridge.Lease {
 		Identity:          fromIdentity(v.Identity),
 		BackendGeneration: v.BackendGeneration,
 		SlotOrdinal:       uint8(v.SlotOrdinal),
-		SlotGeneration:    desktop.Uint(v.SlotGeneration),
+		SlotGeneration:    envelope.Uint(v.SlotGeneration),
 	}
 }
 
@@ -68,8 +68,8 @@ func fromBinding(v wire.BrowserBinding) bridge.Binding {
 		ProviderState:      v.ProviderState,
 		Lease:              fromLease(v.Lease),
 		ViewID:             v.ViewId,
-		ViewGeneration:     desktop.Uint(v.ViewGeneration),
-		DocumentGeneration: desktop.Uint(v.DocumentGeneration),
+		ViewGeneration:     envelope.Uint(v.ViewGeneration),
+		DocumentGeneration: envelope.Uint(v.DocumentGeneration),
 		ConversationID:     v.ConversationId,
 	}
 }

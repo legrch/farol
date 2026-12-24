@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errResultCrossed = errors.New("settings_mutation_result_crossed")
@@ -22,7 +22,7 @@ func MutationResult(operation, workspace, path string, generation uint64, out *m
 	if out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.ComputerGeneration != generation {
 		return invalid()
 	}
-	result := &wire.ComputerSettingsMutationResponse{OperationId: operation, WorkspaceId: workspace, ComputerGeneration: desktop.Decimal(generation), Phase: out.Phase, Publication: out.Publication}
+	result := &wire.ComputerSettingsMutationResponse{OperationId: operation, WorkspaceId: workspace, ComputerGeneration: envelope.Decimal(generation), Phase: out.Phase, Publication: out.Publication}
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
@@ -30,7 +30,7 @@ func MutationResult(operation, workspace, path string, generation uint64, out *m
 			return invalid()
 		}
 		hash := *v.BeforeSHA256
-		result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: desktop.Decimal(v.Bytes), Replacements: v.Replacements, BeforeSHA256: &hash, AfterSHA256: v.AfterSHA256}
+		result.Receipt = &wire.ComputerMutationReceipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: envelope.Decimal(v.Bytes), Replacements: v.Replacements, BeforeSHA256: &hash, AfterSHA256: v.AfterSHA256}
 	case "failed", "outcome_unknown":
 		v := out.Failure
 		if v == nil || out.Receipt != nil || v.Retry != "never" || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
@@ -40,7 +40,7 @@ func MutationResult(operation, workspace, path string, generation uint64, out *m
 	default:
 		return invalid()
 	}
-	if desktop.ValidateValue("ComputerSettingsMutationResponse", result) != nil {
+	if envelope.ValidateValue("ComputerSettingsMutationResponse", result) != nil {
 		return invalid()
 	}
 	return result, nil

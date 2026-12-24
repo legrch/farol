@@ -175,7 +175,7 @@ export function classifyTests(files) {
       } else if (directory.startsWith("resources/native/go/")) {
         goRelease.add("./" + directory.slice("resources/native/go/".length));
       } else if (
-        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine)|transport)(\/|$)/u.test(
+        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine))(\/|$)/u.test(
           directory,
         )
       ) {

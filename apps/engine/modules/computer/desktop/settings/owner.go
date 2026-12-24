@@ -20,7 +20,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // OwnerDependencies are what one root supplies its Settings mutation owner. A
@@ -103,7 +103,7 @@ func (o *Owner) compose() error {
 	if err != nil {
 		return err
 	}
-	o.SelfTest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: func(original string) []string { return selftestsvc.Collectors(original, desktop.ValidID) }, Valid: desktop.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
+	o.SelfTest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: func(original string) []string { return selftestsvc.Collectors(original, envelope.ValidID) }, Valid: envelope.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
 	return err
 }
 
@@ -227,7 +227,7 @@ func (o *Owner) Delivery(store delivery.Store) (*delivery.Delivery, error) {
 	return delivery.NewDelivery(delivery.DeliveryDependencies{
 		Identity: delivery.Identity{ProfileID: id.ProfileID, OwnerID: id.OwnerID, ComputerID: id.ComputerID},
 		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
-		Store: store, Outcomes: Outcomes{Edit: o.Edit, Read: o.Observe}, Clock: cmp.Or(o.Clock(), o.Fallback), NewID: desktop.NewID})
+		Store: store, Outcomes: Outcomes{Edit: o.Edit, Read: o.Observe}, Clock: cmp.Or(o.Clock(), o.Fallback), NewID: envelope.NewID})
 }
 
 // Approval narrows the root's authority lease to the approval the ledger reads.

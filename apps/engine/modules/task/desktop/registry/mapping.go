@@ -6,7 +6,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // text is a stored string that is only shown, as the wire can carry it: the file
@@ -41,7 +41,7 @@ func task(t owner.Task) wire.TaskRegistryTask {
 	}
 	if context := t.Context; context.Presence == registry.Reported {
 		result.Context = &wire.TaskRegistryContext{
-			Epoch: desktop.Decimal(context.Epoch), Phase: string(context.Phase),
+			Epoch: envelope.Decimal(context.Epoch), Phase: string(context.Phase),
 			Source: optional(string(context.Source)), Code: optional(text(context.Code)),
 		}
 	}
@@ -57,17 +57,17 @@ func tasks(all []owner.Task) []wire.TaskRegistryTask {
 }
 
 // state answers with the whole state, change with what one change left.
-func state(s owner.State) (*desktop.Outcome, error) {
-	return desktop.ShapedResult("TaskRegistryState", wire.TaskRegistryState{Revision: desktop.Decimal(s.Revision), Tasks: tasks(s.Tasks)}, nil)
+func state(s owner.State) (*envelope.Outcome, error) {
+	return envelope.ShapedResult("TaskRegistryState", wire.TaskRegistryState{Revision: envelope.Decimal(s.Revision), Tasks: tasks(s.Tasks)}, nil)
 }
 
-func change(c owner.Change) (*desktop.Outcome, error) {
-	result := wire.TaskRegistryChange{Revision: desktop.Decimal(c.Revision)}
+func change(c owner.Change) (*envelope.Outcome, error) {
+	result := wire.TaskRegistryChange{Revision: envelope.Decimal(c.Revision)}
 	if c.Task != nil {
 		changed := task(*c.Task)
 		result.Task = &changed
 	}
-	return desktop.ShapedResult("TaskRegistryChange", result, nil)
+	return envelope.ShapedResult("TaskRegistryChange", result, nil)
 }
 
 func summary(agent wire.TaskRegistryAgent) *registry.AgentSummary {
@@ -87,7 +87,7 @@ func summary(agent wire.TaskRegistryAgent) *registry.AgentSummary {
 
 func continuity(context wire.TaskRegistryContext) *registry.ContextSummary {
 	result := &registry.ContextSummary{
-		Presence: registry.Reported, Epoch: desktop.Uint(context.Epoch), Phase: registry.ContextStage(context.Phase),
+		Presence: registry.Reported, Epoch: envelope.Uint(context.Epoch), Phase: registry.ContextStage(context.Phase),
 	}
 	if context.Source != nil {
 		result.Source = registry.Source(*context.Source)

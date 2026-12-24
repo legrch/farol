@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Current is the published selected read of a runtime that is still open. An
@@ -46,7 +46,7 @@ type SocketLease = func(context.Context) (time.Time, func(context.Context) error
 // Methods seals this read to what owner publishes now and serves it over one
 // host slot, naming what was sealed. An absent or unsealable read registers no
 // method and publishes no selection.
-func (h *HostRead) Methods(ctx context.Context, owner peer.SelectedOwner, lease SocketLease) (map[string]desktop.Method, *wire.TaskSelectedCodexReadSelection) {
+func (h *HostRead) Methods(ctx context.Context, owner peer.SelectedOwner, lease SocketLease) (map[string]envelope.Method, *wire.TaskSelectedCodexReadSelection) {
 	if h == nil {
 		return nil, nil
 	}
@@ -55,7 +55,7 @@ func (h *HostRead) Methods(ctx context.Context, owner peer.SelectedOwner, lease 
 		return nil, nil
 	}
 	selected := read.Selection()
-	return map[string]desktop.Method{SelectedReadMethod: read.Method(func(ctx context.Context) (peer.SelectedLease, error) {
+	return map[string]envelope.Method{SelectedReadMethod: read.Method(func(ctx context.Context) (peer.SelectedLease, error) {
 		deadline, current, err := lease(ctx)
 		if err != nil {
 			return peer.SelectedLease{}, err
@@ -80,7 +80,7 @@ func SealRead(ctx context.Context, hostID string, reader client.SelectedReader, 
 	}
 	published := fence.Published()
 	value := wire.TaskSelectedCodexReadSelection{Binding: sealedBinding(published.Binding), Reference: wire.TaskCodexReadSelection{ThreadId: published.Reference.ThreadID, TurnId: published.Reference.TurnID}}
-	if desktop.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
+	if envelope.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
 		return nil, task.ErrUnavailable
 	}
 	return &SealedRead{fence: fence, selection: value}, nil
@@ -100,8 +100,8 @@ func (r *SealedRead) Selection() wire.TaskSelectedCodexReadSelection { return r.
 
 // Method serves the sealed read on one socket. A request chooses only whether
 // the result text is included.
-func (r *SealedRead) Method(admit peer.SelectedAdmission) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (r *SealedRead) Method(admit peer.SelectedAdmission) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		if ctx == nil || request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("TaskSelectedCodexReadRequest", request.Body) != nil {
 			return SelectedOutcome(task.ErrInvalid)
 		}
@@ -122,7 +122,7 @@ func (r *SealedRead) Method(admit peer.SelectedAdmission) desktop.Method {
 			return SelectedOutcome(err)
 		}
 		value := wire.TaskSelectedCodexReadResponse{Selection: r.selection, Lifecycle: string(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot, Retained: out.Retained, ResultEvidence: out.ResultEvidence}
-		if desktop.ValidateValue("TaskSelectedCodexReadResponse", value) != nil {
+		if envelope.ValidateValue("TaskSelectedCodexReadResponse", value) != nil {
 			return SelectedOutcome(task.ErrUnknown)
 		}
 		return WireOutcome("TaskSelectedCodexReadResponse", value)

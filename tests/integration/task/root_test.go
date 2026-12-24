@@ -62,9 +62,9 @@ import (
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	hostprofile "github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // ComputerIngress is one Computer root over the Store, files and clock a test
@@ -156,12 +156,12 @@ func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, 
 func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
 		Claim: s.claim, Store: s.shared().HeldStore(), Identity: s.publicationIdentity, Clock: s.publicationClock,
-		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
+		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
 }
 
 // Methods are the Computer calls of the admitted route.
-func (s *ComputerIngress) Methods() map[string]desktop.Method {
+func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	return connectordesktop.Selected(s.peer, s.typed, s.route.Selected)
 }
 
@@ -181,7 +181,7 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 
 // taskPublication is Task's view of this root's publication.
 func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
-	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
+	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), envelope.ValidID)
 }
 
 func newTaskCurrentSource() *sourcect.Contract {

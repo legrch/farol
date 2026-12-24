@@ -5,10 +5,10 @@ import (
 
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/route"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func (t *Turns) inspect(ctx context.Context, body wire.ChatRouteThread) (*desktop.Outcome, error) {
+func (t *Turns) inspect(ctx context.Context, body wire.ChatRouteThread) (*envelope.Outcome, error) {
 	result, err := t.service.Inspect(ctx, owner.InspectQuery{Thread: body.Thread})
 	if err != nil {
 		return refusal(err)
@@ -16,7 +16,7 @@ func (t *Turns) inspect(ctx context.Context, body wire.ChatRouteThread) (*deskto
 	return answer("ChatRouteInspected", wire.ChatRouteInspected{Held: result.Held, Epoch: decimal(result.Epoch), Active: uint32(result.Active)})
 }
 
-func (t *Turns) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (t *Turns) drain(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	result, err := t.service.Drain(ctx, owner.DrainCommand{})
 	if err != nil {
 		return refusal(err)

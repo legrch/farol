@@ -23,7 +23,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -714,7 +714,7 @@ func TestNativeScratchClaimsOutsideTheLedgerGate(t *testing.T) {
 	const ws = "00000000-0000-4000-8000-000000000004"
 	root := runtime.ingress
 	probe := &ledgerProbeGate{root: &root.mu, ledger: runtime.mutations}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

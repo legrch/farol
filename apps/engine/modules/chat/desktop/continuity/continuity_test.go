@@ -9,7 +9,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // contexts is the owner; each call is answered by its field.
@@ -73,19 +73,19 @@ func serve(t *testing.T) *desktopSide {
 }
 
 // call sends one request as the pipe would and reads an ok body into out.
-func (d *desktopSide) call(method string, body, out any) *desktop.Outcome {
+func (d *desktopSide) call(method string, body, out any) *envelope.Outcome {
 	d.t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	request := desktop.Request{Body: raw}
+	request := envelope.Request{Body: raw}
 	if method != "chat.session.next" && method != "chat.session.source.read" {
 		request.OperationID = "operation"
 	}
 	outcome, err := d.adapter.Methods()[method].Handle(context.Background(), request)
 	if err != nil {
-		return &desktop.Outcome{Status: "error"}
+		return &envelope.Outcome{Status: "error"}
 	}
 	if out != nil {
 		data, _ := json.Marshal(outcome.Data)

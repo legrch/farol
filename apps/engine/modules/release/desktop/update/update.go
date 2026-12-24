@@ -14,8 +14,8 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Dependencies are what the one updater service of a lifetime is built over.
@@ -66,8 +66,8 @@ func New(dependencies Dependencies) *Adapter {
 // command and next run beside the pipe reader: a command waits for effects that
 // the same desktop performs and answers, so it must not hold the reader. A
 // request refused there for capacity ran nothing.
-func (a *Adapter) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a *Adapter) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"release.update.open":        a.open(),
 		"release.update.status":      a.status(),
 		"release.update.check":       a.check(),
@@ -100,20 +100,20 @@ func (a *Adapter) current() *owner.Service {
 
 // effect admits a request that may change the state. It carries an operation
 // identity, which nothing here deduplicates: a lost answer is never resent.
-func effect(r desktop.Request, shape string, value any) bool {
-	return r.OperationID != "" && desktop.DecodeBody(r, shape, value) == nil
+func effect(r envelope.Request, shape string, value any) bool {
+	return r.OperationID != "" && envelope.DecodeBody(r, shape, value) == nil
 }
 
 // bound is ctx until the deadline the request names, which lies ahead and no
 // further than exchange.MaxWait. The body has passed its closed shape.
-func bound(ctx context.Context, r desktop.Request) (context.Context, context.CancelFunc, bool) {
+func bound(ctx context.Context, r envelope.Request) (context.Context, context.CancelFunc, bool) {
 	var body struct {
 		DeadlineMillis string `json:"deadlineMillis"`
 	}
 	if json.Unmarshal(r.Body, &body) != nil {
 		return nil, nil, false
 	}
-	until, err := exchange.Deadline(desktop.Uint(body.DeadlineMillis))
+	until, err := exchange.Deadline(envelope.Uint(body.DeadlineMillis))
 	if err != nil {
 		return nil, nil, false
 	}
@@ -123,15 +123,15 @@ func bound(ctx context.Context, r desktop.Request) (context.Context, context.Can
 
 // command is a method that waits for one command of the service. The deadline
 // bounds only the wait for the answer: the command goes on, and status tells.
-func command[T any](a *Adapter, shape string, run func(context.Context, *owner.Service, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func command[T any](a *Adapter, shape string, run func(context.Context, *owner.Service, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
 		if !effect(r, shape, &body) {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		bounded, cancel, ok := bound(ctx, r)
 		if !ok {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		defer cancel()
 		service := a.current()

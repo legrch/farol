@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestAuditExcerptOmitsEmptyFields(t *testing.T) {
@@ -94,12 +94,12 @@ type carriedLog struct {
 	stopped []bool
 }
 
-func (*carriedLog) Host() map[string]desktop.Method {
-	return map[string]desktop.Method{"operation.log.flush": {}}
+func (*carriedLog) Host() map[string]envelope.Method {
+	return map[string]envelope.Method{"operation.log.flush": {}}
 }
-func (*carriedLog) Socket(desktop.Method) map[string]desktop.Method { return nil }
-func (l *carriedLog) Close()                                        { l.closed++ }
-func (l *carriedLog) Stopped(confirmed bool)                        { l.stopped = append(l.stopped, confirmed) }
+func (*carriedLog) Socket(envelope.Method) map[string]envelope.Method { return nil }
+func (l *carriedLog) Close()                                          { l.closed++ }
+func (l *carriedLog) Stopped(confirmed bool)                          { l.stopped = append(l.stopped, confirmed) }
 
 func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	d := connectorDependencies(t)

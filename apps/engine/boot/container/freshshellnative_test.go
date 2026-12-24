@@ -25,8 +25,8 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -195,7 +195,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = q.Close()
-	if _, err := shellinfra.New(context.Background(), *f.Launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID); err != nil {
+	if _, err := shellinfra.New(context.Background(), *f.Launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID); err != nil {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 

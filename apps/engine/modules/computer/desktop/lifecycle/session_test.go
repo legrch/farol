@@ -22,8 +22,9 @@ import (
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 var (
@@ -114,7 +115,7 @@ func (p *product) instances(t *testing.T) int {
 
 // connection is one connection over a shared effect whose calls can be held.
 type connection struct {
-	methods       map[string]desktop.Method
+	methods       map[string]envelope.Method
 	end           func()
 	calls, logged int
 	// held is closed by a test to let a held call return.
@@ -123,21 +124,21 @@ type connection struct {
 
 func connect(owners Members) *connection {
 	c := &connection{}
-	shared := map[string]desktop.Method{
-		"computer.workspace.write": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+	shared := map[string]envelope.Method{
+		"computer.workspace.write": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 			c.calls++
 			if c.held != nil {
 				close(c.entered)
 				<-c.held
 			}
-			return &desktop.Outcome{Status: "ok"}, nil
+			return &envelope.Outcome{Status: "ok"}, nil
 		}},
-		"computer.process.start": {Concurrent: true, Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-			return &desktop.Outcome{Status: "ok"}, nil
+		"computer.process.start": {Concurrent: true, Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			return &envelope.Outcome{Status: "ok"}, nil
 		}},
-		"operation.log.append": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+		"operation.log.append": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 			c.logged++
-			return &desktop.Outcome{Status: "ok"}, nil
+			return &envelope.Outcome{Status: "ok"}, nil
 		}},
 	}
 	c.methods, c.end = owners.Session(shared)
@@ -156,7 +157,7 @@ func (c *connection) call(t *testing.T, name, operation string, body any) string
 		t.Error(err)
 		return ""
 	}
-	out, err := c.methods[name].Handle(ctx, desktop.Request{RequestID: "request", OperationID: operation, Body: raw})
+	out, err := c.methods[name].Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: raw})
 	if err != nil || out == nil {
 		t.Errorf("%s: %v", name, err)
 		return ""
@@ -271,11 +272,11 @@ func TestOnlyTheRecordsOfAMembersWorkPassTheFence(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	answered := map[string]int{}
-	shared := map[string]desktop.Method{}
+	shared := map[string]envelope.Method{}
 	for _, name := range []string{"operation.log.append", "operation.log.labels", "operation.log.flush", "operation.log.lookup"} {
-		shared[name] = desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+		shared[name] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 			answered[name]++
-			return &desktop.Outcome{Status: "ok"}, nil
+			return &envelope.Outcome{Status: "ok"}, nil
 		}}
 	}
 	c := &connection{}
@@ -307,7 +308,7 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
 	p.stop(t)
-	out, err := c.methods["computer.member.observe"].Handle(ctx, desktop.Request{RequestID: "request", Body: []byte("{}")})
+	out, err := c.methods["computer.member.observe"].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte("{}")})
 	if err != nil || out.Status != "ok" || string(out.Data) != `{"stopping":true}` {
 		t.Fatal("the Stop did not reach the member", out, err)
 	}
@@ -338,7 +339,7 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	p.prepare(t, a)
 	c := p.connect()
 	c.entered, c.held = make(chan struct{}), make(chan struct{})
-	server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "profile", Generation: "core", Methods: c.methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "profile", Generation: "core", Methods: c.methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,11 +411,11 @@ func held(t *testing.T, owners Members) (*connection, <-chan string) {
 	t.Helper()
 	entered := make(chan struct{})
 	c := &connection{}
-	c.methods, c.end = owners.Session(map[string]desktop.Method{
-		"computer.workspace.search": {Handle: func(call context.Context, _ desktop.Request) (*desktop.Outcome, error) {
+	c.methods, c.end = owners.Session(map[string]envelope.Method{
+		"computer.workspace.search": {Handle: func(call context.Context, _ envelope.Request) (*envelope.Outcome, error) {
 			close(entered)
 			<-call.Done()
-			return &desktop.Outcome{Status: "ok"}, nil
+			return &envelope.Outcome{Status: "ok"}, nil
 		}},
 	})
 	expect(t, c.join(t, a), "ok")
@@ -505,7 +506,7 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 	read := func(c *connection, within context.Context) <-chan string {
 		answered := make(chan string, 1)
 		go func() {
-			out, err := c.methods["computer.member.observe"].Handle(within, desktop.Request{RequestID: "request", Body: []byte("{}")})
+			out, err := c.methods["computer.member.observe"].Handle(within, envelope.Request{RequestID: "request", Body: []byte("{}")})
 			if err != nil {
 				t.Error(err)
 				answered <- ""
@@ -633,7 +634,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	if c.calls != 0 {
 		t.Fatal("the call reached its owner")
 	}
-	if out, err := c.methods["computer.member.observe"].Handle(ctx, desktop.Request{RequestID: "request", Body: []byte("{}")}); err == nil {
+	if out, err := c.methods["computer.member.observe"].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte("{}")}); err == nil {
 		t.Fatal("a read that failed said something", out)
 	}
 }

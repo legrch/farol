@@ -3,7 +3,7 @@ package update
 import (
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // optional leaves out what a value does not have; value reads it back.
@@ -22,7 +22,7 @@ func value(text *string) string {
 }
 
 func decimal(number int64) *string {
-	text := desktop.Decimal(uint64(number))
+	text := envelope.Decimal(uint64(number))
 	return &text
 }
 
@@ -104,7 +104,7 @@ func view(v rules.View) wire.ReleaseUpdateView {
 func outgoing(e rules.Effect) wire.ReleaseUpdateEffect {
 	out := wire.ReleaseUpdateEffect{Kind: string(e.Kind)}
 	if e.ID != 0 {
-		id := desktop.Decimal(e.ID)
+		id := envelope.Decimal(e.ID)
 		out.Effect = &id
 	}
 	shown := func() {

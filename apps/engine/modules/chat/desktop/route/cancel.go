@@ -6,7 +6,7 @@ import (
 
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/route"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // cancelWait is how long one cancel waits for its Stop, which may take longer
@@ -15,10 +15,10 @@ import (
 // another cancel of the turn joins it.
 const cancelWait = 25 * time.Second
 
-func (t *Turns) cancel(ctx context.Context, body wire.ChatRouteCancel) (*desktop.Outcome, error) {
+func (t *Turns) cancel(ctx context.Context, body wire.ChatRouteCancel) (*envelope.Outcome, error) {
 	ctx, stop := context.WithTimeout(ctx, t.cancelWait)
 	defer stop()
-	result, err := t.service.Cancel(ctx, owner.CancelCommand{Thread: body.Thread, Epoch: desktop.Uint(body.Epoch)})
+	result, err := t.service.Cancel(ctx, owner.CancelCommand{Thread: body.Thread, Epoch: envelope.Uint(body.Epoch)})
 	if err != nil {
 		return refusal(err)
 	}

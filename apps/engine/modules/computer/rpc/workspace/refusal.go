@@ -10,7 +10,7 @@ import (
 )
 
 // refusal is a call that ended before any disclosure, with the details the
-// desktop shows. The shared mapping of transport/desktop reads them.
+// desktop shows. The shared mapping of pkg/envelope reads them.
 type refusal struct {
 	code string
 	data json.RawMessage

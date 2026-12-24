@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
@@ -123,7 +123,7 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, nil
 	}}
 	over(Search(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
-		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
+		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
 	if want := (workspacesvc.SearchQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
 		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -157,7 +157,7 @@ func (w *searchNativeFixture) Search(_ context.Context, in store.SearchRequest) 
 	}
 	return &w.result, nil
 }
-func searchFixture(t *testing.T) (desktop.Method, *searchNativeFixture, *accessrepo.Repository, wire.ComputerSearchRequest, *int) {
+func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *accessrepo.Repository, wire.ComputerSearchRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -251,7 +251,7 @@ func TestSearchWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 	for _, body := range []string{`{}`, `{"ownerId":"owner","ownerId":"other"}`, `{"root":"/outside"}`} {
 		method, native, _, _, calls := searchFixture(t)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 			t.Fatal("invalid body reached owner")
 		}
@@ -263,7 +263,7 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 		method, native, _, body, _ := searchFixture(t)
 		native.result.Matches = []store.SearchMatch{match}
 		raw, _ := json.Marshal(body)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 		if err == nil && out != nil && out.Status == "ok" {
 			t.Fatal("malformed match disclosed")
 		}
@@ -273,7 +273,7 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 	}
 	method, native, _, body, calls := searchFixture(t)
 	raw, _ := json.Marshal(body)
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", OperationID: "unexpected", Body: raw})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", OperationID: "unexpected", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("effect operation ID reached Search")
 	}
@@ -283,7 +283,7 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, desktop.Request{RequestID: "r", Body: raw})
+	out, err := method.Handle(ctx, envelope.Request{RequestID: "r", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("cancel reached owner")
 	}
@@ -293,7 +293,7 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 		attempts++
 		return nil, sentinel
 	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
-	out, err = method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")
 	}

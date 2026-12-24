@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // authority is a test double for the adapter's translation only. The real
@@ -74,17 +74,17 @@ func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *test
 		{"read", `{"key":"` + strings.Repeat("a", 64) + `","digest":"` + strings.Repeat("a", 64) + `"}`, "effect"},
 		{"read", `{"key":"` + strings.Repeat("a", 64) + `","digest":"` + strings.Repeat("0", 64) + `"}`, ""},
 	} {
-		out, err := methods["chat.retired."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
+		out, err := methods["chat.retired."+tc.method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
 		if err != nil || out == nil || out.Status != "refused" || len(out.Data) != 0 || store.calls != 0 {
 			t.Fatal("invalid query reached archive", out, err)
 		}
 	}
-	out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+	out, err := methods["chat.retired.list"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"after":""}`)})
 	if err != nil || out.Status != "ok" || store.calls != 1 || wire.Validate("ChatArchivePage", out.Data) != nil || string(out.Data) != `{"observation":"stored_unconfirmed","entries":[],"next":"","unresolved":false}` {
 		t.Fatal("unconfirmed empty observation not exact", out, err)
 	}
 	a.closed = true
-	out, err = methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+	out, err = methods["chat.retired.list"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"after":""}`)})
 	if err != nil || out.Status != "refused" || len(out.Data) != 0 || store.calls != 1 {
 		t.Fatal("closed authority reached archive", out, err)
 	}
@@ -134,7 +134,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 				t.Fatal(err)
 			}
 			query, _ := json.Marshal(wire.ChatArchiveReadRequest{Key: summary.Key, Digest: "01" + strings.Repeat("00", 31)})
-			out, err := Methods(service)["chat.retired.read"].Handle(context.Background(), desktop.Request{Body: query})
+			out, err := Methods(service)["chat.retired.read"].Handle(context.Background(), envelope.Request{Body: query})
 			if err != nil || out.Status != "ok" || wire.Validate("ChatArchiveReply", out.Data) != nil {
 				t.Fatal("literal retained text rejected", out, err)
 			}
@@ -164,12 +164,12 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 	key, digest := strings.Repeat("a", 64), strings.Repeat("a", 64)
 	read := func(body string) string { return `{"key":"` + key + `",` + body + `}` }
-	invalid := desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}
+	invalid := envelope.Outcome{Status: "refused", Code: "invalid_ingress_request"}
 	for _, tc := range []struct {
 		name, method, body, operation string
 		closed                        bool
 		listErr                       error
-		want                          desktop.Outcome
+		want                          envelope.Outcome
 		calls                         int
 	}{
 		{name: "list operation id", method: "list", body: `{"after":""}`, operation: "effect", want: invalid},
@@ -183,8 +183,8 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 		{name: "list missing field", method: "list", body: `{}`, want: invalid},
 		{name: "list array", method: "list", body: `[]`, want: invalid},
 		{name: "list empty body", method: "list", body: ``, want: invalid},
-		{name: "list store failure", method: "list", body: `{"after":""}`, listErr: errors.New("disk"), want: desktop.Outcome{Status: "unavailable", Code: "CHAT_ARCHIVE_UNAVAILABLE"}, calls: 1},
-		{name: "list closed authority", method: "list", body: `{"after":""}`, closed: true, want: desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}},
+		{name: "list store failure", method: "list", body: `{"after":""}`, listErr: errors.New("disk"), want: envelope.Outcome{Status: "unavailable", Code: "CHAT_ARCHIVE_UNAVAILABLE"}, calls: 1},
+		{name: "list closed authority", method: "list", body: `{"after":""}`, closed: true, want: envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}},
 		{name: "read operation id", method: "read", body: read(`"digest":"` + digest + `"`), operation: "effect", want: invalid},
 		{name: "read uppercase digest", method: "read", body: read(`"digest":"` + strings.ToUpper(digest) + `"`), want: invalid},
 		{name: "read 63 hex", method: "read", body: read(`"digest":"` + digest[:63] + `"`), want: invalid},
@@ -196,10 +196,10 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 		{name: "read duplicate key", method: "read", body: `{"key":"` + key + `","key":"` + key + `","digest":"` + digest + `"}`, want: invalid},
 		{name: "read short key", method: "read", body: `{"key":"short","digest":"` + digest + `"}`, want: invalid},
 		{name: "read missing digest", method: "read", body: `{"key":"` + key + `"}`, want: invalid},
-		{name: "read zero digest", method: "read", body: read(`"digest":"` + strings.Repeat("0", 64) + `"`), want: desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_INVALID"}},
-		{name: "read zero digest closed", method: "read", body: read(`"digest":"` + strings.Repeat("0", 64) + `"`), closed: true, want: desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_INVALID"}},
-		{name: "read absent reply", method: "read", body: read(`"digest":"` + digest + `"`), want: desktop.Outcome{Status: "unavailable", Code: "CHAT_ARCHIVE_UNAVAILABLE"}, calls: 1},
-		{name: "read closed authority", method: "read", body: read(`"digest":"` + digest + `"`), closed: true, want: desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}},
+		{name: "read zero digest", method: "read", body: read(`"digest":"` + strings.Repeat("0", 64) + `"`), want: envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_INVALID"}},
+		{name: "read zero digest closed", method: "read", body: read(`"digest":"` + strings.Repeat("0", 64) + `"`), closed: true, want: envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_INVALID"}},
+		{name: "read absent reply", method: "read", body: read(`"digest":"` + digest + `"`), want: envelope.Outcome{Status: "unavailable", Code: "CHAT_ARCHIVE_UNAVAILABLE"}, calls: 1},
+		{name: "read closed authority", method: "read", body: read(`"digest":"` + digest + `"`), closed: true, want: envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &archiveStoreFixture{listErr: tc.listErr}
@@ -211,7 +211,7 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 			if tc.closed {
 				a.closed = true
 			}
-			out, err := Methods(s)["chat.retired."+tc.method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
+			out, err := Methods(s)["chat.retired."+tc.method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
 			if err != nil || out == nil || !reflect.DeepEqual(*out, tc.want) || store.calls != tc.calls {
 				t.Fatalf("outcome %+v err %v calls %d, want %+v calls %d", out, err, store.calls, tc.want, tc.calls)
 			}
@@ -260,8 +260,8 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	methods := Methods(service)
-	list := func() *desktop.Outcome {
-		out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+	list := func() *envelope.Outcome {
+		out, err := methods["chat.retired.list"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"after":""}`)})
 		if err != nil || out == nil {
 			t.Fatal(out, err)
 		}
@@ -271,14 +271,14 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		t.Fatal("open authority refused the retired archive", out)
 	}
 	a.Close()
-	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
+	refused := envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
 	for range 2 {
 		if out := list(); !reflect.DeepEqual(*out, refused) || store.calls != 1 {
 			t.Fatal("closed authority reached the archive", out, store.calls)
 		}
 	}
 	read, _ := json.Marshal(map[string]string{"key": strings.Repeat("a", 64), "digest": strings.Repeat("a", 64)})
-	if out, err := methods["chat.retired.read"].Handle(context.Background(), desktop.Request{Body: read}); err != nil || !reflect.DeepEqual(*out, refused) || store.calls != 1 {
+	if out, err := methods["chat.retired.read"].Handle(context.Background(), envelope.Request{Body: read}); err != nil || !reflect.DeepEqual(*out, refused) || store.calls != 1 {
 		t.Fatal("closed authority read the archive", out, err)
 	}
 }

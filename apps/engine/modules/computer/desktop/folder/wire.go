@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Commands is the folder owner as the desktop reaches it.
@@ -127,15 +127,15 @@ func (a Wire) shown(ctx context.Context) (wire.SettingsDocumentState, error) {
 }
 
 // answer is the plain answer of one outcome.
-func (a Wire) answer(ctx context.Context, outcome service.Outcome) (*desktop.Outcome, error) {
+func (a Wire) answer(ctx context.Context, outcome service.Outcome) (*envelope.Outcome, error) {
 	state, err := a.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return desktop.Result(wire.FolderAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), State: state}, nil)
+	return envelope.Result(wire.FolderAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), State: state}, nil)
 }
 
-func (a Wire) discard(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (a Wire) discard(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	result, err := a.Folders.Discard(ctx, service.DiscardCommand{Facts: a.Facts()})
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ func (a Wire) discard(ctx context.Context, _ wire.Empty) (*desktop.Outcome, erro
 	return a.answer(ctx, result.Outcome)
 }
 
-func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*desktop.Outcome, error) {
+func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Pick(ctx, service.PickCommand{Facts: a.Facts(), Picked: asPicked(body.Picked)})
 	if err != nil {
 		return nil, err
@@ -152,11 +152,11 @@ func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*desktop.O
 	if err != nil {
 		return nil, err
 	}
-	return desktop.Result(wire.FolderPickAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
+	return envelope.Result(wire.FolderPickAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
 		SelectionId: optional(result.SelectionID), DisplayPath: optional(result.DisplayPath)}, nil)
 }
 
-func (a Wire) check(ctx context.Context, body wire.FolderCheckRequest) (*desktop.Outcome, error) {
+func (a Wire) check(ctx context.Context, body wire.FolderCheckRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Check(ctx, service.CheckCommand{WorkspaceID: body.WorkspaceId, CheckID: value(body.CheckId)})
 	if err != nil {
 		return nil, err
@@ -164,7 +164,7 @@ func (a Wire) check(ctx context.Context, body wire.FolderCheckRequest) (*desktop
 	return a.answer(ctx, result.Outcome)
 }
 
-func (a Wire) withdraw(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (a Wire) withdraw(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	result := &service.WithdrawResult{Outcome: elsewhere()}
 	if err := a.reserved(ctx, func() (err error) {
 		result, err = a.Folders.Withdraw(ctx, service.WithdrawCommand{Facts: a.Facts()})
@@ -180,12 +180,12 @@ func (a Wire) withdraw(ctx context.Context, _ wire.Empty) (*desktop.Outcome, err
 	for _, drift := range result.Drifts {
 		drifts = append(drifts, string(drift))
 	}
-	return desktop.Result(wire.FolderWithdrawAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
+	return envelope.Result(wire.FolderWithdrawAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
 		Settled: result.Settled, Drifts: drifts, Vanished: uint32(result.Vanished), Withdrawn: result.Withdrawn,
 		Unmeasured: append([]string{}, result.Unmeasured...)}, nil)
 }
 
-func (a Wire) list(ctx context.Context, body wire.FolderListRequest) (*desktop.Outcome, error) {
+func (a Wire) list(ctx context.Context, body wire.FolderListRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.List(ctx, service.ListQuery{WorkspaceID: body.WorkspaceId, RelativePath: body.RelativePath})
 	if err != nil {
 		return nil, err
@@ -194,24 +194,24 @@ func (a Wire) list(ctx context.Context, body wire.FolderListRequest) (*desktop.O
 	if err != nil {
 		return nil, err
 	}
-	return desktop.Result(wire.FolderListAnswer{Status: names[result.Status], Code: optional(result.Code),
+	return envelope.Result(wire.FolderListAnswer{Status: names[result.Status], Code: optional(result.Code),
 		Entries: entries, Truncated: result.Truncated}, nil)
 }
 
-func (a Wire) search(ctx context.Context, body wire.FolderSearchRequest) (*desktop.Outcome, error) {
+func (a Wire) search(ctx context.Context, body wire.FolderSearchRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Search(ctx, service.SearchQuery{WorkspaceID: body.WorkspaceId, RelativePath: body.RelativePath, Pattern: body.Pattern})
 	if err != nil {
 		return nil, err
 	}
 	matches := make([]wire.ComputerSearchMatch, 0, len(result.Matches))
 	for _, match := range result.Matches {
-		matches = append(matches, wire.ComputerSearchMatch{Path: match.Path, Line: desktop.Decimal(match.Line), Text: match.Text, Truncated: match.Truncated})
+		matches = append(matches, wire.ComputerSearchMatch{Path: match.Path, Line: envelope.Decimal(match.Line), Text: match.Text, Truncated: match.Truncated})
 	}
-	return desktop.Result(wire.FolderSearchAnswer{Status: names[result.Status], Code: optional(result.Code),
+	return envelope.Result(wire.FolderSearchAnswer{Status: names[result.Status], Code: optional(result.Code),
 		Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited}, nil)
 }
 
-func (a Wire) previewed(ctx context.Context, outcome service.Outcome, found *service.Preview) (*desktop.Outcome, error) {
+func (a Wire) previewed(ctx context.Context, outcome service.Outcome, found *service.Preview) (*envelope.Outcome, error) {
 	state, err := a.shown(ctx)
 	if err != nil {
 		return nil, err
@@ -219,15 +219,15 @@ func (a Wire) previewed(ctx context.Context, outcome service.Outcome, found *ser
 	out := wire.FolderPreviewAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), State: state}
 	if found != nil {
 		out.Preview = &wire.FolderPreview{OperationId: found.OperationID, WorkspaceId: found.WorkspaceID, RelativePath: found.RelativePath,
-			Bytes: desktop.Decimal(found.Bytes), BeforeSHA256: found.BeforeSHA256, ExpiresAt: found.ExpiresAt}
+			Bytes: envelope.Decimal(found.Bytes), BeforeSHA256: found.BeforeSHA256, ExpiresAt: found.ExpiresAt}
 	}
-	return desktop.Result(out, nil)
+	return envelope.Result(out, nil)
 }
 
 // prepare answers the waiting preview, or the folder whose file the desktop
 // has to choose. The folder is the one of the document the answer carries, so
 // no path travels beside it.
-func (a Wire) prepare(ctx context.Context, body wire.FolderPrepareRequest) (*desktop.Outcome, error) {
+func (a Wire) prepare(ctx context.Context, body wire.FolderPrepareRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Prepare(ctx, service.PrepareCommand{Facts: a.Facts(), WorkspaceID: body.WorkspaceId})
 	if err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func (a Wire) prepare(ctx context.Context, body wire.FolderPrepareRequest) (*des
 	return a.previewed(ctx, result.Outcome, result.Preview)
 }
 
-func (a Wire) preview(ctx context.Context, body wire.FolderPreviewRequest) (*desktop.Outcome, error) {
+func (a Wire) preview(ctx context.Context, body wire.FolderPreviewRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Preview(ctx, service.PreviewCommand{WorkspaceID: body.WorkspaceId,
 		Answer: service.PickAnswer(body.Answer), Path: value(body.Path)})
 	if err != nil {
@@ -244,7 +244,7 @@ func (a Wire) preview(ctx context.Context, body wire.FolderPreviewRequest) (*des
 	return a.previewed(ctx, result.Outcome, result.Preview)
 }
 
-func (a Wire) cancel(ctx context.Context, body wire.FolderCancelRequest) (*desktop.Outcome, error) {
+func (a Wire) cancel(ctx context.Context, body wire.FolderCancelRequest) (*envelope.Outcome, error) {
 	result, err := a.Folders.Cancel(ctx, service.CancelCommand{OperationID: body.OperationId})
 	if err != nil {
 		return nil, err
@@ -252,7 +252,7 @@ func (a Wire) cancel(ctx context.Context, body wire.FolderCancelRequest) (*deskt
 	return a.answer(ctx, result.Outcome)
 }
 
-func (a Wire) mutated(ctx context.Context, outcome service.Outcome, mutation *service.Mutation) (*desktop.Outcome, error) {
+func (a Wire) mutated(ctx context.Context, outcome service.Outcome, mutation *service.Mutation) (*envelope.Outcome, error) {
 	state, err := a.shown(ctx)
 	if err != nil {
 		return nil, err
@@ -260,17 +260,17 @@ func (a Wire) mutated(ctx context.Context, outcome service.Outcome, mutation *se
 	out := wire.FolderMutationAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), State: state}
 	if mutation != nil {
 		out.Mutation = &wire.FolderMutation{OperationId: mutation.OperationID, WorkspaceId: mutation.WorkspaceID,
-			RelativePath: mutation.RelativePath, Operation: mutation.Operation, Bytes: desktop.Decimal(mutation.Bytes),
+			RelativePath: mutation.RelativePath, Operation: mutation.Operation, Bytes: envelope.Decimal(mutation.Bytes),
 			Replacements: mutation.Replacements, BeforeSHA256: mutation.BeforeSHA256, AfterSHA256: mutation.AfterSHA256,
 			ResultRetention: mutation.ResultRetention, Redelivered: mutation.Redelivered}
 	}
-	return desktop.Result(out, nil)
+	return envelope.Result(out, nil)
 }
 
 // bounded is the request under the deadline its caller advertises, at most 15
 // seconds away: an edit and its retained outcome are not waited for longer.
 func bounded(ctx context.Context, deadline string) (context.Context, context.CancelFunc, bool) {
-	until, err := exchange.Deadline(desktop.Uint(deadline))
+	until, err := exchange.Deadline(envelope.Uint(deadline))
 	if err != nil {
 		return nil, nil, false
 	}
@@ -278,10 +278,10 @@ func bounded(ctx context.Context, deadline string) (context.Context, context.Can
 	return call, done, true
 }
 
-func (a Wire) apply(ctx context.Context, body wire.FolderApplyRequest) (*desktop.Outcome, error) {
+func (a Wire) apply(ctx context.Context, body wire.FolderApplyRequest) (*envelope.Outcome, error) {
 	call, done, ok := bounded(ctx, body.DeadlineMillis)
 	if !ok {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	defer done()
 	leave, entered := a.Enter(body.OperationId)
@@ -297,10 +297,10 @@ func (a Wire) apply(ctx context.Context, body wire.FolderApplyRequest) (*desktop
 	return a.mutated(ctx, result.Outcome, result.Mutation)
 }
 
-func (a Wire) observe(ctx context.Context, body wire.FolderResultRequest) (*desktop.Outcome, error) {
+func (a Wire) observe(ctx context.Context, body wire.FolderResultRequest) (*envelope.Outcome, error) {
 	call, done, ok := bounded(ctx, body.DeadlineMillis)
 	if !ok {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	defer done()
 	result, err := a.Folders.Observe(call, service.ObserveQuery{Facts: a.Facts(), OperationID: body.OperationId})
@@ -310,10 +310,10 @@ func (a Wire) observe(ctx context.Context, body wire.FolderResultRequest) (*desk
 	return a.mutated(ctx, result.Outcome, result.Mutation)
 }
 
-func (a Wire) acknowledge(ctx context.Context, body wire.FolderResultRequest) (*desktop.Outcome, error) {
+func (a Wire) acknowledge(ctx context.Context, body wire.FolderResultRequest) (*envelope.Outcome, error) {
 	call, done, ok := bounded(ctx, body.DeadlineMillis)
 	if !ok {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	defer done()
 	result, err := a.Folders.Acknowledge(call, service.AcknowledgeCommand{Facts: a.Facts(), OperationID: body.OperationId})
@@ -324,11 +324,11 @@ func (a Wire) acknowledge(ctx context.Context, body wire.FolderResultRequest) (*
 }
 
 // read is the method of one query, which consumes no operation ID.
-func read[In any](shape string, run func(context.Context, In) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func read[In any](shape string, run func(context.Context, In) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var body In
-		if !desktop.DecodeRead(request, shape, &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(request, shape, &body) {
+			return envelope.InvalidRequest()
 		}
 		return run(ctx, body)
 	}}
@@ -336,17 +336,17 @@ func read[In any](shape string, run func(context.Context, In) (*desktop.Outcome,
 
 // effect is the method of one command. Its operation ID is consumed before the
 // command runs, and a repeated one runs nothing.
-func effect[In any](claim func(string) error, shape string, run func(context.Context, In) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func effect[In any](claim func(string) error, shape string, run func(context.Context, In) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var body In
-		if request.OperationID == "" || desktop.DecodeBody(request, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if request.OperationID == "" || envelope.DecodeBody(request, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		switch err := claim(request.OperationID); {
 		case errors.Is(err, fence.ErrReused):
-			return &desktop.Outcome{Status: "refused", Code: codeRepeated}, nil
+			return &envelope.Outcome{Status: "refused", Code: codeRepeated}, nil
 		case err != nil:
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		return run(ctx, body)
 	}}
@@ -354,8 +354,8 @@ func effect[In any](claim func(string) error, shape string, run func(context.Con
 
 // Methods are the folder methods. A command waits for a picker's file, a read or
 // the settings owner's turn, so none of them holds the ordinary lane.
-func (a Wire) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a Wire) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.folder.discard":     effect(a.Claim, "Empty", a.discard),
 		"computer.folder.pick":        effect(a.Claim, "FolderPickRequest", a.pick),
 		"computer.folder.check":       effect(a.Claim, "FolderCheckRequest", a.check),

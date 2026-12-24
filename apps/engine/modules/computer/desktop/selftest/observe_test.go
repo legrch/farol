@@ -7,7 +7,7 @@ import (
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func observeBody(t *testing.T, generation string, version *string) []byte {
@@ -36,7 +36,7 @@ func TestPlanVersionDefaultsOldClientsToOne(t *testing.T) {
 func TestObserveReadsTheBoundSelection(t *testing.T) {
 	version := "4"
 	r := &rig{report: selftestsvc.Report{Status: "partial", Steps: []selftestsvc.Step{{Name: "scratch", Status: "pass", Operation: testOperation}, {Name: "git and hooks", Status: "not_tested"}}}}
-	got := r.call(t, "computer.selftest.observe", desktop.Request{Body: observeBody(t, "3", &version)})
+	got := r.call(t, "computer.selftest.observe", envelope.Request{Body: observeBody(t, "3", &version)})
 	if got != `ok  {"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4","status":"partial","steps":[{"name":"scratch","status":"pass","operationId":"00000000-0000-4000-8000-000000000001"},{"name":"git and hooks","status":"not_tested"}]}` {
 		t.Fatal(got)
 	}
@@ -44,7 +44,7 @@ func TestObserveReadsTheBoundSelection(t *testing.T) {
 		t.Fatal("observed binding", r.observed)
 	}
 	r = &rig{observeErr: errors.New("outside the approved workspaces")}
-	if got := r.call(t, "computer.selftest.observe", desktop.Request{Body: observeBody(t, "3", nil)}); got != "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE " || r.observed[0].Version != 1 {
+	if got := r.call(t, "computer.selftest.observe", envelope.Request{Body: observeBody(t, "3", nil)}); got != "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE " || r.observed[0].Version != 1 {
 		t.Fatal(got, r.observed)
 	}
 }
@@ -52,7 +52,7 @@ func TestObserveReadsTheBoundSelection(t *testing.T) {
 func TestObserveRefusesANonCanonicalGenerationBeforeTheSlot(t *testing.T) {
 	for _, generation := range []string{"03", "9007199254740992", "18446744073709551616"} {
 		r := &rig{}
-		if got := r.call(t, "computer.selftest.observe", desktop.Request{Body: observeBody(t, generation, nil)}); got != "refused invalid_ingress_request " || len(r.calls) != 0 {
+		if got := r.call(t, "computer.selftest.observe", envelope.Request{Body: observeBody(t, generation, nil)}); got != "refused invalid_ingress_request " || len(r.calls) != 0 {
 			t.Fatal(generation, got, r.calls)
 		}
 	}

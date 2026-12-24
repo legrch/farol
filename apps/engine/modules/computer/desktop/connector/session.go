@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Session is the connector session methods: the health and polling observations
@@ -23,8 +23,8 @@ type Session struct {
 }
 
 // Methods names the three inherited host-pipe methods. None is concurrent.
-func (a Session) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a Session) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.connector.health":       a.healthMethod(),
 		"computer.connector.polling":      a.pollingMethod(),
 		"computer.connector.verification": a.verificationObservationMethod(nil),
@@ -33,8 +33,8 @@ func (a Session) Methods() map[string]desktop.Method {
 
 // SlotMethods names the three verification methods of the connector socket
 // that slot published. None is concurrent.
-func (a Session) SlotMethods(slot session.SlotHandle) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a Session) SlotMethods(slot session.SlotHandle) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.connector.verify":          a.verificationMethodFor(slot, false),
 		"computer.connector.catalogueverify": a.verificationMethodFor(slot, true),
 		"computer.connector.verification":    a.verificationObservationMethod(slot),

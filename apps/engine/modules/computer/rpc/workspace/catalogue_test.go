@@ -21,9 +21,10 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // catalogues answers with what fill adds to the identity that was asked for.
@@ -141,7 +142,7 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, nil
 	}}
 	over(Catalogue(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
-		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
+		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
 	if want := (workspacesvc.CatalogueQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
 		Generation: math.MaxUint64, CallID: "call"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -199,14 +200,14 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 			foreign = append(foreign, strings.TrimSuffix(found.body, "}")+`,"`+field+`":{}}`)
 		}
 		for _, body := range foreign {
-			out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(body)})
+			out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(body)})
 			if err != nil || out == nil || out.Status != "refused" || calls != 0 || wire.Validate(found.refusal, out.Data) != nil {
 				t.Fatalf("%s reached the factory: %v %+v calls=%d", body, err, out, calls)
 			}
 		}
 		// Nothing of a failure is kept for the next call.
 		for n := range 2 {
-			out, err := method.Handle(context.Background(), desktop.Request{RequestID: fmt.Sprintf("r%d", n), Body: json.RawMessage(found.body)})
+			out, err := method.Handle(context.Background(), envelope.Request{RequestID: fmt.Sprintf("r%d", n), Body: json.RawMessage(found.body)})
 			if out != nil || !errors.Is(err, sentinel) || calls != n+1 {
 				t.Fatal("factory failure was rewritten, cached or replayed")
 			}
@@ -279,7 +280,7 @@ func TestDiscoveryOwningContractMapsExactCorrelationAndVariants(t *testing.T) {
 		contract, native := discoveryContract(t)
 		calls := 0
 		method := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return contract, nil }, testPeer)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(found.body)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out == nil || out.Status != "ok" || calls != 1 {
 			t.Fatalf("%d: %v %+v selections=%d", i, err, out, calls)
 		}
@@ -327,7 +328,7 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 	}, testPeer)
 	request := "r"
 	// frame asks with so many characters that take five bytes more on the wire.
-	frame := func(escapes int) (*desktop.Outcome, int) {
+	frame := func(escapes int) (*envelope.Outcome, int) {
 		for i := range paths {
 			count := min(escapes, width)
 			paths[i] = "/" + strings.Repeat("<", count) + strings.Repeat("x", width-count)
@@ -336,7 +337,7 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 		if escapes != 0 {
 			t.Fatal("fixture capacity insufficient")
 		}
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: request, Body: json.RawMessage(identityBody)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: request, Body: json.RawMessage(identityBody)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -374,7 +375,7 @@ func TestDiscoveryKeepsAnUnknownOutcomeOnThePipe(t *testing.T) {
 		}
 		operation, stale := "operation", testPeer
 		stale.BackendGeneration = "other"
-		got := converse(t, map[string]desktop.Method{found.name: method}, ask(nil, testPeer), ask(&operation, testPeer), ask(nil, stale))
+		got := converse(t, map[string]envelope.Method{found.name: method}, ask(nil, testPeer), ask(&operation, testPeer), ask(nil, stale))
 		if unknown := got[0].Result; unknown == nil || unknown.Status != "unknown" || unknown.RequestId != seq(2) || unknown.Context != testPeer || unknown.OperationId != nil || len(unknown.Data) != 0 {
 			t.Fatalf("unknown outcome/correlation lost: %+v", got[0])
 		}
@@ -385,9 +386,9 @@ func TestDiscoveryKeepsAnUnknownOutcomeOnThePipe(t *testing.T) {
 }
 
 // converse asks a server of methods one request after another.
-func converse(t *testing.T, methods map[string]desktop.Method, requests ...wire.Request) []wire.Response {
+func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire.Request) []wire.Response {
 	t.Helper()
-	server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +426,7 @@ func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
 	for _, found := range discoveries(t) {
 		calls := 0
 		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return contract, nil }, testPeer).
-			Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(found.body)})
+			Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || calls != 1 {
 			t.Fatal("wire manufactured an execution lease")
 		}
@@ -441,7 +442,7 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 	for _, found := range discoveries(t) {
 		contract, native := discoveryContract(t)
 		sentinel := errors.New("selection outcome unknown despite nonnil result")
-		request := desktop.Request{RequestID: "r", Body: json.RawMessage(found.body)}
+		request := envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)}
 		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { return contract, sentinel }, testPeer).Handle(context.Background(), request)
 		if out != nil || !errors.Is(err, sentinel) || native.reads != 0 || native.lists != 0 {
 			t.Fatal("factory failure invoked Computer")

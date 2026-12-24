@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var errReplyInvalid = errors.New("browser_reply_invalid")
@@ -71,8 +71,8 @@ func fromObservation(v wire.BrowserObservation) bridge.Observation {
 	return bridge.Observation{
 		ProviderConversationID: v.ProviderConversationId,
 		Binding:                fromBinding(v.Binding),
-		Sequence:               desktop.Uint(v.Sequence),
-		ObservedAtMillis:       desktop.Uint(v.ObservedAtMillis),
+		Sequence:               envelope.Uint(v.Sequence),
+		ObservedAtMillis:       envelope.Uint(v.ObservedAtMillis),
 		Kind:                   v.Kind,
 		Text:                   v.Text,
 		Code:                   v.Code,

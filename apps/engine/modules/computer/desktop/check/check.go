@@ -12,7 +12,7 @@ import (
 
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Owner is the consumer-owned view of the connection-check owner. The owner
@@ -52,8 +52,8 @@ func ForOwner(owner *connectorsvc.ConnectionCheckOwner) *Adapter {
 func (a *Adapter) ready() bool { return a != nil && a.owner != nil }
 
 // Methods exposes the four connection-check operations. They are serialized.
-func (a *Adapter) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a *Adapter) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.check.claim":   a.claim(),
 		"computer.check.prepare": a.prepare(),
 		"computer.check.advance": a.transition(),

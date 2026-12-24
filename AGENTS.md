@@ -21,7 +21,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   switches. Strict checks cover both trees. Do not move backend code into desktop
   adapters to evade the cutover.
 - The engine's Go code lives in `apps/engine`: `cmd`, `boot`, `modules` and
-  `kernel`. The root holds one `go.mod`, `api`, `gen`, the kits in `pkg`, `transport`
+  `kernel`. The root holds one `go.mod`, `api`, `gen`, the kits in `pkg`
   and `tests`; no second root of modules is admitted.
 - The Go modules are `apps/engine/modules/{computer,task,chat,release}`. Existing TypeScript
   `agent` behavior moves to `task` only where it represents coding-task delegation.

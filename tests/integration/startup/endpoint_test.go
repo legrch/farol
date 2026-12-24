@@ -14,9 +14,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // An endpoint over the launch root of apps/engine/boot/container admits its members only: a call of
@@ -35,8 +35,8 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-member", ConnectorGeneration: "1"}
-	shared := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-		return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+	shared := map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}
 	dial, err := composed.Dial(members)
 	if err != nil {

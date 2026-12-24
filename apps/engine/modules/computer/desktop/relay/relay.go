@@ -11,7 +11,7 @@ import (
 	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Owner is the consumer-owned view of the relay owner.
@@ -52,8 +52,8 @@ func (a *Adapter) Owner() Owner { return a.owner }
 
 // Methods exposes the five relay operations. The write methods are registered
 // for every composition; an owner without write owners refuses them.
-func (a *Adapter) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a *Adapter) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.computer.read":          a.reading(),
 		"chat.computer.return":        a.returning(),
 		"chat.computer.write":         a.writing(),

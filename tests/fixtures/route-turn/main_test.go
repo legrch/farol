@@ -24,8 +24,8 @@ import (
 	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // served runs the fixture and answers one request after another.
@@ -209,7 +209,7 @@ type direct struct {
 	faults    string
 	tasks     *owner.Service
 	turns     *routedesktop.Turns
-	methods   map[string]desktop.Method
+	methods   map[string]envelope.Method
 }
 
 func composed(t *testing.T) *direct {
@@ -233,7 +233,7 @@ func composed(t *testing.T) *direct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.methods, err = desktop.Merge(desktopadapter.Methods(d.tasks), d.turns.Methods())
+	d.methods, err = envelope.Merge(desktopadapter.Methods(d.tasks), d.turns.Methods())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func composed(t *testing.T) *direct {
 
 // call sends one request and answers its data when ok, else status and code.
 func (d *direct) call(method, body string) string {
-	request := desktop.Request{Body: json.RawMessage(body)}
+	request := envelope.Request{Body: json.RawMessage(body)}
 	if wire.RequiresOperationID(method) {
 		request.OperationID = "operation"
 	}

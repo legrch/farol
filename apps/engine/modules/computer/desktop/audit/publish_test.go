@@ -5,11 +5,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestPublishedIsWhatTheSocketServes(t *testing.T) {
-	served := slices.Sorted(maps.Keys(New(composed(nil), nil).Socket(desktop.Method{})))
+	served := slices.Sorted(maps.Keys(New(composed(nil), nil).Socket(envelope.Method{})))
 	if got := slices.Sorted(maps.Keys(Published())); !slices.Equal(got, served) {
 		t.Fatal("published and served methods differ", got, served)
 	}

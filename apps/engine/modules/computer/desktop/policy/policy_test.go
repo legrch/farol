@@ -8,18 +8,18 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const saved = `{"revision":7,"computer":{"computerId":"computer","generation":3,"name":"Mac","commands":"none","workspaces":[]},"step":{"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false},"connector":{"generation":1,"profile":"farol","tunnelId":null,"tunnelClient":null,"credential":"missing","runtime":null,"challenge":null,"attachment":null,"lastVerifiedAttachment":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}`
 
-func ask(t *testing.T, facts, command string) *desktop.Outcome {
+func ask(t *testing.T, facts, command string) *envelope.Outcome {
 	t.Helper()
 	body, err := json.Marshal(wire.ComputerSettingsPolicyRequest{Revision: "7", Facts: facts, Command: command})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Methods()["computer.settings.policy"].Handle(context.Background(), desktop.Request{Body: body})
+	out, err := Methods()["computer.settings.policy"].Handle(context.Background(), envelope.Request{Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}

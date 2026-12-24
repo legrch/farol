@@ -59,7 +59,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Turns is the desktop side of one launch's turn service: its methods and its
@@ -90,11 +90,11 @@ func New(service *owner.Service, queue *Queue, tasks workers) *Turns {
 }
 
 // Methods exposes the turn service and its queue.
-func (t *Turns) Methods() map[string]desktop.Method {
+func (t *Turns) Methods() map[string]envelope.Method {
 	if t == nil {
 		t = &Turns{}
 	}
-	return map[string]desktop.Method{
+	return map[string]envelope.Method{
 		"chat.route.receive":    effect(t, "ChatRouteReceive", false, t.receive),
 		"chat.route.admit":      effect(t, "ChatRouteAdmit", true, t.admit),
 		"chat.route.abandon":    effect(t, "ChatRouteTurn", false, t.abandon),
@@ -121,23 +121,23 @@ func (t *Turns) Methods() map[string]desktop.Method {
 }
 
 // handler is one method over its decoded body.
-type handler[T any] func(context.Context, T) (*desktop.Outcome, error)
+type handler[T any] func(context.Context, T) (*envelope.Outcome, error)
 
 // effect is a method that may change a turn, so the close refuses it and waits
 // for one it admitted. waits says that it writes to the disk or waits for the
 // desktop. Nothing deduplicates its operation identity: a lost answer is never
 // resent.
-func effect[T any](t *Turns, shape string, waits bool, handle handler[T]) desktop.Method {
-	return desktop.Method{Concurrent: waits, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](t *Turns, shape string, waits bool, handle handler[T]) envelope.Method {
+	return envelope.Method{Concurrent: waits, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		if t.service == nil {
 			return unavailable()
 		}
 		if !t.admitted.enter() {
-			return &desktop.Outcome{Status: "unavailable", Code: "route_turn_closed"}, nil
+			return &envelope.Outcome{Status: "unavailable", Code: "route_turn_closed"}, nil
 		}
 		defer t.admitted.leave()
 		return handle(ctx, body)
@@ -145,11 +145,11 @@ func effect[T any](t *Turns, shape string, waits bool, handle handler[T]) deskto
 }
 
 // read is a method that carries no operation identity.
-func read[T any](t *Turns, shape string, waits bool, handle handler[T]) desktop.Method {
-	return desktop.Method{Concurrent: waits, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func read[T any](t *Turns, shape string, waits bool, handle handler[T]) envelope.Method {
+	return envelope.Method{Concurrent: waits, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if !desktop.DecodeRead(r, shape, &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, shape, &body) {
+			return envelope.InvalidRequest()
 		}
 		if t.service == nil {
 			return unavailable()
@@ -158,14 +158,14 @@ func read[T any](t *Turns, shape string, waits bool, handle handler[T]) desktop.
 	}}
 }
 
-func unavailable() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "unavailable", Code: "route_turn_unavailable"}, nil
+func unavailable() (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "unavailable", Code: "route_turn_unavailable"}, nil
 }
 
 // refusal answers a turn code under that code: as refused, or as unknown where
 // the service says that something may be left. Anything else stays an error,
 // which the server reports as unknown.
-func refusal(err error) (*desktop.Outcome, error) {
+func refusal(err error) (*envelope.Outcome, error) {
 	var code turn.Code
 	if !errors.As(err, &code) {
 		return nil, err
@@ -174,15 +174,15 @@ func refusal(err error) (*desktop.Outcome, error) {
 	if errors.Is(err, owner.ErrUnproven) {
 		status = "unknown"
 	}
-	return &desktop.Outcome{Status: status, Code: string(code)}, nil
+	return &envelope.Outcome{Status: status, Code: string(code)}, nil
 }
 
-func answer(shape string, value any) (*desktop.Outcome, error) {
-	return desktop.ShapedResult(shape, value, nil)
+func answer(shape string, value any) (*envelope.Outcome, error) {
+	return envelope.ShapedResult(shape, value, nil)
 }
 
 // done answers a method that has nothing to say, or its refusal.
-func done(err error) (*desktop.Outcome, error) {
+func done(err error) (*envelope.Outcome, error) {
 	if err != nil {
 		return refusal(err)
 	}
@@ -191,7 +191,7 @@ func done(err error) (*desktop.Outcome, error) {
 
 func decimal[T ~uint64](value T) string { return strconv.FormatUint(uint64(value), 10) }
 
-func number[T ~uint64](value string) T { return T(desktop.Uint(value)) }
+func number[T ~uint64](value string) T { return T(envelope.Uint(value)) }
 
 // present is a field that is absent when there is nothing to say.
 func present[T ~string](value T) *string {

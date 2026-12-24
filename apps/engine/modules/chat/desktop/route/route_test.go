@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var ctx = context.Background()
@@ -122,7 +122,7 @@ func (i *idle) Wait(ctx context.Context) error {
 type harness struct {
 	t       *testing.T
 	turns   *Turns
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 	queue   *Queue
 	tasks   *registry
 	records *store
@@ -160,9 +160,9 @@ func digest(value string) string {
 
 // invoke sends one request as the server would, its operation identity
 // included for an effect.
-func invoke(t *testing.T, set map[string]desktop.Method, name, body string) (*desktop.Outcome, error) {
+func invoke(t *testing.T, set map[string]envelope.Method, name, body string) (*envelope.Outcome, error) {
 	t.Helper()
-	request := desktop.Request{RequestID: "request", Body: json.RawMessage(body)}
+	request := envelope.Request{RequestID: "request", Body: json.RawMessage(body)}
 	if wire.RequiresOperationID(name) {
 		request.OperationID = "operation"
 	}
@@ -313,7 +313,7 @@ func TestAMalformedRequestIsRefusedBeforeTheService(t *testing.T) {
 			}
 		}
 		// An effect carries its operation identity and a read none.
-		request := desktop.Request{Body: json.RawMessage(body)}
+		request := envelope.Request{Body: json.RawMessage(body)}
 		if !wire.RequiresOperationID(name) {
 			request.OperationID = "operation"
 		}

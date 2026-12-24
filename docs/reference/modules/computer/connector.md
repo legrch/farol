@@ -1139,7 +1139,7 @@ the member's log calls. The host pipe serves the five reads one at a time.
 The member's waiting read waits for none of these. The core reads the connection
 beside its calls, up to 32 that wait for their turn, which is as many as the
 process leaves unanswered, and starts that read as soon as it arrives
-(`Method.Ahead` in `transport/desktop/envelope.go`). What waits keeps its order.
+(`Method.Ahead` in `pkg/envelope/envelope.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,

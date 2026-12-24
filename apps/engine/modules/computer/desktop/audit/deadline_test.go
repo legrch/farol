@@ -13,8 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // blocked is a log whose writes wait until released.
@@ -39,12 +40,12 @@ type pipe struct {
 	wire *wire.Context
 }
 
-func served(t *testing.T, methods map[string]desktop.Method) *pipe {
+func served(t *testing.T, methods map[string]envelope.Method) *pipe {
 	t.Helper()
-	methods["computer.workspace.list"] = desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-		return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+	methods["computer.workspace.list"] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}
-	server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "profile", Generation: "backend", Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,9 +126,9 @@ func (p *pipe) answers(id, status, code string) {
 
 func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)
-	for side, methods := range map[string]func(Log) map[string]desktop.Method{
+	for side, methods := range map[string]func(Log) map[string]envelope.Method{
 		"host":   Log.Host,
-		"socket": func(l Log) map[string]desktop.Method { return l.Socket(desktop.Method{}) },
+		"socket": func(l Log) map[string]envelope.Method { return l.Socket(envelope.Method{}) },
 	} {
 		t.Run(side, func(t *testing.T) {
 			store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
@@ -215,9 +216,9 @@ func TestAnAbandonedRequestIsAnsweredWithoutItsWork(t *testing.T) {
 	release := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	outcome, err := bounded.write(ctx, func(inner context.Context) (*desktop.Outcome, error) {
+	outcome, err := bounded.write(ctx, func(inner context.Context) (*envelope.Outcome, error) {
 		<-release
-		return &desktop.Outcome{Status: "ok"}, inner.Err()
+		return &envelope.Outcome{Status: "ok"}, inner.Err()
 	})
 	close(release)
 	if err != nil || outcome.Code != "OPERATION_LOG_STALLED" {
@@ -247,9 +248,9 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
 			log := New(composed(store), nil)
 			var asked atomic.Int32
-			granting := desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+			granting := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 				asked.Add(1)
-				return &desktop.Outcome{Status: "ok", Data: []byte(`{"request":{},"diagnosticBinding":"` + strings.Repeat("a", 64) + `"}`)}, nil
+				return &envelope.Outcome{Status: "ok", Data: []byte(`{"request":{},"diagnosticBinding":"` + strings.Repeat("a", 64) + `"}`)}, nil
 			}}
 			call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -257,10 +258,10 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			if name == "its bound passes" {
 				abandon(&log, cancel)
 			}
-			answered := make(chan *desktop.Outcome, 1)
+			answered := make(chan *envelope.Outcome, 1)
 			lookup := log.Socket(granting)["operation.log.lookup"]
 			go func() {
-				out, _ := lookup.Handle(ctx, desktop.Request{RequestID: "r", Body: []byte(lookupBody)})
+				out, _ := lookup.Handle(ctx, envelope.Request{RequestID: "r", Body: []byte(lookupBody)})
 				answered <- out
 			}()
 			// Between the two authorizations.

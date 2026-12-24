@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -135,7 +135,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := methods["chat.retired.list"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{"after":""}`)})
+			out, err := methods["chat.retired.list"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"after":""}`)})
 			var page wire.ChatArchivePage
 			if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &page) != nil || len(page.Entries) != 1 {
 				t.Fatal("retired copy unavailable", out, err)
@@ -170,12 +170,12 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 				body, _ = json.Marshal(wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest})
 			}
 			type result struct {
-				out *desktop.Outcome
+				out *envelope.Outcome
 				err error
 			}
 			done := make(chan result, 1)
 			go func() {
-				out, err := registered[method].Handle(context.Background(), desktop.Request{Body: body})
+				out, err := registered[method].Handle(context.Background(), envelope.Request{Body: body})
 				done <- result{out, err}
 			}()
 			select {
@@ -200,7 +200,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			case <-time.After(30 * time.Second):
 				t.Fatal("retired read hung after its reader closed")
 			}
-			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}) {
+			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}) {
 				t.Fatal("closed reader returned a stored observation", got.out, got.err)
 			}
 			if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {

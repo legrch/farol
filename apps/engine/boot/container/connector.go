@@ -32,7 +32,8 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/descriptor"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -145,11 +146,11 @@ func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
 		return err
 	}
-	err := desktop.Owned(r.connection, closeConnection)()
+	err := lifetime.Owned(r.connection, closeConnection)()
 	if err != nil {
 		return err
 	}
-	return desktop.Owned(r.document, (*policydesktop.Document).StopRestores)()
+	return lifetime.Owned(r.document, (*policydesktop.Document).StopRestores)()
 }
 
 // settleStop releases the original Stop an earlier run left unfinished. The
@@ -163,16 +164,16 @@ func (r *nativeRuntime) settleStop(ctx context.Context, proven bool) (bool, erro
 // left unknown. Where the client's end is not confirmed the store stays held
 // until this process ends, which also closes the pipe of the client's anchor.
 func (r *nativeRuntime) releaseStore() error {
-	err := desktop.Owned(r.tunnel, (*tunneldesktop.Adapter).Close)()
+	err := lifetime.Owned(r.tunnel, (*tunneldesktop.Adapter).Close)()
 	if err != nil {
 		return err
 	}
-	return desktop.Owned(r.store, (*accessrepo.Store).Close)()
+	return lifetime.Owned(r.store, (*accessrepo.Store).Close)()
 }
 
 // factsMethods is the route of the facts the desktop pushes.
-func (r *connectionOwners) factsMethods() map[string]desktop.Method {
-	return desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) })
+func (r *connectionOwners) factsMethods() map[string]envelope.Method {
+	return envelope.When(r.desktopFacts != nil, func() map[string]envelope.Method { return hostdesktop.Methods(r.desktopFacts) })
 }
 
 // An update and a relaunch start an engine while the one before still ends.
@@ -209,8 +210,8 @@ func (r *nativeRuntime) begin(ctx context.Context, earlier memberdesktop.Earlier
 func (r *nativeRuntime) handOver() error {
 	return errors.Join(
 		r.releaseStore(),
-		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close)(),
-		desktop.Owned(r.fresh, (*fresh.Session).Close)(),
-		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close)(),
+		lifetime.Owned(r.handoffRepo, (*handoffrepo.Repository).Close)(),
+		lifetime.Owned(r.fresh, (*fresh.Session).Close)(),
+		lifetime.Owned(r.mutationStore, (*mutationrepo.Repository).Close)(),
 	)
 }

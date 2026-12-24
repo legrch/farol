@@ -18,7 +18,7 @@ import (
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Actual durable Go attempt owner and connector slot, with disposable storage
@@ -273,7 +273,7 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 				cancel()
 			}
 			raw, _ := json.Marshal(query)
-			out, err := endpoint.methods["computer.connector.verification"].Handle(ctx, desktop.Request{RequestID: "observe", Body: raw})
+			out, err := endpoint.methods["computer.connector.verification"].Handle(ctx, envelope.Request{RequestID: "observe", Body: raw})
 			if err == nil && out != nil && out.Status == "ok" {
 				t.Fatal("invalid current authority disclosed observation")
 			}
@@ -459,7 +459,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	// recorder keeps the owner's own error, so one Send proves both the
 	// classification and the outcome.
 	recorder := &retainSendRecorder{ConnectionCheckOwner: owner}
-	outcome, err := checkadapter.New(recorder).Methods()["computer.check.advance"].Handle(ctx, desktop.Request{
+	outcome, err := checkadapter.New(recorder).Methods()["computer.check.advance"].Handle(ctx, envelope.Request{
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
 	})

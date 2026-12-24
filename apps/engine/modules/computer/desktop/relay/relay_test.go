@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // owner is a labelled double of the relay owner: each operation runs the
@@ -50,12 +50,12 @@ func input() wire.ChatComputerRead {
 	return wire.ChatComputerRead{HandleId: "handle", CallId: "call", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md"}
 }
 
-func request(operation string, body any) desktop.Request {
+func request(operation string, body any) envelope.Request {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		panic(err)
 	}
-	return desktop.Request{OperationID: operation, RequestID: "request", Body: raw}
+	return envelope.Request{OperationID: operation, RequestID: "request", Body: raw}
 }
 
 func TestMethodsAreTheRelaySurface(t *testing.T) {
@@ -64,7 +64,7 @@ func TestMethodsAreTheRelaySurface(t *testing.T) {
 	var got []string
 	for name, method := range a.Methods() {
 		got = append(got, fmt.Sprintf("%s %t %t", name, method.Concurrent, method.AfterReply == nil))
-		for _, bad := range []desktop.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{}`)}} {
+		for _, bad := range []envelope.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{}`)}} {
 			out, err := method.Handle(context.Background(), bad)
 			if err != nil || out == nil || out.Status == "ok" {
 				t.Fatal(name, "accepted an empty body", out, err)

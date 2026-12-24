@@ -1625,6 +1625,7 @@ const migrationCodes = [
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
+  GO_TRANSPORT_ROOT: ["transport"],
   // Every rule blocks in every scope that has no recorded finding for it.
   GO_PACKAGE_NAME: [
     "boot",

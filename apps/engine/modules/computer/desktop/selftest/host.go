@@ -15,7 +15,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Host is one connector as the self-test reads it over a slot of type S, whose
@@ -65,7 +65,7 @@ func IdentityOf(identity func() repo.PublicationIdentity) func() selftestsvc.Own
 }
 
 // Beside adds the self-test methods to the connector's own host-pipe methods.
-func (j Join[S, P]) Beside(methods map[string]desktop.Method) map[string]desktop.Method {
+func (j Join[S, P]) Beside(methods map[string]envelope.Method) map[string]envelope.Method {
 	maps.Copy(methods, j.Methods())
 	return methods
 }
@@ -92,7 +92,7 @@ func (j Join[S, P]) Over(slot S) Connector {
 
 // Methods are the six self-test methods over the connector's current slot,
 // selected once per request.
-func (j Join[S, P]) Methods() map[string]desktop.Method {
+func (j Join[S, P]) Methods() map[string]envelope.Method {
 	return SelfTest{Slot: func(ctx context.Context) (*Slot, error) {
 		out, err := j.Sessions.SelfTestSlot(ctx, session.SelfTestSlotQuery{})
 		if err != nil {

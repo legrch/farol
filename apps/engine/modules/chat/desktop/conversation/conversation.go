@@ -10,7 +10,7 @@ import (
 	"context"
 
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // History is the consumer-owned view of the retained conversation history.
@@ -22,6 +22,6 @@ type History interface {
 
 // Methods exposes the two historical reads. Neither carries an operation
 // identity, creates a handle or grants Send, Follow, resume or acknowledgement.
-func Methods(history History) map[string]desktop.Method {
-	return map[string]desktop.Method{"chat.history.list": list(history), "chat.history.result": result(history)}
+func Methods(history History) map[string]envelope.Method {
+	return map[string]envelope.Method{"chat.history.list": list(history), "chat.history.result": result(history)}
 }

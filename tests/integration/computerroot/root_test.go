@@ -43,9 +43,9 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // ComputerIngress is the root as these tests hold it: the four locks its owners
@@ -171,7 +171,7 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 // newComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime, and the late parts are read from
 // the root when called.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
+func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
@@ -186,7 +186,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 		Authority: connectordesktop.Approval(root.settingsAuthority),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(root.mutations.Writer(root)) },
 		Shell:     func() computercapability.ShellSelection { return root.processes },
-		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
 			return root.codexMethods(connector.Lifetime, slot)
 		},
 		Typed: root.typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
@@ -198,7 +198,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 // ownerMethods is the closed Settings-read surface. An approval is published
 // and withdrawn in process only, by the settings' writer.
 // It creates no Chat, mutation, process, connector or Task capability.
-func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
+func (s *ComputerIngress) ownerMethods() map[string]envelope.Method {
 	return s.settingsReads().Methods()
 }
 
@@ -206,7 +206,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // holder selects only a route minted by this root's known publication+actual
 // admission; body IDs and the presence of a registered read capability create no
 // authority.
-func (s *ComputerIngress) Methods() map[string]desktop.Method {
+func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
 	maps.Copy(methods, connectordesktop.Selected(s.peer, s.typed, s.route.Selected))
@@ -260,7 +260,7 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot.
-func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
 	parts := slot.Attachment()
 	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		return publicationpeer.Named(s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())

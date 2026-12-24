@@ -6,15 +6,15 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // current is chat.task.current, a read: it gives nothing up.
-func current(owner *service.Service) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func current(owner *service.Service) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ChatTaskCurrent
-		if !desktop.DecodeRead(r, "ChatTaskCurrent", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, "ChatTaskCurrent", &body) {
+			return envelope.InvalidRequest()
 		}
 		answer, err := owner.Current(ctx, service.CurrentQuery{
 			Kind: operation.Kind(body.Kind), Workspace: value(body.WorkspaceId),

@@ -34,8 +34,8 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Launch is the trusted launch a runtime is composed from.
@@ -135,8 +135,8 @@ func Next(launch Launch, number string) Launch {
 type Runtime struct {
 	launch     Launch
 	generation string
-	owner      launchcommand.Application[map[string]desktop.Method]
-	methods    map[string]desktop.Method
+	owner      launchcommand.Application[map[string]envelope.Method]
+	methods    map[string]envelope.Method
 }
 
 // Open composes the runtime of launch, or answers why it was refused.
@@ -184,11 +184,11 @@ func Refused(t *testing.T, launch Launch, generation string) error {
 func (r *Runtime) Close() error { return r.owner.Close() }
 
 // Methods are the offered methods, for a test of the set or of a raw request.
-func (r *Runtime) Methods() map[string]desktop.Method { return maps.Clone(r.methods) }
+func (r *Runtime) Methods() map[string]envelope.Method { return maps.Clone(r.methods) }
 
 // Ask sends one request to method under ctx; operation is empty for a read. It
 // may be called from any goroutine.
-func (r *Runtime) Ask(ctx context.Context, method, operation string, body any) (*desktop.Outcome, error) {
+func (r *Runtime) Ask(ctx context.Context, method, operation string, body any) (*envelope.Outcome, error) {
 	served, offered := r.methods[method]
 	if !offered {
 		return nil, errors.New("the runtime does not serve " + method)
@@ -197,11 +197,11 @@ func (r *Runtime) Ask(ctx context.Context, method, operation string, body any) (
 	if err != nil {
 		return nil, err
 	}
-	return served.Handle(ctx, desktop.Request{OperationID: operation, Body: raw})
+	return served.Handle(ctx, envelope.Request{OperationID: operation, Body: raw})
 }
 
 // Call is Ask for a request that must be answered, whatever the answer.
-func (r *Runtime) Call(t *testing.T, method, operation string, body any) *desktop.Outcome {
+func (r *Runtime) Call(t *testing.T, method, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	outcome, err := r.Ask(context.Background(), method, operation, body)
 	if err != nil || outcome == nil {
@@ -211,7 +211,7 @@ func (r *Runtime) Call(t *testing.T, method, operation string, body any) *deskto
 }
 
 // Data is the body of an outcome that must be ok.
-func Data[T any](t *testing.T, outcome *desktop.Outcome) (out T) {
+func Data[T any](t *testing.T, outcome *envelope.Outcome) (out T) {
 	t.Helper()
 	if outcome == nil || outcome.Status != "ok" {
 		t.Fatalf("outcome: %+v", outcome)
@@ -221,13 +221,13 @@ func Data[T any](t *testing.T, outcome *desktop.Outcome) (out T) {
 }
 
 // Prepare asks for the retirement of the run under this handoff.
-func (r *Runtime) Prepare(t *testing.T, handoff string) *desktop.Outcome {
+func (r *Runtime) Prepare(t *testing.T, handoff string) *envelope.Outcome {
 	t.Helper()
 	return r.Call(t, "core.retirement.prepare", "prepare-"+handoff, wire.CoreRetirementPrepare{HandoffId: handoff})
 }
 
 // Acknowledge confirms the receipt that the host was given for this handoff.
-func (r *Runtime) Acknowledge(t *testing.T, handoff, receipt string) *desktop.Outcome {
+func (r *Runtime) Acknowledge(t *testing.T, handoff, receipt string) *envelope.Outcome {
 	t.Helper()
 	return r.Call(t, "core.retirement.ack", "ack-"+handoff, wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: receipt})
 }

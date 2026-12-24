@@ -8,7 +8,7 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func next(after time.Duration) map[string]any {
@@ -104,7 +104,7 @@ func TestThreeEffectsCanBeOutAtOnce(t *testing.T) {
 		is(t, f.reply(write, map[string]any{"result": "confirmed", "enabled": true, "scope": "install-on-normal-quit"}), "ok", "")
 		is(t, f.reply(transfer, lostBody), "ok", "")
 		is(t, f.reply(mark, doneBody), "ok", "")
-		for _, pending := range []<-chan desktop.Outcome{written, download, seen} {
+		for _, pending := range []<-chan envelope.Outcome{written, download, seen} {
 			f.perform(pending, map[string]map[string]any{"notice": {"result": "lost"}})
 		}
 		if state := f.state(); state.Pending != 0 {

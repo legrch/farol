@@ -10,13 +10,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type served struct {
 	t       *testing.T
 	owner   *app.Service
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 	calls   int
 }
 
@@ -26,15 +26,15 @@ func serve(t *testing.T) *served {
 }
 
 // call asks one method under a fresh operation ID.
-func (s *served) call(method, body string) *desktop.Outcome {
+func (s *served) call(method, body string) *envelope.Outcome {
 	s.t.Helper()
 	s.calls++
 	return s.under("op-"+strconv.Itoa(s.calls), method, body)
 }
 
-func (s *served) under(operation, method, body string) *desktop.Outcome {
+func (s *served) under(operation, method, body string) *envelope.Outcome {
 	s.t.Helper()
-	outcome, err := s.methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+	outcome, err := s.methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
 	if err != nil || outcome == nil {
 		s.t.Fatal(method, outcome, err)
 	}

@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // session is one composed core as the desktop talks to it: the real owners over
@@ -26,7 +26,7 @@ import (
 type session struct {
 	t       *testing.T
 	launch  nativeLaunch
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 	calls   int
 }
 
@@ -57,13 +57,13 @@ func begin(t *testing.T) *session {
 }
 
 // send asks one method under an operation ID, over the connection ctx.
-func (s *session) send(ctx context.Context, operation, method string, body any) *desktop.Outcome {
+func (s *session) send(ctx context.Context, operation, method string, body any) *envelope.Outcome {
 	s.t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	outcome, err := s.methods[method].Handle(ctx, desktop.Request{OperationID: operation, Body: raw})
+	outcome, err := s.methods[method].Handle(ctx, envelope.Request{OperationID: operation, Body: raw})
 	if err != nil || outcome == nil {
 		s.t.Fatal(method, outcome, err)
 	}
@@ -474,7 +474,7 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 		t.Fatal(repeated.Status, repeated.Code)
 	}
 	seen := s.send(context.Background(), "", "computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: soon()})
-	for _, answer := range []*desktop.Outcome{early, made, repeated, seen} {
+	for _, answer := range []*envelope.Outcome{early, made, repeated, seen} {
 		if carries(answer.Data, key) || strings.Contains(answer.Code, key) {
 			t.Fatal("an answer carries the key")
 		}
@@ -519,7 +519,7 @@ func TestAnObservationWaitsForNews(t *testing.T) {
 	go func() {
 		raw, _ := json.Marshal(wire.ComputerConnectorObserve{After: first.Sequence, DeadlineMillis: soon()})
 		var seen wire.ComputerConnectorObserved
-		if outcome, err := s.methods["computer.connector.observe"].Handle(context.Background(), desktop.Request{Body: raw}); err == nil {
+		if outcome, err := s.methods["computer.connector.observe"].Handle(context.Background(), envelope.Request{Body: raw}); err == nil {
 			_ = json.Unmarshal(outcome.Data, &seen)
 		}
 		next <- seen

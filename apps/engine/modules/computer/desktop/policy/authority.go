@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Authority serves the approval of the saved settings for their one writer:
@@ -97,11 +97,11 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 	renewable := true
 	published, err := p.authority.Publish(ctx, operation, derived.Approval, wire.ComputerAuthorityPublishRequest{
 		Fence: p.receipt.Fence, ExpectedStoreRevision: p.receipt.StoreRevision,
-		SettingsRevision:      desktop.Decimal(saved.Count("revision")),
+		SettingsRevision:      envelope.Decimal(saved.Count("revision")),
 		RenewableOwnerConsent: &renewable,
 		TaskCurrentSettings: &wire.TaskCurrentSourceFacts{
 			Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
-			NowMillis: desktop.Decimal(uint64(now.UnixMilli())),
+			NowMillis: envelope.Decimal(uint64(now.UnixMilli())),
 		},
 	})
 	if err != nil {

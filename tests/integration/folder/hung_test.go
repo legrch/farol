@@ -25,7 +25,7 @@ import (
 	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	transport "github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -135,7 +135,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		answered := make(chan wire.ComputerAuthorityChanged, 1)
 		go func() {
 			var out wire.ComputerAuthorityChanged
-			got, err := route.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: operation, Body: body})
+			got, err := route.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 			if err != nil || got.Status != "ok" || json.Unmarshal(got.Data, &out) != nil {
 				t.Error(got, err)
 			}

@@ -3,7 +3,7 @@ package browser
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func toSelection(v bridge.Selection) wire.BrowserSelection {
@@ -78,9 +78,9 @@ func fromFact(v wire.BrowserControlFact) bridge.ControlFact {
 }
 
 func toFacts(v bridge.SelectionFacts) wire.BrowserSelectionFacts {
-	return wire.BrowserSelectionFacts{Model: toFact(v.Model), Effort: toFact(v.Effort), Mode: toFact(v.Mode), Connector: toFact(v.Connector), ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis)}
+	return wire.BrowserSelectionFacts{Model: toFact(v.Model), Effort: toFact(v.Effort), Mode: toFact(v.Mode), Connector: toFact(v.Connector), ObservedAtMillis: envelope.Decimal(v.ObservedAtMillis)}
 }
 
 func fromFacts(v wire.BrowserSelectionFacts) bridge.SelectionFacts {
-	return bridge.SelectionFacts{Model: fromFact(v.Model), Effort: fromFact(v.Effort), Mode: fromFact(v.Mode), Connector: fromFact(v.Connector), ObservedAtMillis: desktop.Uint(v.ObservedAtMillis)}
+	return bridge.SelectionFacts{Model: fromFact(v.Model), Effort: fromFact(v.Effort), Mode: fromFact(v.Mode), Connector: fromFact(v.Connector), ObservedAtMillis: envelope.Uint(v.ObservedAtMillis)}
 }

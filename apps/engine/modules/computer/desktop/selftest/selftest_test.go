@@ -14,7 +14,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const testOperation = "00000000-0000-4000-8000-000000000001"
@@ -76,7 +76,7 @@ func (r *rig) adapter() SelfTest {
 	}}
 }
 
-func (r *rig) call(t *testing.T, method string, request desktop.Request) string {
+func (r *rig) call(t *testing.T, method string, request envelope.Request) string {
 	t.Helper()
 	out, err := r.adapter().Methods()[method].Handle(context.Background(), request)
 	if err != nil || out == nil {
@@ -154,7 +154,7 @@ func TestMalformedRequestsAreRefusedBeforeTheSlot(t *testing.T) {
 		{"computer.selftest.observe", "", start},
 	} {
 		r := &rig{}
-		if got := r.call(t, c.method, desktop.Request{OperationID: c.operation, Body: c.body}); got != "refused invalid_ingress_request " || len(r.calls) != 0 {
+		if got := r.call(t, c.method, envelope.Request{OperationID: c.operation, Body: c.body}); got != "refused invalid_ingress_request " || len(r.calls) != 0 {
 			t.Fatalf("%s %q %s: %s %v", c.method, c.operation, c.body, got, r.calls)
 		}
 	}
@@ -165,7 +165,7 @@ func TestMalformedRequestsAreRefusedBeforeTheSlot(t *testing.T) {
 func TestAMissingSlotIsUnavailable(t *testing.T) {
 	version := "4"
 	observe, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: testOperation, WorkspaceId: "work", ComputerGeneration: "3", PlanVersion: &version})
-	for method, request := range map[string]desktop.Request{
+	for method, request := range map[string]envelope.Request{
 		"computer.selftest.marker.history": {Body: historyBody(t, "work")},
 		"computer.selftest.marker.begin":   {OperationID: testOperation, Body: startBody(t, "work")},
 		"computer.selftest.history":        {Body: historyBody(t, "work")},

@@ -9,7 +9,7 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The cases of every file in this package were taken from the behavior of the
@@ -126,7 +126,7 @@ func runHostPipeCase(t *testing.T, c hostPipeCase) *fakeOwner {
 	if !ok {
 		t.Fatalf("%s is not registered", c.method)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{OperationID: c.operationID, Body: []byte(c.body)})
+	out, err := method.Handle(context.Background(), envelope.Request{OperationID: c.operationID, Body: []byte(c.body)})
 	switch {
 	case c.want.passErr:
 		if out != nil || !errors.Is(err, c.err) {
@@ -214,7 +214,7 @@ func TestForOwnerKeepsANilConcreteOwnerAbsent(t *testing.T) {
 		{"computer.check.advance", pipeOp, pipeCheckAdvanceBody(pipeParent, "dispatch")},
 		{"computer.check.observe", "", `{"operationId":"` + pipeParent + `"}`},
 	} {
-		out, err := ForOwner(unset).Methods()[c.method].Handle(context.Background(), desktop.Request{OperationID: c.op, Body: []byte(c.body)})
+		out, err := ForOwner(unset).Methods()[c.method].Handle(context.Background(), envelope.Request{OperationID: c.op, Body: []byte(c.body)})
 		var failure *workspacect.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatalf("%s reached a nil owner: %#v %v", c.method, out, err)
@@ -230,7 +230,7 @@ func TestForOwnerServesAnAssignedConcreteOwner(t *testing.T) {
 	// An unconfigured owner refuses every operation as a check, not as an
 	// unavailable store: the adapter reached it.
 	out, err := ForOwner(owner).Methods()["computer.check.observe"].Handle(context.Background(),
-		desktop.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
+		envelope.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != pipeCheckRefused {
 		t.Fatalf("the assigned owner was not consulted: %#v %v", out, err)
 	}
@@ -239,7 +239,7 @@ func TestForOwnerServesAnAssignedConcreteOwner(t *testing.T) {
 func TestNilAdapterReportsTheStoreUnavailable(t *testing.T) {
 	var adapter *Adapter
 	out, err := adapter.Methods()["computer.check.observe"].Handle(context.Background(),
-		desktop.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
+		envelope.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
 	var failure *workspacect.Failure
 	if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 		t.Fatalf("a nil adapter reached an owner: %#v %v", out, err)

@@ -2370,7 +2370,7 @@ async function native(selected, inputs, report, save) {
                 "apps/engine/boot/container/storage.go",
                 "apps/engine/boot/container/settings.go",
                 "apps/engine/modules/chat/app/services/handoff/retirement.go",
-                "transport/desktop/lifetime.go",
+                "pkg/lifetime/lifetime.go",
                 "apps/engine/modules/computer/app/services/delivery/service.go",
                 "apps/engine/modules/computer/app/services/delivery/delivery.go",
                 "apps/engine/modules/computer/infra/repos/mutation/codec.go",

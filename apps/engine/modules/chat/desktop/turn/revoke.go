@@ -5,15 +5,15 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errRevokeUnconfirmed = errors.New("chat_account_revoke_unconfirmed")
 
-func (s *Ingress) serveRevoke(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *Ingress) serveRevoke(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var in wire.ChatHandleRequest
-	if r.OperationID == "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
-		return desktop.InvalidRequest()
+	if r.OperationID == "" || envelope.DecodeBody(r, "ChatHandleRequest", &in) != nil {
+		return envelope.InvalidRequest()
 	}
 	return outcome("Empty", wire.Empty{}, s.revokeAccount(ctx, r.OperationID, in))
 }
@@ -21,7 +21,7 @@ func (s *Ingress) serveRevoke(ctx context.Context, r desktop.Request) (*desktop.
 // Every successor handle keeps the same account owner. Revoking through an
 // earlier turn therefore also fences the current turn's final disclosure.
 func (s *Ingress) revokeAccount(ctx context.Context, operation string, in wire.ChatHandleRequest) error {
-	if s == nil || ctx == nil || desktop.ValidateValue("ChatHandleRequest", in) != nil {
+	if s == nil || ctx == nil || envelope.ValidateValue("ChatHandleRequest", in) != nil {
 		return refusal("chat_account_revoke_invalid")
 	}
 	s.mu.Lock()
@@ -30,7 +30,7 @@ func (s *Ingress) revokeAccount(ctx context.Context, operation string, in wire.C
 	if !ok || h.account == nil {
 		return refusal("chat_account_not_owned")
 	}
-	if !desktop.ValidID(operation) || s.revoked[h.account] || ctx.Err() != nil || s.used.Claim(operation) != nil {
+	if !envelope.ValidID(operation) || s.revoked[h.account] || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return refusal("chat_account_revoke_refused")
 	}
 	// Record this owner's one revoke attempt before withdrawal so a late or

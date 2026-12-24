@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The hub type-asserts the launch publisher on its endpoint, so the wrapper must
@@ -170,8 +170,8 @@ func TestAFailedStartIsUnavailable(t *testing.T) {
 	}
 	(Listener{}).Retire()
 	// Nothing published serves nothing, whatever methods are offered.
-	offered := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-		return &desktop.Outcome{Status: "ok"}, nil
+	offered := map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+		return &envelope.Outcome{Status: "ok"}, nil
 	}}}
 	listener, err := Listen(nil, nil)(t.Context(), nativeBinding(), offered)
 	if err != ErrUnavailable || listener.Close(t.Context()) != ErrUnavailable {
@@ -233,8 +233,8 @@ func startNative(t *testing.T) Listener {
 		t.Skip("the real connector listener exists only on darwin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	started, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-		return &desktop.Outcome{Status: "ok"}, nil
+	started, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+		return &envelope.Outcome{Status: "ok"}, nil
 	}}})
 	if err != nil {
 		cancel()
@@ -327,7 +327,7 @@ func reason(err error) error {
 func TestIDsAreFreshHostIdentifiers(t *testing.T) {
 	first, err := IDs{}.NewID()
 	second, again := IDs{}.NewID()
-	if err != nil || again != nil || first == second || !desktop.ValidID(first) || !desktop.ValidID(second) {
+	if err != nil || again != nil || first == second || !envelope.ValidID(first) || !envelope.ValidID(second) {
 		t.Fatal(first, second, err, again)
 	}
 }

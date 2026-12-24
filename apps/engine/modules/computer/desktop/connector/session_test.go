@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // sessionBinding is a well-formed connector binding.
@@ -37,9 +37,9 @@ func sessionUnknown(body []byte) []byte {
 }
 
 // requireInvalid requires exactly the invalid-request outcome.
-func requireInvalid(t *testing.T, name string, out *desktop.Outcome, err error) {
+func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error) {
 	t.Helper()
-	if want, _ := desktop.InvalidRequest(); err != nil || !reflect.DeepEqual(out, want) {
+	if want, _ := envelope.InvalidRequest(); err != nil || !reflect.DeepEqual(out, want) {
 		t.Fatalf("%s = %+v, %v", name, out, err)
 	}
 }
@@ -51,7 +51,7 @@ func (slotHandle) Binding() domain.Binding     { return domain.Binding{} }
 func (slotHandle) Execution() domain.Execution { return domain.Execution{} }
 
 // registry lists each method's name and Concurrent flag.
-func registry(methods map[string]desktop.Method) []string {
+func registry(methods map[string]envelope.Method) []string {
 	var out []string
 	for name, method := range methods {
 		if method.Handle == nil {
@@ -93,8 +93,8 @@ func TestSessionVerificationObservationIsBoundToItsSlot(t *testing.T) {
 	}}
 	slot := slotHandle{name: "published"}
 	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})
-	for _, method := range []desktop.Method{a.Methods()["computer.connector.verification"], a.SlotMethods(slot)["computer.connector.verification"]} {
-		if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); err != nil || out.Status != "ok" {
+	for _, method := range []envelope.Method{a.Methods()["computer.connector.verification"], a.SlotMethods(slot)["computer.connector.verification"]} {
+		if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
 	}

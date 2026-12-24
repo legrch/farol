@@ -8,7 +8,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Calls is the desktop route of the connector key and the app verification: one
@@ -32,7 +32,7 @@ const codeRepeated = "computer_custody_repeated"
 var answered = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
 // answer is one outcome on the wire; fill adds what only this command answers.
-func (c Calls) answer(ctx context.Context, outcome service.Outcome, fill func(*wire.ComputerCustodyAnswer)) (*desktop.Outcome, error) {
+func (c Calls) answer(ctx context.Context, outcome service.Outcome, fill func(*wire.ComputerCustodyAnswer)) (*envelope.Outcome, error) {
 	state, err := c.State(ctx)
 	if err != nil {
 		return nil, err
@@ -44,19 +44,19 @@ func (c Calls) answer(ctx context.Context, outcome service.Outcome, fill func(*w
 	if fill != nil {
 		fill(&body)
 	}
-	return desktop.ShapedResult("ComputerCustodyAnswer", body, nil)
+	return envelope.ShapedResult("ComputerCustodyAnswer", body, nil)
 }
 
 // effected admits one effect's body under its operation identity.
-func effected(request desktop.Request, shape string, into any) bool {
-	return request.OperationID != "" && desktop.DecodeBody(request, shape, into) == nil
+func effected(request envelope.Request, shape string, into any) bool {
+	return request.OperationID != "" && envelope.DecodeBody(request, shape, into) == nil
 }
 
 func recovery(held *service.Recovery) *wire.ComputerCustodyRecovery {
 	if held == nil {
 		return nil
 	}
-	return &wire.ComputerCustodyRecovery{Generation: desktop.Decimal(held.Generation), Revision: desktop.Decimal(held.Revision), TunnelId: held.TunnelID}
+	return &wire.ComputerCustodyRecovery{Generation: envelope.Decimal(held.Generation), Revision: envelope.Decimal(held.Revision), TunnelId: held.TunnelID}
 }
 
 func value(optional *string) string {
@@ -67,26 +67,26 @@ func value(optional *string) string {
 }
 
 func scope(s wire.ComputerCustodyScope) connector.AppScope {
-	return connector.AppScope{TunnelID: s.TunnelId, ConnectorGeneration: desktop.Uint(s.ConnectorGeneration),
-		ComputerGeneration: desktop.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
+	return connector.AppScope{TunnelID: s.TunnelId, ConnectorGeneration: envelope.Uint(s.ConnectorGeneration),
+		ComputerGeneration: envelope.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
 		ChallengeSHA256: s.ChallengeSha256, BuildID: s.BuildId, WorkspaceID: s.WorkspaceId, AppName: value(s.AppName)}
 }
 
 func separate(asked wire.ComputerCustodySeparate) *service.Separate {
 	s, b := asked.Expected, asked.Binding
 	return &service.Separate{
-		Scope: connector.SeparateScope{TunnelID: s.TunnelId, AppName: s.AppName, ConnectorGeneration: desktop.Uint(s.ConnectorGeneration),
-			ComputerGeneration: desktop.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
+		Scope: connector.SeparateScope{TunnelID: s.TunnelId, AppName: s.AppName, ConnectorGeneration: envelope.Uint(s.ConnectorGeneration),
+			ComputerGeneration: envelope.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
 			ChallengeSHA256: s.ChallengeSha256, BuildID: s.BuildId, WorkspaceID: s.WorkspaceId},
 		Binding: connector.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration,
 			RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration},
 	}
 }
 
-func (c Calls) configure(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) configure(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerCustodyConfigure
 	if !effected(request, "ComputerCustodyConfigure", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	command := service.ConfigureCommand{TunnelID: body.TunnelId}
 	if body.Key != nil {
@@ -96,7 +96,7 @@ func (c Calls) configure(ctx context.Context, request desktop.Request) (*desktop
 	if setup := body.Setup; setup != nil {
 		command.Setup = &service.Setup{}
 		if named := setup.Recovery; named != nil {
-			command.Setup.Recovery = &service.Recovery{Generation: desktop.Uint(named.Generation), Revision: desktop.Uint(named.Revision), TunnelID: named.TunnelId}
+			command.Setup.Recovery = &service.Recovery{Generation: envelope.Uint(named.Generation), Revision: envelope.Uint(named.Revision), TunnelID: named.TunnelId}
 		}
 	}
 	result, err := c.Custody.Configure(ctx, command)
@@ -106,10 +106,10 @@ func (c Calls) configure(ctx context.Context, request desktop.Request) (*desktop
 	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) { a.Recovery = recovery(result.Recovery) })
 }
 
-func (c Calls) attempted(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) attempted(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerCustodyAttempted
-	if !desktop.DecodeRead(request, "ComputerCustodyAttempted", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(request, "ComputerCustodyAttempted", &body) {
+		return envelope.InvalidRequest()
 	}
 	result, err := c.Custody.Attempted(ctx, service.AttemptedQuery{ChallengeSHA256: body.ChallengeSha256})
 	if err != nil {
@@ -118,10 +118,10 @@ func (c Calls) attempted(ctx context.Context, request desktop.Request) (*desktop
 	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) { a.Attempted = &result.Attempted })
 }
 
-func (c Calls) claim(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) claim(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerCustodyClaim
 	if !effected(request, "ComputerCustodyClaim", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	command := service.ClaimCommand{Scope: scope(body.Scope)}
 	if body.Separate != nil {
@@ -134,10 +134,10 @@ func (c Calls) claim(ctx context.Context, request desktop.Request) (*desktop.Out
 	return c.answer(ctx, result.Outcome, nil)
 }
 
-func (c Calls) clear(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) clear(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerCustodyClear
 	if !effected(request, "ComputerCustodyClear", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	result, err := c.Custody.Clear(ctx, service.ClearCommand{Scope: scope(body.Scope), Separate: body.Separate})
 	if err != nil {
@@ -146,10 +146,10 @@ func (c Calls) clear(ctx context.Context, request desktop.Request) (*desktop.Out
 	return c.answer(ctx, result.Outcome, nil)
 }
 
-func (c Calls) attach(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) attach(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerCustodyAttach
 	if !effected(request, "ComputerCustodyAttach", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	var command service.AttachCommand
 	if body.Wanted != nil {
@@ -166,16 +166,16 @@ func (c Calls) attach(ctx context.Context, request desktop.Request) (*desktop.Ou
 	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) {
 		if held := result.Evidence; held != nil {
 			a.Evidence = &wire.ComputerCustodyEvidence{RuntimeGeneration: held.RuntimeGeneration,
-				ComputerGeneration: desktop.Decimal(held.ComputerGeneration), WorkspaceId: held.WorkspaceID,
+				ComputerGeneration: envelope.Decimal(held.ComputerGeneration), WorkspaceId: held.WorkspaceID,
 				ChallengeSha256: held.ChallengeSHA256, ReceiptSha256: held.ReceiptSHA256}
 		}
 	})
 }
 
-func (c Calls) settle(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (c Calls) settle(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.Empty
 	if !effected(request, "Empty", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	result, err := c.Custody.Settle(ctx, service.SettleCommand{})
 	if err != nil {
@@ -186,25 +186,25 @@ func (c Calls) settle(ctx context.Context, request desktop.Request) (*desktop.Ou
 
 // Methods are the key's methods. Each may wait for the key owner's turn or the
 // settings writer's, so none holds the ordinary lane.
-func (c Calls) Methods() map[string]desktop.Method {
-	method := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
-		return desktop.Method{Concurrent: true, Handle: handle}
+func (c Calls) Methods() map[string]envelope.Method {
+	method := func(handle func(context.Context, envelope.Request) (*envelope.Outcome, error)) envelope.Method {
+		return envelope.Method{Concurrent: true, Handle: handle}
 	}
 	// An effect without an operation ID is refused by its handler.
-	effect := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
-		return method(func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+	effect := func(handle func(context.Context, envelope.Request) (*envelope.Outcome, error)) envelope.Method {
+		return method(func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			if request.OperationID != "" {
 				switch err := c.Claim(request.OperationID); {
 				case errors.Is(err, fence.ErrReused):
-					return &desktop.Outcome{Status: "refused", Code: codeRepeated}, nil
+					return &envelope.Outcome{Status: "refused", Code: codeRepeated}, nil
 				case err != nil:
-					return desktop.InvalidRequest()
+					return envelope.InvalidRequest()
 				}
 			}
 			return handle(ctx, request)
 		})
 	}
-	return map[string]desktop.Method{
+	return map[string]envelope.Method{
 		"computer.custody.configure": effect(c.configure),
 		"computer.custody.attempted": method(c.attempted),
 		"computer.custody.claim":     effect(c.claim),

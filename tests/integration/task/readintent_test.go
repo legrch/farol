@@ -27,7 +27,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -371,7 +371,7 @@ func readChatStateFixture(t *testing.T, s *container.ChatIngress, h wire.ChatHan
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), desktop.Request{RequestID: "state-read", Body: raw})
+	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), envelope.Request{RequestID: "state-read", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
 	}
@@ -461,7 +461,7 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 		{"trailing", "", valid + ` {}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := method.Handle(context.Background(), desktop.Request{RequestID: "read", OperationID: tc.operation, Body: []byte(tc.body)})
+			out, err := method.Handle(context.Background(), envelope.Request{RequestID: "read", OperationID: tc.operation, Body: []byte(tc.body)})
 			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 {
 				t.Fatal("expected an empty invalid-request refusal", out, err)
 			}
@@ -469,7 +469,7 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, desktop.Request{RequestID: "cancelled", Body: []byte(valid)})
+	out, err := method.Handle(ctx, envelope.Request{RequestID: "cancelled", Body: []byte(valid)})
 	var failure *conversation.Failure
 	if out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_CANCELLED" || failure.Retry != "never" {
 		t.Fatal("expected cancellation from the live owner without a state payload", out, err)
@@ -515,7 +515,7 @@ func (g *readIntentClaimHook) Unlock() {
 func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentClaimHook {
 	t.Helper()
 	gate := &readIntentClaimHook{root: computer}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: gate, Revoked: computer.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1225,7 +1225,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		return nil, err
 	}
 	b := out.Handle.Binding
-	return &wire.ChatHandle{HandleId: out.Handle.ID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: desktop.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: desktop.Decimal(b.TurnGeneration)}}, nil
+	return &wire.ChatHandle{HandleId: out.Handle.ID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
@@ -1237,15 +1237,15 @@ func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in
 
 // readAccountOutcome renders what came of a call as its caller may rely on it:
 // only an explicit refusal is known, and any other failure stays unknown.
-func readAccountOutcome(err error) (*desktop.Outcome, error) {
+func readAccountOutcome(err error) (*envelope.Outcome, error) {
 	var refusal intentdomain.Refusal
 	if errors.As(err, &refusal) {
-		return &desktop.Outcome{Status: "refused", Code: refusal.Error()}, nil
+		return &envelope.Outcome{Status: "refused", Code: refusal.Error()}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &desktop.Outcome{Status: "ok"}, nil
+	return &envelope.Outcome{Status: "ok"}, nil
 }
 
 func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }

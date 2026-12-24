@@ -6,16 +6,16 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // judge is task.registry.steps: what the desktop does for a command, or why it
 // does nothing. It changes nothing, so it needs no operation identity.
-func judge(service *owner.Service) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func judge(service *owner.Service) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.TaskRegistryCommand
-		if !desktop.DecodeRead(r, "TaskRegistryCommand", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, "TaskRegistryCommand", &body) {
+			return envelope.InvalidRequest()
 		}
 		result, err := service.Steps(ctx, owner.StepsQuery{Command: command(body)})
 		if err != nil {
@@ -25,7 +25,7 @@ func judge(service *owner.Service) desktop.Method {
 		for i, step := range result.Steps {
 			steps[i] = string(step)
 		}
-		return desktop.ShapedResult("TaskRegistrySteps", wire.TaskRegistrySteps{Steps: steps}, nil)
+		return envelope.ShapedResult("TaskRegistrySteps", wire.TaskRegistrySteps{Steps: steps}, nil)
 	}}
 }
 

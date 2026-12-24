@@ -13,8 +13,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // This independent boundary projection maps the existing owner-settings approval
@@ -147,7 +147,7 @@ func ParseApproval(raw json.RawMessage, ownerID, computerID string) (authority.A
 	if decoder.Decode(&extra) != io.EOF {
 		return invalid()
 	}
-	if input.OwnerID != ownerID || input.ComputerID != computerID || !desktop.ValidID(input.OwnerID) || !desktop.ValidID(input.ComputerID) || len(input.Workspaces) > 32 || len(input.ExcludedPaths) > 32 || len(input.Capabilities) > 6 {
+	if input.OwnerID != ownerID || input.ComputerID != computerID || !envelope.ValidID(input.OwnerID) || !envelope.ValidID(input.ComputerID) || len(input.Workspaces) > 32 || len(input.ExcludedPaths) > 32 || len(input.Capabilities) > 6 {
 		return invalid()
 	}
 	// Empty access is explicit owner intent. Omitted arrays must not make an
@@ -190,12 +190,12 @@ func ParseApproval(raw json.RawMessage, ownerID, computerID string) (authority.A
 	}
 	workspaces := make(map[string]bool)
 	for _, w := range input.Workspaces {
-		if !desktop.ValidID(w.WorkspaceID) || workspaces[w.WorkspaceID] || (w.Access != authority.ReadAccess && w.Access != authority.WriteAccess) {
+		if !envelope.ValidID(w.WorkspaceID) || workspaces[w.WorkspaceID] || (w.Access != authority.ReadAccess && w.Access != authority.WriteAccess) {
 			return invalid()
 		}
 		workspaces[w.WorkspaceID] = true
 		for _, id := range []string{w.RootIdentity.Device, w.RootIdentity.Inode} {
-			if desktop.ValidateValue("decimal", id) != nil || id == "0" {
+			if envelope.ValidateValue("decimal", id) != nil || id == "0" {
 				return invalid()
 			}
 			if _, e := strconv.ParseUint(id, 10, 64); e != nil {

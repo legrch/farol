@@ -6,7 +6,7 @@ import (
 	"context"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Closer is the consumer-owned view of the one drain of a fresh session.
@@ -25,12 +25,12 @@ func Admitted(closed func() bool, claim Claim) func() bool {
 
 // Methods exposes the session's two routes. interrupted reports that an earlier
 // session left a command whose outcome is unknown.
-func Methods(owner Closer, interrupted bool) map[string]desktop.Method {
-	return map[string]desktop.Method{"core.fresh.status": status(interrupted), "core.fresh.close": closing(owner)}
+func Methods(owner Closer, interrupted bool) map[string]envelope.Method {
+	return map[string]envelope.Method{"core.fresh.status": status(interrupted), "core.fresh.close": closing(owner)}
 }
 
 // Unconfirmed answers every method of a fresh session whose claim is no longer
 // confirmed, before and after its handler.
-func Unconfirmed() *desktop.Outcome {
-	return &desktop.Outcome{Status: "unknown", Code: "FRESH_SESSION_CLAIM_UNCONFIRMED"}
+func Unconfirmed() *envelope.Outcome {
+	return &envelope.Outcome{Status: "unknown", Code: "FRESH_SESSION_CLAIM_UNCONFIRMED"}
 }

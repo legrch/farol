@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // history is a consumer-side double: it records what reached the facade and
@@ -49,9 +49,9 @@ func (s *history) Read(_ context.Context, key conversationct.HistoryKey) (*conve
 }
 
 // call reaches a handler only through the production registry.
-func call(t *testing.T, s *history, method, body, operation string) *desktop.Outcome {
+func call(t *testing.T, s *history, method, body, operation string) *envelope.Outcome {
 	t.Helper()
-	out, err := Methods(s)["chat.history."+method].Handle(context.Background(), desktop.Request{Body: json.RawMessage(body), OperationID: operation})
+	out, err := Methods(s)["chat.history."+method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(body), OperationID: operation})
 	if err != nil || out == nil {
 		t.Fatal("history method failed", method, body, err)
 	}

@@ -27,8 +27,8 @@ import (
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,7 +51,7 @@ func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) store.RecoveryAc
 }
 
 func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
-	return recovery.ValidPrepared(in, desktop.ValidID, recoverynative.Profiles{})
+	return recovery.ValidPrepared(in, envelope.ValidID, recoverynative.Profiles{})
 }
 
 func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectionInput, visit func(preparedEmptyInspection) error) error {

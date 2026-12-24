@@ -80,7 +80,7 @@ A command adapter may import its own module's `contracts`, `app` and `domain`;
 kernel `domain` and `app`; kits, `pkg/command` and `pkg/pipe` among them;
 `pkg/ipc`; and `gen/desktop/v1`. This is the set the analyzer allows. It never imports its own `infra`, another module
 (`GO_CROSS_MODULE`), kernel infrastructure, any `desktop` package, another
-`command` package (a subpackage of its own feature included), `transport/desktop`,
+`command` package (a subpackage of its own feature included), a framed kit,
 `boot` or `cmd`. Shared wire parsing lives in a kit, or one
 adapter that serves several families; sibling adapters never import each other.
 

@@ -13,7 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/socket"
 )
 
 func BindingFromWire(b wire.ComputerConnectorBinding) domain.Binding {
@@ -125,12 +126,12 @@ var ErrUnavailable = errors.New("COMPUTER_CONNECTOR_UNAVAILABLE")
 
 // socketOf is what the connector decides about the listener of one binding: its
 // names, the shape of its endpoint and of the hello, and its refusal.
-func socketOf(binding wire.ComputerConnectorBinding) desktop.Endpoint {
-	return desktop.Endpoint{
+func socketOf(binding wire.ComputerConnectorBinding) socket.Endpoint {
+	return socket.Endpoint{
 		BuildID: binding.BuildId, ProfileID: binding.ProfileId, Generation: binding.BackendGeneration,
 		Root: "farol-mcp-", Socket: "computer.sock", Launch: "computer-go-launch.json",
 		Valid: func(path, token string) bool {
-			return desktop.ValidateValue("ComputerConnectorEndpoint", wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: path, Token: token}) == nil
+			return envelope.ValidateValue("ComputerConnectorEndpoint", wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: path, Token: token}) == nil
 		},
 		Greet: func(raw []byte) (string, []byte, bool) {
 			var hello wire.ComputerConnectorHello
@@ -146,9 +147,9 @@ func socketOf(binding wire.ComputerConnectorBinding) desktop.Endpoint {
 
 // Listen starts connector endpoints that serve published methods alone, each
 // connection as members makes it; nil serves every connection the same.
-func Listen(published desktop.Published, members desktop.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (client.ConnectorTransport, error) {
-	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (client.ConnectorTransport, error) {
-		listener, err := desktop.Listen(ctx, socketOf(binding), published, methods, members)
+func Listen(published socket.Published, members socket.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error) {
+	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
+		listener, err := socket.Listen(ctx, socketOf(binding), published, methods, members)
 		return Listener{binding: BindingFromWire(binding), listener: listener}, err
 	}
 }
@@ -157,7 +158,7 @@ func Listen(published desktop.Published, members desktop.Sessions) func(context.
 // listener too, so the endpoint of a failed start still answers.
 type Listener struct {
 	binding  domain.Binding
-	listener *desktop.Listener
+	listener *socket.Listener
 }
 
 // Endpoint of a failed start is the zero endpoint, which no Open accepts.
@@ -193,4 +194,4 @@ func (l Listener) PublishLaunch(ctx context.Context, data []byte) (string, strin
 type IDs struct{}
 
 // NewID is one host-protocol identifier.
-func (IDs) NewID() (string, error) { return desktop.NewID() }
+func (IDs) NewID() (string, error) { return envelope.NewID() }

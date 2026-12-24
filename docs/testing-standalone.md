@@ -9,7 +9,7 @@ See [testing scopes](testing.md) for the commands that are implemented.
 The external Go connector switch has additional tests outside this historical
 E2E inventory. `tests/unit/go-computer-mcp.test.ts` uses the MCP SDK in memory;
 connector client/host/launch/verification unit files use bounded offline fixtures.
-`go test -race -p 1 -run '^TestNativeConnectorSocket' ./transport/desktop`
+`go test -race -p 1 -run '^TestNativeConnectorSocket' ./pkg/socket`
 uses real disposable Darwin sockets and files and needs the exclusive native
 lane. It does not launch Electron, a child backend or a provider. Existing E2E
 scripts that construct `computer-launch.json` select the legacy adapter; they do

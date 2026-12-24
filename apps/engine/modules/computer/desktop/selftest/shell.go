@@ -7,7 +7,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ShellCheck is one shell check's process over the already admitted
@@ -23,7 +23,7 @@ type ShellCheck struct {
 
 // NewShell selects one check's process. It starts nothing.
 func (c Connector) NewShell(workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*ShellCheck, error) {
-	if !c.present() || c.Launch == nil || c.Launch() == nil || !desktop.ValidID(workspace) || !desktop.ValidID(operation) || !desktop.ValidID(call) || !desktop.ValidID(cancelOperation) || operation == cancelOperation || (kind != selftestsvc.ShellQuick && kind != selftestsvc.ShellCancel && kind != selftestsvc.ShellGitVersion) {
+	if !c.present() || c.Launch == nil || c.Launch() == nil || !envelope.ValidID(workspace) || !envelope.ValidID(operation) || !envelope.ValidID(call) || !envelope.ValidID(cancelOperation) || operation == cancelOperation || (kind != selftestsvc.ShellQuick && kind != selftestsvc.ShellCancel && kind != selftestsvc.ShellGitVersion) {
 		return nil, &processct.Failure{Code: "PROCESS_INPUT_INVALID", Outcome: "refused", Retry: "never"}
 	}
 	execution, launch := c.Slot.Execution(), c.Launch()

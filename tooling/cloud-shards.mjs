@@ -148,7 +148,8 @@ export const goSeconds = Object.freeze({
   "tests/integration/computerroot": 8,
   "tests/integration/task": 20,
   "tests/native/computer": 4,
-  "transport/desktop": 26,
+  "pkg/server": 12,
+  "pkg/socket": 14,
 });
 export const fileSeconds = Object.freeze({
   "apps/desktop/configuration/connector.test.ts": 6,

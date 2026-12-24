@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var (
@@ -47,7 +47,7 @@ type Exchange struct {
 var _ client.Exchange = (*Exchange)(nil)
 
 func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
-	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
+	if ctx == nil || ctx.Err() != nil || !envelope.ValidID(peer.ProfileId) || !envelope.ValidID(peer.BackendGeneration) {
 		return nil, errExchangeInvalid
 	}
 	pipe, end := context.WithCancel(ctx)
@@ -101,7 +101,7 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 	if b.gone() {
 		return nil, client.ErrPageGone
 	}
-	id, err := desktop.NewID()
+	id, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}

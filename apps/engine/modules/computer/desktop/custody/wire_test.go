@@ -19,7 +19,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // An invented value in the shape of a key: no account accepts it.
@@ -68,7 +68,7 @@ func (noProof) Proof(context.Context) (*capability.VerificationProof, error) { r
 
 type routed struct {
 	t       *testing.T
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 	keys    *keyFile
 	claimed claimFiles
 	owned   *reservation
@@ -113,7 +113,7 @@ func over(t *testing.T, records Records, proofs capability.VerificationProofs) r
 	return routed{t: t, methods: calls.Methods(), keys: keys, claimed: claimed, owned: owned, tunnel: tunnel}
 }
 
-func (r routed) call(method, operation string, body any) (*desktop.Outcome, wire.ComputerCustodyAnswer) {
+func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {
 	r.t.Helper()
 	raw, ok := body.([]byte)
 	if !ok {
@@ -123,7 +123,7 @@ func (r routed) call(method, operation string, body any) (*desktop.Outcome, wire
 		}
 		raw = encoded
 	}
-	outcome, err := r.methods[method].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: operation, Body: raw})
+	outcome, err := r.methods[method].Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: raw})
 	if err != nil || outcome == nil {
 		r.t.Fatal(method, err)
 	}

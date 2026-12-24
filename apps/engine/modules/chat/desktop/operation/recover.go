@@ -6,14 +6,14 @@ import (
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // recovery is chat.operation.recover, asked once for the shared journal and once
 // for the deep tests at the start of the app. It answers what waits for
 // delivery and sends nothing.
-func recovery(service *ledger.Service) desktop.Method {
-	return effect("ChatOperationRecover", func(ctx context.Context, body wire.ChatOperationRecover) (*desktop.Outcome, error) {
+func recovery(service *ledger.Service) envelope.Method {
+	return effect("ChatOperationRecover", func(ctx context.Context, body wire.ChatOperationRecover) (*envelope.Outcome, error) {
 		var outstanding []operation.Record
 		if body.Deep {
 			answer, err := service.RecoverDeep(ctx, ledger.RecoverDeepCommand{})

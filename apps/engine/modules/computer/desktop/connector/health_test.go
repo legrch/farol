@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // healthWireQuery is a well-formed health request at now.
@@ -103,7 +103,7 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 		got = append(got, q)
 		return observed, refuse
 	}}.Methods()["computer.connector.health"]
-	if method.Lane != (desktop.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}) {
+	if method.Lane != (envelope.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}) {
 		t.Fatal("health lane", method.Lane)
 	}
 	overflow := query
@@ -114,7 +114,7 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, request := range map[string]desktop.Request{
+	for name, request := range map[string]envelope.Request{
 		"malformed body":       {Body: []byte("{")},
 		"unknown field":        {Body: sessionUnknown(body)},
 		"operation ID":         {OperationID: "health", Body: body},
@@ -126,7 +126,7 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatal("an invalid request reached the session")
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{Body: body})
 	if err != nil || out.Status != "ok" || wire.Validate("ComputerConnectorHealthState", out.Data) != nil {
 		t.Fatal("health", out, err)
 	}
@@ -145,12 +145,12 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 		t.Fatal("health query", got)
 	}
 	refuse = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" {
 		t.Fatal("refused health", out, err)
 	}
 	raw := errors.New("unclassified")
 	refuse = raw
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); out != nil || err != raw {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); out != nil || err != raw {
 		t.Fatal("an unclassified failure was mapped", out, err)
 	}
 }
@@ -165,7 +165,7 @@ func TestHealthWithoutSnapshotHasNoSampleTime(t *testing.T) {
 		}
 		return &session.HealthResult{State: "unknown", Reason: "no_snapshot"}, nil
 	}}.Methods()["computer.connector.health"]
-	out, err := method.Handle(context.Background(), desktop.Request{Body: sessionJSON(t, "ComputerConnectorHealthRequest", query)})
+	out, err := method.Handle(context.Background(), envelope.Request{Body: sessionJSON(t, "ComputerConnectorHealthRequest", query)})
 	var state wire.ComputerConnectorHealthState
 	if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &state) != nil || state.SampleAtMillis != nil || state.ObservedAtMillis != nil {
 		t.Fatal("health without snapshot", out, err)

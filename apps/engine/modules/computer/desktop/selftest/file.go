@@ -9,7 +9,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // MutateFixture wires the service's fixture file mutation to the
@@ -21,7 +21,7 @@ func (c Connector) MutateFixture(ctx context.Context, run *selftestsvc.Run, oper
 		return nil, invalid()
 	}
 	native, _ := owner.Native.(store.ScratchBoundMutableWorkspace)
-	out, err := owner.Service.MutateFile(ctx, selftestsvc.MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: desktop.ValidID, Native: native,
+	out, err := owner.Service.MutateFile(ctx, selftestsvc.MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: envelope.ValidID, Native: native,
 		Owner: owner.Identity,
 		Load: func(ctx context.Context, id state.Identity) (*state.State, error) {
 			return owner.Repository.Load(ctx, id)

@@ -11,7 +11,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Joined derives the saved source of one publication and joins it with the grant
@@ -31,7 +31,7 @@ func Joined(resolver Resolver, profile string) func(context.Context, *wire.TaskC
 func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 	query := app.JoinQuery{ProfileID: profile, Grant: grant}
 	if source != nil {
-		if desktop.ValidateValue("TaskCodexSource", *source) != nil {
+		if envelope.ValidateValue("TaskCodexSource", *source) != nil {
 			return nil, nil, task.ErrUnavailable
 		}
 		query.Source = publicationSource(source)

@@ -3,7 +3,7 @@ package conversation
 import (
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // wireEvidence omits the admitted selection and the observed facts when their
@@ -34,5 +34,5 @@ func wireFacts(facts conversationct.SelectionFacts) wire.BrowserSelectionFacts {
 		}
 		return wire.BrowserControlFact{Source: value.Source, Value: value.Value, Literal: value.Literal}
 	}
-	return wire.BrowserSelectionFacts{Model: fact(facts.Model), Effort: fact(facts.Effort), Mode: fact(facts.Mode), Connector: fact(facts.Connector), ObservedAtMillis: desktop.Decimal(facts.ObservedAtMillis)}
+	return wire.BrowserSelectionFacts{Model: fact(facts.Model), Effort: fact(facts.Effort), Mode: fact(facts.Mode), Connector: fact(facts.Connector), ObservedAtMillis: envelope.Decimal(facts.ObservedAtMillis)}
 }

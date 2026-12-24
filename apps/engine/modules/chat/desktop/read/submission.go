@@ -11,17 +11,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // approve is chat.readonly.approve: the owner confirmed the account the page
 // showed twice.
-func approve(owner Owner) desktop.Method {
+func approve(owner Owner) envelope.Method {
 	method := effect("ChatReadonlyApprove", func(ctx context.Context, operation string, body wire.ChatReadonlyApprove) (any, error) {
 		seen := body.Observation
 		_, err := owner.Approve(ctx, service.ApproveCommand{OperationID: operation, ID: body.OperationId, PrincipalKey: body.ConfirmedPrincipalKey,
 			Seen: approval.AccountObservation{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey,
-				ObservedAtMillis: desktop.Uint(seen.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(seen.ExpiresAtMillis)}})
+				ObservedAtMillis: envelope.Uint(seen.ObservedAtMillis), ExpiresAtMillis: envelope.Uint(seen.ExpiresAtMillis)}})
 		return wire.Empty{}, err
 	})
 	method.Concurrent = true
@@ -29,7 +29,7 @@ func approve(owner Owner) desktop.Method {
 }
 
 // submit is chat.readonly.submit: the one call that sends the message.
-func submit(owner Owner, mapping Mapping) desktop.Method {
+func submit(owner Owner, mapping Mapping) envelope.Method {
 	method := effect("ChatReadonlySubmit", func(ctx context.Context, operation string, body wire.ChatReadonlySubmit) (any, error) {
 		policy, profiles, err := mapping.Models(body.Policy, body.Profiles)
 		if err != nil {
@@ -49,7 +49,7 @@ func submit(owner Owner, mapping Mapping) desktop.Method {
 			Policy: policy, Profiles: profiles, Digest: sha256.Sum256(raw),
 			Request: client.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode},
 			Valid: func(capture peer.ReadCapture) bool {
-				return desktop.ValidateValue("ChatStarted", started(capture, sample)) == nil
+				return envelope.ValidateValue("ChatStarted", started(capture, sample)) == nil
 			}})
 		if err != nil {
 			return nil, err
@@ -73,5 +73,5 @@ var sample = wire.ChatHandle{HandleId: "h", Binding: wire.ChatTurnBinding{Profil
 func handle(turn peer.ReadTurn) wire.ChatHandle {
 	b := turn.Binding
 	return wire.ChatHandle{HandleId: turn.HandleID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID,
-		TaskEpoch: desktop.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: desktop.Decimal(b.TurnGeneration)}}
+		TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}
 }

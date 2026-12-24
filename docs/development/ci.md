@@ -356,7 +356,7 @@ also built for Linux so that the `portable_core_*` jobs can test them there, and
 ships from that build. Where the Linux call gives less than the Darwin one, the
 adapter says so beside the call and its Darwin test remains required.
 
-Chat's native recovery, the connector socket (`transport/desktop`) and the
+Chat's native recovery, the connector socket (`pkg/socket`) and the
 composed core's tests differ in these rows only; the file producer lists its own
 in [file mutation](../reference/modules/computer/mutation.md). Other platforms
 refuse.

@@ -35,7 +35,7 @@ import (
 	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ChatComputerIngress is the composed Chat/Computer join as these tests hold it.
@@ -654,7 +654,7 @@ func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := []byte(chatComputerWireJSON(t, chatComputerWireInput(h)))
-			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
+			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), envelope.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
 			if out != nil || err == nil || err.Error() != bound.code {
 				t.Fatal("bound not applied", out != nil, err)
 			}

@@ -26,9 +26,9 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -123,11 +123,11 @@ func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	r := role.Start(t, launch, "fresh-idle-settings")
 	// wait asks for a settings state later than any.
-	wait := func(within time.Duration) (*desktop.Outcome, error) {
+	wait := func(within time.Duration) (*envelope.Outcome, error) {
 		return r.Ask(context.Background(), "computer.settings.document.next", "", map[string]string{"after": "18446744073709551615", "deadlineMillis": fmt.Sprint(time.Now().Add(within).UnixMilli())})
 	}
 	type answer struct {
-		out *desktop.Outcome
+		out *envelope.Outcome
 		err error
 	}
 	done := make(chan answer, 1)

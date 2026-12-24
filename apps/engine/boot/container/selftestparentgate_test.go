@@ -35,7 +35,7 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/transport/desktop"
+	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
 
 // Runtime Close cancels the original parent, waits for it, and then joins the
@@ -326,7 +326,7 @@ func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
 // Historical read authority is revoked first, the lifetime is cancelled next
 // and only then is stage admission closed.
 func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
-	rt := &nativeRuntime{lifetime: desktop.NewLifetime(context.Background())}
+	rt := &nativeRuntime{lifetime: desktoplifetime.NewLifetime(context.Background())}
 	lifetime := rt.lifetime.Context()
 	var seen []string
 	note := func(step string) {

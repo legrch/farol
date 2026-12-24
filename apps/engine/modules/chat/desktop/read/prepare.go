@@ -10,11 +10,11 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // prepare is chat.readonly.prepare: the one call that names the picked file.
-func prepare(owner Owner, mapping Mapping) desktop.Method {
+func prepare(owner Owner, mapping Mapping) envelope.Method {
 	return effect("ChatReadonlyPrepare", func(ctx context.Context, operation string, body wire.ChatReadonlyPrepare) (any, error) {
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -33,12 +33,12 @@ func prepare(owner Owner, mapping Mapping) desktop.Method {
 			return nil, err
 		}
 		expires, _ := clock.Stamp(out.Until)
-		return wire.ChatReadonlyPrepared{ExpiresAt: expires, Bytes: desktop.Decimal(out.Bytes), ContextCharacters: uint32(out.Characters)}, nil
+		return wire.ChatReadonlyPrepared{ExpiresAt: expires, Bytes: envelope.Decimal(out.Bytes), ContextCharacters: uint32(out.Characters)}, nil
 	})
 }
 
 // discard is chat.readonly.discard.
-func discard(owner Owner) desktop.Method {
+func discard(owner Owner) envelope.Method {
 	return effect("ChatReadonlyDiscard", func(ctx context.Context, _ string, body wire.ChatReadonlyDiscard) (any, error) {
 		_, err := owner.Discard(ctx, service.DiscardCommand{ID: body.OperationId})
 		return wire.Empty{}, err

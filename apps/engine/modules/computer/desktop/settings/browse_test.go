@@ -15,7 +15,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var browseNow = time.UnixMilli(1900000000000)
@@ -66,13 +66,13 @@ func browseBody(t *testing.T) json.RawMessage {
 	return body
 }
 
-func browseCall(t *testing.T, a Browse, ctx context.Context, operation string, body json.RawMessage) (*desktop.Outcome, error) {
+func browseCall(t *testing.T, a Browse, ctx context.Context, operation string, body json.RawMessage) (*envelope.Outcome, error) {
 	t.Helper()
 	method := a.Methods()["computer.settings.list"]
 	if !method.Concurrent {
 		t.Fatal("would block a withdrawal")
 	}
-	return method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: operation, Body: body})
+	return method.Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: body})
 }
 
 func TestBrowseAnswersTheListingAfterRefreshAndSelection(t *testing.T) {

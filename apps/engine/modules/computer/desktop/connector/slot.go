@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Parts are the parts of one slot the session service never inspects: the host
@@ -30,7 +30,7 @@ type Parts struct {
 	Guard   *publication.Guard
 	Owner   *connectorsvc.Service
 	Route   *Route
-	Methods map[string]desktop.Method
+	Methods map[string]envelope.Method
 	Built   *publication.Renewal
 	Renewal *publication.Renewal
 }

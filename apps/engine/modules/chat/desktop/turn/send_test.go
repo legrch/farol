@@ -9,10 +9,10 @@ import (
 
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func soon() string { return desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli())) }
+func soon() string { return envelope.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli())) }
 
 // stepDeadline is what the sender of queued turns gives one of its steps.
 func stepDeadline() uint64 { return uint64(time.Now().Add(10 * time.Second).UnixMilli()) }
@@ -38,7 +38,7 @@ func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
 	}
 }
 
-func decoded[T any](t *testing.T, out *desktop.Outcome, err error) T {
+func decoded[T any](t *testing.T, out *envelope.Outcome, err error) T {
 	t.Helper()
 	var v T
 	if err != nil || out == nil || out.Status != "ok" {
@@ -70,7 +70,7 @@ func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 func TestObserveRefusesAnUnusableDeadline(t *testing.T) {
 	f, h := wired(t)
 	writes, prepares := len(f.journal.entries), f.physical.prepares
-	late := desktop.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
+	late := envelope.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
 	for _, deadline := range []string{"1", late} {
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: deadline})
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {

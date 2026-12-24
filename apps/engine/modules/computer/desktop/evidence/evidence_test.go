@@ -15,7 +15,7 @@ import (
 	log "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const writer = "1790000000000-00000000-0000-4000-8000-000000000001"
@@ -51,13 +51,13 @@ func (p *publisher) Publish(_ context.Context, cmd service.PublishCommand) (*ser
 	return &service.PublishResult{FileName: "support.json", Bytes: 7, SHA256: strings.Repeat("c", 64)}, nil
 }
 
-func call(t *testing.T, methods map[string]desktop.Method, operation string, raw []byte) (string, string, string) {
+func call(t *testing.T, methods map[string]envelope.Method, operation string, raw []byte) (string, string, string) {
 	t.Helper()
 	method := methods["computer.support.export"]
 	if len(methods) != 1 || !method.Concurrent {
 		t.Fatal(methods)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", OperationID: operation, Body: raw})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", OperationID: operation, Body: raw})
 	if err != nil {
 		t.Fatal(err)
 	}

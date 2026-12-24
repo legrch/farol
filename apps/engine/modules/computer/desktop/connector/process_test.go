@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestProcessOutcomeKeepsClosedCodes(t *testing.T) {
@@ -97,10 +97,10 @@ func TestProcessMethodsNeedAProducer(t *testing.T) {
 	if p.Methods() != nil {
 		t.Fatal("methods without a slot")
 	}
-	invalid, _ := desktop.InvalidRequest()
+	invalid, _ := envelope.InvalidRequest()
 	for name, method := range map[string]string{"computer.process.start": "{", "computer.process.read": "{}", "computer.process.cancel": "[]"} {
 		p.Slot = slotStub{}
-		out, err := p.Methods()[name].Handle(context.Background(), desktop.Request{OperationID: "op", Body: []byte(method)})
+		out, err := p.Methods()[name].Handle(context.Background(), envelope.Request{OperationID: "op", Body: []byte(method)})
 		if err != nil || out.Status != invalid.Status || out.Code != invalid.Code || calls != 0 {
 			t.Fatal(name, out, err)
 		}

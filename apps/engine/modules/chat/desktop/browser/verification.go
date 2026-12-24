@@ -3,7 +3,7 @@ package browser
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func toVerification(v bridge.Verification) wire.BrowserVerification {
@@ -36,12 +36,12 @@ func toAccount(v bridge.AccountObservation) *wire.BrowserAccountObservation {
 	if v == (bridge.AccountObservation{}) {
 		return nil
 	}
-	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis), ExpiresAtMillis: desktop.Decimal(v.ExpiresAtMillis)}
+	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: envelope.Decimal(v.ObservedAtMillis), ExpiresAtMillis: envelope.Decimal(v.ExpiresAtMillis)}
 }
 
 func fromAccount(v *wire.BrowserAccountObservation) bridge.AccountObservation {
 	if v == nil {
 		return bridge.AccountObservation{}
 	}
-	return bridge.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Uint(v.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(v.ExpiresAtMillis)}
+	return bridge.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: envelope.Uint(v.ObservedAtMillis), ExpiresAtMillis: envelope.Uint(v.ExpiresAtMillis)}
 }

@@ -16,7 +16,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -24,7 +24,7 @@ import (
 // The settings document, workspace consent and host terminal/drain facts are
 // explicit fixtures. Real host storage/pipe are qualified separately. This is not
 // an Electron/package/installed or real host retirement observation.
-func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation string, body any) *desktop.Outcome {
+func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -38,7 +38,7 @@ func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation 
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := selected.Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+	out, err := selected.Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
 	if err != nil || out == nil {
 		t.Fatalf("%s: %v %#v", method, err, out)
 	}

@@ -23,7 +23,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -82,7 +82,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		status, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
+		status, err := methods["core.fresh.status"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{}`)})
 		var observed wire.CoreFreshStatus
 		if err != nil || status == nil || status.Status != "ok" || json.Unmarshal(status.Data, &observed) != nil || observed.InterruptedCommand != interruptedProcess {
 			t.Fatal("fresh history observation missing or promoted to cleanup", status, err)
@@ -127,9 +127,9 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 }
 
 // documentNext is one host wait for a settings state later than any.
-func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*desktop.Outcome, error) {
+func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*envelope.Outcome, error) {
 	body := json.RawMessage(fmt.Sprintf(`{"after":"18446744073709551615","deadlineMillis":"%d"}`, time.Now().Add(wait).UnixMilli()))
-	return r.document.Methods()["computer.settings.document.next"].Handle(ctx, desktop.Request{Body: body})
+	return r.document.Methods()["computer.settings.document.next"].Handle(ctx, envelope.Request{Body: body})
 }
 
 func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
@@ -164,16 +164,16 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 		t.Fatal("lost current claim accepted")
 	}
 	methods, _ := r.Methods()
-	out, err := methods["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "close-lost", Body: []byte(`{}`)})
+	out, err := methods["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "close-lost", Body: []byte(`{}`)})
 	if err != nil || out.Status != "unknown" {
 		t.Fatal(out, err)
 	}
 	// The method guard and the drain each verify the claim on their own.
-	status, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	status, err := methods["core.fresh.status"].Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 	if err != nil || status.Status != "unknown" || status.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
 		t.Fatal("lost claim still served", status, err)
 	}
-	drain, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
+	drain, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
 	if err != nil || drain.Status != "unknown" || drain.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("lost claim drained", drain, err)
 	}
@@ -213,7 +213,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 		}
 	}})
 	// The drain itself, without the method guard that verifies the claim too.
-	out, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "drain-dropped", Body: []byte(`{}`)})
+	out, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-dropped", Body: []byte(`{}`)})
 	if err != nil || !dropped || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("dropped claim reported drained", dropped, out, err)
 	}
@@ -243,9 +243,9 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	status := func() *desktop.Outcome {
+	status := func() *envelope.Outcome {
 		t.Helper()
-		out, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		out, err := methods["core.fresh.status"].Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 		if err != nil || out == nil {
 			t.Fatal(out, err)
 		}

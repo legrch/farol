@@ -5,7 +5,7 @@ import (
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Codec is the host-edge shapes of an Open. LifecycleRoot reports whether a
@@ -17,12 +17,12 @@ func (c Codec) ValidLifecycleRoot(path string) bool { return c.LifecycleRoot(pat
 
 // ValidEndpoint reports whether the endpoint passes the wire schema.
 func (Codec) ValidEndpoint(endpoint domain.Endpoint) bool {
-	return desktop.ValidateValue("ComputerConnectorEndpoint", EndpointToWire(endpoint)) == nil
+	return envelope.ValidateValue("ComputerConnectorEndpoint", EndpointToWire(endpoint)) == nil
 }
 
 // ValidOpened reports whether the opened report passes the wire schema.
 func (Codec) ValidOpened(opened domain.Opened) bool {
-	return desktop.ValidateValue("ComputerConnectorOpened", OpenedToWire(opened)) == nil
+	return envelope.ValidateValue("ComputerConnectorOpened", OpenedToWire(opened)) == nil
 }
 
 // EncodeLaunch is the original launch file: one JSON line of the opened

@@ -4,16 +4,16 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // list is the paged read of retained results. The request selects only an
 // offset; no operation identity, profile or owner reaches the facade.
-func list(history History) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func list(history History) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var in wire.ChatHistoryListRequest
-		if !desktop.DecodeRead(request, "ChatHistoryListRequest", &in) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(request, "ChatHistoryListRequest", &in) {
+			return envelope.InvalidRequest()
 		}
 		page, err := history.List(ctx, in.Offset)
 		if err != nil {

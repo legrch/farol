@@ -15,7 +15,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // route is the route over an owner that admits everything and folders that note
@@ -85,7 +85,7 @@ func (r *route) calls() Calls {
 
 func ask[Out any](t *testing.T, calls Calls, method, body string) (out Out) {
 	t.Helper()
-	got, err := calls.Methods()[method].Handle(context.Background(), desktop.Request{OperationID: "op", Body: json.RawMessage(body)})
+	got, err := calls.Methods()[method].Handle(context.Background(), envelope.Request{OperationID: "op", Body: json.RawMessage(body)})
 	if err != nil || got.Status != "ok" || json.Unmarshal(got.Data, &out) != nil {
 		t.Fatal(method, got, err)
 	}
@@ -179,7 +179,7 @@ func TestARepeatedOrFormlessRequestRunsNothing(t *testing.T) {
 	for name, method := range r.calls().Methods() {
 		body := map[string]string{"computer.authority.change": `{"command":"{}"}`, "computer.authority.hold": `{"kind":"agent"}`, "computer.authority.release": `{"id":"hold"}`}[name]
 		for _, row := range []struct{ operation, body, status string }{{"used", body, "unknown"}, {"", body, "refused"}, {"op", `{"kind":1}`, "refused"}} {
-			got, err := method.Handle(context.Background(), desktop.Request{OperationID: row.operation, Body: json.RawMessage(row.body)})
+			got, err := method.Handle(context.Background(), envelope.Request{OperationID: row.operation, Body: json.RawMessage(row.body)})
 			if err != nil || got.Status != row.status || row.status == "unknown" && got.Code != codeRepeated {
 				t.Fatal(name, row, got, err)
 			}
@@ -205,13 +205,13 @@ func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
 			"joined after":  errors.Join(refused, unknown),
 			"joined before": errors.Join(unknown, refused),
 		} {
-			out, got := desktop.Result(nil, err)
+			out, got := envelope.Result(nil, err)
 			if out != nil || got != err {
 				t.Fatalf("%s from %s, %s: mapped to %+v, %v", unknown.Code, unknown.Source, name, out, got)
 			}
 		}
 	}
-	out, err := desktop.Result(nil, fmt.Errorf("x: %w", refused))
+	out, err := envelope.Result(nil, fmt.Errorf("x: %w", refused))
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
 	}

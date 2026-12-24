@@ -7,7 +7,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -20,7 +20,7 @@ var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.Catalogue
 }
 
 // Catalogue is the desktop method of the opened catalogue.
-func Catalogue(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method {
+func Catalogue(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktopenvelope.Method {
 	return serve[workspacect.CatalogueRequest](opened, "computer.workspace.catalogue", cataloguing)
 }
 
@@ -97,7 +97,7 @@ func catalogueEntry(entry workspacect.CatalogueEntry) (*computerv1.CatalogueEntr
 func approvedRoot(root workspacect.Root) (*computerv1.ApprovedRoot, error) {
 	device, deviceErr := strconv.ParseUint(root.Device, 10, 64)
 	inode, inodeErr := strconv.ParseUint(root.Inode, 10, 64)
-	if deviceErr != nil || inodeErr != nil || desktop.Decimal(device) != root.Device || desktop.Decimal(inode) != root.Inode || !written(root.Path) {
+	if deviceErr != nil || inodeErr != nil || desktopenvelope.Decimal(device) != root.Device || desktopenvelope.Decimal(inode) != root.Inode || !written(root.Path) {
 		return nil, errInvalid
 	}
 	return &computerv1.ApprovedRoot{Path: root.Path, Device: device, Inode: inode}, nil
@@ -115,7 +115,7 @@ func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
 			shown.Refusal = &wire.ComputerCatalogueEntryRefusal{Code: refusal.GetCode(), Source: refusal.GetSource(), Stage: refusal.Stage, Reason: refusal.Reason}
 		}
 		// The schema of the whole answer does not look into this list.
-		if desktop.ValidateValue("ComputerCatalogueEntry", shown) != nil {
+		if desktopenvelope.ValidateValue("ComputerCatalogueEntry", shown) != nil {
 			return nil, errInvalid
 		}
 		entries = append(entries, shown)
@@ -124,19 +124,19 @@ func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerCatalogueResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktop.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktop.Decimal(out.GetGeneration()), CallId: out.GetCallId(),
+	return wire.ComputerCatalogueResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(),
 		Workspaces: workspaces, Consistency: out.GetConsistency(), Next: out.GetNext()}, nil
 }
 
 func rootResult(root *computerv1.ApprovedRoot) wire.ComputerApprovedRoot {
-	return wire.ComputerApprovedRoot{Path: root.GetPath(), Device: desktop.Decimal(root.GetDevice()), Inode: desktop.Decimal(root.GetInode())}
+	return wire.ComputerApprovedRoot{Path: root.GetPath(), Device: desktopenvelope.Decimal(root.GetDevice()), Inode: desktopenvelope.Decimal(root.GetInode())}
 }
 
 // correlated admits only a request that names itself and its peer as the wire
 // does. Anything else says nothing certain, so its outcome is unknown.
-func correlated(request desktop.Request, peer wire.Context) error {
-	if request.OperationID != "" || desktop.ValidateValue("id", request.RequestID) != nil || desktop.ValidateValue("Context", peer) != nil {
+func correlated(request desktopenvelope.Request, peer wire.Context) error {
+	if request.OperationID != "" || desktopenvelope.ValidateValue("id", request.RequestID) != nil || desktopenvelope.ValidateValue("Context", peer) != nil {
 		return errEnvelope
 	}
 	return nil

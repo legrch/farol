@@ -18,23 +18,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Verification consumes the workspace's published contract. Preserve its
 // classified read refusal instead of turning that independent DTO into a lost
 // owner result. An incomplete one-shot proof stays unknown and cannot replay.
-func verificationOutcome(value any, err error) (*desktop.Outcome, error) {
+func verificationOutcome(value any, err error) (*envelope.Outcome, error) {
 	var workspace *workspacect.Failure
 	if errors.As(err, &workspace) {
-		return &desktop.Outcome{Status: "refused", Code: workspace.Code}, nil
+		return &envelope.Outcome{Status: "refused", Code: workspace.Code}, nil
 	}
 	var policy *authority.Failure
 	if errors.As(err, &policy) && policy.Code == "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
-		return &desktop.Outcome{Status: "unknown", Code: policy.Code}, nil
+		return &envelope.Outcome{Status: "unknown", Code: policy.Code}, nil
 	}
-	return desktop.Result(value, err)
+	return envelope.Result(value, err)
 }
 
 // Disclosure is a slot's wire verification state as the session service
@@ -112,18 +112,18 @@ func verificationState(ctx context.Context, owner capability.VerificationOwner, 
 
 // The request is validated before the session's admission; the session owns
 // the verification sequence.
-func (a Session) verificationMethodFor(slot session.SlotHandle, catalogue bool) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (a Session) verificationMethodFor(slot session.SlotHandle, catalogue bool) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		inputType := "ComputerConnectorVerify"
 		if catalogue {
 			inputType = "ComputerConnectorCatalogueVerify"
 		}
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate(inputType, request.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var in wire.ComputerConnectorVerify
 		if json.Unmarshal(request.Body, &in) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		out, err := a.Verify(ctx, session.VerifyCommand{Slot: slot, Catalogue: catalogue, Challenge: in.Challenge, WorkspaceID: in.WorkspaceId, CallID: in.CallId})
 		if err != nil {
@@ -136,14 +136,14 @@ func (a Session) verificationMethodFor(slot session.SlotHandle, catalogue bool) 
 // The trusted desktop host observes its current slot. A connector socket must
 // remain bound to the exact retained slot that originally published that socket.
 // The request is validated before the session's admission.
-func (a Session) verificationObservationMethod(expected session.SlotHandle) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (a Session) verificationObservationMethod(expected session.SlotHandle) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorVerificationQuery", request.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var in wire.ComputerConnectorVerificationQuery
 		if json.Unmarshal(request.Body, &in) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		out, err := a.ObserveVerification(ctx, session.ObserveVerificationQuery{Slot: expected, Binding: BindingFromWire(in.Binding), CheckID: in.CheckId})
 		if err != nil {

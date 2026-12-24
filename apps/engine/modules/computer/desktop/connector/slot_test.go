@@ -11,12 +11,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errRouteDial = errors.New("dialled")
 
-func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (client.ConnectorTransport, error) {
+func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error) {
 	return nil, errRouteDial
 }
 
@@ -41,7 +41,7 @@ func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	d := connectorDependencies(t)
 	var bound wire.ComputerConnectorBinding
-	d.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (client.ConnectorTransport, error) {
+	d.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
 		bound = b
 		if len(methods) != 1 {
 			t.Fatal("socket methods", methods)
@@ -56,7 +56,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Publications) {
 		t.Fatal("guard of another root")
 	}
-	parts.Methods = map[string]desktop.Method{"one": {}}
+	parts.Methods = map[string]envelope.Method{"one": {}}
 	if _, err := c.Start(context.Background(), parts, domain.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != errRouteDial || bound.RuntimeId != "runtime" {
 		t.Fatal("start", err, bound)
 	}

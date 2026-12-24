@@ -15,7 +15,7 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type factoryJournal struct {
@@ -54,19 +54,19 @@ type selfTestRunLease = selftestsvc.Run
 
 // The plan versions' operation IDs, derived under the desktop ID syntax.
 func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 1, envelope.ValidID)
 }
 
 func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 2, envelope.ValidID)
 }
 
 func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 3, envelope.ValidID)
 }
 
 func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 4, envelope.ValidID)
 }
 
 // selfTest is the self-test over one slot of this connector.

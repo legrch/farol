@@ -12,14 +12,15 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // gone is a command whose connection ended: it stops waiting at once, with what
 // the service then said or with nothing, and never with a refusal. Nothing reads
 // either answer.
-func gone(t *testing.T, pending <-chan desktop.Outcome) {
+func gone(t *testing.T, pending <-chan envelope.Outcome) {
 	t.Helper()
 	if outcome := result(t, pending); outcome.Status != "ok" && outcome.Code != "update_command_pending" {
 		t.Fatalf("%+v", outcome)
@@ -101,7 +102,7 @@ func TestAnUndeliveredEffectEndsTheChannel(t *testing.T) {
 		f.opened(ported())
 		check := f.command("check")
 		reply := f.methods["release.update.next"].AfterReply
-		poll := func() desktop.Request {
+		poll := func() envelope.Request {
 			request := f.request("release.update.next", map[string]any{"deadlineMillis": within(time.Millisecond)})
 			f.serve("release.update.next", request)
 			return request
@@ -134,7 +135,7 @@ func TestAnUndeliveredEffectEndsTheChannel(t *testing.T) {
 func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t)
-		server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: f.methods})
+		server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: f.methods})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Open is asked by StartSession alone and is no wire method. Its caller supplies
@@ -14,7 +14,7 @@ import (
 // execution IDs. The request is validated before the session's admission, as for
 // Close; the session service owns the Open sequence.
 func (h Host) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
-	if desktop.ValidateValue("ComputerConnectorOpen", in) != nil {
+	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	cmd := session.OpenCommand{OperationID: operation, Publication: PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,

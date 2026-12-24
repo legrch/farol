@@ -11,17 +11,17 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Methods exposes the two retired-archive reads. The active recovery reader
 // and confirmed history are separate capabilities that no request can select.
-func Methods(service *app.Service) map[string]desktop.Method {
-	return map[string]desktop.Method{
-		"chat.retired.list": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func Methods(service *app.Service) map[string]envelope.Method {
+	return map[string]envelope.Method{
+		"chat.retired.list": {Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			var in wire.ChatArchiveListRequest
-			if !desktop.DecodeRead(request, "ChatArchiveListRequest", &in) {
-				return desktop.InvalidRequest()
+			if !envelope.DecodeRead(request, "ChatArchiveListRequest", &in) {
+				return envelope.InvalidRequest()
 			}
 			page, err := service.List(ctx, app.ListQuery{After: in.After})
 			if err != nil {
@@ -33,14 +33,14 @@ func Methods(service *app.Service) map[string]desktop.Method {
 			}
 			return outcome("ChatArchivePage", out, nil)
 		}},
-		"chat.retired.read": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		"chat.retired.read": {Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			var in wire.ChatArchiveReadRequest
-			if !desktop.DecodeRead(request, "ChatArchiveReadRequest", &in) {
-				return desktop.InvalidRequest()
+			if !envelope.DecodeRead(request, "ChatArchiveReadRequest", &in) {
+				return envelope.InvalidRequest()
 			}
 			digest, ok := decodeDigest(in.Digest)
 			if !ok {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			reply, err := service.Read(ctx, app.ReadQuery{Key: in.Key, Digest: digest})
 			if err != nil {
@@ -69,7 +69,7 @@ func summary(value app.Summary) wire.ChatArchiveSummary {
 // outcome maps a classified archive failure to its closed desktop code and
 // keeps every unclassified failure, or a reply that fails its own wire shape,
 // unavailable rather than refused.
-func outcome(shape string, value any, err error) (*desktop.Outcome, error) {
+func outcome(shape string, value any, err error) (*envelope.Outcome, error) {
 	if err != nil {
 		status, code := "unavailable", string(app.Unavailable)
 		var classified app.Code
@@ -79,11 +79,11 @@ func outcome(shape string, value any, err error) (*desktop.Outcome, error) {
 				status = "refused"
 			}
 		}
-		return &desktop.Outcome{Status: status, Code: code}, nil
+		return &envelope.Outcome{Status: status, Code: code}, nil
 	}
 	raw, err := json.Marshal(value)
 	if err != nil || wire.Validate(shape, raw) != nil {
-		return &desktop.Outcome{Status: "unavailable", Code: string(app.Unavailable)}, nil
+		return &envelope.Outcome{Status: "unavailable", Code: string(app.Unavailable)}, nil
 	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
+	return &envelope.Outcome{Status: "ok", Data: raw}, nil
 }

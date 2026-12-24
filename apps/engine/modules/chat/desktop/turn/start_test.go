@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing.T) {
@@ -606,7 +606,7 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
 		f := newChatStartFixture(t)
 		ports := unansweredStart{ModelResolver: selection.Resolver{Digests: intent.SHA256{}}, step: step}
-		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Consent: consent.New(model.Browser{}), NewID: desktop.NewID})
+		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Consent: consent.New(model.Browser{}), NewID: envelope.NewID})
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.ingress.used.Len() != 1 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
@@ -632,7 +632,7 @@ func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (
 func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 	for name, captured := range map[string]capability.CapturedModel{"foreign": "another capability", "typed nil": (*consent.Model)(nil)} {
 		f := newChatStartFixture(t)
-		f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: otherConsent{captured}, NewID: desktop.NewID})
+		f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: otherConsent{captured}, NewID: envelope.NewID})
 		out, err := f.ingress.start(context.Background(), "other-capture", chatStartInput())
 		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
@@ -659,7 +659,7 @@ func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
 
 func TestChatStartWithoutConsentIsRefusedBeforeAdmission(t *testing.T) {
 	f := newChatStartFixture(t)
-	f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, NewID: desktop.NewID})
+	f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, NewID: envelope.NewID})
 	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "no-consent", chatStartInput())
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)

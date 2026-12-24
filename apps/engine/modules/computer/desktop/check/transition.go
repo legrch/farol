@@ -7,8 +7,8 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 type transitionBody struct {
@@ -27,15 +27,15 @@ type transitionView struct {
 // dispatch stage authorizes a Send, and only when the owner armed it; this
 // adapter never Sends. The body names the attempt, never this request's own
 // identity.
-func (a *Adapter) transition() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) transition() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 			wire.Validate("ComputerCheckAdvanceRequest", r.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var req transitionBody
 		if json.Unmarshal(r.Body, &req) != nil || req.OperationID == "" || req.OperationID == r.OperationID {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		if !a.ready() {
 			return nil, workspacect.StoreUnavailable()
@@ -56,7 +56,7 @@ func (a *Adapter) transition() desktop.Method {
 		case "refuse":
 			e, err = a.owner.RefuseBeforeDispatch(ctx, req.OperationID)
 		default:
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		if err != nil {
 			return outcome(nil, err)

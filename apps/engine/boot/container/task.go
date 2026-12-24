@@ -67,14 +67,14 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // TaskMethods is the Task half of the serve registry: model policy, model
 // catalogue and the search for Codex. They need no native runtime, so a
 // launch-less serve registers them too.
-func TaskMethods() map[string]desktop.Method {
+func TaskMethods() map[string]envelope.Method {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
 	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
@@ -108,7 +108,7 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot.
-func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
 	parts := slot.Attachment()
 	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		return publicationpeer.Named(s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
@@ -255,7 +255,7 @@ func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profil
 // taskPublication is Task's view of this root's publication; a missing root has
 // none.
 func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
-	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
+	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), envelope.ValidID)
 }
 
 // PublishedCodexTurn names the publication a Task turn is selected over. Its

@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Controlled composition: the actual Chat lifecycle, browser adapter, result
@@ -43,7 +43,7 @@ func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consents,
-		NewID:    desktop.NewID,
+		NewID:    envelope.NewID,
 	})
 	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: &accountClock{now: 1}})
 }
@@ -314,7 +314,7 @@ func chatStartInput() wire.ChatStart {
 	model := startModel()
 	observed := accountSnapshot()
 	return wire.ChatStart{SessionId: "session", Prompt: "Controlled ordinary first turn", Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested, ConfirmedPrincipalKey: observed.PrincipalKey,
-		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: desktop.Decimal(observed.ObservedAtMillis), ExpiresAtMillis: desktop.Decimal(observed.ExpiresAtMillis)}}
+		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: envelope.Decimal(observed.ObservedAtMillis), ExpiresAtMillis: envelope.Decimal(observed.ExpiresAtMillis)}}
 }
 
 func (f *chatStartFixture) effects() [4]int {
@@ -324,7 +324,7 @@ func (f *chatStartFixture) effects() [4]int {
 func (f *chatStartFixture) startOrdinary(t *testing.T, operation string) wire.ChatStarted {
 	t.Helper()
 	out, err := f.ingress.start(context.Background(), operation, chatStartInput())
-	if err != nil || out == nil || desktop.ValidateValue("ChatStarted", out) != nil {
+	if err != nil || out == nil || envelope.ValidateValue("ChatStarted", out) != nil {
 		t.Fatal("compound ordinary start", out, err)
 	}
 	return *out
@@ -374,12 +374,12 @@ func chatStartAssertNoComputer(t *testing.T, f *chatStartFixture, h Handle) {
 	}
 }
 
-func chatStartWireCall(t *testing.T, s *Ingress, method, operation string, body any) (*desktop.Outcome, error) {
+func chatStartWireCall(t *testing.T, s *Ingress, method, operation string, body any) (*envelope.Outcome, error) {
 	t.Helper()
 	return chatStartWireCallContext(context.Background(), t, s, method, operation, body)
 }
 
-func chatStartWireCallContext(ctx context.Context, t *testing.T, s *Ingress, method, operation string, body any) (*desktop.Outcome, error) {
+func chatStartWireCallContext(ctx context.Context, t *testing.T, s *Ingress, method, operation string, body any) (*envelope.Outcome, error) {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -389,7 +389,7 @@ func chatStartWireCallContext(ctx context.Context, t *testing.T, s *Ingress, met
 	if !exists || route.Handle == nil {
 		t.Fatal("compound Chat wire route missing", method)
 	}
-	return route.Handle(ctx, desktop.Request{RequestID: "chat-start-test", OperationID: operation, Body: raw})
+	return route.Handle(ctx, envelope.Request{RequestID: "chat-start-test", OperationID: operation, Body: raw})
 }
 
 // countdownContext stays live for a fixed number of Err observations and is
@@ -539,7 +539,7 @@ func readChatStateFixture(t *testing.T, s *Ingress, h wire.ChatHandle) wire.Chat
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), desktop.Request{RequestID: "state-read", Body: raw})
+	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), envelope.Request{RequestID: "state-read", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
 	}

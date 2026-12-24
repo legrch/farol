@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // A close ends a restore that waits for the fence's mutation directory, which a
@@ -60,9 +60,9 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 }
 
-func contextCall(t *testing.T, methods map[string]desktop.Method, method, body string) {
+func contextCall(t *testing.T, methods map[string]envelope.Method, method, body string) {
 	t.Helper()
-	out, err := methods[method].Handle(ctx, desktop.Request{RequestID: "request", OperationID: "operation-desktop", Body: json.RawMessage(body)})
+	out, err := methods[method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: "operation-desktop", Body: json.RawMessage(body)})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(method, out, err)
 	}

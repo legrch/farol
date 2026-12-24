@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -34,7 +34,7 @@ func (silent) Println(...any) {}
 type host struct {
 	t       *testing.T
 	ledger  *ledger.Service
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 }
 
 func serve(t *testing.T, directory string) host {
@@ -98,13 +98,13 @@ func started(t *testing.T, directory string) host {
 }
 
 // send carries the operation identity an effect needs and a read must not have.
-func (h host) send(method, body string) *desktop.Outcome {
+func (h host) send(method, body string) *envelope.Outcome {
 	h.t.Helper()
 	identity := "operation"
 	if method == "chat.operation.read" {
 		identity = ""
 	}
-	out, err := h.methods[method].Handle(context.Background(), desktop.Request{OperationID: identity, Body: json.RawMessage(body)})
+	out, err := h.methods[method].Handle(context.Background(), envelope.Request{OperationID: identity, Body: json.RawMessage(body)})
 	if err != nil {
 		h.t.Fatal(method, err)
 	}
@@ -153,7 +153,7 @@ func TestEveryMethodIsKnownAndRefusesAMalformedRequest(t *testing.T) {
 		if !wire.RequiresOperationID(name) {
 			identity = "operation"
 		}
-		out, err := method.Handle(context.Background(), desktop.Request{OperationID: identity, Body: json.RawMessage(key)})
+		out, err := method.Handle(context.Background(), envelope.Request{OperationID: identity, Body: json.RawMessage(key)})
 		if err != nil || out.Code != "invalid_ingress_request" {
 			t.Fatal(name, out, err)
 		}

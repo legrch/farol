@@ -13,38 +13,38 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var errHealthSeconds = errors.New("invalid connector health seconds")
 
 // Inherited host pipe only. Health observations do not publish authority, renew
 // approval, verify a connector or change an unknown effect or its lifetime.
-func (a Session) healthMethod() desktop.Method {
-	return desktop.Method{Lane: desktop.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (a Session) healthMethod() envelope.Method {
+	return envelope.Method{Lane: envelope.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorHealthRequest", request.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var input wire.ComputerConnectorHealthRequest
 		if json.Unmarshal(request.Body, &input) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		snapshot, err := HealthSnapshotFromWire(input.Snapshot)
 		if err != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		observed, err := a.Health(ctx, session.HealthQuery{
 			Binding: BindingFromWire(input.Binding), ExpectedInstanceID: input.ExpectedInstanceId, Snapshot: snapshot,
 		})
 		if err != nil {
-			return desktop.Result(nil, err)
+			return envelope.Result(nil, err)
 		}
 		var sampleAt *string
 		if input.Snapshot != nil {
 			sampleAt = healthString(input.Snapshot.SnapshotAtMillis)
 		}
-		return desktop.Result(&wire.ComputerConnectorHealthState{
+		return envelope.Result(&wire.ComputerConnectorHealthState{
 			Binding: input.Binding, ExpectedInstanceId: input.ExpectedInstanceId, SampleAtMillis: sampleAt,
 			State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
 			ObservedAtMillis:           pollingDecimal(observed.ObservedAtMillis),

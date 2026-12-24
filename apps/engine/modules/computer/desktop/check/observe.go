@@ -7,8 +7,8 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 type observeBody struct {
@@ -28,15 +28,15 @@ type observeView struct {
 // observe is the read-only view of one original attempt. It carries no
 // operation identity; polling it never publishes a phase, arms an expectation
 // or obtains another dispatch right.
-func (a *Adapter) observe() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) observe() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil ||
 			wire.Validate("ComputerCheckObserveRequest", r.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var req observeBody
 		if json.Unmarshal(r.Body, &req) != nil || req.OperationID == "" {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		if !a.ready() {
 			return nil, workspacect.StoreUnavailable()

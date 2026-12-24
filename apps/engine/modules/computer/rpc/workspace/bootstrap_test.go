@@ -10,7 +10,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var bootstrapBody = naming(`"workspaceId":"workspace","relativeDirectory":"a <b>/🌊"`)
@@ -111,7 +111,7 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, nil
 	}}
 	over(Bootstrap(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
-		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
+		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
 	if want := (workspacesvc.BootstrapQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
 		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)

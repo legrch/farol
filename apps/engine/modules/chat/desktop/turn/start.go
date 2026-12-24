@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func (s *Ingress) serveStart(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *Ingress) serveStart(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var in wire.ChatStart
-	if r.OperationID == "" || desktop.DecodeBody(r, "ChatStart", &in) != nil {
-		return desktop.InvalidRequest()
+	if r.OperationID == "" || envelope.DecodeBody(r, "ChatStart", &in) != nil {
+		return envelope.InvalidRequest()
 	}
 	v, err := s.start(ctx, r.OperationID, in)
 	return outcome("ChatStarted", v, err)
@@ -24,7 +24,7 @@ func (s *Ingress) serveStart(ctx context.Context, r desktop.Request) (*desktop.O
 // retained account observation. The claim and the whole sequence up to
 // admission share one critical section.
 func (s *Ingress) start(ctx context.Context, operation string, in wire.ChatStart) (*wire.ChatStarted, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatStart", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
+	if s == nil || ctx == nil || ctx.Err() != nil || envelope.ValidateValue("ChatStart", in) != nil || in.ConfirmedPrincipalKey != in.Observation.PrincipalKey {
 		return nil, refusal("chat_start_invalid")
 	}
 	s.mu.Lock()
@@ -43,7 +43,7 @@ func (s *Ingress) start(ctx context.Context, operation string, in wire.ChatStart
 		Policy: policy, Profiles: profiles,
 		Request:      client.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
 		PrincipalKey: in.ConfirmedPrincipalKey,
-		Observation:  domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: desktop.Uint(o.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(o.ExpiresAtMillis)},
+		Observation:  domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: envelope.Uint(o.ObservedAtMillis), ExpiresAtMillis: envelope.Uint(o.ExpiresAtMillis)},
 		Clock:        s.clock,
 		Admission:    admission,
 	})

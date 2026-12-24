@@ -22,7 +22,8 @@ import (
 	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/command"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // BuildID is set by the build via -ldflags; it cannot be overridden by a client.
@@ -52,7 +53,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		}
 	}()
 	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
-	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]desktop.Method], error) {
+	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
 		if err != nil {
 			return nil, err
@@ -60,12 +61,12 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		runtime.Connect(tunnel)
 		return runtime, nil
 	}
-	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]desktop.Method) error {
-		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
+	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
+		methods, err := envelope.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}
-		server, err := desktop.New(desktop.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})
+		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})
 		if err != nil {
 			return err
 		}
@@ -129,12 +130,12 @@ func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Wri
 // already fixed about this child.
 func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]) (*shellinfra.Config, error) {
 	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
-		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, desktop.ValidID)
+		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
 }
 
 // NewNativeRuntime composes the native application of one checked launch under
 // this build. A failed composition offers no application at all.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]desktop.Method], error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 	runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
 	if err != nil {
 		return nil, err

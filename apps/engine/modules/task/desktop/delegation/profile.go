@@ -11,8 +11,8 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Registry is the identity of the Chat registry a lifetime is joined to.
@@ -24,7 +24,7 @@ type Registry interface {
 // Bound reports that this desktop peer, owner and Chat registry still name one
 // backend.
 func Bound(peer wire.Context, owner string, chat Registry) bool {
-	return desktop.ValidateValue("Context", peer) == nil && desktop.ValidID(owner) && !Missing(chat) && chat.Peer() == peer && chat.Owner() == owner
+	return envelope.ValidateValue("Context", peer) == nil && envelope.ValidID(owner) && !Missing(chat) && chat.Peer() == peer && chat.Owner() == owner
 }
 
 // TaskChild is the qualified profile's fixed Task directory, read afresh on

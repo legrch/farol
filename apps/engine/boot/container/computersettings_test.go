@@ -32,7 +32,7 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -195,7 +195,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	publish := func(operation string) {
-		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data), `"status":"done"`) {
 			t.Error("publication", out, err)
 		}
@@ -242,7 +242,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: envelope.NewID, Now: time.Now}
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -253,7 +253,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	operations := 0
 	publish := func() (status string) {
 		operations++
-		out, err := methods["computer.settings.document.publish"].Handle(ctx, desktop.Request{OperationID: fmt.Sprintf("publish-%d", operations), Body: json.RawMessage(`{}`)})
+		out, err := methods["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: fmt.Sprintf("publish-%d", operations), Body: json.RawMessage(`{}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -364,14 +364,14 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: envelope.NewID, Now: time.Now}
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
 	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
 	methods := owned.Methods()
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
-		out, err := methods["computer.settings.document."+method].Handle(ctx, desktop.Request{OperationID: operation, Body: body})
+		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 		var answer wire.SettingsDocumentAnswer
 		if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil {
 			t.Error(method, out, err)
@@ -471,10 +471,10 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 }
 
 // shownState is what the window is shown now.
-func shownState(t *testing.T, methods map[string]desktop.Method) wire.SettingsDocumentState {
+func shownState(t *testing.T, methods map[string]envelope.Method) wire.SettingsDocumentState {
 	t.Helper()
 	body := fmt.Sprintf(`{"after":"0","deadlineMillis":"%d"}`, time.Now().Add(time.Second).UnixMilli())
-	out, err := methods["computer.settings.document.next"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(body)})
+	out, err := methods["computer.settings.document.next"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(body)})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
@@ -523,7 +523,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 	}
 	call := func(runtime *nativeRuntime, operation string) wire.SettingsDocumentAnswer {
 		t.Helper()
-		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -570,7 +570,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pushed, err := offered["computer.desktop.facts"].Handle(ctx, desktop.Request{OperationID: "facts",
+	pushed, err := offered["computer.desktop.facts"].Handle(ctx, envelope.Request{OperationID: "facts",
 		Body: []byte(`{"counter":"1","quit":false,"update":false,"agent":false,"configuring":false,"fresh":false}`)})
 	if err != nil || pushed.Status != "ok" {
 		t.Fatal(pushed, err)

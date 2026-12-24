@@ -18,7 +18,7 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -85,7 +85,7 @@ type session struct {
 
 // Session is the method set of one connection over the shared one, and what
 // runs once every call of that connection has returned.
-func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.Method, func()) {
+func (m Members) Session(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	s := &session{owners: m}
 	methods := maps.Clone(shared)
 	for name, method := range methods {
@@ -99,17 +99,17 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 		}
 		methods[name] = method
 	}
-	methods["computer.member.join"] = desktop.Method{Handle: s.join}
-	methods["computer.member.leave"] = desktop.Method{Handle: s.leave}
-	methods["computer.member.observe"] = desktop.Method{Ahead: true, Handle: s.observe}
+	methods["computer.member.join"] = envelope.Method{Handle: s.join}
+	methods["computer.member.leave"] = envelope.Method{Handle: s.leave}
+	methods["computer.member.observe"] = envelope.Method{Ahead: true, Handle: s.observe}
 	return methods, s.end
 }
 
-type handler = func(context.Context, desktop.Request) (*desktop.Outcome, error)
+type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error)
 
 // counted serves a call of a joined member only.
 func (s *session) counted(next handler) handler {
-	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if !s.enter(1) {
 			return answer(domain.ErrUnjoined)
 		}
@@ -139,7 +139,7 @@ func (s *session) stopping(ctx context.Context) bool {
 // it is dispatched refuses it; one that arrives while it runs leaves its
 // outcome unknown. giveWay is set for a call that only reads.
 func (s *session) fenced(next handler, giveWay func(error)) handler {
-	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if s.stopping(ctx) {
 			return answer(domain.ErrStopping)
 		}
@@ -173,7 +173,7 @@ func (s *session) fenced(next handler, giveWay func(error)) handler {
 // they come first: the search is refused with the reason and nothing it found
 // is disclosed.
 func (s *session) withdrawn(next handler) handler {
-	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
 		if err != nil {
 			return answer(domain.ErrStopping)
@@ -220,10 +220,10 @@ func (s *session) endAtStop(ctx context.Context, raised <-chan struct{}, end fun
 
 // join is the first call of a connection, with the digest of the launch file it
 // serves.
-func (s *session) join(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *session) join(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerMemberJoin
-	if !desktop.DecodeRead(r, "ComputerMemberJoin", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(r, "ComputerMemberJoin", &body) {
+		return envelope.InvalidRequest()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -238,15 +238,15 @@ func (s *session) join(ctx context.Context, r desktop.Request) (*desktop.Outcome
 		return answer(err)
 	}
 	s.member = joined.Member
-	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
+	return envelope.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
 // leave is the last call of a member. It is refused under the member's own
 // calls: the lifetime is held until they have returned.
-func (s *session) leave(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *session) leave(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerMemberLeave
-	if !desktop.DecodeRead(r, "ComputerMemberLeave", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(r, "ComputerMemberLeave", &body) {
+		return envelope.InvalidRequest()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -260,14 +260,14 @@ func (s *session) leave(ctx context.Context, r desktop.Request) (*desktop.Outcom
 	if _, err := s.owners.Lifetime.Leave(ctx, app.LeaveCommand{Member: s.member, EffectsUnresolved: body.EffectsUnresolved}); err != nil {
 		return answer(err)
 	}
-	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
+	return envelope.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
 // observe is the waiting read by which a Stop reaches the member. It is served
 // Ahead, so a member hears a Stop whatever it has under way.
-func (s *session) observe(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-	if !desktop.DecodeRead(r, "Empty", &wire.Empty{}) {
-		return desktop.InvalidRequest()
+func (s *session) observe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+	if !envelope.DecodeRead(r, "Empty", &wire.Empty{}) {
+		return envelope.InvalidRequest()
 	}
 	s.mu.Lock()
 	member := s.member != nil && !s.left
@@ -302,8 +302,8 @@ func (s *session) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	}
 }
 
-func state(stopping bool) (*desktop.Outcome, error) {
-	return desktop.ShapedResult("ComputerMemberState", wire.ComputerMemberState{Stopping: stopping}, nil)
+func state(stopping bool) (*envelope.Outcome, error) {
+	return envelope.ShapedResult("ComputerMemberState", wire.ComputerMemberState{Stopping: stopping}, nil)
 }
 
 // end is a connection that is gone, with every call of it returned. One that
@@ -322,7 +322,7 @@ func (s *session) end() {
 
 // answer is the outcome of a classified failure, its code kept also when what
 // happened is unknown.
-func answer(err error) (*desktop.Outcome, error) {
+func answer(err error) (*envelope.Outcome, error) {
 	var known *failure.Error
 	if !errors.As(err, &known) {
 		return nil, err
@@ -334,5 +334,5 @@ func answer(err error) (*desktop.Outcome, error) {
 	case failure.Unavailable:
 		status = "unavailable"
 	}
-	return &desktop.Outcome{Status: status, Code: known.Code()}, nil
+	return &envelope.Outcome{Status: status, Code: known.Code()}, nil
 }

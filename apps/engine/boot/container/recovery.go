@@ -26,8 +26,8 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // recoveryArea is what Chat's recovery and inspection commands are built from:
@@ -72,19 +72,19 @@ func (a *recoveryArea) stores() recoverynative.Stores {
 }
 
 func (a *recoveryArea) preservation() recoverycommand.Dependencies {
-	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Policy: archive.Policy{}, Computers: a.computers(), ValidID: desktop.ValidID, BuildID: a.buildID, Now: time.Now})
+	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Policy: archive.Policy{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID, Now: time.Now})
 	return recoverycommand.Dependencies{Observe: service.Observe, Discover: service.Discover, Preserve: service.Preserve, BuildID: a.buildID, Now: time.Now}
 }
 
 func (a *recoveryArea) recovery() recoverycommand.Dependencies {
-	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: desktop.ValidID, BuildID: a.buildID})
+	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID})
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, BuildID: a.buildID, Now: time.Now}
 }
 
 // inspection keeps the profile qualification's own Invalid and Unavailable
 // refusals under their codes.
 func (a *recoveryArea) inspection() inspectioncommand.Dependencies {
-	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: a.buildID}
+	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: envelope.ValidID, BuildID: a.buildID}
 	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Handoffs: recoverynative.NewTerminatedHandoffs(chathandoff.RecordValidator{}), Stores: a.stores(), Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: a.buildID, Now: time.Now}
 }
@@ -100,8 +100,8 @@ func SupportReport() evidencecommand.Dependencies {
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *owners) supportOver(log *auditsvc.Service) func() map[string]desktop.Method {
-	return func() map[string]desktop.Method {
+func (o *owners) supportOver(log *auditsvc.Service) func() map[string]envelope.Method {
+	return func() map[string]envelope.Method {
 		return evidencedesktop.Methods(evidencesvc.New(evidencesvc.Dependencies{Log: evidencedesktop.Log{Service: log},
 			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}}), o.document.Claim)
 	}

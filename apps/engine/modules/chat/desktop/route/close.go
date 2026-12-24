@@ -7,7 +7,7 @@ import (
 	"time"
 
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/route"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/lifetime"
 )
 
 // closeWait bounds each step of the close. Every port call of the turn service
@@ -65,7 +65,7 @@ func (t *Turns) confirm(ctx context.Context) error {
 // Closing is the step that seals the turns and then runs next, which gives up
 // what they write to. Both are bounded, so neither can hang the close; a bound
 // that passes fails it.
-func (t *Turns) Closing(next desktop.Step) desktop.Step {
+func (t *Turns) Closing(next lifetime.Step) lifetime.Step {
 	wait := closeWait
 	if t != nil {
 		wait = t.closeWait
@@ -78,7 +78,7 @@ func (t *Turns) Closing(next desktop.Step) desktop.Step {
 
 // bounded runs step and waits for it no longer than wait. One that takes longer
 // finishes on its own.
-func bounded(wait time.Duration, step desktop.Step) error {
+func bounded(wait time.Duration, step lifetime.Step) error {
 	done := make(chan error, 1)
 	go func() { done <- step() }()
 	timer := time.NewTimer(wait)

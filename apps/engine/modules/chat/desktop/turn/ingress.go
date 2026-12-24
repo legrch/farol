@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errIngressInvalid = errors.New("chat_ingress_invalid")
@@ -52,7 +52,7 @@ type Config struct {
 }
 
 func New(c Config) (*Ingress, error) {
-	if c.Facade == nil || desktop.ValidateValue("Context", c.Peer) != nil || !desktop.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
+	if c.Facade == nil || envelope.ValidateValue("Context", c.Peer) != nil || !envelope.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
 		return nil, errIngressInvalid
 	}
 	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[client.AccountOwner]bool)}, nil
@@ -86,8 +86,8 @@ func (s *Ingress) Facade() *conversation.Facade {
 }
 
 // Methods is the conversation method set.
-func (s *Ingress) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (s *Ingress) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.conversation.start":          {Handle: s.serveStart},
 		"chat.conversation.account.revoke": {Handle: s.serveRevoke},
 		"chat.conversation.create":         {Handle: s.serveCreate},

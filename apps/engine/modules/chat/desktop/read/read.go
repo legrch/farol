@@ -17,7 +17,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // unconfirmed is the code of an unknown answer that names none of its own.
@@ -50,8 +50,8 @@ type Mapping struct {
 // conversation, whose page is the only one that is observed. Its tests hold it to
 // that in apps/desktop/configuration/chatgpt.test.ts ("the saved conversation
 // between a preview and its Send").
-func Methods(owner Owner, mapping Mapping) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func Methods(owner Owner, mapping Mapping) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.readonly.prepare": prepare(owner, mapping),
 		"chat.readonly.approve": approve(owner),
 		"chat.readonly.discard": discard(owner),
@@ -61,11 +61,11 @@ func Methods(owner Owner, mapping Mapping) map[string]desktop.Method {
 
 // effect is a method that may change something. The body is strict JSON of the
 // closed wire shape before it is decoded.
-func effect[T any](shape string, handle func(context.Context, string, T) (any, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle func(context.Context, string, T) (any, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if !desktop.ValidID(r.OperationID) || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if !envelope.ValidID(r.OperationID) || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		answer, err := handle(ctx, r.OperationID, body)
 		if err != nil {
@@ -75,20 +75,20 @@ func effect[T any](shape string, handle func(context.Context, string, T) (any, e
 		if err != nil {
 			return nil, err
 		}
-		return &desktop.Outcome{Status: "ok", Data: data}, nil
+		return &envelope.Outcome{Status: "ok", Data: data}, nil
 	}}
 }
 
 // failed is the closed answer to a call that was not done. Its kind says whether
 // something may have happened; a failure of no kind may have.
-func failed(err error) *desktop.Outcome {
+func failed(err error) *envelope.Outcome {
 	code := unconfirmed
 	var own *failure.Error
 	if errors.As(err, &own) {
 		code = own.Code()
 	}
 	if failure.Of(err) == failure.Refused {
-		return &desktop.Outcome{Status: "refused", Code: code}
+		return &envelope.Outcome{Status: "refused", Code: code}
 	}
-	return &desktop.Outcome{Status: "unknown", Code: code}
+	return &envelope.Outcome{Status: "unknown", Code: code}
 }

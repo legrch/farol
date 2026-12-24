@@ -21,7 +21,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Mutation is the Settings mutation owner's one edit and its observation over
@@ -45,7 +45,7 @@ type Mutation struct {
 // Qualified refuses a mutation owner without an identified root or without one
 // of its write owners.
 func Qualified(profileID, ownerID, computerID string, writes capability.RelayMutations) error {
-	if !desktop.ValidID(profileID) || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
+	if !envelope.ValidID(profileID) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
@@ -105,7 +105,7 @@ func (m Mutation) reader(operation string, generation uint64) (repo.SettingsObse
 
 // Edit makes the one attempt of operation.
 func (m Mutation) Edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
+	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || !envelope.ValidID(operation) || envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
 		return nil, invalidMutation()
 	}
 	out, err := m.service().Edit(ctx, editsvc.EditCommand{OperationID: operation, Workspace: in.WorkspaceId, Path: in.RelativePath,
@@ -119,7 +119,7 @@ func (m Mutation) Edit(ctx context.Context, operation string, in wire.ComputerSe
 
 // Observe reads the outcome of the exact original edit.
 func (m Mutation) Observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ComputerSettingsMutationRead", in) != nil {
+	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || envelope.ValidateValue("ComputerSettingsMutationRead", in) != nil {
 		return nil, invalidMutation()
 	}
 	generation, err := computerGeneration(in.ComputerGeneration)
@@ -219,7 +219,7 @@ func EditToWire(request delivery.EditInput) wire.ComputerSettingsEditRequest {
 
 // ReadToWire is the mutation owner's read of one retained delivery identity.
 func ReadToWire(selected delivery.Selection, request delivery.Observation) wire.ComputerSettingsMutationRead {
-	return wire.ComputerSettingsMutationRead{OperationId: selected.OperationID, WorkspaceId: request.WorkspaceID, RelativePath: request.RelativePath, ComputerGeneration: desktop.Decimal(selected.ComputerGeneration)}
+	return wire.ComputerSettingsMutationRead{OperationId: selected.OperationID, WorkspaceId: request.WorkspaceID, RelativePath: request.RelativePath, ComputerGeneration: envelope.Decimal(selected.ComputerGeneration)}
 }
 
 func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publication {

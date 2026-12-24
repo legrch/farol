@@ -8,7 +8,7 @@ import (
 
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestReadAuthorizationUsesCurrentGrantWithoutNativeRead(t *testing.T) {
@@ -46,7 +46,7 @@ func TestReadAuthorizationKeepsRefusedUnavailableAndUnknownApart(t *testing.T) {
 			recorded{"refused", "AUTHORITY_EXPIRED", `{"request":` + string(whole) + `,"code":"AUTHORITY_EXPIRED","source":"task-grant","retry":"never"}`}},
 		"may be repeated": {string(whole), answers(&workspacect.Failure{Code: "AUTHORITY_EXPIRED", Source: "task-grant", Retry: "later"}), recorded{Status: "unknown"}},
 	} {
-		out, err := ReadAuthorization(tc.resolve).Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(tc.body)})
+		out, err := ReadAuthorization(tc.resolve).Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(tc.body)})
 		if got := outcome(t, out, err); got != tc.want || native.calls != 0 {
 			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
 		}

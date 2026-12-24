@@ -4,26 +4,26 @@ import (
 	"errors"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // outcome maps the closed connection-check classes to their outcome codes. A
 // check refused by a start under way answers as the desktop does. The order is
 // observable: a refusal wins over an unknown outcome, and an unrecorded Send
 // over a plain unknown.
-func outcome(value any, err error) (*desktop.Outcome, error) {
+func outcome(value any, err error) (*envelope.Outcome, error) {
 	switch {
 	case errors.Is(err, domain.ErrBusy):
-		return &desktop.Outcome{Status: "refused", Code: "CHATGPT_TASK_IN_PROGRESS"}, nil
+		return &envelope.Outcome{Status: "refused", Code: "CHATGPT_TASK_IN_PROGRESS"}, nil
 	case errors.Is(err, domain.ErrRefused):
-		return &desktop.Outcome{Status: "refused", Code: "computer_connection_check_refused"}, nil
+		return &envelope.Outcome{Status: "refused", Code: "computer_connection_check_refused"}, nil
 	case errors.Is(err, domain.ErrSendUnrecorded):
-		return &desktop.Outcome{Status: "unknown", Code: "computer_connection_check_send_unrecorded"}, nil
+		return &envelope.Outcome{Status: "unknown", Code: "computer_connection_check_send_unrecorded"}, nil
 	case errors.Is(err, domain.ErrUnknown):
-		return &desktop.Outcome{Status: "unknown", Code: "computer_connection_check_unknown"}, nil
+		return &envelope.Outcome{Status: "unknown", Code: "computer_connection_check_unknown"}, nil
 	default:
 		// An unexpected native, journal or publication error does not prove
 		// that a known effect was not dispatched.
-		return desktop.Result(value, err)
+		return envelope.Result(value, err)
 	}
 }

@@ -8,13 +8,13 @@ import (
 	"context"
 
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Methods exposes the owner of the live tasks. Every change answers with the new
 // revision and the changed task, or with a closed refusal.
-func Methods(service *owner.Service) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func Methods(service *owner.Service) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"task.registry.open":      open(service),
 		"task.registry.read":      read(service),
 		"task.registry.admit":     admit(service),
@@ -34,11 +34,11 @@ func Methods(service *owner.Service) map[string]desktop.Method {
 // effect is a method that may change the state. It carries an operation
 // identity, which nothing here deduplicates: a lost answer is never resent. The
 // body is strict JSON of the closed wire shape before it is decoded.
-func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}

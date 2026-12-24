@@ -19,7 +19,6 @@ const roots = [
   "tests",
   "apps/engine",
   "gen",
-  "transport",
   "pkg",
   "resources/native/go",
   ...colocatedRoots,

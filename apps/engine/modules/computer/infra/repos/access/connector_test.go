@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -851,7 +851,7 @@ func requireUnknownAtTheDesktop(t *testing.T, err error) {
 	if err == nil {
 		t.Fatal("committed withdrawal reported a clean success")
 	}
-	outcome, passed := desktop.Result(struct{}{}, err)
+	outcome, passed := envelope.Result(struct{}{}, err)
 	if outcome != nil || passed == nil || kernel.Of(passed) != kernel.Unknown {
 		t.Fatalf("committed withdrawal is not unknown at the desktop: %+v %v", outcome, err)
 	}

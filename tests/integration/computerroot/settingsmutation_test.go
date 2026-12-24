@@ -30,7 +30,7 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // settingsMutationOperation is the data of one ledger record, which only the
@@ -380,7 +380,7 @@ func TestSettingsMutationRetirementRequiresKnownDurableSettlement(t *testing.T) 
 func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	s, _, j, n, in := settingsEditFixture(t)
 	in.Edits[0].NewText = in.Edits[0].OldText
-	if desktop.ValidateValue("ComputerSettingsEditRequest", in) != nil {
+	if envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil {
 		t.Fatal("fixture must cross closed wire validation")
 	}
 	var classified *mutationct.Failure

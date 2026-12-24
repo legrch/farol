@@ -66,7 +66,8 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
 
 // chatArea wires one backend's Chat: the close of a fresh session, the
@@ -119,11 +120,11 @@ func (a *chatArea) retirement() *chathandoff.Retirement {
 	})
 }
 
-func (r *nativeRuntime) retirementMethods() map[string]desktop.Method {
+func (r *nativeRuntime) retirementMethods() map[string]envelope.Method {
 	return retirementdesktop.Methods(r.retirement)
 }
 
-func (r *nativeRuntime) freshSessionMethods() map[string]desktop.Method {
+func (r *nativeRuntime) freshSessionMethods() map[string]envelope.Method {
 	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
 }
 
@@ -200,7 +201,7 @@ type ChatIngress struct {
 }
 
 // Methods is the conversations' whole method set.
-func (s *ChatIngress) Methods() map[string]desktop.Method {
+func (s *ChatIngress) Methods() map[string]envelope.Method {
 	methods := s.Ingress.Methods()
 	maps.Copy(methods, dispatchdesktop.Methods(s.sender))
 	return methods
@@ -212,7 +213,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consents,
-		NewID:    desktop.NewID,
+		NewID:    envelope.NewID,
 	})
 	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: systemclock.System{}})
 	if err != nil {
@@ -232,16 +233,16 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 	err = state(func(string) error {
 		owned, err = chatread.New(chatread.Dependencies{
 			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.sender},
-			Intents: readintents.New(intentct.New(computer.intents), computer.route.Read, desktop.NewID),
-			Clock:   systemclock.System{}, NewID: desktop.NewID,
+			Intents: readintents.New(intentct.New(computer.intents), computer.route.Read, envelope.NewID),
+			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		})
 		return err
 	})
 	return owned, err
 }
 
-func readOnlyMethods(owner *chatread.Service) func() map[string]desktop.Method {
-	return func() map[string]desktop.Method {
+func readOnlyMethods(owner *chatread.Service) func() map[string]envelope.Method {
+	return func() map[string]envelope.Method {
 		return readdesktop.Methods(owner, readdesktop.Mapping{Facts: taskdesktop.Facts, Models: turndesktop.ModelPolicy, Capture: turndesktop.WireCapture})
 	}
 }
@@ -348,7 +349,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 
 // sealContexts is the close step of that owner: no wait on the desktop is left
 // and no write of the store follows.
-func sealContexts(contexts *contextdesktop.Adapter) desktop.Step {
+func sealContexts(contexts *contextdesktop.Adapter) desktoplifetime.Step {
 	return func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -379,8 +380,8 @@ func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID st
 
 // CloseTasks closes the turns and then gives up the live tasks, in that order: a
 // turn still in flight writes its end first. Neither can hang the close.
-func CloseTasks(turns *routedesktop.Turns, tasks *registry.Service) desktop.Step {
-	return turns.Closing(desktop.Owned(tasks, func(s *registry.Service) error {
+func CloseTasks(turns *routedesktop.Turns, tasks *registry.Service) desktoplifetime.Step {
+	return turns.Closing(desktoplifetime.Owned(tasks, func(s *registry.Service) error {
 		_, err := s.Close(context.Background(), registry.CloseCommand{})
 		return err
 	}))

@@ -8,7 +8,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The names below reach the self-test adapter through the connector and the
@@ -19,19 +19,19 @@ type selfTestRunLease = selftestsvc.Run
 
 // The plan versions' operation IDs, derived under the desktop ID syntax.
 func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 1, envelope.ValidID)
 }
 
 func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 2, envelope.ValidID)
 }
 
 func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 3, envelope.ValidID)
 }
 
 func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
+	return selftestsvc.DeriveIDs(run, 4, envelope.ValidID)
 }
 
 // selfTest is the self-test over one slot of this connector.

@@ -15,7 +15,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Owner is the owner of a change of the authority as the desktop reaches it.
@@ -210,13 +210,13 @@ func (c Calls) shown(ctx context.Context) (wire.SettingsDocumentState, error) {
 	return c.State(context.WithoutCancel(ctx))
 }
 
-func (c Calls) changed(ctx context.Context, answer wire.ComputerAuthorityChanged) (*desktop.Outcome, error) {
+func (c Calls) changed(ctx context.Context, answer wire.ComputerAuthorityChanged) (*envelope.Outcome, error) {
 	var err error
 	answer.State, err = c.shown(ctx)
-	return desktop.ShapedResult("ComputerAuthorityChanged", answer, err)
+	return envelope.ShapedResult("ComputerAuthorityChanged", answer, err)
 }
 
-func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*desktop.Outcome, error) {
+func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*envelope.Outcome, error) {
 	read, ok := c.read(body)
 	if !ok {
 		return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "refused", Code: optional(codeInput)})
@@ -252,7 +252,7 @@ var holders = map[string]service.Holder{
 	"agent": service.AgentAdmission, "update": service.AuthorityChange,
 }
 
-func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*desktop.Outcome, error) {
+func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*envelope.Outcome, error) {
 	answer := wire.ComputerAuthorityHeld{Status: "refused", Code: optional(codeTransition)}
 	var release func(service.Released)
 	// An update that a Quit applies is held after the Quit closed admission.
@@ -279,27 +279,27 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*desk
 	}
 	var err error
 	answer.State, err = c.shown(ctx)
-	return desktop.ShapedResult("ComputerAuthorityHeld", answer, err)
+	return envelope.ShapedResult("ComputerAuthorityHeld", answer, err)
 }
 
-func (c Calls) release(ctx context.Context, body wire.ComputerAuthorityRelease) (*desktop.Outcome, error) {
+func (c Calls) release(ctx context.Context, body wire.ComputerAuthorityRelease) (*envelope.Outcome, error) {
 	c.Holds.Release(ctx, body.Id, body.AgentRunning == nil || *body.AgentRunning)
-	return desktop.ShapedResult("ComputerAuthorityReleased", wire.ComputerAuthorityReleased{Status: "done"}, nil)
+	return envelope.ShapedResult("ComputerAuthorityReleased", wire.ComputerAuthorityReleased{Status: "done"}, nil)
 }
 
 // effect is the method of one command. Its operation ID is consumed before the
 // command runs, and a repeated one runs nothing.
-func effect[In any](claim func(string) error, shape string, run func(context.Context, In) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func effect[In any](claim func(string) error, shape string, run func(context.Context, In) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var body In
-		if request.OperationID == "" || desktop.DecodeBody(request, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if request.OperationID == "" || envelope.DecodeBody(request, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		switch err := claim(request.OperationID); {
 		case errors.Is(err, fence.ErrReused):
-			return &desktop.Outcome{Status: "unknown", Code: codeRepeated}, nil
+			return &envelope.Outcome{Status: "unknown", Code: codeRepeated}, nil
 		case err != nil:
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		return run(ctx, body)
 	}}
@@ -307,8 +307,8 @@ func effect[In any](claim func(string) error, shape string, run func(context.Con
 
 // Methods are the three methods. A change lasts as long as a stop, and neither
 // of the others may wait behind it, nor it hold a push of the facts back.
-func (c Calls) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (c Calls) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.authority.change":  effect(c.Claim, "ComputerAuthorityChange", c.change),
 		"computer.authority.hold":    effect(c.Claim, "ComputerAuthorityHold", c.hold),
 		"computer.authority.release": effect(c.Claim, "ComputerAuthorityRelease", c.release),

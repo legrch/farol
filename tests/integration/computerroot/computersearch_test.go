@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
@@ -84,9 +84,9 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	j.approval.Capabilities = append(j.approval.Capabilities, authority.Search)
 	j.PutApproval(j.approval)
 	s.root.known().Approval = j.approval.Clone()
-	var methods map[string]desktop.Method
+	var methods map[string]envelope.Method
 	original := s.Dial
-	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]envelope.Method) (connectorEndpoint, error) {
 		methods = m
 		return original(ctx, b, m)
 	}
@@ -109,7 +109,7 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	}
 	s.root.rootState().Withdraw()
 	raw, _ := json.Marshal(body)
-	result, err = method.Handle(context.Background(), desktop.Request{RequestID: "withdrawn", Body: raw})
+	result, err = method.Handle(context.Background(), envelope.Request{RequestID: "withdrawn", Body: raw})
 	if (err == nil && (result == nil || result.Status == "ok")) || native.calls != 1 {
 		t.Fatal("withdrawn owner executed search")
 	}

@@ -6,7 +6,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -17,7 +17,7 @@ var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
 }
 
 // Read is the desktop method of the opened read.
-func Read(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method {
+func Read(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) envelope.Method {
 	return serve[workspacect.ReadRequest](opened, "computer.workspace.read", reading)
 }
 
@@ -73,13 +73,13 @@ func readResponse(out *workspacect.ReadResponse) *computerv1.ReadResponse {
 // readResult is the answer in the bytes the desktop knows: its field order, its
 // escaping and its decimal strings are those of the wire, not of protobuf JSON.
 func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
-	result := wire.ComputerReadResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktop.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktop.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
-		Text: out.GetText(), Bytes: desktop.Decimal(out.GetBytes()), Sha256: out.GetSha256(), FileSha256: out.FileSha256}
+	result := wire.ComputerReadResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: envelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: envelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
+		Text: out.GetText(), Bytes: envelope.Decimal(out.GetBytes()), Sha256: out.GetSha256(), FileSha256: out.FileSha256}
 	if out.GetPage() != nil {
-		result.Page = &wire.ComputerReadPage{Offset: desktop.Decimal(out.GetPage().GetOffset()), Size: desktop.Decimal(out.GetPage().GetSize())}
+		result.Page = &wire.ComputerReadPage{Offset: envelope.Decimal(out.GetPage().GetOffset()), Size: envelope.Decimal(out.GetPage().GetSize())}
 		if out.GetPage().NextOffset != nil {
-			next := desktop.Decimal(out.GetPage().GetNextOffset())
+			next := envelope.Decimal(out.GetPage().GetNextOffset())
 			result.Page.NextOffset = &next
 		}
 	}

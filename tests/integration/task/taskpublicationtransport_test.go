@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // taskProfileTestSame reports that the original owner and client are still the
@@ -118,7 +118,7 @@ func TestTaskPublicationTransportWithdrawalFencesQueuedEffect(t *testing.T) {
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
 	defer unblock()
-	methods["task.resolve"] = desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+	methods["task.resolve"] = envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		close(entered)
 		select {
 		case <-release:
@@ -190,12 +190,12 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			client := owned.Client
 			methods := s.Methods()
 			original := methods["task.create"]
-			prepared, delivered := make(chan *desktop.Outcome, 1), make(chan bool, 1)
+			prepared, delivered := make(chan *envelope.Outcome, 1), make(chan bool, 1)
 			release := make(chan struct{})
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
 			defer unblock()
-			methods["task.create"] = desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+			methods["task.create"] = envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 				out, err := original.Handle(ctx, request)
 				prepared <- out
 				select {
@@ -204,7 +204,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				case <-ctx.Done():
 					return nil, ctx.Err()
 				}
-			}, AfterReply: func(_ desktop.Request, ok bool) { delivered <- ok }}
+			}, AfterReply: func(_ envelope.Request, ok bool) { delivered <- ok }}
 			peer := taskWireTestConnectMethods(t, methods, p.f.profile.peer)
 			operation := "published-lost-reply"
 			request := wire.Request{Jsonrpc: "2.0", Id: peer.nextID(), Method: "task.create", Params: wire.Call{Context: &peer.scope, OperationId: &operation, Body: json.RawMessage(taskSurfaceBody(t, h, wire.TaskCreate{Message: "one original published effect"}))}}
@@ -212,7 +212,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			if err != nil || ipc.WriteFrame(peer.in, raw) != nil {
 				t.Fatal("lost-reply request frame", err)
 			}
-			var out *desktop.Outcome
+			var out *envelope.Outcome
 			select {
 			case out = <-prepared:
 			case <-time.After(time.Second):

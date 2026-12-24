@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func status(interrupted bool) desktop.Method {
-	return desktop.Method{Handle: func(_ context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func status(interrupted bool) envelope.Method {
+	return envelope.Method{Handle: func(_ context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		if request.OperationID != "" || wire.Validate("Empty", request.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		raw, err := json.Marshal(wire.CoreFreshStatus{InterruptedCommand: interrupted})
-		return &desktop.Outcome{Status: "ok", Data: raw}, err
+		return &envelope.Outcome{Status: "ok", Data: raw}, err
 	}}
 }

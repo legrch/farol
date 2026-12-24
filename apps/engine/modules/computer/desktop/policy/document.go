@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Owner is the one writer of the settings document as the desktop reaches it.
@@ -88,7 +88,7 @@ var statuses = map[service.Status]string{service.Done: "done", service.Refused: 
 
 // state is one snapshot of the owner on the wire.
 func state(sequence uint64, shown *document.Object, fault, held string, withheld bool, served peer.Served) wire.SettingsDocumentState {
-	state := wire.SettingsDocumentState{Sequence: desktop.Decimal(sequence), Served: served.Kind}
+	state := wire.SettingsDocumentState{Sequence: envelope.Decimal(sequence), Served: served.Kind}
 	if held != "" {
 		state.Held = &held
 	}
@@ -114,7 +114,7 @@ func state(sequence uint64, shown *document.Object, fault, held string, withheld
 
 // answer is one outcome on the wire. An outcome without a document names why
 // the settings cannot be shown.
-func answer(outcome service.Outcome) (*desktop.Outcome, error) {
+func answer(outcome service.Outcome) (*envelope.Outcome, error) {
 	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Held, outcome.Withheld, outcome.Served)}
 	if outcome.Code != "" {
 		body.Code = &outcome.Code
@@ -122,7 +122,7 @@ func answer(outcome service.Outcome) (*desktop.Outcome, error) {
 	if outcome.SourceChanged {
 		body.SourceChanged = &outcome.SourceChanged
 	}
-	return desktop.Result(body, nil)
+	return envelope.Result(body, nil)
 }
 
 // Shown is the settings as the owner now shows them, for the answer of another
@@ -137,7 +137,7 @@ func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error)
 
 // refused answers what never reached the owner: an input no change could be read
 // from, or a publication that may not be made now.
-func (d Document) refused(ctx context.Context, code string) (*desktop.Outcome, error) {
+func (d Document) refused(ctx context.Context, code string) (*envelope.Outcome, error) {
 	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
 	if err != nil {
 		return nil, err
@@ -147,8 +147,8 @@ func (d Document) refused(ctx context.Context, code string) (*desktop.Outcome, e
 }
 
 // effected admits one effect's body under its operation identity.
-func effected(request desktop.Request, shape string, into any) bool {
-	return request.OperationID != "" && desktop.DecodeBody(request, shape, into) == nil
+func effected(request envelope.Request, shape string, into any) bool {
+	return request.OperationID != "" && envelope.DecodeBody(request, shape, into) == nil
 }
 
 // Applied reads one change of the settings for the owner of the authority, which
@@ -178,16 +178,16 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 	}, nil
 }
 
-func (d Document) change(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (d Document) change(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentChange
 	if !effected(request, "SettingsDocumentChange", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		asked.Revision = &revision
 	}
@@ -220,10 +220,10 @@ func leftOpen(body wire.SettingsDocumentPublish) service.WithholdCommand {
 	return left
 }
 
-func (d Document) publish(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (d Document) publish(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentPublish
 	if !effected(request, "SettingsDocumentPublish", &body) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	// Before anything that can refuse the publication: a later one is made
 	// without it.
@@ -247,14 +247,14 @@ func (d Document) publish(ctx context.Context, request desktop.Request) (*deskto
 // next answers the state after the one the caller has, waiting until its
 // deadline for a write the owner makes on its own. Asked for a settled state,
 // it answers the one behind every change under way.
-func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func (d Document) next(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentNext
-	if !desktop.DecodeRead(request, "SettingsDocumentNext", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(request, "SettingsDocumentNext", &body) {
+		return envelope.InvalidRequest()
 	}
-	until, err := exchange.Deadline(desktop.Uint(body.DeadlineMillis))
+	until, err := exchange.Deadline(envelope.Uint(body.DeadlineMillis))
 	if err != nil {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
@@ -267,23 +267,23 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	if _, err := d.Owner.StartRestore(ctx, service.StartRestoreCommand{}); err != nil {
 		return nil, err
 	}
-	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: desktop.Uint(body.After)})
+	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: envelope.Uint(body.After)})
 	if err != nil {
 		return nil, err
 	}
 	// A retiring owner is waited for no longer.
 	if shown.Quiet {
-		return &desktop.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
+		return &envelope.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
 	}
-	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
+	return envelope.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
 }
 
 // settled answers the state no change is still to write, or that there is none
 // to give by the caller's time. A change of the authority works outside the
 // owner's turn, so it is looked for before the read and after it.
-func (d Document) settled(ctx context.Context) (*desktop.Outcome, error) {
+func (d Document) settled(ctx context.Context) (*envelope.Outcome, error) {
 	changing := func() bool { return d.Changing != nil && d.Changing() }
-	unsettled := &desktop.Outcome{Status: "unavailable", Code: "settings_document_unsettled"}
+	unsettled := &envelope.Outcome{Status: "unavailable", Code: "settings_document_unsettled"}
 	if changing() {
 		return unsettled, nil
 	}
@@ -294,7 +294,7 @@ func (d Document) settled(ctx context.Context) (*desktop.Outcome, error) {
 	if !shown.Settled || changing() {
 		return unsettled, nil
 	}
-	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
+	return envelope.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
 }
 
 // StopRestores ends what the writer publishes by itself, before the
@@ -316,27 +316,27 @@ func (d *Document) Retire() error {
 
 // Methods are the document's methods. A change waits for the owner's turn, so
 // none of them holds the ordinary lane.
-func (d Document) Methods() map[string]desktop.Method {
-	method := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
-		return desktop.Method{Concurrent: true, Handle: handle}
+func (d Document) Methods() map[string]envelope.Method {
+	method := func(handle func(context.Context, envelope.Request) (*envelope.Outcome, error)) envelope.Method {
+		return envelope.Method{Concurrent: true, Handle: handle}
 	}
 	// An effect without an operation ID is refused by its handler.
-	effect := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
-		return method(func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+	effect := func(handle func(context.Context, envelope.Request) (*envelope.Outcome, error)) envelope.Method {
+		return method(func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			if request.OperationID != "" {
 				switch err := d.Claim(request.OperationID); {
 				case errors.Is(err, fence.ErrReused):
-					return &desktop.Outcome{Status: "refused", Code: codeRepeated}, nil
+					return &envelope.Outcome{Status: "refused", Code: codeRepeated}, nil
 				case err != nil:
-					return desktop.InvalidRequest()
+					return envelope.InvalidRequest()
 				}
 			}
 			return handle(ctx, request)
 		})
 	}
 	next := method(d.next)
-	next.Lane = desktop.Lane{Name: "settings", Body: "SettingsDocumentNext"}
-	return map[string]desktop.Method{
+	next.Lane = envelope.Lane{Name: "settings", Body: "SettingsDocumentNext"}
+	return map[string]envelope.Method{
 		"computer.settings.document.change":  effect(d.change),
 		"computer.settings.document.publish": effect(d.publish),
 		"computer.settings.document.next":    next,

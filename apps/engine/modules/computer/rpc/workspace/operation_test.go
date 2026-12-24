@@ -20,8 +20,9 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -88,10 +89,10 @@ func failing(err error) answers {
 type selects func(context.Context) (*workspacect.Contract, error)
 
 // served is a method of the desktop, whatever its request.
-type served func(selects, wire.Context) desktop.Method
+type served func(selects, wire.Context) envelope.Method
 
-func over[Request any, Factory ~func(context.Context, Request) (*workspacect.Contract, error)](method func(Factory, wire.Context) desktop.Method) served {
-	return func(selected selects, peer wire.Context) desktop.Method {
+func over[Request any, Factory ~func(context.Context, Request) (*workspacect.Contract, error)](method func(Factory, wire.Context) envelope.Method) served {
+	return func(selected selects, peer wire.Context) envelope.Method {
 		if selected == nil {
 			return method(nil, peer)
 		}
@@ -153,7 +154,7 @@ func (e exchange) run(t *testing.T, serve served) recorded {
 	if e.leaves == leavesBefore {
 		cancel()
 	}
-	request, peer := desktop.Request{RequestID: "request", OperationID: e.operation, Body: json.RawMessage(e.body)}, testPeer
+	request, peer := envelope.Request{RequestID: "request", OperationID: e.operation, Body: json.RawMessage(e.body)}, testPeer
 	if e.request != "" {
 		request.RequestID = e.request
 	}
@@ -178,7 +179,7 @@ type recorded struct {
 	Data   string `json:"data"`
 }
 
-func outcome(t *testing.T, out *desktop.Outcome, err error) recorded {
+func outcome(t *testing.T, out *envelope.Outcome, err error) recorded {
 	t.Helper()
 	// The server says of a handler's error, whatever it is, that the outcome is
 	// unknown.
@@ -375,7 +376,7 @@ func TestACallerThatLeftInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
 					admissions++
 					return workspacect.New(use), nil
 				}, testPeer)
-				request := desktop.Request{RequestID: "request", Body: json.RawMessage(call.body)}
+				request := envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)}
 				out, err := method.Handle(ctx, request)
 				got := outcome(t, out, err)
 				if entered != 1 || admissions != 0 || use.calls != 0 {
@@ -418,8 +419,8 @@ func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
 					return workspacect.New(use), nil
 				}, testPeer)
 				var told []bool
-				method.AfterReply = func(_ desktop.Request, ok bool) { told = append(told, ok) }
-				server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: map[string]desktop.Method{call.name: method}})
+				method.AfterReply = func(_ envelope.Request, ok bool) { told = append(told, ok) }
+				server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: map[string]envelope.Method{call.name: method}})
 				if err != nil {
 					t.Fatal(err)
 				}

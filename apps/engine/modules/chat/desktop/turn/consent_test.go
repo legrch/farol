@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // orderedGate records every acquisition of one of the two owner gates.
@@ -536,7 +536,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() owner.Gate { return account }},
 		Consent:  consents,
-		NewID:    desktop.NewID,
+		NewID:    envelope.NewID,
 	})
 	f.physical.account = accountSnapshot()
 	// Only the observation of this dispatch expires at 50; the approval and the
@@ -584,7 +584,7 @@ func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
 			models := &refusingModels{}
 			consents := consent.New(models)
 			f.ingress.consent = consents
-			f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: consents, NewID: desktop.NewID})
+			f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: consents, NewID: envelope.NewID})
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
 			if turn == "follow" {

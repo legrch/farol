@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var (
@@ -19,13 +19,13 @@ var (
 	errAdmissionUnknown       = errors.New("chat_admission_unknown")
 )
 
-func (s *Ingress) serveCreate(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *Ingress) serveCreate(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var in wire.ChatCreate
-	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCreate", &in) != nil {
-		return desktop.InvalidRequest()
+	if r.OperationID == "" || envelope.DecodeBody(r, "ChatCreate", &in) != nil {
+		return envelope.InvalidRequest()
 	}
 	v, e := s.create(ctx, r.OperationID, in)
-	return desktop.ShapedResult("ChatHandle", v, e)
+	return envelope.ShapedResult("ChatHandle", v, e)
 }
 
 // The claim and the whole admission share one critical section.
@@ -41,22 +41,22 @@ func (s *Ingress) create(ctx context.Context, operation string, input wire.ChatC
 // Caller holds mu. A new conversation mints its task identity here; a follow-up
 // inherits its predecessor's and advances only the turn.
 func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCreate, account *start.Account) (*wire.ChatHandle, error) {
-	id, err := desktop.NewID()
+	id, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}
-	task, err := desktop.NewID()
+	task, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}
-	turn, err := desktop.NewID()
+	turn, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}
 	// A participant belongs to this admitted task, not to the owner account.
 	// Follow below preserves it with TaskID; a new conversation must not collide
 	// with another task when Computer records the captured admission.
-	participant, err := desktop.NewID()
+	participant, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}

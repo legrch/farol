@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type wireVerificationState = wire.ComputerConnectorVerificationState
@@ -72,7 +72,7 @@ func TestVerifyValidatesTheWireBeforeTheSession(t *testing.T) {
 	} {
 		got = nil
 		method := methods[test.method]
-		for name, request := range map[string]desktop.Request{
+		for name, request := range map[string]envelope.Request{
 			"malformed body": {Body: []byte("{")},
 			"unknown field":  {Body: sessionUnknown(test.body)},
 			"operation ID":   {OperationID: "verify", Body: test.body},
@@ -80,7 +80,7 @@ func TestVerifyValidatesTheWireBeforeTheSession(t *testing.T) {
 			out, err := method.Handle(context.Background(), request)
 			requireInvalid(t, test.method+" "+name, out, err)
 		}
-		out, err := method.Handle(context.Background(), desktop.Request{Body: test.body})
+		out, err := method.Handle(context.Background(), envelope.Request{Body: test.body})
 		if err != nil || out.Status != "ok" || string(out.Data) != string(want) {
 			t.Fatal(test.method, out, err)
 		}
@@ -90,7 +90,7 @@ func TestVerifyValidatesTheWireBeforeTheSession(t *testing.T) {
 		}
 	}
 	// The workspace request shape is not the catalogue request shape.
-	out, err := methods["computer.connector.catalogueverify"].Handle(context.Background(), desktop.Request{Body: sessionJSON(t, "ComputerConnectorVerify", wire.ComputerConnectorVerify{Challenge: "challenge", WorkspaceId: "work", CallId: "call"})})
+	out, err := methods["computer.connector.catalogueverify"].Handle(context.Background(), envelope.Request{Body: sessionJSON(t, "ComputerConnectorVerify", wire.ComputerConnectorVerify{Challenge: "challenge", WorkspaceId: "work", CallId: "call"})})
 	requireInvalid(t, "crossed shape", out, err)
 }
 
@@ -111,7 +111,7 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 		}
 		return &session.ObserveVerificationResult{Disclosure: Disclosure{state: &wireVerificationState{Binding: sessionBinding}}, CheckID: &echo}, nil
 	}}.Methods()["computer.connector.verification"]
-	for name, request := range map[string]desktop.Request{
+	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
 		"unknown field":  {Body: sessionUnknown(body)},
 		"operation ID":   {OperationID: "observe", Body: body},
@@ -119,7 +119,7 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 		out, err := method.Handle(context.Background(), request)
 		requireInvalid(t, name, out, err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{Body: body})
 	want, _ := json.Marshal(wireVerificationState{Binding: sessionBinding, CheckId: &echo})
 	if err != nil || out.Status != "ok" || string(out.Data) != string(want) {
 		t.Fatal("observation", out, err)
@@ -128,7 +128,7 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 		t.Fatal("observation query", got)
 	}
 	refuse = authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "computer-policy")
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: body}); err != nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
 		t.Fatal("unconfirmed observation", out, err)
 	}
 }

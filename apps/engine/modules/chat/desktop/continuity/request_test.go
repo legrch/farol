@@ -10,7 +10,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func (d *desktopSide) upload(key, data string) string {
@@ -21,7 +21,7 @@ func (d *desktopSide) upload(key, data string) string {
 	return opened.Upload
 }
 
-func (d *desktopSide) compact(history string) *desktop.Outcome {
+func (d *desktopSide) compact(history string) *envelope.Outcome {
 	d.t.Helper()
 	return d.call("chat.session.compact", wire.ChatSessionCompact{Thread: "t", Turn: "u", Model: "m", Boundary: "b",
 		Variant: "streamed_compaction_item", Upload: d.upload("t", history)}, nil)

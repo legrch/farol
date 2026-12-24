@@ -44,8 +44,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -463,7 +463,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(probe)}
+			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(probe)}
 			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}

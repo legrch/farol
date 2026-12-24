@@ -5,15 +5,15 @@ import (
 
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // read is chat.operation.read. It permits nothing.
-func read(service *ledger.Service) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func read(service *ledger.Service) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ChatOperationRead
-		if !desktop.DecodeRead(r, "ChatOperationRead", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, "ChatOperationRead", &body) {
+			return envelope.InvalidRequest()
 		}
 		answer, err := service.Read(ctx, ledger.ReadQuery{Journal: journal(body.Attempt)})
 		if err != nil {

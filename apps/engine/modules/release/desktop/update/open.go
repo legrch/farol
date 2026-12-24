@@ -6,22 +6,22 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // open builds the one service of this lifetime over the ports the desktop has
 // and starts its one initialize, which waits for effects and so runs beside
 // next. The open that built it answers once initialize ended, or pending at its
 // deadline. A later one with the same ports answers the current state at once.
-func (a *Adapter) open() desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) open() envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ReleaseUpdateOpen
 		if !effect(r, "ReleaseUpdateOpen", &body) {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		bounded, cancel, ok := bound(ctx, r)
 		if !ok {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		defer cancel()
 		service, built, err := a.start(ctx, ports(body.Ports))

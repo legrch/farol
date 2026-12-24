@@ -10,7 +10,7 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Discovery looks once.
@@ -20,11 +20,11 @@ type Discovery interface {
 
 // Methods is the desktop's method set of this read. It waits on the signature
 // tool, so it runs beside the other calls.
-func Methods(discovery Discovery) map[string]desktop.Method {
-	return map[string]desktop.Method{"task.codex.discover": {Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func Methods(discovery Discovery) map[string]envelope.Method {
+	return map[string]envelope.Method{"task.codex.discover": {Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var body wire.Empty
-		if !desktop.DecodeRead(request, "Empty", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(request, "Empty", &body) {
+			return envelope.InvalidRequest()
 		}
 		result, err := discovery.Discover(ctx, app.DiscoverQuery{})
 		if err != nil || ctx.Err() != nil {
@@ -36,7 +36,7 @@ func Methods(discovery Discovery) map[string]desktop.Method {
 
 // answer refuses as a whole what the wire cannot carry unchanged: a path that
 // is not text would reach the desktop as another path.
-func answer(result *app.DiscoverResult) (*desktop.Outcome, error) {
+func answer(result *app.DiscoverResult) (*envelope.Outcome, error) {
 	response := wire.TaskCodexDiscoverResponse{Candidates: []wire.TaskCodexCandidate{}, Searched: []string{}}
 	for _, c := range result.Candidates {
 		if !utf8.ValidString(c.Requested) || !utf8.ValidString(c.Path) {
@@ -70,9 +70,9 @@ func answer(result *app.DiscoverResult) (*desktop.Outcome, error) {
 	if err != nil || wire.Validate("TaskCodexDiscoverResponse", raw) != nil {
 		return unavailable()
 	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
+	return &envelope.Outcome{Status: "ok", Data: raw}, nil
 }
 
-func unavailable() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "unavailable", Code: app.ErrUnbounded.Error()}, nil
+func unavailable() (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "unavailable", Code: app.ErrUnbounded.Error()}, nil
 }

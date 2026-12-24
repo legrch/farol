@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const requestKey = `{"backendGeneration":"original","operationId":"operation"}`
@@ -43,7 +43,7 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 func TestResultTooLargeForItsWireShapeIsAnErrorNotData(t *testing.T) {
 	result := resultFixture()
 	result.Text = strings.Repeat("x", 8193)
-	out, err := Methods(&history{result: result})["chat.history.result"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(requestKey)})
+	out, err := Methods(&history{result: result})["chat.history.result"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(requestKey)})
 	if err == nil || err.Error() != "desktop_result_invalid" || out != nil {
 		t.Fatal("oversized result became data", out, err)
 	}

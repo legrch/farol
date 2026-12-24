@@ -324,7 +324,7 @@ describe("Darwin selection of this repository", () => {
           "apps/engine/modules/release/infra/native/lock",
           "pkg/descriptor",
           "pkg/profile",
-          "transport/desktop",
+          "pkg/socket",
         ]),
       );
       expect(names).not.toContain("apps/engine/modules/chat/domain/turn");

@@ -14,12 +14,12 @@ import (
 	"context"
 
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Methods exposes the owner of the ledger.
-func Methods(service *ledger.Service) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func Methods(service *ledger.Service) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.operation.acknowledge": acknowledge(service),
 		"chat.operation.recover":     recovery(service),
 		"chat.operation.read":        read(service),
@@ -29,11 +29,11 @@ func Methods(service *ledger.Service) map[string]desktop.Method {
 // effect is a method that may change the ledger. It carries an operation
 // identity, which nothing here deduplicates: the desktop never resends a call.
 // The body is strict JSON of the closed wire shape before it is decoded.
-func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}

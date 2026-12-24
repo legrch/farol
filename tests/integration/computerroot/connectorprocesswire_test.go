@@ -20,7 +20,7 @@ import (
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real registered connector methods and Computer/process owners. The endpoint,
@@ -520,8 +520,8 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 // A pre-effect refusal outside the process vocabulary (a crossed execution, a
 // claim refused by the shared claim set) reports PROCESS_OUTCOME_UNKNOWN today.
 func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
-	unknown := desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}
-	refused := func(code string) desktop.Outcome { return desktop.Outcome{Status: "refused", Code: code} }
+	unknown := envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}
+	refused := func(code string) envelope.Outcome { return envelope.Outcome{Status: "refused", Code: code} }
 	invalid := refused("invalid_ingress_request")
 	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
 		s.mutations().fixture().Gate().Lock()
@@ -547,7 +547,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		started  bool
 		prepare  func(*computerConnector, *connectorProcessJournalDouble, *processWireNative)
 		request  func(*computerConnector) (method, operation string, body any)
-		want     desktop.Outcome
+		want     envelope.Outcome
 		claimed  bool
 		reserves int
 		spawns   int // -1 for none despite a reservation
@@ -586,7 +586,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "start-lost-reservation", prepare: func(_ *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			j.reserveFail = true
-		}, request: start, want: desktop.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"}, claimed: true, reserves: 1, spawns: -1},
+		}, request: start, want: envelope.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"}, claimed: true, reserves: 1, spawns: -1},
 		{name: "start-scope-refused", prepare: func(_ *computerConnector, _ *connectorProcessJournalDouble, n *processWireNative) {
 			n.seal.Cwd = "/disposable/other"
 		}, request: start, want: refused("PROCESS_PREPARATION_SCOPE_REFUSED"), claimed: true},
@@ -706,7 +706,7 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			case "lost-reservation":
 				journal.reserveFail = true
 				connectorExactOutcome(t, "first", connectorMutationInvoke(t, s, "computer.process.start", "wire-process", processWireStart(t, s)),
-					desktop.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"})
+					envelope.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"})
 				journal.reserveFail = false
 			case "lost-collection":
 				processWireStarted(t, s)
@@ -717,12 +717,12 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			}
 			reserves, spawns := journal.reserves, n.spawns
 			connectorExactOutcome(t, "retry", connectorMutationInvoke(t, s, "computer.process.start", "wire-process", processWireStart(t, s)),
-				desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+				envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
 			// The collector of an entered Start settles it first; until then a
 			// read of a start without a child is refused as a handle mismatch.
 			awaitProcessCollection(t, s, "wire-process")
 			connectorExactOutcome(t, "read", connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s)),
-				desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+				envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
 			if journal.reserves != reserves || n.spawns != spawns || n.reads != 0 || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.reserves, n.spawns, n.reads)
 			}
@@ -734,8 +734,8 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 }
 
 // processWireBytes encodes an outcome as the desktop server does
-// (transport/desktop server.go) for this fixture's peer context.
-func processWireBytes(t *testing.T, operation string, out *desktop.Outcome) string {
+// (pkg/server/server.go) for this fixture's peer context.
+func processWireBytes(t *testing.T, operation string, out *envelope.Outcome) string {
 	t.Helper()
 	optional := func(v string) *string {
 		if v == "" {

@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
@@ -56,13 +56,13 @@ func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.
 	return out.Binding, nil
 }
 
-func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
+func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
 	t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: data})
 	if err != nil {
 		t.Fatal(err)
 	}

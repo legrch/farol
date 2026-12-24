@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // owner answers both steps and records what reached it.
@@ -36,7 +36,7 @@ func (o *owner) Acknowledge(_ context.Context, cmd app.RetirementAcknowledgeComm
 
 var exactDigest = "01" + strings.Repeat("0", 62)
 
-func call(t *testing.T, o *owner, name string, request desktop.Request) *desktop.Outcome {
+func call(t *testing.T, o *owner, name string, request envelope.Request) *envelope.Outcome {
 	t.Helper()
 	out, err := Methods(o)[name].Handle(context.Background(), request)
 	if err != nil || out == nil {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The bubble's clock stands still while a call runs, so a slow machine cannot
@@ -23,22 +23,22 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		if len(methods) != 2 || !next.Concurrent || reply.Concurrent || next.AfterReply != nil || reply.AfterReply != nil {
 			t.Fatal("method table changed")
 		}
-		if next.Lane != (desktop.Lane{Name: "browser", Body: "BrowserNext"}) || reply.Lane != (desktop.Lane{}) {
+		if next.Lane != (envelope.Lane{Name: "browser", Body: "BrowserNext"}) || reply.Lane != (envelope.Lane{}) {
 			t.Fatal("read lane changed", next.Lane, reply.Lane)
 		}
-		call := func(method desktop.Method, ctx context.Context, operation, body, status, code, data string) {
+		call := func(method envelope.Method, ctx context.Context, operation, body, status, code, data string) {
 			t.Helper()
-			out, err := method.Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+			out, err := method.Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
 			if err != nil || out.Status != status || out.Code != code || string(out.Data) != data {
 				t.Fatalf("outcome = %+v %v, want %s %s %s", out, err, status, code, data)
 			}
 		}
-		invalid := func(method desktop.Method, ctx context.Context, operation, body string) {
+		invalid := func(method envelope.Method, ctx context.Context, operation, body string) {
 			t.Helper()
 			call(method, ctx, operation, body, "refused", "invalid_ingress_request", "")
 		}
 		soon := func() string {
-			return `{"deadlineMillis":"` + desktop.Decimal(uint64(time.Now().Add(20*time.Millisecond).UnixMilli())) + `"}`
+			return `{"deadlineMillis":"` + envelope.Decimal(uint64(time.Now().Add(20*time.Millisecond).UnixMilli())) + `"}`
 		}
 		live := context.Background()
 		invalid(next, live, "operation", soon())
@@ -49,7 +49,7 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		call(next, live, "", soon(), "ok", "", `{}`)
 
 		done := beginBrowserCall(b, live, bridge.DisposeCommand{Lease: command.Binding.Lease, DeadlineMillis: command.DeadlineMillis})
-		out, err := next.Handle(live, desktop.Request{Body: json.RawMessage(`{"deadlineMillis":"` + desktop.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
+		out, err := next.Handle(live, envelope.Request{Body: json.RawMessage(`{"deadlineMillis":"` + envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -102,7 +102,7 @@ func TestBrowserUnreadableReplyConsumesTheCommandItNames(t *testing.T) {
 				"broken-json":     `{`,
 			}[variant]
 			for _, want := range []string{unusable, corrected} {
-				out, err := reply.Handle(context.Background(), desktop.Request{OperationID: id, Body: json.RawMessage(want)})
+				out, err := reply.Handle(context.Background(), envelope.Request{OperationID: id, Body: json.RawMessage(want)})
 				if err != nil || out.Status != "refused" || out.Code != "browser_reply_refused" {
 					t.Fatalf("outcome = %+v %v for %s", out, err, want)
 				}
@@ -125,7 +125,7 @@ func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
 	queued := b.queue.State().Waiting[0].ID
 	invalid := func(operation, body string) {
 		t.Helper()
-		out, err := reply.Handle(context.Background(), desktop.Request{OperationID: operation, Body: json.RawMessage(body)})
+		out, err := reply.Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Fatalf("outcome = %+v %v", out, err)
 		}
@@ -143,7 +143,7 @@ func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
 		invalid(operation, `{}`)
 		invalid(operation, string(encoded))
 	}
-	out, err := reply.Handle(context.Background(), desktop.Request{OperationID: polled.CommandId, Body: encoded})
+	out, err := reply.Handle(context.Background(), envelope.Request{OperationID: polled.CommandId, Body: encoded})
 	if err != nil || out.Status != "ok" {
 		t.Fatal("unrelated reply spent the command", out, err)
 	}

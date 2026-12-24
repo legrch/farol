@@ -4,8 +4,8 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Send sends the message of one retained turn, with the check it was retained
@@ -18,7 +18,7 @@ func (s *Ingress) Send(ctx context.Context, handle string, deadline uint64) erro
 	return h.Send(ctx, deadline)
 }
 
-func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (s *Ingress) serveObserve(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	return s.serveAction(ctx, r, func(h Handle, ctx context.Context, deadline uint64) error {
 		// A busy observation took nothing that is not written and its event is
 		// served again. The caller is answered like one that found no news and
@@ -33,18 +33,18 @@ func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop
 }
 
 // One deadline-bounded browser step on a retained handle.
-func (s *Ingress) serveAction(ctx context.Context, r desktop.Request, step func(Handle, context.Context, uint64) error) (*desktop.Outcome, error) {
+func (s *Ingress) serveAction(ctx context.Context, r envelope.Request, step func(Handle, context.Context, uint64) error) (*envelope.Outcome, error) {
 	var in wire.ChatAction
-	if r.OperationID == "" || desktop.DecodeBody(r, "ChatAction", &in) != nil {
-		return desktop.InvalidRequest()
+	if r.OperationID == "" || envelope.DecodeBody(r, "ChatAction", &in) != nil {
+		return envelope.InvalidRequest()
 	}
 	h, e := s.Get(in.HandleId)
 	if e != nil {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
-	if _, e := exchange.Deadline(desktop.Uint(in.DeadlineMillis)); e != nil {
-		return desktop.InvalidRequest()
+	if _, e := exchange.Deadline(envelope.Uint(in.DeadlineMillis)); e != nil {
+		return envelope.InvalidRequest()
 	}
-	e = step(h, ctx, desktop.Uint(in.DeadlineMillis))
-	return desktop.ShapedResult("Empty", wire.Empty{}, e)
+	e = step(h, ctx, envelope.Uint(in.DeadlineMillis))
+	return envelope.ShapedResult("Empty", wire.Empty{}, e)
 }

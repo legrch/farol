@@ -14,14 +14,14 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Methods serves the one rule read. It needs no native runtime, so it may run
 // concurrently.
-func Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{"computer.settings.policy": {Concurrent: true, Handle: decide}}
+func Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{"computer.settings.policy": {Concurrent: true, Handle: decide}}
 }
 
 // errInput is a document that is not the closed shape. No rule saw it.
@@ -35,31 +35,31 @@ type change struct {
 	Input json.RawMessage `json:"input"`
 }
 
-func decide(_ context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func decide(_ context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerSettingsPolicyRequest
-	if !desktop.DecodeRead(request, "ComputerSettingsPolicyRequest", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(request, "ComputerSettingsPolicyRequest", &body) {
+		return envelope.InvalidRequest()
 	}
 	var read facts
 	var command change
 	if strict([]byte(body.Facts), &read) != nil || strict([]byte(body.Command), &command) != nil {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	// The answer is stamped with the envelope's revision, so the facts it was
 	// computed from must be that revision.
 	if body.Revision != strconv.FormatUint(read.Revision, 10) {
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	}
 	answer, err := run(read, command)
 	var saved settings.Refusal
 	var record connector.Refusal
 	switch {
 	case errors.As(err, &saved):
-		return &desktop.Outcome{Status: "refused", Code: string(saved)}, nil
+		return &envelope.Outcome{Status: "refused", Code: string(saved)}, nil
 	case errors.As(err, &record):
-		return &desktop.Outcome{Status: "refused", Code: string(record)}, nil
+		return &envelope.Outcome{Status: "refused", Code: string(record)}, nil
 	case errors.Is(err, errInput):
-		return desktop.InvalidRequest()
+		return envelope.InvalidRequest()
 	case err != nil:
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func decide(_ context.Context, request desktop.Request) (*desktop.Outcome, error
 	if err != nil {
 		return nil, err
 	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
+	return &envelope.Outcome{Status: "ok", Data: raw}, nil
 }
 
 // run applies the one rule the command names. The connector records and the

@@ -9,8 +9,8 @@ import (
 	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Browse is the desktop route of the owner Settings listing. It creates no
@@ -57,8 +57,8 @@ func (a Browse) List(ctx context.Context, in wire.ComputerSettingsListRequest) (
 
 // Methods is the read route. It runs concurrently, so a withdrawal is never
 // queued behind a native read.
-func (a Browse) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a Browse) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.settings.list": browseMethod("ComputerSettingsListRequest", a.List),
 	}
 }
@@ -66,7 +66,7 @@ func (a Browse) Methods() map[string]desktop.Method {
 // admit is what a listing requires before it refreshes. An ended
 // context is the refresh's to refuse: only it knows whether the root is unknown.
 func (a Browse) admit(ctx context.Context, shape string, in any) error {
-	if ctx == nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
+	if ctx == nil || envelope.ValidateValue(shape, in) != nil || !a.Ready {
 		return unread()
 	}
 	return nil
@@ -84,14 +84,14 @@ func (a Browse) open(ctx context.Context, publication wire.ComputerAuthorityPubl
 }
 
 // browseMethod decodes one read and keeps a refusal of the read's code.
-func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Out, error)) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Out, error)) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var body In
 		if json.Unmarshal(r.Body, &body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		value, err := read(ctx, body)
 		// Checked first: a classified cause must not make an unknown root known.
@@ -101,13 +101,13 @@ func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Ou
 		}
 		var failure *browsect.Failure
 		if errors.As(err, &failure) {
-			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
+			return &envelope.Outcome{Status: "refused", Code: failure.Code}, nil
 		}
 		var refusal *publicationsvc.Refusal
 		if errors.As(err, &refusal) {
 			return refused(refusal)
 		}
-		return desktop.Result(value, err)
+		return envelope.Result(value, err)
 	}}
 }
 
@@ -115,11 +115,11 @@ func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Ou
 // desktop stays usable. An earlier renewal in the same read was acknowledged:
 // its effect is known, as it is when the native read then fails. A coded cause keeps its own outcome; any other means the
 // authority is unavailable.
-func refused(refusal *publicationsvc.Refusal) (*desktop.Outcome, error) {
-	if out, unclassified := desktop.Result(nil, refusal); unclassified == nil {
+func refused(refusal *publicationsvc.Refusal) (*envelope.Outcome, error) {
+	if out, unclassified := envelope.Result(nil, refusal); unclassified == nil {
 		return out, nil
 	}
-	return &desktop.Outcome{Status: "refused", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
+	return &envelope.Outcome{Status: "refused", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 }
 
 func rootToWire(r browsect.Root) wire.ComputerSettingsRoot {

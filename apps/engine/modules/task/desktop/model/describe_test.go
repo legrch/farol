@@ -12,7 +12,7 @@ import (
 	modelct "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // composeService builds the real decoder, digester and service exactly as boot does.
@@ -23,14 +23,14 @@ func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
 
 // registry is the production method set, built exactly as boot builds it, so
 // every outcome test reaches its handler through the real registration.
-func registry() map[string]desktop.Method {
+func registry() map[string]envelope.Method {
 	service, decoder := composeService()
 	return Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
 }
 
 // compose is the describe action alone, taken from the production registry.
-func compose() map[string]desktop.Method {
-	return map[string]desktop.Method{"task.models.describe": registry()["task.models.describe"]}
+func compose() map[string]envelope.Method {
+	return map[string]envelope.Method{"task.models.describe": registry()["task.models.describe"]}
 }
 
 // catalogueConfigFixture is this test's own policy config, independent of the
@@ -46,7 +46,7 @@ func TestTaskModelCatalogueUsesTaskGoOwnerWithoutLifecycle(t *testing.T) {
 		t.Fatal("catalogue read must not activate Task lifecycle")
 	}
 	raw := []byte(`{"revision":"7","config":` + catalogueConfigFixture + `,"harness":"codex","catalogue":` + catalogueFixture + `}`)
-	out, err := method.Handle(context.Background(), desktop.Request{Body: raw})
+	out, err := method.Handle(context.Background(), envelope.Request{Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("TaskModelCatalogueResponse", out.Data) != nil {
 		t.Fatalf("Go catalogue unavailable: %#v %v", out, err)
 	}
@@ -76,19 +76,19 @@ func TestTaskModelCatalogueIngressAndCancellation(t *testing.T) {
 		`{"revision":"1","revision":"2","config":null,"harness":"codex","catalogue":{}}`,
 		`{"revision":"1","config":{"x":1,"x":2},"harness":"codex","catalogue":{}}`,
 	} {
-		out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(raw)})
+		out, err := method.Handle(context.Background(), envelope.Request{Body: []byte(raw)})
 		if err != nil || out == nil || out.Status != "refused" {
 			t.Fatalf("invalid ingress accepted: %s %#v %v", raw, out, err)
 		}
 	}
 	raw := []byte(`{"revision":"1","config":null,"harness":"codex","catalogue":` + catalogueFixture + `}`)
-	out, err := method.Handle(context.Background(), desktop.Request{OperationID: "effect", Body: raw})
+	out, err := method.Handle(context.Background(), envelope.Request{OperationID: "effect", Body: raw})
 	if err != nil || out == nil || out.Status != "refused" {
 		t.Fatal("catalogue accepted effect identity")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err = method.Handle(ctx, desktop.Request{Body: raw})
+	out, err = method.Handle(ctx, envelope.Request{Body: raw})
 	if err != nil || out == nil || out.Status != "unavailable" {
 		t.Fatal("canceled read disclosed catalogue")
 	}
@@ -99,7 +99,7 @@ type catalogueCase struct {
 	operationID string
 	body        string
 	cancelled   bool
-	want        desktop.Outcome
+	want        envelope.Outcome
 }
 
 const (
@@ -119,8 +119,8 @@ func catalogueBody(revision, config, harness, catalogue string) string {
 }
 
 // catalogueOK is the exact response for a request the owner answered.
-func catalogueOK(revision, harness, catalogue, configError, configured string) desktop.Outcome {
-	return desktop.Outcome{Status: "ok", Data: json.RawMessage(`{"revision":"` + revision + `","view":{"harness":"` + harness + `","catalogue":` + catalogue + `,"configError":` + configError + `,"configured":` + configured + `}}`)}
+func catalogueOK(revision, harness, catalogue, configError, configured string) envelope.Outcome {
+	return envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"revision":"` + revision + `","view":{"harness":"` + harness + `","catalogue":` + catalogue + `,"configError":` + configError + `,"configured":` + configured + `}}`)}
 }
 
 func catalogueModels(count int, id func(int) string) string {
@@ -146,15 +146,15 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 	method := compose()["task.models.describe"]
 	const rev = `"1"`
 	const codex = `"codex"`
-	refused := desktop.Outcome{Status: "refused", Code: catalogueRefused}
-	unavailable := desktop.Outcome{Status: "unavailable", Code: catalogueUnavailable}
+	refused := envelope.Outcome{Status: "refused", Code: catalogueRefused}
+	unavailable := envelope.Outcome{Status: "unavailable", Code: catalogueUnavailable}
 	unique := func(i int) string { return "i" + strconv.Itoa(i) }
 	build := catalogueBody
 	valid := build(rev, catalogueConfigFixture, codex, catalogueFixture)
-	okFixture := func(revision string) desktop.Outcome {
+	okFixture := func(revision string) envelope.Outcome {
 		return catalogueOK(revision, "codex", catalogueFixtureView, `null`, catalogueSmallYes)
 	}
-	configGone := func(harness string) desktop.Outcome {
+	configGone := func(harness string) envelope.Outcome {
 		return catalogueOK("1", harness, catalogueFixtureView, catalogueConfigGone, `[]`)
 	}
 	readyEmpty := func(observed string) string {
@@ -246,7 +246,7 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 			if tc.cancelled {
 				cancel()
 			}
-			out, err := method.Handle(ctx, desktop.Request{OperationID: tc.operationID, Body: []byte(tc.body)})
+			out, err := method.Handle(ctx, envelope.Request{OperationID: tc.operationID, Body: []byte(tc.body)})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

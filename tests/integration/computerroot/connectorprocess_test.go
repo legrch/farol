@@ -23,7 +23,7 @@ import (
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -696,7 +696,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

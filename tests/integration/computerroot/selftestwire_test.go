@@ -13,7 +13,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Tests use an injected plan and journal, never a live provider or workspace.
@@ -31,13 +31,13 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 	selftestsvc.SetPlan(execution, plan, 4)
 	selectSelfTestExecution(t, s, execution)
 	startBody, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
-	start := desktop.Request{RequestID: "start", OperationID: id, Body: startBody}
+	start := envelope.Request{RequestID: "start", OperationID: id, Body: startBody}
 	methods := s.Methods()
-	marked, err := methods["computer.selftest.marker.begin"].Handle(context.Background(), desktop.Request{RequestID: "marker", OperationID: id, Body: startBody})
+	marked, err := methods["computer.selftest.marker.begin"].Handle(context.Background(), envelope.Request{RequestID: "marker", OperationID: id, Body: startBody})
 	if err != nil || marked == nil || marked.Status != "ok" || store.markerAdmissions != 1 {
 		t.Fatal("marker admission failed", marked, err)
 	}
-	reserved, err := methods["computer.selftest.reserve"].Handle(context.Background(), desktop.Request{RequestID: "reserve", OperationID: id, Body: startBody})
+	reserved, err := methods["computer.selftest.reserve"].Handle(context.Background(), envelope.Request{RequestID: "reserve", OperationID: id, Body: startBody})
 	if err != nil || reserved == nil || reserved.Status != "ok" || wire.Validate("ComputerSelfTestObserve", reserved.Data) != nil || plan.calls != 0 || store.durablePlanStore.admits != 1 {
 		t.Fatal("reservation did not durably precede start", reserved, err)
 	}
@@ -59,7 +59,7 @@ func TestSelfTestWireStartOnceAndObserveOriginal(t *testing.T) {
 	}
 	version := "4"
 	body, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: id, WorkspaceId: "work", ComputerGeneration: in.Publication.Generation, PlanVersion: &version})
-	out, err := methods["computer.selftest.observe"].Handle(context.Background(), desktop.Request{RequestID: "observe", Body: body})
+	out, err := methods["computer.selftest.observe"].Handle(context.Background(), envelope.Request{RequestID: "observe", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSelfTestReport", out.Data) != nil || plan.calls != 14 {
 		t.Fatal("observation dispatched", out, err)
 	}
@@ -88,14 +88,14 @@ func TestSelfTestWireObservesVersionTwoWithoutReinterpretingOldRecords(t *testin
 	version := "2"
 	input := wire.ComputerSelfTestObserve{OperationId: id, WorkspaceId: "work", ComputerGeneration: in.Publication.Generation, PlanVersion: &version}
 	body, _ := json.Marshal(input)
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "observe", Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "observe", Body: body})
 	var report wire.ComputerSelfTestReport
 	if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &report) != nil || report.PlanVersion == nil || *report.PlanVersion != "2" || report.Status != "fail" {
 		t.Fatal("version two history not observed", out, err)
 	}
 	input.PlanVersion = nil // Old clients explicitly retain version-one semantics.
 	body, _ = json.Marshal(input)
-	out, err = method.Handle(context.Background(), desktop.Request{RequestID: "old-observe", Body: body})
+	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "old-observe", Body: body})
 	if err != nil || out == nil || out.Status != "unavailable" || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("wrong version disclosed or dispatched", out, err)
 	}
@@ -104,7 +104,7 @@ func TestSelfTestWireObservesVersionTwoWithoutReinterpretingOldRecords(t *testin
 func TestSelfTestWireRejectsMalformedRequestsBeforeAdmission(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
 	methods := s.Methods()
-	for name, req := range map[string]desktop.Request{
+	for name, req := range map[string]envelope.Request{
 		"computer.selftest.marker.history": {RequestID: "markers", OperationID: "unexpected", Body: []byte(`{}`)},
 		"computer.selftest.marker.begin":   {RequestID: "marker", OperationID: "bad", Body: []byte(`{}`)},
 		"computer.selftest.history":        {RequestID: "history", OperationID: "unexpected", Body: []byte(`{}`)},
@@ -130,7 +130,7 @@ func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 	}
 	store.markers = []computerrepo.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSettling}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
-	out, err := s.Methods()["computer.selftest.marker.history"].Handle(context.Background(), desktop.Request{RequestID: "markers", Body: body})
+	out, err := s.Methods()["computer.selftest.marker.history"].Handle(context.Background(), envelope.Request{RequestID: "markers", Body: body})
 	var result wire.ComputerSelfTestMarkerHistory
 	if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &result) != nil || len(result.Entries) != 1 || result.Entries[0].Selection.OperationId != id || result.Entries[0].Phase != "settling" {
 		t.Fatal("marker not observed", out, err)
@@ -151,7 +151,7 @@ func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 	}
 	store.entries = []computerrepo.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
-	out, err := s.Methods()["computer.selftest.history"].Handle(context.Background(), desktop.Request{RequestID: "history", Body: body})
+	out, err := s.Methods()["computer.selftest.history"].Handle(context.Background(), envelope.Request{RequestID: "history", Body: body})
 	var history wire.ComputerSelfTestHistory
 	if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &history) != nil || len(history.Entries) != 1 || history.Entries[0].Selection.OperationId != id || history.Entries[0].Phase != "prepared" {
 		t.Fatal("original history not observed", out, err)
@@ -168,7 +168,7 @@ func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
 	body, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
 	methods := s.Methods()
-	out, err := methods["computer.selftest.start"].Handle(context.Background(), desktop.Request{RequestID: "start", OperationID: id, Body: body})
+	out, err := methods["computer.selftest.start"].Handle(context.Background(), envelope.Request{RequestID: "start", OperationID: id, Body: body})
 	if err != nil || out == nil || out.Status != "refused" || store.durablePlanStore.admits != 0 || native.calls != 0 {
 		t.Fatal("unreserved start dispatched", out, err)
 	}
@@ -178,7 +178,7 @@ func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = methods["computer.selftest.reserve"].Handle(context.Background(), desktop.Request{RequestID: "reserve", OperationID: id, Body: body})
+	out, err = methods["computer.selftest.reserve"].Handle(context.Background(), envelope.Request{RequestID: "reserve", OperationID: id, Body: body})
 	if err != nil || out == nil || out.Status != "refused" || store.durablePlanStore.admits != 0 || native.calls != 0 {
 		t.Fatal("old reservation became a permit", out, err)
 	}
@@ -186,11 +186,11 @@ func TestSelfTestWireStartRequiresOriginalLiveReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = methods["computer.selftest.marker.begin"].Handle(context.Background(), desktop.Request{RequestID: "marker", OperationID: id, Body: body})
+	out, err = methods["computer.selftest.marker.begin"].Handle(context.Background(), envelope.Request{RequestID: "marker", OperationID: id, Body: body})
 	if err != nil || out == nil || out.Status != "unknown" || store.markerAdmissions != 1 || store.durablePlanStore.admits != 0 {
 		t.Fatal("old marker granted permit", out, err)
 	}
-	out, err = methods["computer.selftest.start"].Handle(context.Background(), desktop.Request{RequestID: "late-start", OperationID: id, Body: body})
+	out, err = methods["computer.selftest.start"].Handle(context.Background(), envelope.Request{RequestID: "late-start", OperationID: id, Body: body})
 	if err != nil || out == nil || native.calls != 0 || store.durablePlanStore.saves != 0 {
 		t.Fatal("old reservation executed", out, err)
 	}
@@ -208,13 +208,13 @@ type selfTestWireRig struct {
 	execution *selftestsvc.Execution
 	open      wire.ComputerConnectorOpen
 	id        string
-	methods   map[string]desktop.Method
+	methods   map[string]envelope.Method
 	requests  []selfTestWireRequest
 }
 
 type selfTestWireRequest struct {
 	method string
-	desktop.Request
+	envelope.Request
 }
 
 // selectSelfTestExecution retains execution as the original durable parent
@@ -249,12 +249,12 @@ func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
 	version := "4"
 	observe, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: id, WorkspaceId: "work", ComputerGeneration: in.Publication.Generation, PlanVersion: &version})
 	return &selfTestWireRig{s: s, store: store, native: native, journal: journal, plan: plan, execution: execution, open: in, id: id, methods: s.Methods(), requests: []selfTestWireRequest{
-		{"computer.selftest.marker.history", desktop.Request{RequestID: "markers", Body: history}},
-		{"computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: id, Body: start}},
-		{"computer.selftest.history", desktop.Request{RequestID: "history", Body: history}},
-		{"computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: id, Body: start}},
-		{"computer.selftest.start", desktop.Request{RequestID: "start", OperationID: id, Body: start}},
-		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe}},
+		{"computer.selftest.marker.history", envelope.Request{RequestID: "markers", Body: history}},
+		{"computer.selftest.marker.begin", envelope.Request{RequestID: "marker", OperationID: id, Body: start}},
+		{"computer.selftest.history", envelope.Request{RequestID: "history", Body: history}},
+		{"computer.selftest.reserve", envelope.Request{RequestID: "reserve", OperationID: id, Body: start}},
+		{"computer.selftest.start", envelope.Request{RequestID: "start", OperationID: id, Body: start}},
+		{"computer.selftest.observe", envelope.Request{RequestID: "observe", Body: observe}},
 	}}
 }
 
@@ -307,7 +307,7 @@ func (r *selfTestWireRig) effects() string {
 	return fmt.Sprint(d.markerAdmissions, d.admits, d.saves, d.loads, r.plan.calls, r.native.calls, r.journal.admits, r.journal.saves, selftestsvc.Registered(r.s.mutations().selftest))
 }
 
-func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireRequest) (*desktop.Outcome, error) {
+func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireRequest) (*envelope.Outcome, error) {
 	return r.methods[request.method].Handle(ctx, request.Request)
 }
 
@@ -457,14 +457,14 @@ func TestSelfTestWireValidatesBeforeTakingAdmission(t *testing.T) {
 		return body
 	}
 	invalid := []selfTestWireRequest{
-		{"computer.selftest.marker.history", desktop.Request{RequestID: "markers", OperationID: "unexpected", Body: r.requests[0].Body}},
-		{"computer.selftest.marker.begin", desktop.Request{RequestID: "marker", Body: r.requests[1].Body}},
-		{"computer.selftest.history", desktop.Request{RequestID: "history", Body: []byte(`{}`)}},
-		{"computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: r.id, Body: []byte(`{"workspaceId":"work"}`)}},
-		{"computer.selftest.start", desktop.Request{RequestID: "start", OperationID: r.id, Body: append([]byte(`{"workspaceId":"work",`), r.requests[4].Body[1:]...)}},
-		{"computer.selftest.observe", desktop.Request{RequestID: "observe", OperationID: "unexpected", Body: r.requests[5].Body}},
-		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe("0123")}},
-		{"computer.selftest.observe", desktop.Request{RequestID: "observe", Body: observe("9007199254740992")}},
+		{"computer.selftest.marker.history", envelope.Request{RequestID: "markers", OperationID: "unexpected", Body: r.requests[0].Body}},
+		{"computer.selftest.marker.begin", envelope.Request{RequestID: "marker", Body: r.requests[1].Body}},
+		{"computer.selftest.history", envelope.Request{RequestID: "history", Body: []byte(`{}`)}},
+		{"computer.selftest.reserve", envelope.Request{RequestID: "reserve", OperationID: r.id, Body: []byte(`{"workspaceId":"work"}`)}},
+		{"computer.selftest.start", envelope.Request{RequestID: "start", OperationID: r.id, Body: append([]byte(`{"workspaceId":"work",`), r.requests[4].Body[1:]...)}},
+		{"computer.selftest.observe", envelope.Request{RequestID: "observe", OperationID: "unexpected", Body: r.requests[5].Body}},
+		{"computer.selftest.observe", envelope.Request{RequestID: "observe", Body: observe("0123")}},
+		{"computer.selftest.observe", envelope.Request{RequestID: "observe", Body: observe("9007199254740992")}},
 	}
 	free := make([]string, len(invalid))
 	for i, request := range invalid {
@@ -519,7 +519,7 @@ func (s *selfTestOnlyStore) SaveSelfTest(ctx context.Context, v *state.SelfTestS
 // Pinned before the routes leave boot: the move keeps every byte.
 func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 	const other = "00000000-0000-4000-8000-000000000009"
-	outcome := func(out *desktop.Outcome, err error) string {
+	outcome := func(out *envelope.Outcome, err error) string {
 		if err != nil || out == nil {
 			return fmt.Sprint("error ", out, err)
 		}
@@ -541,7 +541,7 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 		}
 		return raw
 	}
-	call := func(r *selfTestWireRig, method string, request desktop.Request) string {
+	call := func(r *selfTestWireRig, method string, request envelope.Request) string {
 		return outcome(r.handle(context.Background(), selfTestWireRequest{method, request}))
 	}
 	for _, scenario := range []struct {
@@ -550,7 +550,7 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 		want []string
 	}{
 		{"marker.begin selection crosses the retained owner", func(t *testing.T, r *selfTestWireRig) []string {
-			return []string{call(r, "computer.selftest.marker.begin", desktop.Request{RequestID: "marker", OperationID: r.id, Body: body(t, r, "other")})}
+			return []string{call(r, "computer.selftest.marker.begin", envelope.Request{RequestID: "marker", OperationID: r.id, Body: body(t, r, "other")})}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
 		{"marker.begin without a marker journal", func(t *testing.T, r *selfTestWireRig) []string {
 			r.s.mutations().dependencies.Repository = &selfTestOnlyStore{chatMutationJournal: r.journal, plan: r.store.durablePlanStore}
@@ -564,7 +564,7 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 			return []string{outcome(r.handle(context.Background(), r.requests[3]))}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
 		{"reserve of an operation never selected", func(t *testing.T, r *selfTestWireRig) []string {
-			return []string{call(r, "computer.selftest.reserve", desktop.Request{RequestID: "reserve", OperationID: other, Body: body(t, r, "work")})}
+			return []string{call(r, "computer.selftest.reserve", envelope.Request{RequestID: "reserve", OperationID: other, Body: body(t, r, "work")})}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
 		{"reserve repeated", func(t *testing.T, r *selfTestWireRig) []string {
 			marker := outcome(r.handle(context.Background(), r.requests[1]))
@@ -572,7 +572,7 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 			return []string{marker[:3], first[:3], outcome(r.handle(context.Background(), r.requests[3]))}
 		}, []string{"ok ", "ok ", "unknown COMPUTER_SELFTEST_RESERVATION_UNKNOWN "}},
 		{"start of an operation never selected", func(t *testing.T, r *selfTestWireRig) []string {
-			return []string{call(r, "computer.selftest.start", desktop.Request{RequestID: "start", OperationID: other, Body: body(t, r, "work")})}
+			return []string{call(r, "computer.selftest.start", envelope.Request{RequestID: "start", OperationID: other, Body: body(t, r, "work")})}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
 		{"start without a reservation", func(t *testing.T, r *selfTestWireRig) []string {
 			return []string{outcome(r.handle(context.Background(), r.requests[4])), fmt.Sprint(r.plan.calls, r.store.durablePlanStore.admits, r.store.durablePlanStore.saves)}
@@ -586,11 +586,11 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 		{"observe outside the approved workspaces", func(t *testing.T, r *selfTestWireRig) []string {
 			version := "4"
 			raw, _ := json.Marshal(wire.ComputerSelfTestObserve{OperationId: r.id, WorkspaceId: "other", ComputerGeneration: r.open.Publication.Generation, PlanVersion: &version})
-			return []string{call(r, "computer.selftest.observe", desktop.Request{RequestID: "observe", Body: raw})}
+			return []string{call(r, "computer.selftest.observe", envelope.Request{RequestID: "observe", Body: raw})}
 		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
 		{"history outside the approved workspaces", func(t *testing.T, r *selfTestWireRig) []string {
-			return []string{call(r, "computer.selftest.history", desktop.Request{RequestID: "history", Body: history(t, "other")}),
-				call(r, "computer.selftest.marker.history", desktop.Request{RequestID: "markers", Body: history(t, "other")})}
+			return []string{call(r, "computer.selftest.history", envelope.Request{RequestID: "history", Body: history(t, "other")}),
+				call(r, "computer.selftest.marker.history", envelope.Request{RequestID: "markers", Body: history(t, "other")})}
 		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE ", "unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
 		{"history whose journal listing fails", func(t *testing.T, r *selfTestWireRig) []string {
 			r.store.err = errors.New("controlled listing failure")

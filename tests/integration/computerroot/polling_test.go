@@ -11,7 +11,7 @@ import (
 
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Actual boot mapping/owner with injected journal/endpoint; no socket or provider.
@@ -22,10 +22,10 @@ func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 		t.Fatal("external endpoint gained host metric input")
 	}
 	method := s.Methods()["computer.connector.polling"]
-	call := func(in wire.ComputerConnectorPollingRequest, op string) (*desktop.Outcome, error) {
+	call := func(in wire.ComputerConnectorPollingRequest, op string) (*envelope.Outcome, error) {
 		t.Helper()
 		raw, _ := json.Marshal(in)
-		out, err := method.Handle(context.Background(), desktop.Request{Body: raw, OperationID: op})
+		out, err := method.Handle(context.Background(), envelope.Request{Body: raw, OperationID: op})
 		return out, err
 	}
 	now := s.Clock.Now().UnixMilli()
@@ -55,13 +55,13 @@ func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 
 func pollingString(number uint64) string { return *pollingDecimal(&number) }
 
-func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, request wire.ComputerConnectorPollingRequest, operation string) (*desktop.Outcome, error) {
+func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, request wire.ComputerConnectorPollingRequest, operation string) (*envelope.Outcome, error) {
 	t.Helper()
 	raw, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.Methods()["computer.connector.polling"].Handle(ctx, desktop.Request{Body: raw, OperationID: operation})
+	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
 }
 
 func pollingRead(t *testing.T, s *computerConnector, request wire.ComputerConnectorPollingRequest) wire.ComputerConnectorPollingState {
@@ -274,7 +274,7 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 			defer cancel()
-			out, err := s.Methods()["computer.connector.polling"].Handle(ctx, desktop.Request{Body: test.body, OperationID: test.operation})
+			out, err := s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: test.body, OperationID: test.operation})
 			requireObserveShape(t, out, err, observeInvalid)
 		})
 	}

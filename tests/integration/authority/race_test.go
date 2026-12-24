@@ -29,7 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // racing is what serves the connector, as both owners reach it. It says so where
@@ -236,7 +236,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	publishes := func() string {
 		t.Helper()
 		asked++
-		out, err := methods["computer.settings.document.publish"].Handle(ctx, desktop.Request{
+		out, err := methods["computer.settings.document.publish"].Handle(ctx, envelope.Request{
 			OperationID: fmt.Sprintf("publish-%d", asked), Body: []byte(`{}`)})
 		must(t, err)
 		var answer wire.SettingsDocumentAnswer

@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 	"github.com/legrch/netgex/rpc"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -39,7 +39,7 @@ type operation[Body any, Out proto.Message] struct {
 	staying bool
 	// envelope checks what came around an admitted body. errUnadmitted refuses
 	// the request as the body itself would be. Nil checks nothing.
-	envelope func(desktop.Request, wire.Context) error
+	envelope func(desktopenvelope.Request, wire.Context) error
 	// refusal is a refusal as the wire spells it.
 	refusal func(*Body, *workspacect.Failure) any
 	// result is an answer as the wire spells it.
@@ -62,27 +62,27 @@ type callKey struct{}
 
 // serve is the desktop method of the opened call named outer. It is nil when
 // boot did not open it, and then nothing serves the name.
-func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(workspacect.Factory[Request], wire.Context) desktop.Method {
+func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(workspacect.Factory[Request], wire.Context) desktopenvelope.Method {
 	method, ok := opened[outer]
 	if !ok {
 		return nil
 	}
 	// peer must be the incarnation the server was built with. It carries
 	// correlation only; no root, grant or home is admitted on this wire.
-	return func(resolve workspacect.Factory[Request], peer wire.Context) desktop.Method {
-		return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+	return func(resolve workspacect.Factory[Request], peer wire.Context) desktopenvelope.Method {
+		return desktopenvelope.Method{Handle: func(ctx context.Context, request desktopenvelope.Request) (*desktopenvelope.Outcome, error) {
 			data, err := ask(ctx, method, o, resolve, peer, request)
 			if err != nil {
-				return desktop.Result(nil, err)
+				return desktopenvelope.Result(nil, err)
 			}
-			return &desktop.Outcome{Status: "ok", Data: data}, nil
+			return &desktopenvelope.Outcome{Status: "ok", Data: data}, nil
 		}}
 	}
 }
 
 // ask admits the body, calls the method once and bounds its answer. No error
 // starts a second call.
-func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], resolve workspacect.Factory[Request], peer wire.Context, request desktop.Request) (json.RawMessage, error) {
+func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], resolve workspacect.Factory[Request], peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
 	body, err := o.admit(request, peer)
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 }
 
 // admit is the body the schema of the wire admits.
-func (o operation[Body, Out]) admit(request desktop.Request, peer wire.Context) (*Body, error) {
+func (o operation[Body, Out]) admit(request desktopenvelope.Request, peer wire.Context) (*Body, error) {
 	if ipc.ValidateJSON(request.Body) != nil || wire.Validate("Computer"+o.name+"Request", request.Body) != nil {
 		return nil, o.refuse(nil, o.invalid, "transport")
 	}
@@ -167,7 +167,7 @@ func (o operation[Body, Out]) admit(request desktop.Request, peer wire.Context) 
 }
 
 // unnumbered admits no operation ID: the call has no effect to name.
-func unnumbered(request desktop.Request, _ wire.Context) error {
+func unnumbered(request desktopenvelope.Request, _ wire.Context) error {
 	if request.OperationID != "" {
 		return errUnadmitted
 	}

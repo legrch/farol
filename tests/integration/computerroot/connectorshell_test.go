@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // CPU composition evidence: real connector admission, lease and compiler;
@@ -80,7 +80,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	pin := func(path string) nativeprocess.ExecutablePin {
 		return nativeprocess.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
-	f := &shellTestFactory{seam: shellinfra.Fixture{Lifetime: context.Background(), Clock: access.clock, Valid: desktop.ValidID, ProtectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, Config: shellinfra.Config{
+	f := &shellTestFactory{seam: shellinfra.Fixture{Lifetime: context.Background(), Clock: access.clock, Valid: envelope.ValidID, ProtectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, Config: shellinfra.Config{
 		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: nativeprocess.RootScopedPlatformSupport{
 			Backend: pin("/app/Farol.app/Contents/Resources/backend"), Watchdog: pin("/app/Farol.app/Contents/MacOS/helper"),
 			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
@@ -240,7 +240,7 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 }
 
 func TestConnectorShellFactoryDoesNotReplaceMissingSupport(t *testing.T) {
-	if f, err := shellinfra.New(context.Background(), shellinfra.Config{}, &computerClockFixture{}, port.Root{}, desktop.ValidID); err == nil || f != nil {
+	if f, err := shellinfra.New(context.Background(), shellinfra.Config{}, &computerClockFixture{}, port.Root{}, envelope.ValidID); err == nil || f != nil {
 		t.Fatal("missing support enabled Shell")
 	}
 }

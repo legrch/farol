@@ -7,7 +7,7 @@ import (
 	"context"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Retirement is the consumer-owned view of the one retirement of a backend.
@@ -18,6 +18,6 @@ type Retirement interface {
 
 // Methods exposes the two retirement steps. Both are concurrent: preparing
 // drains owners that still need replies from the desktop.
-func Methods(owner Retirement) map[string]desktop.Method {
-	return map[string]desktop.Method{"core.retirement.prepare": prepare(owner), "core.retirement.ack": acknowledge(owner)}
+func Methods(owner Retirement) map[string]envelope.Method {
+	return map[string]envelope.Method{"core.retirement.prepare": prepare(owner), "core.retirement.ack": acknowledge(owner)}
 }

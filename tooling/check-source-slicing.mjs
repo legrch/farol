@@ -5,7 +5,7 @@
 // A file offends when code that it executes derives, by data flow inside the
 // file, from an fs read (or a bundler `?raw` import) of a production file: a
 // .ts/.tsx/.mts/.js/.mjs/.cjs/.go file under src/, apps/,
-// pkg/, transport/, cmd/ or tooling/. The path is evaluated as a bounded set
+// pkg/, cmd/ or tooling/. The path is evaluated as a bounded set
 // of candidate strings (one per binding alternative, callee names skipped);
 // any candidate counts unless it reaches the production match through a
 // fixtures/ or node_modules/ segment. It is followed through bindings,
@@ -46,7 +46,7 @@ const skippedDirectories = new Set([
   "dist",
   ".claude",
 ]);
-const productionRoots = "src|apps|boot|modules|pkg|transport|cmd|tooling";
+const productionRoots = "src|apps|boot|modules|pkg|cmd|tooling";
 const productionFile = new RegExp(
   `(?:^|/)(?:${productionRoots})/[^\\s"'\`]*\\.(?:ts|tsx|mts|js|mjs|cjs|go)(?![\\w])`,
   "g",

@@ -8,7 +8,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -21,7 +21,7 @@ var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse
 }
 
 // Search is the desktop method of the opened search.
-func Search(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method {
+func Search(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktopenvelope.Method {
 	return serve[workspacect.SearchRequest](opened, "computer.workspace.search", searching)
 }
 
@@ -92,9 +92,9 @@ func within(path, selected string) bool {
 func searchResult(out *computerv1.SearchResponse) (any, error) {
 	matches := make([]wire.ComputerSearchMatch, 0, len(out.GetMatches()))
 	for _, match := range out.GetMatches() {
-		shown := wire.ComputerSearchMatch{Path: match.GetPath(), Line: desktop.Decimal(match.GetLine()), Text: match.GetText(), Truncated: match.GetTruncated()}
+		shown := wire.ComputerSearchMatch{Path: match.GetPath(), Line: desktopenvelope.Decimal(match.GetLine()), Text: match.GetText(), Truncated: match.GetTruncated()}
 		// The schema of the whole answer does not look into this list.
-		if desktop.ValidateValue("ComputerSearchMatch", shown) != nil {
+		if desktopenvelope.ValidateValue("ComputerSearchMatch", shown) != nil {
 			return nil, errInvalid
 		}
 		matches = append(matches, shown)
@@ -103,7 +103,7 @@ func searchResult(out *computerv1.SearchResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerSearchResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktop.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktop.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
+	return wire.ComputerSearchResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
 		Pattern: out.GetPattern(), Matches: encoded, ResultLimited: out.GetResultLimited(), ScanLimited: out.GetScanLimited(), Unshown: unshownResult(out.GetUnshown())}, nil
 }

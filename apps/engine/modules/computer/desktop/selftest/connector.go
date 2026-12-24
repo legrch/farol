@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Attachment is one connector slot with the three facts about its presence
@@ -89,7 +89,7 @@ func (c Connector) opening(owner Owner, workspace, operation string, publication
 	repo, _ := owner.Repository.(repoport.SelfTestRepository)
 	return selftestsvc.OpenExecutionCommand{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
 		Ready: c.joined() && c.guarded(publication),
-		Owner: c.Identity(), Valid: desktop.ValidID,
+		Owner: c.Identity(), Valid: envelope.ValidID,
 		Confirm:    func(ctx context.Context) error { return c.Confirm(ctx, c.Slot.Execution()) },
 		Authority:  func(ctx context.Context) error { return c.Authority(ctx, publication) },
 		Repository: repo, Steps: c.Steps(publication),

@@ -7,16 +7,16 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // finish is chat.task.finish: how the page of a granted Send ended. Each of the
 // three things it keeps has its own answer.
-func finish(owner *service.Service, mapping Mapping) desktop.Method {
-	return effect("ChatTaskFinish", func(ctx context.Context, body wire.ChatTaskFinish) (*desktop.Outcome, error) {
+func finish(owner *service.Service, mapping Mapping) envelope.Method {
+	return effect("ChatTaskFinish", func(ctx context.Context, body wire.ChatTaskFinish) (*envelope.Outcome, error) {
 		// A count too large for int64 becomes negative, which no record holds.
 		command := service.FinishCommand{ID: body.OperationId, State: operation.State(body.State), Code: value(body.Code),
-			Deltas: int64(desktop.Uint(body.DeltaCount)), Characters: int64(desktop.Uint(body.ObservedCharacters))}
+			Deltas: int64(envelope.Uint(body.DeltaCount)), Characters: int64(envelope.Uint(body.ObservedCharacters))}
 		if page := body.Page; page != nil {
 			command.Page = &client.Shown{Routed: page.Routed, Address: page.Address}
 		}

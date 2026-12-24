@@ -8,8 +8,8 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 type prepareBody struct {
@@ -40,15 +40,15 @@ type prepareView struct {
 // prepare asks the owner for the exact prompt and fresh status nonce of a
 // claimed attempt. It arms and dispatches nothing. The body names the claimed
 // attempt, which is never this request's own identity.
-func (a *Adapter) prepare() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) prepare() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil ||
 			wire.Validate("ComputerCheckPrepareRequest", r.Body) != nil {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		var req prepareBody
 		if json.Unmarshal(r.Body, &req) != nil || req.OperationID == r.OperationID || req.OperationID == "" {
-			return desktop.InvalidRequest()
+			return envelope.InvalidRequest()
 		}
 		if !a.ready() {
 			return nil, workspacect.StoreUnavailable()

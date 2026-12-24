@@ -16,7 +16,7 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // pipe is the desktop's side of one composed launch root.
@@ -30,7 +30,7 @@ func (p *product) pipe(t *testing.T) (*Pipe, func(name string, body any) (string
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := desktop.Request{RequestID: "request", Body: raw}
+		request := envelope.Request{RequestID: "request", Body: raw}
 		if name != "computer.launch.observe" {
 			request.OperationID = "operation-desktop"
 		}
@@ -93,7 +93,7 @@ func TestAMalformedDesktopCallChangesNothing(t *testing.T) {
 	p := compose(t)
 	pipe, _ := p.pipe(t)
 	for name, method := range pipe.Methods() {
-		for _, request := range []desktop.Request{
+		for _, request := range []envelope.Request{
 			{RequestID: "request", OperationID: "operation-desktop", Body: []byte(`{"extra":true}`)},
 			// An effect without its operation, a read with one.
 			{RequestID: "request", OperationID: map[bool]string{true: "operation-desktop"}[name == "computer.launch.observe"], Body: []byte("{}")},

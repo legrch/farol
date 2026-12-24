@@ -13,7 +13,7 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The desktop, the clock and the timers here are scripts. They prove the wire,
@@ -60,7 +60,7 @@ func (s *testTimers) all() []chan time.Time {
 type fixture struct {
 	t       *testing.T
 	adapter *Adapter
-	methods map[string]desktop.Method
+	methods map[string]envelope.Method
 	clock   *testClock
 	timers  *testTimers
 	// pipe is the context of the connection; hangUp ends it.
@@ -121,45 +121,45 @@ func deadlined(fields map[string]any) map[string]any {
 }
 
 // request is one request of a method with its operation identity.
-func (f *fixture) request(method string, body any) desktop.Request {
+func (f *fixture) request(method string, body any) envelope.Request {
 	f.t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	f.requests++
-	r := desktop.Request{RequestID: "request-" + strconv.Itoa(f.requests), Body: raw}
+	r := envelope.Request{RequestID: "request-" + strconv.Itoa(f.requests), Body: raw}
 	if wire.RequiresOperationID(method) {
 		r.OperationID = "operation-" + strconv.Itoa(f.requests)
 	}
 	return r
 }
 
-func (f *fixture) serve(method string, r desktop.Request) desktop.Outcome {
+func (f *fixture) serve(method string, r envelope.Request) envelope.Outcome {
 	outcome, err := f.methods[method].Handle(f.pipe, r)
 	if err != nil {
 		f.t.Errorf("%s: %v", method, err)
-		return desktop.Outcome{}
+		return envelope.Outcome{}
 	}
 	return *outcome
 }
 
-func (f *fixture) call(method string, body any) desktop.Outcome {
+func (f *fixture) call(method string, body any) envelope.Outcome {
 	f.t.Helper()
 	return f.serve(method, f.request(method, body))
 }
 
 // start runs a method that waits and returns once nothing moves any more.
-func (f *fixture) start(method string, body any) <-chan desktop.Outcome {
+func (f *fixture) start(method string, body any) <-chan envelope.Outcome {
 	f.t.Helper()
 	r := f.request(method, body)
-	out := make(chan desktop.Outcome, 1)
+	out := make(chan envelope.Outcome, 1)
 	go func() { out <- f.serve(method, r) }()
 	synctest.Wait()
 	return out
 }
 
-func running(t *testing.T, pending <-chan desktop.Outcome) {
+func running(t *testing.T, pending <-chan envelope.Outcome) {
 	t.Helper()
 	synctest.Wait()
 	if len(pending) != 0 {
@@ -167,7 +167,7 @@ func running(t *testing.T, pending <-chan desktop.Outcome) {
 	}
 }
 
-func result(t *testing.T, pending <-chan desktop.Outcome) desktop.Outcome {
+func result(t *testing.T, pending <-chan envelope.Outcome) envelope.Outcome {
 	t.Helper()
 	synctest.Wait()
 	select {
@@ -175,18 +175,18 @@ func result(t *testing.T, pending <-chan desktop.Outcome) desktop.Outcome {
 		return outcome
 	default:
 		t.Fatal("not answered")
-		return desktop.Outcome{}
+		return envelope.Outcome{}
 	}
 }
 
-func is(t *testing.T, outcome desktop.Outcome, status, code string) {
+func is(t *testing.T, outcome envelope.Outcome, status, code string) {
 	t.Helper()
 	if outcome.Status != status || outcome.Code != code {
 		t.Fatalf("answered %s %q %s, want %s %q", outcome.Status, outcome.Code, outcome.Data, status, code)
 	}
 }
 
-func decode[T any](t *testing.T, outcome desktop.Outcome) T {
+func decode[T any](t *testing.T, outcome envelope.Outcome) T {
 	t.Helper()
 	is(t, outcome, "ok", "")
 	var value T
@@ -222,7 +222,7 @@ func (f *fixture) take(kind rules.EffectKind) wire.ReleaseUpdateEffect {
 	return *effect
 }
 
-func (f *fixture) reply(effect wire.ReleaseUpdateEffect, body map[string]any) desktop.Outcome {
+func (f *fixture) reply(effect wire.ReleaseUpdateEffect, body map[string]any) envelope.Outcome {
 	f.t.Helper()
 	return f.call("release.update.answer", map[string]any{"effect": value(effect.Effect), "kind": effect.Kind, "body": body})
 }
@@ -237,7 +237,7 @@ func (f *fixture) answer(kind rules.EffectKind, body map[string]any) wire.Releas
 
 // perform answers every effect until the command does, with the body named for
 // its kind, else with done, and then takes what is left.
-func (f *fixture) perform(pending <-chan desktop.Outcome, scripted map[string]map[string]any) desktop.Outcome {
+func (f *fixture) perform(pending <-chan envelope.Outcome, scripted map[string]map[string]any) envelope.Outcome {
 	f.t.Helper()
 	for range 20 {
 		synctest.Wait()
@@ -292,7 +292,7 @@ func (f *fixture) opened(ports map[string]any) {
 }
 
 // command starts a command that takes only a deadline.
-func (f *fixture) command(name string) <-chan desktop.Outcome {
+func (f *fixture) command(name string) <-chan envelope.Outcome {
 	f.t.Helper()
 	body := deadlined(nil)
 	if name == "check" {
@@ -312,7 +312,7 @@ func (f *fixture) offered() {
 }
 
 // downloading has an offered build whose transfer the desktop holds.
-func (f *fixture) downloading() (wire.ReleaseUpdateEffect, <-chan desktop.Outcome) {
+func (f *fixture) downloading() (wire.ReleaseUpdateEffect, <-chan envelope.Outcome) {
 	f.t.Helper()
 	f.offered()
 	download := f.command("download")
@@ -398,7 +398,7 @@ func TestEveryMethodBeforeOpenIsRefusedAndRunsNothing(t *testing.T) {
 
 func TestARequestOfAnotherShapeIsRefused(t *testing.T) {
 	bubble(t, func(f *fixture) {
-		refused := func(name string, r desktop.Request) {
+		refused := func(name string, r envelope.Request) {
 			t.Helper()
 			is(t, f.serve("release.update."+name, r), "refused", "invalid_ingress_request")
 		}

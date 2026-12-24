@@ -9,7 +9,7 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errAccountUnavailable = errors.New("chat_account_unavailable")
@@ -22,7 +22,7 @@ var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
 // guard of the Chat contract. The identifiers and the binding must already have
 // their wire form; the consent itself belongs to the application.
 func authorization(consent capability.ConversationConsent, account *client.ApprovedAccount, original conversation.Binding, selectedAccount string, model capability.CapturedModel) (conversation.SendAuthorization, error) {
-	if account == nil || !desktop.ValidID(account.ApprovalID) || !desktop.ValidID(selectedAccount) || desktop.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
+	if account == nil || !envelope.ValidID(account.ApprovalID) || !envelope.ValidID(selectedAccount) || envelope.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
 		return nil, errAuthorizationInvalid
 	}
 	captured, err := consent.Bind(capability.BindConversationCommand{Account: account, Original: turnBinding(original), Selected: selectedAccount, Model: model})

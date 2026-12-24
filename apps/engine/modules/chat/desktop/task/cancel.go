@@ -5,15 +5,15 @@ import (
 
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ledgerFailed is what is said of a failure that names no code of its own.
 const ledgerFailed = "CHATGPT_TASK_JOURNAL_FAILED"
 
 // cancel is chat.task.cancel.
-func cancel(owner *service.Service) desktop.Method {
-	return effect("ChatTaskCancel", func(ctx context.Context, body wire.ChatTaskCancel) (*desktop.Outcome, error) {
+func cancel(owner *service.Service) envelope.Method {
+	return effect("ChatTaskCancel", func(ctx context.Context, body wire.ChatTaskCancel) (*envelope.Outcome, error) {
 		answer, err := owner.Cancel(ctx, service.CancelCommand{ID: body.OperationId, KeepRecord: body.KeepRecord})
 		if err != nil {
 			return refusal(err)

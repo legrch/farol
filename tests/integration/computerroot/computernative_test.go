@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -116,7 +116,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}
 	methods := route.Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
-	invoke := func(method string, body any) *desktop.Outcome {
+	invoke := func(method string, body any) *envelope.Outcome {
 		t.Helper()
 		out := computerInvoke(t, methods[method], body)
 		if out.Status != "ok" {

@@ -13,8 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 func TestTaskWireFailureKeepsUncertaintyAndSanitizes(t *testing.T) {
@@ -59,16 +60,16 @@ func TestTaskWireFailureClassifiesEveryAdmittedCode(t *testing.T) {
 	}
 }
 
-func delegationTestCall(t *testing.T, methods map[string]desktop.Method, name, operation, body string) *desktop.Outcome {
+func delegationTestCall(t *testing.T, methods map[string]envelope.Method, name, operation, body string) *envelope.Outcome {
 	t.Helper()
-	out, err := methods[name].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: operation, Body: json.RawMessage(body)})
+	out, err := methods[name].Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: json.RawMessage(body)})
 	if err != nil || out == nil {
 		t.Fatal(name, out, err)
 	}
 	return out
 }
 
-func delegationTestData(t *testing.T, out *desktop.Outcome, shape string, value any) {
+func delegationTestData(t *testing.T, out *envelope.Outcome, shape string, value any) {
 	t.Helper()
 	if out.Status != "ok" || wire.Validate(shape, out.Data) != nil || json.Unmarshal(out.Data, value) != nil {
 		t.Fatal(shape, out.Status, out.Code, string(out.Data))
@@ -187,9 +188,9 @@ func TestSelectedOutcomeKeepsUncertaintyAndSanitizes(t *testing.T) {
 
 // delegationTestFramed serves the methods over real framed pipes, so a test
 // reads the status a desktop peer reads.
-func delegationTestFramed(t *testing.T, methods map[string]desktop.Method) func(method, operation, body string) wire.Outcome {
+func delegationTestFramed(t *testing.T, methods map[string]envelope.Method) func(method, operation, body string) wire.Outcome {
 	t.Helper()
-	server, err := desktop.New(desktop.Config{BuildID: "delegation-fixture", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "delegation-fixture", ProfileID: "profile", Generation: "backend", Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}

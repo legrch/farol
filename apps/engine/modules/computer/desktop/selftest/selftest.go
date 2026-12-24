@@ -15,8 +15,8 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Slot is the self-test operations of the one connector slot a request was
@@ -47,26 +47,26 @@ type SelfTest struct {
 }
 
 // unavailable is the outcome of a missing slot, store or disclosure.
-func unavailable() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
+func unavailable() (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "unavailable", Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}, nil
 }
 
 // refused is the outcome of a selection the self-test service refused.
-func refused() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
+func refused() (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "refused", Code: "COMPUTER_SELFTEST_UNAVAILABLE"}, nil
 }
 
 // parse decodes body as the wire type name into v when the request carries
 // an operation ID exactly when effect is set.
-func parse(r desktop.Request, effect bool, name string, v any) bool {
+func parse(r envelope.Request, effect bool, name string, v any) bool {
 	return (r.OperationID != "") == effect && ipc.ValidateJSON(r.Body) == nil && wire.Validate(name, r.Body) == nil && json.Unmarshal(r.Body, v) == nil
 }
 
 // Methods names the six self-test methods. Each is concurrent; a request is
 // validated before its slot is selected, and every effect stays with the
 // self-test service.
-func (a SelfTest) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a SelfTest) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.selftest.marker.history": {Concurrent: true, Handle: a.markerHistory},
 		"computer.selftest.marker.begin":   {Concurrent: true, Handle: a.markerBegin},
 		"computer.selftest.history":        {Concurrent: true, Handle: a.history},

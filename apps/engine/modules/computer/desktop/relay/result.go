@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errResultCrossed = errors.New("chat_computer_mutation_result_crossed")
@@ -31,7 +31,7 @@ func mutationResult(attempted capability.RelayOperation, outcome capability.Rela
 	if output.OperationID != in.OperationID || output.WorkspaceID != in.WorkspaceID || output.CallID != in.CallID || output.TurnID != in.TurnID || output.Generation != in.Generation {
 		return invalid()
 	}
-	result := &wire.ComputerMutationResponse{OperationId: output.OperationID, WorkspaceId: output.WorkspaceID, CallId: output.CallID, TurnId: output.TurnID, Generation: desktop.Decimal(output.Generation), Phase: output.Phase, Publication: output.Publication}
+	result := &wire.ComputerMutationResponse{OperationId: output.OperationID, WorkspaceId: output.WorkspaceID, CallId: output.CallID, TurnId: output.TurnID, Generation: envelope.Decimal(output.Generation), Phase: output.Phase, Publication: output.Publication}
 	switch output.Phase {
 	case "completed":
 		if output.Receipt == nil || output.Failure != nil {
@@ -67,7 +67,7 @@ func mutationResult(attempted capability.RelayOperation, outcome capability.Rela
 		if receipt.Operation != kind || receipt.RelativePath != path || receipt.Bytes > 8*1024*1024 || receipt.Replacements > 256 || (before == nil) != (receipt.BeforeSHA256 == nil) || before != nil && *before != *receipt.BeforeSHA256 {
 			return invalid()
 		}
-		result.Receipt = &wire.ComputerMutationReceipt{Operation: receipt.Operation, RelativePath: receipt.RelativePath, Bytes: desktop.Decimal(receipt.Bytes), Replacements: receipt.Replacements, AfterSHA256: receipt.AfterSHA256}
+		result.Receipt = &wire.ComputerMutationReceipt{Operation: receipt.Operation, RelativePath: receipt.RelativePath, Bytes: envelope.Decimal(receipt.Bytes), Replacements: receipt.Replacements, AfterSHA256: receipt.AfterSHA256}
 		if receipt.BeforeSHA256 != nil {
 			value := *receipt.BeforeSHA256
 			result.Receipt.BeforeSHA256 = &value

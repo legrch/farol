@@ -20,7 +20,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Contexts is the consumer-owned view of the continuity of one provider
@@ -73,8 +73,8 @@ func New(build Build) *Adapter {
 }
 
 // Methods exposes the context owner and its queue.
-func (a *Adapter) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (a *Adapter) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.session.open":        plain(a, "ChatSessionOwner", false, a.open),
 		"chat.session.source.open": plain(a, "ChatSessionSource", false, a.source),
 		"chat.session.source.part": plain(a, "ChatSessionPart", false, a.sourcePart),
@@ -92,24 +92,24 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 	}
 }
 
-func refused(code string) (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "refused", Code: code}, nil
+func refused(code string) (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "refused", Code: code}, nil
 }
 
-func unavailable() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "unavailable", Code: "context_session_unavailable"}, nil
+func unavailable() (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "unavailable", Code: "context_session_unavailable"}, nil
 }
 
-func answer(shape string, value any) (*desktop.Outcome, error) {
-	return desktop.ShapedResult(shape, value, nil)
+func answer(shape string, value any) (*envelope.Outcome, error) {
+	return envelope.ShapedResult(shape, value, nil)
 }
 
 // plain is a method that changes nothing durable by itself.
-func plain[T any](a *Adapter, shape string, waits bool, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Concurrent: waits, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func plain[T any](a *Adapter, shape string, waits bool, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Concurrent: waits, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		if a.build == nil {
 			return unavailable()
@@ -118,11 +118,11 @@ func plain[T any](a *Adapter, shape string, waits bool, handle func(context.Cont
 	}}
 }
 
-func read[T any](a *Adapter, shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func read[T any](a *Adapter, shape string, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if !desktop.DecodeRead(r, shape, &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, shape, &body) {
+			return envelope.InvalidRequest()
 		}
 		if a.build == nil {
 			return unavailable()
@@ -139,8 +139,8 @@ type job func(context.Context, Contexts) (wire.ChatSessionDone, error)
 // for as long as a turn of a page, so it answers with a job number at once and
 // its result goes through the queue. The close waits for it. compaction says
 // that it may start one, which a drain refuses.
-func work[T any](a *Adapter, shape string, compaction bool, prepare func(T) (job, string)) desktop.Method {
-	return plain(a, shape, false, func(_ context.Context, body T) (*desktop.Outcome, error) {
+func work[T any](a *Adapter, shape string, compaction bool, prepare func(T) (job, string)) envelope.Method {
+	return plain(a, shape, false, func(_ context.Context, body T) (*envelope.Outcome, error) {
 		owner, code := a.enter(compaction)
 		if code != "" {
 			return refused(code)
@@ -196,7 +196,7 @@ func (a *Adapter) leave() {
 }
 
 // open names the provider profile whose contexts this launch owns.
-func (a *Adapter) open(ctx context.Context, body wire.ChatSessionOwner) (*desktop.Outcome, error) {
+func (a *Adapter) open(ctx context.Context, body wire.ChatSessionOwner) (*envelope.Outcome, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.shut {
@@ -235,7 +235,7 @@ func view(task string, v app.View) wire.ChatSessionView {
 		Source: optional(string(v.Source)), Code: optional(v.Code)}
 }
 
-func (a *Adapter) source(_ context.Context, body wire.ChatSessionSource) (*desktop.Outcome, error) {
+func (a *Adapter) source(_ context.Context, body wire.ChatSessionSource) (*envelope.Outcome, error) {
 	id, ok := a.uploads.open(body.Key, int(body.Length), body.Sha256)
 	if !ok {
 		return refused("context_upload_refused")
@@ -243,7 +243,7 @@ func (a *Adapter) source(_ context.Context, body wire.ChatSessionSource) (*deskt
 	return answer("ChatSessionUpload", wire.ChatSessionUpload{Upload: id})
 }
 
-func (a *Adapter) sourcePart(_ context.Context, body wire.ChatSessionPart) (*desktop.Outcome, error) {
+func (a *Adapter) sourcePart(_ context.Context, body wire.ChatSessionPart) (*envelope.Outcome, error) {
 	data, err := base64.StdEncoding.DecodeString(body.Data)
 	if err != nil || !a.uploads.part(body.Upload, body.Index, data) {
 		return refused("context_upload_refused")
@@ -251,7 +251,7 @@ func (a *Adapter) sourcePart(_ context.Context, body wire.ChatSessionPart) (*des
 	return answer("Empty", wire.Empty{})
 }
 
-func (a *Adapter) sourceRead(_ context.Context, body wire.ChatSessionRead) (*desktop.Outcome, error) {
+func (a *Adapter) sourceRead(_ context.Context, body wire.ChatSessionRead) (*envelope.Outcome, error) {
 	data, ok := a.queue.part(body.Ask, body.Index)
 	if !ok {
 		return refused("context_ask_unknown")
@@ -259,10 +259,10 @@ func (a *Adapter) sourceRead(_ context.Context, body wire.ChatSessionRead) (*des
 	return answer("ChatSessionData", wire.ChatSessionData{Data: base64.StdEncoding.EncodeToString(data)})
 }
 
-func (a *Adapter) next(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) next(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.Empty
-	if !desktop.DecodeRead(r, "Empty", &body) {
-		return desktop.InvalidRequest()
+	if !envelope.DecodeRead(r, "Empty", &body) {
+		return envelope.InvalidRequest()
 	}
 	if a.build == nil {
 		return unavailable()
@@ -276,20 +276,20 @@ func (a *Adapter) next(ctx context.Context, r desktop.Request) (*desktop.Outcome
 
 // note records what a page says of a submit before it goes on. Only an ok
 // answer lets it.
-func (a *Adapter) note(_ context.Context, body wire.ChatSessionNote) (*desktop.Outcome, error) {
+func (a *Adapter) note(_ context.Context, body wire.ChatSessionNote) (*envelope.Outcome, error) {
 	err := a.queue.noted(body.Ask, client.PageTurn{UserID: text(body.UserId), AssistantID: text(body.AssistantId), URL: text(body.Url)})
 	switch {
 	case errors.Is(err, errLost):
 		return refused("context_ask_unknown")
 	case err != nil && failure.Of(err) == failure.Unknown:
-		return &desktop.Outcome{Status: "unknown", Code: "context_note_unconfirmed"}, nil
+		return &envelope.Outcome{Status: "unknown", Code: "context_note_unconfirmed"}, nil
 	case err != nil:
 		return refused("context_note_refused")
 	}
 	return answer("Empty", wire.Empty{})
 }
 
-func (a *Adapter) reply(_ context.Context, body wire.ChatSessionAnswer) (*desktop.Outcome, error) {
+func (a *Adapter) reply(_ context.Context, body wire.ChatSessionAnswer) (*envelope.Outcome, error) {
 	if !a.queue.reply(body) {
 		return refused("context_ask_unknown")
 	}

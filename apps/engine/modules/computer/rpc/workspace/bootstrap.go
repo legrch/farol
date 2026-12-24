@@ -7,7 +7,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -20,7 +20,7 @@ var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.Bootstr
 }
 
 // Bootstrap is the desktop method of the opened bootstrap.
-func Bootstrap(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktop.Method {
+func Bootstrap(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktopenvelope.Method {
 	return serve[workspacect.BootstrapRequest](opened, "computer.workspace.bootstrap", bootstrapping)
 }
 
@@ -104,8 +104,8 @@ func bootstrapResult(out *computerv1.BootstrapResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerBootstrapResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktop.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktop.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativeDirectory: out.GetRelativeDirectory(),
+	return wire.ComputerBootstrapResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativeDirectory: out.GetRelativeDirectory(),
 		Root: out.GetRoot(), ApprovedRoot: rootResult(out.GetApprovedRoot()), Scope: out.GetScope(), Complete: complete, Instructions: instructions,
 		Coverage: out.GetCoverage(), Consistency: out.GetConsistency(), Precedence: out.GetPrecedence()}, nil
 }
@@ -117,7 +117,7 @@ func instructionResult(entry *computerv1.Instruction) (any, error) {
 	var shown any
 	switch outcome := entry.GetOutcome().(type) {
 	case *computerv1.Instruction_Read:
-		shape, shown = "ComputerInstructionRead", wire.ComputerInstructionRead{Status: "read", RelativePath: outcome.Read.GetRelativePath(), Text: outcome.Read.GetText(), Bytes: desktop.Decimal(outcome.Read.GetBytes())}
+		shape, shown = "ComputerInstructionRead", wire.ComputerInstructionRead{Status: "read", RelativePath: outcome.Read.GetRelativePath(), Text: outcome.Read.GetText(), Bytes: desktopenvelope.Decimal(outcome.Read.GetBytes())}
 	case *computerv1.Instruction_NotFound:
 		shape, shown = "ComputerInstructionMissing", wire.ComputerInstructionMissing{Status: "not_found", RelativePath: outcome.NotFound.GetRelativePath()}
 	case *computerv1.Instruction_Unavailable:
@@ -125,7 +125,7 @@ func instructionResult(entry *computerv1.Instruction) (any, error) {
 	default:
 		return nil, errInvalid
 	}
-	if desktop.ValidateValue(shape, shown) != nil {
+	if desktopenvelope.ValidateValue(shape, shown) != nil {
 		return nil, errInvalid
 	}
 	return shown, nil

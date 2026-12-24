@@ -23,8 +23,8 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // ComputerRoute names the selected route as these tests hold it.
@@ -176,13 +176,13 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	return route, access, current, native, clock, body
 }
 
-func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
+func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
 	t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func typedCalls() connectordesktop.Typed {
 	return typed
 }
 
-func readComputerMethod(route *ComputerRoute) desktop.Method {
+func readComputerMethod(route *ComputerRoute) envelope.Method {
 	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
 }
 

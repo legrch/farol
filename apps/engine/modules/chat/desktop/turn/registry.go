@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var (
@@ -70,7 +70,7 @@ func (s *Ingress) Retain(id string, binding conversation.Binding, live *conversa
 // creation; a late or lost admission result cannot mint replacement work. An ID
 // stays claimed for the whole backend lifetime and no count ever refuses it.
 func (s *Ingress) claim(ctx context.Context, operation string) error {
-	if ctx == nil || !desktop.ValidID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
+	if ctx == nil || !envelope.ValidID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
 		return errIngressRefused
 	}
 	return nil

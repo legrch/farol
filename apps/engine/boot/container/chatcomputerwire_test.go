@@ -10,7 +10,7 @@ import (
 	"time"
 
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // chatComputerWireConnectOwned serves the owners composed beside the relay too.
@@ -39,7 +39,7 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) 
 		cancel()
 		t.Fatal(err)
 	}
-	server, err := desktop.New(desktop.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
 	if err != nil {
 		cancel()
 		t.Fatal(err)

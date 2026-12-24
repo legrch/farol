@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // recorder answers every command and remembers what it was asked.
@@ -95,7 +95,7 @@ func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand
 	return &service.AcknowledgeResult{Outcome: a.outcome}, nil
 }
 
-func served(owner *recorder) map[string]desktop.Method {
+func served(owner *recorder) map[string]envelope.Method {
 	claimed := fence.New()
 	return Wire{Folders: owner, Claim: claimed.Claim, Reserve: owner.reserve, Enter: owner.enter,
 		Facts: func() service.Facts { return owner.facts }, Shown: func(context.Context) (wire.SettingsDocumentState, error) {
@@ -103,20 +103,20 @@ func served(owner *recorder) map[string]desktop.Method {
 		}}.Methods()
 }
 
-func call(t *testing.T, methods map[string]desktop.Method, method, operation, body string) *desktop.Outcome {
+func call(t *testing.T, methods map[string]envelope.Method, method, operation, body string) *envelope.Outcome {
 	t.Helper()
 	found, known := methods[method]
 	if !known || !found.Concurrent {
 		t.Fatal(method, "is not a concurrent method")
 	}
-	out, err := found.Handle(context.Background(), desktop.Request{OperationID: operation, Body: []byte(body)})
+	out, err := found.Handle(context.Background(), envelope.Request{OperationID: operation, Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-func decoded[T any](t *testing.T, shape string, out *desktop.Outcome) T {
+func decoded[T any](t *testing.T, shape string, out *envelope.Outcome) T {
 	t.Helper()
 	if out.Status != "ok" || wire.Validate(shape, out.Data) != nil {
 		t.Fatal(shape, out.Status, out.Code, string(out.Data))
@@ -177,7 +177,7 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 	picked := `{"answer":"chosen","root":"/root","label":"root","identity":{"device":"1","inode":"2"}}`
 	deadline := func() string { return strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10) }
 	id := 0
-	send := func(method, body string) *desktop.Outcome {
+	send := func(method, body string) *envelope.Outcome {
 		id++
 		operation := "op-" + strconv.Itoa(id)
 		if method == "computer.folder.list" || method == "computer.folder.search" {

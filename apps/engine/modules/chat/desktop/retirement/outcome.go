@@ -6,13 +6,13 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // outcome keeps the handoff owner's refusals refused. Its own UNKNOWN and every
 // unclassified failure stay unknown, and a success that fails its wire shape is
 // an error, never an answer.
-func outcome(shape string, value any, err error) (*desktop.Outcome, error) {
+func outcome(shape string, value any, err error) (*envelope.Outcome, error) {
 	if err != nil {
 		status, code := "unknown", "NATIVE_RETIREMENT_UNKNOWN"
 		var classified app.Code
@@ -22,11 +22,11 @@ func outcome(shape string, value any, err error) (*desktop.Outcome, error) {
 				status = "refused"
 			}
 		}
-		return &desktop.Outcome{Status: status, Code: code}, nil
+		return &envelope.Outcome{Status: status, Code: code}, nil
 	}
 	raw, err := json.Marshal(value)
 	if err != nil || wire.Validate(shape, raw) != nil {
 		return nil, app.Unknown
 	}
-	return &desktop.Outcome{Status: "ok", Data: raw}, nil
+	return &envelope.Outcome{Status: "ok", Data: raw}, nil
 }

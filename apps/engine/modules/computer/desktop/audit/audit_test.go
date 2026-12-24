@@ -19,7 +19,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const writer = "1790000000000-00000000-0000-4000-8000-000000000001"
@@ -68,13 +68,13 @@ func composed(store repo.Audit) *service.Service {
 	return service.New(service.Dependencies{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
 }
 
-func call(t *testing.T, methods map[string]desktop.Method, method, body string) (string, string, map[string]any) {
+func call(t *testing.T, methods map[string]envelope.Method, method, body string) (string, string, map[string]any) {
 	t.Helper()
 	handler, ok := methods[method]
 	if !ok || !handler.Concurrent {
 		t.Fatal("not a concurrent method", method)
 	}
-	out, err := handler.Handle(context.Background(), desktop.Request{RequestID: "r", Body: []byte(body)})
+	out, err := handler.Handle(context.Background(), envelope.Request{RequestID: "r", Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestAWriterAppendsAndReadsBackThroughThePipeMethods(t *testing.T) {
 
 func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 	log := New(composed(nil), nil)
-	for side, methods := range map[string]map[string]desktop.Method{"host": log.Host(), "socket": log.Socket(desktop.Method{})} {
+	for side, methods := range map[string]map[string]envelope.Method{"host": log.Host(), "socket": log.Socket(envelope.Method{})} {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
 			want[3] = "operation.log.lookup"
@@ -165,13 +165,13 @@ func TestOnlyTheHostsClosingFlushEndsTheBackgroundWork(t *testing.T) {
 			return false
 		}
 	}
-	for _, methods := range []map[string]desktop.Method{log.Host(), log.Socket(desktop.Method{})} {
+	for _, methods := range []map[string]envelope.Method{log.Host(), log.Socket(envelope.Method{})} {
 		if _, _, got := call(t, methods, "operation.log.flush", `{"writer":"`+writer+`"}`); text(got) != `{"drained":true,"saved":true}` || stopped() {
 			t.Fatal(got)
 		}
 	}
 	closing := `{"writer":"` + writer + `","closing":true}`
-	if _, _, got := call(t, log.Socket(desktop.Method{}), "operation.log.flush", closing); got["drained"] != true || stopped() {
+	if _, _, got := call(t, log.Socket(envelope.Method{}), "operation.log.flush", closing); got["drained"] != true || stopped() {
 		t.Fatal("an attached process stopped the work", got)
 	}
 	if _, _, got := call(t, log.Host(), "operation.log.flush", closing); got["drained"] != true || !stopped() {
@@ -203,7 +203,7 @@ func TestOnlyTheHostsClosingFlushBeginsTheCoresStop(t *testing.T) {
 		}
 		return phases
 	}
-	call(t, log.Socket(desktop.Method{}), "operation.log.flush", request+`,"closing":true}`)
+	call(t, log.Socket(envelope.Method{}), "operation.log.flush", request+`,"closing":true}`)
 	call(t, log.Host(), "operation.log.flush", request+`}`)
 	log.Stopped(true)
 	if got := entries(); got != nil {
@@ -256,7 +256,7 @@ func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
 	if len(store.entries) != 1 || !audit.Noticed(store.entries) {
 		t.Fatal(store.entries)
 	}
-	if _, told := log.Socket(desktop.Method{})["operation.log.interrupted"]; told {
+	if _, told := log.Socket(envelope.Method{})["operation.log.interrupted"]; told {
 		t.Fatal("an attached process may write the notice")
 	}
 }
@@ -268,7 +268,7 @@ func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
 	if status, _, _ := call(t, log.Host(), "operation.log.labels", names); status != "ok" {
 		t.Fatal(status)
 	}
-	socket := log.Socket(desktop.Method{})
+	socket := log.Socket(envelope.Method{})
 	for _, told := range []string{`{"workspaces":[{"id":"ws","label":"Other"}]}`, `{"workspaces":[]}`} {
 		if status, code, _ := call(t, socket, "operation.log.labels", told); status != "refused" || code != "invalid_ingress_request" {
 			t.Fatal(told, status, code)
@@ -288,9 +288,9 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 		<-turn
 		_, _ = served.Observe(ctx, service.ObserveCommand{})
 	}))
-	host, socket := log.Host(), log.Socket(desktop.Method{})
+	host, socket := log.Host(), log.Socket(envelope.Method{})
 	request := `{"writer":"` + writer + `"`
-	ok := func(methods map[string]desktop.Method, method, body string) {
+	ok := func(methods map[string]envelope.Method, method, body string) {
 		t.Helper()
 		if status, code, _ := call(t, methods, method, body); status != "ok" {
 			t.Fatal(method, status, code)

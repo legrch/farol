@@ -6,22 +6,22 @@ import (
 
 	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // resolve is the pure policy read. The compiled harness list describes
 // implementations, never permissions or runtime model availability, and no
 // Task or native provider owner is opened. It needs no native runtime and
 // activates no Task lifecycle, so it may run concurrently.
-func resolve(policy *contract.Contract) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func resolve(policy *contract.Contract) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var body wire.TaskModelPolicyRequest
-		if !desktop.DecodeRead(request, "TaskModelPolicyRequest", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(request, "TaskModelPolicyRequest", &body) {
+			return envelope.InvalidRequest()
 		}
 		result, err := policy.Resolve(ctx, contract.Request{Config: body.Config, Selection: body.Selection})
 		if err != nil {
-			return &desktop.Outcome{Status: "unavailable", Code: "TASK_MODEL_POLICY_UNAVAILABLE"}, nil
+			return &envelope.Outcome{Status: "unavailable", Code: "TASK_MODEL_POLICY_UNAVAILABLE"}, nil
 		}
 		out := wire.TaskModelPolicyResponse{Revision: body.Revision, Status: result.Status}
 		if result.Selection != nil {
@@ -33,7 +33,7 @@ func resolve(policy *contract.Contract) desktop.Method {
 		if err != nil {
 			return nil, err
 		}
-		return &desktop.Outcome{Status: "ok", Data: raw}, nil
+		return &envelope.Outcome{Status: "ok", Data: raw}, nil
 	}}
 }
 

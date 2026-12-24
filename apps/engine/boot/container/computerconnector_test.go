@@ -22,7 +22,8 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/socket"
 )
 
 // computerConnector is these composition tests' view of the module connector
@@ -32,7 +33,7 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := newComputerConnector(ctx, root, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
@@ -46,7 +47,7 @@ func viewConnector(r *nativeRuntime) *computerConnector {
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.
-func (s *computerConnector) Methods() map[string]desktop.Method {
+func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
@@ -59,7 +60,7 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
-	want := desktop.Published{
+	want := socket.Published{
 		"computer.workspace.search":          nil,
 		"computer.workspace.read":            nil,
 		"computer.workspace.list":            nil,
@@ -176,7 +177,7 @@ func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Cont
 
 type connectorEndpointFixture struct {
 	value      wire.ComputerConnectorEndpoint
-	methods    map[string]desktop.Method
+	methods    map[string]envelope.Method
 	closes     int
 	fail       bool
 	closing    chan struct{}
@@ -357,7 +358,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
@@ -408,7 +409,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	}
 	e := out.Execution
 	body, _ := json.Marshal(wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "during-close", WorkspaceId: "work", RelativePath: "."})
-	value, requestErr := endpoint.methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{RequestID: "during-close", Body: body})
+	value, requestErr := endpoint.methods["computer.workspace.list"].Handle(context.Background(), envelope.Request{RequestID: "during-close", Body: body})
 	if requestErr == nil && value != nil && value.Status == "ok" {
 		close(endpoint.release)
 		<-done

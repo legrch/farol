@@ -5,12 +5,12 @@ import (
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestPrepareAdmitsOneWellFormedRequest(t *testing.T) {
 	o := &owner{}
-	for _, request := range []desktop.Request{
+	for _, request := range []envelope.Request{
 		{Body: []byte(`{"handoffId":"handoff-1"}`)},
 		{OperationID: "operation", Body: []byte(`{}`)},
 		{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1","handoffId":"handoff-2"}`)},
@@ -23,7 +23,7 @@ func TestPrepareAdmitsOneWellFormedRequest(t *testing.T) {
 	if o.prepared != nil {
 		t.Fatal("a malformed request reached the owner")
 	}
-	request := desktop.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)}
+	request := envelope.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)}
 	out := call(t, o, "core.retirement.prepare", request)
 	if out.Status != "ok" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` || !slices.Equal(o.prepared, []app.PrepareCommand{{HandoffID: "handoff-1"}}) {
 		t.Fatal("prepare", out, o.prepared)

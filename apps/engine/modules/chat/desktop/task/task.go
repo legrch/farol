@@ -16,7 +16,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Mapping spells what the adapters beside this one own.
@@ -28,8 +28,8 @@ type Mapping struct {
 }
 
 // Methods exposes the owner of the prepared task.
-func Methods(owner *service.Service, mapping Mapping) map[string]desktop.Method {
-	return map[string]desktop.Method{
+func Methods(owner *service.Service, mapping Mapping) map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"chat.task.recover": recovery(owner),
 		"chat.task.current": current(owner),
 		"chat.task.prepare": prepare(owner),
@@ -42,11 +42,11 @@ func Methods(owner *service.Service, mapping Mapping) map[string]desktop.Method 
 // effect is a method that may change something. It carries an operation
 // identity, which nothing here deduplicates: the desktop never resends a call.
 // The body is strict JSON of the closed wire shape before it is decoded.
-func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle func(context.Context, T) (*envelope.Outcome, error)) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}

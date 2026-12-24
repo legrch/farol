@@ -14,7 +14,9 @@ const roots = [
   "apps/engine/modules/chat",
   "apps/engine/modules/task",
   "apps/engine/modules/release",
-  "transport/desktop",
+  "pkg/envelope",
+  "pkg/server",
+  "pkg/socket",
   "apps/desktop",
   "src/apps/desktop",
 ];

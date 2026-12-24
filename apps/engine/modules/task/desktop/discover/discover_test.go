@@ -10,7 +10,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type answering struct {
@@ -24,7 +24,7 @@ func (a *answering) Discover(context.Context, app.DiscoverQuery) (*app.DiscoverR
 	return a.result, a.err
 }
 
-func call(t *testing.T, discovery Discovery, request desktop.Request) *desktop.Outcome {
+func call(t *testing.T, discovery Discovery, request envelope.Request) *envelope.Outcome {
 	t.Helper()
 	methods := Methods(discovery)
 	method := methods["task.codex.discover"]
@@ -44,7 +44,7 @@ func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 		{Requested: "/a", Path: "/c", Source: codex.SourceHomebrew, Bytes: 7, Digest: digest, Origin: codex.SignedByOpenAI, Verdict: codex.Offer},
 		codex.Refuse(codex.Place{Path: "/b", Source: codex.SourceCodexApp}, "/b", codex.SymlinkLoop),
 	}}}
-	outcome := call(t, found, desktop.Request{Body: json.RawMessage(`{}`)})
+	outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 	want := `{"candidates":[{"requestedPath":"/a","path":"/c","source":"homebrew","bytes":"7","sha256":"` + digest + `","origin":"signed-by-openai","verdict":"offer"},` +
 		`{"requestedPath":"/b","path":"/b","source":"codex-app","origin":"unknown","verdict":"refused","refusalReason":"symlink-loop"}],"searched":["/a","/b"]}`
 	if outcome.Status != "ok" || string(outcome.Data) != want || wire.Validate("TaskCodexDiscoverResponse", outcome.Data) != nil {
@@ -54,7 +54,7 @@ func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 
 func TestAnUnfinishedSearchSaysSo(t *testing.T) {
 	found := &answering{result: &app.DiscoverResult{Incomplete: true}}
-	outcome := call(t, found, desktop.Request{Body: json.RawMessage(`{}`)})
+	outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 	if outcome.Status != "ok" || string(outcome.Data) != `{"candidates":[],"searched":[],"incomplete":true}` {
 		t.Fatal(outcome.Status, string(outcome.Data))
 	}
@@ -62,7 +62,7 @@ func TestAnUnfinishedSearchSaysSo(t *testing.T) {
 
 func TestAReadWithAPathOrAnEffectIsRefusedBeforeLooking(t *testing.T) {
 	found := &answering{}
-	for _, request := range []desktop.Request{
+	for _, request := range []envelope.Request{
 		{Body: json.RawMessage(`{"path":"/tmp/codex"}`)},
 		{Body: json.RawMessage(`{}`), OperationID: "effect"},
 	} {
@@ -86,7 +86,7 @@ func TestWhatCannotBeToldIsNotOffered(t *testing.T) {
 		"bad searched": {result: &app.DiscoverResult{Searched: []string{"\xff"}}},
 		"open set":     {result: &app.DiscoverResult{Candidates: []codex.Candidate{badSource}}},
 	} {
-		outcome := call(t, found, desktop.Request{Body: json.RawMessage(`{}`)})
+		outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 		if outcome.Status != "unavailable" || outcome.Code != "CODEX_HOST_DISCOVERY_FAILED" || outcome.Data != nil {
 			t.Error(name, outcome)
 		}

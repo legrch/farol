@@ -20,9 +20,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // The read over the module's own service, with a workspace and an authority
@@ -58,7 +59,7 @@ func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListRes
 	panic("not used")
 }
 
-func readFixture(t *testing.T) (desktop.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+func readFixture(t *testing.T) (envelope.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
 	t.Helper()
 	contract, native, access, body := readContractFixture(t)
 	return open(t)(only(contract), wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, access, body
@@ -85,13 +86,13 @@ func readContractFixture(t *testing.T) (*workspacect.Contract, *readWorkspace, *
 	return contract, native, access, body
 }
 
-func invokeRead(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
+func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
 	t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestReadRejectsMalformedTypedBodiesBeforeOwner(t *testing.T) {
 	method, native, _, body := readFixture(t)
 	raw, _ := json.Marshal(body)
 	for _, data := range [][]byte{[]byte(`{}`), bytes.Replace(raw, []byte(`"9007199254740993"`), []byte(`9007199254740993`), 1), bytes.Replace(raw, []byte(`"9007199254740993"`), []byte(`"18446744073709551616"`), 1), bytes.Replace(raw, []byte(`"ownerId":"owner"`), []byte(`"ownerId":"owner","root":"/private"`), 1), []byte(`{"ownerId":"owner","ownerId":"other"}`)} {
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: data})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
 		if err != nil || out.Status != "refused" || out.Code != "invalid_read_request" || wire.Validate("ComputerReadRefusal", out.Data) != nil {
 			t.Fatalf("wrong malformed refusal %v %+v", err, out)
 		}
@@ -191,7 +192,7 @@ func TestEscapedReadOutputIsTypedRefusalBeforeFrameWrite(t *testing.T) {
 	native.result.Text = strings.Repeat("<", 262144)
 	native.result.Bytes = 262144
 	data, _ := json.Marshal(body)
-	server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]desktop.Method{"computer.workspace.read": method}})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{"computer.workspace.read": method}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ func TestReadRangeIntegerSpellings(t *testing.T) {
 		if err := json.Unmarshal(raw, &decoded); err != nil {
 			t.Fatalf("typed %s: %v", number, err)
 		}
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 		if err != nil || out.Status != "ok" || native.request.Range.Offset != 9007199254740993 || native.request.Range.Length != decoded.Range.Length {
 			t.Fatalf("%s: %v %+v", number, err, out)
 		}
@@ -293,7 +294,7 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 	}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	for i := 1; i <= 2; i++ {
 		data, _ := json.Marshal(body)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: strconv.Itoa(i), Body: data})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: strconv.Itoa(i), Body: data})
 		if err != nil || out == nil || out.Status != "ok" {
 			t.Fatalf("read %d: %+v %v", i, out, err)
 		}
@@ -311,7 +312,7 @@ func TestOperationReadMalformedOrCancelledNeverResolves(t *testing.T) {
 		return nil, nil
 	}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	for _, raw := range []string{`{}`, `{"ownerId":"owner","root":"/private"}`, `{"ownerId":"owner","ownerId":"other"}`} {
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(raw)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(raw)})
 		if err != nil || out == nil || out.Code != "invalid_read_request" {
 			t.Fatalf("malformed: %+v %v", out, err)
 		}
@@ -319,7 +320,7 @@ func TestOperationReadMalformedOrCancelledNeverResolves(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	data, _ := json.Marshal(body)
-	out, err := method.Handle(ctx, desktop.Request{RequestID: "cancelled", Body: data})
+	out, err := method.Handle(ctx, envelope.Request{RequestID: "cancelled", Body: data})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_REQUEST_CANCELLED" || calls != 0 {
 		t.Fatalf("cancelled or malformed request reached resolver: %+v %v calls=%d", out, err, calls)
 	}
@@ -346,7 +347,7 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 				}
 			}
 			data, _ := json.Marshal(body)
-			out, err := open(t)(resolve, peer).Handle(context.Background(), desktop.Request{RequestID: "r", Body: data})
+			out, err := open(t)(resolve, peer).Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
 			if mode == "unknown" {
 				if out != nil || !errors.Is(err, original) {
 					t.Fatalf("unknown replaced: %+v %v", out, err)

@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // P10b pin. After retirement every root entry that publishes, admits, renews,
@@ -84,35 +84,35 @@ func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
 		t.Fatal("fresh routes", len(methods), status.Concurrent, closing.Concurrent)
 	}
-	for _, request := range []desktop.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{"extra":true}`)}} {
+	for _, request := range []envelope.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{"extra":true}`)}} {
 		out, err := status.Handle(context.Background(), request)
 		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Fatal("status admitted", out, err)
 		}
 	}
-	out, err := status.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	out, err := status.Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 	if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"interruptedCommand":true}` {
 		t.Fatal("status", out, err)
 	}
-	refused := func(request desktop.Request) {
+	refused := func(request envelope.Request) {
 		t.Helper()
 		out, err := closing.Handle(context.Background(), request)
 		if err != nil || out.Status != "refused" || out.Code != "FRESH_SESSION_CLOSE_REFUSED" || out.Data != nil {
 			t.Fatal("close admitted", string(request.Body), out, err)
 		}
 	}
-	refused(desktop.Request{Body: []byte(`{}`)})
-	refused(desktop.Request{OperationID: "operation", Body: []byte(`{"extra":true}`)})
+	refused(envelope.Request{Body: []byte(`{}`)})
+	refused(envelope.Request{OperationID: "operation", Body: []byte(`{"extra":true}`)})
 	// No claim is held, so the drain stops at its first check.
-	out, err = closing.Handle(context.Background(), desktop.Request{OperationID: "operation", Body: []byte(`{}`)})
+	out, err = closing.Handle(context.Background(), envelope.Request{OperationID: "operation", Body: []byte(`{}`)})
 	if err != nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" || out.Data != nil {
 		t.Fatal("unconfirmed drain", out, err)
 	}
-	refused(desktop.Request{OperationID: "later", Body: []byte(`{}`)})
-	refused(desktop.Request{OperationID: "later", Body: []byte(`{}`)})
+	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
+	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
 	// A new method map is the same one attempt.
 	closing = runtime.freshSessionMethods()["core.fresh.close"]
-	refused(desktop.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
+	refused(envelope.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
 }
 
 // lostHandoffStore publishes and then loses the reply.

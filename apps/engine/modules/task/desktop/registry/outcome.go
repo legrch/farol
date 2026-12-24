@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // codes are the words of the domain's refusals on the wire. A code a caller of
@@ -39,7 +39,7 @@ var codes = []struct {
 // refusal is the closed answer to a change that was not made, or that may have
 // been stored. Any other failure stays an error, which the server reports as
 // unknown.
-func refusal(err error) (*desktop.Outcome, error) {
+func refusal(err error) (*envelope.Outcome, error) {
 	var own *failure.Error
 	if errors.As(err, &own) {
 		status := "refused"
@@ -49,11 +49,11 @@ func refusal(err error) (*desktop.Outcome, error) {
 		case failure.Unknown:
 			status = "unknown"
 		}
-		return &desktop.Outcome{Status: status, Code: own.Code()}, nil
+		return &envelope.Outcome{Status: status, Code: own.Code()}, nil
 	}
 	for _, known := range codes {
 		if errors.Is(err, known.err) {
-			return &desktop.Outcome{Status: "refused", Code: known.code}, nil
+			return &envelope.Outcome{Status: "refused", Code: known.code}, nil
 		}
 	}
 	return nil, err

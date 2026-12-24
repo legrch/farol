@@ -883,7 +883,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 // decision with its own qualification.
 func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 	var constructed, captured []string
-	for _, root := range []string{"../../../apps/engine", "../../../cmd", "../../../transport", "../../../pkg"} {
+	for _, root := range []string{"../../../apps/engine", "../../../cmd", "../../../pkg"} {
 		if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err

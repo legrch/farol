@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Profile is the backend lifetime a surface routes for. T is its trusted turn
@@ -47,7 +47,7 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 	if s == nil || s.profile == nil || s.profile.Available(ctx) != nil {
 		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
-	id, err := desktop.NewID()
+	id, err := envelope.NewID()
 	if err != nil {
 		return nil, &Failure{"TASK_RUNTIME_UNAVAILABLE"}
 	}
@@ -72,7 +72,7 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 	return &wire.TaskHandle{HandleId: id}, nil
 }
 
-func (s *Surface[T]) Methods() map[string]desktop.Method {
+func (s *Surface[T]) Methods() map[string]envelope.Method {
 	if s == nil || s.profile == nil {
 		return nil
 	}
@@ -88,11 +88,11 @@ func (s *Surface[T]) Methods() map[string]desktop.Method {
 		"task.operation.status": "TaskRoutedOperationRequest",
 		"task.observation.read": "TaskRoutedObservationRequest",
 	}
-	methods := make(map[string]desktop.Method, len(shapes))
+	methods := make(map[string]envelope.Method, len(shapes))
 	for name, shape := range shapes {
-		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		methods[name] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if wire.RequiresOperationID(name) != (r.OperationID != "") || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			if s.profile.Available(ctx) != nil {
 				return wireFailure(refusal(&Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}))
@@ -103,7 +103,7 @@ func (s *Surface[T]) Methods() map[string]desktop.Method {
 				DeadlineMillis string          `json:"deadlineMillis"`
 			}
 			if json.Unmarshal(r.Body, &in) != nil {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			if wire.RequiresOperationID(name) {
 				// This absolute timestamp includes time in the desktop queue. Never
@@ -113,7 +113,7 @@ func (s *Surface[T]) Methods() map[string]desktop.Method {
 				ctx, cancel, err = s.budget.Effect(ctx, in.DeadlineMillis)
 				if err != nil {
 					if err == task.ErrInvalid {
-						return desktop.InvalidRequest()
+						return envelope.InvalidRequest()
 					}
 					return wireFailure(refusal(err))
 				}

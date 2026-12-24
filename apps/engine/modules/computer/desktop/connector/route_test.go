@@ -14,7 +14,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestRouteRefusesMissingParts(t *testing.T) {
@@ -74,8 +74,8 @@ func TestRouteAdmissionJoinsFirstAndOverCopies(t *testing.T) {
 type routeWorkspace struct{ store.Workspace }
 
 // asking is a typed call that only asks its factory.
-func asking[Request any](resolve workspacect.Factory[Request], _ wire.Context) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, _ desktop.Request) (*desktop.Outcome, error) {
+func asking[Request any](resolve workspacect.Factory[Request], _ wire.Context) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
 		var request Request
 		_, err := resolve(ctx, request)
 		return nil, err
@@ -99,20 +99,20 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 		}
 	}
 	for name, method := range methods {
-		out, err := method.Handle(context.Background(), desktop.Request{})
+		out, err := method.Handle(context.Background(), envelope.Request{})
 		if err != nil || method.Shared || method.Concurrent || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatal(name, out, err)
 		}
 	}
 	refusal = errors.New("unclassified")
-	if out, err := methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{}); out != nil || err != refusal {
+	if out, err := methods["computer.workspace.list"].Handle(context.Background(), envelope.Request{}); out != nil || err != refusal {
 		t.Fatal("unclassified selection", out, err)
 	}
 	refusal = nil
 	methods = Selected(wire.Context{}, typed, func() (*Route, error) { return &Route{}, nil })
 	for _, name := range []string{"read", "list", "search", "catalogue", "bootstrap"} {
 		var unavailable *workspacect.Failure
-		if out, err := methods["computer.workspace."+name].Handle(context.Background(), desktop.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
 			t.Fatal("the call did not ask the selected route", name, out, err)
 		}
 	}
@@ -123,10 +123,10 @@ func TestReadAuthorizationAsksItsRoute(t *testing.T) {
 	if method := (&Route{}).ReadAuthorization(Typed{}); method.Handle != nil {
 		t.Fatal("an authorization nobody gave")
 	}
-	method := (&Route{}).ReadAuthorization(Typed{ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) desktop.Method {
+	method := (&Route{}).ReadAuthorization(Typed{ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) envelope.Method {
 		return asking(resolve, wire.Context{})
 	}})
-	if out, err := method.Handle(context.Background(), desktop.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if out, err := method.Handle(context.Background(), envelope.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 		t.Fatal(out, err)
 	}
 }

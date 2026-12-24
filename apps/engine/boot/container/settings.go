@@ -50,8 +50,8 @@ import (
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/progress"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // settingsArea wires the Settings mutation route of a profile qualified for
@@ -120,7 +120,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now,
+	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: envelope.NewID, Now: time.Now,
 		Cut: func(ctx context.Context) error {
 			_, err := r.ingress.root.Withdraw(ctx, publication.WithdrawCommand{})
 			return err
@@ -168,7 +168,7 @@ func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 func (a *settingsArea) readShell() computercapability.ShellSelection {
 	computer := a.stores.computer
 	host := shellinfra.Host(a.launch.Shell, shellinfra.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
-	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
 }
 
 // settingsMutations composes the Settings mutation owner of this root over a
@@ -375,20 +375,20 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 }
 
 // preparedMethods are its methods.
-func preparedMethods(prepared *chattask.Service) func() map[string]desktop.Method {
-	return func() map[string]desktop.Method {
+func preparedMethods(prepared *chattask.Service) func() map[string]envelope.Method {
+	return func() map[string]envelope.Method {
 		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationdesktop.Record})
 	}
 }
 
 // oneShots are the methods of the one-shot ChatGPT operations and of the
 // conversation they leave, as far as this launch has them.
-func (r *owners) oneShots() []map[string]desktop.Method {
-	return []map[string]desktop.Method{
-		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
-		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
-		desktop.When(r.prepared != nil, preparedMethods(r.prepared)),
-		desktop.When(r.checks != nil, checkMethods(r.checks)),
-		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
+func (r *owners) oneShots() []map[string]envelope.Method {
+	return []map[string]envelope.Method{
+		envelope.When(r.operations != nil, func() map[string]envelope.Method { return operationdesktop.Methods(r.operations) }),
+		envelope.When(r.savedChat != nil, func() map[string]envelope.Method { return conversation.Saved(r.savedChat) }),
+		envelope.When(r.prepared != nil, preparedMethods(r.prepared)),
+		envelope.When(r.checks != nil, checkMethods(r.checks)),
+		envelope.When(r.reads != nil, readOnlyMethods(r.reads)),
 	}
 }

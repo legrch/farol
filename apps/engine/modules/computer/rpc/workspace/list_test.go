@@ -17,9 +17,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
@@ -109,7 +109,7 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, nil
 	}}
 	over(List(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
-		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(listBody)})
+		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)})
 	if want := (workspacesvc.ListQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
 		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -133,7 +133,7 @@ func (w *listNativeFixture) List(context.Context, store.ListRequest) (*store.Lis
 	}
 	return &w.result, nil
 }
-func listFixture(t *testing.T) (desktop.Method, *listNativeFixture, *accessrepo.Repository, wire.ComputerListRequest, *int) {
+func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo.Repository, wire.ComputerListRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -212,7 +212,7 @@ func TestListWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 func TestListWireRejectsMalformedInputAndInvalidEntries(t *testing.T) {
 	for _, body := range []string{`{}`, `{"ownerId":"owner","ownerId":"other"}`, `{"root":"/outside"}`} {
 		method, native, _, _, calls := listFixture(t)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 			t.Fatal("invalid body reached owner")
 		}
@@ -221,7 +221,7 @@ func TestListWireRejectsMalformedInputAndInvalidEntries(t *testing.T) {
 		method, native, _, body, _ := listFixture(t)
 		native.result.Entries = entries
 		raw, _ := json.Marshal(body)
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 		if err == nil || out != nil {
 			t.Fatalf("malformed entries disclosed: %q", entries)
 		}
@@ -232,7 +232,7 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, desktop.Request{RequestID: "r", Body: raw})
+	out, err := method.Handle(ctx, envelope.Request{RequestID: "r", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("cancel reached owner")
 	}
@@ -242,7 +242,7 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 		attempts++
 		return nil, sentinel
 	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
-	out, err = method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")
 	}

@@ -6,14 +6,14 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
-func acknowledge(owner Retirement) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func acknowledge(owner Retirement) envelope.Method {
+	return envelope.Method{Concurrent: true, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 		var in wire.CoreRetirementACK
-		if request.OperationID == "" || desktop.DecodeBody(request, "CoreRetirementACK", &in) != nil {
-			return desktop.InvalidRequest()
+		if request.OperationID == "" || envelope.DecodeBody(request, "CoreRetirementACK", &in) != nil {
+			return envelope.InvalidRequest()
 		}
 		out, err := owner.Acknowledge(ctx, app.RetirementAcknowledgeCommand{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest})
 		if err != nil {

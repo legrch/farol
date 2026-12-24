@@ -50,15 +50,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // nativeRuntime is the composed serve of one launch: the build that runs it, its
 // lifetime and the record of what it owns.
 type nativeRuntime struct {
 	buildID  string
-	lifetime desktop.Lifetime
+	lifetime desktoplifetime.Lifetime
 	owners
 }
 
@@ -96,7 +97,7 @@ type owners struct {
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
-	support                  func() map[string]desktop.Method // the support report over the connector's log
+	support                  func() map[string]envelope.Method // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	checks                   *check.Service
@@ -112,7 +113,7 @@ type owners struct {
 // its qualified profile, under the build that runs it. A failed composition
 // closes everything it built.
 func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation, buildID string) (*nativeRuntime, error) {
-	if err := launch.Check(ctx, generation, desktop.ValidID); err != nil {
+	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
 	if err := recoverynative.RefusePending(launch.Profile); err != nil {
@@ -122,7 +123,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 	if err != nil {
 		return nil, err
 	}
-	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(ctx)}
+	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(ctx)}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -267,32 +268,32 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 // Previous-session successors retain their receipt/ACK/terminal requirements.
 // Fresh admission qualifies new owners separately and never reopens this session.
 // The order spans Task, Computer and Chat, so it stays with the runtime.
-func (r *nativeRuntime) Close() error { return desktop.Owned(r, (*nativeRuntime).release)() }
+func (r *nativeRuntime) Close() error { return desktoplifetime.Owned(r, (*nativeRuntime).release)() }
 
 func (r *nativeRuntime) release() error {
 	closed := r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
 		// Nothing is started or checked by itself any more.
-		desktop.Owned(r.connection, closeConnection),
-		desktop.Owned(r.document, (*policydesktop.Document).Retire),
+		desktoplifetime.Owned(r.connection, closeConnection),
+		desktoplifetime.Owned(r.document, (*policydesktop.Document).Retire),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
-		desktop.Owned(r.updates, (*updatedesktop.Adapter).Shutdown),
+		desktoplifetime.Owned(r.updates, (*updatedesktop.Adapter).Shutdown),
 		// Close admission under the ledger lock before joining native and terminal work.
-		desktop.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
-		desktop.Owned(r.stageOwner, (*stageinfra.Owner).Close),
-		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
+		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
+		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
+		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
 		r.closeCodexRead,
-		desktop.Owned(r.ingress, func(s *ComputerIngress) error {
+		desktoplifetime.Owned(r.ingress, func(s *ComputerIngress) error {
 			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
 			return err
 		}),
-		desktop.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
+		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
-		desktop.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),
-		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
-		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error {
+		desktoplifetime.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),
+		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
+		desktoplifetime.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),
@@ -300,10 +301,10 @@ func (r *nativeRuntime) release() error {
 		// this run is joined, and before the claim and the profile, which a
 		// successor takes first: it then finds them free.
 		sealContexts(r.contexts), CloseTasks(r.turns, r.liveTasks),
-		desktop.Owned(r.results, (*result.Native).Close),
-		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
+		desktoplifetime.Owned(r.results, (*result.Native).Close),
+		desktoplifetime.Owned(r.journal, (*chatrepo.Repository).Close),
 		r.handOver,
-		desktop.Owned(r.profile, (*profile.Qualified).Close),
+		desktoplifetime.Owned(r.profile, (*profile.Qualified).Close),
 	)
 	r.connector.Stopped(closed) // Last: how the stop the closing flush began ended.
 	return closed
@@ -354,7 +355,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := r.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	retireDocument := desktop.Owned(r.document, (*policydesktop.Document).Retire)
+	retireDocument := desktoplifetime.Owned(r.document, (*policydesktop.Document).Retire)
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
@@ -363,7 +364,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 
 // Methods is the runtime's whole method set, offered only while it is open and
 // holds every owner the set needs.
-func (r *nativeRuntime) Methods() (map[string]desktop.Method, error) {
+func (r *nativeRuntime) Methods() (map[string]envelope.Method, error) {
 	return launchcommand.Offer(r, (*nativeRuntime).ready, (*nativeRuntime).methods)
 }
 
@@ -371,26 +372,28 @@ func (r *nativeRuntime) ready() bool {
 	return !r.lifetime.Closed() && r.ingress != nil && r.browser != nil && r.conversations != nil && r.chatComputer != nil
 }
 
-func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
+func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// Every set is conflict-checked against every other, history and the retired
 	// archive included. The owner engine is reachable only through Go delivery
 	// policy: there is no second public edit/ACK path around durable pending
 	// publication.
-	merged, err := desktop.Merge(append(r.oneShots(),
-		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
-		desktop.When(r.retirement != nil, r.retirementMethods),
-		desktop.When(r.fresh != nil, r.freshSessionMethods),
-		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }), desktop.When(r.document != nil && r.support != nil, r.support),
-		desktop.When(r.custody.Custody != nil, r.custody.Methods),
-		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
-		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
-		r.factsMethods(), desktop.When(r.connection != nil, r.authority.Methods), desktop.When(r.connection != nil, r.connecting.Methods))...,
+	merged, err := envelope.Merge(append(r.oneShots(),
+		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
+		envelope.When(r.retiredArchive != nil, func() map[string]envelope.Method { return archivedesktop.Methods(r.retiredArchive) }),
+		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
+			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
+		}), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		envelope.When(r.retirement != nil, r.retirementMethods),
+		envelope.When(r.fresh != nil, r.freshSessionMethods),
+		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }), envelope.When(r.document != nil && r.support != nil, r.support),
+		envelope.When(r.custody.Custody != nil, r.custody.Methods),
+		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
+		envelope.When(r.updates != nil, func() map[string]envelope.Method { return r.updates.Methods() }),
+		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...,
 	)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
 	admitted := sessiondesktop.Admitted(r.lifetime.Closed, r.fresh)
-	return desktop.GuardWhen(r.fresh != nil, merged, admitted, sessiondesktop.Unconfirmed), nil
+	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessiondesktop.Unconfirmed), nil
 }

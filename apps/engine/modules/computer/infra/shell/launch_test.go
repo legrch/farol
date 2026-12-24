@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func launchFixture(t *testing.T) (json.RawMessage, Launch) {
@@ -28,7 +28,7 @@ func launchFixture(t *testing.T) (json.RawMessage, Launch) {
 }
 
 func decodeFixture(raw []byte, launch Launch) (*Config, error) {
-	return DecodeLaunch(raw, launch, desktop.ValidID)
+	return DecodeLaunch(raw, launch, envelope.ValidID)
 }
 
 func TestLaunchSharedHostProjection(t *testing.T) {

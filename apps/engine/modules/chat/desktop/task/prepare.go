@@ -7,13 +7,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // prepare is chat.task.prepare: the one call that takes the selected paths. It
 // runs beside the other methods, so that none of them waits for a disk.
-func prepare(owner *service.Service) desktop.Method {
-	method := effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*desktop.Outcome, error) {
+func prepare(owner *service.Service) envelope.Method {
+	method := effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*envelope.Outcome, error) {
 		command := service.PrepareCommand{
 			ID: body.OperationId, Kind: operation.Kind(body.Kind),
 			Workspace: value(body.WorkspaceId), Shown: value(body.ShownId), Facts: Facts(body.Facts),

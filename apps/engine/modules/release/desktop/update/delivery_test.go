@@ -5,7 +5,7 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestAnAnswerThatDoesNotFitChangesNothing(t *testing.T) {
@@ -54,7 +54,7 @@ func TestAnEffectNotTakenCannotBeAnswered(t *testing.T) {
 		f.opened(ported())
 		check := f.command("check")
 		publication := f.take(rules.Publish)
-		id := desktop.Decimal(desktop.Uint(value(publication.Effect)) + 1)
+		id := envelope.Decimal(envelope.Uint(value(publication.Effect)) + 1)
 		is(t, f.call("release.update.answer", map[string]any{"effect": id, "kind": "discover", "body": offering}), "refused", "update_effect_not_outstanding")
 		is(t, f.reply(publication, doneBody), "ok", "")
 		f.answer(rules.Discover, offering)

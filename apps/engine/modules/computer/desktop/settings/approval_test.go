@@ -11,7 +11,7 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const approvalFixture = `{"ownerId":"owner","computerId":"computer","generation":7,"workspaces":[{"workspaceId":"work","root":"/selected/work","access":"write","rootIdentity":{"device":"18446744073709551615","inode":"9007199254740993"},"gitMetadata":{"gitDirectory":"/selected/git","commonDirectory":"/selected/common"},"gitHistoryApproved":true,"shellVerified":true}],"excludedPaths":[{"workspaceId":"work","path":"/selected/work/private"}],"capabilities":["workspace.list","workspace.read","workspace.shell"],"network":"none","commands":"workspace","expiresAt":1791050000000}`
@@ -328,5 +328,5 @@ func TestReadIntentUsesOnlyPublishedRootsAndOriginalExpiry(t *testing.T) {
 // readIntentPolicy narrows an approval as the composed relay does, with the
 // desktop ID rule and the store's refusal.
 func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
-	return intentsvc.Policy(a, ids, desktop.ValidID, workspacect.StoreUnavailable)
+	return intentsvc.Policy(a, ids, envelope.ValidID, workspacect.StoreUnavailable)
 }

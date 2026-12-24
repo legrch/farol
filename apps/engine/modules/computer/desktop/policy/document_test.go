@@ -18,7 +18,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // owner answers as the service would and keeps what was asked.
@@ -85,15 +85,15 @@ func (o *owner) Watch(ctx context.Context, q service.WatchQuery) (*service.Watch
 		Served: peer.Served{Kind: peer.ServedNone}}, Quiet: o.quiet}, nil
 }
 
-func call(t *testing.T, d Document, method, operation, body string) (*desktop.Outcome, wire.SettingsDocumentAnswer) {
+func call(t *testing.T, d Document, method, operation, body string) (*envelope.Outcome, wire.SettingsDocumentAnswer) {
 	t.Helper()
-	outcome, err := d.Methods()[method].Handle(t.Context(), desktop.Request{OperationID: operation, Body: []byte(body)})
+	outcome, err := d.Methods()[method].Handle(t.Context(), envelope.Request{OperationID: operation, Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var answer wire.SettingsDocumentAnswer
 	if outcome.Status == "ok" && method != "computer.settings.document.next" {
-		if err := desktop.ValidateValue("SettingsDocumentAnswer", json.RawMessage(outcome.Data)); err != nil {
+		if err := envelope.ValidateValue("SettingsDocumentAnswer", json.RawMessage(outcome.Data)); err != nil {
 			t.Fatalf("%s: %v\n%s", method, err, outcome.Data)
 		}
 		if err := json.Unmarshal(outcome.Data, &answer); err != nil {
@@ -195,7 +195,7 @@ func TestDocumentMethods(t *testing.T) {
 		t.Fatalf("served in the answer: %+v", answer.State)
 	}
 
-	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	deadline := envelope.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
 	outcome, _ := call(t, d, "computer.settings.document.next", "", `{"after":"5","deadlineMillis":"`+deadline+`"}`)
 	var state wire.SettingsDocumentState
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
@@ -208,7 +208,7 @@ func TestDocumentMethods(t *testing.T) {
 	}
 	// An effect needs its operation identity, and a read takes none.
 	o.quiet = true
-	deadline = desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	deadline = envelope.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
 	if outcome, _ := call(t, d, "computer.settings.document.next", "", `{"after":"6","deadlineMillis":"`+deadline+`"}`); outcome.Code != "settings_document_quiet" {
 		t.Fatalf("a quiet owner: %+v", outcome)
 	}
@@ -328,8 +328,8 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
 	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
 	methods := d.Methods()
-	handle := func(method, operation, request string) *desktop.Outcome {
-		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
+	handle := func(method, operation, request string) *envelope.Outcome {
+		out, err := methods[method].Handle(t.Context(), envelope.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
 		if err != nil {
 			t.Fatal(method, err)
 		}
@@ -351,7 +351,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 	held := &blocked{entered: make(chan struct{}), release: make(chan struct{})}
 	d = Document{Owner: held, Claim: Lifetime(), Hold: unheld}
 	methods = d.Methods()
-	first := make(chan *desktop.Outcome)
+	first := make(chan *envelope.Outcome)
 	go func() { first <- handle("computer.settings.document.publish", "once", "first") }()
 	<-held.entered
 	second := handle("computer.settings.document.publish", "once", "second")
@@ -396,7 +396,7 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 // A settled read is one behind every change: none under way before it or after
 // it, and no write that was never read back.
 func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
-	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	deadline := envelope.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
 	body := `{"after":"0","deadlineMillis":"` + deadline + `","settled":true}`
 	for name, row := range map[string]struct {
 		unread   bool
@@ -433,9 +433,9 @@ func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
 // The state is the one read of this document that waits in a lane of its own.
 func TestOnlyTheNextStateHasALane(t *testing.T) {
 	for name, method := range (Document{}).Methods() {
-		want := desktop.Lane{}
+		want := envelope.Lane{}
 		if name == "computer.settings.document.next" {
-			want = desktop.Lane{Name: "settings", Body: "SettingsDocumentNext"}
+			want = envelope.Lane{Name: "settings", Body: "SettingsDocumentNext"}
 		}
 		if method.Lane != want {
 			t.Error(name, method.Lane)

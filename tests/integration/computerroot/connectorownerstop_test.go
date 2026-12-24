@@ -10,7 +10,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real owner/boot composition with injected endpoint, clock and journals only.
@@ -224,7 +224,7 @@ func TestComputerIngressRegistersTheCheckMethods(t *testing.T) {
 		}
 	}
 	for name, body := range map[string]string{"computer.check.observe": `{"operationId":"check-1"}`} {
-		out, err := methods[name].Handle(context.Background(), desktop.Request{Body: []byte(body)})
+		out, err := methods[name].Handle(context.Background(), envelope.Request{Body: []byte(body)})
 		var failure *workspacect.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatalf("%s reached an owner that boot has not assigned: %#v %v", name, out, err)

@@ -11,7 +11,7 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Custody is the owner of the launch root as the desktop and, through Owner, a
@@ -82,45 +82,45 @@ func (p *Pipe) Begin(ctx context.Context, earlier Earlier, start func(context.Co
 
 // Methods is the desktop's side of the launch root. The launch is prepared,
 // stopped and confirmed inside this process alone, through Owner.
-func (p *Pipe) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
+func (p *Pipe) Methods() map[string]envelope.Method {
+	return map[string]envelope.Method{
 		"computer.launch.observe": read("Empty", p.observe),
 		"computer.launch.drain":   effect("Empty", p.drain),
 		"computer.launch.release": effect("Empty", p.release),
 	}
 }
 
-type handled[T any] func(context.Context, T) (*desktop.Outcome, error)
+type handled[T any] func(context.Context, T) (*envelope.Outcome, error)
 
-func effect[T any](shape string, handle handled[T]) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func effect[T any](shape string, handle handled[T]) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, shape, &body) != nil {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}
 }
 
-func read[T any](shape string, handle handled[T]) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func read[T any](shape string, handle handled[T]) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body T
-		if !desktop.DecodeRead(r, shape, &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, shape, &body) {
+			return envelope.InvalidRequest()
 		}
 		return handle(ctx, body)
 	}}
 }
 
 // done answers a call that only changed something.
-func done(err error) (*desktop.Outcome, error) {
+func done(err error) (*envelope.Outcome, error) {
 	if err != nil {
 		return answer(err)
 	}
-	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
+	return envelope.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
-func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	now, err := p.lifetime.Observe(ctx, app.ObserveQuery{})
 	if err != nil {
 		return answer(err)
@@ -138,11 +138,11 @@ func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*desktop.Outcome, err
 		shaped.Proof = &wire.ComputerLaunchProof{LifecycleId: proof.Lifetime,
 			StopRevision: strconv.Itoa(proof.Stop), PreparationRevision: strconv.Itoa(proof.Preparation)}
 	}
-	return desktop.ShapedResult("ComputerLaunchState", shaped, nil)
+	return envelope.ShapedResult("ComputerLaunchState", shaped, nil)
 }
 
 // drain takes the fence alone and keeps it. It waits for nobody.
-func (p *Pipe) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
+func (p *Pipe) drain(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
@@ -160,7 +160,7 @@ func (p *Pipe) drain(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error
 }
 
 // release gives the drain up. Without one there is nothing to give up.
-func (p *Pipe) release(context.Context, wire.Empty) (*desktop.Outcome, error) {
+func (p *Pipe) release(context.Context, wire.Empty) (*envelope.Outcome, error) {
 	if err := p.give(); err != nil {
 		return answer(execution.ErrRelease)
 	}

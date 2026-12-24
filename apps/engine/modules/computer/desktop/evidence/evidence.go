@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Log reads the operations log from its owner.
@@ -67,19 +67,19 @@ const codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 
 // Methods serves the command to the desktop's own pipe. claim consumes its
 // operation ID before anything is read, and a repeated one writes nothing.
-func Methods(publisher Publisher, claim func(string) error) map[string]desktop.Method {
-	return map[string]desktop.Method{"computer.support.export": {Concurrent: true,
-		Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+func Methods(publisher Publisher, claim func(string) error) map[string]envelope.Method {
+	return map[string]envelope.Method{"computer.support.export": {Concurrent: true,
+		Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			cmd, ok := Read(request.Body)
 			if request.OperationID == "" || !ok {
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			switch err := claim(request.OperationID); {
 			case errors.Is(err, fence.ErrReused):
 				// Nothing is known here about what that operation did.
-				return &desktop.Outcome{Status: "unknown", Code: codeUnknown}, nil
+				return &envelope.Outcome{Status: "unknown", Code: codeUnknown}, nil
 			case err != nil:
-				return desktop.InvalidRequest()
+				return envelope.InvalidRequest()
 			}
 			return publish(ctx, publisher, cmd)
 		}}}
@@ -89,22 +89,22 @@ func Methods(publisher Publisher, claim func(string) error) map[string]desktop.M
 // shape; nothing else is a request.
 func Read(raw []byte) (service.PublishCommand, bool) {
 	var body wire.SupportExportRequest
-	if desktop.DecodeBody(desktop.Request{Body: raw}, "SupportExportRequest", &body) != nil || !log.Writer(body.Writer) {
+	if envelope.DecodeBody(envelope.Request{Body: raw}, "SupportExportRequest", &body) != nil || !log.Writer(body.Writer) {
 		return service.PublishCommand{}, false
 	}
 	return command(body), true
 }
 
-func publish(ctx context.Context, publisher Publisher, cmd service.PublishCommand) (*desktop.Outcome, error) {
+func publish(ctx context.Context, publisher Publisher, cmd service.PublishCommand) (*envelope.Outcome, error) {
 	result, err := publisher.Publish(ctx, cmd)
 	if err != nil {
 		// A refused failure keeps its code; any other leaves the file unknown.
 		if failure.Of(err) == failure.Refused {
-			return desktop.Result(nil, err)
+			return envelope.Result(nil, err)
 		}
-		return &desktop.Outcome{Status: "unknown", Code: codeUnknown}, nil
+		return &envelope.Outcome{Status: "unknown", Code: codeUnknown}, nil
 	}
-	return desktop.ShapedResult("SupportExportResponse",
+	return envelope.ShapedResult("SupportExportResponse",
 		wire.SupportExportResponse{FileName: result.FileName, Bytes: result.Bytes, Sha256: result.SHA256}, nil)
 }
 

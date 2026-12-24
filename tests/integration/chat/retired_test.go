@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -89,7 +89,7 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = profileSnapshot(t, launch.Profile.Root)
-	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
+	refused := envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
 	if out := current.Call(t, "chat.retired.list", "", wire.ChatArchiveListRequest{After: ""}); !reflect.DeepEqual(*out, refused) {
 		t.Fatal("revoked authority still listed the archive", out)
 	}

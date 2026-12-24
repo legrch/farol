@@ -9,31 +9,31 @@ import (
 	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errReceiptInvalid = errors.New("chat_computer_receipt_invalid")
 
-func (a *Adapter) writing() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) writing() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var input wire.ChatComputerWrite
-		if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerWrite", &input) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, "ChatComputerWrite", &input) != nil {
+			return envelope.InvalidRequest()
 		}
 		selected := wire.ChatComputerRead{HandleId: input.HandleId, CallId: input.CallId, RelayBinding: input.RelayBinding, RequestSHA256: input.RequestSHA256, WorkspaceId: input.WorkspaceId, RelativePath: input.RelativePath}
 		output, err := a.Mutate(ctx, r.OperationID, selected, mutationct.Write{RelativePath: input.RelativePath, Content: input.Content, ExpectedSHA256: input.ExpectedSHA256})
 		if err != nil {
 			return nil, err
 		}
-		return desktop.ShapedResult("ChatComputerOutput", output, nil)
+		return envelope.ShapedResult("ChatComputerOutput", output, nil)
 	}}
 }
 
-func (a *Adapter) editing() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func (a *Adapter) editing() envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var input wire.ChatComputerEdit
-		if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerEdit", &input) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, "ChatComputerEdit", &input) != nil {
+			return envelope.InvalidRequest()
 		}
 		edits := make([]mutationct.TextEdit, len(input.Edits))
 		for i, edit := range input.Edits {
@@ -44,7 +44,7 @@ func (a *Adapter) editing() desktop.Method {
 		if err != nil {
 			return nil, err
 		}
-		return desktop.ShapedResult("ChatComputerOutput", output, nil)
+		return envelope.ShapedResult("ChatComputerOutput", output, nil)
 	}}
 }
 
@@ -52,7 +52,7 @@ func (a *Adapter) editing() desktop.Method {
 // its receipt. The call names one path, so only a write or an edit of that path
 // reaches the owner.
 func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatComputerRead, action mutationct.Operation) (*wire.ChatComputerOutput, error) {
-	if a == nil || a.owner == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil || !changes(action, input.RelativePath) {
+	if a == nil || a.owner == nil || ctx == nil || ctx.Err() != nil || !envelope.ValidID(operation) || envelope.ValidateValue("ChatComputerRead", input) != nil || !changes(action, input.RelativePath) {
 		return nil, invalid()
 	}
 	var mapped *wire.ComputerMutationResponse
@@ -70,7 +70,7 @@ func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatC
 				return capability.RelayReceipt{}, err
 			}
 			out := issue(id, input, raw)
-			if desktop.ValidateValue("ChatComputerReceipt", out.Receipt) != nil {
+			if envelope.ValidateValue("ChatComputerReceipt", out.Receipt) != nil {
 				return capability.RelayReceipt{}, errReceiptInvalid
 			}
 			sealed = out

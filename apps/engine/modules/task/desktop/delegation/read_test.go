@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type readFixture struct {
@@ -92,7 +92,7 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 		admitted++
 		return f.admit(ctx)
 	})
-	call := func(request desktop.Request) *desktop.Outcome {
+	call := func(request envelope.Request) *envelope.Outcome {
 		t.Helper()
 		out, err := method.Handle(context.Background(), request)
 		if err != nil {
@@ -100,7 +100,7 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 		}
 		return out
 	}
-	for _, request := range []desktop.Request{
+	for _, request := range []envelope.Request{
 		{OperationID: "effect", Body: []byte(`{}`)},
 		{Body: []byte(`{"threadId":"other"}`)},
 		{Body: []byte(`{"includeResult":true,"includeResult":false}`)},
@@ -112,7 +112,7 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 	}
 	for body, include := range map[string]bool{`{}`: false, `{"includeResult":true}`: true} {
 		f.asked = nil
-		out := call(desktop.Request{Body: []byte(body)})
+		out := call(envelope.Request{Body: []byte(body)})
 		var got wire.TaskSelectedCodexReadResponse
 		if out.Status != "ok" || json.Unmarshal(out.Data, &got) != nil || got.Selection != sealed.Selection() || got.Lifecycle != "completed" || got.ResultEvidence != "provider_history" {
 			t.Fatal(out)
@@ -122,14 +122,14 @@ func TestSealedReadMethodRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 		}
 	}
 	f.answer.Snapshot = "atomic"
-	if out := call(desktop.Request{Body: []byte(`{}`)}); out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || out.Data != nil {
+	if out := call(envelope.Request{Body: []byte(`{}`)}); out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || out.Data != nil {
 		t.Fatal("unnameable answer disclosed", out)
 	}
 	refused := sealed.Method(func(context.Context) (peer.SelectedLease, error) {
 		return peer.SelectedLease{}, errors.New("no lease")
 	})
 	f.asked = nil
-	if out, err := refused.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
+	if out, err := refused.Handle(context.Background(), envelope.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
 		t.Fatal(out, err, f.asked)
 	}
 }
@@ -169,13 +169,13 @@ func TestHostReadServesTheSealedReadUnderOneLeasePerCall(t *testing.T) {
 		t.Fatal("sealed read", methods, selected, leases)
 	}
 	for call := 1; call <= 2; call++ {
-		out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		out, err := method.Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 		if err != nil || out.Status != "ok" || leases != call || current != 2*call || !f.bounded.Equal(f.deadline) {
 			t.Fatal("lease", call, out, err, leases, current, f.bounded)
 		}
 	}
 	f.asked, refusal = nil, errors.New("no lease")
-	if out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: []byte(`{}`)}); err != nil || out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || f.asked != nil {
 		t.Fatal("a refused lease reached the reader", out, err, f.asked)
 	}
 }

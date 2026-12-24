@@ -23,7 +23,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/lifetime"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // fixtureBuild is what a plain `go build` of the product calls itself, so that
@@ -36,13 +38,13 @@ const Entries = "fixture-entries"
 
 // member adds the launch root under a state directory to the methods, and
 // answers what runs once every call of the connection has returned.
-func member(directory string, methods map[string]desktop.Method) (func(), error) {
+func member(directory string, methods map[string]envelope.Method) (func(), error) {
 	launch, members, asked, err := container.LaunchRoot(directory)
 	if err != nil {
 		return nil, err
 	}
 	methods["computer.launch.observe"] = asked["computer.launch.observe"]
-	session, ended := members(map[string]desktop.Method{"computer.workspace.read": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+	session, ended := members(map[string]envelope.Method{"computer.workspace.read": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		entries, err := os.OpenFile(filepath.Join(directory, Entries), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err
@@ -51,13 +53,13 @@ func member(directory string, methods map[string]desktop.Method) (func(), error)
 		if err := errors.Join(err, entries.Close()); err != nil {
 			return nil, err
 		}
-		return desktop.ShapedResult("Empty", wire.Empty{}, nil)
+		return envelope.ShapedResult("Empty", wire.Empty{}, nil)
 	}}})
 	join := session["computer.member.join"].Handle
-	session["computer.member.join"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	session["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ComputerMemberJoin
-		if !desktop.DecodeRead(r, "ComputerMemberJoin", &body) {
-			return desktop.InvalidRequest()
+		if !envelope.DecodeRead(r, "ComputerMemberJoin", &body) {
+			return envelope.InvalidRequest()
 		}
 		seen, err := launch.Revision(ctx)
 		if err == nil {
@@ -74,7 +76,7 @@ func member(directory string, methods map[string]desktop.Method) (func(), error)
 
 // compose is the server and the one step that closes what it serves. Without a
 // state directory there is no store, as in `farol serve`.
-func compose(profile, directory string) (*desktop.Server, desktop.Step, error) {
+func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, error) {
 	contexts, err := container.Contexts(func(build func(string) error) error {
 		if directory == "" {
 			return nil
@@ -90,7 +92,7 @@ func compose(profile, directory string) (*desktop.Server, desktop.Step, error) {
 			return nil, nil, err
 		}
 	}
-	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "context-session-generation", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "context-session-generation", Methods: methods})
 	if err != nil {
 		return nil, nil, err
 	}

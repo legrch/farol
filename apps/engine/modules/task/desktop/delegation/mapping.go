@@ -4,7 +4,7 @@ import (
 	control "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	observation "github.com/legrch/farol/apps/engine/modules/task/contracts/observation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Explicit value mapping keeps module DTOs independent from the shared wire.
@@ -34,7 +34,7 @@ func wireResolution(r *control.ResolveResponse) wire.TaskResolution {
 func wireReceipt(r control.Receipt) wire.TaskReceipt {
 	return wire.TaskReceipt{State: string(r.State), Code: r.Code, Reference: wireReference(r.Reference), Lifecycle: wireOptional(string(r.Lifecycle)), Result: r.Result, CancelRequested: r.CancelRequested}
 }
-func wireMutation(r *control.MutationResponse) (*desktop.Outcome, error) {
+func wireMutation(r *control.MutationResponse) (*envelope.Outcome, error) {
 	out, err := WireOutcome("TaskMutation", wire.TaskMutation{OperationId: r.OperationID, TaskId: r.TaskID, Receipt: wireReceipt(r.Receipt)})
 	if err != nil {
 		return nil, err
@@ -62,7 +62,7 @@ func wireOperation(r *control.OperationResponse) wire.TaskOperation {
 func wireObservation(r *observation.Response) wire.TaskObservation {
 	events := make([]wire.TaskEvent, 0, len(r.Events))
 	for _, e := range r.Events {
-		events = append(events, wire.TaskEvent{RunId: e.RunID, DispatchId: e.DispatchID, EventId: e.EventID, StreamId: e.StreamID, Generation: desktop.Decimal(e.Generation), SourceSequence: desktop.Decimal(e.SourceSequence), Sequence: desktop.Decimal(e.Sequence), TimestampMillis: desktop.Decimal(e.TimestampMillis), Kind: e.Kind, Source: e.Source, ReportedLifecycle: e.ReportedLifecycle, Reference: wireObservedReference(e.Reference), ItemId: wireOptional(e.ItemID), HasExitCode: e.HasExitCode, ExitCode: int32(e.ExitCode), PlanSteps: uint32(e.PlanSteps), CompletedSteps: uint32(e.CompletedSteps)})
+		events = append(events, wire.TaskEvent{RunId: e.RunID, DispatchId: e.DispatchID, EventId: e.EventID, StreamId: e.StreamID, Generation: envelope.Decimal(e.Generation), SourceSequence: envelope.Decimal(e.SourceSequence), Sequence: envelope.Decimal(e.Sequence), TimestampMillis: envelope.Decimal(e.TimestampMillis), Kind: e.Kind, Source: e.Source, ReportedLifecycle: e.ReportedLifecycle, Reference: wireObservedReference(e.Reference), ItemId: wireOptional(e.ItemID), HasExitCode: e.HasExitCode, ExitCode: int32(e.ExitCode), PlanSteps: uint32(e.PlanSteps), CompletedSteps: uint32(e.CompletedSteps)})
 	}
-	return wire.TaskObservation{TaskId: r.TaskID, DispatchId: r.DispatchID, Reference: wireObservedReference(r.Reference), Events: events, Next: wire.TaskCursor{StreamId: r.Next.StreamID, Generation: desktop.Decimal(r.Next.Generation), Sequence: desktop.Decimal(r.Next.Sequence)}, Gap: r.Gap, More: r.More, SourceGap: r.SourceGap, Pending: r.Pending, Retained: r.Retained, Lifecycle: r.Lifecycle, Result: r.Result, ResultEvidence: r.ResultEvidence, Delivery: r.Delivery}
+	return wire.TaskObservation{TaskId: r.TaskID, DispatchId: r.DispatchID, Reference: wireObservedReference(r.Reference), Events: events, Next: wire.TaskCursor{StreamId: r.Next.StreamID, Generation: envelope.Decimal(r.Next.Generation), Sequence: envelope.Decimal(r.Next.Sequence)}, Gap: r.Gap, More: r.More, SourceGap: r.SourceGap, Pending: r.Pending, Retained: r.Retained, Lifecycle: r.Lifecycle, Result: r.Result, ResultEvidence: r.ResultEvidence, Delivery: r.Delivery}
 }

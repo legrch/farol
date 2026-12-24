@@ -34,7 +34,8 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -58,13 +59,13 @@ func TypedCalls() (connectordesktop.Typed, error) {
 }
 
 // Published is what a connector's socket may serve.
-func Published() (desktop.Published, error) {
-	return desktop.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
+func Published() (socket.Published, error) {
+	return socket.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
 }
 
 // Dial starts real connector endpoints that serve the published methods, each
 // connection as members makes it.
-func Dial(members desktop.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), error) {
+func Dial(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), error) {
 	published, err := Published()
 	if err != nil {
 		return nil, err
@@ -100,12 +101,12 @@ func (r Root) SelectedClock() computerport.Clock {
 func (r Root) Publication(keep func(*operationsvc.Service)) publication.Dependencies {
 	return publication.Dependencies{Effects: r.Effects, Projection: r.Projection, Fence: r.Fence, State: r.State,
 		Claims: func(state publication.Gate, revoked func() bool) (publication.Claims, error) {
-			operations, err := operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+			operations, err := operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 			keep(operations)
 			return publication.ClaimFunc(r.Claim), err
 		},
 		Store: r.HeldStore(), Codec: connectordesktop.Digest{}, Identity: r.Identity,
-		Clock: r.SelectedClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
+		Clock: r.SelectedClock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: settingsdesktop.PublicationUnknown}
 }
 
@@ -113,7 +114,7 @@ func (r Root) Publication(keep func(*operationsvc.Service)) publication.Dependen
 func (r Root) Intents(root *publication.Service) (*intentsvc.Service, error) {
 	return intentsvc.New(intentsvc.Dependencies{Effects: r.Effects, State: r.State, Root: publication.Borrow(root), Claim: r.Claim,
 		Store: r.HeldStore(), Identity: r.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
-		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: r.intentRoute})
+		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: r.intentRoute})
 }
 
 // intentRoute selects the native route of one admission; Install publishes it

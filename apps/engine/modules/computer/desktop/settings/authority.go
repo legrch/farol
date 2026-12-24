@@ -14,7 +14,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
@@ -95,7 +95,7 @@ func (p Publisher) selected(ctx context.Context, in wire.ComputerAuthorityPublis
 // gate, in its original order: the wire value, the approval, then the other
 // owner's selection.
 func (p Publisher) prepare(ctx context.Context, in wire.ComputerAuthorityPublishRequest) (*publicationsvc.Prepared, error) {
-	if desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
+	if envelope.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	approval, err := ParseApproval(in.Approval, p.OwnerID, p.ComputerID)
@@ -144,7 +144,7 @@ func (s Source) Contract(ctx context.Context, requested wire.ComputerAuthorityPu
 // Composable refuses a root composition without an identified owner, Computer
 // and backend context, or without one of its concrete parts.
 func Composable(peer wire.Context, ownerID, computerID string, present ...bool) error {
-	if slices.Contains(present, false) || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || desktop.ValidateValue("Context", peer) != nil {
+	if slices.Contains(present, false) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || envelope.ValidateValue("Context", peer) != nil {
 		return workspacect.StoreUnavailable()
 	}
 	return nil
