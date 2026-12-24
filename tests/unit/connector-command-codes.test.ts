@@ -47,6 +47,8 @@ const inputs = new Set([
   "SECURE_MCP_WORKSPACE_LIMIT",
   "SECURE_MCP_WORKSPACE_REQUIRED",
 ]);
+// A record that was saved: the command goes on, and its success may carry it.
+const saved = "SETTINGS_SAVED_ACCESS_HELD";
 // Codes of the settings service that no write of the connector's records can
 // answer: they belong to folders and to serving.
 const folders = new Set([
@@ -107,7 +109,7 @@ function codesOf(file: string): string[] {
 function answers(files: readonly string[]): string[] {
   // A record that refuses is answered with the settings service's own code.
   const records = [...constants("app/services/settings").values()].filter(
-    (code) => !folders.has(code),
+    (code) => !folders.has(code) && code !== saved,
   );
   return [...new Set([...files.flatMap(codesOf), ...records])]
     .filter((code) => !inputs.has(code))
