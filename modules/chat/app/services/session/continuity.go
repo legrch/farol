@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
@@ -234,6 +235,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 	if result, done, err := c.replay(ctx, binding, operation, request); done {
 		return result, err
 	}
+	if err := c.overtake(ctx, binding, operation, request); err != nil {
+		return nil, err
+	}
 	source, err := c.source(ctx, binding, operation, request)
 	if err != nil {
 		return nil, SourceStoreFailed
@@ -323,6 +327,88 @@ func (c *Continuity) replay(ctx context.Context, binding session.Binding, operat
 // answers reports whether a checkpoint is the one of a request.
 func answers(c session.Envelope, r session.Request) bool {
 	return c.OperationID == r.OperationID && c.Source == r.Source && c.SourceBoundary == r.SourceBoundary
+}
+
+// settle settles the compaction a thread is left in, if it can be, so that
+// what comes next meets a phase with a rule of its own.
+func (c *Continuity) settle(ctx context.Context, binding session.Binding) {
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	if err == nil && found && current.Binding == binding && current.Operation != nil {
+		c.compaction.Settle(ctx, CompactCommand{Binding: binding, Request: current.Operation.Request})
+	}
+}
+
+// confirmedByHost reports a compaction past its offer: the host holds it.
+func confirmedByHost(s session.Session) bool {
+	return s.Operation != nil && s.Phase != session.HandoffOffered && finishable(s)
+}
+
+// finish takes an offered compaction the host took to its next epoch. It asks
+// for no summary and offers nothing: what is left is to retire the source.
+func (c *Continuity) finish(ctx context.Context, current session.Session, reference string) error {
+	earlier := CompactCommand{Binding: current.Binding, Request: current.Operation.Request}
+	id := current.Operation.CheckpointID
+	if current.Phase == session.HandoffOffered && id != nil {
+		c.confirmed(*id, reference)
+	}
+	compacted, err := c.compaction.Compact(ctx, earlier)
+	if err != nil || compacted.Session.Phase != session.Active {
+		return StateFailed
+	}
+	c.forget(ctx, earlier, id)
+	return nil
+}
+
+// forget drops what this process and the store keep beside a compaction that is
+// over. An original that stays is removed with its task.
+func (c *Continuity) forget(ctx context.Context, over CompactCommand, checkpointID *string) {
+	_ = c.deps.Store.DeleteSource(context.WithoutCancel(ctx), over.Binding, over.Request.OperationID)
+	if checkpointID != nil {
+		c.deps.Gate.Lock()
+		defer c.deps.Gate.Unlock()
+		delete(c.confirmations, *checkpointID)
+	}
+}
+
+// overtake ends an earlier compaction of the thread before the next one is
+// begun. One the host confirmed, or names in its history, is finished; a
+// history without its checkpoint shows that the host never will, so it is given
+// up, and no host sees two checkpoints of one epoch.
+func (c *Continuity) overtake(ctx context.Context, binding session.Binding, operation string, request session.HostCompaction) error {
+	var current session.Session
+	other := func() (bool, error) {
+		stored, found, err := c.deps.Store.Load(ctx, binding)
+		if err != nil {
+			return false, SourceStoreFailed
+		}
+		current = stored
+		return found && current.Binding == binding && current.Operation != nil &&
+			current.Operation.OperationID != operation, nil
+	}
+	if earlier, err := other(); !earlier {
+		return err
+	}
+	c.settle(ctx, binding)
+	if earlier, err := other(); !earlier {
+		return err
+	}
+	id := current.Operation.CheckpointID
+	named := id != nil && slices.Contains(session.Checkpoints(request.History), *id)
+	switch {
+	case confirmedByHost(current) || (current.Phase == session.HandoffOffered && named):
+		reference := ""
+		if id != nil {
+			reference = "host-" + digest(request.ThreadID, request.TurnID, *id)
+		}
+		return c.finish(ctx, current, reference)
+	case current.Unconfirmed():
+		given := CompactCommand{Binding: binding, Request: current.Operation.Request}
+		if c.compaction.GiveUp(ctx, given) != nil {
+			return StateFailed
+		}
+		c.forget(ctx, given, id)
+	}
+	return nil
 }
 
 // source is the kept original of an operation, kept now when there is none: it

@@ -111,7 +111,12 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     createLiveChatGptRoute,
     liveTaskRoutes,
     chatGptHomeUrl,
+    selectedTaskId: ports.selectedTaskId,
     setSelectedTaskId: ports.setSelectedTaskId,
+    selectionMoved: () => {
+      ports.applyLayout();
+      ports.publishLayout();
+    },
     // Every change of what is held passes here, an Agent's end and its
     // acknowledgement included: Go is told whether one still works.
     publishTasksState: () => {

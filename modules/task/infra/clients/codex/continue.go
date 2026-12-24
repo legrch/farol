@@ -10,7 +10,8 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// Continue starts one new vendor turn after the exact latest completed parent.
+// Continue starts one new vendor turn after the exact latest parent, however it
+// ended: completed, failed or interrupted.
 // The owning Task service must first persist a new intent with higher-epoch
 // admission and a new Farol turn. This producer never mints or advances either.
 func (c *Client) Continue(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
@@ -34,6 +35,9 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		!i.Expected.Complete(task.Codex) || !providerID(i.Expected.ThreadID) || !providerID(i.Expected.TurnID) ||
 		!task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
+	}
+	if !c.sendable(i) {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -75,7 +79,9 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		!equals(thread, "cwd", i.Binding.Writer.Path) || !equals(thread, "model", i.Binding.Model) {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
-	if !c.followupTurns(ctx, i.Expected, task.Reference{}) {
+	ended, ok := c.followupTurns(ctx, i.Expected, task.Reference{})
+	if !ok {
+		// The code keeps its first name: a parent that has not ended is refused.
 		return refused("CODEX_COMPLETED_PARENT_REQUIRED"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
@@ -95,6 +101,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if i.Binding.Effort != "" {
 		params["effort"] = i.Binding.Effort
 	}
+	nameMessage(params, i)
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
 	// changed parent conservatively; any failure from this point is uncertain.
 	if prepare != nil {
@@ -113,7 +120,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if err := publish(progress, ref); err != nil {
 		return uncertain()
 	}
-	if !c.followupTurns(ctx, i.Expected, ref) {
+	if after, ok := c.followupTurns(ctx, i.Expected, ref); !ok || after != ended {
 		return uncertain()
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
@@ -124,34 +131,39 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 
 // followupTurns checks the exact descending prefix, not an arbitrary matching
 // historical turn. A cursor is allowed: older history does not affect the pair.
-func (c *Client) followupTurns(ctx context.Context, parent, started task.Reference) bool {
+// It answers how the parent ended; a running or unrecognized status is none.
+func (c *Client) followupTurns(ctx context.Context, parent, started task.Reference) (task.Lifecycle, bool) {
 	limit := 1
 	if started != (task.Reference{}) {
 		limit = 2
 	}
 	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": parent.ThreadID, "cursor": nil, "limit": limit, "sortDirection": "desc", "itemsView": "notLoaded"})
 	if err != nil {
-		return false
+		return task.Unknown, false
 	}
 	rows, ok := array(m, "data", limit)
 	if !ok || len(rows) != limit {
-		return false
+		return task.Unknown, false
 	}
 	if _, _, ok := next(m); !ok {
-		return false
+		return task.Unknown, false
 	}
 	last, err := parse(rows[limit-1])
-	if err != nil || !equals(last, "id", parent.TurnID) || !equals(last, "status", "completed") {
-		return false
+	if err != nil || !equals(last, "id", parent.TurnID) {
+		return task.Unknown, false
+	}
+	ended, ok := turnLifecycle(last)
+	if !ok || !ended.Terminal() {
+		return task.Unknown, false
 	}
 	if limit == 2 {
 		first, err := parse(rows[0])
 		if err != nil || !equals(first, "id", started.TurnID) {
-			return false
+			return task.Unknown, false
 		}
 		if _, ok := turnLifecycle(first); !ok {
-			return false
+			return task.Unknown, false
 		}
 	}
-	return true
+	return ended, true
 }

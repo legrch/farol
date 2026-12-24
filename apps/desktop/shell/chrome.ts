@@ -8,7 +8,7 @@ import type {
 import type { WindowOpenOutcome } from "../window/policy";
 import type { StartupSplash, StartupSplashOptions } from "../window/splash";
 import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
-import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "../about-panel";
+import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "./about";
 import { DesktopUpdatesPanel } from "../updates-panel";
 import { aboutCommand, applicationMenu } from "./menu";
 import { createShellRequests, type ShellRequestPorts } from "./request";
@@ -126,6 +126,7 @@ export function createShellChrome(ports: ShellChromePorts) {
   }
 
   function showStartupSplash(): void {
+    if (startupSplash) return;
     openOwnerStartupSplash({
       windowMode: ports.windowMode,
       ownerBackgroundOnly: ports.ownerBackgroundOnly,

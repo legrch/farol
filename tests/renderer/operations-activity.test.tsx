@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "../../apps/desktop/renderer/operations-view";
 import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
+import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
@@ -470,6 +471,74 @@ it("shows actionable uncertainty without exposing unmapped codes in the status",
     expect(details.open).toBe(false);
     expect(details.querySelector("summary")?.textContent).toBe("Log details");
     expect(details.textContent).toContain("Unrecognized result codes: 1");
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+it("says on an unconfirmed Stop that it may be pressed again", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const stop: ActivityEntry = {
+    ...entries[1]!,
+    id: "stop",
+    kind: "connection.stop",
+    label: "connection stop",
+    target: {},
+    operation: null,
+    code: "CONNECTOR_STOP_UNCONFIRMED",
+  };
+  const snapshot = { ...c.getSnapshot(), activity: [stop] };
+  try {
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={snapshot}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("You may press Disconnect again");
+    expect(host.textContent).not.toContain("Do not repeat the action");
+    expect(unresolvedActions(snapshot).map((row) => row.cause)).toContain(
+      "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
+    );
+    // A later stop, start or repair leaves the old row nothing to ask for.
+    for (const kind of [
+      "connection.stop",
+      "connection.start",
+      "connection.repair",
+    ]) {
+      const later = {
+        ...snapshot,
+        activity: [
+          stop,
+          {
+            ...stop,
+            id: "later",
+            at: stop.at + 1,
+            kind,
+            outcome: "done" as const,
+            code: null,
+          },
+        ],
+      };
+      await act(async () =>
+        root.render(
+          <OperationsActivity snapshot={later} facade={{} as RendererFacade} />,
+        ),
+      );
+      const neutral =
+        "This earlier Stop was not confirmed. Check the current connection status.";
+      expect(host.textContent, kind).toContain(neutral);
+      expect(host.textContent, kind).not.toContain("Disconnect again");
+      expect(unresolvedActions(later).map((row) => row.cause)).toContain(
+        neutral,
+      );
+    }
   } finally {
     await act(async () => root.unmount());
     c.dispose();
@@ -987,4 +1056,45 @@ it("retains historical shell observations without hiding unknown command outcome
   } finally {
     c.dispose();
   }
+});
+it("promises a later result only for work that is still running", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const show = (row: ActivityEntry) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{ ...c.getSnapshot(), activity: [row] }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  try {
+    await show({ ...entries[2]!, inFlight: true });
+    expect(host.textContent).toContain("Waiting for the result");
+    // A start this window cannot vouch for: the core's own work never has
+    // inFlight, and an untrusted snapshot names no active lifecycle.
+    const id = "11111111-2222-4333-8444-555555555555";
+    await show({ ...entries[2]!, lifecycle: { id, phase: "started" } });
+    expect(host.textContent).not.toContain("Waiting for the result");
+    expect(host.textContent).not.toContain("No final result is recorded");
+    expect(host.textContent).toContain("The operation may still be running");
+    await show({ ...entries[2]!, lifecycle: { id, phase: "observed" } });
+    expect(host.textContent).toContain("No final result is recorded");
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+it("finds a row by the name it is shown under", () => {
+  expect(
+    activitySearchText({
+      ...entries[0]!,
+      kind: "computer_shell_start",
+      label: "Interrupted command: outcome unknown",
+    }),
+  ).toContain("interrupted command");
 });

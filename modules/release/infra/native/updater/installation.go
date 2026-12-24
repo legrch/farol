@@ -57,6 +57,19 @@ func (Installation) OpenRejection(ctx context.Context, f client.UpdaterFiles, bi
 	return rejected, nil
 }
 
+// Reopen launches the build an abandoned helper left installed.
+func (Installation) Reopen(ctx context.Context, c client.UpdaterConfig, build release.HelperBuild) error {
+	borrowed, err := files(c.Files)
+	if err != nil {
+		return err
+	}
+	return executionnative.Reopen(ctx, executionnative.Config{
+		PhaseLog: c.PhaseLog, Request: c.Request, Files: borrowed, Until: c.Until,
+		Reverify: c.Reverify, Unknown: c.Unknown, RetainUnknown: c.RetainUnknown,
+		RelaunchArguments: c.RelaunchArguments, MeasureSelf: c.MeasureSelf,
+	}, build)
+}
+
 // Install exposes the admitted installation runtime for one execution.
 func (Installation) Install(ctx context.Context, c client.UpdaterConfig, fn func(client.UpdaterRuntime) error) error {
 	borrowed, err := files(c.Files)

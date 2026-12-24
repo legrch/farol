@@ -49,6 +49,11 @@ func authorityFollowup(s Selection) FollowupQualification {
 		Kind: FollowupSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}
 }
 
+func authorityInterrupt(s Selection) InterruptQualification {
+	return InterruptQualification{Selection: s, Witness: InterruptSchemaWitness{
+		Kind: InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
+}
+
 func authorityRequest(s AuthoritySnapshot) task.Selection {
 	b := s.Selection.Binding
 	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
@@ -378,6 +383,53 @@ func TestSelectionAuthorityFollowupBindsFullOriginalSelection(t *testing.T) {
 	}
 	if reads, verifies := f.counts(); reads != 2 || verifies != 1 {
 		t.Fatal("valid follow-up missing current checks")
+	}
+}
+
+func TestSelectionAuthorityInterruptBindsFullOriginalSelection(t *testing.T) {
+	plain := authoritySnapshot()
+	granted := plain
+	granted.Interrupt = authorityInterrupt(plain.Selection)
+	a, _ := authorityFixture(t, granted)
+	if err := a.Recheck(context.Background(), granted.Selection.Binding); err != nil {
+		t.Fatal(err)
+	}
+	unbound := granted
+	unbound.Interrupt.Selection.SocketPath = "/cpu/other.sock"
+	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("unbound interrupt grant accepted", err)
+	}
+	// A lifetime keeps the right it was sealed with: withdrawing or adding
+	// stop is a change of the publication like any other.
+	for name, c := range map[string]struct{ sealed, current AuthoritySnapshot }{"withdrawn": {granted, plain}, "added": {plain, granted}} {
+		t.Run(name, func(t *testing.T) {
+			a, f := authorityFixture(t, c.sealed)
+			f.change(func(s *AuthoritySnapshot) { *s = c.current })
+			if err := a.Recheck(context.Background(), plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+				t.Fatal("changed stop right authorized", err)
+			}
+		})
+	}
+}
+
+func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
+	plain := authoritySnapshot()
+	proven := plain
+	proven.Message = messageQualification(plain.Selection)
+	a, _ := authorityFixture(t, proven)
+	if err := a.Recheck(context.Background(), proven.Selection.Binding); err != nil {
+		t.Fatal(err)
+	}
+	// The proof moves with a route that is bound to the snapshot, and only then.
+	if moved := proven.WithRoute("another-host", "/cpu/scratch"); moved.Message.Selection != moved.Selection {
+		t.Fatal("route left the message proof behind")
+	}
+	unbound := proven
+	unbound.Message.Selection.SocketPath = "/cpu/other.sock"
+	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("unbound message proof accepted", err)
 	}
 }
 

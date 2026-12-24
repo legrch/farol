@@ -46,8 +46,8 @@ const batchBytes = 28 * 1024;
 const identifierBound = 16384;
 // How many operations under way a report names.
 const reportedLifecycles = 4096;
-// A request that times out ends the whole pipe, so a log call gets as long as
-// the pipe allows anything.
+// Losing a log call that records something ends the client (bridge/client.ts), so
+// each gets as long as the client allows anything.
 const callMs = 30000;
 // How soon a request that was not taken is asked again while a caller waits.
 const retakeMs = 25;

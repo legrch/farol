@@ -10,6 +10,7 @@ import (
 	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -77,6 +78,26 @@ func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, tur
 		return nil, err
 	}
 	return ingress, nil
+}
+
+// ChatCodex is the provider of a Chat turn's task in a profile lifetime. The
+// lifetime's write hook refuses a stop of such a task, and an admitted stop that
+// is never sent stays unknown for good, so none is advertised. Whoever stops
+// tasks of its own composes its service over the client itself. An absent
+// provider stays absent.
+func ChatCodex(provider Codex) Codex {
+	if Missing(provider) {
+		return provider
+	}
+	return chatCodex{provider}
+}
+
+type chatCodex struct{ Codex }
+
+func (c chatCodex) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
+	out, err := c.Codex.Supports(ctx, binding)
+	out.Cancel = false
+	return out, err
 }
 
 // Retire closes a lifetime. An absent one has nothing to retire.

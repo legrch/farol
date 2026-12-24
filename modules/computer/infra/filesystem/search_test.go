@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -28,21 +29,21 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
 	s := pureSearch(t, "hit")
 	text := "first\r\nhit\v🌊\u2028same\r\n" + strings.Repeat("🌊", 700) + "hit" + strings.Repeat("Ж", 50) + "\n"
-	if err := s.lines("Note with spaces 🌊.md", text); err != nil {
+	if err := s.lines("Note with spaces 🌊.md", []byte(text)); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.result.Matches) != 2 || s.result.Matches[0].Line != 2 || s.result.Matches[0].Text != "hit�🌊\u2028same" || s.result.Matches[0].Truncated || s.result.Matches[1].Line != 3 || !s.result.Matches[1].Truncated || len([]rune(s.result.Matches[1].Text)) != 500 || !strings.Contains(s.result.Matches[1].Text, "hit") {
 		t.Fatalf("line/excerpt %+v", s.result)
 	}
 	s = pureSearch(t, "^")
-	if err := s.lines("empty.md", ""); err != nil || len(s.result.Matches) != 0 {
+	if err := s.lines("empty.md", nil); err != nil || len(s.result.Matches) != 0 {
 		t.Fatal("empty input had a line")
 	}
-	if err := s.lines("lines.md", "\n\n"); err != nil || len(s.result.Matches) != 2 {
+	if err := s.lines("lines.md", []byte("\n\n")); err != nil || len(s.result.Matches) != 2 {
 		t.Fatal("phantom final LF hit or lost empty lines")
 	}
 	s = pureSearch(t, "hit")
-	s.lines("long.md", strings.Repeat("a", 600)+"hit"+strings.Repeat("b", 100))
+	s.lines("long.md", []byte(strings.Repeat("a", 600)+"hit"+strings.Repeat("b", 100)))
 	if !strings.Contains(s.result.Matches[0].Text, "hit") {
 		t.Fatal("long line hid match")
 	}
@@ -50,28 +51,28 @@ func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
 func TestSearchPureLimitsAreIndependent(t *testing.T) {
 	for _, n := range []int{100, 101} {
 		s := pureSearch(t, "hit")
-		s.lines("note.md", strings.Repeat("hit\n", n))
+		s.lines("note.md", []byte(strings.Repeat("hit\n", n)))
 		if len(s.result.Matches) != 100 || s.result.ResultLimited != (n > 100) || s.result.ScanLimited {
 			t.Fatalf("result limit n=%d %+v", n, s.result)
 		}
 	}
 	s := pureSearch(t, "hit")
 	s.output = searchOutputBytes - 1
-	s.lines("note.md", "hit")
+	s.lines("note.md", []byte("hit"))
 	if !s.result.ResultLimited || s.result.ScanLimited || len(s.result.Matches) != 0 {
 		t.Fatal("lost serialized-byte ceiling")
 	}
 	s = pureSearch(t, "hit")
-	s.lines("first.md", "hit")
+	s.lines("first.md", []byte("hit"))
 	s.deadline = time.Now().Add(-time.Second)
-	if err := s.lines("note.md", "hit"); err != nil || len(s.result.Matches) != 1 || !s.result.ScanLimited || s.result.ResultLimited || !s.stop {
+	if err := s.lines("note.md", []byte("hit")); err != nil || len(s.result.Matches) != 1 || !s.result.ScanLimited || s.result.ResultLimited || !s.stop {
 		t.Fatalf("deadline lost what was found or became absence: %+v %v", s.result, err)
 	}
 	s = pureSearch(t, "hit")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	s.ctx = ctx
-	expectCode(t, s.lines("note.md", "hit"), "WORKSPACE_REQUEST_CANCELLED")
+	expectCode(t, s.lines("note.md", []byte("hit")), "WORKSPACE_REQUEST_CANCELLED")
 }
 
 type searchPureNames struct{ names []string }
@@ -365,6 +366,24 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "empty.md", Pattern: "^"})
 	if err != nil || out.Matches == nil || len(out.Matches) != 0 {
 		t.Fatalf("empty file: %+v %v", out, err)
+	}
+}
+
+// The engine's places are counted in files: a search holds the one it reads
+// once, however long its lines are, and copies only what it reports.
+func TestSearchNativeHoldsAFileOnce(t *testing.T) {
+	d := fixture(t)
+	w := New(d.Root + "-home")
+	put(t, d, "long.md", []byte(strings.Repeat("a", searchFileBytes-4)+"hit\n"))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "long.md", Pattern: "hit"})
+	runtime.ReadMemStats(&after)
+	if err != nil || len(out.Matches) != 1 || !out.Matches[0].Truncated {
+		t.Fatalf("search: %+v %v", out, err)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > searchFileBytes*5/4 {
+		t.Fatalf("a search of a %d byte file allocated %d", searchFileBytes, allocated)
 	}
 }
 func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {

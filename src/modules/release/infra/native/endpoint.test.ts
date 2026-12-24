@@ -30,6 +30,10 @@ describe("update endpoints", () => {
   it("classifies the api and release asset urls exactly", () => {
     expect(initialKind(GITHUB_RELEASES_API)).toBe("api");
     expect(initialKind(asset)).toBe("asset");
+    expect(initialKind(`${GITHUB_RELEASES_API}&page=2`)).toBe("api");
+    expect(initialKind(`${GITHUB_RELEASES_API}&page=10`)).toBe("api");
+    for (const bad of ["&page=1", "&page=11", "&page=02", "&page=2&x=1"])
+      expect(initialKind(`${GITHUB_RELEASES_API}${bad}`)).toBeNull();
     expect(initialKind(`${asset}?x=1`)).toBeNull();
     expect(initialKind(asset.replace("github.com", "evil.example"))).toBeNull();
     expect(initialKind(asset.replace("/v1.2.3/", "/1.2.3/"))).toBeNull();

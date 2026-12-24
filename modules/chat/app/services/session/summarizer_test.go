@@ -411,9 +411,9 @@ func TestSummaryTurns(t *testing.T) {
 			w.traces.fail = "put possible_send"
 			w.want(w.request(), session.ReceiptUnknown, unresolved, 0, true)
 			w.traces.fail = ""
-			// The record still says nothing left. The fence waits for the
-			// restart to reconcile it, as the TypeScript driver's did.
-			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, true)
+			// The record still says nothing left, so the next ask takes the
+			// request back, fence and all.
+			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, false)
 		},
 		"a prepared attempt was never sent": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)
@@ -436,14 +436,19 @@ func TestSummaryTurns(t *testing.T) {
 			}
 		},
 		"nothing is sent without a prompt, a page, a record or a fence": func(t *testing.T) {
-			for code, arrange := range map[string]func(*turns){
-				"HOST_CHECKPOINT_INVALID": func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" },
-				summarySourceAbsent:       func(w *turns) { w.pages.gone = true },
-				summaryStoreFailed:        func(w *turns) { w.traces.fail = "put prepared" },
+			for code, arranged := range map[string]struct {
+				outcome session.Outcome
+				arrange func(*turns)
+			}{
+				// Only the check refuses; a page or a record that is not there
+				// now may be there for the next request.
+				"HOST_CHECKPOINT_INVALID": {session.ReceiptBlocked, func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" }},
+				summarySourceAbsent:       {session.ReceiptNotSubmitted, func(w *turns) { w.pages.gone = true }},
+				summaryStoreFailed:        {session.ReceiptNotSubmitted, func(w *turns) { w.traces.fail = "put prepared" }},
 			} {
 				w := newTurns(t, session.RetainedAgent)
-				arrange(w)
-				w.want(w.request(), session.ReceiptBlocked, code, 0, false)
+				arranged.arrange(w)
+				w.want(w.request(), arranged.outcome, code, 0, false)
 				if len(w.traces.attempts) != 0 {
 					t.Fatal(code, w.traces.attempts)
 				}
@@ -564,7 +569,7 @@ func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
 		"the page":                  {func(w *turns) { w.pages.openErr = client.ErrAskLost }, unsentThen},
 		"the raise of the fence":    {func(w *turns) { w.fence.unheard = true }, unsentThen},
 		"a submit never taken":      {func(w *turns) { w.pages.sendErr = client.ErrAskUntaken }, unsentThen},
-		"a submit taken and lost":   {func(w *turns) { w.pages.sendErr = client.ErrAskLost }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 0}},
+		"a submit taken and lost":   {func(w *turns) { w.pages.sendErr = client.ErrAskLost }, unsentThen},
 		"a submit lost once noted":  {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskLost, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
 		"an untaken one once noted": {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskUntaken, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
 	}
@@ -600,6 +605,28 @@ func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
 			}
 			if w.pages.sends != c.want.sends {
 				t.Fatal(w.pages.sends)
+			}
+		})
+	}
+}
+
+// Observing a request of which nothing left clears all that its ask holds, so a
+// later ask sends it.
+func TestObservingAnUnsentAskLeavesNothingHeld(t *testing.T) {
+	for name, recorded := range map[string]bool{"an attempt still prepared": true, "no attempt": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.s.dispatched[keyOf(binding, "operation-1")] = true
+			w.fence.raised["operation-1"] = true
+			if recorded {
+				w.traces.attempts["operation-1"] = session.Attempt{
+					OperationID: "operation-1", Binding: binding, Source: session.RetainedAgent,
+					SourceBoundary: "boundary-1", Phase: session.Prepared,
+				}
+			}
+			w.want(w.observe(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, false)
+			if got := w.request(); got.Outcome != session.ReceiptCompleted || w.pages.sends != 1 {
+				t.Fatal(got, w.pages.sends)
 			}
 		})
 	}

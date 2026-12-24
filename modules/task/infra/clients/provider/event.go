@@ -82,6 +82,27 @@ func eventString(m map[string]json.RawMessage, key string) string {
 	_ = json.Unmarshal(m[key], &s)
 	return s
 }
+
+// CommandExit is the one reading of the exit code of a command item, announced
+// or stored. A command that ran to an end is completed, or failed when its code
+// is not zero, and the code is an integer 0 to 255. A declined or running one has
+// none. Codex 0.177.4 also marks a command it could not start failed and gives it
+// -1, which is no exit code.
+func CommandExit(item map[string]json.RawMessage) (int, bool) {
+	var code int
+	status := eventString(item, "status")
+	if status != "completed" && status != "failed" || !codeGiven(item) ||
+		json.Unmarshal(item["exitCode"], &code) != nil || code < 0 || code > 255 {
+		return 0, false
+	}
+	return code, true
+}
+
+// codeGiven reports an exit code field that is there and not null.
+func codeGiven(item map[string]json.RawMessage) bool {
+	raw := bytes.TrimSpace(item["exitCode"])
+	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
+}
 func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	if len(raw) == 0 || len(raw) > 65536 || !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 || strictEventJSON(raw) != nil {
 		return task.ExecutionEvent{}, task.ErrInvalid
@@ -153,12 +174,15 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 				e.Kind = task.ToolStarted
 				if method == "item/completed" {
 					e.Kind = task.ToolFinished
-					if eventString(item, "type") == "commandExecution" && eventString(item, "status") == "completed" && !bytes.Equal(bytes.TrimSpace(item["exitCode"]), []byte("null")) && len(item["exitCode"]) > 0 {
-						if json.Unmarshal(item["exitCode"], &e.ExitCode) != nil || e.ExitCode < 0 || e.ExitCode > 255 {
+					if eventString(item, "type") == "commandExecution" {
+						if code, ok := CommandExit(item); ok {
+							e.ExitCode, e.HasExitCode, e.Source = code, true, task.ToolReceiptEvidence
+						} else if eventString(item, "status") == "completed" && codeGiven(item) {
+							// A completed command ran, so anything else there is a broken
+							// frame. A failed one may carry no code, and refusing it would
+							// end the connection.
 							return e, task.ErrInvalid
 						}
-						e.HasExitCode = true
-						e.Source = task.ToolReceiptEvidence
 					}
 				}
 			case "agentMessage":

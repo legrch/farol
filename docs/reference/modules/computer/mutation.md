@@ -3,9 +3,9 @@
 Status: source-only implementation in the `computer-write` writer based on full
 `829bb0fb368734daa14566b4cc3b1f25019a9036` (unaccepted dependency). No root
 registration, common schema/generated change, durable journal implementation,
-TS/Python executor retirement, package, installation or live qualification is
-included. Lead owns canonical native/race/aggregate checks, cumulative review,
-commit and integration. Existing refused/unknown operations remain frozen.
+package, installation or live qualification is included. Lead owns canonical
+native/race/aggregate checks, cumulative review, commit and integration.
+Existing refused/unknown operations remain frozen.
 
 ## Selected execution and durable intent
 

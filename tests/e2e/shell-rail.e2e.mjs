@@ -230,6 +230,13 @@ try {
   ({ deriveSurfaceLayout } = createRequire(import.meta.url)(
     path.join(temp, "native-layout.cjs"),
   ));
+  await build({
+    entryPoints: ["tests/support/electron.mjs"],
+    outfile: path.join(temp, "support.cjs"),
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+  });
   const bootstrap = shellRailFixture(true);
   await fs.writeFile(
     path.join(temp, "preload.cjs"),
@@ -253,17 +260,22 @@ contextBridge.exposeInMainWorld('shellRailTest',{
  toggle:()=>listeners.get('action')?.({action:'toggle-sidebar',source:'sidebar-command',eventId:'11111111-1111-4111-8111-'+String(++sequence).padStart(12,'0'),authWindowGeneration:null})
 });`,
   );
+  // Under a virtual display a hidden window may never paint the frame a
+  // screenshot waits for. Rendering offscreen paints it, still unshown.
   await fs.writeFile(
     path.join(temp, "main.cjs"),
     `
 const {app,BrowserWindow}=require('electron');const path=require('node:path');
+require('./support.cjs').keepDictionaryLocal(app);
 process.on('uncaughtException',e=>{console.error(e);app.exit(1)});
 app.setPath('userData',path.join(__dirname,'profile'));app.commandLine.appendSwitch('force-device-scale-factor','1');
-app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,show:false,frame:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,backgroundThrottling:false}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e)=>e.preventDefault());await w.loadFile(path.join(__dirname,'shell.html'));});app.on('window-all-closed',()=>app.quit());`,
+app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,show:false,frame:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,backgroundThrottling:false,offscreen:process.platform==='linux'}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e)=>e.preventDefault());await w.loadFile(path.join(__dirname,'shell.html'));});app.on('window-all-closed',()=>app.quit());`,
   );
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(temp, "main.cjs")],
+    // Playwright turns the sandbox off on Linux unless it is told otherwise.
+    chromiumSandbox: true,
     timeout: 30000,
   });
   const child = app.process();
@@ -296,10 +308,19 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   await page
     .getByRole("button", { name: "Continue setup", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Check sign-in", exact: true })
-    .click();
+  // The retained ChatGPT page reports that it loaded. The app then reads the
+  // signed-in document and saves the account check itself.
+  await page.evaluate(() =>
+    window.shellRailTest.emit("route", { state: "loaded" }),
+  );
   await page.getByText("✓ Sign-in checked", { exact: true }).waitFor();
+  assert.equal(
+    (await page.evaluate(() => window.shellRailTest.calls())).filter(
+      (kind) => kind === "chatgpt.verify",
+    ).length,
+    1,
+    "one automatic account check",
+  );
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page
@@ -348,12 +369,22 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
     "Setup",
   );
   assert.equal(await page.locator(".setup-progress").count(), 1);
-  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
+  // A completed last step offers the optional test and nothing sends by itself.
+  await page
+    .getByRole("button", { name: "Test in ChatGPT", exact: true })
+    .waitFor();
+  assert.deepEqual(
+    (await page.evaluate(() => window.shellRailTest.calls())).filter((kind) =>
+      kind.startsWith("connector."),
+    ),
+    [],
+  );
   await page
     .locator(".rail")
     .getByRole("button", { name: "Home", exact: true })
     .click();
-  await page.getByText(`${productName} is working`, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Connected", exact: true }).waitFor();
+  assert.equal(await page.locator(".home-setup-card").count(), 0);
   await page.evaluate(() => {
     window.shellRailTest.emit("tasks", {
       revision: 1,
@@ -496,7 +527,17 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
     .getByRole("button", { name: "Home", exact: true })
     .click();
   const callsBefore = await page.evaluate(() => window.shellRailTest.calls());
-  await page.getByRole("button", { name: "Check now", exact: true }).click();
+  await page.getByText("Connection details", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Check local connection", exact: true })
+    .click();
+  await page.waitForFunction(
+    (count) =>
+      window.shellRailTest
+        .calls()
+        .filter((kind) => kind === "connector.check-health").length > count,
+    callsBefore.filter((kind) => kind === "connector.check-health").length,
+  );
   assert.equal(
     (await page.evaluate(() => window.shellRailTest.calls())).filter(
       (k) => k === "connector.check-health",
@@ -504,7 +545,7 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
     callsBefore.filter((k) => k === "connector.check-health").length + 1,
   );
   report.checks.push(
-    "Check now calls the existing health command exactly once",
+    "Check local connection calls the existing health command exactly once",
   );
   await page.evaluate(() =>
     window.shellRailTest.emit("event", {
@@ -619,8 +660,17 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   report.cleanup = "owned Electron exited 0; disposable profile removed";
 } catch (error) {
   if (page) {
-    console.error(await page.locator("body").innerText());
-    await page.screenshot({ path: path.join(output, "failure.png") });
+    // Neither a dead page nor a failed screenshot may replace the failure that
+    // they describe.
+    console.error(
+      await page
+        .locator("body")
+        .innerText()
+        .catch((cause) => cause.message),
+    );
+    await page
+      .screenshot({ path: path.join(output, "failure.png") })
+      .catch((cause) => console.error(cause.message));
   }
   console.error(errors);
   throw error;

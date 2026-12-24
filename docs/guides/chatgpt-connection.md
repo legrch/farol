@@ -28,7 +28,7 @@ Use [Troubleshooting](troubleshooting.md) for a mismatch and [Recovery](recovery
 
 ## Manual tests in ChatGPT
 
-The ChatGPT toolbar offers **Test connection** and **Deep test** as requests in the current chat. Farol checks the selected app and the existing draft before requesting one Send; **Send requested** confirms the click acknowledgement, while the response and its diagnostic findings appear in ChatGPT. Starting or running a manual test does not itself change the verified Setup receipt or connection status; a real connection change remains visible. If Send cannot be confirmed, check the chat before starting a new test.
+The ChatGPT toolbar offers **Ping** and, under **More checks**, **Full check** and **Previous check results**. **Ping** sends one short message in a temporary chat using Instant and says whether ChatGPT reached this Mac; like the Setup test, a confirmed Ping can record the check for the current settings. **Full check** asks in the current chat. Farol checks the selected app and the existing draft before requesting one Send; **Send requested** confirms the click acknowledgement, while the response and its diagnostic findings appear in ChatGPT. A Full check does not itself change the verified Setup receipt or connection status; a real connection change remains visible. If Send cannot be confirmed, check the chat before starting a new check.
 
 **Activity** shows requests by default. Select **System** to inspect background connection observations or **All** to see both. A terminal process record displays its exit separately from the fact that the observation was recorded; expand the entry for its details.
 

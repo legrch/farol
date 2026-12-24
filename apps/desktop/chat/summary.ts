@@ -13,6 +13,8 @@ import {
 } from "../bridge/session";
 import type { ChatSessionAsk, Json } from "../bridge/wire";
 import {
+  boundedHistory,
+  carriesCheckpoint,
   summaryHistory,
   type HostCheckpointContent,
 } from "../provider/continuity";
@@ -70,23 +72,42 @@ export type CheckpointShapeIsExact = MustBeTrue<
     : false
 >;
 
+// The checkpoint is in the prompt already, spelled out.
+const CHECKPOINT_STANDS_HERE = {
+  type: "message",
+  role: "user",
+  content: "[Farol: the previous checkpoint stands here.]",
+};
+
 function summaryPrompt(
   ask: ChatSessionAsk,
   history: readonly unknown[],
   contentBytes: number,
+  budget: number,
 ): Readonly<{ prompt: string }> | Readonly<{ code: string }> {
   const carried = summaryHistory(history, contentBytes);
   if (carried.code) return { code: carried.code };
-  return {
-    prompt: composeSummaryPrompt({
+  const compose = (items: readonly unknown[]) =>
+    composeSummaryPrompt({
       source: ask.source as Parameters<
         typeof composeSummaryPrompt
       >[0]["source"],
       sourceBoundary: ask.boundary ?? "",
       previousCheckpoint: carried.checkpoint?.content ?? null,
-      history,
-    }),
-  };
+      history: items,
+    });
+  // A retained conversation may not have had the older items (a thread begun
+  // elsewhere, a turn refused as too large), so it gets the whole room too.
+  const shown = boundedHistory(
+    history.map((item) =>
+      carriesCheckpoint(item) ? CHECKPOINT_STANDS_HERE : item,
+    ),
+    budget - compose([]).length,
+    (item) => JSON.stringify(item).length,
+  );
+  return shown
+    ? { prompt: compose(shown) }
+    : { code: "COMPACTION_BUDGET_EXCEEDED" };
 }
 
 const shownUrl = (route: ContextSummaryRoute): string | null =>
@@ -171,6 +192,7 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
       ask,
       await link.history(),
       options.contentBytes(),
+      budget,
     );
     if ("code" in prepared) return { code: prepared.code };
     return promptWithinBudget(prepared.prompt, budget)
@@ -197,7 +219,12 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
     if (shownUrl(route) !== (ask.url ?? null)) {
       return { state: "not_submitted", code: "SUMMARY_SOURCE_MOVED" };
     }
-    const prepared = summaryPrompt(ask, history, options.contentBytes());
+    const prepared = summaryPrompt(
+      ask,
+      history,
+      options.contentBytes(),
+      budget,
+    );
     if ("code" in prepared) {
       return { state: "not_submitted", code: prepared.code };
     }
@@ -244,7 +271,12 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
   ): Promise<ContextReply> {
     const history = await link.history();
     const route = pages.get(ask.operation ?? "")?.route;
-    const prepared = summaryPrompt(ask, history, options.contentBytes());
+    const prepared = summaryPrompt(
+      ask,
+      history,
+      options.contentBytes(),
+      budget,
+    );
     if (
       !route?.observeReadonlyTask ||
       !("prompt" in prepared) ||

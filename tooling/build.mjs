@@ -225,7 +225,7 @@ await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: ["apps/desktop/computer-mcp/main.ts"],
+    entryPoints: ["apps/desktop/mcp/main.ts"],
     outfile: "_output/build/app/computer-mcp.cjs",
     platform: "node",
     format: "cjs",

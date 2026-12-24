@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
-import { leaseAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   validate,
@@ -391,7 +391,9 @@ export class ConnectorMutationBridge {
           body as unknown as Json,
           {
             id: current.requestId,
-            timeoutMs: current.timeoutMs ?? leaseAnswerMillis,
+            ...(current.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: current.timeoutMs }),
             ...(kind === "read" ? {} : { operationId }),
           },
         ),
@@ -524,11 +526,22 @@ export class ConnectorMutationBridge {
           : {}),
       });
     } catch (error) {
-      return failure(
-        error instanceof BridgeError ? error.state : "unknown",
+      // The connector refuses a repeat of a request it still waits for: that
+      // one may be running, so the repeat is no refusal of the operation.
+      if (
+        error instanceof BridgeError &&
+        error.code === "duplicate_operation_id"
+      )
+        return failure("unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN");
+      const code =
         error instanceof BridgeError && safeCode(error.code)
           ? error.code
-          : "invalid_connector_mutation_response",
+          : "invalid_connector_mutation_response";
+      if (neverWritten(error))
+        return failure(kind === "read" ? "unavailable" : "refused", code);
+      return failure(
+        error instanceof BridgeError ? error.state : "unknown",
+        code,
       );
     }
   }

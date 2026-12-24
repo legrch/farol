@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./client.ts";
 import {
   ConnectorProcessBridge,
   connectorProcessMethods,
@@ -173,7 +173,6 @@ it.each(kinds)(
       },
       {
         id: call.requestId,
-        timeoutMs: 18_000,
         ...(kind === "read"
           ? {}
           : { operationId: kind === "start" ? "original" : "cancellation" }),
@@ -588,6 +587,20 @@ describe.each(kinds)("%s crossed replies", (kind) => {
     request.mockRejectedValueOnce(error);
     expect(await invoke(bridge, kind)).toMatchObject({
       status: "unknown",
+      retry: "never",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  // Only where no byte of it was written to Go's socket.
+  it.each([
+    new RequestNotSentError(),
+    new BridgeError("unavailable", "connector_unavailable"),
+  ])("says that nothing was done for a call never sent (%s)", async (error) => {
+    const { bridge, request } = setup(kind);
+    request.mockRejectedValueOnce(error);
+    expect(await invoke(bridge, kind)).toMatchObject({
+      status: kind === "read" ? "unavailable" : "refused",
+      code: error.code,
       retry: "never",
     });
     expect(request).toHaveBeenCalledTimes(1);

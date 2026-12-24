@@ -37,6 +37,10 @@ export function updateVersionLabel(version: string): string {
 /** Presentation only; the release owner still rechecks every command. */
 export function updateCheckAllowed(update: InstalledUpdateView): boolean {
   return (
+    // The window's own failed read of the status: a check reads it again.
+    (update.phase === "unavailable" &&
+      (update.code === "UPDATE_STATUS_UNAVAILABLE" ||
+        update.code === "UPDATE_STATE_INVALID")) ||
     update.phase === "idle" ||
     update.phase === "available" ||
     (update.phase === "failed" && !update.recoveryRequired) ||

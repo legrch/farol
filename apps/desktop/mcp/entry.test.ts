@@ -128,6 +128,8 @@ vi.mock("../bridge/connector", () => ({
     }
   },
 }));
+// The process's own stdin is the test runner's here.
+vi.mock("./lines", () => ({ boundedStdio: () => undefined }));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     expect(ports.operationsLabels).toHaveBeenCalledOnce();
@@ -282,6 +284,15 @@ beforeEach(() => {
     (() => undefined) as () => never,
   );
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  // Taken at once: the exit waits until stdout has let go of what was written.
+  vi.spyOn(process.stdout, "write").mockImplementation(((
+    _chunk: unknown,
+    ...rest: unknown[]
+  ) => {
+    const taken = rest.at(-1);
+    if (typeof taken === "function") taken();
+    return true;
+  }) as typeof process.stdout.write);
   closeHandlers = spy("closeHandlers");
   waitForHandlers = spy("waitForHandlers");
   leave = spy("leave");
@@ -293,6 +304,16 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
+it.each([false, true])(
+  "offers a coding tool only where the handshake names its method: %s",
+  async (named) => {
+    ports.capabilities = named ? ["task.handoff.catalogue"] : [];
+    await runGoComputerMcp("/private/tmp/farol-runtime-fixture/launch.json");
+    expect(
+      ports.toolNames.filter((name) => name.startsWith("coding_")),
+    ).toEqual(named ? ["coding_project_list"] : []);
+  },
+);
 it.each([false, true])(
   "gates status on the completed endpoint handshake: %s",
   async (supported) => {

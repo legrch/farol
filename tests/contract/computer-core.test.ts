@@ -261,15 +261,11 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
     try {
       await expect(
         client.request("computer.workspace.read", body(request), {
-          timeoutMs: 200,
+          deadlineAtMillis: Date.now() + 200,
         }),
       ).rejects.toMatchObject({ state: "unknown", code: "response_timeout" });
-      await expect(
-        client.request("computer.workspace.read", body(request)),
-      ).rejects.toMatchObject({
-        state: "unavailable",
-        code: "backend_unavailable",
-      });
+      // The read ended alone: the client goes on, and asks for it no more.
+      expect(client.verifiedContext.profileId).toBe("k1-disposable");
     } finally {
       await client.close();
     }
