@@ -207,3 +207,33 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 		t.Fatal(string(index), err)
 	}
 }
+
+// One segment that cannot be indexed, for its mode or for its side file, must
+// not stop the log from being cut: it would grow without end.
+func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
+	for name, damage := range map[string]func(segment string) error{
+		"another mode": func(segment string) error { return os.Chmod(segment, 0o640) },
+		"side file not written": func(segment string) error {
+			return os.Mkdir(segment+".index.json", 0o700)
+		},
+	} {
+		directory := private(t)
+		r := New(directory, audit.Kept, clockAt(start))
+		for n, at := range []int64{start - 31*audit.Day.Milliseconds(), start} {
+			if err := r.Append([]audit.Entry{entryAt(n, at)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		written := segments(t, directory)
+		if len(written) != 2 {
+			t.Fatal(name, written)
+		}
+		if err := damage(written[1]); err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Prune()
+		if left := segments(t, directory); !slices.Equal(left, written[1:]) {
+			t.Error(name, left)
+		}
+	}
+}
