@@ -811,7 +811,7 @@ describe("the executable root Go architecture boundary", () => {
       file: "transport",
       detail: "Inbound adapters live in modules, shared mechanics in kits",
     };
-    const files = { "transport/desktop/server.go": source() };
+    const files = { "transport/desktop/server.go": "package desktop\n" };
     const lasting = check({
       ...files,
       [enforcementFile]: enforcement({ baseline: [row] }),
