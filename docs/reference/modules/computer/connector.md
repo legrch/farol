@@ -1067,10 +1067,11 @@ ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
 period (30 seconds) it asks only whether the lock is held, at most 20 times.
 Once it is free it runs that Stop, with Farol's resume held back until the
 record. It starts nothing. The Stop is recorded as the owner's where the owner's
-is owed, also with an update's in between, and otherwise settles the unknown
-runtime alone. A command of the owner or Quit cancels the debt, and so does a
-start begun after the answer that sent or wrote something; one still under way
-is asked about again. Quit first records the owner's Stop that was owed where
+is owed, also with an update's in between or beside it, and otherwise settles the
+unknown runtime alone. An owner's Stop which joins one under way saves the
+unknown runtime as his own does. A command of the owner or Quit cancels the
+debt, and so does a start begun after the answer that sent or wrote something;
+one still under way is asked about again. Quit first records the owner's Stop that was owed where
 its own halt is confirmed, and waits for nothing more; where it is not, the next
 launch finds the saved unknown and does not give the connection back. `observe`
 says `earlierClient`: `closing` while it asks, `open` after the last question,
