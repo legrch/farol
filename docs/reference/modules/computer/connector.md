@@ -257,10 +257,10 @@ written:
   for as long as the system takes to wake the anchor, milliseconds that Farol
   does not bound. The next core cannot ask about it, for it learns the tunnel's
   folder only later, from the desktop, and no record names the anchor's group. No
-  second client starts in that moment by itself: settling resumes nothing, so the
-  owner has to ask for the connection, and opening the core and publishing take
-  longer. The desktop starts every core fresh; a start in the other mode settles
-  nothing. A write that fails leaves the unknown for the next fresh start.
+  second client starts in that moment: a start first takes the
+  [lock of the client](#tunnel-client-process) the lost core left. The desktop
+  starts every core fresh; a start in the other mode settles nothing. A write
+  that fails leaves the unknown for the next fresh start.
 - A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
   the start owner holds no effect without a known end. Quit records nothing, so
   the next start settles.
@@ -897,6 +897,17 @@ A start that fails after the spawn ends the group first: proven gone is
 readiness time that is left. The key reaches the client only as a
 `file:` reference. The executable is verified by digest before each use and then
 run by path, so a file replaced between the check and the launch is not detected.
+
+A core that is killed gives up its own locks before its anchor has ended the
+group. So each client inherits the lock of `client.lock` in the private root,
+through the anchor, and the core closes its own copy after the spawn: the lock is
+taken while the client, or anything it started that inherited the descriptor,
+lives. A start takes it before the spawn and waits up to five seconds for an
+earlier client to end. A Stop or a Quit ends the wait. After the five seconds
+nothing is spawned and the start is of unknown outcome, because whether that
+client ever ends is not known; a later start asks the lock again. The file is
+never removed, and no process number is read or kept. A `Stop` of a supervisor
+that owns no tunnel does not ask the lock.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

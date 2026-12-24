@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -25,10 +26,35 @@ import (
 	"github.com/legrch/farol/modules/computer/domain"
 )
 
-// anchorMode turns this test binary into the anchor process.
-const anchorMode = "tunnel-anchor-test"
+// anchorMode turns this test binary into the anchor process. lateAnchorMode is
+// an anchor that hears of the loss of its owner only once the file "release"
+// exists, and ownerMode is a backend that owns one tunnel until it is killed.
+const (
+	anchorMode     = "tunnel-anchor-test"
+	lateAnchorMode = "tunnel-late-anchor-test"
+	ownerMode      = "tunnel-owner-test"
+)
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == ownerMode {
+		os.Exit(own(os.Args[2], os.Args[3]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == lateAnchorMode {
+		read, write, err := os.Pipe()
+		if err != nil {
+			os.Exit(1)
+		}
+		owner := os.Stdin
+		os.Stdin = read
+		go func() {
+			_, _ = io.Copy(io.Discard, owner)
+			for exists("mode") && !exists("release") {
+				time.Sleep(5 * time.Millisecond)
+			}
+			_ = write.Close()
+		}()
+		os.Exit(Anchor(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == anchorMode {
 		// A test makes the anchor lose itself, so that it never signals one.
 		go func() {
@@ -41,6 +67,41 @@ func TestMain(m *testing.M) {
 		os.Exit(Anchor(os.Args[2:]))
 	}
 	os.Exit(m.Run())
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// own starts the tunnel of the root, says so and waits for its end: the kill of
+// the test, or the close of its input should the test be gone.
+func own(root, executable string) int {
+	content, err := os.ReadFile(executable)
+	self, selfErr := os.Executable()
+	if err != nil || selfErr != nil {
+		return 1
+	}
+	sum := sha256.Sum256(content)
+	supervisor, err := New(Config{Root: root, Home: filepath.Dir(root), Temp: filepath.Dir(root), Anchor: []string{self, lateAnchorMode}})
+	if err != nil {
+		return 1
+	}
+	started, err := supervisor.Start(context.Background(), startOf(executable, hex.EncodeToString(sum[:])))
+	if err != nil || started.Outcome != client.TunnelReady {
+		return 1
+	}
+	fmt.Println("ready")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return 0
+}
+
+func startOf(path, digest string) client.TunnelStart {
+	return client.TunnelStart{
+		Executable:          client.TunnelExecutable{Path: path, SHA256: digest},
+		ConnectorGeneration: 1, ComputerGeneration: 2,
+		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
+	}
 }
 
 // fakeClient stands in for tunnel-client. It takes its behaviour from the mode
@@ -143,7 +204,7 @@ func newHarness(t *testing.T, mode string) *harness {
 
 	h.supervisor, err = New(Config{Root: root, Home: base, Temp: base, Anchor: []string{self, anchorMode}})
 	must(t, err)
-	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute, register: 30 * time.Second}
+	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute, register: 30 * time.Second, held: 30 * time.Second}
 	real := h.supervisor.system.spawn
 	h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
 		started, err := real(anchor, run)
@@ -154,11 +215,7 @@ func newHarness(t *testing.T, mode string) *harness {
 		}
 		return started, err
 	}
-	h.start = client.TunnelStart{
-		Executable:          client.TunnelExecutable{Path: executable, SHA256: digestOf(t, executable)},
-		ConnectorGeneration: 1, ComputerGeneration: 2,
-		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
-	}
+	h.start = startOf(executable, digestOf(t, executable))
 	t.Cleanup(h.clean)
 	return h
 }

@@ -57,6 +57,7 @@ type limits struct {
 	poll        time.Duration // Between readiness observations.
 	probe       time.Duration // Between questions whether a group is gone.
 	register    time.Duration // Stop: for a spawn under way.
+	held        time.Duration // Start: for an earlier client to let the lock go.
 	configure   time.Duration
 	doctor      time.Duration
 }
@@ -127,7 +128,7 @@ func New(config Config) (*Supervisor, error) {
 		},
 		limits: limits{
 			grace: 500 * time.Millisecond, kill: time.Second, startup: time.Second,
-			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second,
+			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second, held: 5 * time.Second,
 			configure: 15 * time.Second, doctor: time.Minute,
 		},
 	}, nil
