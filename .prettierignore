@@ -37,3 +37,5 @@ tests/fixtures/connector-log-cases.json
 tests/fixtures/connector-log-reports.json
 # The support report as the desktop wrote it, byte for byte; Go compares it.
 modules/computer/domain/evidence/testdata/
+# Written by tooling/release-vocabulary.mjs from the last release: one word per line.
+tests/fixtures/release-vocabulary/release.json
