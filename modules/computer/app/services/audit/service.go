@@ -39,6 +39,9 @@ type Dependencies struct {
 	Limits     audit.Limits
 	Generation string
 	Gate       Gate
+	// Interrupted names each command that never settled by a key of its own, which
+	// every launch gives it again, and tells when it began.
+	Interrupted func() map[string]time.Time
 }
 
 // Service owns the log of one backend lifetime.
