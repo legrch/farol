@@ -86,8 +86,9 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if err != nil {
 		return nil, err
 	}
+	left := func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
 	if ctx.Err() != nil {
-		return nil, o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed)
+		return nil, left()
 	}
 	if resolve == nil {
 		return nil, errUnavailable
@@ -98,7 +99,6 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if err != nil {
 		return nil, err
 	}
-	left := func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
 	ctx = context.WithValue(ctx, callKey{}, call[Request]{
 		resolve:    resolve,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
