@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -52,6 +52,7 @@ func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 		t.Fatal("operation id accepted for read")
 	}
 }
+
 func pollingString(number uint64) string { return *pollingDecimal(&number) }
 
 func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, request wire.ComputerConnectorPollingRequest, operation string) (*desktop.Outcome, error) {
@@ -62,6 +63,7 @@ func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, reques
 	}
 	return s.Methods()["computer.connector.polling"].Handle(ctx, desktop.Request{Body: raw, OperationID: operation})
 }
+
 func pollingRead(t *testing.T, s *computerConnector, request wire.ComputerConnectorPollingRequest) wire.ComputerConnectorPollingState {
 	t.Helper()
 	out, err := pollingCall(t, s, context.Background(), request, "")
@@ -77,10 +79,13 @@ func pollingRead(t *testing.T, s *computerConnector, request wire.ComputerConnec
 	}
 	return got
 }
+
 func pollingSamples(cycles, errs, last *string) wire.ComputerConnectorPollingSamples {
 	return wire.ComputerConnectorPollingSamples{Cycles: cycles, Errors: errs, LastSuccessMillis: last}
 }
+
 func pollingText(value uint64) *string { return pollingDecimal(&value) }
+
 func pollingDecimal(value *uint64) *string {
 	if value == nil {
 		return nil

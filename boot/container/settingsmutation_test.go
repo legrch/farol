@@ -110,6 +110,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) wire.ComputerSettingsMutationRead {
 	return wire.ComputerSettingsMutationRead{OperationId: operation, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: in.Publication.Generation}
 }
+
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	s, store, j, n, in := settingsEditFixture(t)
 	out, err := s.edit(context.Background(), "operation", in)
@@ -224,6 +225,7 @@ func TestSettingsMutationRevocationAndKnownResultRemainDistinct(t *testing.T) {
 		})
 	}
 }
+
 func TestSettingsMutationUnknownPublicationAndPendingNeverReplay(t *testing.T) {
 	for _, fault := range []string{"admit before", "admit after", "save before", "save after"} {
 		t.Run(fault, func(t *testing.T) {
@@ -328,6 +330,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 		t.Fatalf("guard lost %#v %v effects=%d", out, err, held.effects)
 	}
 }
+
 func TestSettingsMutationRetirementRequiresKnownDurableSettlement(t *testing.T) {
 	for _, fault := range []string{"empty", "completed", "before authority", "after effect observed", "after effect unobserved", "admit before", "admit after", "save before", "save after", "pending"} {
 		t.Run(fault, func(t *testing.T) {
@@ -502,12 +505,6 @@ func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutatio
 	return *record, true
 }
 
-func ledgerRecoveryReserved(s *SettingsMutationIngress) bool {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	return s.fixture().State().Reserved
-}
-
 // fillSettledLedger inserts n settled records with no owner, the state a
 // known pure refusal leaves. They block nothing but the ledger ceiling.
 func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
@@ -643,6 +640,7 @@ func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
 // runState reads a run's guarded state without the ledger lock; editRun
 // changes it.
 func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
+
 func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)
 }
