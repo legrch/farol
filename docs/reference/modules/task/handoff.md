@@ -69,6 +69,11 @@ belongs to the same owner, has no Chat parent, and has the granted binding:
 project, folder, model and policy. Every other task answers `TASK_NOT_FOUND`, as
 one that never existed.
 
+`control` is saved with the route, as `taskRoute.control`; absent means see only.
+A grant has it where the launch turned it on and the route was approved for it,
+and the owner of the tasks needs neither. A reader older than the field refuses a
+route that carries it.
+
 A folder is bound by its path. Device and inode numbers are diagnostic, and a
 reboot may change them. Tasks from before are then still listed, observed and
 read, and their operations still answer. They cannot be changed: Codex is written
@@ -275,8 +280,10 @@ there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 
 The desktop window has a switch for each approved folder and a list of started
 tasks behind a typed port, `apps/desktop/window/handoff.ts`. Its list and stop
-are those two methods; the switch has no method yet. No build lends the port, so
-the window shows none of it.
+are those two methods. `settingsSwitches` there turns a folder on and off by
+saving and clearing its route. No build lends the port, so the window shows none
+of it. What the owner has still to decide is listed in
+[ADR-0007](../../../decisions/0007-coding-tasks-from-chatgpt.md).
 
 ## What the grant offers
 
@@ -291,6 +298,10 @@ for either, and the work of an ended turn is not read.
 
 ## Not built yet
 
+- What finds the socket, home and Codex project of a folder, which the window's
+  switch needs to turn it on.
+- A word to the owner that Codex waits for an approval: such a turn reads as
+  `running`.
 - A way to Codex for the owner's stop after a restart of the engine with the
   route gone: nothing saved names the socket of the task.
 - A running measurement of the interrupt for the owner's stop. Composition
