@@ -3,6 +3,7 @@ package settings
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -59,7 +60,9 @@ func Lowered(before, lowered, next *document.Object) *document.Object {
 	if FewerCommands(before, lowered) && FewerCommands(next, lowered) {
 		out = out.With("computer.commands", lowered.Text("computer.commands"))
 	}
-	if policy, held := lowered.At("computer").Member("filePolicy"); lowered.Text("computer.filePolicy") != before.Text("computer.filePolicy") {
+	// Only the policy of the approved roots gives more than another one.
+	wide := string(authority.RootScopedFiles)
+	if policy, held := lowered.At("computer").Member("filePolicy"); before.Text("computer.filePolicy") == wide && lowered.Text("computer.filePolicy") != wide {
 		if held {
 			out = out.With("computer.filePolicy", policy)
 		} else {

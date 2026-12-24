@@ -54,6 +54,19 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 	}
 }
 
+// The policy of the approved roots gives more than the earlier one, so choosing
+// it takes nothing away.
+func TestAWiderFilePolicyTakesNothingAway(t *testing.T) {
+	wide := rich(t).With("computer.filePolicy", "approved-roots-v1")
+	narrow := wide.With("computer.filePolicy", "")
+	if got := Lowered(narrow, wide, narrow); !document.Same(got, unbound(narrow)) {
+		t.Errorf("wider\n%s", document.Compact(got))
+	}
+	if got := Lowered(wide, narrow, wide); got.Text("computer.filePolicy") != "" {
+		t.Errorf("narrower\n%s", document.Compact(got))
+	}
+}
+
 func TestFewerCommandsReadsTheChoice(t *testing.T) {
 	d := rich(t)
 	for name, row := range map[string]struct {

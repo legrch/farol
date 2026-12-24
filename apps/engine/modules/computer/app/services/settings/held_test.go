@@ -308,6 +308,27 @@ func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 	withheld(t, relaunch(t, w), w, true)
 }
 
+// Allowing the commands on a profile of the earlier file policy also chooses the
+// policy of the approved roots. Neither takes anything away, so neither is marked.
+func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
+	d, err := document.Parse(verified(t).With("computer.filePolicy", "").With("computer.commands", "none"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, d)
+	mine := ByOwner(t.Context())
+	for _, command := range []ChangeCommand{
+		{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetCommands(s, authority.WorkspaceCommands) })},
+		{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, authority.RootScopedFiles) })},
+	} {
+		answer(t)(s.Announce(mine, AnnounceCommand{Change: command.Rule}))
+		outcome(t, owned(t, s, command), Done, "")
+	}
+	if len(w.mark.asked) != 0 || w.file.Text("computer.filePolicy") != "approved-roots-v1" {
+		t.Fatal(w.mark.asked)
+	}
+}
+
 // Where nobody knows what became of the Stop before it, the announced change is
 // held as one that was not saved, and what is published is withdrawn.
 func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
