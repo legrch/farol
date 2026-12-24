@@ -36,7 +36,7 @@ function snapshot(
             attention: true,
             detail: "",
             delivery: "",
-          } as WindowSnapshot["connectionStatus"],
+          } as NonNullable<WindowSnapshot["connectionStatus"]>,
         }
       : {}),
   };
