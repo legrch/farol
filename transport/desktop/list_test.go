@@ -74,10 +74,17 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 	if json.Unmarshal(result.Entries, &entries) != nil || !reflect.DeepEqual(entries, native.result.Entries) || !result.Truncated || result.TaskEpoch != body.TaskEpoch || result.Generation != body.Generation || result.CallId != body.CallId || *calls != 1 || native.calls != 1 {
 		t.Fatal("list lost identity/partial state")
 	}
+	// Nothing left out: the answer carries no counts at all.
 	native.result = store.ListResponse{}
 	out = invokeRead(t, method, body)
-	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) {
+	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
+	}
+	native.result = store.ListResponse{Unshown: store.Unshown{Links: 3, Special: 1}}
+	out = invokeRead(t, method, body)
+	result = wire.ComputerListResponse{}
+	if out.Status != "ok" || wire.Validate("ComputerListResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{Links: 3, Special: 1}) {
+		t.Fatalf("counts lost: %+v", out)
 	}
 }
 func TestListWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {

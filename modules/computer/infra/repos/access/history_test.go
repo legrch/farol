@@ -172,9 +172,6 @@ func writePredecessorJournal(t *testing.T, s *Store, entries ...check.Entry) []b
 		t.Fatal(err)
 	}
 	if !marked {
-		if err = s.disk.markConnectionCheckWitness(legacyCheckFile); err != nil {
-			t.Fatal(err)
-		}
 		err = s.disk.beginConnectionChecks(legacyCheckFile, raw)
 	} else {
 		var current []byte

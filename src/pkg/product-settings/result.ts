@@ -22,6 +22,7 @@ export const ProductConfigurationResultSchema = z
         "SETTINGS_INPUT_INVALID",
         "SETUP_INCOMPLETE",
         "SETTINGS_WRITE_FAILED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_KEY_SAVED",

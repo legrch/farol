@@ -59,11 +59,13 @@ export function authorityFailure(
         : code === "SETTINGS_WRITE_FAILED"
           ? "SETTINGS_NOT_SAVED_FOLDER_SAVED"
           : code;
+    if (refused !== "SETTINGS_NOT_SAVED") return refused;
     // What the change stopped stays stopped, and the window has to say so.
-    return refused === "SETTINGS_NOT_SAVED" &&
-      (reply.answer?.stopped || reply.answer?.recorded)
+    // A refused change of the authority says on every page that it is to be
+    // made again: what it was to take away is served again by a later core.
+    return reply.answer?.stopped || reply.answer?.recorded
       ? "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
-      : refused;
+      : "SETTINGS_CHANGE_NOT_SAVED";
   }
   return unrecordedEffect(
     known ?? "SETTINGS_WRITE_FAILED",

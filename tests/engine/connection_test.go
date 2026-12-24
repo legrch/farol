@@ -734,6 +734,10 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	e.kill(t)
 	gone(t, fx.runs(t)[0])
 	fence := fx.cutKeyChange(t)
+	// The key of that change is still in the file it was written to first.
+	lost := strings.Repeat("l", 32)
+	must(t, os.WriteFile(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector",
+		".control-plane-api-key.0f8fad5b-d9cb-469f-a165-70867728950e.tmp"), []byte(lost), 0o600))
 
 	next := fx.start(t)
 	next.publish("publish-next")
@@ -765,6 +769,11 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 	content(t, filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key"), entered)
 	fx.absent(t, entered)
+	entries, err := os.ReadDir(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector"))
+	must(t, err)
+	if len(entries) != 1 {
+		t.Fatal("a copy of the lost key was left", entries)
+	}
 }
 
 // A client that was left goes on with the key it read: no new one is saved
@@ -893,5 +902,50 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	}
 	// An update that found nothing to close leaves the owner's Stop as the reason.
 	e.session("owner")
+	e.end(t)
+}
+
+// The preview of a picked file publishes the approval again, and a connector
+// serves only the publication its session was opened with. From the start on that
+// is refused with nothing withdrawn, so the connector that comes up serves.
+func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	approved := e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	refused := func(operation string) {
+		t.Helper()
+		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+			e.call("computer.settings.document.publish", wire.Empty{}, operation))
+		if answer.Status != "refused" || value(answer.Code) != "CONNECTOR_STOP_REQUIRED" ||
+			answer.State.Publication == nil || *answer.State.Publication != approved {
+			t.Fatalf("%s: %s %s, serves %+v", operation, answer.Status, value(answer.Code), answer.State.Publication)
+		}
+	}
+	held := fx.write(t, filepath.Join("home", commandName), "init")
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	fx.asks(t, "init", 1)
+	refused("publish-starting")
+	must(t, os.Remove(held))
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status != "done" {
+		t.Fatalf("connect: %s at %s: %s", made.Status, made.Step, value(made.Code))
+	}
+	refused("publish-running")
+	c := e.joins()
+	c.discover()
+	if got := c.read("status.txt"); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	if got := e.stops("stop"); got != "done" {
+		t.Fatal("the stop:", got)
+	}
+	if state, _ := e.publish("publish-stopped"); state.Publication == nil || *state.Publication == approved {
+		t.Fatalf("a preview over a stopped connector: %+v", state)
+	}
 	e.end(t)
 }

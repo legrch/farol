@@ -44,6 +44,34 @@ async function chat(answer: (method: string, body: Fields) => Scripted) {
   return { engine, model: await computerMcp(cleanup, adapter.bundle, launch) };
 }
 
+// What Go says of a command that runs and has written nothing.
+const running = (body: Fields): Fields => ({
+  execution: body.execution,
+  callId: body.callId,
+  operationId: body.operationId,
+  handle: body.handle,
+  state: "running",
+  rootState: "running",
+  rootWaited: false,
+  supervisorState: "running",
+  exitSignal: 0,
+  groupCleanup: "pending",
+  descendantCleanup: "pending",
+  stdoutBase64: "",
+  stderrBase64: "",
+  stdoutOffset: body.stdoutOffset,
+  stderrOffset: body.stderrOffset,
+  stdoutNext: "0",
+  stderrNext: "0",
+  stdoutBytes: "0",
+  stderrBytes: "0",
+  outputLimitReached: false,
+  outputDrained: false,
+  cancelRequested: false,
+  timedOut: false,
+  authorityLost: false,
+});
+
 const file = { workspaceId: "workspace", relativePath: "a.ts" };
 const write = {
   ...file,
@@ -88,6 +116,60 @@ it("answers the calls under way when a Stop closes the process", async () => {
   expect(written).toMatchObject({ status: "unknown", code });
   await model.ended;
 }, 20_000);
+
+// A close that no Stop caused: the client ends the process, or its stdin.
+it.each(["SIGTERM", "the end of stdin"])(
+  "leaves as a member on %s during a read of a running command",
+  async (how) => {
+    let looks = 0;
+    let looked = () => {};
+    const waiting = new Promise<void>((resolve) => (looked = resolve));
+    const { engine, launch } = await connectorRoot(
+      cleanup,
+      (path, binding, token) =>
+        serveConnector(path, binding, token, methods, (_method, body) => {
+          if (++looks === 2) looked();
+          return { data: running(body) };
+        }),
+    );
+    // Its own pipes, so that the exit of the process is seen.
+    const child = spawn(
+      process.execPath,
+      [adapter.bundle, "--launch-contract", launch],
+      { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "ignore"] },
+    );
+    cleanup.push(() => child.kill("SIGKILL"));
+    child.stdout.resume();
+    const send = (message: object) =>
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+    send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "closing", version: "1" },
+      },
+    });
+    await once(child.stdout, "data");
+    send({ method: "notifications/initialized" });
+    send({
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "computer_shell_read",
+        arguments: { operationId: "command-1", handle: "process-1" },
+      },
+    });
+    await waiting;
+    const exited = once(child, "exit");
+    if (how === "SIGTERM") child.kill("SIGTERM");
+    else child.stdin.end();
+    expect(await exited).toEqual([0, null]);
+    expect(engine.asked).toContain("computer.member.leave");
+  },
+  20_000,
+);
 
 it("asks the engine for the read and nothing else beside its log rows", async () => {
   const { engine, model } = await chat((_method, body) => ({
