@@ -297,6 +297,21 @@ func TestSourceOnlyCancelCannotBypassMutationWriteGuard(t *testing.T) {
 	}
 }
 
+func TestSourceOnlyStoppedTurnCanBeFollowedUp(t *testing.T) {
+	c, f := newCancelFixture(t)
+	c.followup = followupQualification(c.selection)
+	f.handle = func(q fixtureRequest) (any, bool) { return cancelResponse(f, q) }
+	stopped, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "stop"), func(task.Reference) error { return nil })
+	if err != nil || stopped.State != task.Known {
+		t.Fatal(stopped, err)
+	}
+	f.handle = parentStatus(f, "interrupted", "interrupted")
+	r, err := c.Continue(context.Background(), followupDispatch(c.selection, "after-stop"), func(task.Reference) error { return nil })
+	if err != nil || r.State != task.Known || r.Reference != followupRef() || len(f.seen("turn/interrupt")) != 1 || len(f.seen("turn/start")) != 1 {
+		t.Fatalf("stopped turn not followed up: %+v %v", r, err)
+	}
+}
+
 // The vendor may report the interrupted turn before it answers the request.
 func TestSourceOnlyCancelKeepsOriginalObservedDispatch(t *testing.T) {
 	c, f := newCancelFixture(t)

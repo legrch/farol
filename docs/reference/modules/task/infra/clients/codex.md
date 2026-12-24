@@ -109,7 +109,7 @@ joins, trusted launcher wiring, current account/host qualification, final review
 and one real external T0 read remain separate gates. No create, Continue, active
 steer or Shell authority follows from this read.
 
-Completed-parent follow-up uses `Task.Continue`, never `Message`. Trusted boot
+Follow-up of an ended turn uses `Task.Continue`, never `Message`. Trusted boot
 must supply `Options.Followup` with a `codex-followup-schema/v1` witness from
 `inspectCodexFollowupHostContract`. Its independent digest covers the descending
 `thread/turns/list` sort direction as well as the baseline handoff snapshot. The
@@ -130,11 +130,11 @@ replacement. Never replace a client to replay a pending/unknown operation, recov
 a refused launch, reconnect a lost transport, or bypass a denial.
 
 Continue verifies the same project/writer/model-bound thread and the exact latest
-completed parent using descending history. It sends exactly one `turn/start` on
+parent turn, completed, failed or interrupted, using descending history. A
+running or unrecognized parent status is refused. It sends exactly one `turn/start` on
 that thread, with pinned model/effort and policy, publishes the new exact pair,
-and requires the history prefix to be `[new turn, completed parent]` before a known
-ACK. Failed or interrupted parents remain unsupported by this first slice even
-though the neutral Task model allows them. The vendor method has no parent CAS;
+and requires the history prefix to be `[new turn, parent]`, the parent ended as
+observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
@@ -181,8 +181,7 @@ error, a failed persistence callback or a post-reply grant/account change is
 unknown and fences all later mutations, and so does a refusal at the write
 boundary. A client already fenced by an earlier uncertain mutation sends no
 interrupt. Through `DispatchObserved` the stopped turn keeps its original event
-sink. Continue still requires a completed parent, so an interrupted turn cannot
-be followed up through this client.
+sink.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
