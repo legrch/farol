@@ -60,6 +60,12 @@ type Service struct {
 	// written.
 	stopping *audit.Entry
 	stopped  bool
+	// executions are the entries of the last trusted read that name one, which
+	// is all the observer judges, and known while nothing was written since.
+	// Every entry of this launch is written here, so the background turns of an
+	// engine nobody uses read no file.
+	executions []audit.Entry
+	known      bool
 }
 
 // New composes the service; it touches nothing until it is called.
@@ -87,8 +93,14 @@ func (s *Service) failed(dropped int64) {
 	s.count(audit.Counters{WriteFailures: 1, DroppedEntries: dropped})
 }
 
+// add writes entries. A write that failed may have written a part.
+func (s *Service) add(entries []audit.Entry) error {
+	s.known = false
+	return s.Repository.Append(entries)
+}
+
 func (s *Service) prune() {
-	s.pruned = s.Clock.Now()
+	s.pruned, s.known = s.Clock.Now(), false
 	if s.Repository.Prune() != nil {
 		s.failed(0)
 	}

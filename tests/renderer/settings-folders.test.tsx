@@ -108,6 +108,10 @@ describe("Setup Folders page", () => {
     expect(result.querySelector("span")?.className).toBe("setup-success");
     expect(texts(result, "button")).toEqual(["Re-check"]);
     expect(result.querySelector("button")?.className).toBe("text-button");
+    // Every row has this button: its name says which workspace it is.
+    expect(result.querySelector("button")?.getAttribute("aria-label")).toBe(
+      "Re-check project",
+    );
     expect(row.querySelector('[role="note"]')).toBeNull();
     expect(texts(row, "button")).toEqual(["Re-check", "Remove project"]);
     expect(h.button("+ Add workspace")!.className).toBe("subtle");
@@ -135,6 +139,9 @@ describe("Setup Folders page", () => {
       "Workspace access has not passed its check.",
     ]);
     expect(texts(result, "button")).toEqual(["Check access"]);
+    expect(result.querySelector("button")?.getAttribute("aria-label")).toBe(
+      "Check access to project",
+    );
     expect(result.textContent).not.toContain("✓ Works");
     expect(h.host.textContent).not.toContain("Re-check");
   });

@@ -117,10 +117,49 @@ func TestReportRefusesWhatIsTooLarge(t *testing.T) {
 	if content, err := Report(Facts{}, &Operations{Entries: entries}, Settings{}); err != nil || len(content) <= reportBytes {
 		t.Fatal(len(content), err)
 	}
+	// A log that does not fit loses its oldest entries, not the report.
 	for i := range entries {
 		entries[i].Kind = strings.Repeat("k", totalBytes/len(entries))
 	}
-	if content, err := Report(Facts{}, &Operations{Entries: entries}, Settings{}); content != nil || !refused(err) {
+	content, err := Report(Facts{}, &Operations{Entries: entries}, Settings{})
+	if err != nil || len(content) > totalBytes || !strings.Contains(string(content), `"omittedEntries": `) {
+		t.Fatal(len(content), err)
+	}
+}
+
+// A log at what retention keeps still makes a report: it holds the newest
+// entries that fit and says how many it left out.
+func TestALogAtRetentionsLimitStillMakesAReport(t *testing.T) {
+	in := input(t, "verified")
+	var line bytes.Buffer
+	if err := json.Compact(&line, in.Log.Lines[len(in.Log.Lines)-1]); err != nil {
 		t.Fatal(err)
+	}
+	entry, ok := audit.Stored(line.Bytes(), nil)
+	if !ok {
+		t.Fatal("line not stored")
+	}
+	entries := make([]audit.Entry, min(audit.Kept.Entries, int(audit.Kept.Bytes)/(line.Len()+1)))
+	for n := range entries {
+		entries[n] = entry
+		entries[n].At = int64(n)
+	}
+	content, err := Report(Facts{}, &Operations{Entries: entries}, Settings{})
+	if err != nil {
+		t.Fatal(line.Len(), len(entries), err)
+	}
+	var report struct {
+		Operations struct {
+			OmittedEntries int
+			Entries        []struct{ At int }
+		}
+	}
+	if err := json.Unmarshal(content, &report); err != nil {
+		t.Fatal(err)
+	}
+	got := report.Operations
+	if len(content) > totalBytes || len(got.Entries) < len(entries)/2 || got.OmittedEntries+len(got.Entries) != len(entries) ||
+		got.Entries[len(got.Entries)-1].At != len(entries)-1 || got.Entries[0].At != got.OmittedEntries {
+		t.Fatal(len(content), len(got.Entries), got.OmittedEntries, len(entries))
 	}
 }

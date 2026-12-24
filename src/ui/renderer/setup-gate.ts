@@ -10,6 +10,7 @@ import {
   attemptOutgrown,
   deliveredUnknownEdit,
   dependencyFences,
+  earlierClientSaid,
   folderCheck,
   onlyFileMark,
   STOP_UNCONFIRMED,
@@ -397,10 +398,15 @@ export function setupStepCheck(
                 : step === "signin" && observation?.state === "unknown"
                   ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                   : `${label} has no current confirmed check. Complete this step before continuing.`;
+  // What Go says of an earlier connection's client, while the step waits.
+  const waited =
+    marked || state === "success" || state === "pending" || state === "refused"
+      ? null
+      : earlierClientSaid(intents, snapshot);
   return {
     state,
     allowed: state === "success",
-    cause,
+    cause: waited ?? cause,
     actionError:
       state === "success" && refusals.length > 0
         ? {

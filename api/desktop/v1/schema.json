@@ -8993,6 +8993,11 @@
           "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
           "optional": true
         },
+        "earlierClient": {
+          "type": "text",
+          "values": ["closing", "open", "closed"],
+          "optional": true
+        },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }
     },
@@ -9082,7 +9087,106 @@
         "unrecordedUncertainEntries": { "type": "uint32" },
         "rejectedMetadata": { "type": "uint32" },
         "recentRejections": { "type": "SupportRejection[]", "maxItems": 5 },
-        "activeLifecycles": { "type": "SupportLifecycle[]", "maxItems": 4096 }
+        "activeLifecycles": { "type": "SupportLifecycle[]", "maxItems": 4096 },
+        "osVersion": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^[0-9]{1,3}(\\.[0-9]{1,4}){0,3}$"
+        },
+        "engineSha256": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "update": { "type": "SupportUpdate", "optional": true },
+        "tunnel": { "type": "SupportTunnel", "optional": true },
+        "ends": { "type": "SupportEnd[]", "optional": true, "maxItems": 16 }
+      }
+    },
+    "SupportUpdate": {
+      "type": "object",
+      "fields": {
+        "phase": {
+          "type": "text",
+          "values": [
+            "unavailable",
+            "idle",
+            "recovery",
+            "checking",
+            "downloading",
+            "available",
+            "ready",
+            "applying",
+            "failed"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^[A-Z][A-Z0-9_]{0,100}$"
+        },
+        "blockedBy": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^[A-Z][A-Z0-9_]{0,100}$"
+        },
+        "version": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(-[a-z]{1,16}\\.[0-9]{1,6})?$"
+        }
+      }
+    },
+    "SupportTunnel": {
+      "type": "object",
+      "fields": {
+        "current": { "type": "boolean" },
+        "running": { "type": "boolean", "optional": true },
+        "wasRunning": { "type": "boolean", "optional": true },
+        "unresolved": { "type": "boolean" },
+        "exited": { "type": "boolean", "optional": true },
+        "exitCode": { "type": "int32", "optional": true },
+        "signal": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^SIG[A-Z0-9]{1,12}$"
+        }
+      }
+    },
+    "SupportEnd": {
+      "type": "object",
+      "fields": {
+        "at": { "type": "utc" },
+        "source": {
+          "type": "text",
+          "values": ["go-backend", "connector-tunnel", "connector-anchor"]
+        },
+        "phase": { "type": "text", "values": ["startup", "active", "closing"] },
+        "event": {
+          "type": "text",
+          "values": [
+            "failure",
+            "child-close",
+            "cleanup-unknown",
+            "exit",
+            "close",
+            "error",
+            "disconnect",
+            "invalid-receipt"
+          ]
+        },
+        "code": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+        "state": {
+          "type": "text",
+          "values": ["observed", "outcome_unknown", "unavailable"]
+        },
+        "exitCode": { "type": "int32", "optional": true },
+        "signal": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^SIG[A-Z0-9]{1,12}$"
+        },
+        "forced": { "type": "boolean" }
       }
     },
     "SupportBuild": {

@@ -21,6 +21,7 @@ import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
@@ -214,12 +215,15 @@ export function composeStatus(
     );
   }
 
-  const { reportQualificationObservation, reportOwnedBackendLifecycle } =
-    createCoreReporters({
-      runtimeEnvironment,
-      buildIdentity,
-      operationsStore: done.operationsStore,
-    });
+  const {
+    reportQualificationObservation,
+    reportOwnedBackendLifecycle,
+    recentEnds,
+  } = createCoreReporters({
+    runtimeEnvironment,
+    buildIdentity,
+    operationsStore: done.operationsStore,
+  });
 
   // Go asks the picked file; without its runtime nothing is run and the host
   // answers that the probe failed.
@@ -326,6 +330,8 @@ export function composeStatus(
       foreignAcknowledgementCount,
       dialog,
       env: process.env,
+      argv: process.argv,
+      promotionLeaseHeld: isPromotionLeaseHeldSync,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;
@@ -354,6 +360,7 @@ export function composeStatus(
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,
+    recentEnds,
     installIpc,
     instance,
     stopRuntime,
