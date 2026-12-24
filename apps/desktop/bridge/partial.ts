@@ -215,6 +215,13 @@ export function explainAnswer<T extends Answer>(
   } else if (answer.status === "refused")
     notes = [nextStep(tool, String(answer.code), write, data !== undefined)];
   else if (answer.status !== "ok" || !data) return answer;
+  else if (
+    tool.startsWith("coding_") &&
+    [data, data.result as Fields | undefined].some(
+      (part) => part?.observed === false,
+    )
+  )
+    notes = ["This is the state Farol stored last, not one seen just now."];
   else if (tool === "computer_workspace_read") notes = [filePiece(data)];
   else if (tool === "computer_workspace_search") notes = [searchBounds(data)];
   else if (tool === "computer_workspace_list" && data.truncated)

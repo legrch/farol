@@ -8,9 +8,12 @@ import {
   inspectCodexHostContract,
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  CODEX_VERSION_OUTPUT,
+  inspectCodexMessageHostContract,
   type CodexHostContract,
   type CodexHandoffHostContract,
   type CodexFollowupSchemaWitness,
+  type CodexMessageSchemaWitness,
 } from "./contract";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
@@ -74,12 +77,29 @@ export type CodexHostProbe = CodexHostContract &
       handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
       followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
     }>;
+    // Null leaves create and follow-up of a handed off task unproven. It is held
+    // in memory only: no saved form has a place for it.
+    handoffMessage: CodexMessageSchemaWitness | null;
   }>;
 
 type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
 
 function probeError(code: string): never {
   throw new Error(code);
+}
+
+// The one message every caller reads, with the baseline check that refused and
+// the version it refused: the support row and the owner's sentence need both.
+function incompatible(error: unknown, versionOutput: string): never {
+  const code = error instanceof Error ? error.message : "";
+  throw Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+    refused: {
+      code: /^CODEX_HOST_[A-Z_]+$/u.test(code)
+        ? code
+        : "CODEX_HOST_INCOMPATIBLE",
+      version: CODEX_VERSION_OUTPUT.exec(versionOutput)?.[1] ?? null,
+    },
+  });
 }
 
 function permittedOwner(uid: number): boolean {
@@ -185,6 +205,9 @@ const runCodexProbe: CodexProbeRunner = async (command) =>
         encoding: "utf8",
         maxBuffer: command.maxBufferBytes,
         timeout: command.timeoutMs,
+        // A probe past its time has nothing left to finish. A request to end
+        // can be ignored, and then the check would never return.
+        killSignal: "SIGKILL",
         windowsHide: true,
       },
       (error, stdout, stderr) => {
@@ -285,8 +308,8 @@ export async function probeCodexHost(
     let contract: CodexHostContract;
     try {
       contract = await inspectCodexHostContract(schemaRoot, versionOutput);
-    } catch {
-      probeError("CODEX_HOST_INCOMPATIBLE");
+    } catch (error) {
+      incompatible(error, versionOutput);
     }
     const binding: TaskSourceBinding = {
       executablePath: pinned.canonicalPath,
@@ -299,6 +322,10 @@ export async function probeCodexHost(
     let followup = await inspectTaskSource(binding, () =>
       inspectCodexFollowupHostContract(schemaRoot, versionOutput),
     );
+    let handoffMessage = await inspectCodexMessageHostContract(
+      schemaRoot,
+      versionOutput,
+    ).catch(() => null);
     // All parsers consume this one generated directory before cleanup. Retain
     // the original base result even when additional evidence is unsupported.
     // A second source read/hash is not another executable/schema invocation.
@@ -342,11 +369,17 @@ export async function probeCodexHost(
       };
       followup = { ...handoff };
     }
+    if (
+      handoff.status !== "supported" ||
+      handoffMessage?.baseSchemaSha256 !== handoff.contract.schemaSha256
+    )
+      handoffMessage = null;
     return {
       executablePath: pinned.canonicalPath,
       executableSha256: pinned.sha256,
       ...contract,
       taskSource: { handoff, followup },
+      handoffMessage,
     };
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);

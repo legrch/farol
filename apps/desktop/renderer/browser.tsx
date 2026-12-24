@@ -2,6 +2,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export function ChatBrowser({
   snapshot,
@@ -10,6 +11,8 @@ export function ChatBrowser({
   snapshot: WindowSnapshot;
   facade: RendererFacade;
 }) {
+  // Nothing about the page can be told or done while the engine is down.
+  if (engineDown(snapshot.engine)) return null;
   const intentions = [
     "chatgpt.present-browser",
     "chatgpt.open-browser",

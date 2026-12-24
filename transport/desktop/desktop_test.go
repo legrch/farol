@@ -595,6 +595,61 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 	}
 }
 
+func TestAMethodAnsweredInOrderCannotRunBesideOthers(t *testing.T) {
+	for how, method := range map[string]Method{"concurrent": {Concurrent: true}, "shared": {Shared: true}} {
+		t.Run(how, func(t *testing.T) { refusesInOrder(t, method) })
+	}
+}
+
+func refusesInOrder(t *testing.T, method Method) {
+	t.Helper()
+	method.Handle = func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	ordered := 0
+	for _, name := range wire.MethodNames() {
+		if name == "core.handshake" || name == "core.status" {
+			continue
+		}
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{name: method}})
+		if (err != nil) != wire.AnsweredInOrder(name) {
+			t.Fatal(name, err)
+		}
+		if err != nil {
+			ordered++
+		}
+	}
+	if ordered == 0 {
+		t.Fatal("no method is answered in order")
+	}
+}
+
+// The desktop takes the answer to a status request for the proof that every
+// earlier request that is not Concurrent was answered before it.
+func TestStatusIsAnsweredAfterTheEarlierSerialRequest(t *testing.T) {
+	held := make(chan struct{})
+	started := make(chan struct{})
+	f := newDeliveryFixture(t, false, "", newDeliveryRecorder(), func(context.Context, Request) (*Outcome, error) {
+		close(started)
+		<-held
+		return &Outcome{Status: "ok"}, nil
+	})
+	f.send(t, deliveryRequest(t, seq(2), optional("exact-op"), deliveryContext()))
+	deliveryWait(t, f, started)
+	sent := make(chan error, 1)
+	go func() {
+		sent <- ipc.WriteFrame(f.input, request(seq(3), "core.status", `{}`, &wire.Context{ProfileId: "test", BackendGeneration: "generation"}))
+	}()
+	// Long enough for a status that does not wait to be answered first.
+	time.AfterFunc(100*time.Millisecond, func() { close(held) })
+	for _, id := range []string{seq(2), seq(3)} {
+		if response := f.read(t); response.Result == nil || response.Result.RequestId != id {
+			t.Fatalf("want the answer of %s, got %+v", id, response)
+		}
+	}
+	if err := deliveryWait(t, f, sent); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResponseDeliveryUninvokedHandler(t *testing.T) {
 	for _, concurrent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("concurrent=%t", concurrent), func(t *testing.T) {

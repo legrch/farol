@@ -127,9 +127,9 @@ revocation/generation/policy/physical-root/lineage changes and mandatory task
 proof. Real disposable native store/filesystem tests cover read/list across
 renewal, cold restart, tombstones and retained unknown authority publication.
 These fixtures prove neither real ChatGPT turn admission nor connector
-reconnect. No production/public Go route is activated here; no TS/Python executor
-is removed. Mutable, verification, shell and Git executors are not supplied by
-this slice. Budget tests are not execution parity for those operations.
+reconnect. No production/public Go route is activated here. Mutable,
+verification, shell and Git executors are not supplied by this slice. Budget
+tests are not execution parity for those operations.
 
 Required R4 review remains pending under the existing Claude quota/no-Astra/no
 fallback fence. Shared trusted ingress, current owner settings/launch migration,

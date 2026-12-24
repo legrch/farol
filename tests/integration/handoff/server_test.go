@@ -37,6 +37,7 @@ type appServer struct {
 	counts  map[string]int // every mutation that reached the server
 	drops   map[string]bool
 	holds   map[string]*hold
+	delays  map[string]*delayed
 	answers int // replies to requests the server made
 	joined  int // connections accepted
 }
@@ -55,10 +56,15 @@ type thread struct {
 
 type turn struct {
 	id, status, final string
-	inputs            []string
+	// clientID is what the sender of the first input called it.
+	clientID string
+	inputs   []string
 }
 
 type hold struct{ arrived, release chan struct{} }
+
+// delayed is a request the server has accepted and applies only when told to.
+type delayed struct{ arrived, release, applied chan struct{} }
 
 func serve(t *testing.T, socket string, s *appServer) {
 	t.Helper()
@@ -67,7 +73,7 @@ func serve(t *testing.T, socket string, s *appServer) {
 		t.Fatal(err)
 	}
 	s.listener, s.open = listener, map[net.Conn]*peer{}
-	s.counts, s.drops, s.holds = map[string]int{}, map[string]bool{}, map[string]*hold{}
+	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
 	released := make(chan struct{})
 	s.serving.Add(1)
 	go func() {
@@ -141,8 +147,23 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 		if message.ID == nil {
 			continue // a notification: "initialized"
 		}
+		s.mu.Lock()
+		late := s.delays[message.Method]
+		delete(s.delays, message.Method)
+		s.mu.Unlock()
+		if late != nil {
+			close(late.arrived)
+			select {
+			case <-late.release:
+			case <-released:
+				return
+			}
+		}
 		reply := map[string]any{"id": message.ID}
 		result, err := s.answer(message.Method, message.Params)
+		if late != nil {
+			close(late.applied)
+		}
 		if err != nil {
 			reply["error"] = map[string]any{"code": -32600, "message": err.Error()}
 		} else {
@@ -209,7 +230,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if active != nil {
 			return nil, errors.New("a turn is active")
 		}
-		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params)}
+		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params), clientID: text("clientUserMessageId")}
 		found.turns = append(found.turns, started)
 		return map[string]any{"turn": started.describe()}, nil
 	case "turn/steer":
@@ -241,8 +262,13 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 			if each.id != text("turnId") {
 				continue
 			}
-			for n := range each.inputs {
-				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage"}})
+			for n, input := range each.inputs {
+				var clientID any
+				if n == 0 && each.clientID != "" {
+					clientID = each.clientID
+				}
+				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage", "clientId": clientID,
+					"content": []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}}}})
 			}
 			if each.status == "completed" {
 				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-final", "type": "agentMessage", "phase": "final_answer", "text": each.final}})
@@ -318,6 +344,31 @@ func (s *appServer) hold(method string) (arrived <-chan struct{}, release func()
 	defer s.mu.Unlock()
 	s.holds[method] = held
 	return held.arrived, sync.OnceFunc(func() { close(held.release) })
+}
+
+// delay accepts the next request of method and applies it only when run is
+// called, which returns once it has: its sender may be long gone.
+func (s *appServer) delay(method string) (arrived <-chan struct{}, run func()) {
+	late := &delayed{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.delays[method] = late
+	return late.arrived, sync.OnceFunc(func() {
+		close(late.release)
+		<-late.applied
+	})
+}
+
+// startByHand is the owner starting a turn of a thread in Codex itself.
+func (s *appServer) startByHand(t *testing.T, threadID, text string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(threadID)
+	if found == nil || found.active() != nil {
+		t.Fatal("no idle thread to type into", threadID)
+	}
+	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
 }
 
 // disconnect closes every connection; threads and turns stay.

@@ -53,6 +53,20 @@ describe("layoutArguments", () => {
     expect(args({ overlay: "update" })[5]).toBe("task-menu");
     expect(args({ overlay: "none" })[5]).toBe("none");
   });
+  it("hides the ChatGPT page only of an engine that keeps stopping", () => {
+    const hidden = (engine: "restarting" | "stopped") =>
+      layoutArguments(
+        snap({
+          destination: dest({ area: "chatgpt" }),
+          buildId: "b",
+          status: "stale",
+          engine,
+        }),
+        false,
+      )[2];
+    expect(hidden("restarting")).toBe(false);
+    expect(hidden("stopped")).toBe(true);
+  });
   it("forces a rail on a compact viewport and never sets feedback", () => {
     const wide = layoutArguments(snap({ sidebar: "full" }), false);
     const compact = layoutArguments(snap({ sidebar: "full" }), true);
@@ -179,6 +193,19 @@ describe("startupStatus", () => {
       "stale",
     );
     expect(startupStatus(snap({ runtime: "ready" }), false)).toBe("stale");
+  });
+  it.each([
+    ["running", "current"],
+    ["restarting", "stale"],
+    ["restarted", "current"],
+    ["stopped", "stale"],
+  ] as const)("of an engine that is %s is %s", (engine, status) => {
+    const ready = snap({
+      configuration: { status: "ready" } as never,
+      runtime: "ready",
+      engine,
+    });
+    expect(startupStatus(ready, false)).toBe(status);
   });
 });
 

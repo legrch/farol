@@ -62,7 +62,7 @@ tasks:
       - task: test:core
 
   ci:cloud:portable:
-    desc: The CI split of ci:cloud (the pull request portable job); must stay equal to ci:cloud minus test:core, which the portable_core job runs in parallel
+    desc: The CI split of ci:cloud (the pull request portable job); must stay equal to ci:cloud minus test:core, which the portable_core_* jobs run in parts, in parallel
     cmds:
       - task: release:preflight
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run ci:cloud
@@ -79,6 +79,21 @@ tasks:
     desc: Verify Go modules, generated desktop bridge, protocol, and import boundaries
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs
+
+  test:core:computer:
+    desc: One of the three parts of test:core that pull requests run side by side (tooling/core-test-plan.mjs)
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=computer
+
+  test:core:modules:
+    desc: The part of test:core with the race tests of the chat, release and task modules
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=modules
+
+  test:core:rest:
+    desc: The part of test:core with the other race tests and every step that is not the root race run
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=rest
 
   test:core:native:
     desc: >-

@@ -28,6 +28,7 @@ import {
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { Connection } from "../../../apps/desktop/renderer/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
@@ -101,6 +102,8 @@ export function Settings({
   // pauses their ordinary check.
   const fileMarkOnly =
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
+  // An engine that is down says so itself; no page asks for a refresh then.
+  const down = engineDown(snapshot.engine);
   const computerPauseReason = fileMarkOnly
     ? folderCheck(snapshot) === "checking"
       ? "Farol is checking folder access."
@@ -313,21 +316,36 @@ export function Settings({
         actions={actions}
       />
     );
+  // What a page last said of an action. A sentence that asks for a refresh is
+  // not said while none can help.
+  const said = feedback.pages[feedbackPage(snapshot.destination)];
+  const saidText = !down
+    ? said?.text
+    : !said?.result
+      ? undefined
+      : unconfirmedStop(said.result) ||
+          (said.result.state === "unknown" && !fencesNothing(said.result.id))
+        ? "Farol could not confirm the last action; do not repeat it."
+        : said.text;
   if (!displayedSettings)
     return (
       <div className="settings-page">
         {!setupStep && <h2>Settings</h2>}
-        <p className="notice">
-          Settings are unavailable. Refresh the current state before making
-          changes.
-        </p>
-        <button className="subtle" onClick={() => void actions.refresh()}>
-          Refresh status
-        </button>
+        {!down && (
+          <>
+            <p className="notice">
+              Settings are unavailable. Refresh the current state before making
+              changes.
+            </p>
+            <button className="subtle" onClick={() => void actions.refresh()}>
+              Refresh status
+            </button>
+          </>
+        )}
         {!setupStep && <SupportGroup actions={actions} />}
-        {feedback.pages[feedbackPage(snapshot.destination)] && (
+        {saidText !== undefined && (
           <p className="description" role="status">
-            {feedback.pages[feedbackPage(snapshot.destination)]!.text}
+            {saidText}
           </p>
         )}
       </div>
@@ -342,16 +360,16 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
-  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
-  const gate = setupStep
-    ? setupStepCheck(
-        snapshot,
-        setupStep,
-        setupInputsChanged &&
-          (setupStep === "connection" || setupStep === "attachment"),
-        retainedSetupIntents(facade, snapshot),
-      )
-    : null;
+  const gate =
+    setupStep && !down
+      ? setupStepCheck(
+          snapshot,
+          setupStep,
+          setupInputsChanged &&
+            (setupStep === "connection" || setupStep === "attachment"),
+          retainedSetupIntents(facade, snapshot),
+        )
+      : null;
   return (
     <div
       className="settings-page"
@@ -362,7 +380,7 @@ export function Settings({
         composing.current = false;
       }}
     >
-      {!setupStep && configuration?.status !== "ready" ? (
+      {!setupStep && !down && configuration?.status !== "ready" ? (
         <div className="notice" role="status">
           <p>Farol could not read the current settings.</p>
           <button
@@ -447,9 +465,9 @@ export function Settings({
           ) : snapshot.destination.page === "general" ? (
             <General {...props} />
           ) : null}
-          {pageFeedback && (
+          {saidText !== undefined && (
             <p className="description" role="status">
-              {pageFeedback.text}
+              {saidText}
             </p>
           )}
         </>
