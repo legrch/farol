@@ -31,6 +31,70 @@ it("says why for every decision", () => {
     expect(entry.why).toMatch(/\S.*\./u);
 });
 
+// A dropped source would pass the comparison in silence.
+it.each([
+  ["computer-access", "withdrawIntent"],
+  ["computer-access", "stopEffectId"],
+  ["computer-journal", "unverified"],
+  ["chat-lifecycle", "Quiescence"],
+  ["chat-lifecycle", "OutstandingCallID"],
+])("reads the stored word of %s %s", (store, word) => {
+  expect(current[store]).toContain(word);
+});
+
+// Edits that once passed: each changes what a store holds through a type its
+// codec imports, or through a field no tag names.
+it.each([
+  [
+    "computer-access",
+    "modules/computer/domain/journal/journal.go",
+    'json:"withdrawIntent,omitempty"',
+    'json:"aNewMember,omitempty"',
+  ],
+  [
+    "computer-access",
+    "modules/computer/domain/journal/stop.go",
+    'json:"stopEffectId"',
+    'json:"aNewMember"',
+  ],
+  [
+    "computer-journal",
+    "modules/computer/domain/process/observation.go",
+    'Cleanup = "unverified"',
+    'Cleanup = "aNewMember"',
+  ],
+  [
+    "chat-lifecycle",
+    "modules/chat/infra/repos/lifecycle/codec.go",
+    "type entryRecord struct {",
+    "type entryRecord struct {\n\tANewMember bool",
+  ],
+  [
+    "chat-lifecycle",
+    "modules/chat/domain/turn/turn.go",
+    "type Snapshot struct {",
+    'type Snapshot struct {\n\tAdded string `json:"aNewMember"`',
+  ],
+  [
+    "computer-journal",
+    "modules/computer/infra/repos/mutation/codec.go",
+    "package mutation",
+    'package mutation\nvar _ = "aNewMember"',
+  ],
+])("reports a change of %s made in %s", (store, file, from, to) => {
+  let edits = 0;
+  const changed = currentVocabulary((found, text) => {
+    if (found !== file || !text.includes(from)) return text;
+    edits++;
+    return text.replace(from, to);
+  });
+  // The edit found its place, or the test proves nothing.
+  expect(edits).toBeGreaterThan(0);
+  expect(
+    undecided(release.stores, changed, decided)[store]?.added ?? [],
+  ).toContainEqual(expect.stringMatching(/^(a|A)NewMember$/u));
+});
+
 it("reports a new word, and a lost one where both sides are compared", () => {
   const changed = {
     ...current,
@@ -46,6 +110,37 @@ it("reports a new word, and a lost one where both sides are compared", () => {
       stale: [],
     },
   });
+});
+
+it("reads the exported fields no JSON tag names", () => {
+  const go = [
+    "type a struct {",
+    "\tBinding      turn.TurnBinding",
+    "\tBefore, After turn.Snapshot",
+    '\tOmitted      string `json:",omitzero"`',
+    '\tRenamed      string `json:"renamed"`',
+    '\tLeft         string `json:"-"`',
+    "\thidden       string",
+    "\tturn.Embedded",
+    "\tNested       []struct {",
+    "\t\tInner int",
+    "\t}",
+    "}",
+    "var b struct{ One, Two int }",
+  ].join("\n");
+  expect([...new Set(words("a.go", go))].sort()).toEqual(
+    [
+      "After",
+      "Before",
+      "Binding",
+      "Inner",
+      "Nested",
+      "Omitted",
+      "One",
+      "Two",
+      "renamed",
+    ].sort(),
+  );
 });
 
 it("reads codes, fields and listed words of a source", () => {

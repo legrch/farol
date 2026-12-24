@@ -29,6 +29,8 @@ export const stores = {
     release: [
       `${computer}/infra/repos/mutation`,
       `${computer}/domain/mutation`,
+      // The process records were declared by their service.
+      `${computer}/app/services/process/port.go`,
     ],
     current: [
       `${computer}/infra/repos/mutation`,
@@ -106,7 +108,9 @@ export const stores = {
     release: [
       `${chat}/infra/repos/lifecycle`,
       `${chat}/domain/recovery`,
-      `${chat}/app/port/lifecycle.go`,
+      ...["lifecycle", "turn", "result", "handoff"].map(
+        (name) => `${chat}/app/port/${name}.go`,
+      ),
     ],
     current: [`${chat}/infra/repos/lifecycle`, `${chat}/domain/recovery`],
   },
@@ -114,7 +118,9 @@ export const stores = {
     release: [
       `${chat}/infra/repos/handoff`,
       `${chat}/domain/handoff`,
-      `${chat}/app/port/handoff.go`,
+      ...["lifecycle", "turn", "result", "handoff"].map(
+        (name) => `${chat}/app/port/${name}.go`,
+      ),
     ],
     current: [`${chat}/infra/repos/handoff`, `${chat}/domain/handoff`],
   },
@@ -172,6 +178,35 @@ export const stores = {
 const source = /\.(go|ts|tsx)$/u;
 const test = /(\.test\.|_test\.go$|\/testdata\/)/u;
 
+// The exported fields of every struct that no JSON tag names: encoding/json
+// writes them under their Go names.
+function goFields(code) {
+  const names = [];
+  for (const opening of code.matchAll(/\bstruct\s*\{/gu)) {
+    let depth = 1;
+    let body = "";
+    for (
+      let at = opening.index + opening[0].length;
+      at < code.length && depth;
+      at++
+    ) {
+      const byte = code[at];
+      if (byte === "{") depth++;
+      else if (byte === "}") depth--;
+      else if (depth === 1) body += byte;
+    }
+    for (const line of body.split(/[\n;]/u)) {
+      const field =
+        /^\s*((?:[A-Z]\w*\s*,\s*)*[A-Z]\w*)[ \t]+[^\s=:(][^`]*?(`[^`]*`)?\s*(\/\/.*)?$/u.exec(
+          line,
+        );
+      if (!field || /json:"([A-Za-z0-9_]+|-")/u.test(field[2] ?? "")) continue;
+      names.push(...field[1].split(",").map((name) => name.trim()));
+    }
+  }
+  return names;
+}
+
 /** The durable words of one source file. */
 export function words(file, text) {
   const go = file.endsWith(".go");
@@ -195,9 +230,10 @@ export function words(file, text) {
         ]
       : [/^\s*([A-Za-z_][A-Za-z0-9_]*)\??:\s/gmu]),
   ];
-  return patterns.flatMap((pattern) =>
+  const named = patterns.flatMap((pattern) =>
     [...code.matchAll(pattern)].map((match) => match[1]),
   );
+  return go ? named.concat(goFields(code)) : named;
 }
 
 /** The file names one source file spells. */
@@ -213,18 +249,45 @@ export function fileNames(text) {
 // identity contract and is kept out of harness files.
 const identity = /(^|\.)farol$/iu;
 
+// The domain packages a Go source takes types from. A codec stores the types of
+// the domain it imports and of what that domain imports, so a package is read
+// because it is imported, not because the table above names it. A port is an
+// interface: a port file that declares a stored type is named in the table.
+const imported =
+  /"github\.com\/legrch\/farol\/((?:modules\/\w+\/domain|pkg\/kernel\/domain)[\w/]*)"/gu;
+// The settings document is its own store, read from the files that validate it.
+const settings = "modules/computer/domain/document";
+
+// The files one store is read from: the listed ones and every package they reach.
+function sources(store, side, list, read) {
+  const files = new Set();
+  const queue = store[side].flatMap(list);
+  while (queue.length) {
+    const file = queue.shift();
+    if (files.has(file) || !source.test(file) || test.test(file)) continue;
+    files.add(file);
+    if (store.names || !file.endsWith(".go")) continue;
+    for (const [, directory] of read(file).matchAll(imported))
+      if (directory !== settings)
+        queue.push(
+          ...list(directory).filter(
+            (found) => path.posix.dirname(found) === directory,
+          ),
+        );
+  }
+  return files;
+}
+
 /** Each store's words on one side, sorted, from a reader of that side. */
 export function vocabulary(side, list, read) {
   const found = {};
   for (const [name, store] of Object.entries(stores)) {
     const all = new Set();
-    for (const entry of store[side])
-      for (const file of list(entry)) {
-        if (!source.test(file) || test.test(file)) continue;
-        const text = read(file);
-        for (const word of store.names ? fileNames(text) : words(file, text))
-          all.add(word.replace(identity, "$1<product>"));
-      }
+    for (const file of sources(store, side, list, read)) {
+      const text = read(file);
+      for (const word of store.names ? fileNames(text) : words(file, text))
+        all.add(word.replace(identity, "$1<product>"));
+    }
     if (!all.size) throw Error(`no words of ${name} on the ${side} side`);
     found[name] = [...all].sort();
   }
@@ -243,9 +306,10 @@ function working(entry) {
     .flatMap((child) => working(`${entry}/${child.name}`));
 }
 
-export function currentVocabulary() {
+/** The words of this tree, each source as `alter` would have it. */
+export function currentVocabulary(alter = (file, text) => text) {
   return vocabulary("current", working, (file) =>
-    fs.readFileSync(path.join(root, file), "utf8"),
+    alter(file, fs.readFileSync(path.join(root, file), "utf8")),
   );
 }
 
