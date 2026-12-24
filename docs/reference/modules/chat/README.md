@@ -97,8 +97,8 @@ never took, any lost before the submit, a page that cannot be had and a record
 that cannot be written before it leave the summary unsent and the session open;
 a submit it took stays unknown. Such a session holds no compaction, so the
 admission of that epoch holds nothing either: the next one the host asks for,
-under its new turn, withdraws the two records and is admitted, and the task can
-be closed. The same holds for a first compaction that ended before its session
+under its new turn, withdraws the two records and the kept history and is
+admitted, and the task can be closed. The same holds for a first compaction that ended before its session
 was ever stored, as that write comes before anything is asked; a kept attempt or
 summary of it keeps the admission. A completed turn with no usable output is stored blocked first, then
 its attempt goes, then its fence. Only a completed turn stores a code that says

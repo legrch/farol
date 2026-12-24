@@ -134,6 +134,12 @@ func (s *Store) withdraw(asked session.Admission) error {
 	if err != nil || !abandoned {
 		return err
 	}
+	// Its kept original goes with it, unless the next one is asked from it.
+	if operation := held.Request.OperationID; operation != asked.Request.OperationID {
+		if err := s.remove(Keyed(s.layout.Originals(held.Binding), operation)); err != nil {
+			return err
+		}
+	}
 	boundary, _ := s.admissionFiles(held)
 	if err := s.remove(boundary); err != nil {
 		return err
