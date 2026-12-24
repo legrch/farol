@@ -55,12 +55,9 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	fx := newFixture(t)
 	client := fx.standIn(t)
 	e := fx.start(t)
-	// With the folder checked: without a check no launch resumes anything.
-	e.approve(fx.workspace, "write")
-	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
-		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
 	e.push(client, false)
 	e.choose(client)
+	e.publish("publish")
 	e.connects("connect")
 	e.linked("resumed")
 	e.quits(client)
@@ -68,12 +65,19 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	clean := wire.ComputerResumeLaunch{PreviousRunClean: true}
 	held := fx.next(t, client)
 	held.linked("restarted")
+	// The launch's folder check ends before the update takes the authority.
+	checked := data[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer",
+		held.ok("computer.folder.withdraw", wire.Empty{}, "check-held"))
 	update := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
 		held.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
 	if update.Status != "done" {
 		t.Fatalf("the hold: %s %s", update.Status, value(update.Code))
 	}
-	if got := held.launches("launch", clean); value(got.Outcome) != "waiting" {
+	launch := clean
+	launch.Environment, launch.BuildEnvironment, launch.Settled = "installed", "installed", checked.Settled
+	got := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", held.ok("computer.resume.signal",
+		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, "launch"))
+	if value(got.Outcome) != "waiting" {
 		t.Fatalf("a launch under a hold: %s %s", got.Status, value(got.Outcome))
 	}
 	held.linked("held")
