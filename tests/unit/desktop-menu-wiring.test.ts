@@ -31,9 +31,14 @@ describe("application menu wiring", () => {
       about: "requestAbout",
       updates: "requestUpdates",
       settings: "requestSettings",
-      toggleSidebar: "ports.requestSidebarToggle",
-      quickSwitcher: "ports.requestQuickSwitcher",
     });
+    // The two commands on the window open it first.
+    const flat = actions.replace(/\s+/g, " ");
+    for (const command of [
+      "toggleSidebar: () => shellRequests().inWindow(ports.requestSidebarToggle),",
+      "quickSwitcher: () => shellRequests().inWindow(ports.requestQuickSwitcher),",
+    ])
+      expect(flat).toContain(command);
     expect(body).toContain("ports.menu.setApplicationMenu(");
     expect(source).toMatch(/const requestAbout = aboutCommand\(/);
   });
