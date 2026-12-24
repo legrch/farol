@@ -28,7 +28,8 @@ import (
 //
 //	chat/chat-handoff.claim                  empty
 //	chat/chat-lifecycle.claim                empty
-//	chat/chat-lifecycle.json                 the first record of one backend, with no write
+//	chat/chat-lifecycle.json                 the first record of one backend, with no write,
+//	                                         or that record as a Quit retired it, with no turn
 //	chat/chat-results/chat-results.claim     what binds an empty result store, or empty
 //
 // or a part of it, which an interrupted start or removal leaves. Anything else,
@@ -49,11 +50,12 @@ const (
 // sweep removes the former sessions under the locked root that hold nothing. It
 // reports no failure: what it cannot prove or remove stays. A lock that another
 // holds is never waited for, also where this start waits for its predecessor.
-func sweep(ctx context.Context, root int, profileID string, uid uint32) {
+// The session of the caller's own name stays, so that the name stays taken.
+func sweep(ctx context.Context, root int, own, profileID string, uid uint32) {
 	// A name removed under the listing only lets it skip one to a later start.
 	_ = list(ctx, root, func(name string) error {
 		digest, session := strings.CutPrefix(name, "fresh-")
-		if raw, err := hex.DecodeString(digest); session && err == nil && len(raw) == sha256.Size && strings.ToLower(digest) == digest {
+		if raw, err := hex.DecodeString(digest); name != own && session && err == nil && len(raw) == sha256.Size && strings.ToLower(digest) == digest {
 			discard(ctx, root, name, digest, profileID, uid)
 		}
 		return nil
@@ -198,27 +200,31 @@ func (u *untouched) file(at int, leaf string) ([]byte, bool) {
 }
 
 // emptyJournal says whether raw is exactly the record a lifecycle journal begins
-// with, for the backend the session is named after: no write, no retirement and
-// no predecessor. The bytes are compared whole, so that a field this does not
-// know, or one said twice, keeps the session.
+// with, for the backend the session is named after, or that record with the
+// retirement a Quit writes over it when no turn was made: no write and no
+// predecessor. The bytes are compared whole, so that a field this does not know,
+// or one said twice, keeps the session.
 func emptyJournal(raw []byte, digest, profileID string) bool {
-	var first struct {
-		Root         journal.Root  `json:"root"`
-		Incarnations []string      `json:"incarnations"`
-		Retirement   *struct{}     `json:"retirement"`
-		Version      int           `json:"version"`
-		Scope        journal.Scope `json:"scope"`
-		Writes       []struct{}    `json:"writes"`
+	var held struct {
+		Root         journal.Root             `json:"root"`
+		Incarnations []string                 `json:"incarnations"`
+		Retirement   *journal.RetirementWrite `json:"retirement"`
+		Version      int                      `json:"version"`
+		Scope        journal.Scope            `json:"scope"`
+		Writes       []struct{}               `json:"writes"`
 	}
-	if json.Unmarshal(raw, &first) != nil {
+	if json.Unmarshal(raw, &held) != nil {
 		return false
 	}
-	sum := sha256.Sum256([]byte(first.Scope.BackendGeneration))
-	if first.Version != 3 || first.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
+	sum := sha256.Sum256([]byte(held.Scope.BackendGeneration))
+	if held.Version != 3 || held.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
 		return false
 	}
-	first.Incarnations, first.Retirement, first.Writes = []string{first.Scope.BackendGeneration}, nil, []struct{}{}
-	canonical, err := json.Marshal(first)
+	held.Incarnations, held.Writes = []string{held.Scope.BackendGeneration}, []struct{}{}
+	if held.Retirement != nil {
+		held.Retirement = &journal.RetirementWrite{Scope: held.Scope, Root: held.Root, Revision: 1, Turns: []journal.RetirementTurn{}}
+	}
+	canonical, err := json.Marshal(held)
 	return err == nil && bytes.Equal(raw, canonical)
 }
 

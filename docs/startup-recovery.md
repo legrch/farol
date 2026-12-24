@@ -281,7 +281,8 @@ session write before the first message, or a part of it:
 
 - an empty `chat-handoff.claim` and an empty `chat-lifecycle.claim`;
 - a `chat-lifecycle.json` that is byte for byte the first record of the backend
-  the directory is named after, with no write, retirement or predecessor;
+  the directory is named after, with no write and no predecessor, as it began or
+  as a Quit retired it without a turn;
 - a `chat-results` directory that holds only the claim which binds an empty
   store, or an empty one.
 

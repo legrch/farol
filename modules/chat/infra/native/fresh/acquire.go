@@ -202,12 +202,12 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()
 	}
-	sweep(ctx, locked, original.ProfileID, original.OwnerUID)
+	digest := sha256.Sum256([]byte(generation))
+	generated := "fresh-" + hex.EncodeToString(digest[:])
+	sweep(ctx, locked, generated, original.ProfileID, original.OwnerUID)
 	if ctx.Err() != nil {
 		return fail()
 	}
-	digest := sha256.Sum256([]byte(generation))
-	generated := "fresh-" + hex.EncodeToString(digest[:])
 	parent := filepath.Join(original.Path, generated)
 	// Exclusive append-only names: failed initialization is retained, never reused.
 	if unix.Mkdirat(locked, generated, 0700) != nil {

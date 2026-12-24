@@ -43,6 +43,12 @@ func must(t *testing.T, err error) {
 // stores as their owners make them. It answers with the session's directory.
 func idle(t *testing.T, root profile.Root, generation string) string {
 	t.Helper()
+	return made(t, root, generation, false)
+}
+
+// made is such a session, ended by a Quit where asked.
+func made(t *testing.T, root profile.Root, generation string, quit bool) string {
+	t.Helper()
 	ctx := context.Background()
 	session, err := fresh.Acquire(ctx, root, generation)
 	must(t, err)
@@ -56,6 +62,11 @@ func idle(t *testing.T, root profile.Root, generation string) string {
 	must(t, err)
 	_, err = journaled.OpenFresh(ctx, scope)
 	must(t, err)
+	if quit {
+		// What the retirement of a backend without a turn writes.
+		_, err = journaled.Retire(ctx, journal.RetirementWrite{Scope: scope, Root: identity, Revision: 1, Turns: []journal.RetirementTurn{}})
+		must(t, err)
+	}
 	// The handoff owner's claim is an empty file of its own.
 	must(t, os.WriteFile(filepath.Join(chat.Path, "chat-handoff.claim"), nil, 0600))
 	must(t, journaled.Close())
@@ -93,7 +104,12 @@ func TestAStartRemovesFormerSessionsThatHoldNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(whole, "chat", "chat-lifecycle.json")); err != nil {
 		t.Fatal("the stores made no journal", tree(t, whole))
 	}
-	removed := []string{whole}
+	quit := made(t, root, "quit", true)
+	removed := []string{quit}
+	// The second start already removed what the first left.
+	if _, err := os.Lstat(whole); !os.IsNotExist(err) {
+		t.Fatal("kept", whole, tree(t, whole))
+	}
 	for n, parts := range [][]string{
 		nil,
 		{"chat/"},
@@ -167,13 +183,15 @@ func TestAStartKeepsAFormerSessionOnAnyDoubt(t *testing.T) {
 		}
 	}
 	cases := map[string]func(*testing.T, string){
-		"a file beside the chat root":  put("note"),
-		"a file in the chat root":      put("chat/chat-handoff-0000.prepared"),
-		"a result":                     put("chat/chat-results/0.result"),
-		"a claim with a byte":          put("chat/chat-lifecycle.claim"),
-		"a journal with a write":       changed(journalFile, `"writes":[]`, `"writes":[{}]`),
-		"a journal said twice":         changed(journalFile, `"writes":[]`, `"writes":[{}],"writes":[]`),
-		"a journal with a retirement":  changed(journalFile, `"retirement":null`, `"retirement":{}`),
+		"a file beside the chat root": put("note"),
+		"a file in the chat root":     put("chat/chat-handoff-0000.prepared"),
+		"a result":                    put("chat/chat-results/0.result"),
+		"a claim with a byte":         put("chat/chat-lifecycle.claim"),
+		"a journal with a write":      changed(journalFile, `"writes":[]`, `"writes":[{}]`),
+		"a journal said twice":        changed(journalFile, `"writes":[]`, `"writes":[{}],"writes":[]`),
+		"a journal with a retirement": changed(journalFile, `"retirement":null`, `"retirement":{}`),
+		"a retirement with a turn": changed(journalFile, `"retirement":null`,
+			`"retirement":{"Scope":{},"Root":{},"PreviousRevision":0,"Revision":1,"Turns":[{}]}`),
 		"a journal with a predecessor": changed(journalFile, `"incarnations":[`, `"incarnations":["before",`),
 		"a journal with a field more":  changed(journalFile, `{"root":`, `{"more":1,"root":`),
 		"a journal of another start":   changed(journalFile, `"BackendGeneration":"doubted"`, `"BackendGeneration":"other"`),
