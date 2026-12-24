@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -75,12 +76,28 @@ func TestASecondCoreChangesNothingOfTheLivingOne(t *testing.T) {
 	e.end(t)
 }
 
+// killOnce kills the engine once what it was asked has left its trace on disk.
+// A wait of a fixed length ends before that on a busy machine.
+func (e *engine) killOnce(left func() bool) {
+	e.t.Helper()
+	for deadline := time.Now().Add(answerBound); !left(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Fatal("the engine left no trace of what it was asked")
+		}
+	}
+	e.kill(e.t)
+}
+
 // unfinished is the phase of the newest original Stop of the profile where it is
 // not finished, and empty otherwise.
 func (fx *fixture) unfinished(t *testing.T) string {
 	t.Helper()
 	var phase string
 	must(t, filepath.WalkDir(fx.profile, func(path string, entry fs.DirEntry, err error) error {
+		// A file that a running engine renamed away is none to read.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil || entry.Name() != "computer-stop-prerequisite.json" {
 			return err
 		}
@@ -214,8 +231,7 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 			fx, e, client := changing(t, false)
 			address := fx.runs(t)[0]
 			e.start("computer.authority.change", fx.takeAway(), "take-away")
-			time.Sleep(100 * time.Millisecond)
-			e.kill(t)
+			e.killOnce(func() bool { return fx.unfinished(t) != "" })
 			gone(t, address)
 			left := fx.unfinished(t)
 			if left == "" {
@@ -291,8 +307,7 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 			e.connects("connect")
 			address := fx.runs(t)[0]
 			cut.asked(fx, e)
-			time.Sleep(100 * time.Millisecond)
-			e.kill(t)
+			e.killOnce(func() bool { return cut.left(t, fx) })
 			gone(t, address)
 			if !cut.left(t, fx) {
 				t.Fatal("the kill left no unfinished Stop")
@@ -355,8 +370,7 @@ func TestAReleaseForgetsNoCommandWithoutAProvenEnd(t *testing.T) {
 	data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", first)
 	address := fx.runs(t)[0]
 	e.start("computer.authority.change", fx.takeAway(), "take-away")
-	time.Sleep(100 * time.Millisecond)
-	e.kill(t)
+	e.killOnce(func() bool { return fx.unfinished(t) != "" })
 	gone(t, address)
 	if fx.unfinished(t) == "" {
 		t.Fatal("the kill left no unfinished Stop")
