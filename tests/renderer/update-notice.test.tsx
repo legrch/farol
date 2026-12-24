@@ -512,7 +512,14 @@ it.each([
     "close open ChatGPT sessions and interrupt work",
   );
   expect(button(host, "Install and Relaunch").disabled).toBe(false);
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
+  // Looking at the sheet may mark the notice seen; it installs nothing.
+  expect(
+    vi
+      .mocked(f.api.installedUpdate)
+      .mock.calls.filter(
+        ([command]) => (command as { kind: string }).kind !== "notice-seen",
+      ),
+  ).toEqual([]);
 });
 it("notice contracts reject unbound or malformed commands and metadata", () => {
   expect(
