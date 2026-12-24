@@ -59,7 +59,6 @@ boot/boot.go             build identity, command table, exit code
 boot/container/<area>.go one area: storage, chat, computer, settings, task,
                          authority, connector, recovery, release
 boot/container/serve.go  the serve root: start order and both shutdown protocols
-boot/bind/bind.go        opens the typed calls over one registry
 boot/bind/<module>.go    the typed calls of one module that are opened
 pkg/assembly/            Once and Lazy
 ```

@@ -2690,7 +2690,7 @@ describe("ADR-0002 migration rules", () => {
         `apps/engine/boot/container/${stem}.go`,
         "package container\n",
       ]),
-      ...["bind", "chat", "computer", "release", "task"].map((stem) => [
+      ...["chat", "computer", "release", "task"].map((stem) => [
         `apps/engine/boot/bind/${stem}.go`,
         "package bind\n",
       ]),
@@ -2720,7 +2720,7 @@ describe("ADR-0002 migration rules", () => {
       [
         [
           "apps/engine/boot/bind/workspace.go",
-          "A binding holds only bind.go, chat.go, computer.go, release.go, task.go",
+          "A binding holds only chat.go, computer.go, release.go, task.go",
         ],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat_darwin.go", `Boot holds only ${set}`],

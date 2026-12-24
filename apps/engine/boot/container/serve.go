@@ -51,6 +51,7 @@ import (
 	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -373,13 +374,12 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := bind.Open(bind.Chat(r.retiredArchive, r.operations))
+	typed, err := invocation.Open(bind.Chat(r.retiredArchive, r.operations))
 	if err != nil {
 		return nil, err
 	}
-	// Every set is conflict-checked against every other. The owner engine is
-	// reachable only through Go delivery policy: there is no second public
-	// edit/ACK path around durable pending publication.
+	// Every set is conflict-checked against every other. The owner engine is reachable
+	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(append(r.oneShots(), typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {

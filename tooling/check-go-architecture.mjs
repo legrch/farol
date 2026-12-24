@@ -316,8 +316,8 @@ const commandKits = new Set(["pipe"]);
 const enforcementFile = "tooling/go-architecture-enforcement.json";
 // Every composition lives in boot/container, so a file beside boot.go is refused.
 const bootFiles = new Set(["boot"]);
-// boot/bind opens the typed calls that each module lists in the file of its name.
-const bindFiles = new Set(["bind", ...modules]);
+// boot/bind lists the typed calls that are opened, in one file for each module.
+const bindFiles = modules;
 // ADR-0005: the composition areas and the serve root. The boot limits apply.
 // Boot's own names below are written from the engine's root.
 const containerFiles = new Set(
