@@ -43,11 +43,13 @@ const start = "settings:connector.start:";
 
 describe.each([stop, start])("a result of %s over an earlier client", (id) => {
   const kind = id === stop ? "connector.stop" : "connector.start";
+  // The owner's Stop may be pressed again while its own result is unknown.
+  const again = id === stop;
 
   it("fences until Go says the client closed", () => {
     for (const phase of [undefined, "closing", "open"] as const) {
       const held = snapshot(id, phase);
-      expect(commandAllowed(held, kind), phase).toBe(false);
+      expect(commandAllowed(held, kind), phase).toBe(again);
       expect(dependencyFences(held, "computer").unknown, phase).toBe(true);
     }
     const closed = snapshot(id, "closed");
@@ -60,7 +62,7 @@ describe.each([stop, start])("a result of %s over an earlier client", (id) => {
       snapshot(id, "closed", { code: "CONNECTOR_STOP_UNCONFIRMED" }),
       snapshot(id, "closed", { saved: true }),
     ]) {
-      expect(commandAllowed(held, kind)).toBe(false);
+      expect(commandAllowed(held, kind)).toBe(again);
       expect(dependencyFences(held, "computer").unknown).toBe(true);
     }
   });
