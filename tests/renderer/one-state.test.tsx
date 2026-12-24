@@ -198,6 +198,8 @@ const states: readonly State[] = [
     seen: running,
     transport: "action_required",
     ...attention,
+    // The step itself is refused then, and says why.
+    connect: ["Connect", "This step needs attention"],
     overview: lost,
   },
   {
