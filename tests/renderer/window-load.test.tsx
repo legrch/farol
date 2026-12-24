@@ -149,6 +149,14 @@ it("says once that the log cannot be read", async () => {
   expect(w.c.getSnapshot().activityDiagnostics?.writeFailures).toBe(0);
 }, 60_000);
 
+it("goes through the log again only when the log changed", async () => {
+  const w = await window_();
+  await act(async () => w.c.toggleSidebar(false));
+  await act(async () => w.c.toggleSidebar(true));
+  expect(w.commits).toHaveBeenCalled();
+  expect(activityGroups).not.toHaveBeenCalled();
+}, 60_000);
+
 /** How many listeners the window and its document hold beyond the ones before. */
 function listening() {
   let held = 0;

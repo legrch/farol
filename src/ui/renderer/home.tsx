@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
@@ -218,11 +218,17 @@ export function Home({ snapshot, facade }: Props) {
       ) &&
       !setupProves(intent, snapshot, local),
   );
-  const recent = activityGroups(
-    [...snapshot.activity]
-      .filter((row) => activityCategory(row) === "requests")
-      .sort((a, b) => b.at - a.at),
-  ).slice(0, 3);
+  // The log holds up to 20000 rows: gone through when it changes, and not
+  // whenever something else in the window does.
+  const recent = useMemo(
+    () =>
+      activityGroups(
+        [...snapshot.activity]
+          .filter((row) => activityCategory(row) === "requests")
+          .sort((a, b) => b.at - a.at),
+      ).slice(0, 3),
+    [snapshot.activity],
+  );
   const workspaceCount =
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings.computer.workspaces.length
@@ -231,16 +237,20 @@ export function Home({ snapshot, facade }: Props) {
   const appChecking = connectorVerificationInFlight(snapshot, local);
   const restoring =
     snapshot.status === "starting" || snapshot.runtime === "starting";
-  const connectionPending = snapshot.activity.some(
-    (entry) =>
-      entry.inFlight === true &&
-      entry.outcome === "pending" &&
-      [
-        "connection.start",
-        "connection.repair",
-        "connector.repair",
-        "connection.health",
-      ].includes(entry.kind),
+  const connectionPending = useMemo(
+    () =>
+      snapshot.activity.some(
+        (entry) =>
+          entry.inFlight === true &&
+          entry.outcome === "pending" &&
+          [
+            "connection.start",
+            "connection.repair",
+            "connector.repair",
+            "connection.health",
+          ].includes(entry.kind),
+      ),
+    [snapshot.activity],
   );
   // What the engine does or could do is not said while it is down: its own
   // line and message say that. What was last read of tasks stays.
