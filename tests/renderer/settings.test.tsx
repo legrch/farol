@@ -571,7 +571,7 @@ describe("Connection", () => {
     expect(h.button("Connect")?.disabled).toBe(false);
   });
   it.each(["transport", "save"])(
-    "retains the disconnect %s unknown fence across navigation, refresh and remount",
+    "offers Disconnect again after a %s unconfirmed one and holds Connect, because the owner's Stop always goes to Go",
     async (failure) => {
       const value = readySettings();
       const h = await mount({ step: "connection", value });
@@ -584,22 +584,76 @@ describe("Connection", () => {
         };
       });
       await h.click("Disconnect");
-      expect(h.button("Disconnect")?.disabled).toBe(true);
+      expect(h.button("Disconnect")?.disabled).toBe(false);
       expect(h.button("Connect")?.disabled).toBe(true);
       expect(h.button("Continue")?.disabled).toBe(true);
+      expect(h.host.textContent).toContain("You may press Disconnect again");
+      expect(h.host.textContent).not.toContain("do not repeat");
       await h.navigate("folders");
       await h.navigate("connection");
       await act(async () => h.c.refresh());
       await h.remount();
-      await h.click("Disconnect");
       await h.click("Connect");
-      expect(h.button("Disconnect")?.disabled).toBe(true);
-      expect(h.button("Connect")?.disabled).toBe(true);
       expect(h.f.api.configure).toHaveBeenCalledTimes(1);
-      expect(h.host.textContent).toContain("could not be confirmed");
+      await h.click("Disconnect");
+      expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+      expect(h.button("Disconnect")?.disabled).toBe(false);
+      expect(h.button("Connect")?.disabled).toBe(true);
     },
   );
-  it("offers disconnect for an unhealthy retained runtime, but fences unknown runtime state", async () => {
+  it("keeps the unconfirmed Stop over a refused second one, so that nothing else opens", async () => {
+    const h = await mount({ step: "connection", value: readySettings() });
+    h.reply(() => {
+      throw new Error("scripted stop loss");
+    });
+    await h.click("Disconnect");
+    h.reply(() => ({
+      ok: false,
+      error: "CONNECTOR_ALREADY_RUNNING",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Disconnect");
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.c.getSnapshot().intents["settings:connector.stop:"]?.state).toBe(
+      "unknown",
+    );
+    expect(h.button("Connect")?.disabled).toBe(true);
+    expect(h.button("Continue")?.disabled).toBe(true);
+    expect(h.button("Disconnect")?.disabled).toBe(false);
+  });
+  it("keeps Disconnect offered after an unconfirmed Stop that left no saved runtime, and lifts the hold once Go confirms", async () => {
+    const value = readySettings();
+    const h = await mount({ step: "connection", value });
+    h.reply(() => {
+      throw new Error("scripted stop loss");
+    });
+    await h.click("Disconnect");
+    value.revision++;
+    value.connectors.secureMcp.runtime = null;
+    await h.publish(value);
+    expect(h.button("Disconnect")?.disabled).toBe(false);
+    h.reply(() => ({
+      ok: true,
+      snapshot: { status: "ready", settings: value },
+    }));
+    await h.click("Disconnect");
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.button("Disconnect")).toBeUndefined();
+    expect(h.host.textContent).not.toContain("You may press Disconnect again");
+  });
+  it("sends nothing for a second press while a Stop is under way", async () => {
+    const h = await mount({ step: "connection", value: readySettings() });
+    const answer = deferred<unknown>();
+    h.reply(() => answer.promise);
+    await h.click("Disconnect");
+    expect(h.button("Disconnect")?.disabled).toBe(true);
+    await h.click("Disconnect");
+    expect(h.f.api.configure).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      answer.resolve({ ok: true, snapshot: h.configuration() }),
+    );
+  });
+  it("offers Disconnect for an unhealthy retained runtime and for one of unknown outcome, because the owner's Stop always goes to Go", async () => {
     const value = readySettings();
     value.connectors.secureMcp.runtime!.state = "unreachable";
     const h = await mount({ step: "connection", value });
@@ -607,7 +661,8 @@ describe("Connection", () => {
     value.revision++;
     value.connectors.secureMcp.runtime!.state = "outcome_unknown";
     await h.publish(value);
-    expect(h.button("Disconnect")?.disabled).toBe(true);
+    expect(h.button("Disconnect")?.disabled).toBe(false);
+    expect(h.button("Continue")?.disabled).toBe(true);
     expect(h.f.api.configure).not.toHaveBeenCalled();
   });
   it("keeps Connect disabled for incomplete or invalid fields", async () => {

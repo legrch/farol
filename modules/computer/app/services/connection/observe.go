@@ -21,6 +21,7 @@ type look struct {
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
+	Earlier        connector.EarlierClient
 	reported       uint64
 }
 
@@ -28,15 +29,16 @@ type look struct {
 type WatchQuery struct{ After uint64 }
 
 // WatchResult is that state: the connector process with its session, whether
-// somebody holds its slot or the authority, what the window says about an unknown file mark,
-// whether Farol is giving the saved connection back by itself, and the last
-// recoveries. The settings carry the rest.
+// somebody holds its slot or the authority, what the window says about an unknown file mark and
+// about an earlier client, whether Farol is giving the saved connection back by
+// itself, and the last recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
+	Earlier        connector.EarlierClient
 	Reports        []Report
 }
 
@@ -73,13 +75,13 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
 	s.mu.lock()
 	defer s.mu.unlock()
-	seen.reported = s.reported
+	seen.reported, seen.Earlier = s.reported, s.earlier()
 	if s.sequence == 0 || seen != s.shown {
 		s.sequence++
 		s.shown = seen
 	}
 	return &WatchResult{Sequence: s.sequence, ConnectionState: s.shown.ConnectionState, Busy: s.shown.Busy,
-		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring,
+		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring, Earlier: s.shown.Earlier,
 		Reports: slices.Clone(s.reports)}, changed, s.closed
 }
 
@@ -137,7 +139,8 @@ func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalRes
 	return &SignalResult{}, nil
 }
 
-// supervise checks the transport on its timer until Close.
+// supervise checks the transport on its timer until Close, and asks there about
+// an earlier client that a Stop is owed over.
 func (s *Service) supervise() {
 	defer s.leave()
 	times, stop := s.deps.Timers.Ticker(supervisionPeriod)
@@ -146,6 +149,8 @@ func (s *Service) supervise() {
 		select {
 		case <-times:
 			s.check()
+			s.takeWaited()
+			s.askAgain()
 		case <-s.ctx.Done():
 			return
 		}

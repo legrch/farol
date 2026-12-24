@@ -206,7 +206,7 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 		want   Outcome
 		events string
 	}{
-		"an unknown check":   {checks(capability.RecordUnknown, ""), Unknown, "verify:other"},
+		"an unknown check":   {checks(capability.RecordUnknown, ""), Unknown, "verify:other reread"},
 		"an unknown start":   {starts(capability.RecordUnknown), Unknown, "verify:other verify:written start"},
 		"a refused start":    {starts(capability.RecordRefused), StartRefused, "verify:other verify:written start"},
 		"a recorded refusal": {checks(capability.RecordDone, "WORKSPACE_DENIED"), VerificationRefused, "verify:other"},

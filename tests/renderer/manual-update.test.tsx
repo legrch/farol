@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { updateCheckAllowed } from "../../src/ui/renderer/update-eligibility";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { AutomaticUpdateChoice } from "../../src/ui/renderer/choice";
 import {
@@ -219,6 +220,26 @@ it("fences a late command reply after the current startup status read fails", as
     code: "UPDATE_STATUS_UNAVAILABLE",
   });
   expect(f.api.installedUpdate).toHaveBeenCalledTimes(2);
+});
+
+it("reads the update status again on Check for updates after a failed read", async () => {
+  const f = fixture();
+  vi.mocked(f.api.installedUpdate).mockImplementation(async (request) => {
+    if (request.kind === "status") throw new Error("controlled status failure");
+    return { phase: "idle", checkedAt: 1 };
+  });
+  const c = new WindowController(f.api);
+  cleanups.push(async () => c.dispose());
+  await c.start();
+  expect(updateCheckAllowed(c.getSnapshot().update)).toBe(true);
+  expect(await c.update("check")).toMatchObject({ state: "applied" });
+  expect(c.getSnapshot().update).toEqual({ phase: "idle", checkedAt: 1 });
+  expect(
+    updateCheckAllowed({ phase: "unavailable", code: "UPDATE_STATE_INVALID" }),
+  ).toBe(true);
+  expect(
+    updateCheckAllowed({ phase: "unavailable", code: "UPDATE_NOT_INSTALLED" }),
+  ).toBe(false);
 });
 
 it("does not release applying when its startup status read fails", async () => {

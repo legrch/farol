@@ -32,6 +32,9 @@ type TunnelStart struct {
 	// that the start's own withdrawal ends the wait: Confirm is asked once.
 	// Nil asks nothing.
 	Wait func(context.Context) error
+	// Recheck confirms again what the client runs from. It is asked after that
+	// wait, right before the spawn: an error spawns nothing. Nil asks nothing.
+	Recheck func(context.Context) error
 	// Confirm is asked once, after everything else, right before the spawn. It
 	// may wait for the caller's yes. Nil asks nothing.
 	Confirm func(context.Context) error
@@ -74,6 +77,11 @@ const (
 	TunnelUnreachable TunnelOutcome = "unreachable"
 	TunnelUnknown     TunnelOutcome = "outcome_unknown"
 )
+
+// TunnelEarlierClient is the unknown answer of a start or a Stop where a client
+// this process does not own holds the client's lock, and only that keeps the
+// answer from being known.
+const TunnelEarlierClient = "CONNECTOR_EARLIER_CLIENT_ENDING"
 
 // The codes of a start that did not become ready.
 const (

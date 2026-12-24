@@ -31,9 +31,6 @@ type Config struct {
 	// Readiness bounds the wait for a ready tunnel, from 100ms to 30s; zero
 	// means 10s.
 	Readiness time.Duration
-	// Recheck, when set, re-confirms the resources the client's MCP command
-	// runs from, before a configuration and before a start.
-	Recheck func(context.Context) error
 	// Report, when set, receives the lifecycle diagnostics. It is called with
 	// no lock of the supervisor held and must not block or call back.
 	Report func(client.TunnelReport)

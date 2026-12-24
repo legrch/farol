@@ -31,12 +31,16 @@ func (s *Store) Tasks(ctx context.Context) ([]TaskBinding, error) {
 		if !hexadecimal(name, keyLength) {
 			continue
 		}
-		stored, _, err := s.read(s.layout.Tasks()+"/"+name+"/session.json", s.limits.SessionClass())
-		if err != nil {
+		stored, found, err := s.read(s.layout.Tasks()+"/"+name+"/session.json", s.limits.SessionClass())
+		switch {
+		case err != nil:
 			listed = append(listed, TaskBinding{Key: name})
-			continue
+		case !found:
+			asked, err := names(attemptsIn(s.layout.Tasks() + "/" + name))
+			listed = append(listed, TaskBinding{Key: name, Unstored: err == nil && len(asked) == 0})
+		default:
+			listed = append(listed, DecodeTaskBinding(stored.Value, name))
 		}
-		listed = append(listed, DecodeTaskBinding(stored.Value, name))
 	}
 	return listed, nil
 }
@@ -99,7 +103,7 @@ func (s *Store) over(binding session.Binding) error {
 	} else if leased {
 		return refused(taskRetained)
 	}
-	traced, err := s.operations(binding)
+	traced, err := s.operations(binding, true)
 	if err != nil {
 		return err
 	}

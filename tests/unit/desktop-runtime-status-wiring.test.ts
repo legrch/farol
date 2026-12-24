@@ -79,7 +79,7 @@ describe("runtime status wiring in main", () => {
     expect(base).toContain("bundleId: buildIdentity.bundleId,");
     // The launch flags are read once, at import time, by the launch host.
     expect(entry()).toContain(
-      "\nconst environment = readDesktopEnvironment({ directory, app, process });\n",
+      "\nconst environment = readDesktopEnvironment({\n  directory,\n  app,\n  dialog,\n  process,\n});\n",
     );
     expect(source).toMatch(
       /\n {2}demoMode,\n {2}legacySetupTestMode,\n[^}]*\} = base\.environment;/,

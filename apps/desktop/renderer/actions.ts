@@ -1,5 +1,13 @@
-import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
+import {
+  earlierClientClosed,
+  earlierClientSaid,
+  earlierClientSentence,
+  fencesNothing,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export type UnresolvedAction = Readonly<{
   id: string;
@@ -15,6 +23,45 @@ const unresolved = (intent: Intent) =>
   intent.state === "unknown" ||
   intent.code === "SETTINGS_WRITE_FAILED";
 
+/**
+ * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
+ * so only the newest of the stops, starts and repairs still points at
+ * Disconnect, and none does while the engine that would stop is down.
+ */
+export function stopRowCause(
+  activity: WindowSnapshot["activity"],
+  row: Readonly<{ at: number }>,
+  down = false,
+): string {
+  if (down) return "This Stop was not confirmed.";
+  return superseded(activity, row)
+    ? "This earlier Stop was not confirmed. Check the current connection status."
+    : STOP_UNCONFIRMED;
+}
+
+const superseded = (
+  activity: WindowSnapshot["activity"],
+  row: Readonly<{ at: number }>,
+) =>
+  activity.some(
+    (entry) =>
+      entry.at > row.at &&
+      /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
+  );
+
+/**
+ * What Go says now of an earlier connection's client, for the newest row of a
+ * stop, start or repair that only waited for it; null for every other row.
+ */
+export function earlierClientRowCause(
+  snapshot: WindowSnapshot,
+  row: Readonly<{ at: number; kind: string; code: string | null }>,
+): string | null {
+  return engineDown(snapshot.engine) || superseded(snapshot.activity, row)
+    ? null
+    : earlierClientSentence(row.code, row.kind === "connection.stop", snapshot);
+}
+
 /** Current window receipts and saved unresolved operations; never invent a retry. */
 export function unresolvedActions(
   snapshot: WindowSnapshot,
@@ -24,11 +71,15 @@ export function unresolvedActions(
     Object.values(snapshot.intents).map((intent) => [intent.id, intent]),
   );
   retained.forEach((intent) => intents.set(intent.id, intent));
+  // Nothing is offered to read or to press while the engine is down.
+  const down = engineDown(snapshot.engine);
   const rows: UnresolvedAction[] = [...intents.values()]
     .filter(
       (intent) =>
         unresolved(intent) &&
+        !intent.savedValueRead &&
         !fencesNothing(intent.id) &&
+        !earlierClientClosed(intent, snapshot) &&
         !(
           intent.state === "pending" &&
           intent.inFlight === true &&
@@ -50,7 +101,10 @@ export function unresolvedActions(
       cause:
         intent.state === "pending"
           ? "This action is still waiting for its result. Wait for it to finish."
-          : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
+          : (earlierClientSaid([intent], snapshot) ??
+            (unconfirmedStop(intent)
+              ? stopRowCause([], { at: 0 }, down)
+              : "Farol could not confirm the result. The action may have taken effect; do not repeat it.")),
       code: intent.code,
     }));
   for (const entry of snapshot.activity) {
@@ -69,6 +123,7 @@ export function unresolvedActions(
     )
       continue;
     if (entry.outcome !== "unknown" && entry.outcome !== "pending") continue;
+    if (earlierClientClosed(entry, snapshot)) continue;
     // Old readers classified an observed running snapshot / cancellation ACK
     // as pending. Preserve those rows in Activity without treating a completed
     // observation as an unresolved effect. Actual UNKNOWN stays inspectable.
@@ -103,7 +158,10 @@ export function unresolvedActions(
           ? "An earlier command was interrupted. Its outcome is unknown. New work is available; do not repeat the original command."
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
-            : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
+            : (earlierClientRowCause(snapshot, entry) ??
+              (entry.kind === "connection.stop"
+                ? stopRowCause(snapshot.activity, entry, down)
+                : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.")),
     });
   }
   const settings =
@@ -135,8 +193,9 @@ export function unresolvedActions(
           id: `setup:${step}`,
           label: step === "chatgpt" ? "ChatGPT sign-in" : "Connection check",
           state: "unknown",
-          cause:
-            "The saved setup check has no confirmed outcome. Refresh status to inspect available evidence; this does not repeat the check.",
+          cause: down
+            ? "The saved setup check has no confirmed outcome."
+            : "The saved setup check has no confirmed outcome. Refresh status to inspect available evidence; this does not repeat the check.",
         });
     }
     if (settings.connectors.secureMcp.runtime?.state === "outcome_unknown")
@@ -144,8 +203,9 @@ export function unresolvedActions(
         id: "connection-runtime",
         label: "Local connection",
         state: "unknown",
-        cause:
-          "The connection operation has no confirmed result. Refresh status before taking another action.",
+        cause: down
+          ? "The connection operation has no confirmed result."
+          : "The connection operation has no confirmed result. Refresh status before taking another action.",
       });
   }
   for (const operationId of new Set(
@@ -161,7 +221,9 @@ export function unresolvedActions(
       cause:
         snapshot.workspaceEditDelivery === operationId
           ? "The existing edit result is waiting for delivery acknowledgement. Review it before preparing another edit."
-          : "An existing workspace edit is waiting for observation. Read its result without submitting another edit.",
+          : down
+            ? "An existing workspace edit has no confirmed result."
+            : "An existing workspace edit is waiting for observation. Read its result without submitting another edit.",
     });
   const update = snapshot.update;
   if (
@@ -197,8 +259,9 @@ export function unresolvedActions(
         id,
         label: "Update preference",
         state: "unknown",
-        cause:
-          "The saved update preference could not be confirmed. Refresh status before changing it again.",
+        cause: down
+          ? "The saved update preference could not be confirmed."
+          : "The saved update preference could not be confirmed. Refresh status before changing it again.",
         code: preference.code,
       });
   return rows;

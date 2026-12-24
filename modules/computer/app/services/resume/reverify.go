@@ -100,9 +100,11 @@ func (s *Service) unconfirmed() reverified {
 	return reverified{outcome: CheckFailed}
 }
 
-// unknown: a check or a record that may have happened is not sent again while
-// the mark stands. A later look only reads the document, and the window offers
-// the ordinary check of the folder.
+// unknown: a check or a record that may have happened, and that reading the
+// file did not settle, is not sent again while the mark stands, and neither is
+// a check after the last attempt ended so. Nothing is withdrawn. A later look
+// only reads the document, and the window offers the ordinary check of the
+// folder.
 func (s *Service) unknown() reverified {
 	s.show(connector.FailedFolder)
 	return reverified{outcome: Unknown}
@@ -191,15 +193,28 @@ func (s *Service) reverify() reverified {
 		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
 			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
 	}
+	passed, unjudged := succeeded(answer), false
 	if answer.Status == capability.RecordUnknown {
-		return s.unknown()
+		// What is unknown is whether the check was recorded, and the file says.
+		// Without the mark it was. As it was before, nothing was recorded or
+		// judged, and this was one of the ordinary attempts. Anything else
+		// settles nothing.
+		now := s.deps.Records.Reread(s.ctx)
+		if now == nil {
+			return s.unknown()
+		}
+		passed = !now.Flag("setup.computer.outcomeUnknown")
+		if !passed && !document.Same(now, before) {
+			return s.unknown()
+		}
+		unjudged = !passed
 	}
 	// A folder that was not read in time was not judged: it costs no attempt and
 	// nothing is withdrawn.
 	if answer.Unread {
 		return s.wait()
 	}
-	if succeeded(answer) {
+	if passed {
 		restore := s.mark.Restore
 		s.drop()
 		s.deps.Desktop.Changed()
@@ -208,6 +223,11 @@ func (s *Service) reverify() reverified {
 	after := s.current()
 	s.mark.Failed(answer.Code, after == nil || after.Count("revision") != revision)
 	if s.mark.Spent() {
+		// A check that judged nothing takes nothing away: only an answered
+		// failure gives up.
+		if unjudged {
+			return s.unknown()
+		}
 		return s.giveUp(after)
 	}
 	s.pause(true)

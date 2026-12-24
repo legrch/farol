@@ -3,12 +3,25 @@ import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { connectorVerificationInFlight } from "../../../src/ui/renderer/setup-gate";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { dependencyFences } from "../../../src/ui/renderer/command-eligibility";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 /** Presentation only. Current work and the last confirmed result stay distinct. */
 export function connectionPresentation(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
 ) {
+  // Without the engine nothing is connected and nothing is being checked.
+  if (engineDown(snapshot.engine))
+    return {
+      checking: false,
+      connected: false,
+      label: "Not connected",
+      text: "Not connected",
+      savedSetupReady: false,
+      attention: snapshot.engine === "stopped",
+      transportNeedsAttention: false,
+      unconfirmedSavedSetup: false,
+    };
   const computer = computerSetup(snapshot);
   const settings =
     snapshot.configuration?.status === "ready"

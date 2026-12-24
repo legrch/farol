@@ -26,7 +26,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge"}
+		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready", "challenge"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -229,6 +229,22 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	abandon(s)
 	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("open") || w.called("configure") {
 		t.Fatal(outcome.Status, w.calls())
+	}
+}
+
+// What the client runs from is read again after the tunnel's wait: where it
+// cannot be confirmed, or is somewhere else, nothing is spawned.
+func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
+	for name, change := range map[string]func(*world){
+		"changed": func(w *world) { w.answers["resources"] = "fail" },
+		"moved":   func(w *world) { w.entry = "/other" },
+	} {
+		w, s := newWorld(t, "stopped")
+		w.hooks["preparing"] = func() { change(w) }
+		outcome := run(t, s, StartCommand{})
+		if outcome.Status == Done || outcome.Code != string(connector.RefusedUnreachable) || w.called("start") {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
 	}
 }
 

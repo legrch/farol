@@ -1,5 +1,6 @@
-import { app, dialog, ipcMain, nativeImage } from "electron";
+import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
@@ -21,13 +22,15 @@ import { connectionRuntime } from "../connector/projection";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
-import { createRuntimeStatus } from "../runtime/status";
+import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
+import { bindPageNotice } from "../chat/notice";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
@@ -76,12 +79,20 @@ export function composeStatus(
   } = base.environment;
   const { connectorHost } = done;
 
+  // Until the restart of the engine is wired, it is always running.
+  const engine: EnginePort = {
+    state: () => "running",
+    restarts: () => 0,
+    retry: () => {},
+  };
+
   // The bootstrap's credentialRecovery read never constructs the connector owner:
   // nothing is retained before it exists.
   function runtimeStatus() {
     return (runtimeStatusCache ??= createRuntimeStatus({
       runtime: cells.run.ready.get,
       runtimeState: cells.run.state.get,
+      engine,
       desktopGoCore: cells.desk.goCore.get,
       configuration: cells.desk.configuration.get,
       selectedTaskId: cells.surface.selectedTaskId.get,
@@ -211,12 +222,15 @@ export function composeStatus(
     );
   }
 
-  const { reportQualificationObservation, reportOwnedBackendLifecycle } =
-    createCoreReporters({
-      runtimeEnvironment,
-      buildIdentity,
-      operationsStore: done.operationsStore,
-    });
+  const {
+    reportQualificationObservation,
+    reportOwnedBackendLifecycle,
+    recentEnds,
+  } = createCoreReporters({
+    runtimeEnvironment,
+    buildIdentity,
+    operationsStore: done.operationsStore,
+  });
 
   // Go asks the picked file; without its runtime nothing is run and the host
   // answers that the probe failed.
@@ -235,7 +249,7 @@ export function composeStatus(
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
       probeTunnelClient,
       env: process.env,
     }));
@@ -262,6 +276,13 @@ export function composeStatus(
     return contextFixture().runContextFixtureControl(taskId, action);
   }
 
+  const answerPageNotice = bindPageNotice(base.pageNotice, {
+    window: cells.view.window.get,
+    applyLayout: () => done.applyLayout(),
+    openExternal: (url) => shell.openExternal(url),
+    again: () => cells.chat.route.get()?.reloadPage(),
+  });
+
   function installIpc(): void {
     createIpc({
       ipcMain,
@@ -279,6 +300,8 @@ export function composeStatus(
         connectorHost.connectionAdmissionInProgress,
       runSelfTestCommand,
       desktopGoCore: cells.desk.goCore.get,
+      engine,
+      quit: () => app.quit(),
       installedUpdateCommandSchema: InstalledUpdateCommandSchema,
       bootstrap,
       configureProduct: later.configureProduct,
@@ -297,6 +320,7 @@ export function composeStatus(
       selectedTaskId: cells.surface.selectedTaskId.get,
       chatGptRoute: cells.chat.route.get,
       liveTaskRoutes: done.liveTaskRoutes,
+      pageNotice: answerPageNotice,
       applyRendererLayout: done.applyRendererLayout,
     }).install();
   }
@@ -319,6 +343,10 @@ export function composeStatus(
       writeInstanceAcknowledgement,
       waitForInstanceAcknowledgement,
       foreignAcknowledgementCount,
+      dialog,
+      env: process.env,
+      argv: process.argv,
+      promotionLeaseHeld: isPromotionLeaseHeldSync,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;
@@ -347,6 +375,7 @@ export function composeStatus(
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,
+    recentEnds,
     installIpc,
     instance,
     stopRuntime,

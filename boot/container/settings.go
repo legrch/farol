@@ -110,7 +110,10 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
 	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
-		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout})
+		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
+		// An owed publication is made under the reservation, which the owner of
+		// the authority takes once it is composed; before that it is refused.
+		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err

@@ -58,6 +58,9 @@ type Attempt struct {
 	repeat bool
 }
 
+// Earlier reports that the journal held the operation before this attempt.
+func (a *Attempt) Earlier() bool { return a != nil && a.repeat }
+
 // Workspace and Path are the attempt's target; Generation is the Computer
 // generation it was admitted under.
 func (a *Attempt) Workspace() string  { return a.workspace }

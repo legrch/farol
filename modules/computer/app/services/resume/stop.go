@@ -29,6 +29,11 @@ func (s *Service) begin(cancel context.CancelFunc) func() {
 // start gives the connector back, unless an owner's Stop came after the run
 // began, or the owner took the connector over before the launch's start.
 func (s *Service) start(stops uint64, atLaunch bool) Outcome {
+	// No connector is started while nothing serves it.
+	if s.deps.Records.Owed(s.ctx) {
+		s.owe(stops, atLaunch)
+		return Waiting
+	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	s.mu.lock()

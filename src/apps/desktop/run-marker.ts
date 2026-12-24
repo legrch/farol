@@ -35,9 +35,12 @@ import { z } from "zod";
 //   its pid is doing now.
 // - `processStart` helps detect pid reuse *within* one boot (S35-H1-3).
 //   It is the exact `ps -o lstart= -p <pid>` string kept verbatim. A match
-//   on a live pid is `running`. A mismatch is `boot_unknown`: older builds
-//   inherited locale and timezone, so even a canonical-looking timestamp
-//   can differ for the same live process. This may refuse promotion for a
+//   on a live pid is `running`. `ps` prints it in the machine's zone, so
+//   after the owner changes zone the writer reads differently; it is then
+//   recognised by the instant it started at (`sameInstant`). Any other
+//   mismatch is `boot_unknown`: older builds inherited locale and timezone,
+//   so even a canonical-looking timestamp can differ for the same live
+//   process. This may refuse promotion for a
 //   reused pid until its marker is reconciled, but cannot admit a second
 //   generation over a live writer. Unreadable `ps` is also `boot_unknown`.
 //
@@ -124,8 +127,9 @@ export type RunMarkerProbe = Readonly<{
   isAlive: (pid: number) => boolean;
   // This machine's `ps -o lstart= -p <pid>` reading for one pid right now,
   // or null when `ps` is unavailable or answers nothing for it. Injected so
-  // a test can drive every branch without a real process of its own.
-  processStart: (pid: number) => string | null;
+  // a test can drive every branch without a real process of its own. With
+  // "UTC0" it is the same reading in that zone.
+  processStart: (pid: number, zone?: "UTC0") => string | null;
 }>;
 
 export type RunMarkerUnreadableReason =
@@ -194,9 +198,9 @@ export function processAlive(pid: number): boolean {
 /**
  * One pid's start time as `ps` prints it (`-o lstart=`), trimmed, or null
  * when `ps` cannot be run, exits non-zero, or prints nothing. The string is
- * never parsed: it is an opaque token compared for equality with the one
- * the marker recorded, so no locale, format or clock interpretation can
- * turn two different processes into the same answer. `execFileSync` with a
+ * a token compared for equality with the one the marker recorded; only when
+ * that fails is it read as a wall clock, against the UTC reading (`zone`), to
+ * tell a changed time zone from another process. `execFileSync` with a
  * fixed absolute path and fixed arguments: nothing here takes a caller's
  * command.
  *
@@ -206,7 +210,7 @@ export function processAlive(pid: number): boolean {
  * `crashed`, so it refuses a promotion rather than placing over a live
  * generation.
  */
-export function readProcessStart(pid: number): string | null {
+export function readProcessStart(pid: number, zone?: "UTC0"): string | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   let printed: string;
   try {
@@ -215,13 +219,60 @@ export function readProcessStart(pid: number): string | null {
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5_000,
       // The writer and the independent updater reader must use identical ps output.
-      env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+      env: {
+        PATH: "/usr/bin:/bin",
+        LC_ALL: "C",
+        ...(zone ? { TZ: zone } : {}),
+      },
     });
   } catch {
     return null;
   }
   const trimmed = printed.trim();
   return trimmed.length === 0 || trimmed.length > 128 ? null : trimmed;
+}
+
+const PS_START =
+  /^\w{3} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}(\d{1,2}) (\d\d):(\d\d):(\d\d) (\d{4})$/u;
+const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
+// Every zone is a whole number of quarter hours from UTC, at most fourteen
+// hours ahead and twelve behind.
+const ZONE_STEP_S = 15 * 60;
+
+/** The wall clock a `ps` start names, in seconds as if it were UTC. */
+function wallSeconds(token: string): number | null {
+  const match = PS_START.exec(token);
+  if (!match) return null;
+  const [, month, day, hour, minute, second, year] = match;
+  return (
+    Date.UTC(
+      Number(year),
+      MONTHS.indexOf(month!) / 3,
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second),
+    ) / 1_000
+  );
+}
+
+/**
+ * Whether the marker's start, written in a zone the machine may have left,
+ * names the instant `utc` names. The writer wrote the marker within a quarter
+ * hour of starting, so one instant at or before `startedAt` fits its wall clock
+ * in some zone; no process that took the pid later started at it. A marker
+ * written more than a quarter hour after the start (admission took longer than
+ * 900 s) recovers the wrong instant and stays unconfirmed.
+ */
+function sameInstant(marker: RunMarker, utc: string): boolean {
+  const local = wallSeconds(marker.processStart ?? "");
+  const current = wallSeconds(utc);
+  if (local === null || current === null) return false;
+  const written = Math.floor(Date.parse(marker.startedAt) / 1_000);
+  const since = (((written - local) % ZONE_STEP_S) + ZONE_STEP_S) % ZONE_STEP_S;
+  const started = written - since;
+  const offset = local - started;
+  return current === started && offset <= 14 * 3600 && offset >= -12 * 3600;
 }
 
 export function sameBoot(
@@ -263,6 +314,8 @@ export function classifyRunMarker(
   const current = probe.processStart(marker.pid);
   if (marker.processStart === null || current === null) return "boot_unknown";
   if (current === marker.processStart) return "running";
+  const utc = probe.processStart(marker.pid, "UTC0");
+  if (utc !== null && sameInstant(marker, utc)) return "running";
   // Older builds inherited locale and timezone. A different presentation can
   // look canonical, so a live pid with a mismatched token remains unconfirmed.
   // A clean Quit removes its marker; no concurrent generation is admitted.

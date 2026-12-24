@@ -151,7 +151,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 			change(&s, &i)
 			out, err := processAdapter(t, r, s).Reserve(context.Background(), i)
 			code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
-			if out != nil || m.creates != 1 || m.replaces != 0 || !bytes.Equal(before, m.files[key]) || r.fenced {
+			if out != nil || !errors.Is(err, repo.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 || !bytes.Equal(before, m.files[key]) || r.fenced {
 				t.Fatal("conflict wrote or changed lifetime")
 			}
 			processReceipt(t, a, original, processsvc.Existing)
@@ -187,7 +187,7 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 					admitted(t, r, state)
 					out, err := a.Reserve(context.Background(), i)
 					code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-					if out != nil {
+					if out != nil || !errors.Is(err, repo.ErrOperationRecorded) {
 						t.Fatal("process admitted v3")
 					}
 				}

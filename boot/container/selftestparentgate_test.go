@@ -713,8 +713,8 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		"unsettled endpoint",
 		"CHAT_LIFECYCLE_UNSETTLED",
 		"CHAT_JOURNAL_INVALID",
-		"COMPUTER_MUTATION_STORE_UNAVAILABLE",
 		"CHAT_HANDOFF_STORE_INVALID",
+		"COMPUTER_MUTATION_STORE_UNAVAILABLE",
 	}, "\n")
 	if closed == nil || closed.Error() != want {
 		t.Fatalf("close failures:\n%v", closed)

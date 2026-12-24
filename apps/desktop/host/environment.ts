@@ -1,4 +1,5 @@
 import os from "node:os";
+import type { Dialog } from "electron";
 import { readRuntimeBuildIdentity } from "./build";
 import type { DesktopIdentity } from "./settings";
 import { createInstanceRequest, readBuildLaunchIdentity } from "./peer";
@@ -46,6 +47,7 @@ export type DesktopEnvironmentPorts = Readonly<{
   /** The directory of the running bundle, which holds its build records. */
   directory: string;
   app: BootIdentityApp;
+  dialog: Pick<Dialog, "showErrorBox">;
   process: Readonly<{
     env: NodeJS.ProcessEnv;
     argv: string[];
@@ -57,7 +59,7 @@ export type DesktopEnvironmentPorts = Readonly<{
 /** Runs once at import time. It redirects Electron's profile paths, so nothing
  * may read `app.getPath` before it. */
 export function readDesktopEnvironment(ports: DesktopEnvironmentPorts) {
-  const { directory, app } = ports;
+  const { directory, app, dialog } = ports;
   const { env, argv, stderr } = ports.process;
   const buildIdentity = readRuntimeBuildIdentity(directory);
   const identity = selectBootIdentity({
@@ -66,6 +68,7 @@ export function readDesktopEnvironment(ports: DesktopEnvironmentPorts) {
     argv,
     stderr,
     exit: (code) => ports.process.exit(code),
+    notify: (title, message) => dialog.showErrorBox(title, message),
   });
   // The profile's state layout, read at call time because the identity setup
   // above redirects `userData` before any state path is used.

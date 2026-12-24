@@ -198,7 +198,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	// No Stop is confirmed while that client lives, none signals it and none is
 	// final.
 	for range 2 {
-		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 			t.Fatalf("stop beside the client: %v", err)
 		}
 		if gone(left) || h.supervisor.State() != (client.TunnelState{}) {
@@ -223,7 +223,7 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	for name, withdraw := range map[string]func(*harness, *atomic.Bool){
 		// The lock is still held: the start is withdrawn, the Stop unconfirmed.
 		"by a Stop": func(h *harness, _ *atomic.Bool) {
-			if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+			if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) {
 				h.t.Fatal(err)
 			}
 		},
@@ -288,7 +288,7 @@ func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
 			held, err := tryLock(lockFile(h.root))
 			must(t, err)
 			defer held.Close()
-			h.supervisor.config.Recheck = func(context.Context) error {
+			h.start.Recheck = func(context.Context) error {
 				if h.changed.Load() {
 					return errors.New("changed")
 				}
@@ -612,11 +612,23 @@ func TestStartRunsOnlyTheSelectedExecutable(t *testing.T) {
 // Withdrawn resources or admission at the last step start nothing.
 func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 	h := newHarness(t, "ready")
-	h.supervisor.config.Recheck = func(context.Context) error { return errors.New("changed") }
+	h.start.Recheck = func(context.Context) error { return errors.New("changed") }
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
 
-	h.supervisor.config.Recheck = nil
+	// A read that the start's own withdrawal ended is that withdrawal.
+	withdrew := false
+	h.start.Recheck = func(context.Context) error { withdrew = true; return errors.New("ended") }
+	h.start.Wait = func(context.Context) error {
+		if withdrew {
+			return errors.New("withdrawn")
+		}
+		return nil
+	}
+	_, err = h.run()
+	refusal(t, "withdrawn during the read", err, withdrawn)
+
+	h.start.Recheck, h.start.Wait = nil, nil
 	checks := 0
 	h.start.Check = func(context.Context) error {
 		if checks++; checks == 3 {

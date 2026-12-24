@@ -77,6 +77,8 @@ export class CodexAppServerClient {
   private readonly shutdownTimeoutMs: number;
   private readonly exited: Promise<void>;
   private resolveExit!: () => void;
+  // Whether this host was started with the compaction capability declared.
+  remoteCompaction = false;
   private nextId = 1;
   private buffer = "";
   private closed = false;

@@ -58,7 +58,7 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 			original, exists = held.Attempt(operation)
 			switch {
 			case !exists:
-			case original != nil && original.repeat:
+			case held.Entry(operation).Earlier:
 				// The journal's record answers, as for a cold owner.
 				repeat = true
 			case original == nil || original.workspace != request.WorkspaceID || original.path != request.RelativePath:
@@ -106,7 +106,7 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 			if appeared {
 				continue // Inspect the original retained owner outside both gates.
 			}
-		} else if settled(out, err) {
+		} else if original != nil && settled(out, err) {
 			c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				if current, _ := held.Attempt(operation); current == original {
 					held.Settle(operation, true)

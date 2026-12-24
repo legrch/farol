@@ -150,24 +150,47 @@ staging baseline, expired lifetime, closed stage, prior retirement error), and a
 ceiling stays until mutation-history retention (doc 39) bounds the on-disk
 inventory: each entry can be a durable mutation file, and a lifetime that
 wrote more would leave the next fresh-session startup unable to confirm
-process safety. Durable participants grow
-by one per backend lifetime or connector generation, within the access Store
-bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
+process safety. A command whose operation ID the journal already holds, from an
+earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
+attempt owns no child: it leaves nothing for retirement or recovery to settle,
+and a later read still finds the stored result of the original. A file edit that
+reuses an ID is the same: it hides no stored result, a command's included. Durable
+participants grow by one per backend lifetime or connector generation, within
+the access Store bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another
 connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
+
+A command holds its output in memory while it runs and until its publication is
+acknowledged. Then, once the audit details are projected from it, both copies go,
+the retained result's and the child's. The attempt keeps the facts, the digest of
+the stored result and the digest of each 32 KiB chunk of each stream, and a read
+under the same read authority takes from the store only the chunks its window
+holds: a read after the release answers the bytes that were published. A wrong
+handle or an offset past the end is refused before the store is read. A store
+that cannot be read, lacks the result or holds other bytes for the window answers
+UNKNOWN, never empty output. The kept digests prove the bytes, so this read also
+answers while the journal's writer is fenced by an unrelated uncertain write; the
+fence stays, and a cold read of a result stays behind it. An unpublished command
+keeps its output, and nothing caps what the store holds on disk.
 
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
 calls, request history, frames and writes, and never reconnects or retries
 automatically. Transport loss cannot become a known result.
+
+A call that outlives its budget ends the whole stream, and the adapter process
+with it. A call that names no budget of its own, among them the workspace reads,
+searches, changes and commands, has 18 s: the 15 s execution lease under which
+Go serves it, and room for transport.
+
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
-second authority Store. Go failure is terminal; explicit legacy launch fixtures
-remain a separate entry path. Ordinary Dev now has external
+second authority Store. Go failure is terminal; the loader refuses any other
+launch file. Ordinary Dev now has external
 catalogue/bootstrap/read/search and guarded create/edit/conflict/readback evidence; see
 [the current evidence boundary](../../../../docs/computer-parity.md#current-go-dev-evidence).
 This does not qualify installed routing, shell or provider tasks.
@@ -490,7 +513,9 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   about a client that was left and closes only its own session. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
-  that asks it does.
+  that asks it does. Where only a left client's
+  [lock](#tunnel-client-process) is not confirmed, it answers
+  `CONNECTOR_EARLIER_CLIENT_ENDING`.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -581,7 +606,8 @@ and, once closed, why it `ended`. It is the session of the running or starting
 connector, or the last one of this run; before the first open there is none. It is
 read in the same look as the tunnel, so a binding is never paired with another
 connector, and its change raises the sequence. No endpoint, socket path, launch
-file or secret is told. `open` ends with an acknowledged close: one of unknown
+file or secret is told. `earlierClient` says what became of a
+[left client](#tunnel-client-process) an answer waited for. `open` ends with an acknowledged close: one of unknown
 outcome leaves it `true` while `running` is already `false`.
 
 | `ended`  | Closed by                                                            |
@@ -758,7 +784,11 @@ update that was called off.
   The caller runs the ordinary Stop and then says `Stopped`.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
-  resume.
+  resume. A check of unknown outcome is settled by reading the file: it goes on
+  where the file shows that one write, and is not sent again elsewhere.
+- No connector is started while an approval that a write
+  [left unpublished](settings.md#the-owner-of-the-document) is not published: the
+  start is kept and made once it is.
 - After the check of an unknown file mark the saved drained runtime decides
   instead: the connection comes back only while the document still says that
   Farol drained it, under the present connector and Computer generations. A
@@ -796,9 +826,14 @@ frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
-- A check, a drained record or a withdrawal of unknown outcome is not sent again
-  while the file mark stands: the window shows the failed check with its ordinary
+- A drained record or a withdrawal of unknown outcome is not sent again while
+  the file mark stands: the window shows the failed check with its ordinary
   action. The desktop counts it as a failed attempt and sends it again.
+- A check of unknown outcome is settled by
+  [reading the file again](settings.md#unknown-outcome). It is counted as an
+  attempt only where the file is as before the check and withdraws nothing,
+  also as the second one. It is not sent again where the file does not settle
+  it.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
 - A drain that sent nothing, as over a pending original stop, is an ordinary wait
@@ -884,15 +919,28 @@ connection to the core. That connection is the member.
 states what it may call:
 
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
-of one connection run beside each other, eight at a time: a search, the largest
-of them, holds one file of at most 8 MiB, so eight hold no more than the 64 MiB
-one search may read in all. A ninth waits its turn, and the core reads nothing
-more of the connection until it has one. Each still takes its own authority
-check, lease and record, and answers come in the order the reads end, told apart
-by the request ID. Verification, the selected Codex read, join and leave run
-alone, and an effect starts only after every read sent before it has ended.
-Effects among themselves, and the member's waiting read and log calls, are as
-before. The host pipe serves the same reads one at a time.
+of one connection run beside each other, eight at a time. A ninth waits its turn,
+and nothing sent after it but the member's waiting read starts before. Each still
+takes its own authority check, lease and record, and answers come in the order
+the reads end, told apart by the request ID.
+
+Verification, the selected Codex read, join and leave run alone. They and each
+effect start once the five shared reads sent before them have ended. An effect
+waits for no other read: the retained mutation read
+(`computer.workspace.mutation.read`) and the process read
+(`computer.process.read`) are as before, and so are effects among themselves and
+the member's log calls. The host pipe serves the five reads one at a time.
+
+The member's waiting read waits for none of these. The core reads the connection
+beside its calls, up to 32 that wait for their turn, which is as many as the
+process leaves unanswered, and starts that read as soon as it arrives
+(`Method.Ahead` in `transport/desktop/server.go`). What waits keeps its order.
+
+A search holds one file of at most 8 MiB at a time and scans it where it was
+read, so the searches of the whole engine, the owner's folder search included,
+share eight places: one that finds none waits for its turn inside its lease. The
+wait counts against the lease: the scan ends at its five seconds or with the
+lease, whichever comes first, and no place is taken for less than a second.
 
 A call that expires on the MCP side ends the whole connection, and with it every
 tool. A call that names no deadline therefore waits out the core: 18 seconds
@@ -907,11 +955,20 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   second join is refused. The core then holds the shared lifetime lock for it.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
-  leaves its outcome unknown. Only `operation.log.{append,labels,flush}`, which
-  record what the member did, need the join alone. A refused lookup in that log
-  reaches the tool answer with its class and code.
+  leaves its outcome unknown. A search is the exception: it reads only and may
+  wait for its place, so a Stop ends it at once and refuses it. So does whoever
+  takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
+  summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
+  way and holds new ones back until it has the fence, two seconds at the most.
+  Only `operation.log.{append,labels,flush}`, which record what the member did,
+  need the join alone. A refused lookup in that log reaches the tool answer with
+  its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
-  process. It is bounded and asked again; when it fails the process closes.
+  process. It is bounded and asked again; when it fails the process closes. A Stop
+  is heard at once whatever the process has under way, also a call that runs alone
+  or an effect that waits for reads. The Stop is confirmed where that work ends
+  and the process leaves within the five seconds the Stop waits; a longer call
+  leaves it unconfirmed (`tests/engine/hears_test.go`).
 - `computer.member.leave` ends the membership and is refused while calls are
   under way; the process asks again for two seconds, and only one that left says
   on its stderr that it drained. A connection that ends without it is a member
@@ -998,7 +1055,8 @@ A core that is killed gives up its own locks before its anchor has ended the
 group. So each client inherits the lock of `client.lock` in the private root,
 through the anchor, and the core closes its own copy after the spawn: the lock is
 taken while the client, or anything it started that inherited the descriptor,
-lives. A start takes it first and only then checks what the client runs from, so
+lives. A start takes it first and only then checks again what the client runs
+from, the app's resources at their configured places and the client's digest, so
 that the check is right before the spawn; a `Stop` that withdraws a preparation
 lets its lock go at once. It waits up to five seconds for an earlier client to
 end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned
@@ -1012,6 +1070,25 @@ what its core owns it asks the lock, also in a core that has started nothing yet
 A free lock, or none that any start ever made, answers at once. A held one is
 waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
+
+Where only that held lock keeps an answer from being known, the answer is
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+ordinary Stop, also for a start of Farol's own. Every supervision period (30
+seconds) it asks only whether the lock is held, at most 20 times. Once it is
+free it runs that Stop, with Farol's resume held back until the record. It
+starts nothing. The Stop is recorded as the owner's where the owner's is owed,
+also with an update's in between, and otherwise settles the unknown runtime
+alone. A command of the owner or Quit cancels the debt, and so does a start
+begun after the answer that sent or wrote something; one still under way is
+asked about again. `observe` says `earlierClient`: `closing` while it asks,
+`open` after the last question, `closed` once the client ended and what was owed
+is recorded.
+
+A Stop that Farol itself asks at an app start is the owner's to this rule: over
+a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not
+`CONNECTOR_STOP_UNCONFIRMED`, and is owed and recorded as the owner's, so that
+the owner is never locked out. No start may send or write anything between it
+and the owed Stop.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

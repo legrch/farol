@@ -97,6 +97,7 @@ function host({
     app: {
       getPath: () => "/controlled-user-data",
       on: vi.fn(),
+      requestSingleInstanceLock: () => false,
       releaseSingleInstanceLock: vi.fn(),
       quit: vi.fn(),
       exit: vi.fn(),
@@ -116,6 +117,10 @@ function host({
     writeInstanceAcknowledgement: acknowledge,
     waitForInstanceAcknowledgement: async () => null,
     foreignAcknowledgementCount: async () => 0,
+    dialog: { showErrorBox: vi.fn() },
+    env: {},
+    argv: [],
+    promotionLeaseHeld: () => false,
   });
   return {
     handle: actions.handleSecondInstance,
@@ -209,10 +214,11 @@ it("preserves Quit refusal when it begins while startup readiness is pending", a
   expect(h.reveal).not.toHaveBeenCalled();
 });
 
-it("keeps identity mismatch distinct even while Apply owns admission", async () => {
+// "Quit the running Farol" would be said to a launch of the new version.
+it("answers another build as it answers its own while Apply owns admission", async () => {
   const h = host({ applying: true, foreign: true });
   await h.handle(h.candidate);
-  expectAck(h, "identity-mismatch");
+  expectAck(h, "reopen-failed");
   expect(h.waitReady).not.toHaveBeenCalled();
   expect(h.reveal).not.toHaveBeenCalled();
 });

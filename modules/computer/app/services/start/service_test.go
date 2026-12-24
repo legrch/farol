@@ -1,6 +1,7 @@
 package start
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,8 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// entry is where the app now has what the client runs, /entry where empty.
+	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -144,11 +147,19 @@ func (w *world) call(event string) string {
 	return answer
 }
 
+// held is the tunnel owner's word for a client it does not own.
+func held() error {
+	return failure.New(failure.Unknown, client.TunnelEarlierClient)
+}
+
 func (w *world) port(event string) error {
-	if w.call(event) != "" {
-		return errors.New("synthetic")
+	switch w.call(event) {
+	case "":
+		return nil
+	case "held":
+		return held()
 	}
-	return nil
+	return errors.New("synthetic")
 }
 
 func (w *world) calls() []string {
@@ -438,11 +449,18 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 			select {
 			case <-bound:
 				c.w.call("waited-out")
-				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+				return nil, held()
 			case <-time.After(time.Millisecond):
 			}
 		}
 		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+	}
+	// The owner reads again what the client runs from, after its wait.
+	if start.Recheck != nil && start.Recheck(ctx) != nil {
+		if start.Wait != nil && start.Wait(ctx) != nil {
+			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+		}
+		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
@@ -452,6 +470,9 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	switch answer {
 	case "lost":
 		return nil, errors.New("no answer")
+	case "held":
+		c.w.running = false
+		return nil, held()
 	case "unknown":
 		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}
@@ -518,7 +539,7 @@ func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
+	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

@@ -499,16 +499,15 @@ retained `farol-state/go-core.empty-recovery.pending` still stops startup with
 `DESKTOP_EMPTY_RECOVERY_PENDING`; retired Chat archives and UNKNOWN records stay
 where they are.
 
-Go readonly preparation owns its Go admission without creating a duplicate legacy
-Desktop journal entry. Legacy preparation and cancellation still use the original
-legacy owner. Earlier releases could move an older duplicate, a `prepared` /
-`readonly` record, into the retired Chat archive as
-`legacy-chatgpt-prepared.json` and name it in the maintenance receipt as
-`selectedLegacyPreparation`. Startup no longer selects or writes either; what an
-earlier release wrote stays in its archive.
-Legacy record opens use nonblocking file descriptors so an unsafe FIFO is refused
-without waiting for another process. Disposable filesystem tests preserve these
-fixtures and qualify neither a live provider nor installed recovery.
+Go readonly preparation owns its Go admission without creating a Desktop journal
+entry. Earlier releases could move an older duplicate, a `prepared` / `readonly`
+record, into the retired Chat archive as `legacy-chatgpt-prepared.json` and name
+it in the maintenance receipt as `selectedLegacyPreparation`. Startup no longer
+selects or writes either; what an earlier release wrote stays in its archive.
+Legacy record opens use nonblocking file descriptors so an unsafe FIFO is
+refused without waiting for another process. Disposable filesystem tests
+preserve these fixtures and qualify neither a live provider nor installed
+recovery.
 
 ## Terminal record and host confirmation
 

@@ -33,6 +33,9 @@ var transitions = map[string]func(Session, any) (Session, error){
 	"blockContext":                  func(s Session, a any) (Session, error) { return s.BlockContext(str(a)) },
 	"markContextOutcomeUnknown":     func(s Session, a any) (Session, error) { return s.MarkOutcomeUnknown(str(a)) },
 	"resumeSourceRetirementCleanup": func(s Session, _ any) (Session, error) { return s.ResumeSourceRetirementCleanup() },
+	// Go's alone: its row was recorded after the TypeScript model was gone.
+	"giveUpUnconfirmed": func(s Session, _ any) (Session, error) { return s.GiveUpUnconfirmed() },
+	"withdrawUnsent":    func(s Session, _ any) (Session, error) { return s.WithdrawUnsent() },
 }
 
 // rowSession reads a state without the schema's checks, as TypeScript holds it.

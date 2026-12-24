@@ -100,7 +100,7 @@ var Mutations = Table{
 	Kept: []string{
 		CodePathRefused, CodeRootChanged, CodeNotFound, "WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE",
 		"WORKSPACE_NOT_TEXT", "WORKSPACE_MUTATION_CONFLICT", "WORKSPACE_EDIT_NO_MATCH", "WORKSPACE_EDIT_NOT_UNIQUE",
-		CodeMutationUnknown,
+		"WORKSPACE_METADATA_NOT_KEPT", CodeMutationUnknown,
 	},
 	Renamed: map[string]string{
 		"COMPUTER_MUTATION_OPERATION_CONFLICT": "WORKSPACE_MUTATION_CONFLICT",

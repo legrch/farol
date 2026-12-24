@@ -290,8 +290,14 @@ export class ProductConfigurationService {
     return this.ask("codexAgentFailure", { failure: input });
   }
 
-  async recordCodexHostFailure(input: unknown): Promise<MutationResult> {
-    return this.ask("codexHostFailure", { failure: input });
+  async recordCodexHostFailure(
+    input: unknown,
+    version?: string | null,
+  ): Promise<MutationResult> {
+    return this.ask("codexHostFailure", {
+      failure: input,
+      ...(version ? { version } : {}),
+    });
   }
 
   async markSetupVisited(step: unknown): Promise<MutationResult> {

@@ -2,8 +2,11 @@ package container
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	connectionsvc "github.com/legrch/farol/modules/computer/app/services/connection"
 	hostservice "github.com/legrch/farol/modules/computer/app/services/host"
 	resumesvc "github.com/legrch/farol/modules/computer/app/services/resume"
@@ -12,14 +15,19 @@ import (
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
+	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -74,6 +82,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Resume: connectiondesktop.Resume{Owner: resume}, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
+		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	r.authority = area.calls(r.connectionCommanded)
@@ -99,12 +108,17 @@ func closeConnection(s *connectionsvc.Service) error {
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection, before anything a start would write to is frozen.
+// with the connection and with an owed approval, before anything a start or a
+// publication would write to is frozen.
 func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
 		return err
 	}
-	return desktop.Owned(r.connection, closeConnection)()
+	err := desktop.Owned(r.connection, closeConnection)()
+	if err != nil {
+		return err
+	}
+	return desktop.Owned(r.document, (*policydesktop.Document).StopRestores)()
 }
 
 // settleStop releases the original Stop an earlier run left unfinished. The
@@ -128,4 +142,44 @@ func (r *nativeRuntime) releaseStore() error {
 // factsMethods is the route of the facts the desktop pushes.
 func (r *connectionOwners) factsMethods() map[string]desktop.Method {
 	return desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) })
+}
+
+// An update and a relaunch start an engine while the one before still ends.
+
+// predecessorPatience is how long a start waits for the engine before it, for
+// all its locks together. The launch root's owner waits as long for members, the
+// first thing a fresh start asks, so the two do not add up. The desktop gives a
+// start fifteen seconds.
+const predecessorPatience = 5 * time.Second
+
+// another is what a start says of a predecessor that stays.
+const another = "another Farol is running with this profile"
+
+// begin runs a start once its predecessor has let go of the store. A fresh
+// start holds the launch root alone while it runs, and the predecessor needs
+// that root to confirm its halt: waiting for the store while holding it would
+// have each wait for the other.
+func (r *nativeRuntime) begin(ctx context.Context, earlier memberdesktop.Earlier, start func(context.Context) error) error {
+	computer, _, err := r.profile.Roots()
+	if err != nil {
+		return err
+	}
+	ctx = descriptor.AwaitPredecessor(ctx, time.Now().Add(predecessorPatience))
+	err = accessrepo.Await(ctx, computer.Path)
+	if err != nil {
+		return descriptor.HeldBy(err, another)
+	}
+	return descriptor.HeldBy(r.launch.pipe.Begin(ctx, earlier, start), another)
+}
+
+// handOver gives up what a successor asks for, in the order it asks. It waits at
+// the store first, so all that was given up before the store is free when it
+// gets there. Then it claims Chat's root, then the settings mutations.
+func (r *nativeRuntime) handOver() error {
+	return errors.Join(
+		r.releaseStore(),
+		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close)(),
+		desktop.Owned(r.fresh, (*fresh.Session).Close)(),
+		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close)(),
+	)
 }

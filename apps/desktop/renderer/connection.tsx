@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
-import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
+import {
+  credentialRecoveryMatches,
+  STOP_INTENT,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
@@ -64,6 +69,8 @@ function ConnectMac({
   ).allowed;
   const starting =
     pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
+  // A Stop nobody confirmed stays offered, whatever the saved runtime says.
+  const stopUnconfirmed = unconfirmedStop(snapshot.intents[STOP_INTENT]);
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const presentation = connectionPresentation(snapshot);
@@ -78,13 +85,20 @@ function ConnectMac({
           runtimeKey: key,
         }).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
+  // A connect under way has cleared the key it was given; nothing is wrong.
+  const invalidField =
+    busy || valid || (tunnelId.length === 0 && key.length === 0)
+      ? null
+      : !ProductConfigurationCommandSchema.safeParse({
+            kind: "connector.configure",
+            tunnelId,
+            runtimeKey: null,
+          }).success
+        ? "tunnel"
+        : "key";
   const fieldError =
-    !valid && (tunnelId.length > 0 || key.length > 0)
-      ? !ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId,
-          runtimeKey: null,
-        }).success
+    invalidField !== null
+      ? invalidField === "tunnel"
         ? "Copy the complete tunnel ID from OpenAI Tunnels, without spaces."
         : key.length === 0
           ? "Paste the key shown when you created it in OpenAI."
@@ -108,6 +122,10 @@ function ConnectMac({
     };
     const secret = key;
     setKey("");
+    // A Stop the owner sends from here on ends the flow before its next step,
+    // so that no start follows it.
+    let stop = facade.getSnapshot().intents[STOP_INTENT];
+    const stopped = () => facade.getSnapshot().intents[STOP_INTENT] !== stop;
     try {
       let current = facade.getSnapshot();
       if (current.configuration?.status !== "ready") return;
@@ -127,6 +145,7 @@ function ConnectMac({
         current = facade.getSnapshot();
         if (
           !stillHere() ||
+          stopped() ||
           current.configuration?.status !== "ready" ||
           !current.configuration.settings.connectors.secureMcp.tunnelClient
         )
@@ -134,11 +153,12 @@ function ConnectMac({
       }
       if (secret) {
         if (
-          current.configuration.settings.connectors.secureMcp.runtime !==
-            null &&
-          (await actions.run({ kind: "connector.stop" }))?.state !== "applied"
-        )
-          return;
+          current.configuration.settings.connectors.secureMcp.runtime !== null
+        ) {
+          const own = await actions.run({ kind: "connector.stop" });
+          if (own?.state !== "applied") return;
+          stop = facade.getSnapshot().intents[STOP_INTENT];
+        }
         if (!stillHere()) return;
         const saved = await actions.run({
           kind: "connector.save-and-connect",
@@ -159,7 +179,8 @@ function ConnectMac({
         const started = await actions.run({ kind });
         if (started?.state !== "applied" || started.cancelled) return;
       }
-      if (stillHere()) await actions.run({ kind: "connector.check-health" });
+      if (stillHere() && !stopped())
+        await actions.run({ kind: "connector.check-health" });
     } finally {
       running.current = false;
       setBusy(false);
@@ -167,6 +188,30 @@ function ConnectMac({
   }
   const helperMissing =
     Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
+  const down = engineDown(snapshot.engine);
+  const recoveryHint = !connected && recovering !== null && !down;
+  const nextHint = !connected && !failed && !helperMissing && !busy && !down;
+  const allowed = actions.allowed("connector.save-and-connect");
+  // What holds Connect, said once: the first that applies, and only by an id
+  // that is on the page. The gate's cause stands where nothing closer does.
+  const pause = allowed ? null : actions.computerPauseReason;
+  const reason = busy
+    ? undefined
+    : fieldError
+      ? "connection-field-error"
+      : down
+        ? "engine-notice"
+        : recoveryHint && key.length === 0
+          ? "connection-recovery"
+          : !allowed
+            ? pause
+              ? "connection-blocked"
+              : "setup-gate-cause"
+            : valid
+              ? undefined
+              : nextHint
+                ? "connection-next"
+                : "setup-gate-cause";
   return (
     <>
       <section aria-label="Create a tunnel and a key">
@@ -212,6 +257,10 @@ function ConnectMac({
             }}
             required
             disabled={busy}
+            aria-invalid={invalidField === "tunnel" || undefined}
+            aria-describedby={
+              invalidField === "tunnel" ? "connection-field-error" : undefined
+            }
           />
         </label>
         <label className="setting-row">
@@ -234,7 +283,12 @@ function ConnectMac({
               );
             }}
             disabled={busy}
-            aria-describedby="connection-key-hint"
+            aria-invalid={invalidField === "key" || undefined}
+            aria-describedby={
+              invalidField === "key"
+                ? "connection-key-hint connection-field-error"
+                : "connection-key-hint"
+            }
           />
         </label>
         <p className="description connection-key-hint" id="connection-key-hint">
@@ -242,8 +296,12 @@ function ConnectMac({
             ? "Key saved on this Mac. Paste a new key only to replace it."
             : "Your key is saved privately on this Mac."}
         </p>
-        {!connected && recovering && (
-          <p className="description connection-recovery-hint" role="status">
+        {recoveryHint && recovering && (
+          <p
+            className="description connection-recovery-hint"
+            id="connection-recovery"
+            role="status"
+          >
             {recovering.tunnelId === null
               ? "The last key change did not finish saving. Enter the same key again to complete it."
               : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
@@ -253,6 +311,7 @@ function ConnectMac({
           {!connected && (
             <button
               className="primary"
+              aria-describedby={reason}
               disabled={
                 busy ||
                 connected ||
@@ -260,7 +319,7 @@ function ConnectMac({
                 !valid ||
                 // The retry is the key's own: nothing else can complete it.
                 (recovering !== null && key.length === 0) ||
-                !actions.allowed("connector.save-and-connect")
+                !allowed
               }
             >
               {busy
@@ -285,12 +344,13 @@ function ConnectMac({
             </span>
           )}
           {(starting ||
+            stopUnconfirmed ||
             (connector.runtime !== null && !presentation.notConnected)) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
-              disabled={busy && !starting}
               admit={(current) =>
+                unconfirmedStop(current.intents[STOP_INTENT]) ||
                 pendingStarts(current, retainedSetupIntents(facade, current))
                   .length > 0 ||
                 (current.configuration?.status === "ready" &&
@@ -304,13 +364,18 @@ function ConnectMac({
         </div>
       </form>
       {fieldError && (
-        <p className="description" role="status">
+        <p className="description" id="connection-field-error" role="status">
           {fieldError}
         </p>
       )}
 
-      {!connected && !failed && !helperMissing && !busy && (
-        <p className="description">
+      {reason === "connection-blocked" && (
+        <p className="description" id="connection-blocked">
+          {pause}
+        </p>
+      )}
+      {nextHint && (
+        <p className="description" id="connection-next">
           Enter your tunnel ID and key, then connect.
         </p>
       )}
@@ -327,7 +392,7 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
   ).allowed;
   return (
     <section aria-label="ChatGPT sign-in">
-      {verified ? null : (
+      {verified || engineDown(snapshot.engine) ? null : (
         <>
           <p className="description">
             {signIn.pending
