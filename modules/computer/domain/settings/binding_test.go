@@ -27,6 +27,7 @@ func TestAppScopesAnswerLikeTheDesktop(t *testing.T) {
 			Set        json.RawMessage `json:"set"`
 			Attachment bool            `json:"attachment"`
 			Current    bool            `json:"current"`
+			Claimable  bool            `json:"claimable"`
 			Separate   bool            `json:"separate"`
 		} `json:"cases"`
 	}
@@ -59,9 +60,9 @@ func TestAppScopesAnswerLikeTheDesktop(t *testing.T) {
 			Separately(saved, separate, scope.BuildID) != row.Separate {
 			t.Error(row.Name, attachment, scope.Current(held), Separately(saved, separate, scope.BuildID))
 		}
-		// What the desktop refused right before a claim, the claim refuses.
-		if !row.Current && scope.Claimable(held) {
-			t.Error(row.Name, "is claimable")
+		// Only Go claims a Send, so this column is not the desktop's.
+		if claimable := scope.Claimable(held); claimable != row.Claimable {
+			t.Error(row.Name, "claimable", claimable)
 		}
 	}
 }
