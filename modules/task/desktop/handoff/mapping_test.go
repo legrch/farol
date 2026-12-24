@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -29,6 +30,21 @@ func TestEveryAnswerFitsItsShape(t *testing.T) {
 		if out, ok := answer(name, value); !ok || out.Status != "ok" || out.Code != "" || len(out.Data) == 0 {
 			t.Fatal(name, out, ok)
 		}
+	}
+	// The fullest evidence fits, and none is nil rather than an empty one.
+	full64 := &clientport.TurnEvidence{CommandCount: 70, ReportedPaths: []string{strings.Repeat("d/", 511) + "f"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 1,
+		Gaps: []clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory, clientport.GapExitCodes, clientport.GapOtherItems, clientport.GapTruncated}}
+	for range 64 {
+		full64.ReportedCommands = append(full64.ReportedCommands, clientport.ReportedCommand{ReportedExitCode: 255, HasExitCode: true})
+	}
+	if out, ok := answer("TaskHandoffStatus", wireStatus(&handoffsvc.StatusResult{Row: full, Reference: receipt.Reference, Evidence: full64})); !ok || !strings.Contains(string(out.Data), `"reportedExitCode":255`) {
+		t.Fatal(out, ok)
+	}
+	if out, ok := answer("TaskHandoffStatus", wireStatus(&handoffsvc.StatusResult{Row: full, Evidence: &clientport.TurnEvidence{}})); !ok || !strings.Contains(string(out.Data), `"reportedPaths":[]`) {
+		t.Fatal(out, ok)
+	}
+	if wireStatus(&handoffsvc.StatusResult{}).Evidence != nil {
+		t.Fatal("evidence out of nothing")
 	}
 	// What was not looked at just now is never told as observed.
 	if wireStatus(&handoffsvc.StatusResult{}).Observed || !wireStatus(&handoffsvc.StatusResult{Observed: true}).Observed ||

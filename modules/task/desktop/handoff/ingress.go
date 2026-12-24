@@ -309,7 +309,7 @@ func status(ctx context.Context, tasks Tasks, caller capability.HandoffCaller, r
 	if json.Unmarshal(r.Body, &in) != nil {
 		return "", nil, task.ErrInvalid
 	}
-	found, err := tasks.Status(ctx, handoffsvc.StatusQuery{Caller: caller, TaskID: in.TaskId})
+	found, err := tasks.Status(ctx, handoffsvc.StatusQuery{Caller: caller, TaskID: in.TaskId, IncludeEvidence: in.IncludeEvidence != nil && *in.IncludeEvidence})
 	if err != nil {
 		return "", nil, err
 	}

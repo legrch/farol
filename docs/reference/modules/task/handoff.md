@@ -102,9 +102,12 @@ and `failedFileChangeCount` counts file changes marked failed, some of whose
 files may have been written and none of whose names are given.
 
 The read is slow and opens a connection to Codex of its own, so a status does it
-only when asked. `evidence` that was asked for and is missing for an ended turn
-means it could not be read, never that the turn did nothing. It needs the Codex
-message witness. The rules of what is given and dropped are those of
+only when asked, and in the execution part of its call. `evidence` that was asked
+for and is missing for an ended turn means it could not be read, never that the
+turn did nothing. The `coding_task_status` tool says that in words of its own:
+`evidenceUnavailable` is unknown for an ended turn that could not be read, and
+refused when no turn is seen to have ended. It needs the Codex message witness.
+The rules of what is given and dropped are those of
 [the Codex client](infra/clients/codex.md).
 
 ## Lost answers

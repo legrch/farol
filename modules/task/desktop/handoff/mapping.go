@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/ipc"
@@ -88,7 +89,32 @@ func wireList(r *handoffsvc.ListResult) wire.TaskHandoffList {
 }
 
 func wireStatus(r *handoffsvc.StatusResult) wire.TaskHandoffStatus {
-	return wire.TaskHandoffStatus{Row: wireRow(r.Row), Reference: wireReference(r.Reference), Capabilities: wireCapabilities(r.Capabilities), MayNeedApproval: r.MayNeedApproval, Observed: r.Observed}
+	return wire.TaskHandoffStatus{Row: wireRow(r.Row), Reference: wireReference(r.Reference), Capabilities: wireCapabilities(r.Capabilities), MayNeedApproval: r.MayNeedApproval, Observed: r.Observed,
+		Evidence: wireEvidence(r.Evidence)}
+}
+
+// wireEvidence is what Codex reported of an ended turn, nil when none was read.
+// An exit code is given only where one was stored.
+func wireEvidence(e *clientport.TurnEvidence) *wire.TaskHandoffEvidence {
+	if e == nil {
+		return nil
+	}
+	out := &wire.TaskHandoffEvidence{ReportedCommands: []wire.TaskHandoffReportedCommand{}, CommandCount: uint32(e.CommandCount),
+		ReportedPaths: append([]string{}, e.ReportedPaths...), UnnamedPathCount: uint32(e.UnnamedPathCount),
+		FileChangeCount: uint32(e.FileChangeCount), FailedFileChangeCount: uint32(e.FailedFileChangeCount),
+		OtherCount: uint32(e.OtherCount), Gaps: []wire.TaskHandoffGap{}}
+	for _, command := range e.ReportedCommands {
+		var reported wire.TaskHandoffReportedCommand
+		if command.HasExitCode {
+			code := uint32(command.ReportedExitCode)
+			reported.ReportedExitCode = &code
+		}
+		out.ReportedCommands = append(out.ReportedCommands, reported)
+	}
+	for _, gap := range e.Gaps {
+		out.Gaps = append(out.Gaps, wire.TaskHandoffGap{Kind: string(gap)})
+	}
+	return out
 }
 
 func wireResult(r *handoffsvc.ResultResult) wire.TaskHandoffResult {

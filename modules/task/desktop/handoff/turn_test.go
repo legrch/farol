@@ -46,6 +46,8 @@ type server struct {
 	steered []string
 	// lost drops the answer to a start, after its thread was recorded.
 	lost bool
+	// unread makes the work of an ended turn unreadable.
+	unread bool
 	// until has the latest time each kind of look was given.
 	until map[string]time.Time
 }
@@ -106,6 +108,17 @@ func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Refe
 	defer c.mu.Unlock()
 	c.until["observe"], _ = ctx.Deadline()
 	return c.turns[at.TurnID], nil
+}
+func (c *providerStub) Evidence(ctx context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.until["evidence"], _ = ctx.Deadline()
+	if c.unread {
+		return clientport.TurnEvidence{}, task.ErrUnknown
+	}
+	return clientport.TurnEvidence{Reference: at, Lifecycle: task.Completed,
+		ReportedCommands: []clientport.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
+		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []clientport.EvidenceGap{clientport.GapHistory}}, nil
 }
 func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()
@@ -297,10 +310,34 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	if status.Row.Pending != nil || status.Row.Lifecycle != "running" || status.Row.DispatchId == nil || *status.Row.DispatchId != "operation-one" || e.codex.sent != 1 {
 		t.Fatal("the lost turn was not found", status, e.codex.sent)
 	}
-	for _, look := range []string{"new turn", "observe"} {
+	bounded := func(look string) {
+		t.Helper()
 		if until := e.codex.until[look]; until.IsZero() || e.lease.Sub(until) < 2*time.Second {
 			t.Fatal(look, "may use the whole call", e.lease.Sub(until))
 		}
+	}
+	bounded("new turn")
+	bounded("observe")
+
+	e.codex.end("turn-operation-one", "done")
+	asked := true
+	var evidenced wire.TaskHandoffStatus
+	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &evidenced)
+	if said := evidenced.Evidence; said == nil || said.CommandCount != 2 || len(said.ReportedCommands) != 2 ||
+		said.ReportedCommands[0].ReportedExitCode == nil || *said.ReportedCommands[0].ReportedExitCode != 0 || said.ReportedCommands[1].ReportedExitCode != nil ||
+		len(said.ReportedPaths) != 1 || said.ReportedPaths[0] != "src/a.go" || len(said.Gaps) != 1 || said.Gaps[0].Kind != "history_completeness" {
+		t.Fatal(evidenced.Evidence)
+	}
+	bounded("evidence")
+	if plain := e.status(t, made.TaskId); plain.Evidence != nil {
+		t.Fatal("evidence that was not asked for", plain.Evidence)
+	}
+	// A turn whose work cannot be read is still a turn that ended.
+	e.codex.unread = true
+	var unread wire.TaskHandoffStatus
+	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &unread)
+	if unread.Evidence != nil || !unread.Observed || unread.Row.Lifecycle != "completed" {
+		t.Fatal(unread)
 	}
 }
 

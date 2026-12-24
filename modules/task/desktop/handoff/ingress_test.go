@@ -56,6 +56,8 @@ type scripted struct {
 	err     error
 	called  int
 	message string
+	// evidence says whether the last status asked for it.
+	evidence bool
 	// receipt is that of a change; zero is one Codex took.
 	receipt task.Receipt
 }
@@ -74,6 +76,7 @@ func (s *scripted) List(_ context.Context, q handoffsvc.ListQuery) (*handoffsvc.
 	return &handoffsvc.ListResult{}, s.ask(q.Caller)
 }
 func (s *scripted) Status(_ context.Context, q handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error) {
+	s.evidence = q.IncludeEvidence
 	return &handoffsvc.StatusResult{}, s.ask(q.Caller)
 }
 func (s *scripted) Result(_ context.Context, q handoffsvc.ResultQuery) (*handoffsvc.ResultResult, error) {
@@ -273,6 +276,17 @@ func TestEveryReadIsAnsweredThroughItsShape(t *testing.T) {
 	}
 	if r.opened != 1 || r.tasks.called != 5 {
 		t.Fatal("the lifetime opened", r.opened, r.tasks.called)
+	}
+}
+
+func TestAStatusAsksForEvidenceOnlyWhenItsCallerDid(t *testing.T) {
+	r := composed(Rights{See: true})
+	methods := r.methods()
+	for _, asked := range []bool{true, false} {
+		call(t, methods, "task.handoff.status", "", map[string]any{"taskId": "t-0123456789abcdef01234567", "includeEvidence": asked}, nil)
+		if r.tasks.evidence != asked {
+			t.Fatal("asked", asked, "passed", r.tasks.evidence)
+		}
 	}
 }
 

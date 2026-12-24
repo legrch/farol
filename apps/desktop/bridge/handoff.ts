@@ -51,6 +51,30 @@ const shapes: Readonly<Record<HandoffMethod, readonly [string, string]>> = {
   "task.handoff.continue": ["TaskHandoffFollow", "TaskHandoffMutation"],
   "task.handoff.stop": ["TaskHandoffStop", "TaskHandoffStopped"],
 };
+// A turn in one of these has ended.
+const ended: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "interrupted",
+  "needs_input",
+]);
+
+// Why a status that was asked for evidence carries none: an ended turn whose
+// work could not be read, or no turn that is seen to have ended.
+function whyNoEvidence({
+  row,
+  reference,
+  observed,
+}: TaskHandoffStatus): Pick<Outcome, "status" | "code"> {
+  return observed &&
+    !row.pending &&
+    ended.has(row.lifecycle) &&
+    reference.threadId &&
+    reference.turnId
+    ? { status: "unknown", code: "TASK_OBSERVATION_UNKNOWN" }
+    : { status: "refused", code: "TASK_STATE_REFUSED" };
+}
+
 const methods = Object.keys(shapes) as HandoffMethod[];
 const reads = [
   "task.handoff.catalogue",
@@ -210,26 +234,37 @@ export class HandoffBridge {
     return this.request(method, input, call, operationId);
   }
 
-  // The status, with the text of its current turn where the caller asked for it.
-  // A text that cannot be read is named beside the status, which still holds.
+  // The status, with the text of its current turn and what its ended turn
+  // reported where the caller asked for them. What cannot be told is named beside
+  // the status, which still holds.
   async status(
     input: TaskHandoffStatusRequest & { includeResult?: boolean },
     call: ComputerCall,
   ): Promise<HandoffResult> {
     const status = await this.read(
       "task.handoff.status",
-      { taskId: input.taskId },
+      {
+        taskId: input.taskId,
+        ...(input.includeEvidence ? { includeEvidence: true } : {}),
+      },
       call,
     );
-    const dispatchId = (status.data as TaskHandoffStatus | undefined)?.row
-      .dispatchId;
-    if (!input.includeResult || status.status !== "ok") return status;
-    const also = (text: object): HandoffResult => ({
+    if (status.status !== "ok") return status;
+    const found = status.data as TaskHandoffStatus;
+    const also = (more: object): HandoffResult => ({
       ...status,
-      data: { ...status.data, ...text },
+      data: { ...status.data, ...more },
     });
+    // An absent field alone would read as a turn that did nothing.
+    const noEvidence =
+      input.includeEvidence && !found.evidence
+        ? { evidenceUnavailable: whyNoEvidence(found) }
+        : undefined;
+    if (!input.includeResult) return noEvidence ? also(noEvidence) : status;
+    const dispatchId = found.row.dispatchId;
     if (!dispatchId)
       return also({
+        ...noEvidence,
         resultUnavailable: { status: "refused", code: "TASK_STATE_REFUSED" },
       });
     const result = await this.read(
@@ -237,13 +272,14 @@ export class HandoffBridge {
       { taskId: input.taskId, dispatchId },
       { ...call, requestId: randomUUID() },
     );
-    return also(
-      result.status === "ok"
+    return also({
+      ...noEvidence,
+      ...(result.status === "ok"
         ? { result: result.data }
         : {
             resultUnavailable: { status: result.status, code: result.code },
-          },
-    );
+          }),
+    });
   }
 
   private async request(
