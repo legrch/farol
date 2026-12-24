@@ -67,3 +67,15 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 		t.Fatal("the folder is taken by nobody")
 	}
 }
+
+func TestAReceiptThatIsNeverKnownIsToldAsUnknown(t *testing.T) {
+	for _, r := range []Receipt{{State: Uncertain}, {State: Rejected, Code: "TASK_AUTHORITY_REFUSED"}, {State: Known, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: Running}} {
+		if r.Told() != r {
+			t.Fatal("told as another outcome", r, r.Told())
+		}
+	}
+	never := Receipt{State: Uncertain, Code: NeverKnown}
+	if told := (Receipt{State: Rejected, Code: NeverKnown}).Told(); told != never || told.Told() != never {
+		t.Fatal(told)
+	}
+}

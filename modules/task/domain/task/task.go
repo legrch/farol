@@ -184,6 +184,21 @@ type Receipt struct {
 	CancelRequested bool
 }
 
+// NeverKnown is the code of a message or a stop whose outcome nobody will learn:
+// its turn ended, or a later stop took its place. It is stored as a refusal, the
+// one settled form without evidence, and told as Told says.
+const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
+
+// Told is what a stored receipt says to anybody. One that is NeverKnown may have
+// had its effect, so it is unknown and never a refusal. Its code says that asking
+// again brings no other answer.
+func (r Receipt) Told() Receipt {
+	if r.State == Rejected && r.Code == NeverKnown {
+		return Receipt{State: Uncertain, Code: NeverKnown}
+	}
+	return r
+}
+
 var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
 var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
