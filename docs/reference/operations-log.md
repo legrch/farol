@@ -469,9 +469,13 @@ every time.
 Nor does an unchanged log cross into the window again. The desktop checks a row
 and resolves its workspace name once for one set of names, and hashes each name's
 identity once. The window names the revision of what it holds: while the rows and
-what surrounds them are the same, the answer is that name alone. A window that
-names none, or a name the desktop does not hold, is answered in full. A revision
-belongs to one run of the desktop.
+what surrounds them are the same, the answer is that name alone. After a change,
+a window that holds the revision told last is answered with a delta: in the order
+of the log, the stretches of its rows that stand as they were and the rows that
+are new or changed. It is answered in full when it names none, an older one or
+one of an earlier run of the desktop, and when a delta would be no shorter than
+the log. The window reads every 1.5 seconds while it can be seen and when it is
+shown again, and never while a read is still out.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100
