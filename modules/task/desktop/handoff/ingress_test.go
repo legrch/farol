@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/app/ports/store"
@@ -455,6 +456,69 @@ func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 		if !made.Accepted || r.tasks.message != "do the work" || !slices.Equal(r.slot.kinds, []string{c.kind, "read"}) {
 			t.Fatal(name, made, r.slot.kinds)
 		}
+	}
+}
+
+// asking is a lifetime whose create and status wait for a Codex that does not
+// answer.
+type asking struct {
+	*scripted
+	began chan struct{}
+}
+
+func (a asking) Create(ctx context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
+	execution, cancel := deadlines().Execution(ctx)
+	defer cancel()
+	close(a.began)
+	<-execution.Done()
+	if ctx.Err() != nil {
+		return nil, task.ErrUnavailable // Nothing could be settled any more.
+	}
+	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: task.Receipt{State: task.Uncertain}}, nil
+}
+
+func (a asking) Status(ctx context.Context, _ handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error) {
+	close(a.began)
+	<-ctx.Done()
+	return nil, task.ErrUnavailable
+}
+
+// An owner's Stop ends the wait for Codex. What is stored is still told, and a
+// read is over.
+func TestAStopEndsTheWaitForCodex(t *testing.T) {
+	for name, c := range map[string]struct {
+		operation, status string
+		body              any
+		told              bool
+	}{
+		"task.handoff.create": {"operation", "unknown", creation(), true},
+		"task.handoff.status": {"", "unavailable", wire.TaskHandoffStatusRequest{TaskId: "t-0123456789abcdef01234567"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := composed(Rights{See: true, Control: true})
+			tasks := asking{r.tasks, make(chan struct{})}
+			r.ingress.tasks = func() (Tasks, error) { return tasks, nil }
+			method := r.methods()[name]
+			raw, err := json.Marshal(c.body)
+			if err != nil || !method.Settles {
+				t.Fatal("the connector is not told that the call ends by itself", err)
+			}
+			over, answered := make(chan struct{}), make(chan *desktop.Outcome, 1)
+			go func() {
+				out, _ := method.Handle(context.Background(), desktop.Request{OperationID: c.operation, Body: raw, Ending: over})
+				answered <- out
+			}()
+			<-tasks.began
+			close(over)
+			select {
+			case out := <-answered:
+				if out.Status != c.status || (out.Data != nil) != c.told {
+					t.Fatal(out.Status, out.Code, string(out.Data))
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the call outlived the Stop")
+			}
+		})
 	}
 }
 

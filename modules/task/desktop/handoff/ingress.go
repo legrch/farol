@@ -165,7 +165,7 @@ func (g *Ingress) Methods(base map[string]desktop.Method, slot Slot) map[string]
 	methods := map[string]desktop.Method{}
 	maps.Copy(methods, base)
 	add := func(name, shape string, effect bool, run operation) {
-		methods[name] = desktop.Method{Shared: !effect, Handle: g.handle(name, shape, effect, slot, run)}
+		methods[name] = desktop.Method{Shared: !effect, Settles: true, Handle: g.handle(name, shape, effect, slot, run)}
 	}
 	add("task.handoff.catalogue", "Empty", false, catalogue)
 	add("task.handoff.list", "TaskHandoffListRequest", false, list)
@@ -192,6 +192,13 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			return failure(task.ErrUnavailable)
 		}
 		defer g.leave(effect)
+		ctx = budget.Ending(ctx, r.Ending)
+		if !effect {
+			// A read leaves nothing to settle, so an owner's Stop ends all of it.
+			reading, cancel := g.budget.Execution(ctx)
+			defer cancel()
+			ctx = reading
+		}
 		admit := slot.Read
 		if effect {
 			var in struct {

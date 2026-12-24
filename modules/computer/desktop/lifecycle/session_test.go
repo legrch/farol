@@ -430,7 +430,7 @@ func ended(t *testing.T, answered <-chan string, want string) {
 	case got := <-answered:
 		expect(t, got, want)
 	case <-time.After(5 * time.Second):
-		t.Fatal("the search outlived the Stop")
+		t.Fatal("the call outlived the Stop")
 	}
 }
 
@@ -445,6 +445,37 @@ func TestAStopEndsASearchUnderWay(t *testing.T) {
 	expect(t, c.leave(t, false), "ok")
 	if err := p.confirm(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A call that settles is told of a Stop and ends by itself, its context intact. A
+// change says what became of it; what a read found is not given out.
+func TestAStopIsToldToACallThatSettles(t *testing.T) {
+	for operation, want := range map[string]string{"operation": "refused TASK_NOT_SENT", "": "unknown COMPUTER_MCP_STOPPING"} {
+		p := compose(t)
+		p.prepare(t, a)
+		c, entered := &connection{}, make(chan struct{})
+		c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]desktop.Method{
+			"task.handoff.create": {Settles: true, Handle: func(call context.Context, r desktop.Request) (*desktop.Outcome, error) {
+				close(entered)
+				<-r.Ending
+				if call.Err() != nil {
+					t.Error("the call was cut")
+				}
+				return &desktop.Outcome{Status: "refused", Code: "TASK_NOT_SENT"}, nil
+			}},
+		})
+		expect(t, c.join(t, a), "ok")
+		answered := make(chan string, 1)
+		go func() { answered <- c.call(t, "task.handoff.create", operation, struct{}{}) }()
+		<-entered
+		p.stop(t)
+		ended(t, answered, want)
+		expect(t, c.call(t, "task.handoff.create", operation, struct{}{}), "refused COMPUTER_MCP_STOPPING")
+		expect(t, c.leave(t, false), "ok")
+		if err := p.confirm(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

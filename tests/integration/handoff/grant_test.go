@@ -11,21 +11,23 @@ import (
 
 // withdraw asks for a change and takes write access from the folder, which ends the
 // route, once Codex holds the answer to vendor. The MCP process hears that its
-// connector stops, Codex answers after that, and the process leaves with its last
-// answer, which is given back: nil where none came.
+// connector stops and leaves with its last answer, which is given back. Codex
+// answers after that.
 func (m *machine) withdraw(vendor, method string, body any, operation string) *wire.Response {
 	m.t.Helper()
 	arrived, release := m.codex.hold(vendor)
-	// The process always watches; a watch sent after the change would wait for it.
-	watching := m.chat.ask("computer.member.observe", wire.Empty{}, "")
+	defer release()
 	call := m.chat.ask(method, body, operation)
 	<-arrived
+	watching := m.chat.ask("computer.member.observe", wire.Empty{}, "")
 	changing := m.engine.ask("computer.authority.change", asked("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"}), m.next("change"))
 	if heard := <-watching; heard == nil || heard.Result == nil || !read[wire.ComputerMemberState](m.t, "ComputerMemberState", *heard.Result).Stopping {
 		m.t.Fatal("the MCP process was not told to leave: ", told(heard))
 	}
-	release()
 	last := <-call
+	if last == nil || last.Result == nil {
+		m.t.Fatal(method, " ", told(last))
+	}
 	m.chat.ask("computer.member.leave", wire.ComputerMemberLeave{}, "")
 	answer := <-changing
 	if answer == nil || answer.Result == nil || answer.Result.Status != "ok" {
@@ -50,28 +52,31 @@ func (m *machine) restore() {
 func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 	t.Parallel()
 	for name, moment := range map[string]struct {
-		vendor, repeat string
-		threads        int
+		vendor, last, repeat string
+		threads              int
 	}{
 		// Nothing was stored, so the repeat is the first request of its name.
-		"while Codex is qualified": {"model/list", "ok", 0},
-		// The thread is there and the turn was kept back.
-		"between the thread and the turn": {"thread/start", "refused", 1},
+		"while Codex is qualified": {"model/list", "unavailable", "ok", 0},
+		// The thread is there and Farol did not hear of it, so it asked for no turn.
+		"between the thread and the turn": {"thread/start", "unknown", "unknown", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := ready(t, control)
-			if last := m.withdraw(moment.vendor, "task.handoff.create", m.creating("goal"), "create-1"); last != nil && last.Result != nil && (last.Result.Status == "ok" || last.Result.Data != nil) {
-				t.Fatal("a caller without a route was told ", told(last))
+			if last := m.withdraw(moment.vendor, "task.handoff.create", m.creating("goal"), "create-1"); last.Result.Status != moment.last {
+				t.Fatal("the create ", told(last))
 			}
 			m.reached(moment.threads, 0, 0, 0)
 			m.restore()
 			again := m.chat.call("task.handoff.create", m.creating("goal"), "create-1")
-			if again.Status != moment.repeat || again.Status == "refused" && text(again.Code) != "TASK_NOT_SENT" {
+			if again.Status != moment.repeat {
 				t.Fatal("the repeat ", again.Status, " ", text(again.Code), " ", string(again.Data))
 			}
-			if again.Status == "refused" {
-				m.create("create-2", "another goal") // The folder is free.
+			if again.Status == "unknown" {
+				m.create("create-2", "another goal") // It settles the first, so the folder is free.
+				if stored := m.operation("create-1"); stored.Receipt.State != "refused" || stored.Receipt.Code != "TASK_TURN_NOT_STARTED" {
+					t.Fatalf("operation %+v", stored)
+				}
 			}
 			m.reached(moment.threads+1, 1, 0, 0)
 		})
@@ -109,8 +114,8 @@ func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 				m.codex.finish(t, threadOf(made), "first answer")
 				m.is(made, "create-1", "completed")
 			}
-			if last := m.withdraw(effect.vendor, effect.method, effect.body(m, made), "effect"); last != nil && last.Result != nil && (last.Result.Status != "unknown" || last.Result.Data != nil) {
-				t.Fatal("a caller without a route was told ", told(last))
+			if last := m.withdraw(effect.vendor, effect.method, effect.body(m, made), "effect"); last.Result.Status != "unknown" {
+				t.Fatal("the change ", told(last))
 			}
 			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped)
 			m.restore()
