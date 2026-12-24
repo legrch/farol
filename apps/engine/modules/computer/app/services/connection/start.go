@@ -8,8 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// StartCommand is the owner's start of the connector, or its repair.
-type StartCommand struct{ Repair bool }
+// StartCommand is the owner's start of the connector, or its repair. Resume is
+// the folder flow's of the window, which no owner pressed: it gives back what a
+// change ended, once, and ends no Stop of his.
+type StartCommand struct{ Repair, Resume bool }
 
 // StartResult is its answer.
 type StartResult struct{ Outcome }
@@ -25,9 +27,17 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	if s.deps.Desktop.Closed() {
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
+	if command.Resume {
+		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
+			return &StartResult{refused(refusal)}, nil
+		}
+		defer s.commanded(ctx)()
+		answer := s.deps.Starts.Start(ctx, false, false)
+		s.started(answer)
+		return &StartResult{answered(answer)}, nil
+	}
 	defer s.commanded(ctx)()
-	answer := s.run(ctx, command.Repair, false)
-	return &StartResult{answered(answer)}, nil
+	return &StartResult{answered(s.run(ctx, command.Repair, false))}, nil
 }
 
 // commanded begins one command of the owner over the connector and answers its

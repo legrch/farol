@@ -78,17 +78,23 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	o := &owners{halted: app.HaltResult{Revision: revision, Closure: capability.SessionClosure{Closed: true,
 		OperationID: "close", Digest: "digest", Recovery: "settled",
 		Binding: domain.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
-	c := Connector{Starts: o}
+	ended := 0
+	c := Connector{Starts: o, Ended: func() { ended++ }}
 	halt := capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }}
-	if got, err := c.Halt(context.Background(), halt); !errors.Is(err, errStopUnconfirmed) || got != (capability.Halted{}) {
-		t.Fatal(got, err)
+	if got, err := c.Halt(context.Background(), halt); !errors.Is(err, errStopUnconfirmed) || got != (capability.Halted{}) || ended != 0 {
+		t.Fatal(got, err, ended)
 	}
 	o.halted.Confirmed = true
 	got, err := c.Halt(context.Background(), halt)
 	want := capability.Halted{Revision: revision, Closure: capability.Closure{Closed: true, OperationID: "close",
 		Digest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"}}
-	if err != nil || got != want || o.asked.Parent != "parent" || o.asked.Admit == nil {
-		t.Fatal(got, err, o.asked.Parent)
+	if err != nil || got != want || o.asked.Parent != "parent" || o.asked.Admit == nil || ended != 1 {
+		t.Fatal(got, err, o.asked.Parent, ended)
+	}
+	// One that closed no session ended no live connector.
+	o.halted.Closure = capability.SessionClosure{}
+	if _, err := c.Halt(context.Background(), halt); err != nil || ended != 1 {
+		t.Fatal(err, ended)
 	}
 }
 

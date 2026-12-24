@@ -21,6 +21,8 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
+import { STOP_INTENT } from "../../../src/ui/renderer/command-eligibility";
 import { intention, soleIntent } from "./intents";
 import type { PageProps } from "./page";
 
@@ -87,8 +89,41 @@ export function Folders(props: PageProps) {
     folderFlow.busy = busy;
     folderFlow.changed();
   }
+  // One folder change: what its flow sends, and whether the owner disconnected
+  // this Mac himself. The page then says nothing of a connection left stopped.
+  function begins() {
+    const stop = () => facade.getSnapshot().intents[STOP_INTENT];
+    let own = stop();
+    let refused = false;
+    return {
+      disconnected: () => refused || stop() !== own,
+      port: {
+        settings: () => {
+          const configuration = facade.getSnapshot().configuration;
+          return configuration?.status === "ready"
+            ? configuration.settings
+            : null;
+        },
+        buildId: () => facade.getSnapshot().buildId ?? "",
+        issueCheckId: () => crypto.randomUUID(),
+        run: async (command: ProductConfigurationCommand) => {
+          const outcome = await actions.runClassified(command);
+          // Only the local guards prove no dispatch. A null result after
+          // entering the facade can hide an effect and must stay unknown.
+          if (outcome.state === "not-sent") return "refused" as const;
+          if (command.kind === "connector.stop") own = stop();
+          const intent = outcome.result;
+          refused ||= intent?.code === STOPPED_BY_OWNER;
+          return intent?.state === "applied" || intent?.state === "refused"
+            ? intent.state
+            : ("unknown" as const);
+        },
+      },
+    };
+  }
   async function choose() {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
+    const flow = begins();
     hold(true);
     try {
       const picking = facade.getSnapshot();
@@ -139,28 +174,7 @@ export function Folders(props: PageProps) {
         (picking.configuration?.status === "ready" &&
           picking.configuration.settings.connectors.secureMcp.runtime !== null);
       await folderFlow.access.run(
-        {
-          settings: () => {
-            const configuration = facade.getSnapshot().configuration;
-            return configuration?.status === "ready"
-              ? configuration.settings
-              : null;
-          },
-          buildId: () => facade.getSnapshot().buildId ?? "",
-          issueCheckId: () => crypto.randomUUID(),
-          run: async (command) => {
-            const outcome = await actions.runClassified(command);
-            // Only the local guards prove no dispatch. A null result after
-            // entering the facade can hide an effect and must stay unknown.
-            if (outcome.state === "not-sent") return "refused";
-            const intent = outcome.result;
-            return intent?.state === "applied"
-              ? "applied"
-              : intent?.state === "refused"
-                ? "refused"
-                : "unknown";
-          },
-        },
+        flow.port,
         {
           workspaceId: selection.workspaceId,
           includeGitWithCommands: true,
@@ -193,7 +207,7 @@ export function Folders(props: PageProps) {
         onboardingFacts(current.configuration.settings, current.buildId ?? ""),
       );
       // From before the pick: adding the folder may itself have stopped it.
-      noteStopped(wasRunning);
+      noteStopped(wasRunning && !flow.disconnected());
     } finally {
       hold(false);
     }
@@ -203,6 +217,7 @@ export function Folders(props: PageProps) {
     if (folderFlow.busy) return;
     const before = facade.getSnapshot();
     if (before.configuration?.status !== "ready") return;
+    const flow = begins();
     const initialFacts = onboardingFacts(
       before.configuration.settings,
       before.buildId ?? "",
@@ -262,6 +277,7 @@ export function Folders(props: PageProps) {
           facts.connectionIdentity === initialFacts.connectionIdentity,
         before.configuration.settings.connectors.secureMcp.runtime
           ?.runtimeGeneration,
+        flow,
       );
     }
   }
@@ -276,6 +292,7 @@ export function Folders(props: PageProps) {
     } = {},
     connectWhenConfigured = false,
     previousRuntimeGeneration?: string,
+    flow = begins(),
   ) {
     // The flow holds over what is uncertain and over a Stop it could not
     // confirm. Taking access away is sent all the same: Go judges it.
@@ -299,21 +316,10 @@ export function Folders(props: PageProps) {
         stillOwed() || connectWhenConfigured || connected(facade);
       await folderFlow.access.run(
         {
-          settings: () => {
-            const value = facade.getSnapshot().configuration;
-            return value?.status === "ready" ? value.settings : null;
-          },
-          buildId: () => facade.getSnapshot().buildId ?? "",
-          issueCheckId: () => crypto.randomUUID(),
-          run: async (command) => {
+          ...flow.port,
+          run: (command) => {
             asked ||= command.kind === reduction?.kind;
-            const outcome = await actions.runClassified(command);
-            return outcome.state === "not-sent" ||
-              outcome.result?.state === "refused"
-              ? "refused"
-              : outcome.result?.state === "applied"
-                ? "applied"
-                : "unknown";
+            return flow.port.run(command);
           },
         },
         {
@@ -339,7 +345,7 @@ export function Folders(props: PageProps) {
         ),
       );
       if (reduction && !asked) await actions.run(reduction);
-      noteStopped(wasRunning);
+      noteStopped(wasRunning && !flow.disconnected());
     } finally {
       hold(false);
     }

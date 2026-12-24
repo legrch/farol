@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
@@ -182,6 +183,24 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The folder flow's start is no word of the owner: the resume admits it, and is
+// told of no Connect. One that is not admitted does nothing at all.
+func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
+	ctx := context.Background()
+	w := &world{start: capability.ConnectionAnswer{Status: Done}}
+	s := serve(t, w)
+	if got, err := s.Start(ctx, StartCommand{Resume: true}); err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+	expect(t, w, "gives back", "supersede", "changing", "start", "answered")
+	w = &world{keeps: connector.RefusedDisconnected}
+	s = serve(t, w)
+	if got, err := s.Start(ctx, StartCommand{Resume: true}); err != nil || got.Status != Refused || got.Code != "CONNECTOR_STOPPED_BY_OWNER" {
+		t.Fatal(got, err)
+	}
+	expect(t, w, "gives back")
 }
 
 // The start is answered as unknown only after a Stop withdrew it and ended

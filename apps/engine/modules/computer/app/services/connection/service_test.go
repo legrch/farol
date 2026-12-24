@@ -56,6 +56,8 @@ type world struct {
 	resumeHeld bool
 	// record is what the resume was last told of the owner's Stop.
 	record capability.StopRecord
+	// keeps is why the resume gives nothing back to the folder flow.
+	keeps connector.Refusal
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// haltTaken says that a Stop has taken the two.
@@ -169,6 +171,8 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 		s.note("stop owner")
 	case capability.ConnectionStop{Owner: true, Renewed: true}:
 		s.note("stop renewed")
+	case capability.ConnectionStop{Owner: true, Change: true}:
+		s.note("stop change")
 	case capability.ConnectionStop{Update: true}:
 		s.note("stop update")
 	default:
@@ -241,6 +245,9 @@ func (r resumes) Started(ctx context.Context) {
 		}
 	})
 }
+
+func (r resumes) Ended()                       { r.note("ended") }
+func (r resumes) GivesBack() connector.Refusal { r.note("gives back"); return r.keeps }
 
 func (r resumes) Stop(context.Context) error {
 	r.note("resume stop")

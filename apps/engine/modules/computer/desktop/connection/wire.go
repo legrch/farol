@@ -125,7 +125,11 @@ func (c Calls) shown(ctx context.Context) (wire.SettingsDocumentState, error) {
 }
 
 func (c Calls) start(ctx context.Context, body wire.ComputerConnectorStart) (*envelope.Outcome, error) {
-	result, err := c.Connection.Start(ctx, app.StartCommand{Repair: body.Kind == "repair"})
+	resume := body.Resume != nil && *body.Resume
+	if resume && body.Kind != "start" {
+		return envelope.InvalidRequest()
+	}
+	result, err := c.Connection.Start(ctx, app.StartCommand{Repair: body.Kind == "repair", Resume: resume})
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +140,13 @@ func (c Calls) start(ctx context.Context, body wire.ComputerConnectorStart) (*en
 }
 
 func (c Calls) stop(ctx context.Context, body wire.ComputerConnectorStop) (*envelope.Outcome, error) {
+	by := app.Stopper(body.Kind)
+	if body.Resume != nil && *body.Resume {
+		if by != app.Owner {
+			return envelope.InvalidRequest()
+		}
+		by = app.Change
+	}
 	bounded := ctx
 	if body.DeadlineMillis != nil {
 		// A deadline that is over bounds the waiting to nothing; the halt runs all
@@ -145,7 +156,7 @@ func (c Calls) stop(ctx context.Context, body wire.ComputerConnectorStop) (*enve
 		defer done()
 		bounded = own
 	}
-	result, err := c.Connection.Stop(bounded, app.StopCommand{By: app.Stopper(body.Kind)})
+	result, err := c.Connection.Stop(bounded, app.StopCommand{By: by})
 	if err != nil {
 		return nil, err
 	}

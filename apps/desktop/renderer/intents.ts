@@ -20,6 +20,7 @@ import {
   folderRefusal,
   NOT_SAVED,
 } from "../../../src/ui/renderer/setup-gate";
+import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
 import {
   earlierClientClosed,
   fencesNothing,
@@ -172,6 +173,9 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
+  // The last word of a folder change that Go gave no connection back.
+  if (result.code === STOPPED_BY_OWNER)
+    return "Saved. This Mac stays disconnected, as you left it.";
   // Closing the dialog of a support file is no failure.
   if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
     return "Cancelled.";

@@ -29,6 +29,8 @@ type Connector struct {
 	Slot    capability.StartSlot
 	Session interface{ Binding() (domain.Binding, bool) }
 	Starts  Starts
+	// Ended hears that a halt closed a live connector.
+	Ended func()
 }
 
 var _ capability.ExecutionConnector = Connector{}
@@ -73,6 +75,9 @@ func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capa
 		return capability.Halted{}, errStopUnconfirmed
 	}
 	closed := result.Closure
+	if closed.Closed {
+		c.Ended()
+	}
 	return capability.Halted{Revision: result.Revision, Closure: capability.Closure{Closed: closed.Closed,
 		OperationID: closed.OperationID, Digest: closed.Digest,
 		BackendGeneration: closed.Binding.BackendGeneration, RuntimeID: closed.Binding.RuntimeID}}, nil

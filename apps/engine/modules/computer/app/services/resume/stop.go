@@ -125,6 +125,9 @@ func (s *Service) Stopped(_ context.Context, command StoppedCommand) (*StoppedRe
 	s.mu.lock()
 	s.stopping = max(s.stopping-1, 0)
 	if command.Record != 0 {
+		s.endedBy = byOwner
+	}
+	if command.Record == capability.StopSaved || command.Record == capability.StopUnsaved {
 		s.unsaved = command.Record == capability.StopUnsaved
 	}
 	s.mu.unlock()
@@ -155,11 +158,52 @@ type StartedCommand struct{}
 // StartedResult is its answer.
 type StartedResult struct{}
 
-// Started ends the hold of an owner's Stop that was not saved. A Stop since that
-// start ends ctx before it says Stopped, and then its word stands.
+// Started ends the hold of an owner's Stop that was not saved, and what is known
+// of the connector before it. A Stop since that start ends ctx before it
+// says Stopped, and then its word stands.
 func (s *Service) Started(ctx context.Context, _ StartedCommand) (*StartedResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.unsaved = s.unsaved && ctx.Err() != nil
+	if ctx.Err() == nil {
+		s.unsaved, s.endedBy = false, 0
+	}
 	return &StartedResult{}, nil
+}
+
+// EndedCommand says that a live connector was ended for a change of the folders.
+type EndedCommand struct{}
+
+// EndedResult is its answer.
+type EndedResult struct{}
+
+// Ended lets one start of the folder flow give the connector back. Over a Stop
+// of the owner it changes nothing.
+func (s *Service) Ended(context.Context, EndedCommand) (*EndedResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.endedBy != byOwner {
+		s.endedBy = byChange
+	}
+	return &EndedResult{}, nil
+}
+
+// GivesBackCommand asks for one start of the folder flow.
+type GivesBackCommand struct{}
+
+// GivesBackResult is its answer. Refusal is empty where that start may be made.
+type GivesBackResult struct{ Refusal connector.Refusal }
+
+// GivesBack admits one start for each live connector that a change ended. It is
+// used up whatever the start comes to.
+func (s *Service) GivesBack(context.Context, GivesBackCommand) (*GivesBackResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	switch {
+	case s.endedBy == byOwner:
+		return &GivesBackResult{connector.RefusedDisconnected}, nil
+	case s.closed || s.stopping > 0 || s.endedBy != byChange:
+		return &GivesBackResult{connector.RefusedStart}, nil
+	}
+	s.endedBy = 0
+	return &GivesBackResult{}, nil
 }

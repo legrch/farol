@@ -75,6 +75,16 @@ type Dependencies struct {
 	BuildID string
 }
 
+// ending is who ended a live connector, where that is known and no start used it
+// up. A change of the authority or the window's folder flow may be given back; a
+// Stop of the owner stands until he connects.
+type ending uint8
+
+const (
+	byChange ending = iota + 1
+	byOwner
+)
+
 // gate is a lock held by filling it.
 type gate chan struct{}
 
@@ -114,6 +124,8 @@ type Service struct {
 	// unsaved: the settings did not take the owner's last Stop. Farol starts
 	// nothing by itself until they do, or the owner connects.
 	unsaved bool
+	// endedBy is who ended the last live connector of this engine.
+	endedBy ending
 	// superseded: the owner took the connector over before the launch resume.
 	superseded        bool
 	suspended, closed bool

@@ -147,6 +147,19 @@ func (r Resume) Started(ctx context.Context) {
 	_, _ = r.Owner.Started(ctx, resume.StartedCommand{})
 }
 
+// Ended says that a live connector was ended for a change.
+func (r Resume) Ended() { _, _ = r.Owner.Ended(context.Background(), resume.EndedCommand{}) }
+
+// GivesBack takes that up for one start. An owner that does not answer gives
+// nothing back.
+func (r Resume) GivesBack() connector.Refusal {
+	result, err := r.Owner.GivesBack(context.Background(), resume.GivesBackCommand{})
+	if err != nil {
+		return connector.RefusedStart
+	}
+	return result.Refusal
+}
+
 // Stopped ends one Stop.
 func (r Resume) Stopped(record capability.StopRecord) {
 	_, _ = r.Owner.Stopped(context.Background(), resume.StoppedCommand{Record: record})

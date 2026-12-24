@@ -68,12 +68,13 @@ type ConnectionState struct {
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
 // Quit where neither is set. Renewed is the owner's too, asked by Farol for him.
+// Change is the folder flow's of the window: the session ends for a change.
 // Since, where set, finishes an earlier answer: the Stop is refused while a
 // start or a Stop is under way, and for good where a start begun after that
 // answer sent or wrote something.
 type ConnectionStop struct {
-	Owner, Update, Renewed bool
-	Since                  *uint64
+	Owner, Update, Renewed, Change bool
+	Since                          *uint64
 }
 
 // ConnectionReport is the content-free account of one recovery.
@@ -147,10 +148,14 @@ type ConnectionResume interface {
 	// Answered looks again after a command, and Supersede leaves the connector
 	// of this launch to the owner. Started says that a start of the owner's own
 	// was answered other than refused; the context is that start's, which a Stop
-	// ends. None waits.
+	// ends. Ended says that a live connector
+	// was ended for a change, and GivesBack takes that up for one start or names
+	// why nothing is given back. None waits.
 	Answered()
 	Supersede()
 	Started(context.Context)
+	Ended()
+	GivesBack() connector.Refusal
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error
@@ -164,13 +169,15 @@ type ConnectionResume interface {
 }
 
 // StopRecord says whether the settings took the owner's Stop. The zero value
-// says nothing of one: the Stop was not the owner's, or it was refused.
+// says that the Stop was not the owner's.
 type StopRecord uint8
 
 const (
 	StopSaved StopRecord = iota + 1
 	// StopUnsaved: the settings may still name a connection to give back.
 	StopUnsaved
+	// StopRefused: nothing was stopped or saved, but he asked.
+	StopRefused
 )
 
 // KeyRecovery names a key change that can still be settled.

@@ -764,13 +764,13 @@ file or secret is told. `earlierClient` says what became of a
 [left client](#tunnel-client-process) an answer waited for. `open` ends with an acknowledged close: one of unknown
 outcome leaves it `true` while `running` is already `false`.
 
-| `ended`  | Closed by                                                            |
-| -------- | -------------------------------------------------------------------- |
-| `owner`  | The owner's Stop                                                     |
-| `quit`   | Quit                                                                 |
-| `update` | An installed update                                                  |
-| `change` | A change of the authority, a drain of Farol's own, or a repair       |
-| `lost`   | A recovery of a lost transport, or a start whose record was not kept |
+| `ended`  | Closed by                                                                       |
+| -------- | ------------------------------------------------------------------------------- |
+| `owner`  | The owner's Stop                                                                |
+| `quit`   | Quit                                                                            |
+| `update` | An installed update                                                             |
+| `change` | A change of the authority, the folder flow, a drain of Farol's own, or a repair |
+| `lost`   | A recovery of a lost transport, or a start whose record was not kept            |
 
 The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
@@ -947,8 +947,19 @@ update that was called off.
   they may still name a connection to give back. The hold ends once a start of
   the owner's own was answered other than refused (`Started`), or a Stop of his is
   saved. A Connect that ends before its start, or whose start is refused, leaves
-  it. It is in memory alone, so the next engine decides by what is saved. A folder
-  check goes on under it.
+  it. It is in memory alone, so the next engine
+  decides by what is saved. A folder check goes on under it.
+- The folder flow of the window gives a connection back only through this owner.
+  Its Stop and its start carry `resume`; the owner's buttons never do. `Ended` is
+  told where that Stop, or a halt for a change of the authority, ended a
+  connector that ran, and `GivesBack` admits one start for it. Any Stop of the
+  owner takes that away until he connects, whatever the settings took of it, and
+  so do Quit and the end of the engine. Without it the start is refused before
+  anything is written: with `CONNECTOR_STOPPED_BY_OWNER` after a Stop of his, and
+  otherwise, as in an engine that took the place of another, with
+  `CONNECTOR_START_FAILED`. Such a start never ends the hold (`Started`), and
+  such a Stop is no Disconnect: it is saved as stopped, its session ends for a
+  change, and it lets go of no session whose open or close ended unknown.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
   resume. A check of unknown outcome is settled by reading the file: it goes on
