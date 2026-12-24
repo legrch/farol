@@ -85,6 +85,36 @@ describe("ChatBrowser", () => {
       "Sign-in is already open in ChatGPT.",
     );
   });
+  const signingIn = {
+    "settings:chatgpt.open-sign-in:": intent(
+      "failed",
+      "CHATGPT_SIGN_IN_IN_PROGRESS",
+    ),
+  };
+  it("sends an unfinished setup to its sign-in step", () => {
+    const { host, facade } = mount("loaded", signingIn);
+    expect(host.querySelector(".notice")?.textContent).toBe(
+      "Sign-in is already open in ChatGPT. Finish there, then check it in Setup.",
+    );
+    expect(host.querySelector("button")?.textContent).toBe("Sign-in");
+    act(() => host.querySelector("button")?.click());
+    expect(facade.navigate).toHaveBeenCalledWith({
+      area: "setup",
+      setupStep: "signin",
+    });
+  });
+  it("asks for nothing more once setup is finished", () => {
+    const { host } = mount("loaded", signingIn, {
+      configuration: {
+        status: "ready",
+        settings: { setup: { journey: { dismissed: true } } },
+      },
+    });
+    expect(host.querySelector(".notice")?.textContent).toBe(
+      "Sign-in is already open in ChatGPT. Finish there.",
+    );
+    expect(host.querySelector("button")).toBeNull();
+  });
   it("omits the button for a failed route when a sign-in return is set", () => {
     const { host } = mount("failed", {}, { setupSignInReturn: {} });
     expect(host.querySelector("button")).toBeNull();
