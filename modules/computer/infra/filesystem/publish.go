@@ -67,6 +67,13 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
 	}()
+	// The content of a replacement is never staged under a list that the
+	// folder passes down to what is created in it.
+	if previous != nil {
+		if err = m.fs.private(stage); err != nil {
+			return err
+		}
+	}
 	fd, err := m.fs.open(stage, candidate, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return refusal("WORKSPACE_PATH_REFUSED")

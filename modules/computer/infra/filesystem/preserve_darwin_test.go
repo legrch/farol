@@ -158,3 +158,71 @@ func TestEditRefusesWhatItCannotReplace(t *testing.T) {
 		})
 	}
 }
+
+// The folder's inheritable list reaches neither the stage nor the candidate,
+// which holds the new content before the exchange. A new file still takes it.
+func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
+	d, path := noteFixture(t)
+	addEntry(t, d.Root, "everyone allow read,file_inherit,directory_inherit")
+	staged := 0
+	request := store.MutationRequest{
+		Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
+		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+		BeforePublish: func(context.Context) error {
+			candidates, err := filepath.Glob(filepath.Join(d.Root, "*", "candidate"))
+			if err != nil {
+				return err
+			}
+			for _, candidate := range candidates {
+				staged++
+				for _, held := range []string{filepath.Dir(candidate), candidate} {
+					if list := accessListOf(t, held); list != nil {
+						t.Errorf("%s has the folder's list: %x", filepath.Base(held), list)
+					}
+				}
+			}
+			return nil
+		},
+		WithPublication: func(_ context.Context, publish func() error) error { return publish() },
+	}
+	if _, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	if staged == 0 {
+		t.Fatal("the candidate was never seen")
+	}
+	if got := accessListOf(t, path); got != nil {
+		t.Fatalf("inherited access list: %x", got)
+	}
+	created := store.MutationRequest{
+		Workspace:       request.Workspace,
+		Operation:       mutation.Write{RelativePath: "new.md", Content: "new"},
+		BeforePublish:   func(context.Context) error { return nil },
+		WithPublication: request.WithPublication,
+	}
+	if _, err := NewMutable(d.Root+"-home").Mutate(context.Background(), created); err != nil {
+		t.Fatal(err)
+	}
+	if accessListOf(t, filepath.Join(d.Root, "new.md")) == nil {
+		t.Fatal("a new file lost the folder's list")
+	}
+}
+
+// An inheritable entry that denies attributes would cost a replacement the
+// ones it copies.
+func TestEditKeepsTagsUnderAFolderThatDeniesAttributes(t *testing.T) {
+	d, path := noteFixture(t)
+	const tags = "com.apple.metadata:_kMDItemUserTags"
+	if err := unix.Setxattr(path, tags, []byte("bplist00fixture"), 0); err != nil {
+		t.Fatal(err)
+	}
+	addEntry(t, d.Root, "everyone deny writeextattr,file_inherit,directory_inherit")
+	if err := editNote(t, d); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 64)
+	n, err := unix.Getxattr(path, tags, got)
+	if err != nil || string(got[:n]) != "bplist00fixture" {
+		t.Fatal("lost the tags:", got[:max(n, 0)], err)
+	}
+}

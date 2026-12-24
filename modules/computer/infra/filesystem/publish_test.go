@@ -3,6 +3,7 @@ package filesystem
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -361,6 +362,7 @@ func TestMutationParentPublicationPurePreparationOutsideOwnerGate(t *testing.T) 
 func TestMutationInjectedMetadataRefusalChangesNothing(t *testing.T) {
 	for name, fault := range map[string]func(*fakeMutationFS){
 		"before staging": func(f *fakeMutationFS) { f.inspectFault = notKept() },
+		"on the stage":   func(f *fakeMutationFS) { f.privateFault = notKept() },
 		"while copying":  func(f *fakeMutationFS) { f.keepFault = notKept() },
 		"while sealing":  func(f *fakeMutationFS) { f.sealFault = notKept() },
 	} {
@@ -380,10 +382,21 @@ func TestMutationInjectedMetadataRefusalChangesNothing(t *testing.T) {
 	}
 }
 
+// The stage is made private before it holds anything.
+func TestMutationInjectedStageIsPrivateBeforeContent(t *testing.T) {
+	m, f, op := replaceFixture()
+	if _, err := m.Mutate(context.Background(), fakeRequest(op)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.privated, []int{0}) {
+		t.Fatal("entries in the stage when it was made private:", f.privated)
+	}
+}
+
 // A new file has nothing to keep.
 func TestMutationInjectedNewFileInspectsNothing(t *testing.T) {
 	m, f := fakeMutable()
-	f.inspectFault, f.keepFault, f.sealFault = notKept(), notKept(), notKept()
+	f.inspectFault, f.privateFault, f.keepFault, f.sealFault = notKept(), notKept(), notKept(), notKept()
 	if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})); err != nil {
 		t.Fatal(err)
 	}

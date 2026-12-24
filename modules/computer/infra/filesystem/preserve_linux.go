@@ -56,3 +56,7 @@ func keepPlatform(fd int, kept keptMetadata) error {
 }
 
 func sealPlatform(int, keptMetadata) error { return nil }
+
+// A candidate is created with a mode that gives an inherited list nothing, and
+// keep takes the list off before the mode is set.
+func (nativeMutation) private(int) error { return nil }

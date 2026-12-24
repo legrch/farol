@@ -199,6 +199,13 @@ is removed. A new file is given nothing, and nothing is written into the old one
 | macOS creation date                                                                                   | Kept where the volume takes it. Linux cannot set one                                                                                                                                                                            |
 | Modification time                                                                                     | New, as the content is                                                                                                                                                                                                          |
 
+A macOS folder passes its inheritable entries to what is created in it, the
+private stage included. For a replacement the stage's list is taken off and read
+back before anything is written there, or the edit is refused and the stage
+removed: no other account can open the new content while it waits for the
+exchange, and the folder cannot forbid the attributes being copied. A new file
+still takes the folder's entries.
+
 A file with more than 64 extended attributes, or more than 1 MiB of values, is
 refused. A change of any of this after it was read changes the old file's status
 time, which the recheck before the exchange reports as a conflict.

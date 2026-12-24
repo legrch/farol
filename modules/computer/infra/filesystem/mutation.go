@@ -81,6 +81,9 @@ type mutationFS interface {
 	inspect(int) (keptMetadata, error)
 	keep(int, keptMetadata) error
 	seal(int, keptMetadata) error
+	// private takes off a stage directory what its parent gave it and would
+	// pass on to the files staged in it.
+	private(int) error
 	sync(int) error
 	mkdir(int, string, uint32) error
 	link(int, string, int, string) error

@@ -102,15 +102,25 @@ func sealPlatform(fd int, kept keptMetadata) error {
 			return notKept()
 		}
 	}
-	// The new file may have inherited a list that the old one did not have.
+	// The new file has the list of the old one, or none.
+	return setAccessList(fd, kept.platform.list)
+}
+
+// private takes off a stage directory the list its parent passed down: a file
+// staged in it would inherit that list, and another account could read the new
+// content, or the list could stand in the way of the copies.
+func (nativeMutation) private(fd int) error { return setAccessList(fd, nil) }
+
+// setAccessList makes the list of fd the wanted one, nil for none.
+func setAccessList(fd int, wanted []byte) error {
 	held, err := readAccessList(fd)
 	if err != nil {
 		return notKept()
 	}
-	if sameList(held, kept.platform.list) {
+	if sameList(held, wanted) {
 		return nil
 	}
-	list := kept.platform.list
+	list := wanted
 	if list == nil {
 		list = make([]byte, filesecHeader)
 		binary.LittleEndian.PutUint32(list, filesecMagic)
@@ -124,7 +134,7 @@ func sealPlatform(fd int, kept keptMetadata) error {
 		return notKept()
 	}
 	// The read back is the proof: a list that differs refuses the edit.
-	if held, err = readAccessList(fd); err != nil || !sameList(held, kept.platform.list) {
+	if held, err = readAccessList(fd); err != nil || !sameList(held, wanted) {
 		return notKept()
 	}
 	return nil
