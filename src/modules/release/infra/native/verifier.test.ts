@@ -11,6 +11,8 @@ const fixture = vi.hoisted(() => ({
   contentError: null as Error | null,
   cleanupError: null as Error | null,
   leaseError: null as Error | null,
+  extractError: null as Error | null,
+  freeBytes: 0,
   events: [] as string[],
   writes: [] as { file: string; data: string; options: unknown }[],
   renames: [] as { from: string; to: string }[],
@@ -73,6 +75,7 @@ vi.mock("node:fs/promises", () => ({
         }),
       };
     }),
+    statfs: vi.fn(async () => ({ bsize: 1, bavail: fixture.freeBytes })),
     opendir: vi.fn(async () => ({ async *[Symbol.asyncIterator]() {} })),
     realpath: vi.fn(async (file: string) => file),
     mkdtemp: vi.fn(async () => stage),
@@ -120,7 +123,7 @@ vi.mock("node:child_process", async () => {
     ) => {
       fixture.events.push("exec:" + file);
       if (file === stage + "/.update_archive.py") {
-        callback(null, {
+        callback(fixture.extractError, {
           stdout: JSON.stringify({
             appPath: app,
             artifactPath: stage + "/artifact.json",
@@ -277,6 +280,8 @@ beforeEach(() => {
   fixture.files.clear();
   fixture.helperDigest = UPDATE_ARCHIVE_HELPER_SHA256;
   fixture.contentError = fixture.cleanupError = fixture.leaseError = null;
+  fixture.extractError = null;
+  fixture.freeBytes = Number.MAX_SAFE_INTEGER;
   fixture.events.length = 0;
   fixture.writes.length = 0;
   fixture.renames.length = 0;
@@ -825,5 +830,45 @@ describe("extraction lease", () => {
     ).rejects.toMatchObject({ code: "archive_refused" });
     expect(execFile).not.toHaveBeenCalled();
     expect(fs.rm).toHaveBeenCalledWith(stage, { recursive: true, force: true });
+  });
+});
+
+// A full disk stops the extraction with an I/O failure, not with a fault in the
+// package: it must not be reported as one.
+describe("extraction on a full disk", () => {
+  const refusal = (stderr: string) =>
+    Object.assign(new Error("Command failed"), { code: 1, stderr });
+  const full = [
+    ["ARCHIVE_REFUSED:ARCHIVE_IO_FAILED\n", 1000],
+    ["ARCHIVE_REFUSED:[Errno 28] No space left on device\n", 1e12],
+  ] as const;
+  it.each(full)("is the disk for %s", async (stderr, free) => {
+    const verifier = prepare();
+    fixture.extractError = refusal(stderr);
+    fixture.freeBytes = free;
+    await expect(
+      verifier.verifyPackage("handle", expected),
+    ).rejects.toMatchObject({ code: "disk_full" });
+  });
+
+  it("is the disk for a write of this process that found no room", async () => {
+    const verifier = prepare();
+    fixture.leaseError = Object.assign(new Error("ENOSPC"), {
+      code: "ENOSPC",
+    });
+    await expect(
+      verifier.verifyPackage("handle", expected),
+    ).rejects.toMatchObject({ code: "disk_full" });
+  });
+
+  it.each([
+    "ARCHIVE_REFUSED:ARCHIVE_PATH_INVALID\n",
+    "ARCHIVE_REFUSED:ARCHIVE_IO_FAILED\n",
+  ])("stays a refused archive with room left: %s", async (stderr) => {
+    const verifier = prepare();
+    fixture.extractError = refusal(stderr);
+    await expect(
+      verifier.verifyPackage("handle", expected),
+    ).rejects.toMatchObject({ code: "archive_refused" });
   });
 });

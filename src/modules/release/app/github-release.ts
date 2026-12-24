@@ -54,8 +54,11 @@ function hasExactKeys(value: RecordValue, keys: readonly string[]): boolean {
   );
 }
 
-function failure<T>(code: GithubReleaseErrorCode): Outcome<T> {
-  return { ok: false, code };
+function failure<T>(
+  code: GithubReleaseErrorCode,
+  retryAt?: number,
+): Outcome<T> {
+  return { ok: false, code, ...(retryAt === undefined ? {} : { retryAt }) };
 }
 
 function assetUrl(tag: string, name: string): string {
@@ -303,7 +306,7 @@ async function fetchReleasePage(
   } catch {
     return failure("network_failure");
   }
-  if (!fetched.ok) return failure(fetched.kind);
+  if (!fetched.ok) return failure(fetched.kind, fetched.retryAt);
   if (
     !validResponseUrl(
       url,
@@ -392,7 +395,8 @@ async function fetchReleaseManifest(
   } catch {
     return failure("network_failure");
   }
-  if (!manifestResponse.ok) return failure(manifestResponse.kind);
+  if (!manifestResponse.ok)
+    return failure(manifestResponse.kind, manifestResponse.retryAt);
   if (
     !validResponseUrl(
       manifestAsset.url,
@@ -592,7 +596,7 @@ export async function downloadAndVerifyGithubUpdate(
   } catch {
     return failure("network_failure");
   }
-  if (!downloaded.ok) return failure(downloaded.kind);
+  if (!downloaded.ok) return failure(downloaded.kind, downloaded.retryAt);
   const archive = downloaded.value;
   if (
     !validResponseUrl(
