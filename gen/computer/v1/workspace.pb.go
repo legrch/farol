@@ -771,6 +771,361 @@ func (x *Unshown) GetStoppedEarly() bool {
 	return false
 }
 
+type SearchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,10,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	Pattern       string                 `protobuf:"bytes,11,opt,name=pattern,proto3" json:"pattern,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchRequest) Reset() {
+	*x = SearchRequest{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchRequest) ProtoMessage() {}
+
+func (x *SearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchRequest.ProtoReflect.Descriptor instead.
+func (*SearchRequest) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SearchRequest) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *SearchRequest) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *SearchRequest) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetPattern() string {
+	if x != nil {
+		return x.Pattern
+	}
+	return ""
+}
+
+type SearchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,10,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	Pattern       string                 `protobuf:"bytes,11,opt,name=pattern,proto3" json:"pattern,omitempty"`
+	// At most 100.
+	Matches []*SearchMatch `protobuf:"bytes,12,rep,name=matches,proto3" json:"matches,omitempty"`
+	// There are more matches than these.
+	ResultLimited bool `protobuf:"varint,13,opt,name=result_limited,json=resultLimited,proto3" json:"result_limited,omitempty"`
+	// Not every file was looked at.
+	ScanLimited bool `protobuf:"varint,14,opt,name=scan_limited,json=scanLimited,proto3" json:"scan_limited,omitempty"`
+	// Absent when nothing was passed over.
+	Unshown       *Unshown `protobuf:"bytes,15,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchResponse) Reset() {
+	*x = SearchResponse{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchResponse) ProtoMessage() {}
+
+func (x *SearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
+func (*SearchResponse) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SearchResponse) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *SearchResponse) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *SearchResponse) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetPattern() string {
+	if x != nil {
+		return x.Pattern
+	}
+	return ""
+}
+
+func (x *SearchResponse) GetMatches() []*SearchMatch {
+	if x != nil {
+		return x.Matches
+	}
+	return nil
+}
+
+func (x *SearchResponse) GetResultLimited() bool {
+	if x != nil {
+		return x.ResultLimited
+	}
+	return false
+}
+
+func (x *SearchResponse) GetScanLimited() bool {
+	if x != nil {
+		return x.ScanLimited
+	}
+	return false
+}
+
+func (x *SearchResponse) GetUnshown() *Unshown {
+	if x != nil {
+		return x.Unshown
+	}
+	return nil
+}
+
+type SearchMatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// From the root of the workspace.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Counted from one.
+	Line uint64 `protobuf:"varint,2,opt,name=line,proto3" json:"line,omitempty"`
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The line is longer than the text.
+	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchMatch) Reset() {
+	*x = SearchMatch{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchMatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchMatch) ProtoMessage() {}
+
+func (x *SearchMatch) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchMatch.ProtoReflect.Descriptor instead.
+func (*SearchMatch) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SearchMatch) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SearchMatch) GetLine() uint64 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *SearchMatch) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *SearchMatch) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var file_computer_v1_workspace_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -888,10 +1243,54 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\aunnamed\x18\x04 \x01(\rR\aunnamed\x12\x1b\n" +
 	"\ttoo_large\x18\x05 \x01(\rR\btooLarge\x12\x19\n" +
 	"\bnot_text\x18\x06 \x01(\rR\anotText\x12#\n" +
-	"\rstopped_early\x18\a \x01(\bR\fstoppedEarly2\xde\x01\n" +
+	"\rstopped_early\x18\a \x01(\bR\fstoppedEarly\"\xdc\x02\n" +
+	"\rSearchRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\n" +
+	" \x01(\tR\frelativePath\x12\x18\n" +
+	"\apattern\x18\v \x01(\tR\apattern\"\x97\x04\n" +
+	"\x0eSearchResponse\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\n" +
+	" \x01(\tR\frelativePath\x12\x18\n" +
+	"\apattern\x18\v \x01(\tR\apattern\x128\n" +
+	"\amatches\x18\f \x03(\v2\x1e.farol.computer.v1.SearchMatchR\amatches\x12%\n" +
+	"\x0eresult_limited\x18\r \x01(\bR\rresultLimited\x12!\n" +
+	"\fscan_limited\x18\x0e \x01(\bR\vscanLimited\x124\n" +
+	"\aunshown\x18\x0f \x01(\v2\x1a.farol.computer.v1.UnshownR\aunshown\"g\n" +
+	"\vSearchMatch\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04line\x18\x02 \x01(\x04R\x04line\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated2\xcc\x02\n" +
 	"\x10WorkspaceService\x12d\n" +
 	"\x04Read\x12\x1e.farol.computer.v1.ReadRequest\x1a\x1f.farol.computer.v1.ReadResponse\"\x1b\xca\xf3\x18\x17computer.workspace.read\x12d\n" +
-	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list:?\n" +
+	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list\x12l\n" +
+	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search:?\n" +
 	"\n" +
 	"outer_name\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\tR\touterNameB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
@@ -907,7 +1306,7 @@ func file_computer_v1_workspace_proto_rawDescGZIP() []byte {
 	return file_computer_v1_workspace_proto_rawDescData
 }
 
-var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_computer_v1_workspace_proto_goTypes = []any{
 	(*ReadRequest)(nil),                // 0: farol.computer.v1.ReadRequest
 	(*ReadRange)(nil),                  // 1: farol.computer.v1.ReadRange
@@ -916,22 +1315,29 @@ var file_computer_v1_workspace_proto_goTypes = []any{
 	(*ListRequest)(nil),                // 4: farol.computer.v1.ListRequest
 	(*ListResponse)(nil),               // 5: farol.computer.v1.ListResponse
 	(*Unshown)(nil),                    // 6: farol.computer.v1.Unshown
-	(*descriptorpb.MethodOptions)(nil), // 7: google.protobuf.MethodOptions
+	(*SearchRequest)(nil),              // 7: farol.computer.v1.SearchRequest
+	(*SearchResponse)(nil),             // 8: farol.computer.v1.SearchResponse
+	(*SearchMatch)(nil),                // 9: farol.computer.v1.SearchMatch
+	(*descriptorpb.MethodOptions)(nil), // 10: google.protobuf.MethodOptions
 }
 var file_computer_v1_workspace_proto_depIdxs = []int32{
-	1, // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
-	3, // 1: farol.computer.v1.ReadResponse.page:type_name -> farol.computer.v1.ReadPage
-	6, // 2: farol.computer.v1.ListResponse.unshown:type_name -> farol.computer.v1.Unshown
-	7, // 3: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
-	0, // 4: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
-	4, // 5: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
-	2, // 6: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
-	5, // 7: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	3, // [3:4] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1,  // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
+	3,  // 1: farol.computer.v1.ReadResponse.page:type_name -> farol.computer.v1.ReadPage
+	6,  // 2: farol.computer.v1.ListResponse.unshown:type_name -> farol.computer.v1.Unshown
+	9,  // 3: farol.computer.v1.SearchResponse.matches:type_name -> farol.computer.v1.SearchMatch
+	6,  // 4: farol.computer.v1.SearchResponse.unshown:type_name -> farol.computer.v1.Unshown
+	10, // 5: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
+	0,  // 6: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
+	4,  // 7: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
+	7,  // 8: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
+	2,  // 9: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
+	5,  // 10: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
+	8,  // 11: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
+	9,  // [9:12] is the sub-list for method output_type
+	6,  // [6:9] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	5,  // [5:6] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_workspace_proto_init() }
@@ -947,7 +1353,7 @@ func file_computer_v1_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_workspace_proto_rawDesc), len(file_computer_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

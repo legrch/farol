@@ -27,6 +27,10 @@ service WorkspaceService {
   rpc List(ListRequest) returns (ListResponse) {
     option (outer_name) = "computer.workspace.list";
   }
+  // Finds a text in the files of one folder and the folders below it.
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option (outer_name) = "computer.workspace.search";
+  }
 }
 
 message ReadRequest {
@@ -118,4 +122,50 @@ message Unshown {
   uint32 not_text = 6;
   // It stopped at its time or byte budget before every file.
   bool stopped_early = 7;
+}
+
+message SearchRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string pattern = 11;
+}
+
+message SearchResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string pattern = 11;
+  // At most 100.
+  repeated SearchMatch matches = 12;
+  // There are more matches than these.
+  bool result_limited = 13;
+  // Not every file was looked at.
+  bool scan_limited = 14;
+  // Absent when nothing was passed over.
+  Unshown unshown = 15;
+}
+
+message SearchMatch {
+  // From the root of the workspace.
+  string path = 1;
+  // Counted from one.
+  uint64 line = 2;
+  string text = 3;
+  // The line is longer than the text.
+  bool truncated = 4;
 }

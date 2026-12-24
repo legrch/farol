@@ -28,6 +28,8 @@ const (
 	WorkspaceServiceReadProcedure = "/farol.computer.v1.WorkspaceService/Read"
 	// WorkspaceServiceListProcedure is the procedure name of the WorkspaceService's List RPC.
 	WorkspaceServiceListProcedure = "/farol.computer.v1.WorkspaceService/List"
+	// WorkspaceServiceSearchProcedure is the procedure name of the WorkspaceService's Search RPC.
+	WorkspaceServiceSearchProcedure = "/farol.computer.v1.WorkspaceService/Search"
 )
 
 var (
@@ -45,6 +47,13 @@ var (
 			Procedure:  WorkspaceServiceListProcedure,
 		}
 	})
+	workspaceServiceSearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("Search"),
+			Procedure:  WorkspaceServiceSearchProcedure,
+		}
+	})
 )
 
 // WorkspaceServiceClient is a client for the farol.computer.v1.WorkspaceService service.
@@ -53,6 +62,8 @@ type WorkspaceServiceClient interface {
 	Read(context.Context, *v1.ReadRequest) (*v1.ReadResponse, error)
 	// Names what one folder holds, without looking into its folders.
 	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
+	// Finds a text in the files of one folder and the folders below it.
+	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the farol.computer.v1.WorkspaceService service.
@@ -67,6 +78,8 @@ type WorkspaceServiceHandler interface {
 	Read(context.Context, *v1.ReadRequest) (*v1.ReadResponse, error)
 	// Names what one folder holds, without looking into its folders.
 	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
+	// Finds a text in the files of one folder and the folders below it.
+	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
 }
 
 // RegisterWorkspaceServiceHandler registers svc as the farol.computer.v1.WorkspaceService
@@ -76,6 +89,7 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 	server.Register(
 		connect.Method{Spec: workspaceServiceReadSpec(), Handler: adapter.read},
 		connect.Method{Spec: workspaceServiceListSpec(), Handler: adapter.list},
+		connect.Method{Spec: workspaceServiceSearchSpec(), Handler: adapter.search},
 	)
 }
 
@@ -88,6 +102,10 @@ func (UnimplementedWorkspaceServiceHandler) Read(context.Context, *v1.ReadReques
 
 func (UnimplementedWorkspaceServiceHandler) List(context.Context, *v1.ListRequest) (*v1.ListResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.List is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Search is not implemented")
 }
 
 type workspaceServiceClient struct {
@@ -105,6 +123,14 @@ func (c *workspaceServiceClient) Read(ctx context.Context, req *v1.ReadRequest) 
 func (c *workspaceServiceClient) List(ctx context.Context, req *v1.ListRequest) (*v1.ListResponse, error) {
 	var res v1.ListResponse
 	if err := c.client.CallUnary(ctx, workspaceServiceListSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) Search(ctx context.Context, req *v1.SearchRequest) (*v1.SearchResponse, error) {
+	var res v1.SearchResponse
+	if err := c.client.CallUnary(ctx, workspaceServiceSearchSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -130,6 +156,18 @@ func (h workspaceServiceHandler) list(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.List(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) search(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Search(ctx, &req)
 	if err != nil {
 		return err
 	}
