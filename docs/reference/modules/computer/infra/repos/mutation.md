@@ -146,8 +146,8 @@ the record it wants is there.
 Known limitation: the separately selected preserved-record inspection and its
 IPC contract remain limited to 128 records. Fresh-start history inspection does
 not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection streams the namespace and reads each record once. Three
-limits are separate:
+The fresh inspection streams the namespace and reads each record once, and once
+more only one that had changed just before (below). Three limits are separate:
 
 - **Aggregate.** There is no limit on the number of retained files or on their
   total size. What stays in memory is, per record, its key and the stamp of its
@@ -176,10 +176,12 @@ cannot be observed outranks one that fails qualification. The write that the
 cleanup of a scratch file undoes is the one record read a second time.
 
 A last listing requires the same names, each still the same unchanged file:
-device, inode, size, modification and change times. No byte is compared again, so
-a writer that ignores the lock is seen only by what it does to the file's stat.
+device, inode, size, modification and change times. A file system stamps those by
+its clock tick, so a record that had changed within 100 ms before it was read, or
+is stamped ahead, is read once more and compared by its digest; for every other a
+writer that ignores the lock is seen by what it does to the file's stat.
 The state root and the journal directory must be unchanged, which is checked
-around each batch and at the end. Every refusal other than the two former
+before and after each listing of the names and at the end. Every refusal other than the two former
 aggregate limits is unchanged: a malformed record, a record that is not private
 or not a regular file, a foreign identity, an orphan or incomplete output
 publication and cancellation. Native qualification covers a store past 4,096

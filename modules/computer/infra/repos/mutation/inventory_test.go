@@ -1223,6 +1223,8 @@ func TestFreshHistoryReadsEachRecordOnce(t *testing.T) {
 	added := fileCleanupHistory(t, "")
 	entries = append(entries, added...)
 	r, _ := freshStoreOver(t, selection, entries)
+	// Records that changed just before the start are read again.
+	time.Sleep(2 * stampMargin)
 	var mu sync.Mutex
 	opened := map[string]int{}
 	r.disk.(*disk).opened = func(key string) {

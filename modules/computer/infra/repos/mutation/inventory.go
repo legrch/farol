@@ -33,9 +33,10 @@ func closeFreshFiles(ctx context.Context, files []settledFile, closeFile func(*o
 
 // InspectFreshProcesses borrows this already-held writer lock and existing
 // record reader. It performs no recovery, PID lookup, write or state transition.
-// It streams the namespace, reading each record once, so neither the number nor
-// the size of retained records can refuse it; every record is still decoded and
-// bound to its group, and a last listing requires the same unchanged files.
+// It streams the namespace, so neither the number nor the size of retained
+// records can refuse it; every record is decoded and bound to its group, and a
+// last listing requires the same unchanged files. A record is read once, and
+// once more only where it had changed just before.
 func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
 	return r.inspectProcessHistoryStream(ctx, selection, nil)
 }
@@ -111,11 +112,11 @@ func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection Settled
 	}
 	// A record a later one asks for is read again, and must be the same file.
 	q.fetch = func(key string) ([]byte, error) {
-		raw, stat, err := observation.load(key)
-		if stamp, ok := stamps[key]; err != nil || !ok || !observation.unchanged(stamp, stat) {
+		stamp, ok := stamps[key]
+		if !ok {
 			return nil, unavailable()
 		}
-		return raw, nil
+		return observation.again(key, stamp)
 	}
 	unknown, err = q.finish()
 	if err != nil {

@@ -213,15 +213,17 @@ and Codex read selection. Their existing authority and confinement still apply.
 The existing mutation writer lock also protects a read-only process-history
 inspection before new mutable work is composed. All canonical records, output
 chunks and original owner/profile/computer bindings must qualify. The
-inspection streams the store a batch at a time and reads each record once, so
+inspection streams the store a batch at a time and reads each record once (one
+that had changed within 100 ms before it was read, or is stamped ahead, is read
+again and compared by its digest), so
 neither the number nor the total size of retained records is limited (each record
 keeps its 64 KiB cap); the 128-record bound now applies only to the optional
 staging baseline. Corruption, unsupported records, a name that is not a record
 key, changed roots or a record that changes during inspection refuse as
 `FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A last listing requires the same
-names, each still the unchanged file that was read. It does not compare bytes
-again, does not detect a write that changes nothing the stat shows, or one made
-after that listing; the writer lock excludes cooperating writers only.
+names, each still the unchanged file that was read. It does not detect a change
+of any other record that the stat does not show, or one made after that listing;
+the writer lock excludes cooperating writers only.
 
 After the existing core and MCP owner locks exclude the old owners, a canonical
 writable process reservation without a terminal, or a terminal without confirmed
