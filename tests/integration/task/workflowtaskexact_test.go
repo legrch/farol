@@ -1,4 +1,4 @@
-package container
+package task_test
 
 import (
 	"context"
@@ -47,9 +47,11 @@ func workflowTaskExactOutcome(l control.Lifecycle) wf.State {
 		return wf.Unknown
 	}
 }
+
 func workflowTaskExactRecord(taskID, operationID string, action control.Action, r control.Receipt) capability.WorkflowRecord {
 	return capability.WorkflowRecord{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: capability.WorkflowReceiptState(r.State), Outcome: workflowTaskExactOutcome(r.Lifecycle), Reference: capability.WorkflowReference(r.Reference), Output: r.Result, CancelRequested: r.CancelRequested}
 }
+
 func (a *workflowTaskExactPeer) Read(ctx context.Context, taskID, operationID string) (capability.WorkflowRecord, error) {
 	r, err := a.f.facade.Operation(ctx, control.OperationRequest{OperationID: operationID})
 	var failure *control.Failure
@@ -61,6 +63,7 @@ func (a *workflowTaskExactPeer) Read(ctx context.Context, taskID, operationID st
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, r.Action, r.Receipt), nil
 }
+
 func (a *workflowTaskExactPeer) Resolve(ctx context.Context, s capability.WorkflowSelection) (map[wf.Capability]bool, error) {
 	r, err := a.f.facade.Resolve(ctx, control.ResolveRequest{Selection: control.Selection{Provider: control.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}})
 	if err != nil {
@@ -69,6 +72,7 @@ func (a *workflowTaskExactPeer) Resolve(ctx context.Context, s capability.Workfl
 	c := r.Capabilities
 	return map[wf.Capability]bool{wf.CapabilityCreate: c.Create, wf.CapabilityCancel: c.Cancel, wf.CapabilityContinue: c.Continue, wf.CapabilityResume: c.Resume, wf.CapabilityMessage: c.Message}, nil
 }
+
 func (a *workflowTaskExactPeer) Create(ctx context.Context, q capability.WorkflowLaunch) (capability.WorkflowRecord, error) {
 	s := q.Selection
 	r, err := a.f.facade.Create(ctx, control.CreateRequest{OperationID: q.OperationID, TaskID: q.TaskID, Message: q.Message, Selection: control.Selection{Provider: control.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, Parent: control.Parent(q.Parent)})
@@ -77,6 +81,7 @@ func (a *workflowTaskExactPeer) Create(ctx context.Context, q capability.Workflo
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, control.Create, r.Receipt), nil
 }
+
 func (a *workflowTaskExactPeer) Observe(ctx context.Context, taskID string) (capability.WorkflowResult, error) {
 	r, err := a.f.facade.Result(ctx, control.TaskRequest{TaskID: taskID})
 	if err != nil {
@@ -84,6 +89,7 @@ func (a *workflowTaskExactPeer) Observe(ctx context.Context, taskID string) (cap
 	}
 	return capability.WorkflowResult{TaskID: r.TaskID, DispatchID: r.DispatchID, Reference: capability.WorkflowReference(r.Reference), Outcome: workflowTaskExactOutcome(r.Lifecycle), Output: r.Text, Retained: r.Retained}, nil
 }
+
 func (a *workflowTaskExactPeer) mutation(ctx context.Context, q capability.WorkflowTarget, action control.Action) (capability.WorkflowRecord, error) {
 	a.lastTarget = q
 	a.mutations++
@@ -105,12 +111,15 @@ func (a *workflowTaskExactPeer) mutation(ctx context.Context, q capability.Workf
 	}
 	return workflowTaskExactRecord(r.TaskID, r.OperationID, action, r.Receipt), nil
 }
+
 func (a *workflowTaskExactPeer) Cancel(ctx context.Context, q capability.WorkflowTarget) (capability.WorkflowRecord, error) {
 	return a.mutation(ctx, q, control.Cancel)
 }
+
 func (a *workflowTaskExactPeer) Deliver(ctx context.Context, q capability.WorkflowTarget) (capability.WorkflowRecord, error) {
 	return a.mutation(ctx, q, control.Deliver)
 }
+
 func (a *workflowTaskExactPeer) Followup(ctx context.Context, q capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
 	var r *control.MutationResponse
 	var err error
@@ -133,6 +142,7 @@ func (c workflowTaskExactCompose) Compose(_ context.Context, _ wf.Step, _ map[st
 	s := c.f.createRequest().Selection
 	return capability.WorkflowSelection{Provider: string(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, "initial", nil
 }
+
 func (c workflowTaskExactCompose) Do(ctx context.Context, p wf.Parent, taskID string, callback func() error) error {
 	if taskID != "task" {
 		return wf.ErrWorkflowIdentity
@@ -143,6 +153,7 @@ func (c workflowTaskExactCompose) Do(ctx context.Context, p wf.Parent, taskID st
 	// One finite CPU callback; this fixture does not implement global reservation.
 	return callback()
 }
+
 func workflowTaskExactService(t *testing.T, peer *workflowTaskExactPeer) capability.WorkflowEngine {
 	t.Helper()
 	c := workflowTaskExactCompose{f: peer.f}
@@ -152,6 +163,7 @@ func workflowTaskExactService(t *testing.T, peer *workflowTaskExactPeer) capabil
 	}
 	return s
 }
+
 func workflowTaskExactNew(t *testing.T, provider task.Provider, action control.Action) (*taskRuntimeTestFixture, *workflowTaskExactPeer, capability.WorkflowEngine, wf.Plan) {
 	t.Helper()
 	f := taskRuntimeTestNewFixture(t, provider)
@@ -169,6 +181,7 @@ func workflowTaskExactNew(t *testing.T, provider task.Provider, action control.A
 	}
 	return f, peer, s, p
 }
+
 func workflowTaskExactCall(t *testing.T, s capability.WorkflowEngine, p wf.Plan, action control.Action) capability.WorkflowProgress {
 	t.Helper()
 	var r capability.WorkflowReport
@@ -183,6 +196,7 @@ func workflowTaskExactCall(t *testing.T, s capability.WorkflowEngine, p wf.Plan,
 	}
 	return r.Steps[0]
 }
+
 func workflowTaskExactRequireGuard(t *testing.T, f *taskRuntimeTestFixture, q capability.WorkflowTarget) repo.Operation {
 	t.Helper()
 	op, err := f.journal.Lookup(taskRuntimeTestCtx, q.OperationID)

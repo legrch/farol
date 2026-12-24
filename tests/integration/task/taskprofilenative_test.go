@@ -1,10 +1,10 @@
 //go:build darwin || linux
 
-package container
+package task_test
 
 // Authoring target (Lead-owned exclusive native lane):
-// First compile ./boot/container with go test -c into a fresh private output (no test runs).
-// Then run that frozen binary from boot/container with -test.run '^TestNativeTaskProfileStorageQualification$'
+// First compile ./tests/integration/task with go test -c into a fresh private output (no test runs).
+// Then run that frozen binary from tests/integration/task with -test.run '^TestNativeTaskProfileStorageQualification$'
 // -test.count=1 -test.v -test.timeout=45s -ingress-native, and require its PASS
 // line: a filter that matches no test also succeeds.
 // Compilation is a separate bounded phase; native execution plus its original
@@ -14,7 +14,6 @@ package container
 // This qualifies local Darwin profile/journal composition only. Chat identity,
 // authority and its browser are CPU fixtures; no Chat/Task turn, provider call,
 // process, schema, T0, exposure, installed profile or power-loss proof is supplied.
-
 import (
 	"context"
 	"errors"
@@ -24,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
@@ -31,11 +31,12 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
-// Do not reuse retirementStorageFixture: it opens unrelated native owners and
-// its root cleanup does not independently observe this Task journal's namespace.
+// Do not reuse role.First and role.Start: they open unrelated native owners, and
+// their cleanup does not independently observe this Task journal's namespace.
 // Every root here is newly allocated. No quarantined path or operation is used.
 type taskProfileNativeFixture struct {
 	root       string
@@ -61,14 +62,12 @@ type taskProfileNativeEntry struct {
 
 func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
 	t.Helper()
-	if !*ingressNative {
-		t.Skip("Requires exclusive Lead native lane and -ingress-native")
-	}
-	parent, err := filepath.Abs(filepath.Join("..", "..", "_output", "tmp"))
+	role.Native(t)
+	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Go runs this package from boot/container. Keep the repository path, never adopt
+	// Go runs this package from tests/integration/task. Keep the repository path, never adopt
 	// a resolved _output/tmp redirect, and create only individual checked children.
 	repository := filepath.Dir(filepath.Dir(parent))
 	ancestors := make(map[string]os.FileInfo)
@@ -131,8 +130,8 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 	_ = taskProfileNativeDirectory(t, f.root)
 }
 
-func (f *taskProfileNativeFixture) open(peer wire.Context, chat *ChatIngress) (*taskProfileNativeOwner, error) {
-	p, err := OpenTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
+func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
+	p, err := openTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
 	if p == nil {
 		return nil, err
 	}
@@ -250,9 +249,7 @@ func requireTaskProfileNativeRefusal(t *testing.T, err error, code string) {
 }
 
 func TestNativeTaskProfileStorageQualification(t *testing.T) {
-	if !*ingressNative {
-		t.Skip("Requires exclusive Lead native lane and -ingress-native")
-	}
+	role.Native(t)
 	t.Run("original-journal-close", func(t *testing.T) {
 		f := newTaskProfileNativeFixture(t)
 		before := taskProfileNativeObserve(t, f.root, "task")
@@ -262,7 +259,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		owned, err := f.open(f.chat.ingress.Peer(), f.chat.ingress)
 		if err != nil || owned == nil {
-			t.Fatal("actual OpenTaskProfile failed; retain root", err)
+			t.Fatal("actual openTaskProfile failed; retain root", err)
 		}
 		p := owned.profile
 		journal, ok := p.journal.Journal.(*taskrepo.Filesystem)
@@ -336,7 +333,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			case "profile-mismatch":
 				peer.ProfileId = "other-profile"
 				var err error
-				chat, err = NewChatIngress(chat.Facade(), peer, "owner")
+				chat, err = container.NewChatIngress(chat.Facade(), peer, "owner")
 				if err != nil {
 					t.Fatal(err)
 				}

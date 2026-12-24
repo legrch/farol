@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Real Go source owner -> existing framed publication -> same Computer/Task
 // metadata owner. Persistence and native/provider boundaries remain controlled

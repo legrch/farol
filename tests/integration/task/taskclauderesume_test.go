@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Same source-only aggregate as taskclaude_test.go. Fresh Root invocation and
 // higher Task admission are explicit; provider session and retained history stay
@@ -24,6 +24,7 @@ func taskClaudeCompletedFirst(t *testing.T) (*taskClaudeFixture, *taskWireTestPe
 	}
 	return f, p, result
 }
+
 func TestTaskClaudeResumeCommonWireUsesExactSessionAndFreshInvocation(t *testing.T) {
 	f, first, result := taskClaudeCompletedFirst(t)
 	old := f.native
@@ -60,6 +61,7 @@ func TestTaskClaudeResumeCommonWireUsesExactSessionAndFreshInvocation(t *testing
 	frames, _ := json.Marshal(append(first.frames, next.frames...))
 	t.Logf("TASK_WIRE_CONTROLLED_FRAMES %s", frames)
 }
+
 func TestTaskClaudeResumeCommonWireLostStartACKNeverRetries(t *testing.T) {
 	f, _, first := taskClaudeCompletedFirst(t)
 	old := f.native

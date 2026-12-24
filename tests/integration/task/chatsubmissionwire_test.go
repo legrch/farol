@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Actual Go owner and common framed server. No native/profile/provider startup.
 import (
@@ -57,6 +57,7 @@ func TestChatSubmissionWireObservationDoesNotWithdrawOrAuthorizeRetry(t *testing
 	}
 	t.Logf("CHAT_SUBMISSION_CONTROLLED_FRAMES %s", raw)
 }
+
 func TestChatSubmissionWireLostIntentRemainsUnknownWithoutAnotherSend(t *testing.T) {
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)

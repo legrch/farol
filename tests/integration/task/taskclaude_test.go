@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // CPU composition: real Task Owner/Service, admission peer, Computer execution
 // lease/Service/contract, process peer and Claude Host/parser. Native preparation,
@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
@@ -28,8 +29,11 @@ import (
 )
 
 const taskClaudeSession = "12345678-1234-1234-1234-123456789abc"
+
 const taskClaudeInit = `{"type":"system","subtype":"init","session_id":"12345678-1234-1234-1234-123456789abc","cwd":"/fixture/writer","model":"selected-runtime-model","permissionMode":"default"}` + "\n"
+
 const taskClaudeDelta = `{"type":"assistant","session_id":"12345678-1234-1234-1234-123456789abc","message":{"content":[{"type":"text","text":"Useful partial"},{"type":"thinking","thinking":"PRIVATE_REASONING"}]}}` + "\n"
+
 const taskClaudeFinal = `{"type":"result","subtype":"success","session_id":"12345678-1234-1234-1234-123456789abc","is_error":false,"permission_denials":[],"result":"Retained Claude result"}` + "\n"
 
 type taskClaudeAccess struct {
@@ -61,6 +65,7 @@ type taskClaudeNative struct {
 }
 
 func (n *taskClaudeNative) Scope() processsvc.Scope { return n.scope }
+
 func (n *taskClaudeNative) Prepare(_ context.Context, v processsvc.Invocation) (processsvc.Selected, error) {
 	n.prepares++
 	flag := "--session-id"
@@ -74,10 +79,13 @@ func (n *taskClaudeNative) Prepare(_ context.Context, v processsvc.Invocation) (
 	n.invocation = v.Clone()
 	return n, nil
 }
+
 func (n *taskClaudeNative) Invocation() processsvc.Invocation { return n.invocation.Clone() }
+
 func (n *taskClaudeNative) Seal() processsvc.Seal {
 	return processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: n.scope.WorkspaceID, Root: n.scope.Root, Cwd: n.scope.Cwd, RootIdentity: n.scope.RootIdentity}
 }
+
 func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*processsvc.ReservationReceipt, error) {
 	n.reservations++
 	if n.reservations != 1 || i.OperationID != n.operation || i.Seal != n.Seal() {
@@ -88,6 +96,7 @@ func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*pro
 	}
 	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
 }
+
 func (n *taskClaudeNative) Spawn(ctx context.Context, q processsvc.SpawnRequest) (processsvc.Child, error) {
 	n.deadline = q.Deadline
 	if n.beforeSpawn != nil {
@@ -105,7 +114,9 @@ func (n *taskClaudeNative) Spawn(ctx context.Context, q processsvc.SpawnRequest)
 	}
 	return n, nil
 }
+
 func (n *taskClaudeNative) Handle() string { return "controlled-child-" + n.operation }
+
 func (n *taskClaudeNative) Read(_ context.Context, w processsvc.Window) (*processsvc.Observation, error) {
 	if w.StdoutOffset != n.offset || w.StderrOffset != 0 || n.reads >= len(n.frames) {
 		n.t.Fatal("foreign or extra read", w, n.reads)
@@ -128,6 +139,7 @@ func (n *taskClaudeNative) Read(_ context.Context, w processsvc.Window) (*proces
 	}
 	return o, nil
 }
+
 func (n *taskClaudeNative) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
 	n.t.Fatal("unqualified signal attempted")
 	return nil, errors.New("unavailable")
@@ -201,11 +213,12 @@ func (f *taskClaudeFixture) selectInvocation(operation string, resume bool) {
 		f.outputs = append(f.outputs, s)
 		return nil
 	}}}}
-	f.ingress, err = NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
+	f.ingress, err = container.NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
+
 func TestTaskClaudeCommonWireDefersLeaseUntilAdmission(t *testing.T) {
 	f := taskClaudeSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
@@ -241,6 +254,7 @@ func TestTaskClaudeCommonWireDefersLeaseUntilAdmission(t *testing.T) {
 	}
 	t.Logf("TASK_WIRE_CONTROLLED_FRAMES %s", frames)
 }
+
 func TestTaskClaudeCommonWireUnknownNeverReconstructs(t *testing.T) {
 	for _, mode := range []string{"lease", "reservation", "start", "cleanup", "revoke-before-spawn", "expiry-before-spawn"} {
 		t.Run(mode, func(t *testing.T) {
@@ -330,7 +344,7 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 					return qualify(ctx, q)
 				}
 			}
-			ingress, err := NewTaskIngress(in, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
+			ingress, err := container.NewTaskIngress(in, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
 			if mode == "qualification-refused" || mode == "revoked-after-admission" {
 				if err != nil {
 					t.Fatal("lazy composition qualified", err)
@@ -362,7 +376,7 @@ type ClaudeProcessInputs struct {
 }
 
 func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation string, route repo.SelectedJournal) (client.Provider, error) {
-	return NewClaudeHost(h.Issuer, h.Preparer, h.Reservations, h.Clock, h.Recheck, h.Output).Provider(selected, operation, route)
+	return container.NewClaudeHost(h.Issuer, h.Preparer, h.Reservations, h.Clock, h.Recheck, h.Output).Provider(selected, operation, route)
 }
 
 // newTaskClaudeProvider builds the deferred provider over the operation's own
@@ -377,6 +391,7 @@ func taskClaudeDispatch(f *taskClaudeFixture) client.Dispatch {
 	q := claudeOf(f.inputs).Selection
 	return client.Dispatch{Message: "initial", Intent: task.Intent{OperationID: "create-1", TaskID: q.Scope.TaskID, Digest: "digest", Action: task.Create, Binding: q.Binding, Admission: q.Scope}}
 }
+
 func taskClaudeProgress(task.Reference) error { return nil }
 
 func TestTaskClaudeProviderRefusesBeforeSelectingAHost(t *testing.T) {
@@ -522,7 +537,7 @@ func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T)
 	claudeOf(f.inputs).Process.(*ClaudeProcessInputs).Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
 		return task.Capabilities{Create: true}, nil
 	}
-	ingress, err := NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
+	ingress, err := container.NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -555,7 +570,7 @@ func TestTaskClaudeAbsentHostPrerequisiteKeepsItsCode(t *testing.T) {
 			case "qualifier":
 				process.Recheck = nil
 			}
-			r, err := NewTaskRuntime(in)
+			r, err := container.NewTaskRuntime(in)
 			if r != nil {
 				t.Fatal("missing prerequisite composed a runtime")
 			}

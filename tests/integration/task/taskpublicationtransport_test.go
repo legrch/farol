@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Actual publication/selector/TaskSurface and common framed transport. Existing
 // memory journals, synthetic authority and Codex net.Pipe remain CPU fixtures;

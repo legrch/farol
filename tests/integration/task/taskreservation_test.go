@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // CPU aggregate: real Task Owner/reservation contract, Root mapping, Computer
 // process service and Claude adapter. Storage publication and native child are
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -49,15 +50,17 @@ func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.Nat
 	}
 	return &repo.ReservationReceipt{Status: repo.Reserved, Intent: in}, nil
 }
+
 func taskReservationDefault(t *testing.T, f *taskClaudeFixture) {
 	t.Helper()
 	claudeOf(f.inputs).Process.(*ClaudeProcessInputs).Reservations = nil
 	var err error
-	f.ingress, err = NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
+	f.ingress, err = container.NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
+
 func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTestMemory) {
 	t.Helper()
 	f := taskClaudeSetup(t)
@@ -72,6 +75,7 @@ func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTes
 	taskReservationDefault(t, f)
 	return f, j
 }
+
 func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
 	b, s := in.Admission, in.Seal
 	return processsvc.Intent{OperationID: in.OperationID,
@@ -79,6 +83,7 @@ func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
 		Seal:     processsvc.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: authority.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 		Deadline: time.Unix(0, in.DeadlineUnixNano)}
 }
+
 func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 	f, j := taskReservationSetup(t)
 	first := taskWireTestConnect(t, f.ingress)
@@ -119,6 +124,7 @@ func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 		t.Fatal("resume did not preserve streamed and final results", final)
 	}
 }
+
 func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 	for _, mode := range []string{"before", "after"} {
 		t.Run(mode, func(t *testing.T) {
@@ -161,6 +167,7 @@ func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 		})
 	}
 }
+
 func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.T) {
 	f, j := taskReservationSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
@@ -236,6 +243,7 @@ type taskReservationScript struct {
 func (r *taskReservationScript) Selection() task.CurrentBinding {
 	return task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
 }
+
 func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	r.calls++
 	r.last = in

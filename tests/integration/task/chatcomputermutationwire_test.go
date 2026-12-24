@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // CPU protocol aggregate through the actual framed server, Chat ownership,
 // Computer authority and mutation app. Native IO and persistence are controlled
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -25,7 +26,7 @@ import (
 // NewChatComputerMutationIngress binds already qualified concrete owners. It
 // does not open/create storage, migrate an old TS writer, or add write approval.
 // Runtime activation requires the exclusive handoff independently of this join.
-func NewChatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*relaydesktop.Adapter, error) {
+func NewChatComputerMutationIngress(chat *container.ChatIngress, computer *ComputerIngress, journal *mutationrepo.Repository, native *filesystem.Mutable) (*relaydesktop.Adapter, error) {
 	if err := connectordesktop.Owned(journal != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -34,7 +35,7 @@ func NewChatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress
 
 // The write owners are existing Computer ports selected by trusted Root. Neither
 // a relay request nor a Task process reservation can select them.
-func chatComputerMutationIngress(chat *ChatIngress, computer *ComputerIngress, owners computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
+func chatComputerMutationIngress(chat *container.ChatIngress, computer *ComputerIngress, owners computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
 	if err := relaydesktop.Qualified(owners); err != nil {
 		return nil, err
 	}
@@ -53,9 +54,11 @@ func chatMutationWireFixture(t *testing.T) (*chatComputerFixture, turndesktop.Ha
 	}
 	return f, h, store, journal, native, chatComputerWireConnectRelay(t, f, computer, joined)
 }
+
 func chatMutationWireWrite(h turndesktop.Handle, call string) wire.ChatComputerWrite {
 	return wire.ChatComputerWrite{HandleId: h.ID, CallId: call, RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md", Content: "Retained file 🍐"}
 }
+
 func chatMutationWireOutput(t *testing.T, response wire.Response, operation, call string) wire.ChatComputerOutput {
 	t.Helper()
 	output := taskWireTestData[wire.ChatComputerOutput](t, response, "ChatComputerOutput")
@@ -69,6 +72,7 @@ func chatMutationWireOutput(t *testing.T, response wire.Response, operation, cal
 	}
 	return output
 }
+
 func TestChatComputerMutationWireWriteEditAndExactReturn(t *testing.T) {
 	f, h, store, journal, native, p := chatMutationWireFixture(t)
 	input := chatMutationWireWrite(h, "write-call")
@@ -87,6 +91,7 @@ func TestChatComputerMutationWireWriteEditAndExactReturn(t *testing.T) {
 		t.Fatal("wire round repeated owners/effects")
 	}
 }
+
 func TestChatComputerMutationWireMemoryOnlyObservedWithoutReturn(t *testing.T) {
 	for _, fault := range []string{"before", "after"} {
 		t.Run(fault, func(t *testing.T) {
@@ -111,6 +116,7 @@ func TestChatComputerMutationWireMemoryOnlyObservedWithoutReturn(t *testing.T) {
 		})
 	}
 }
+
 func TestChatComputerMutationWireObserverCannotSelectExecuteOrAnotherCall(t *testing.T) {
 	f, h, store, journal, native, p := chatMutationWireFixture(t)
 	input := chatMutationWireWrite(h, "observed-call")
@@ -123,6 +129,7 @@ func TestChatComputerMutationWireObserverCannotSelectExecuteOrAnotherCall(t *tes
 		t.Fatal("observer selected another operation")
 	}
 }
+
 func TestChatComputerMutationWireClosedAndBoundedBeforeEffects(t *testing.T) {
 	for _, reason := range []string{"extra", "hash", "too-large", "empty-edits", "too-many-edits", "wrong-method"} {
 		t.Run(reason, func(t *testing.T) {
@@ -157,6 +164,7 @@ func TestChatComputerMutationWireClosedAndBoundedBeforeEffects(t *testing.T) {
 		})
 	}
 }
+
 func TestChatComputerMutationWireReadOnlyCompositionDoesNotActivate(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "read-only-composition", chatComputerInput(true))

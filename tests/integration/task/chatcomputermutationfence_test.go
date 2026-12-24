@@ -1,4 +1,4 @@
-package container
+package task_test
 
 import (
 	"context"
@@ -31,6 +31,7 @@ func (n *mutationBarrierNative) Mutate(ctx context.Context, input computerstore.
 	n.effects.Add(1)
 	return (&chatMutationNative{}).Mutate(ctx, input)
 }
+
 func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *testing.T) {
 	for _, cancelOwner := range []bool{false, true} {
 		t.Run(map[bool]string{false: "pending", true: "cancelled"}[cancelOwner], func(t *testing.T) {
@@ -121,6 +122,7 @@ func (n mutationReplyNative) Mutate(ctx context.Context, input computerstore.Mut
 	}
 	return result, err
 }
+
 func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testing.T) {
 	changes := map[string]func(*computerstore.MutationReceipt){
 		"path":         func(r *computerstore.MutationReceipt) { r.RelativePath = "other.md" },
@@ -160,6 +162,7 @@ func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testin
 		})
 	}
 }
+
 func TestChatComputerMutationKnownRefusalIsSeparateFromUnknown(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "known-conflict", true: "unclassified"}[unknown], func(t *testing.T) {

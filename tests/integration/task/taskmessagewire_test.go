@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Actual published selection, TaskSurface, framed transport and retained owner.
 // CPU journals and Codex net.Pipe remain explicit controlled boundaries.
