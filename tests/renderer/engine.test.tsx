@@ -34,7 +34,7 @@ afterEach(async () => {
 const restarting = "Farol's engine stopped. Starting it again.";
 const restarted =
   "The engine runs again. Work under way then has an unknown result.";
-const stopped = "Farol's engine keeps stopping.";
+const stopped = "Farol's engine keeps stopping. Try again, or quit Farol.";
 const actions = ["Try again", "Quit Farol", "Save support file…"];
 
 function payload(engine: EngineState, engineRestarts: number) {

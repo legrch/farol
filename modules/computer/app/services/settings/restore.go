@@ -110,9 +110,10 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	if s.deps.Hold == nil {
 		return s.refused(codeAuthority)
 	}
-	// A Stop that restricts has every publication refused, and trying one shows
-	// a new state, which a window answers by asking again. It is paced as a
-	// volume without room is.
+	// A Stop that restricts has every publication refused for as long as it
+	// lasts, and trying one shows a new state, which a window answers by asking
+	// again. It is paced as a volume without room is, which is not written
+	// meanwhile.
 	if s.restricted(ctx) {
 		s.later()
 		return s.refused(codeAuthority)
