@@ -91,7 +91,6 @@ function makePorts(
     folders: {
       configureAdmittedFolder: vi.fn(async () => ({ ok: true })),
     },
-    compiledGoCore: () => null,
     ...overrides,
   };
   return ports as unknown as ConfigurationComputerPorts;

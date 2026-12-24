@@ -125,6 +125,7 @@ export const unsent: string[] = [
   "chatgpt.submit-readonly-task",
   "computer.ack-workspace-edit",
   "computer.check-folder",
+  "computer.update-commands",
   "computer.update-git-history",
   "connector.check-attachment",
   "connector.verify-separate-app",

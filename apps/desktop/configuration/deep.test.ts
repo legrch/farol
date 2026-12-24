@@ -238,11 +238,6 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.pendingReadonly = { pending: true }),
       ],
       [
-        "pending attachment task",
-        inProgress,
-        (f) => void (f.state.pendingAttachment = { pending: true }),
-      ],
-      [
         "recoverable task",
         refusal("CHATGPT_TASK_RESULT_UNREAD"),
         (f) => void (f.state.recoverableTask = { recoverable: true }),

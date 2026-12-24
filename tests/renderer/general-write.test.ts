@@ -212,7 +212,7 @@ describe("a write nobody confirmed", () => {
       {
         kind: "connector.save-and-connect",
         operationId: "11111111-1111-4111-8111-111111111111",
-        buildId: "a".repeat(64),
+        buildId: bootstrap().build.buildId,
         tunnelId: "tunnel_ui_fixture",
         runtimeKey: "fixture-runtime-key-000000000000",
       },

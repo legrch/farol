@@ -3242,7 +3242,7 @@ it("R17 unknown connector intention retains only a digest rather than the runtim
   const command = {
     kind: "connector.save-and-connect" as const,
     operationId: "11111111-1111-4111-8111-111111111111",
-    buildId: "a".repeat(64),
+    buildId: bootstrap().build.buildId,
     tunnelId: "owner-tunnel",
     runtimeKey,
   };

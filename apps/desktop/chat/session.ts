@@ -137,7 +137,6 @@ export function createChatGptSession<Failure>(
     conversationState: chatGptConversationState,
     admissionFailure: chatGptConversationAdmissionFailure,
     continuity: chatGptConversationContinuity,
-    preSubmitObservation: chatGptAppPreSubmitObservation,
     retain: retainChatGptConversation,
     journalObservation: chatGptJournalObservation,
   };

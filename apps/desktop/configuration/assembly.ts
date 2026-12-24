@@ -68,7 +68,6 @@ type PortsOf<Factory extends (ports: never) => unknown> =
   Parameters<Factory>[0];
 
 type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
-type Computer = PortsOf<typeof createConfigurationComputer>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
 type Deep = PortsOf<typeof createConfigurationDeep>;
 type Host = PortsOf<typeof createConfigurationHost>;
@@ -100,7 +99,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "preparedTasks"
       | "retainedConversation"
     > &
-    Pick<Computer, "compiledGoCore"> &
+    Pick<Host, "compiledGoCore"> &
     Pick<
       FolderCommandPorts,
       | "selectedWorkspace"
@@ -271,7 +270,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationFailure,
       folders: folderCommands(),
       authority: ports.authorityCommands,
-      compiledGoCore: ports.compiledGoCore,
     }));
   }
   let configurationComputerCache: ReturnType<

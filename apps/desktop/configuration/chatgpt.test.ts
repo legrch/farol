@@ -3,6 +3,7 @@ import {
   scriptedChatgptPorts,
   steadyRecord,
 } from "../../../tests/support/chatgpt-configuration-ports";
+import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import { ledgerBridge } from "../../../tests/support/ledger";
 import {
   done as answered,
@@ -33,6 +34,7 @@ import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/client";
 import type { ReadConversationClient } from "../bridge/conversation";
 import type { LedgerAnswer } from "../bridge/operation";
+import type { RetainedAnswer } from "../bridge/retained";
 import type {
   ChatReadonlyPrepared,
   ChatReadonlySubmitted,
@@ -45,6 +47,7 @@ import type { ReadAccountConfirmation } from "../chat/verification";
 import {
   createConfigurationChatgpt,
   type ChatgptConfigurationCommand,
+  type ConfigurationChatgptPorts,
   type DirectChatStart,
   type GoReadonlyConversation,
   type PendingChatGptReadonlyTask,

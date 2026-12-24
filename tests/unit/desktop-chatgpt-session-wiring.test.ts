@@ -94,7 +94,6 @@ describe("ChatGPT session wiring in main", () => {
       "conversationState()",
       "admissionFailure()",
       "continuity()",
-      "preSubmitObservation(code)",
       "retain(...task)",
       "journalObservation(result)",
     ])

@@ -1,4 +1,3 @@
-import type { ReadonlyComputerCallResponse } from "../../../src/modules/computer/contract/readonly-computer-contract";
 import path from "node:path";
 
 import type { ProductConfigurationService } from "./product";
@@ -15,10 +14,6 @@ export type ComputerConfigurationCommand = Extract<
   { kind: `computer.${string}` }
 >;
 
-type PublishedVerificationOutput = Extract<
-  ReadonlyComputerCallResponse,
-  { ok: true }
->["value"]["output"];
 export type ConfigurationComputerPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   configurationFailure: (

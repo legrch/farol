@@ -181,14 +181,6 @@ const fixtures: readonly (readonly [
     () =>
       changed((value) => {
         value.computer.filePolicy = "approved-roots-v1";
-        value.computer.commands = "workspace";
-      }),
-    "authenticated",
-  ],
-  [
-    () =>
-      changed((value) => {
-        value.computer.filePolicy = "approved-roots-v1";
       }),
     "authenticated",
   ],

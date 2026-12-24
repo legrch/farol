@@ -29,6 +29,13 @@ function readonlyTask(
   };
 }
 
+type Confirmation = Readonly<{
+  projection: () => {
+    confirmationId: string;
+    state: "observed" | "approved";
+  } | null;
+}>;
+
 const done = { status: "done" as const };
 const review = {
   status: "kept" as const,

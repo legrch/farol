@@ -134,7 +134,9 @@ describe("app pre-submit observation", () => {
     "CHATGPT_COMPOSER_DRAFT_PRESENT",
   ])("reports %s as an authenticated binding block", (code) => {
     const { subject } = build();
-    expect(subject.preSubmitObservation(code)).toEqual({
+    expect(
+      subject.journalObservation(journalResult("failed_before_submit", code)),
+    ).toEqual({
       state: "authenticated",
       profile: "chatgpt.app-partition/1",
       runtimeGeneration: "persist:farol-test:build-7",
@@ -144,10 +146,13 @@ describe("app pre-submit observation", () => {
   });
 
   it.each([null, "CHATGPT_PAGE_UNREACHABLE", "", "chatgpt_app_selection_lost"])(
-    "reports nothing for %o",
+    "reports no binding block for %o",
     (code) => {
       const { subject } = build();
-      expect(subject.preSubmitObservation(code)).toBeNull();
+      expect(
+        subject.journalObservation(journalResult("failed_before_submit", code))
+          .state,
+      ).not.toBe("authenticated");
     },
   );
 });

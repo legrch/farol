@@ -13,7 +13,6 @@ import { chatGptTaskConversation } from "../runtime/route";
 import { createRouteTurns } from "../task/turns";
 import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
-import { done } from "../../../tests/support/prepared";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
 // The window itself is not under test here: what it is told, and its button.
