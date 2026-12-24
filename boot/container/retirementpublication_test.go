@@ -2,30 +2,19 @@ package container
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/infra/browser"
-	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
-	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
-	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -137,48 +126,6 @@ func TestRetirementPublicationNeverCleansUnknownOrCancelledOwner(t *testing.T) {
 	}
 }
 
-func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	p.publish(t, &p.metadata)
-	// The one storage read fails, so the original freeze keeps that answer.
-	store := deliveryLoadFault{&deliveryStoreFixture{}, errors.New("controlled unsettled Settings snapshot")}
-	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{Gate: new(sync.Mutex), ServiceGate: new(sync.Mutex), Store: store,
-		Outcomes: settingsdesktop.Outcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &nativeRuntime{owners: owners{ingress: p.ingress, settingsDelivery: owner}}
-	runtime.retirement = (&chatArea{freeze: runtime.freezeForRetirement, release: runtime.closeCodexRead}).retirement()
-	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepare := runtime.retirementMethods()["core.retirement.prepare"].Handle
-	outcome, err := prepare(context.Background(), desktop.Request{OperationID: "original-prepare", Body: body})
-	if err != nil || outcome == nil || outcome.Status == "ok" || !p.ingress.rootState().Retiring() || p.ingress.rootState().Active() {
-		t.Fatal("failed prepare did not permanently close publication", outcome, err)
-	}
-	if _, err := owner.Observe(context.Background(), delivery.ObserveCommand{}); !errors.Is(err, delivery.ErrEffectUnsettled) {
-		t.Fatal("original snapshot failure was not retained")
-	}
-	d, err := p.ingress.Deactivate(context.Background(), "pump-stop-after-failed-prepare")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.ingress.Publish(context.Background(), "publication-after-failed-prepare", wire.ComputerAuthorityPublishRequest{
-		Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "2", Approval: p.approval,
-	}); err == nil {
-		t.Fatal("failed prepare reopened publication")
-	}
-	outcome, err = prepare(context.Background(), desktop.Request{OperationID: "later-prepare", Body: body})
-	if err != nil || outcome == nil || outcome.Status != "refused" {
-		t.Fatal("failed original prepare became retryable", outcome, err)
-	}
-	if ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "original-handoff", ReceiptDigest: strings.Repeat("a", 64)}); ack.Status != "refused" || ack.Code != "CHAT_HANDOFF_REFUSED" {
-		t.Fatal("failed prepare left something to acknowledge", ack)
-	}
-}
-
 // P10b pin. After retirement every root entry that publishes, admits, renews,
 // binds a conversation or withdraws for continuity refuses before its claim
 // and any Store effect. Deactivate still withdraws, a repeated freeze
@@ -229,47 +176,6 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 	if _, err := root.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 0 || operationClaims(root) != 0 {
 		t.Fatal("retired continuity withdrawal read the Store or claimed", err)
-	}
-}
-
-// Both routes await a reciprocal desktop capability, so both stay concurrent. A
-// malformed request or one without an operation identity claims nothing.
-func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
-	freezes := 0
-	runtime := &nativeRuntime{owners: owners{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (repo.CleanRetirement, error) {
-		freezes++
-		return nil, errors.New("controlled unfrozen owner")
-	}})}}
-	methods := runtime.retirementMethods()
-	if len(methods) != 2 {
-		t.Fatal("retirement routes", len(methods))
-	}
-	for name, body := range map[string]string{
-		"core.retirement.prepare": `{"handoffId":"handoff-1"}`,
-		"core.retirement.ack":     `{"handoffId":"handoff-1","receiptDigest":"` + strings.Repeat("a", 64) + `"}`,
-	} {
-		method := methods[name]
-		if !method.Concurrent {
-			t.Fatal(name, "is serialized")
-		}
-		for _, request := range []desktop.Request{
-			{Body: []byte(body)},
-			{OperationID: "operation", Body: []byte(`{}`)},
-			{OperationID: "operation", Body: []byte(body[:len(body)-1] + `,"handoffId":"handoff-2"}`)},
-			{OperationID: "operation", Body: []byte(body[:len(body)-1] + `,"extra":true}`)},
-		} {
-			out, err := method.Handle(context.Background(), request)
-			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-				t.Fatal(name, string(request.Body), out, err)
-			}
-		}
-	}
-	if freezes != 0 {
-		t.Fatal("a malformed request reached the freeze")
-	}
-	// The one attempt is still unclaimed: a well-formed prepare reaches it.
-	if out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"}); out.Status != "unknown" || freezes != 1 {
-		t.Fatal("a malformed request claimed the retirement", out, freezes)
 	}
 }
 
@@ -373,35 +279,6 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	}
 }
 
-// A lost journal retirement ends the sequence before any handoff publication.
-func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	journal, store := nativeReadEmptyRetirement(t, f)
-	peer := f.source.publication.ingress.peer
-	scope := domainjournal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
-	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	retained, err := result.NewMemory(context.Background(), scope, result.TextLimits())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.run.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{journal}, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []struct{ status, code string }{{"unknown", "NATIVE_RETIREMENT_UNKNOWN"}, {"refused", "CHAT_HANDOFF_REFUSED"}} {
-		out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "journal-handoff"})
-		if out.Status != want.status || out.Code != want.code {
-			t.Fatal("lost journal retirement", out)
-		}
-	}
-	if journal.retireCalls != 1 || store.publishes != 0 || f.run.browser.State().Quiesced {
-		t.Fatal("a later step ran or the retirement was retried", journal.retireCalls, store.publishes)
-	}
-}
-
 // An unknown close of the original reader ends the sequence before the next
 // owner is touched, although every later step would succeed.
 func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
@@ -419,69 +296,5 @@ func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
 	}
 	if f.run.ingress.rootState().Retiring() || f.run.browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
 		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
-	}
-}
-
-// blockedSettingsStore holds the one read of a Settings freeze until release.
-type blockedSettingsStore struct {
-	*deliveryStoreFixture
-	entered, release chan struct{}
-}
-
-func (s blockedSettingsStore) Load(context.Context) (delivery.Snapshot, error) {
-	close(s.entered)
-	<-s.release
-	return delivery.Snapshot{}, errors.New("controlled unsettled Settings snapshot")
-}
-
-// Close takes no part in the retirement gate: it finishes while a prepare is
-// still inside its freeze, and that prepare keeps the one attempt.
-func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	p.publish(t, &p.metadata)
-	store := blockedSettingsStore{&deliveryStoreFixture{}, make(chan struct{}), make(chan struct{})}
-	release := sync.OnceFunc(func() { close(store.release) })
-	defer release()
-	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{Gate: new(sync.Mutex), ServiceGate: new(sync.Mutex), Store: store,
-		Outcomes: settingsdesktop.Outcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &nativeRuntime{owners: owners{ingress: p.ingress, settingsDelivery: owner, handoffRepo: &handoffrepo.Repository{}}}
-	runtime.retirement = (&chatArea{freeze: runtime.freezeForRetirement, release: runtime.closeCodexRead}).retirement()
-	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepare := runtime.retirementMethods()["core.retirement.prepare"].Handle
-	prepared := make(chan *desktop.Outcome, 1)
-	go func() {
-		out, err := prepare(context.Background(), desktop.Request{OperationID: "pending-prepare", Body: body})
-		if err != nil {
-			t.Error(err)
-		}
-		prepared <- out
-	}()
-	select {
-	case <-store.entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("prepare did not reach its freeze")
-	}
-	closed := make(chan error, 1)
-	// The handoff repository of this fixture is unopened; only the return matters.
-	go func() { closed <- runtime.Close() }()
-	select {
-	case <-closed:
-	case <-time.After(5 * time.Second):
-		t.Fatal("close waited for the pending prepare")
-	}
-	select {
-	case out := <-prepared:
-		t.Fatal("prepare ended before its freeze", out)
-	default:
-	}
-	release()
-	if out := <-prepared; out == nil || out.Status == "ok" {
-		t.Fatal("unsettled freeze published", out)
 	}
 }

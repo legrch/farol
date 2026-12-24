@@ -58,13 +58,19 @@ func serve[T any](p *page, kind string, reply func(T) any) {
 // observe is one read of the conversation on the page: it reports one fact.
 func (p *page) observe(handle, kind string) {
 	p.e.t.Helper()
-	id := p.e.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}, "observe-"+kind)
+	p.observes(handle, kind, "turn")
+}
+
+// observes is observe for a run of more than one turn, which turn names.
+func (p *page) observes(handle, kind, turn string) {
+	p.e.t.Helper()
+	id := p.e.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}, "observe-"+turn+"-"+kind)
 	serve(p, "observe", func(asked wire.BrowserObserve) any {
 		sequence, err := strconv.ParseUint(asked.AfterSequence, 10, 64)
 		must(p.e.t, err)
 		fact := wire.BrowserObservation{Binding: asked.Binding, Sequence: strconv.FormatUint(sequence+1, 10), ObservedAtMillis: soon(0), Kind: kind,
 			UserTurnId: "user-" + asked.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + asked.Binding.Lease.Identity.TurnId}
-		if kind == "accepted" {
+		if kind == "accepted" && asked.Binding.ProviderState == "home" {
 			fact.ProviderConversationId = conversation
 		}
 		if kind == "answer-delta" {

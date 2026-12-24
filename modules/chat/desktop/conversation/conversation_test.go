@@ -15,7 +15,7 @@ import (
 // history is a consumer-side double: it records what reached the facade and
 // answers with the configured page, result or error. The real facade, its
 // authority and its retained records are exercised on the native graph in
-// boot/retainednative_test.go.
+// tests/engine/history_test.go.
 type history struct {
 	calls  int
 	offset uint32

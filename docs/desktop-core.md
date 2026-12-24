@@ -1141,12 +1141,13 @@ Exact terminal publications enter journal v3 and clean-retirement receipts;
 retirement re-reads the original bytes and metadata before publication. No
 result, ACK, settled worker or Send authority is inferred from orphan files.
 
-`boot/container/retainednative_test.go` exercises actual Go startup, two
+`tests/engine/history_test.go` exercises actual Go startup, two
 completed and acknowledged turns, retirement/ACK and two successor boots,
 including an empty intervening retirement. Both original results remain exactly
 readable from storage; successor browser-command count is zero. Browser
-observations and host terminal/drain facts are explicit fixtures.
-Missing/corrupt stores refuse startup without repair. These tests also exercise
+observations are an explicit fixture; the processes and their exits are real. A
+missing or corrupt store refuses startup without repair
+(`tests/integration/retirement`). These tests also exercise
 current-authorized lookup and read through normal boot and the typed Desktop
 API. The actual app witness above supplies the separate Electron restart and
 React read boundary. Open never creates an absent result store, so older
@@ -1172,7 +1173,7 @@ same context. History actions remain explicit; remount does not issue reads.
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Pure authority and closed history policy | `modules/chat/app/services/handoff/history_test.go`, `modules/chat/app/services/history/authority_test.go`                                 | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim                                                                                            |
 | Native repository                        | `modules/chat/infra/repos/handoff/disk_test.go`                                                                                            | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim                                                                                                |
-| Normal Go boot and wire                  | `boot/container/retainednative_test.go`, `modules/chat/desktop/conversation/`, `gen/desktop/v1/wire_test.go`                               | Two original results through two successors and exact typed mapping; host terminal/browser facts are fixtures                                                                                          |
+| Normal Go boot and wire                  | `tests/engine/history_test.go`, `modules/chat/desktop/conversation/`, `gen/desktop/v1/wire_test.go`                                        | Two original results through two successors and exact typed mapping; browser facts are fixtures                                                                                                        |
 | Desktop and React                        | `tests/unit/chat-history-{bridge,view,wire}.test.ts`, `src/ui/renderer/history.test.tsx`, `tests/renderer/chat-history-controller.test.ts` | Current context, bounded payloads, no effect commands, cache/late-reply invalidation; no native focus claim                                                                                            |
 | Assembled native                         | `go-core-startup.e2e.mjs --chat-two-turn --chat-history-reopen --run-native`                                                               | Exact `e31c636` Dev candidate, two physical Sends, both clean Quits and React historical reads; installation, cross-build recovery and live-provider qualification remain open                         |
 | Assembled typed Chat                     | Same command with `--chat-typed` and exact source/build pins                                                                               | Exact `56ed3941` Dev candidate: typed first message, two physical Sends, retained command replay/refusal, zero Computer authority, both Quits and historical reads; same higher boundaries remain open |

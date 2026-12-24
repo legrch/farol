@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,13 +189,8 @@ func (r *Runtime) Serves(method string) bool {
 	return offered
 }
 
-// Names are the offered methods.
-func (r *Runtime) Names() (names []string) {
-	for name := range r.methods {
-		names = append(names, name)
-	}
-	return names
-}
+// Methods are the offered methods, for a test of the set or of a raw request.
+func (r *Runtime) Methods() map[string]desktop.Method { return maps.Clone(r.methods) }
 
 // Ask sends one request to method under ctx; operation is empty for a read. It
 // may be called from any goroutine.
@@ -276,13 +272,13 @@ func Record(ctx context.Context, launch Launch, observed wire.CoreTerminalObserv
 // Known is the reply of a host that got the answer.
 func Known(wire.CoreRetirementAcknowledged) error { return nil }
 
-// Handoff names the files of the profile's handoff, without the claim.
+// Handoff names the files of the profile's handoff, sorted.
 func Handoff(t *testing.T, launch Launch) (names []string) {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(launch.Profile.Root, "chat"))
 	must(t, err)
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "chat-handoff") && entry.Name() != "chat-handoff.claim" {
+		if strings.HasPrefix(entry.Name(), "chat-handoff") {
 			names = append(names, entry.Name())
 		}
 	}

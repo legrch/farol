@@ -8,19 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	sourcect "github.com/legrch/farol/modules/task/contracts/source"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
-	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 )
 
 const sourceFixtureNow = int64(1791108000000)
@@ -196,179 +191,5 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)
 		})
-	}
-}
-
-// The publication request has no field a caller could name a Task selection in.
-func TestTaskCurrentSourcePublicationRequestRejectsLegacySelection(t *testing.T) {
-	for _, field := range []string{"taskCodex", "taskCodexRead"} {
-		p, facts := currentSourcePublicationFixture(t)
-		request := sourcePublicationRequest(t, p, facts)
-		raw, _ := json.Marshal(request)
-		var body map[string]any
-		_ = json.Unmarshal(raw, &body)
-		if wire.Validate("ComputerAuthorityPublishRequest", raw) != nil {
-			t.Fatal("the request without it is refused", field)
-		}
-		body[field] = map[string]any{}
-		raw, _ = json.Marshal(body)
-		if wire.Validate("ComputerAuthorityPublishRequest", raw) == nil {
-			t.Fatal("legacy positive source field admitted", field)
-		}
-	}
-}
-
-// derivedSource is the one call the derivation pins below make.
-func derivedSource(ctx context.Context, p *taskPublicationFixture, facts *wire.TaskCurrentSourceFacts) (*wire.TaskCodexSource, *wire.TaskCodexReadSelection, error) {
-	return taskpublication.Derive(ctx, p.ingress.taskCurrentSource, facts)
-}
-
-func derivedResponse() *sourcect.Response {
-	effort := "effort"
-	return &sourcect.Response{Status: "available", Source: &sourcect.CodexSource{
-		ProjectID: "project-id", WorkspaceID: "workspace-id",
-		Project:    sourcect.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project-git"},
-		Writer:     sourcect.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/writer-git"},
-		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config",
-		ExecutablePath: "/executable", ExecutableSHA256: "executable-sha", Protocol: "protocol",
-		BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-		Followup:   &sourcect.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
-		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
-		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
-		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
-		Access: "access", ProjectBoundCreateStatus: true,
-	}, Read: &sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}}
-}
-
-func TestTaskCurrentSourceDerivationMapsEveryWireField(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	response := derivedResponse()
-	var asked sourcect.Request
-	p.ingress.taskCurrentSource = sourceResolverFunc(func(_ context.Context, in sourcect.Request) (*sourcect.Response, error) {
-		asked = in
-		return response, nil
-	})
-	facts := &wire.TaskCurrentSourceFacts{Snapshot: "snapshot", NowMillis: "-9007199254740991"}
-	source, read, err := derivedSource(context.Background(), p, facts)
-	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
-		t.Fatal("owner was not asked with the transported facts", asked, err)
-	}
-	effort := "effort"
-	want := &wire.TaskCodexSource{
-		ProjectId: "project-id", WorkspaceId: "workspace-id",
-		Project:    wire.TaskSourceRoot{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project-git"},
-		Writer:     wire.TaskSourceRoot{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/writer-git"},
-		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config",
-		ExecutablePath: "/executable", ExecutableSha256: "executable-sha", Protocol: "protocol",
-		BaseSchemaSha256: "base", HandoffSchemaSha256: "handoff",
-		Followup:   &wire.TaskSourceFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSha256: "followup-base", SchemaSha256: "followup-schema"},
-		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
-		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
-		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceId: "verified", VerifiedComputerGeneration: "9",
-		Access: "access", ProjectBoundCreateStatus: true,
-	}
-	if !reflect.DeepEqual(source, want) || read == nil || *read != (wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}) {
-		t.Fatalf("source = %+v read = %+v", source, read)
-	}
-	*response.Source.Effort, response.Source.Followup.Kind, response.Read.ThreadID = "changed", "changed", "changed"
-	if *source.Effort != "effort" || source.Followup.Kind != "kind" || read.ThreadId != "thread" {
-		t.Fatal("wire value aliases the owner's response")
-	}
-	response.Source.Effort, response.Source.Followup, response.Read = nil, nil, nil
-	source, read, err = derivedSource(context.Background(), p, facts)
-	if err != nil || source.Effort != nil || source.Followup != nil || read != nil {
-		t.Fatal("absent optional values were invented", source, read, err)
-	}
-}
-
-func TestTaskCurrentSourceDerivationRefusesAnIncoherentOwnerAnswer(t *testing.T) {
-	answer := func(r *sourcect.Response) sourceResolverFunc {
-		return func(context.Context, sourcect.Request) (*sourcect.Response, error) { return r, nil }
-	}
-	available := derivedResponse()
-	cases := map[string]sourceResolverFunc{
-		"nil response":   answer(nil),
-		"absent source":  answer(&sourcect.Response{Status: "absent", Source: available.Source}),
-		"absent read":    answer(&sourcect.Response{Status: "absent", Read: available.Read}),
-		"available bare": answer(&sourcect.Response{Status: "available"}),
-		"unknown status": answer(&sourcect.Response{Status: "other", Source: available.Source}),
-		"owner error": func(context.Context, sourcect.Request) (*sourcect.Response, error) {
-			return derivedResponse(), errors.New("owner")
-		},
-	}
-	p := newTaskPublicationFixture(t)
-	facts := &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "0"}
-	for name, resolver := range cases {
-		t.Run(name, func(t *testing.T) {
-			p.ingress.taskCurrentSource = resolver
-			source, read, err := derivedSource(context.Background(), p, facts)
-			if !errors.Is(err, task.ErrUnavailable) || source != nil || read != nil {
-				t.Fatal("incoherent answer derived metadata", source, read, err)
-			}
-		})
-	}
-	p.ingress.taskCurrentSource = answer(&sourcect.Response{Status: "absent"})
-	if source, read, err := derivedSource(context.Background(), p, facts); err != nil || source != nil || read != nil {
-		t.Fatal("absence was not empty", source, read, err)
-	}
-	canceled, cancel := context.WithCancel(context.Background())
-	cancel()
-	for name, ctx := range map[string]context.Context{"nil": nil, "canceled": canceled} {
-		if _, _, err := derivedSource(ctx, p, facts); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal(name, "context admitted", err)
-		}
-	}
-	p.ingress.taskCurrentSource = nil
-	if source, read, err := derivedSource(canceled, p, nil); err != nil || source != nil || read != nil {
-		t.Fatal("omitted facts asked for an owner", err)
-	}
-}
-
-// lateCancel is live for the first observation only.
-type lateCancel struct {
-	context.Context
-	seen int
-}
-
-func (c *lateCancel) Err() error {
-	c.seen++
-	if c.seen > 1 {
-		return context.Canceled
-	}
-	return nil
-}
-
-func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	resolver := taskpublication.Models(policy)
-	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := identity.ConfigSHA256
-	got, err := resolver.ResolveTaskSourceModel(context.Background(), config)
-	if err != nil || got.Status != "ready" || got.Selection == nil || got.Selection.Harness != "codex" || got.Selection.ModelAlias != "small" ||
-		got.Selection.Model != "fixture-model" || got.Selection.ConfigSHA256 != digest || got.Selection.Effort == nil || *got.Selection.Effort != "high" {
-		t.Fatal(got, err)
-	}
-	got, err = resolver.ResolveTaskSourceModel(context.Background(), nil)
-	if err != nil || got.Status != "config-missing" || got.Selection != nil {
-		t.Fatal(got, err)
-	}
-	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
-		"nil context": func() (capability.TaskSourceModelResolution, error) {
-			return resolver.ResolveTaskSourceModel(nil, config)
-		},
-		"late cancel": func() (capability.TaskSourceModelResolution, error) {
-			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
-		},
-		"absent owner": func() (capability.TaskSourceModelResolution, error) {
-			return taskpublication.Models(nil).ResolveTaskSourceModel(context.Background(), config)
-		},
-	} {
-		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
-			t.Fatal(name, got, err)
-		}
 	}
 }
