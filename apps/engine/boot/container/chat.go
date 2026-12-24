@@ -60,7 +60,7 @@ import (
 	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	turncontract "github.com/legrch/farol/apps/engine/modules/task/contracts/turn"
@@ -267,7 +267,7 @@ func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*rela
 // Chat host. It installs the one Chat facade and turn registry the read intents
 // promote into before the first read admission: promotion and subsequent Follow
 // must retain the original facade identity.
-func ChatComputer(chat *ChatIngress, held accessrepo.Root, root *publication.Service, intents *intentsvc.Service, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
+func ChatComputer(chat *ChatIngress, held rootinfra.Root, root *publication.Service, intents *intentsvc.Service, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
 	if err := connectordesktop.Owned(chat != nil, root != nil); err != nil {
 		return nil, err
 	}
