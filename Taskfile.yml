@@ -62,13 +62,26 @@ tasks:
       - task: test:core
 
   ci:cloud:portable:
-    desc: The CI split of ci:cloud (the pull request portable job); must stay equal to ci:cloud minus test:core, which the portable_core_* jobs run in parts, in parallel
+    desc: ci:cloud minus test:core; a pull request runs it as ci:portable:* and the checks job, and test:core in the portable_core_* jobs
     cmds:
       - task: release:preflight
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run ci:cloud
       - task: test:tooling
       - task: vm:test
       - task: scan:secrets
+
+  ci:portable:1:
+    desc: Part 1 of the pull request portable tests; both parts and the checks job run all of ci:cloud:portable
+    cmds:
+      - task: release:preflight
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:cloud -- --part=1/2
+      - task: test:tooling
+
+  ci:portable:2:
+    desc: Part 2 of the pull request portable tests
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:cloud -- --part=2/2
+      - task: vm:test
 
   test:cloud:
     desc: Portable source suites with an explicit NOT RUN native-resource manifest
