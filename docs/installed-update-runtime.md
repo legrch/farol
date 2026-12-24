@@ -587,6 +587,7 @@ one next step. Nothing was installed by it.
 | `UPDATE_RELEASE_WITHDRAWN`  | 404 for a release file the catalogue named          |
 | `UPDATE_CHECKSUM_MISMATCH`  | the bytes differ from the manifest; removed         |
 | `UPDATE_DISK_FULL`          | no room in the transfer, extraction or saved record |
+| `UPDATE_STAGE_UNAVAILABLE`  | this Mac's update folder or a record in it failed   |
 
 The limit's end comes from `Retry-After`, or `X-RateLimit-Reset` when nothing
 remains; without either it is one minute, and never more than one hour. The

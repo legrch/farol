@@ -3,6 +3,8 @@ const race = vi.hoisted(() => ({
   afterMetadata: null as null | ((file: unknown) => Promise<void>),
   onRead: null as null | ((file: unknown) => Promise<"short" | void>),
   onSync: null as null | ((file: unknown) => Promise<void>),
+  onOpen: null as null | ((file: unknown) => Promise<void>),
+  onMkdir: null as null | ((file: unknown) => Promise<void>),
   onWrite: null as null | ((file: unknown) => Promise<void>),
   onClose: null as null | ((file: unknown) => Promise<void>),
   ownerUid: null as number | null,
@@ -22,7 +24,12 @@ vi.mock("node:fs/promises", async (original) => {
             uid: args[1]?.bigint ? BigInt(race.ownerUid) : race.ownerUid,
           });
     },
+    mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
+      await race.onMkdir?.(args[0]);
+      return actual.mkdir(...args);
+    },
     open: async (...args: Parameters<typeof actual.open>) => {
+      await race.onOpen?.(args[0]);
       const file = await actual.open(...args);
       return new Proxy(file, {
         get(target, property) {
@@ -132,6 +139,8 @@ afterEach(async () => {
   race.afterMetadata = null;
   race.onRead = null;
   race.onSync = null;
+  race.onOpen = null;
+  race.onMkdir = null;
   race.onWrite = null;
   race.onClose = null;
   race.ownerUid = null;
@@ -674,7 +683,7 @@ describe("GitHub HTTPS transport", () => {
     expect(await instance.verifyPackage(result.value.handle, manifest)).toEqual(
       {
         ok: false,
-        kind: "interrupted",
+        kind: "stage_unavailable",
         reason: "stage_capacity",
         certainty: "known",
       },
@@ -1091,6 +1100,35 @@ describe("why a request or a download stopped", () => {
       ok: false,
       kind: "download_timed_out",
       reason: "timeout",
+    });
+  });
+});
+
+// A fault of this Mac's update folder says nothing about the connection.
+describe("a fault in the update folder", () => {
+  it.each([
+    ["the folder cannot be made", "onMkdir", "EACCES", "stage_unavailable"],
+    ["there is no room for the folder", "onMkdir", "ENOSPC", "disk_full"],
+    ["the archive cannot be opened", "onOpen", "EACCES", "stage_unavailable"],
+  ] as const)("is its own cause when %s", async (_name, hook, code, kind) => {
+    const root = await privateRoot();
+    race[hook] = async (name) => {
+      const file = String(name);
+      if (
+        hook === "onMkdir"
+          ? file.endsWith("github-updates")
+          : file.endsWith(".zip")
+      )
+        throw Object.assign(new Error(code), { code });
+    };
+    const instance = transport(
+      root,
+      scripted(response(200, [Buffer.from("archive")])),
+    ).instance;
+    expect(await instance.download(asset, 100)).toMatchObject({
+      ok: false,
+      kind,
+      certainty: "known",
     });
   });
 });

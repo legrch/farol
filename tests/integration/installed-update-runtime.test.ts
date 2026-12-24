@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
+  stagingParents: [] as string[],
 }));
 // Observe, never replace, the adapter that attests the Go executable: it is
 // the one seam both the slot publisher and the update helper are built from.
@@ -78,7 +79,8 @@ vi.mock("../../src/modules/release/infra/native/verifier", async () => {
   const { reclaimExtractions } =
     await import("../../src/modules/release/infra/native/reclaim");
   return {
-    createUpdatePackageVerifier: () => ({
+    createUpdatePackageVerifier: (options: { stagingParent: string }) => ({
+      ...(mocks.stagingParents.push(options.stagingParent), {}),
       discard: mocks.discardPackage,
       // The reclaim itself is real; only its process table is doubled.
       reclaimAbandoned: reclaimExtractions,
@@ -880,11 +882,11 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         () =>
           mocks.verify.mockResolvedValue({
             ok: false,
-            kind: "interrupted",
+            kind: "stage_unavailable",
             reason: "stage_capacity",
             certainty: "known",
           }),
-        "UPDATE_INTERRUPTED",
+        "UPDATE_STAGE_UNAVAILABLE",
       ],
     ];
     it.each(knownFailures)(
@@ -937,6 +939,30 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       expect(await stages()).toEqual([
         `download-${JSON.parse(original.toString()).downloadId}`,
       ]);
+      await controller!.close();
+    });
+    // The verifier refuses a parent that already holds two extractions. A
+    // download's parent is new, so what older work left cannot fail it.
+    it("verifies every download in a new directory of its own", async () => {
+      const input = await selected();
+      const updates = path.join(userData, "installed-updates");
+      await fs.mkdir(updates, { recursive: true, mode: 0o700 });
+      for (const name of [
+        "farol-update-verify-aaaaaa",
+        "farol-update-verify-bbbbbb",
+      ])
+        await fs.mkdir(path.join(updates, name), { mode: 0o700 });
+      let parent = "";
+      mocks.verify.mockImplementationOnce(async () => {
+        parent = mocks.stagingParents.at(-1)!;
+        expect(await fs.readdir(parent)).toEqual([]);
+        return { ok: false, kind: "network_failure", certainty: "known" };
+      });
+      const controller = await createSupervisedInstalledUpdateRuntime(input);
+      await controller!.initialize();
+      await controller!.prepareLocal();
+      expect(path.dirname(parent)).toBe(updates);
+      expect(path.basename(parent)).toMatch(/^download-[0-9a-f]{32}$/u);
       await controller!.close();
     });
     it("says the disk is full when the Ready record finds it so", async () => {
@@ -1642,12 +1668,38 @@ describe("installed updater composition (disposable filesystem and mocked native
     await reopened.close();
   });
   it.each([
-    ["before the first request", 1],
-    ["while the download is allocated", 2],
-    ["before the verification", 3],
+    [
+      "a full disk",
+      "before the first request",
+      1,
+      "ENOSPC",
+      "UPDATE_DISK_FULL",
+    ],
+    [
+      "a full disk",
+      "while the download is allocated",
+      2,
+      "ENOSPC",
+      "UPDATE_DISK_FULL",
+    ],
+    ["a full disk", "before the verification", 3, "ENOSPC", "UPDATE_DISK_FULL"],
+    [
+      "a refused write",
+      "before the first request",
+      1,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
+    [
+      "a refused write",
+      "before the verification",
+      3,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
   ])(
-    "keeps a disk that is full %s a known failed download",
-    async (_name, refused) => {
+    "keeps %s %s a known failed download",
+    async (_name, _when, refused, errno, code) => {
       // The producer as the real one goes: request, then verification.
       mocks.download.mockImplementation(async (_candidate, ports) => {
         const archive = await ports.download("fixture", manifest.archiveSize);
@@ -1673,7 +1725,7 @@ describe("installed updater composition (disposable filesystem and mocked native
           String(args[0]).includes("/download-pending.json.") &&
           ++writes === refused
         )
-          throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+          throw Object.assign(new Error(errno), { code: errno });
         return open(...args);
       });
       const controller = (await createInstalledUpdateRuntime(options()))!;
@@ -1682,7 +1734,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       await controller.download();
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
-        code: "UPDATE_DISK_FULL",
+        code,
         recoveryRequired: false,
       });
       expect(mocks.verify).not.toHaveBeenCalled();

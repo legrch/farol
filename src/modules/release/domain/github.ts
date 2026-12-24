@@ -44,11 +44,16 @@ export type GithubReleaseErrorCode =
   | "rate_limited"
   | "release_withdrawn"
   | "disk_full"
-  | "download_timed_out";
+  | "download_timed_out"
+  | "stage_unavailable";
 
 export type StoppedRequest = Extract<
   GithubReleaseErrorCode,
-  "rate_limited" | "release_withdrawn" | "disk_full" | "download_timed_out"
+  | "rate_limited"
+  | "release_withdrawn"
+  | "disk_full"
+  | "download_timed_out"
+  | "stage_unavailable"
 >;
 
 export type Outcome<T> =

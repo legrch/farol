@@ -51,6 +51,8 @@ const messages: Readonly<Record<string, string>> = {
 const stopped: Readonly<Record<string, string>> = {
   UPDATE_INTERRUPTED:
     "The connection to GitHub stopped before Farol had everything, so nothing was installed. Check for updates again.",
+  UPDATE_STAGE_UNAVAILABLE:
+    "Farol could not use its update folder on this Mac, so nothing was installed. Quit and reopen Farol, then check for updates again.",
   UPDATE_DOWNLOAD_TIMED_OUT:
     "The download ran past Farol’s 15 minute limit, so it was stopped and nothing was installed. Check for updates again on a faster connection.",
   UPDATE_RELEASE_WITHDRAWN:

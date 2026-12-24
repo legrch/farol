@@ -1404,6 +1404,8 @@ const excluded: Readonly<Record<string, string>> = {
   TASK_RUNNING: "why obligations.ts calls a task open; no port returns it",
   UPDATE_ADOPTION_DISK_FULL:
     "adoption reads a manifest and writes no download; no port returns it",
+  UPDATE_ADOPTION_STAGE_UNAVAILABLE:
+    "adoption stages no archive; no port returns it",
   UPDATE_ADOPTION_DOWNLOAD_TIMED_OUT:
     "adoption downloads no archive; no port returns it",
   UPDATE_FORWARD_ONLY: "host.ts shows it where no updater exists",

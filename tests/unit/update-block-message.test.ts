@@ -182,6 +182,7 @@ describe("why a download stopped, and the one thing to do", () => {
     ["UPDATE_RELEASE_WITHDRAWN", /no longer has.*Check for updates again/u],
     ["UPDATE_CHECKSUM_MISMATCH", /removed and not installed/u],
     ["UPDATE_DISK_FULL", /disk is full.*Free disk space/u],
+    ["UPDATE_STAGE_UNAVAILABLE", /update folder.*nothing was installed/u],
   ])("says it for %s", (code, text) => {
     expect(failed(code)).toMatch(text);
     expect(failed(code)).not.toMatch(/did not finish|Check your connection/u);

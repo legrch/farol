@@ -2078,7 +2078,9 @@ async function createRuntime(
         return stagingUnknown();
       }
       return known(
-        downloadFailureCode(diskFull(error) ? "disk_full" : "interrupted"),
+        downloadFailureCode(
+          diskFull(error) ? "disk_full" : "stage_unavailable",
+        ),
       );
     }
     if (downloadsCancelled) {
@@ -2101,7 +2103,7 @@ async function createRuntime(
           const full = diskFull(error);
           return {
             ok: false,
-            kind: full ? "disk_full" : "interrupted",
+            kind: full ? "disk_full" : "stage_unavailable",
             reason: full ? "disk_full" : "private_state",
             certainty: "known",
           };

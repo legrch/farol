@@ -197,15 +197,20 @@ async function privateDirectory(directory: string): Promise<boolean> {
   }
 }
 
-async function stageDirectory(root: string): Promise<string | null> {
-  if (!(await privateDirectory(root))) return null;
+/** The private folder archives are staged in. A fault here is this Mac's. */
+async function stageDirectory(root: string): Promise<TransportResult<string>> {
+  const refused = () => fail("stage_unavailable", "private_state");
+  if (!(await privateDirectory(root))) return refused();
   const directory = path.join(root, STAGING_NAME);
   try {
     await mkdir(directory, { mode: 0o700 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST")
+      return diskFull(error) ? fail("disk_full", "disk_full") : refused();
   }
-  return (await privateDirectory(directory)) ? directory : null;
+  return (await privateDirectory(directory))
+    ? { ok: true, value: directory }
+    : refused();
 }
 
 async function validStagedFile(
@@ -340,11 +345,12 @@ export function createGithubUpdateTransport(
         response.destroy();
         return invalidLength;
       }
-      const directory = await stageDirectory(options.privateStateDirectory);
-      if (!directory) {
+      const staged = await stageDirectory(options.privateStateDirectory);
+      if (!staged.ok) {
         response.destroy();
-        return fail("interrupted", "private_state");
+        return staged;
       }
+      const directory = staged.value;
       const reusable = emptySlot;
       emptySlot = null;
       const handle =
@@ -373,7 +379,7 @@ export function createGithubUpdateTransport(
         if (reusable) return fail("interrupted", "stage_cleanup", "unknown");
         return diskFull(error)
           ? fail("disk_full", "disk_full")
-          : fail("interrupted", "private_state");
+          : fail("stage_unavailable", "private_state");
       }
       let bytes = 0;
       let issuedIdentity: BigIntStats | null = null;
@@ -534,8 +540,9 @@ export function createGithubUpdateTransport(
             return fail("package_mismatch", "invalid_handle");
           const stopped = interruption();
           if (stopped) return stopped;
-          const directory = await stageDirectory(options.privateStateDirectory);
-          if (!directory) return fail("interrupted", "private_state");
+          const staged = await stageDirectory(options.privateStateDirectory);
+          if (!staged.ok) return staged;
+          const directory = staged.value;
           // Bind both directories for this copy, not merely their pathnames.
           const parents = await Promise.all(
             [options.privateStateDirectory, directory].map(async (name) => ({
@@ -558,7 +565,7 @@ export function createGithubUpdateTransport(
             return true;
           };
           if (!(await stageCurrent()))
-            return fail("interrupted", "private_state");
+            return fail("stage_unavailable", "private_state");
           const reusable = emptySlot;
           emptySlot = null;
           handle =
@@ -846,8 +853,8 @@ export function createGithubUpdateTransport(
       return result;
     },
     async verifyPackage(handle, manifest) {
-      const directory = await stageDirectory(options.privateStateDirectory);
-      if (!directory || !(await validStagedFile(directory, handle)))
+      const staged = await stageDirectory(options.privateStateDirectory);
+      if (!staged.ok || !(await validStagedFile(staged.value, handle)))
         return fail("package_mismatch", "invalid_handle");
       try {
         return {
@@ -864,7 +871,7 @@ export function createGithubUpdateTransport(
           error instanceof PackageVerificationError &&
           error.code === "stage_capacity"
         )
-          return fail("interrupted", "stage_capacity");
+          return fail("stage_unavailable", "stage_capacity");
         if (
           (error instanceof PackageVerificationError &&
             error.code === "disk_full") ||
