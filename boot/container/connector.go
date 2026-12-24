@@ -4,6 +4,9 @@ import (
 	"context"
 	"time"
 
+	"errors"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	connectionsvc "github.com/legrch/farol/modules/computer/app/services/connection"
 	hostservice "github.com/legrch/farol/modules/computer/app/services/host"
 	resumesvc "github.com/legrch/farol/modules/computer/app/services/resume"
@@ -18,8 +21,10 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -122,4 +127,29 @@ func (r *nativeRuntime) releaseStore() error {
 // factsMethods is the route of the facts the desktop pushes.
 func (r *connectionOwners) factsMethods() map[string]desktop.Method {
 	return desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) })
+}
+
+// An update and a relaunch start an engine while the one before still ends.
+
+// predecessorPatience is how long a start waits for the engine before it, for
+// all its locks together. The launch root's owner waits as long for members, the
+// first thing a fresh start asks, so the two do not add up. The desktop gives a
+// start fifteen seconds.
+const predecessorPatience = 5 * time.Second
+
+// successor marks a start that may meet its predecessor's locks.
+func successor(ctx context.Context) context.Context {
+	return descriptor.AwaitPredecessor(ctx, time.Now().Add(predecessorPatience))
+}
+
+// handOver gives up what a successor asks for, in the order it asks. It waits at
+// the store first, so all that was given up before the store is free when it
+// gets there. Then it claims Chat's root, then the settings mutations.
+func (r *nativeRuntime) handOver() error {
+	return errors.Join(
+		r.releaseStore(),
+		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close)(),
+		desktop.Owned(r.fresh, (*fresh.Session).Close)(),
+		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close)(),
+	)
 }

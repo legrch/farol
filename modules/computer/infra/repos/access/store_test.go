@@ -914,7 +914,7 @@ func TestPublicationRefusalKindStaysARefusal(t *testing.T) {
 func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 	root, clock := privateAccessRoot(t), newClock()
 	open := func(mode string) error {
-		s, err := OpenMode(mode, root, testBinding, clock)
+		s, err := OpenMode(context.Background(), mode, root, testBinding, clock)
 		if err != nil {
 			if s != nil {
 				t.Fatal(mode, "a refused mode kept a store")

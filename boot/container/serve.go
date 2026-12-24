@@ -134,6 +134,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 // opened is in owners before the next step that can fail. The areas exist only
 // while this runs.
 func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
+	ctx = successor(ctx)
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
 	err := launch.State(r.openLaunchRoot)
@@ -159,7 +160,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// open: the Access Store.
-		r.store, err = accessrepo.OpenMode(launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
+		r.store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
 		if err != nil {
 			return err
 		}
@@ -302,10 +303,7 @@ func (r *nativeRuntime) release() error {
 		sealContexts(r.contexts), CloseTasks(r.turns, r.liveTasks),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
-		r.releaseStore,
-		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),
-		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close),
-		desktop.Owned(r.fresh, (*fresh.Session).Close),
+		r.handOver,
 		desktop.Owned(r.profile, (*profile.Qualified).Close),
 	)
 	r.connector.Stopped(closed) // Last: how the stop the closing flush began ended.

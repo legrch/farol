@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -10,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	transition "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -81,24 +83,31 @@ type Status struct {
 // existing snapshot. Open restores exactly the protected current state, never
 // an expired launch snapshot or a fabricated default approval.
 func Create(root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(root, binding, clock, true)
+	return open(context.Background(), root, binding, clock, true)
 }
 func Open(root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(root, binding, clock, false)
+	return open(context.Background(), root, binding, clock, false)
 }
 
 // OpenMode selects by the trusted launcher's store mode: "create" provisions
 // the first snapshot and every other mode opens the existing one. Neither falls
-// back to the other.
-func OpenMode(mode, root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(root, binding, clock, mode == "create")
+// back to the other. A predecessor that still holds the store is waited for as
+// ctx says. One that goes on holding it is another app, and the refusal says so.
+func OpenMode(ctx context.Context, mode, root string, binding Binding, clock port.Clock) (*Store, error) {
+	opened, err := open(ctx, root, binding, clock, mode == "create")
+	if descriptor.Held(err) {
+		return opened, fmt.Errorf("another Farol is running with this profile: %w", err)
+	}
+	return opened, err
 }
 
-func open(root string, b Binding, clock port.Clock, create bool) (*Store, error) {
+func open(ctx context.Context, root string, b Binding, clock port.Clock, create bool) (*Store, error) {
 	if !validBinding(b) || clock == nil {
 		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
 	}
-	return openWithDisk(root, b, clock, create, openDisk)
+	return openWithDisk(root, b, clock, create, func(root string) (*disk, error) {
+		return openDiskWithin(ctx, root, nativeCleanup{})
+	})
 }
 
 // Only package tests inject native receipt failures into the real disk adapter.
