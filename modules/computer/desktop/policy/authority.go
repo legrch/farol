@@ -52,16 +52,17 @@ func (a *Authority) serve(served peer.Served) {
 func (a *Authority) Behind() bool { return a.Measured.behind() }
 
 // Amend has the publication that serves saved carry what was measured since. Its
-// fence stays, so a connector bound to it stays bound.
+// fence stays, so a connector bound to it stays bound. A write that moves what is
+// served withdraws first, so the publication in force may be of an earlier
+// revision, such as the one a connector started under, and still be the
+// document's own.
 func (a *Authority) Amend(ctx context.Context, saved *document.Object) error {
 	served := a.Served().Publication
-	revision := desktop.Decimal(saved.Count("revision"))
-	if served == nil || served.SettingsRevision != revision {
+	if served == nil {
 		return nil
 	}
 	controls := a.Measured.offered()
-	amended, err := a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{
-		SettingsRevision: revision, TaskCurrentSettings: taskFacts(saved, a.Now(), controls)})
+	amended, err := a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: taskFacts(saved, a.Now(), controls)})
 	if err != nil {
 		return err
 	}

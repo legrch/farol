@@ -136,11 +136,8 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 || !m.behind() {
 		t.Fatal("nothing is served", err, len(told))
 	}
-	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "9"}})
-	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 {
-		t.Fatal("another revision is served", err, len(told))
-	}
-	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "1"}})
+	// Writes that moved nothing left it serving a later revision of the document.
+	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "0"}})
 	fail = errors.New("lost")
 	if err := a.Amend(t.Context(), saved); !errors.Is(err, fail) || !m.behind() {
 		t.Fatal("a failed amendment", err)
@@ -154,7 +151,7 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 		t.Fatal("an amendment", err)
 	}
 	last := told[len(told)-1]
-	if named[len(named)-1].Fence != "3" || last.SettingsRevision != "1" || last.TaskCurrentSettings.NowMillis != "2000" ||
+	if named[len(named)-1].Fence != "3" || last.TaskCurrentSettings.NowMillis != "2000" ||
 		last.TaskCurrentSettings.Controls == nil || !strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
 		t.Fatalf("told %+v %+v", named, last)
 	}
