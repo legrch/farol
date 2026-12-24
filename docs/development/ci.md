@@ -200,9 +200,11 @@ application or its Go core:
 | `chatgpt-clipboard`     | the production clipboard permission handlers                          |
 | `chatgpt-update-idle`   | the update idle probe, the composer scripts and the update-time close |
 
-Two rows of `chatgpt-clipboard` do not run on Linux and are reported as
-`not-run`: a permission query and a delayed write after the document has lost
-focus. Without a window manager a hidden window cannot lose it.
+Three rows of `chatgpt-clipboard` do not run on Linux and are reported as
+`not-run`. A permission query and a delayed write need a document that has lost
+focus, which a hidden window cannot without a window manager. A Copy click in a
+frame of a foreign origin does not arrive under offscreen rendering; the same
+frame's permission query still has to be denied there.
 
 Where macOS pins the extracted `Electron.app` tree, Linux relies on the archive
 digest that `setup-ci` checks. The application's activation policy, hiding and

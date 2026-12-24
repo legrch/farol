@@ -340,28 +340,6 @@ function childMain({
         `navigator.permissions.query({name:${JSON.stringify(name)}}).then(value => value.state)`,
         false,
       );
-    // Offscreen on Linux, input sent to the page does not reach a frame of
-    // another process. It goes to that frame's own inspector target, at the
-    // button's place inside the frame.
-    const inputTarget = async (frame, y) => {
-      const contents = view.webContents;
-      if (
-        process.platform !== "linux" ||
-        frame.processId === contents.mainFrame.processId
-      )
-        return { y };
-      const { targetInfos } =
-        await contents.debugger.sendCommand("Target.getTargets");
-      const found = targetInfos.find(
-        (info) => info.type === "iframe" && info.url === frame.url,
-      );
-      assert.ok(found, "SUBFRAME_TARGET_NOT_FOUND");
-      const { sessionId } = await contents.debugger.sendCommand(
-        "Target.attachToTarget",
-        { targetId: found.targetId, flatten: true },
-      );
-      return { y: 28, sessionId };
-    };
     let copySequence = 0;
     const click = async (frame, y, mode = "write") => {
       const text = `${config.text} ${++copySequence}`;
@@ -385,18 +363,16 @@ function childMain({
       );
       // Chromium delivers trusted input to a hidden view; unlike a driver,
       // this inspector session never enables document focus emulation.
-      const target = await inputTarget(frame, y);
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
         await view.webContents.debugger.sendCommand(
           "Input.dispatchMouseEvent",
           {
             type,
             x: 80,
-            y: target.y,
+            y,
             button: "left",
             clickCount: 1,
           },
-          target.sessionId,
         );
       if (mode === "delayed" || mode === "permission-delayed")
         host.webContents.focus();
@@ -602,9 +578,18 @@ function childMain({
         await row("trusted-same-origin-subframe-copy-denied", () =>
           denied(same, 108),
         );
-        await row("trusted-foreign-subframe-copy-denied", () =>
-          denied(foreign, 288),
-        );
+        // Offscreen on Linux a click does not reach a frame of another
+        // process, so its Copy button cannot be pressed there.
+        if (process.platform === "linux")
+          receipt.rows.push({
+            name: "trusted-foreign-subframe-copy-denied",
+            status: "not-run",
+            reason: "OFFSCREEN_CLICK_DOES_NOT_REACH_ANOTHER_PROCESS",
+          });
+        else
+          await row("trusted-foreign-subframe-copy-denied", () =>
+            denied(foreign, 288),
+          );
       } else {
         receipt.rows.push({
           name: "trusted-buttons-and-os-clipboard",
