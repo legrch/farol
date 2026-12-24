@@ -202,12 +202,8 @@ export function AddToChatGPT({
   const separateBinding = separateExpected
     ? JSON.stringify(separateExpected)
     : null;
-  const [requestedSeparate, setRequestedSeparate] = useState<string | null>(
-    null,
-  );
   const separateAvailable =
     separateBinding !== null &&
-    requestedSeparate !== separateBinding &&
     !requestedSeparateTests.get(facade)?.has(separateBinding);
 
   async function saveName() {
@@ -238,7 +234,7 @@ export function AddToChatGPT({
       const requested = requestedSeparateTests.get(facade) ?? new Set<string>();
       requested.add(separateBinding);
       requestedSeparateTests.set(facade, requested);
-      setRequestedSeparate(separateBinding);
+      feedback.changed();
     }
     setChecking(true);
     try {
@@ -307,7 +303,8 @@ export function AddToChatGPT({
       // A cancelled confirmation sent nothing, so the test may be asked again.
       if ((await pending)?.cancelled && separateBinding) {
         requestedSeparateTests.get(facade)?.delete(separateBinding);
-        setRequestedSeparate(null);
+        // The page that asked may be gone: the pages hear of it here.
+        feedback.changed();
       }
     } finally {
       busy.current = false;
