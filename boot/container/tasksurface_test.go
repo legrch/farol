@@ -127,24 +127,33 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 	}
 }
 
-// Somebody who holds the grant gets stop from the same lifetime and client. No
-// production composition has one to give.
-func TestTaskSurfaceAdvertisesStopOnlyForAGrantedSelection(t *testing.T) {
+// A Chat task is never stopped through its lifetime, whose write hook refuses
+// it: even a granted selection offers no stop, and asking admits nothing.
+func TestTaskSurfaceNeverOffersStopToAChatTask(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	selected := f.task.pipe.selection
 	f.input.Interrupt = codexclient.InterruptQualification{Selection: selected, Witness: codexclient.InterruptSchemaWitness{Kind: codexclient.InterruptSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
+	ctx := context.Background()
 	s, err := NewTaskSurface(f.profile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.SelectCodex(context.Background(), f.input)
+	h, err := s.SelectCodex(ctx, f.input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
 	resolution := taskWireTestData[wire.TaskResolution](t, p.call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
-	if !resolution.Capabilities.Cancel {
-		t.Fatal("granted stop was lost on the way to the client", resolution)
+	if !resolution.Capabilities.Create || !resolution.Capabilities.Message || resolution.Capabilities.Cancel {
+		t.Fatal("stop offered to a Chat task", resolution)
+	}
+	_ = taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "running task"})), "TaskMutation")
+	if out, err := s.handles[h.HandleId].Control().Cancel(ctx, controlct.CancelRequest{OperationID: "stop", TaskID: f.input.Scope.TaskID}); err == nil {
+		t.Fatal("stop of a Chat task admitted", out)
+	}
+	status := taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
+	if status.PendingOperationId != nil || status.Lifecycle != "running" || f.task.pipe.count("turn/interrupt") != 0 {
+		t.Fatal("refused stop left a trace", status)
 	}
 }
 
