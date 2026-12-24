@@ -184,7 +184,7 @@ export function actionFeedback(result: Intent): string {
         : "")
     );
   // The last word of a folder change that Go gave no connection back.
-  if (result.code === STOPPED_BY_OWNER)
+  if (result.cancelled && result.code === STOPPED_BY_OWNER)
     return "Saved. This Mac stays disconnected, as you left it.";
   // Closing the dialog of a support file is no failure.
   if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
@@ -212,7 +212,7 @@ export function actionFeedback(result: Intent): string {
       : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
   if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
-  const kept = connectRefusal(result) ?? folderRefusal(result);
+  const kept = folderRefusal(result);
   if (kept) return kept;
   const own = writtenRefusal(result);
   if (own) return own;

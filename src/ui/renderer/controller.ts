@@ -883,7 +883,11 @@ export class WindowController implements RendererFacade {
       result = keepsUnconfirmedCancel(earlier, displayable(result));
       const stop = this.stops.get(key);
       this.stops.delete(key);
-      result = await overtakenStart(result, stop);
+      result = await overtakenStart(
+        result,
+        stop,
+        (payload as { resume?: unknown } | null)?.resume === true,
+      );
       if (releasesLatch(result, retainSettlement)) this.commands.delete(key);
       this.patch(intentPatch(this.state, key, result));
       // A concurrent bootstrap read can supersede the verification response

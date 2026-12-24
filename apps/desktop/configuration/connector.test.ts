@@ -56,21 +56,23 @@ function fixture() {
 
 describe("connector configuration command routing", () => {
   it.each([
-    ["connector.start", false],
-    ["connector.repair", true],
-  ] as const)("asks %s of the one commands owner", async (kind, repair) => {
+    [{ kind: "connector.start" }, [false, undefined]],
+    [{ kind: "connector.start", resume: true }, [false, true]],
+    [{ kind: "connector.repair" }, [true]],
+  ] as const)("asks %j of the one commands owner", async (command, asked) => {
     const f = fixture();
-    expect(await f.handler.configureAdmittedConnector({ kind })).toBe(f.result);
-    expect(f.start).toHaveBeenCalledExactlyOnceWith(repair);
+    expect(await f.handler.configureAdmittedConnector(command)).toBe(f.result);
+    expect(f.start).toHaveBeenCalledExactlyOnceWith(...asked);
     expect(f.verifyClient).not.toHaveBeenCalled();
   });
 
-  it("asks connector.stop of the one commands owner", async () => {
+  it.each([
+    [{ kind: "connector.stop" }, undefined],
+    [{ kind: "connector.stop", resume: true }, true],
+  ] as const)("asks %j of the one commands owner", async (command, resume) => {
     const f = fixture();
-    expect(
-      await f.handler.configureAdmittedConnector({ kind: "connector.stop" }),
-    ).toBe(f.result);
-    expect(f.stop).toHaveBeenCalledOnce();
+    expect(await f.handler.configureAdmittedConnector(command)).toBe(f.result);
+    expect(f.stop).toHaveBeenCalledExactlyOnceWith(resume);
     expect(f.start).not.toHaveBeenCalled();
   });
 

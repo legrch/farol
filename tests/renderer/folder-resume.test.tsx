@@ -81,6 +81,14 @@ async function page(during?: "disconnect" | typeof lost) {
             (w) => w.workspaceId !== command.workspaceId,
           );
         });
+      case "computer.update-access":
+        end("change");
+        return edits((s) => {
+          s.computer.generation += 1;
+          s.computer.workspaces.find(
+            (w) => w.workspaceId === command.workspaceId,
+          )!.access = command.access;
+        });
       case "computer.verify-workspace":
       case "computer.check-folder":
         checks += 1;

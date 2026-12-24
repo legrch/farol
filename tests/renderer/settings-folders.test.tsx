@@ -435,7 +435,10 @@ describe("Setup Folders page", () => {
     h.reply(reply);
     await h.click("Re-check");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({ kind: "connector.stop" });
+    expect(reply.mock.calls[0]![0]).toEqual({
+      kind: "connector.stop",
+      resume: true,
+    });
   });
 
   it.each(["checking", "waiting"] as const)(
