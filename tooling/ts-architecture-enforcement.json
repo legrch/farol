@@ -2,14 +2,66 @@
   "version": 1,
   "source": "5b490cdf765ad86cffe363d8106e39bbe6b1236f",
   "migrated": {
-    "TS_LAYER_FOLDER": [],
-    "TS_FOLDER_WORD": [],
-    "TS_FILE_WORD": [],
-    "TS_TEST_MISSING": [],
-    "TS_TEST_ORPHAN": [],
-    "TS_BOOT_TEST": [],
-    "TS_BOOT_LOGIC": [],
-    "TS_APP_MODULE_INTERNAL": []
+    "TS_LAYER_FOLDER": ["apps", "boot", "desktop", "pkg", "task", "ui"],
+    "TS_FOLDER_WORD": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_FILE_WORD": ["boot", "task"],
+    "TS_TEST_MISSING": ["boot", "task"],
+    "TS_TEST_ORPHAN": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_BOOT_TEST": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_BOOT_LOGIC": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_APP_MODULE_INTERNAL": [
+      "agent",
+      "boot",
+      "chat",
+      "computer",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ]
   },
   "exceptions": [],
   "baseline": [
