@@ -579,6 +579,36 @@ describe("Setup Folders page after a folder check nobody confirmed", () => {
   );
 });
 
+describe("Setup Folders page after a failed check of a connected Mac", () => {
+  it("says the connection is still stopped and offers Connect", async () => {
+    const h = await folders(readySettings());
+    const stopped = () => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = null;
+      settings.connectors.secureMcp.challenge = null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = h.configuration();
+    h.reply(async (command) => {
+      if (command.kind === "connector.stop") {
+        saved = stopped();
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    expect(h.host.textContent).not.toContain("still stopped");
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain(
+      "The connection to this Mac was stopped for the folder check and is still stopped.",
+    );
+    await h.click("Connect");
+    expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
+  });
+});
+
 describe("Setup Folders page after an edit of unknown outcome", () => {
   const operationId = "55555555-5555-4555-8555-555555555555";
   const intention = `settings:computer.apply-workspace-edit:${operationId}`;
