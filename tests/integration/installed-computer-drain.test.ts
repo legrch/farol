@@ -282,6 +282,44 @@ const mutation: StoredWorkspaceMutation = {
   outcome: null,
 };
 
+// A Codex task issued by an earlier release outlives every control for its route:
+// no window renews or clears it. The fence lasts as long as the route's grant.
+describe("a task an earlier release issued", () => {
+  async function issued() {
+    const directory = await root();
+    const journal = new PrivateCodexHandoffJournal(
+      path.join(directory, "codex-task-journal"),
+    );
+    await journal.reserve(key, reservation);
+    await journal.claimThread(key);
+    return directory;
+  }
+  const drain = async (taskRoute: object | null, generation = 1) => {
+    const stopOwnedClients = vi.fn(async () => undefined);
+    const drained = await drainInstalledComputer({
+      root: await issued(),
+      settings: {
+        nativeHosts: { generation, codex: null, taskRoute },
+      } as unknown as ProductSettings,
+      desktopWorkSettled: async () => true,
+      stillCurrent: () => true,
+      stopOwnedClients,
+      drained: (work) => work(),
+    });
+    return { drained, stopped: stopOwnedClients.mock.calls.length };
+  };
+  it.each([
+    ["whose grant is over", { hostGeneration: 1, expiresAt: 1 }, 1],
+    ["whose route was set aside", { hostGeneration: 1, expiresAt: 1 }, 2],
+    ["whose route is gone", null, 1],
+  ])("does not hold up an update %s", async (_, route, generation) => {
+    expect(await drain(route, generation)).toEqual({
+      drained: { ok: true },
+      stopped: 1,
+    });
+  });
+});
+
 describe("physical update admission (disposable roots, no live endpoint)", () => {
   it("does not create absent journals or mistake saved preferences for issued tasks", async () => {
     const directory = path.join(await root(), "journal");
@@ -312,7 +350,10 @@ describe("physical update admission (disposable roots, no live endpoint)", () =>
       drainInstalledComputer({
         root: directory,
         settings: {
-          nativeHosts: { generation: 2, taskRoute: { hostGeneration: 1 } },
+          nativeHosts: {
+            generation: 2,
+            taskRoute: { hostGeneration: 1, expiresAt: Date.now() + 60_000 },
+          },
         } as unknown as ProductSettings,
         desktopWorkSettled: async () => true,
         stillCurrent: () => true,

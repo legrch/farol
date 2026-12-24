@@ -104,6 +104,11 @@ export async function drainInstalledComputer(
   );
   const mutations = new PrivateWorkspaceMutationStore({ root: input.root });
   const hosts = input.settings.nativeHosts;
+  // Farol's hold on a task it issued is the grant of the saved route. While it
+  // runs, the task is proven idle or the update waits. Once it is over, or no
+  // route is saved, no client of Farol serves the task and no window can give
+  // it one, so nothing is left to drain. The journal stays and nothing is sent.
+  const granted = (hosts.taskRoute?.expiresAt ?? 0) > Date.now();
   return drainInstalledComputerWork({
     // A route set aside by an earlier host generation reads no task back.
     routeConfigured: hosts.taskRoute?.hostGeneration === hosts.generation,
@@ -111,7 +116,7 @@ export async function drainInstalledComputer(
     exclusive: (work) => input.drained(work),
     desktopWorkSettled: input.desktopWorkSettled,
     mutationsSettled: () => mutations.settledForUpdate(),
-    taskKeys: () => journal.updateTaskKeys(),
+    taskKeys: async () => (granted ? journal.updateTaskKeys() : []),
     stillCurrent: input.stillCurrent,
     stopOwnedClients: input.stopOwnedClients,
     openTaskReader: async () => {
