@@ -80,14 +80,17 @@ func (e *Limited) Code() string { return capability.CodeStartLimit }
 //
 // The PublicationGate is taken after the approval refresh, which takes it
 // itself, and held to return; a recovery reservation is released inside it.
-func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (opened *OpenResult, failed error) {
+func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
 	// Set right before the first possible publication, and never cleared.
 	published := false
-	defer func() {
-		if failed != nil && !published {
-			failed = &Unpublished{cause: failed}
-		}
-	}()
+	opened, err := s.open(ctx, cmd, &published)
+	if err != nil && !published {
+		return nil, &Unpublished{cause: err}
+	}
+	return opened, err
+}
+
+func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool) (*OpenResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -129,7 +132,7 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (opened *OpenRes
 	var result *OpenResult
 	err = s.gate.HoldPublication(func() error {
 		var err error
-		result, err = s.publish(ctx, cmd, origin, &published)
+		result, err = s.publish(ctx, cmd, origin, published)
 		return err
 	})
 	if err != nil {

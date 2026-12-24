@@ -35,6 +35,13 @@ func (s *hostSessions) Open(_ context.Context, cmd session.OpenCommand) (*sessio
 func (s *hostSessions) OpenLimit(context.Context, session.OpenLimitQuery) (*session.OpenLimitResult, error) {
 	return &session.OpenLimitResult{}, nil
 }
+func (s *hostSessions) Settle(_ context.Context, cmd session.SettleCommand) (*session.SettleResult, error) {
+	s.got = append(s.got, cmd)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &session.SettleResult{}, nil
+}
 func (s *hostSessions) Close(_ context.Context, cmd session.CloseCommand) (*session.CloseResult, error) {
 	s.got = append(s.got, cmd)
 	if s.onClose != nil {
