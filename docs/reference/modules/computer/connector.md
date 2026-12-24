@@ -686,6 +686,26 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
+## A redelivered connector call
+
+The tunnel service may deliver a call again to the connection that takes the
+place of a lost one. The new core starts with empty memory, and no call with an
+effect runs a second time:
+
+| Call                                           | What stops a second run                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `computer.workspace.write`, `edit`, `remove`   | The durable mutation record of the operation ID, written before the file is touched           |
+| `computer.process.start`                       | The durable reservation of the operation ID, in the same journal, written before the dispatch |
+| `computer.process.cancel`                      | It needs the attempt in the memory of the core that started the command                       |
+| `computer.connector.verify`, `catalogueverify` | The challenge is minted anew for every start                                                  |
+| `computer.connector.verification`              | Only the check armed in this core is acknowledged, by its new ID                              |
+
+A status call without an ID can acknowledge a check that the owner armed and
+sent in the new core. The record key is the operation ID with the owner, profile
+and Computer, none of which changes with a restart, and no record is removed.
+The `task.handoff` methods are declared on the wire and served by nothing; a
+handoff effect needs its own durable record before it is served here.
+
 ## The Go owner of the automatic resume
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
@@ -697,6 +717,12 @@ update that was called off.
 - `Launch` resumes once. It starts nothing without the settled folder check,
   after Quit, after an unclean end or once the owner took the connector over.
   `Answered` looks again after a command.
+- The desktop can say that a core is the successor of one that was lost in the
+  same run of the app and whose end it saw. That launch resumes although the run
+  did not end cleanly; consent, the running record and every other rule still
+  apply. A new core cannot see a Stop that the lost one never recorded, so the
+  desktop does not say it while such a Stop has no answer
+  ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.
   The caller runs the ordinary Stop and then says `Stopped`.

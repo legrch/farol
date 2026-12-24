@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { validate } from "../bridge/wire";
 import { answeredCommands, startConnectorResume } from "./launch";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
@@ -54,6 +55,24 @@ describe("the launch resume", () => {
     expect(h.resume).toHaveBeenCalledOnce();
     expect(h.stages).toContain(stage);
     expect(h.events).toContain("checked");
+  });
+
+  it("can say that this core takes the place of a lost one", async () => {
+    const h = harness("done", "started");
+    Object.assign(h.ports.launch, {
+      previousRunClean: false,
+      successor: true,
+    });
+    await h.run();
+    expect(h.resume.mock.calls).toEqual([
+      [{ kind: "launch", launch: h.ports.launch }],
+    ]);
+    expect(
+      validate("ComputerResumeSignal", {
+        kind: "launch",
+        launch: h.ports.launch,
+      }),
+    ).toBe(true);
   });
 
   it("always ends the startup connection check, without a core too", async () => {

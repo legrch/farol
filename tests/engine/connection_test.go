@@ -421,14 +421,66 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 }
 
+// The engine that takes the place of a killed one is told so, and gives the
+// connection back, unless the owner had stopped it.
+func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
+	t.Parallel()
+	for name, stopped := range map[string]bool{"running": false, "stopped by the owner": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "write")
+			// Only a verified folder is given back without the owner.
+			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+			e.push(client, false)
+			e.choose(client)
+			e.connects("connect")
+			if stopped {
+				until := deadline()
+				halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+					e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop"))
+				if halted.Status != "done" {
+					t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+				}
+			}
+			e.kill(t)
+			gone(t, fx.runs(t)[0])
+
+			next := fx.start(t)
+			next.publish("publish-next")
+			next.push(client, false)
+			want, runs := "started", 2
+			if stopped {
+				want, runs = "skipped", 1
+			}
+			successor := true
+			got := next.launches("launch", wire.ComputerResumeLaunch{Successor: &successor})
+			if got.Status != "done" || value(got.Outcome) != want || len(fx.runs(t)) != runs || next.connection().Running != !stopped {
+				t.Fatalf("the launch: %s %s %s, %d runs", got.Status, value(got.Code), value(got.Outcome), len(fx.runs(t)))
+			}
+			next.end(t)
+			gone(t, fx.runs(t)[runs-1])
+		})
+	}
+}
+
 // resumes makes the launch check of the folders as the desktop does and tells
 // the launch, after a clean or an unclean run, what that check settled.
 func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {
 	e.t.Helper()
+	return e.launches(operation, wire.ComputerResumeLaunch{PreviousRunClean: clean})
+}
+
+// launches is resumes with every fact of the launch that varies.
+func (e *engine) launches(operation string, launch wire.ComputerResumeLaunch) wire.ComputerResumeSignalled {
+	e.t.Helper()
 	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check-"+operation))
+	launch.Environment, launch.BuildEnvironment, launch.Settled = "installed", "installed", checked.Settled
 	return data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
-		wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "installed", BuildEnvironment: "installed",
-			PreviousRunClean: clean, Settled: checked.Settled}}, operation))
+		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, operation))
 }
 
 // Quit pushes that it began, stops the connector and retires the engine. The
