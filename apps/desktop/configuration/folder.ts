@@ -240,7 +240,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   }
 
   // Done: whole, or with a caveat which the result carries to the window.
-  function done(reply: Readonly<{ status: string; code?: string }>): boolean {
+  function done(
+    reply: Readonly<{ status: string; code?: string | undefined }>,
+  ): boolean {
     return (
       reply.status === "done" &&
       (reply.code === undefined || caveatOf(reply.code) !== undefined)

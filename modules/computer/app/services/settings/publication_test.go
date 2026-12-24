@@ -1205,7 +1205,7 @@ func TestForgettingTheChosenCodexIsSavedWhereTheWithdrawalFails(t *testing.T) {
 		if name == "alone" {
 			outcome(t, change(t, s, ChangeCommand{Edit: another, Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
 		}
-		outcome(t, change(t, s, ChangeCommand{Edit: settings.ClearHost, Host: true}), Done, "SETTINGS_SAVED_ACCESS_HELD")
+		outcome(t, change(t, s, ChangeCommand{Edit: rules.ClearHost, Host: true}), Done, "SETTINGS_SAVED_ACCESS_HELD")
 		if w.file.At("nativeHosts.codex") != nil || w.served || w.fenced.Load() {
 			t.Error(name, w.file.At("nativeHosts.codex"), w.served, w.fenced.Load())
 		}
