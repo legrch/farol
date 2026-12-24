@@ -132,6 +132,5 @@ whether its last write arrived takes no stop until the engine is started again.
 
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
-- The Codex client does not send the operation ID with a turn yet, and no real
-  client looks for a lost turn by it (`NewTurn`). Until both are there, a create
-  or a continue whose turn was not recorded stays pending.
+- A way for the proofs of the message ID and of the interrupt to reach a
+  publication. Until then the grant offers neither a start nor a stop.
