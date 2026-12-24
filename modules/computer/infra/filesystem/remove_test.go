@@ -21,24 +21,25 @@ type fakeNode struct {
 	children map[string]*fakeNode
 }
 type fakeMutationFS struct {
-	rootNode, work                *fakeNode
-	handles                       map[int]*fakeNode
-	nextFD                        int
-	nextInode                     uint64
-	swaps, links, mkdirs, unlinks int
-	afterSwap                     func(int)
-	beforeSwap                    func(int)
-	beforeMove                    func()
-	afterMove                     func() error
-	moves                         int
-	unlinkNames                   []string
-	afterLink                     func()
-	onSync                        func(*fakeNode) error
-	onMkdir                       func(string) error
-	onUnlink                      func(int, string, bool) error
-	openFault                     func(int, string, int) error
-	readHook                      func(*fakeNode)
-	swapFault                     func(int) error
+	inspectFault, keepFault, sealFault error
+	rootNode, work                     *fakeNode
+	handles                            map[int]*fakeNode
+	nextFD                             int
+	nextInode                          uint64
+	swaps, links, mkdirs, unlinks      int
+	afterSwap                          func(int)
+	beforeSwap                         func(int)
+	beforeMove                         func()
+	afterMove                          func() error
+	moves                              int
+	unlinkNames                        []string
+	afterLink                          func()
+	onSync                             func(*fakeNode) error
+	onMkdir                            func(string) error
+	onUnlink                           func(int, string, bool) error
+	openFault                          func(int, string, int) error
+	readHook                           func(*fakeNode)
+	swapFault                          func(int) error
 }
 
 func newFakeMutationFS() *fakeMutationFS {
@@ -148,6 +149,9 @@ func (f *fakeMutationFS) chmod(fd int, mode uint32) error {
 	n.v.ctime++
 	return nil
 }
+func (f *fakeMutationFS) inspect(int) (keptMetadata, error) { return keptMetadata{}, f.inspectFault }
+func (f *fakeMutationFS) keep(int, keptMetadata) error      { return f.keepFault }
+func (f *fakeMutationFS) seal(int, keptMetadata) error      { return f.sealFault }
 func (f *fakeMutationFS) sync(fd int) error {
 	if f.onSync != nil {
 		return f.onSync(f.handles[fd])

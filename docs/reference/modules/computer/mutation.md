@@ -120,7 +120,8 @@ parent checks plus exact absence are rechecked with the owner locks held through
 the one mkdir attempt. Directory fsync and no-follow open occur after release;
 a successful parent creation is already a possible effect, so any later failure
 or cancellation is unknown. Private sibling staging is mode 0700; its candidate is
-exclusive/no-follow, written, chmod'd and fsync'd. Existing target mode is preserved.
+exclusive/no-follow, written, chmod'd and fsync'd. An existing target keeps its mode
+and [the rest of what the owner has on it](#what-a-replacement-keeps).
 Traversal, content preparation, private staging and candidate fsync remain outside
 the owner gates. The final callback repeats current owner/generation/lease/policy/descriptor validation,
 cancellation and pinned-directory/name checks with the existing access owner
@@ -174,6 +175,39 @@ stronger confinement/ownership claim follows from the injected tests. Missing,
 skipped, repeated or late publication callbacks never add another syscall; a
 lost/swallowed guard acknowledgement after an attempted publication remains
 unknown, retaining staging evidence without retry or cleanup.
+
+## What a replacement keeps
+
+A replacement is a new file, so before the exchange it is given what the owner
+had on the old one. The old file is read before anything is staged. An edit that
+would lose something that restricts or grants access is refused with
+`WORKSPACE_METADATA_NOT_KEPT`: the target is not touched and the private stage
+is removed. A new file is given nothing, and nothing is written into the old one.
+
+| On the old file                                                                                       | Decision                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mode                                                                                                  | Kept, set-ID and sticky bits included                                                                                                                                                                                           |
+| Group                                                                                                 | Set. Where it cannot be, the edit is refused if the group decides something: its bits differ from those for others, the file is set-group-ID, or a POSIX access list names the owning group                                     |
+| Owner                                                                                                 | Set only where the account may give a file away; otherwise the account owns the new file                                                                                                                                        |
+| POSIX access list, macOS access list                                                                  | Kept as it is, or the edit is refused. A list that the directory would add to the new file is taken off                                                                                                                         |
+| A macOS entry that denies delete                                                                      | Refused: a replacement removes the file                                                                                                                                                                                         |
+| Immutable or append-only, and macOS `SF_NOUNLINK`, `SF_RESTRICTED`, `UF_DATAVAULT`                    | Refused                                                                                                                                                                                                                         |
+| `com.apple.quarantine`, `com.apple.rootless`; Linux `security.*`, `trusted.*`, `system.*`             | Kept, or the edit is refused                                                                                                                                                                                                    |
+| Every other extended attribute: tags, comments, Finder information, the resource fork, Linux `user.*` | Kept; left out only where the new file cannot hold it                                                                                                                                                                           |
+| `com.apple.macl`, `com.apple.provenance`, `com.apple.decmpfs`, `security.ima`, `security.evm`         | Not copied. The system writes them for itself, and refuses a copy or derives them from the old content. `com.apple.macl`, the grant macOS gives an app whose user chose the file, is given again when the user chooses it again |
+| macOS hidden, no-dump, opaque and tracked flags                                                       | Kept where the volume takes them                                                                                                                                                                                                |
+| macOS creation date                                                                                   | Kept where the volume takes it. Linux cannot set one                                                                                                                                                                            |
+| Modification time                                                                                     | New, as the content is                                                                                                                                                                                                          |
+
+A file with more than 64 extended attributes, or more than 1 MiB of values, is
+refused. A change of any of this after it was read changes the old file's status
+time, which the recheck before the exchange reports as a conflict.
+
+macOS has no interface for access lists without cgo, so the adapter reads and
+writes the `ATTR_CMN_EXTENDED_SECURITY` attribute through
+`fgetattrlist`/`fsetattrlist`, reads the list back and refuses on any
+difference. The macOS rows are proven only by the `keep_darwin_test.go` tests on
+a Mac; hosted Linux compiles them and does not run them.
 
 ## Verification boundary
 

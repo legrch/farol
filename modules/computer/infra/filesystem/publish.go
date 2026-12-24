@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -18,6 +19,13 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	if err = checkMutation(ctx, request, walk); err != nil {
 		return err
+	}
+	// What cannot be kept refuses the edit while nothing is staged yet.
+	var held keptMetadata
+	if previous != nil {
+		if held, err = m.metadata(parent, leaf, *previous); err != nil {
+			return err
+		}
 	}
 	name, err := m.fs.name()
 	if err != nil || !stageName(name) {
@@ -83,8 +91,15 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	if previous != nil {
 		mode = previous.mode & 07777
 	}
-	if err = m.fs.write(fd, payload); err == nil {
+	err = m.fs.write(fd, payload)
+	if err == nil && previous != nil {
+		err = m.fs.keep(fd, held)
+	}
+	if err == nil {
 		err = m.fs.chmod(fd, mode)
+	}
+	if err == nil && previous != nil {
+		err = m.fs.seal(fd, held)
 	}
 	if err == nil {
 		err = m.fs.sync(fd)
@@ -104,6 +119,11 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 		}
 	}
 	m.fs.close(fd)
+	// The deferred cleanup removes the candidate that could not be given what
+	// the old file has.
+	if isNotKept(err) {
+		return err
+	}
 	if err != nil || statErr != nil {
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
@@ -231,6 +251,31 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	return nil
 }
+
+// metadata inspects the file that previous names. A later change of anything
+// read here changes its status time, which the rechecks before the exchange
+// refuse.
+func (m *Mutable) metadata(parent int, leaf string, previous fileVersion) (keptMetadata, error) {
+	fd, err := m.fs.open(parent, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return keptMetadata{}, openError(err)
+	}
+	defer m.fs.close(fd)
+	if opened, err := m.fs.stat(fd); err != nil || opened != previous {
+		return keptMetadata{}, refusal("WORKSPACE_MUTATION_CONFLICT")
+	}
+	return m.fs.inspect(fd)
+}
+
+const codeMetadataNotKept = "WORKSPACE_METADATA_NOT_KEPT"
+
+func notKept() error { return refusal(codeMetadataNotKept) }
+
+func isNotKept(err error) bool {
+	var failure *authority.Failure
+	return errors.As(err, &failure) && failure.Code == codeMetadataNotKept
+}
+
 func stageName(name string) bool {
 	if len(name) < 20 || len(name) > 100 {
 		return false

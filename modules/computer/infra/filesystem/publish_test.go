@@ -355,3 +355,36 @@ func TestMutationParentPublicationPurePreparationOutsideOwnerGate(t *testing.T) 
 		})
 	}
 }
+
+// An edit that would lose what the owner has on the file is a refusal: the
+// target stays and the stage goes.
+func TestMutationInjectedMetadataRefusalChangesNothing(t *testing.T) {
+	for name, fault := range map[string]func(*fakeMutationFS){
+		"before staging": func(f *fakeMutationFS) { f.inspectFault = notKept() },
+		"while copying":  func(f *fakeMutationFS) { f.keepFault = notKept() },
+		"while sealing":  func(f *fakeMutationFS) { f.sealFault = notKept() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, f, op := replaceFixture()
+			original := f.work.children["note.md"]
+			fault(f)
+			_, err := m.Mutate(context.Background(), fakeRequest(op))
+			nativeCode(t, err, "WORKSPACE_METADATA_NOT_KEPT")
+			if f.swaps != 0 || f.work.children["note.md"] != original || string(original.data) != "old" || stageOf(f) != nil {
+				t.Fatal("a refused edit left an effect")
+			}
+			if name == "before staging" && f.mkdirs != 0 {
+				t.Fatal("staged before the file was inspected")
+			}
+		})
+	}
+}
+
+// A new file has nothing to keep.
+func TestMutationInjectedNewFileInspectsNothing(t *testing.T) {
+	m, f := fakeMutable()
+	f.inspectFault, f.keepFault, f.sealFault = notKept(), notKept(), notKept()
+	if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})); err != nil {
+		t.Fatal(err)
+	}
+}
