@@ -35,7 +35,7 @@ func (l *Ledger[P]) Freeze(_ context.Context, cmd FreezeCommand) (*FreezeResult,
 		return &FreezeResult{Retired: l.state.Retired}, nil
 	}
 	l.state.Frozen = true
-	busy := l.staging.Retire(func(id string) ledger.Entry { return entry(l.records[id]) })
+	busy := l.staging.Retire(func(id string) ledger.Entry { return entry(l.lookup(id)) })
 	if ledger.Retire(cmd.Unconfirmed || busy, l.entries) {
 		l.state.Retired = cmd.Unknown
 	}

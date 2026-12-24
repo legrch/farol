@@ -28,26 +28,19 @@ restarted | codex choice | sync state/go-core/computer/.computer-access-*.tmp | 
 restarted | codex choice | write state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | codex removal | create state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | codex removal | dirsync state/go-core/computer | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-access.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-access.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-access.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-connection-check-history.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-connection-check-history.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-connection-check-history.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-connection-check-history.json | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-connection-check-history.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-connection-check-history.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-connection-check-history.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-connection-check-history.present | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-connection-check.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-connection-check.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-connection-check.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-connection-check.json | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-connection-check.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-connection-check.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-connection-check.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-connection-check.present | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.json | unknown SETTINGS_WRITE_FAILED
-restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | codex removal | open state/go-core/computer/computer-stop-prerequisite.present | unknown SETTINGS_WRITE_FAILED
 restarted | codex removal | rename state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
 restarted | codex removal | sync state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
@@ -94,26 +87,19 @@ restarted | folder add | sync state/go-core/computer/.computer-access-*.tmp | un
 restarted | folder add | write state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | narrow | create state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | narrow | dirsync state/go-core/computer | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-access.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-access.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-access.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-connection-check-history.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-connection-check-history.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-connection-check-history.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-connection-check-history.json | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-connection-check-history.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-connection-check-history.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-connection-check-history.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-connection-check-history.present | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-connection-check.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-connection-check.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-connection-check.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-connection-check.json | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-connection-check.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-connection-check.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-connection-check.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-connection-check.present | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.json | unknown SETTINGS_WRITE_FAILED
-restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | narrow | open state/go-core/computer/computer-stop-prerequisite.present | unknown SETTINGS_WRITE_FAILED
 restarted | narrow | rename state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
 restarted | narrow | sync state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
@@ -153,26 +139,19 @@ restarted | re-check | sync state/go-core/computer/.computer-access-*.tmp | unkn
 restarted | re-check | write state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | remove | create state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | remove | dirsync state/go-core/computer | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-access.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-access.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-access.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-connection-check-history.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-connection-check-history.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-connection-check-history.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-connection-check-history.json | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-connection-check-history.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-connection-check-history.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-connection-check-history.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-connection-check-history.present | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-connection-check.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-connection-check.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-connection-check.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-connection-check.json | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-connection-check.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-connection-check.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-connection-check.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-connection-check.present | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-stop-prerequisite.json | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-stop-prerequisite.json | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-stop-prerequisite.json | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-stop-prerequisite.json | unknown SETTINGS_WRITE_FAILED
-restarted | remove | open state/go-core/computer/computer-stop-prerequisite.present | refused AUTHORITY_CHANGE_IN_PROGRESS
-restarted | remove | open state/go-core/computer/computer-stop-prerequisite.present | unknown CONNECTOR_STOP_UNCONFIRMED
+restarted | remove | open state/go-core/computer/computer-stop-prerequisite.present | done SETTINGS_SAVED_ACCESS_HELD
 restarted | remove | open state/go-core/computer/computer-stop-prerequisite.present | unknown SETTINGS_WRITE_FAILED
 restarted | remove | rename state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
 restarted | remove | sync state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED

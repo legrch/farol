@@ -41,3 +41,19 @@ func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 		t.Fatal(w.calls)
 	}
 }
+
+// A record saved over access that is still held answers that, over what the
+// folder itself came to: the check and the verification that withdraws.
+func TestAHeldSaveIsSaidOverTheFoldersOwnCode(t *testing.T) {
+	const held = "SETTINGS_SAVED_ACCESS_HELD"
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	w.failed = &rules.Failure{Code: "WORKSPACE_PATH_REFUSED"}
+	w.recorded["check"] = capability.Recorded{Status: Done, Code: held}
+	expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome, Done, held)
+
+	w, s = opened(t, "ready")
+	delete(w.disk, "/farol-folders/a")
+	w.recorded["withdraw"] = capability.Recorded{Status: Done, Code: held}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, held)
+}

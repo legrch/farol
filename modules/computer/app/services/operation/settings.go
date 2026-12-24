@@ -32,7 +32,7 @@ func (l *Ledger[P]) ReadSettingsEdit(_ context.Context, q ReadSettingsEditQuery[
 	var missing P
 	l.gate.Lock()
 	defer l.gate.Unlock()
-	record := l.records[q.OperationID]
+	record := l.lookup(q.OperationID)
 	if record == missing {
 		return &ReadSettingsEditResult{}, nil
 	}
@@ -68,7 +68,7 @@ func (l *Ledger[P]) SettleSettingsEdit(_ context.Context, cmd SettleSettingsEdit
 	var missing P
 	l.gate.Lock()
 	defer l.gate.Unlock()
-	record := l.records[cmd.OperationID]
+	record := l.lookup(cmd.OperationID)
 	if record == missing {
 		return &SettleSettingsEditResult{}, nil
 	}

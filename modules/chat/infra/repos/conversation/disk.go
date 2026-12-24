@@ -21,13 +21,15 @@ type system struct {
 	renameat func(from int, name string, to int, target string) error
 	unlinkat func(directory int, name string, flags int) error
 	chmod    func(descriptor int, mode uint32) error
+	// moveAside renames an entry within one directory, never over another.
+	moveAside func(directory int, from, to string) error
 }
 
 // File.Sync is used for the record and for its directory: on darwin it flushes
 // the drive cache, as the sync of the TypeScript store does.
 func native() system {
 	return system{
-		openat: unix.Openat, renameat: unix.Renameat, unlinkat: unix.Unlinkat, chmod: unix.Fchmod,
+		openat: unix.Openat, renameat: unix.Renameat, unlinkat: unix.Unlinkat, chmod: unix.Fchmod, moveAside: moveAside,
 		write: (*os.File).Write, sync: (*os.File).Sync, close: (*os.File).Close,
 	}
 }

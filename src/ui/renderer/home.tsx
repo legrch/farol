@@ -16,6 +16,7 @@ import {
   connectorVerificationInFlight,
   everyStepRefusal,
   setupStepCheck,
+  heldSaid,
   setupProves,
   unknownOwner,
 } from "./setup-gate";
@@ -42,6 +43,7 @@ function ConnectionProgress({
   slowDetail = "The current check is still in progress. Your setup remains saved.",
   appChecking,
   checking,
+  waits,
   facade,
 }: {
   title: string;
@@ -49,13 +51,16 @@ function ConnectionProgress({
   slowDetail?: string | undefined;
   appChecking: boolean;
   checking: boolean;
+  /** Farol waits by itself, for as long as ten minutes: nothing is late. */
+  waits: boolean;
   facade: RendererFacade;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
+    if (waits) return;
     const timer = setTimeout(() => setSlow(true), 30_000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [waits]);
   const displayedTitle = slow ? "Taking longer than expected" : title;
   return (
     <section
@@ -357,28 +362,35 @@ export function Home({ snapshot, facade }: Props) {
     appChecking ||
     (checklist.completed && connectionPending);
   const progress =
-    !down && !snapshot.independentSession && (passing || checkingFolders);
+    !down &&
+    !snapshot.independentSession &&
+    (passing || connection.restoring || checkingFolders);
   const [progressTitle, progressDetail] = updating
     ? ["Restarting to update…", "Your saved setup stays in place."]
     : restoring
       ? ["Starting Farol…", "Loading your saved setup and connection."]
-      : appChecking
+      : connection.restoring
         ? [
-            "Checking ChatGPT connection…",
-            "Waiting for ChatGPT to confirm it can reach this Mac.",
+            "Connecting again…",
+            "Farol is restoring your saved connection by itself. Your saved setup stays in place.",
           ]
-        : [
-            connectionPending && !computer.localConnectionCurrent
-              ? "Connecting to this Mac…"
-              : checkingFolders &&
-                  !checking &&
-                  snapshot.connectionChecking !== true
-                ? "Checking workspaces…"
-                : "Checking connection…",
-            checkingFolders
-              ? "Farol is checking folder access. Your saved setup stays in place."
-              : "Checking the local connection. Your saved setup stays in place.",
-          ];
+        : appChecking
+          ? [
+              "Checking ChatGPT connection…",
+              "Waiting for ChatGPT to confirm it can reach this Mac.",
+            ]
+          : [
+              connectionPending && !computer.localConnectionCurrent
+                ? "Connecting to this Mac…"
+                : checkingFolders &&
+                    !checking &&
+                    snapshot.connectionChecking !== true
+                  ? "Checking workspaces…"
+                  : "Checking connection…",
+              checkingFolders
+                ? "Farol is checking folder access. Your saved setup stays in place."
+                : "Checking the local connection. Your saved setup stays in place.",
+            ];
   async function checkNow() {
     const latest = facade.getSnapshot();
     if (
@@ -411,9 +423,50 @@ export function Home({ snapshot, facade }: Props) {
       setChecking(false);
     }
   }
+  const held = heldSaid(snapshot);
+  const [connecting, setConnecting] = useState(false);
+  // The one step where Farol will not connect by itself: a repair of what was
+  // saved. A step that cannot be taken here opens the page that says why.
+  async function connectNow() {
+    const latest = facade.getSnapshot();
+    const review = () =>
+      facade.navigate({ area: "setup", setupStep: "connection" });
+    if (
+      !commandAllowed(
+        latest,
+        "connector.repair",
+        undefined,
+        retainedSetupIntents(facade, latest),
+      ) ||
+      latest.update.phase === "applying"
+    )
+      return review();
+    setConnecting(true);
+    try {
+      const result = await facade.configure(
+        { kind: "connector.repair" },
+        "settings:connector.repair:",
+      );
+      if (result.state !== "applied") review();
+    } finally {
+      setConnecting(false);
+    }
+  }
   return (
     <div className="home-candidate" data-home-view="overview">
       <h1>Home</h1>
+      {held ? (
+        <section
+          className="home-status-card home-health-warning"
+          role="status"
+          aria-label="Access change not recorded"
+        >
+          <div>
+            <h2>Restart Farol</h2>
+            <p>{held}</p>
+          </div>
+        </section>
+      ) : null}
       {snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
@@ -458,50 +511,70 @@ export function Home({ snapshot, facade }: Props) {
           }
           appChecking={appChecking}
           checking={checking}
+          waits={connection.restoring && !updating && !restoring}
           facade={facade}
         />
       ) : !down && problem && !checking && !snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
           aria-label={
-            problem === "signin"
-              ? "Sign-in needs attention"
-              : problem === "folders"
-                ? "Workspace needs attention"
-                : problem === "attachment"
-                  ? "ChatGPT app needs attention"
-                  : "Connection needs attention"
+            connection.notConnected
+              ? "Not connected"
+              : problem === "signin"
+                ? "Sign-in needs attention"
+                : problem === "folders"
+                  ? "Workspace needs attention"
+                  : problem === "attachment"
+                    ? "ChatGPT app needs attention"
+                    : "Connection needs attention"
           }
           role="status"
         >
           <div>
             <h2>
-              {connection.connected ? "Connected" : "Setup complete"}
-              {` · ${problemNames[problem]} needs attention`}
+              {connection.notConnected
+                ? "Not connected"
+                : `${connection.connected ? "Connected" : "Setup complete"} · ${problemNames[problem]} needs attention`}
             </h2>
             <p>
-              {connection.connected
-                ? "The tunnel is live. "
-                : "Your setup is saved. "}
-              {problemCause}
+              {connection.notConnected ? (
+                "Your setup is saved. Farol will not connect by itself now."
+              ) : (
+                <>
+                  {connection.connected
+                    ? "The tunnel is live. "
+                    : "Your setup is saved. "}
+                  {problemCause}
+                </>
+              )}
             </p>
           </div>
-          <button
-            onClick={() => {
-              if (problem === "state") void facade.refresh();
-              else facade.navigate({ area: "setup", setupStep: problem });
-            }}
-          >
-            {problem === "state"
-              ? "Refresh state"
-              : problem === "signin"
-                ? "Review sign-in"
-                : problem === "folders"
-                  ? "Review workspaces"
-                  : problem === "attachment"
-                    ? "Review ChatGPT app"
-                    : "Review connection"}
-          </button>
+          {connection.notConnected ? (
+            <button
+              className="primary"
+              disabled={connecting}
+              onClick={() => void connectNow()}
+            >
+              Connect
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                if (problem === "state") void facade.refresh();
+                else facade.navigate({ area: "setup", setupStep: problem });
+              }}
+            >
+              {problem === "state"
+                ? "Refresh state"
+                : problem === "signin"
+                  ? "Review sign-in"
+                  : problem === "folders"
+                    ? "Review workspaces"
+                    : problem === "attachment"
+                      ? "Review ChatGPT app"
+                      : "Review connection"}
+            </button>
+          )}
         </section>
       ) : !down && !checklist.completed && !checking ? (
         <section className="home-setup-card" aria-labelledby="home-setup-title">

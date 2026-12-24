@@ -26,50 +26,124 @@ describe("operations store", () => {
     ]);
   });
 
-  it("keeps the rows the log sends again as they were", async () => {
-    const row = (n: number, outcome = "done") => ({
-      id: `00000000-0000-4000-8000-00000000000${n}`,
-      at: n,
-      source: "You",
-      kind: "chat.turn",
-      target: {},
-      outcome,
-      code: null,
-      durationMs: 0,
-    });
-    let entries = [row(1), row(2, "pending")];
-    let revision = "r1";
+  it("passes the log's delta to a window that holds what it builds on", async () => {
     const log = fakeOperationsLog();
-    log.intercept = (method, body) =>
-      method !== "operation.log.snapshot"
-        ? undefined
-        : Promise.resolve(
-            answered({
-              revision,
-              unchanged: body.known === revision,
-              // As from the pipe: every answer is new objects.
-              entries: body.known === revision ? [] : structuredClone(entries),
-              diagnostics: { writeFailures: 0 },
-              corruptLines: 0,
-              readIncomplete: false,
-            }),
-          );
     const store = new OperationsStore(() => log.link);
-    const labels = [{ workspaceId: "w1", label: "Project" }];
-    store.setWorkspaceLabels(labels);
-    const first = (await store.snapshot(5000)).entries;
-    // The same names told again change nothing.
-    store.setWorkspaceLabels(structuredClone(labels));
-    const same = (await store.snapshot(5000)).entries;
-    expect(same[0]).toBe(first[0]);
-    expect(same[1]).toBe(first[1]);
+    const record = async () => {
+      store.record(
+        { source: "You", kind: "chat.turn", target: {} },
+        "done",
+        null,
+        0,
+      );
+      await store.flush(5000);
+    };
+    // A delta of fewer parts than rows: two rows stand.
+    await record();
+    await record();
+    const first = await store.view("", 5000);
+    expect((first as unknown as { entries: unknown[] }).entries).toHaveLength(
+      2,
+    );
+    const held = (first as { revision: string }).revision;
+    const same = await store.view(held, 5000);
+    expect(same).toMatchObject({ revision: held });
+    expect(same).not.toHaveProperty("entries");
+    expect(same).not.toHaveProperty("delta");
 
-    entries = [row(1), row(2), row(3)];
-    revision = "r2";
-    const changed = (await store.snapshot(5000)).entries;
-    expect(changed).toEqual(entries);
-    expect(changed[0]).toBe(first[0]);
-    expect(changed[1]).not.toBe(first[1]);
+    await record();
+    const next = await store.view(held, 5000);
+    expect(next).toMatchObject({
+      since: held,
+      delta: [[0, 2], { kind: "chat.turn" }],
+    });
+    expect(next).not.toHaveProperty("entries");
+    // A window that holds anything else is told every row.
+    const other = await store.view("another", 5000);
+    expect((other as unknown as { entries: unknown[] }).entries).toHaveLength(
+      3,
+    );
+    // A row that cannot be read keeps its place and is counted.
+    log.entries.push({ ...log.entries[0]!, id: "not an id", at: Date.now() });
+    const spoilt = await store.view("", 5000);
+    expect((spoilt as unknown as { entries: unknown[] }).entries[3]).toBeNull();
+    expect(spoilt.corruptLines).toBe(1);
+    expect((await store.snapshot(5000)).entries).toHaveLength(3);
+  });
+
+  it("counts rows as resolved only under the names the log says it used", async () => {
+    const log = fakeOperationsLog();
+    const store = new OperationsStore(() => log.link);
+    const names = (...ids: string[]) =>
+      ids.map((workspaceId) => ({ workspaceId, label: `Name ${workspaceId}` }));
+    const record = (workspace: string) =>
+      store.record(
+        {
+          source: "You",
+          kind: "chat.turn",
+          target: { workspace, relativePath: `${workspace}.txt` },
+        },
+        "done",
+        null,
+        0,
+      );
+    type View = {
+      revision: string;
+      entries?: { target: Record<string, unknown> }[];
+    };
+    const view = async (known: string, deadline = 5000) =>
+      (await store.view(known, deadline)) as unknown as View;
+
+    store.setWorkspaceLabels(names("w1"));
+    record("w1");
+    await store.flush(5000);
+    // The log takes the next names, under which it resolves, but cannot save
+    // them.
+    log.intercept = (method, body) =>
+      method === "operation.log.labels"
+        ? Promise.resolve(
+            answered({
+              ...(log.take(method, body) as { data: object }).data,
+              saved: false,
+            }),
+          )
+        : undefined;
+    store.setWorkspaceLabels(names("w1", "w2"));
+    record("w2");
+    await store.flush(5000);
+    const told = await view("");
+    expect(told.entries![1]!.target).toMatchObject({
+      workspace: "Name w2",
+      relativePath: "w2.txt",
+    });
+    // Unsaved names are still the log's: an unchanged read sends no rows.
+    expect(await view(told.revision)).not.toHaveProperty("entries");
+
+    // A workspace is removed, and the read stalls before the log answers.
+    let release!: () => void;
+    const stalled = new Promise<void>((done) => (release = done));
+    log.intercept = (method, body) =>
+      method === "operation.log.snapshot"
+        ? stalled.then(() => log.take(method, body))
+        : undefined;
+    store.setWorkspaceLabels(names("w1"));
+    const fallback = await view(told.revision, 10);
+    expect(fallback.entries!.map((entry) => entry.target)).toEqual([
+      expect.objectContaining({
+        workspace: "Name w1",
+        relativePath: "w1.txt",
+      }),
+      { workspace: "[unknown workspace]" },
+    ]);
+    // Rows resolved here are named, and the same ones are not sent again.
+    expect(fallback.revision).not.toBe(told.revision);
+    expect(await view(fallback.revision, 10)).not.toHaveProperty("entries");
+    release();
+    log.intercept = undefined;
+    const after = await view(fallback.revision);
+    expect(after.entries![1]!.target).toEqual({
+      workspace: "[unknown workspace]",
+    });
   });
 
   it("never sends again a batch whose answer was lost", async () => {

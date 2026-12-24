@@ -56,6 +56,24 @@ func (s *Service) show(check connector.FolderCheck) {
 	s.deps.Desktop.Changed()
 }
 
+// marking reports a connection that the check of the present mark keeps back
+// and that Farol gives back once it passed: the one it stopped for the check, or
+// one that the launch may resume.
+func (s *Service) marking() bool {
+	if s.mark == nil || s.mark.Check != connector.CheckingFolder && s.mark.Check != connector.WaitingFolder {
+		return false
+	}
+	s.mu.lock()
+	launch := s.launch
+	s.mu.unlock()
+	held := s.current()
+	if launch == nil || held == nil || !(s.mark.Restore || launch.PreviousRunClean || launch.Successor) {
+		return false
+	}
+	saved, err := settings.Restorable(held)
+	return err == nil && connector.Resumable(saved)
+}
+
 // drop forgets the mark and its wait.
 func (s *Service) drop() {
 	s.disarm()

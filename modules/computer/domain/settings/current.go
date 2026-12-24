@@ -52,9 +52,9 @@ func marks(before, after *document.Object) bool {
 	return !before.Flag("setup.computer.outcomeUnknown") && after.Flag("setup.computer.outcomeUnknown")
 }
 
-// narrows reports a write that only takes access away: a folder, the right to
+// Narrows reports a write that only takes access away: a folder, the right to
 // write in one, or the commands, with what each of them took with it.
-func narrows(before, after *document.Object) bool {
+func Narrows(before, after *document.Object) bool {
 	commands := after.Text("computer.commands")
 	if commands != before.Text("computer.commands") && commands != "none" ||
 		after.Get("computer.filePolicy") != before.Get("computer.filePolicy") {
@@ -94,7 +94,7 @@ func carried(before, after *document.Object, unstopped bool) (*document.Object, 
 	drained := runtime.Text("state") == "unreachable" && connect.Text("unavailable") == "CONNECTOR_UPDATE_DRAINED"
 	previous := before.Count("computer.generation")
 	generation := after.Count("computer.generation")
-	taken := (unstopped || Uncertain(before)) && narrows(before, after)
+	taken := (unstopped || Uncertain(before)) && Narrows(before, after)
 	if !taken && (!marks(before, after) && !drained || string(choices(before)) != string(choices(after))) ||
 		generation == previous || runtime == nil || runtime.Count("computerGeneration") != previous {
 		return after, nil

@@ -30,11 +30,15 @@ const (
 
 // The codes of the answers, as the desktop has always spelled them.
 const (
-	codeUnavailable   = "SETTINGS_UNAVAILABLE"
-	codeInvalid       = "SETTINGS_INPUT_INVALID"
-	codeIncomplete    = "SETUP_INCOMPLETE"
-	codeAuthority     = "AUTHORITY_CHANGE_IN_PROGRESS"
-	codeWriteFailed   = "SETTINGS_WRITE_FAILED"
+	codeUnavailable = "SETTINGS_UNAVAILABLE"
+	codeInvalid     = "SETTINGS_INPUT_INVALID"
+	codeIncomplete  = "SETUP_INCOMPLETE"
+	codeAuthority   = "AUTHORITY_CHANGE_IN_PROGRESS"
+	codeWriteFailed = "SETTINGS_WRITE_FAILED"
+	// What a saved write which only takes away says where the withdrawal before
+	// it failed: the engine serves nothing, or cannot say even that.
+	codeHeld          = "SETTINGS_SAVED_ACCESS_HELD"
+	codeServed        = "SETTINGS_SAVED_ACCESS_UNPROVEN"
 	codeReadFailed    = "SETTINGS_READ_FAILED"
 	codeUncertain     = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
 	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
@@ -75,8 +79,9 @@ type Outcome struct {
 	Document *document.Object
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
-	// Error and Served belong to that same state.
+	// Error, Held and Served belong to that same state.
 	Error  string
+	Held   string
 	Served peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -121,8 +126,11 @@ type Service struct {
 	served peer.Served
 	held   *document.Object
 	fault  string
-	floor  uint64
-	fenced bool
+	// holding says that a reduction was saved over a withdrawal that failed: the
+	// code of that answer, shown until this engine ends.
+	holding string
+	floor   uint64
+	fenced  bool
 	// sequence counts the states shown; changed is closed at each one.
 	sequence uint64
 	changed  chan struct{}
@@ -150,6 +158,10 @@ type Service struct {
 	// document held is then only what is shown.
 	unread bool
 	cut    *cut
+	// doubted is the failure of a withdrawal that the protected state may or
+	// may not hold. No serving call is made after it; the engine's own hold
+	// stands, and what only takes away is still saved.
+	doubted error
 }
 
 // cut is the one withdrawal a fence makes, with its answer.
@@ -189,6 +201,7 @@ type SnapshotQuery struct{}
 type SnapshotResult struct {
 	Document *document.Object
 	Error    string
+	Held     string
 	Sequence uint64
 	Served   peer.Served
 }
@@ -204,9 +217,9 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 // its place in the order of shown states. The caller holds mu.
 func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return &SnapshotResult{Error: s.fault, Sequence: s.sequence, Served: s.served}
+		return &SnapshotResult{Error: s.fault, Held: s.holding, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
@@ -229,7 +242,7 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Served: shown.Served}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -257,6 +258,41 @@ func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
 	}
 	e.refused("computer.connector.health", health, "")
 	e.end(t)
+}
+
+// The engine that follows a killed one has a fresh session: it owned no tunnel
+// before it. A start whose doctor fails leaves its connector session open with
+// no tunnel, and the repair halts that session without the ordinary Stop of the
+// client. The endpoint's directory goes with the session all the same.
+func TestARepairInAFreshSessionTakesTheEndpointsDirectory(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if resumed := next.resumes("launch", false); resumed.Status != "done" || value(resumed.Outcome) != "skipped" {
+		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
+	}
+	sick := filepath.Join(fx.home, sickName)
+	must(t, os.WriteFile(sick, nil, 0600))
+	if got := next.starts("start", "owner"); got == "done" {
+		t.Fatal("the start over a failing doctor:", got)
+	}
+	contracts := fx.contracts(t)
+	private := filepath.Dir(contracts[len(contracts)-1])
+	_, err := os.Lstat(private)
+	must(t, err)
+	must(t, os.Remove(sick))
+	if got := next.starts("repair", "again"); got != "done" {
+		t.Fatal("the repair:", got)
+	}
+	if _, err := os.Lstat(private); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("the halted session's directory stayed", private, err)
+	}
+	next.end(t)
 }
 
 // serving is a run whose connector serves one approved folder.

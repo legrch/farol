@@ -5,17 +5,21 @@ package mutation
 import (
 	"bytes"
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -672,6 +676,15 @@ func historyCorpora(t *testing.T) []historyCorpus {
 		return found
 	}
 	corpora := []historyCorpus{{"valid", selection, clone()}}
+	// A cleanup of one scratch file asks for the write it undoes, which the
+	// qualifier does not keep.
+	for _, part := range []string{"", "file", "creation"} {
+		name := "valid-file-cleanup"
+		if part != "" {
+			name = "file-cleanup-without-" + part
+		}
+		corpora = append(corpora, historyCorpus{name, selection, append(clone(), fileCleanupHistory(t, part)...)})
+	}
 	entries := clone()
 	corpora = append(corpora, historyCorpus{"unsettled-write", selection, append(entries, unsettledWrite(t))})
 	foreign := selection
@@ -739,8 +752,9 @@ func TestHistoryQualifierMatchesOnePassOriginalInAnyOrder(t *testing.T) {
 					t.Fatalf("order %d: got %q, one pass gave %q", n, got, want)
 				}
 			}
-			if corpus.name == "valid" && want != "unknown=false ok" || corpus.name == "unsettled-write" && want != "unknown=true ok" ||
-				corpus.name != "valid" && corpus.name != "unsettled-write" && !strings.Contains(want, "COMPUTER_MUTATION_STORE_NOT_PRESERVED") {
+			valid := strings.HasPrefix(corpus.name, "valid")
+			if valid && want != "unknown=false ok" || corpus.name == "unsettled-write" && want != "unknown=true ok" ||
+				!valid && corpus.name != "unsettled-write" && !strings.Contains(want, "COMPUTER_MUTATION_STORE_NOT_PRESERVED") {
 				t.Fatalf("corpus %s reached an unexpected original verdict: %s", corpus.name, want)
 			}
 		})
@@ -1172,4 +1186,154 @@ func TestFreshHistoryAndStagingBaselineFollowRetainedWrites(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fileCleanupHistory is a scratch folder, the file written into it and the
+// cleanup of that file, without the one named.
+func fileCleanupHistory(t *testing.T, without string) []settledBytes {
+	t.Helper()
+	creation, file, inventory := fileCleanupFixture(t)
+	cleanup, err := domain.RestoreScratchFileCleanup(*inventory, domain.Completed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creationKey, creationErr := recordKey(creation.Binding().Identity)
+	fileKey, fileErr := recordKey(file.Binding().Identity)
+	cleanupKey, cleanupErr := scratchCleanupKey(creation.Binding().Identity)
+	creationRaw, a := encode(creation)
+	fileRaw, b := encode(file)
+	cleanupRaw, c := encodeScratchFileCleanup(cleanup)
+	if err := errors.Join(creationErr, fileErr, cleanupErr, a, b, c); err != nil {
+		t.Fatal(err)
+	}
+	out := []settledBytes{{key: cleanupKey, raw: cleanupRaw}}
+	if without != "file" {
+		out = append(out, settledBytes{key: fileKey, raw: fileRaw})
+	}
+	if without != "creation" {
+		out = append(out, settledBytes{key: creationKey, raw: creationRaw})
+	}
+	return out
+}
+
+// A fresh start opens every record once. Only the write a file cleanup asks for
+// is read a second time.
+func TestFreshHistoryReadsEachRecordOnce(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 900)
+	added := fileCleanupHistory(t, "")
+	entries = append(entries, added...)
+	r, _ := freshStoreOver(t, selection, entries)
+	// Records that changed just before the start are read again.
+	time.Sleep(2 * stampMargin)
+	var mu sync.Mutex
+	opened := map[string]int{}
+	r.disk.(*disk).opened = func(key string) {
+		mu.Lock()
+		defer mu.Unlock()
+		opened[key]++
+	}
+	if unknown, err := r.FreshHistory(context.Background(), true, selection); err != nil || unknown {
+		t.Fatalf("unknown=%v err=%v", unknown, err)
+	}
+	asked := added[1].key
+	for _, entry := range entries {
+		want := 1
+		if entry.key == asked {
+			want = 2
+		}
+		if opened[entry.key] != want {
+			t.Fatalf("record %s was opened %d times, want %d", entry.key, opened[entry.key], want)
+		}
+	}
+	if len(opened) != len(entries) {
+		t.Fatalf("%d records opened of %d", len(opened), len(entries))
+	}
+}
+
+// Settled history leaves the qualifier nothing to hold but its keys: what stays
+// is what a later check asks for, the unfinished processes here.
+func TestHistoryQualifierKeepsOnlyWhatALaterCheckAsksFor(t *testing.T) {
+	selection, entries := settledHistoryFixture(t, 90)
+	q, err := newHistoryQualifier(context.Background(), selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if err := q.add(entry.key, entry.raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := len(q.claims) + len(q.chunks) + len(q.scratchParents) + len(q.cleanupChildren) + len(q.fileCleanupChildren) + len(q.selfTestParents) + len(q.selfTestMarkers)
+	if held != 0 || len(q.reservations) != 30 || len(q.seen) != len(entries) {
+		t.Fatalf("held=%d reservations=%d seen=%d of %d", held, len(q.reservations), len(q.seen), len(entries))
+	}
+}
+
+// The counts a start is timed at, off unless asked for: the large ones take
+// minutes to write.
+var freshScale = flag.String("fresh-scale", "", "record files to time a fresh start over, comma separated")
+
+func TestFreshStartAtScale(t *testing.T) {
+	for _, field := range strings.FieldsFunc(*freshScale, func(r rune) bool { return r == ',' }) {
+		files, err := strconv.Atoi(field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(field, func(t *testing.T) { timeFreshStart(t, files) })
+	}
+}
+
+func timeFreshStart(t *testing.T, files int) {
+	// A third each of reservations, settled writes and commands with their two
+	// output chunks: five files to every three records.
+	selection, entries := buildSettledHistory(t, files*3/5)
+	written, size := len(entries), 0
+	for _, entry := range entries {
+		size += len(entry.raw)
+	}
+	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	entries = nil
+
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	var peak atomic.Uint64
+	done := make(chan struct{})
+	var sampled sync.WaitGroup
+	sampled.Go(func() {
+		tick := time.NewTicker(20 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			var now runtime.MemStats
+			runtime.ReadMemStats(&now)
+			peak.Store(max(peak.Load(), now.HeapAlloc))
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+		}
+	})
+	// What the fixture wrote reaches the disk first, so that its write-back does
+	// not run under the clock.
+	unix.Sync()
+	var took [2]time.Duration
+	for n := range took {
+		started := time.Now()
+		r, err := New(context.Background(), root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.FreshHistory(context.Background(), true, selection); err != nil {
+			t.Fatal(err)
+		}
+		r.StagingBaseline(context.Background(), selection)
+		took[n] = time.Since(started)
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(done)
+	sampled.Wait()
+	t.Logf("SCALE files=%d bytes=%d start=%s again=%s heapBefore=%dMiB heapPeak=%dMiB", written, size, took[0], took[1], before.HeapAlloc>>20, peak.Load()>>20)
 }

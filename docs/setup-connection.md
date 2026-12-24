@@ -32,7 +32,7 @@ The three cards show **Create a tunnel → Create a key → Copy both here**. Se
 3. In the same organization's API keys, create a key named **Farol** with **Restricted** permissions. Allow **Tunnels: Read and Use**. Copy the key when it is shown.
 4. Enter the **Tunnel ID** and **Key** in Farol, then choose **Connect** once.
 
-Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. This is a local connection check; the next step separately verifies access from ChatGPT.
+Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. After a restart Farol restores the saved connection by itself and says **Connecting again…**; where it will not, it says **Not connected**, and **Connect** is the one step. This is a local connection check; the next step separately verifies access from ChatGPT.
 
 A saved key is never read back into the form. The field clears on submission. For a returning profile, leave the field empty to use the saved key; enter a replacement only when details need to change. Connect uses the existing stop operation before replacing details on a running connection.
 

@@ -67,6 +67,10 @@ func (a *Attempt) Workspace() string  { return a.workspace }
 func (a *Attempt) Path() string       { return a.path }
 func (a *Attempt) Generation() uint64 { return a.generation }
 
+// Unran reports an attempt that ended without ever having an engine, so the
+// journal holds nothing of it.
+func (a *Attempt) Unran() bool { return a != nil && a.service == nil }
+
 // Service is the attempt's engine, nil for none or a nil attempt.
 func (a *Attempt) Service() *ConnectorService {
 	if a == nil {
@@ -185,8 +189,6 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 			owns := run != nil && run.Owns() && run.Generation == generation
 			staging := run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
-			// The ceiling stays until mutation-history retention (doc 39)
-			// bounds the on-disk inventory.
 			return ledger.AdmitConnectorMutation(*held.State(), staging, exists, held.Len())
 		}})
 	switch {

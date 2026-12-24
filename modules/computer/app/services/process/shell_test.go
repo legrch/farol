@@ -30,6 +30,7 @@ type recordDouble struct {
 	pending, settled bool
 	failure          error
 	owner            *repo.RunToken
+	rested           bool
 }
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
@@ -69,7 +70,7 @@ func (h ledgerHeld) Entry(id string) ledger.Entry {
 	if r == nil {
 		return ledger.Entry{Missing: true}
 	}
-	entry := ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled)}
+	entry := ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested, Rested: r.rested}
 	if r.attempt != nil {
 		p := r.attempt.Process()
 		entry.Process = &p

@@ -30,7 +30,7 @@ func (r *Repository) Load(ctx context.Context) (*conversation.Record, error) {
 	switch {
 	case errors.Is(err, unix.ENOENT):
 		return nil, nil
-	case errors.Is(err, unix.ELOOP):
+	case errors.Is(err, unix.ELOOP), errors.Is(err, unix.EACCES):
 		return nil, repo.ErrSavedConversationUnsafe
 	case err != nil:
 		return nil, err

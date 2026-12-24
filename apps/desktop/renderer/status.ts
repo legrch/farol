@@ -38,3 +38,14 @@ export const unavailableConnectionStatus: ConnectionStatusView = Object.freeze({
   delivery: "External attachment has not been confirmed.",
   attention: true,
 });
+
+// What this core observes of the connector: the one ground for "Connected". A
+// runtime saved as ready is what Farol wants to restore, no more. While it
+// restores or waits to, the window says that it is connecting again.
+export const ConnectionRuntimeSchema = z.enum([
+  "running",
+  "resuming",
+  "restoring",
+  "stopped",
+]);
+export type ConnectionRuntime = z.infer<typeof ConnectionRuntimeSchema>;
