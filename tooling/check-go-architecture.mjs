@@ -772,7 +772,7 @@ function moduleReports(file, tokens, functions, dependencies, report) {
   )?.alias;
   if (inPorts(file))
     portShapeReports(file, tokens, functions, errorsName, report);
-  if (file.split("/")[2] === "app")
+  if (inEngine(file).split("/")[2] === "app")
     formatReports(file, tokens, dependencies, report);
   errorTextReports(file, tokens, functions, report);
   if (errorsName)
@@ -1166,7 +1166,10 @@ function classify(directory) {
   const own = inEngine(directory).split("/");
   if (inEngine(directory) === "cmd/farol") return { kind: "cmd" };
   // The root transport is the last one; shared code holds no other.
-  if (parts[0] === "pkg" && parts.includes("transport"))
+  if (
+    (parts[0] === "pkg" || inside(directory, kernelRoot)) &&
+    parts.includes("transport")
+  )
     return { kind: "unclassified" };
   // Fixed development launcher utility; it has no application-module access.
   if (directory === "cmd/dev") return { kind: "devtool" };

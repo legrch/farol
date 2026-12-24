@@ -83,6 +83,7 @@ const typescript = [
 // Trees invented by a test, and rules: a path that no file has is meant all the
 // same.
 const invented = [
+  "docs/tools/test_check.py",
   "AGENTS.md",
   "docs/architecture.md",
   "tests/architecture/go-architecture.test.ts",
@@ -178,6 +179,10 @@ const edits = {
     ],
   ],
 };
+// The bare name of the package in the import pairs of the checker's own test,
+// which also lists `"boot"` as a scope.
+const pairs = "tests/architecture/go-architecture.test.ts";
+const pair = /(?<=[[(]|[,+] |\n {6})"boot"/gu;
 // The same for a text that may stand in any Go file, or in none: a test that
 // walks the shared packages from the engine still reads the kernel.
 const anywhere = [
@@ -312,6 +317,7 @@ function rewrite(file, text) {
           parts,
           (_, modules, cmd) => `"apps", "engine", "${modules ?? cmd}", `,
         );
+      if (file === pairs) text = text.replace(pair, `"${engine}/boot"`);
       if (file.endsWith(".go"))
         for (const [from, to] of anywhere) text = text.replaceAll(from, to);
     }
