@@ -200,8 +200,9 @@ application or its Go core:
 | `chatgpt-clipboard`     | the production clipboard permission handlers                          |
 | `chatgpt-update-idle`   | the update idle probe, the composer scripts and the update-time close |
 
-Three rows of `chatgpt-clipboard` do not run on Linux and are reported as
-`not-run`. A permission query and a delayed write need a document that has lost
+Three rows of `chatgpt-clipboard` do not run on Linux. They are reported as
+`not-run`, and the log names each with its reason on a `LINUX_ELECTRON_NOT_RUN`
+line, which a passing lane keeps. A permission query and a delayed write need a document that has lost
 focus, which a hidden window cannot without a window manager. A Copy click in a
 frame of a foreign origin does not arrive under offscreen rendering; the same
 frame's permission query still has to be denied there.

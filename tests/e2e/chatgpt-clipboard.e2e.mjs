@@ -29,7 +29,7 @@ import { build } from "esbuild";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { ELECTRON_RUNTIME } from "../../tooling/runtime-contract.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
-import { displayEnvironment } from "../support/electron.mjs";
+import { displayEnvironment, notRunLine } from "../support/electron.mjs";
 
 // Serialized into the fixture bundle. Dependencies are explicit, and normal
 // product main, persistent partitions and live provider code are never started.
@@ -694,7 +694,8 @@ const report = {
     "Not live ChatGPT Copy response, selectors, product composition, package or installed acceptance",
     "Permission request boundary calls are explicit policy witnesses; queries/buttons are real Chromium calls",
     "Offscreen native WebContentsView with trusted inspector input; not physical window/compositor or live UI proof",
-    "No focus emulation; inability to lose document focus blocks the background copy row",
+    "No focus emulation; inability to lose document focus blocks the background rows on macOS and leaves them not-run on Linux",
+    "The Copy click in a foreign-origin frame is not-run on Linux, where it does not reach that frame offscreen",
     "OS writes blocked when clipboard is nonempty; no owner payload exported",
   ],
   mode,
@@ -905,6 +906,16 @@ try {
   process.removeListener("SIGINT", signal);
   process.removeListener("SIGTERM", signal);
   process.stdout.write(`${report.status}: ${receiptPath}\n`);
+  process.stdout.write(
+    notRunLine(
+      (report.native?.rows ?? [])
+        .filter((row) => row.status === "not-run")
+        .map((row) => ({
+          name: row.name,
+          reason: row.reason ?? row.observation.reason,
+        })),
+    ),
+  );
   // A hosted log keeps only the output, so a failure says why there.
   if (report.status === "failed" || report.status === "native-gate-blocked")
     process.stderr.write(

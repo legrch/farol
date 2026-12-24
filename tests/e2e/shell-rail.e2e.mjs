@@ -660,8 +660,14 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   report.cleanup = "owned Electron exited 0; disposable profile removed";
 } catch (error) {
   if (page) {
-    console.error(await page.locator("body").innerText());
-    // A screenshot that fails here must not replace the failure it pictures.
+    // Neither a dead page nor a failed screenshot may replace the failure that
+    // they describe.
+    console.error(
+      await page
+        .locator("body")
+        .innerText()
+        .catch((cause) => cause.message),
+    );
     await page
       .screenshot({ path: path.join(output, "failure.png") })
       .catch((cause) => console.error(cause.message));
