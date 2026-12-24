@@ -233,7 +233,7 @@ describe("Route B and context host wiring in main", () => {
       "owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,",
     );
     expect(threadFlat).toContain(
-      'deleteContext: (taskId) => { // A store this launch left alone keeps what it holds. if (contextHost.recovery.get()?.status === "untouched") { return Promise.resolve("none"); } // Without Go\'s context owner nothing shows the context is gone. const controller = contextHost.controller.get(); return controller ? controller.delete(taskId, contextModel) : Promise.resolve("failed"); },',
+      'deleteContext: async (taskId) => { // Without Go\'s context owner nothing shows the context is gone. const controller = await contextHost.contextOfClosedTask(); return controller ? controller.delete(taskId, contextModel) : "failed"; },',
     );
   });
 
