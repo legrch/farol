@@ -69,14 +69,7 @@ func (m *machine) approve() {
 	t := m.t
 	t.Helper()
 	m.engine.push()
-	device, inode := identity(m)
-	root, label, access := m.project, "Project", "write"
-	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
-		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
-			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label, Identity: &wire.FolderRootIdentity{Device: device, Inode: inode}}}}, "add-folder")
-	if m.folder = text(added.WorkspaceId); added.Status != "done" || m.folder == "" {
-		t.Fatal("the folder ", added.Status, " ", text(added.Code))
-	}
+	m.addFolder("Project", "add-folder")
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": "workspace"})
 	selected := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.change", "SettingsDocumentAnswer",
 		*asked("", "selectClient", map[string]any{"executablePath": m.tunnel.Path, "executableSha256": m.tunnel.Sha256, "version": "1.0.0",
@@ -86,6 +79,19 @@ func (m *machine) approve() {
 	}
 	m.selectCodex("1.2.3")
 	m.route(time.Hour)
+}
+
+// addFolder is the owner picking the project's folder.
+func (m *machine) addFolder(label, operation string) {
+	m.t.Helper()
+	device, inode := identity(m)
+	root, access := m.project, "write"
+	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
+		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
+			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label, Identity: &wire.FolderRootIdentity{Device: device, Inode: inode}}}}, operation)
+	if m.folder = text(added.WorkspaceId); added.Status != "done" || m.folder == "" {
+		m.t.Fatal("the folder ", added.Status, " ", text(added.Code))
+	}
 }
 
 // selectCodex records the Codex of that version, which the owner chose, with what

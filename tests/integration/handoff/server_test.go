@@ -29,11 +29,18 @@ type appServer struct {
 	// The host facts it reports. Set them before the first connection.
 	home, projectID, projectPath, model, effort string
 
-	listener net.Listener
+	socket   string
+	released chan struct{} // closed when the test is over
 	serving  sync.WaitGroup
 
-	mu      sync.Mutex
-	open    map[net.Conn]*peer
+	mu       sync.Mutex
+	listener net.Listener // nil while Codex is gone
+	open     map[net.Conn]*peer
+	// stalled is open while Codex answers nothing, changed rewrites the results
+	// of a method, and others are further projects with their folders.
+	stalled chan struct{}
+	changed map[string]func(map[string]any)
+	others  map[string]string
 	threads []*thread
 	counts  map[string]int // every mutation that reached the server
 	listed  int            // every page of items that was asked for
@@ -84,14 +91,28 @@ type delayed struct{ arrived, release, applied chan struct{} }
 
 func serve(t *testing.T, socket string, s *appServer) {
 	t.Helper()
-	listener, err := net.Listen("unix", socket)
+	s.socket, s.open, s.released = socket, map[net.Conn]*peer{}, make(chan struct{})
+	s.seen = map[string]int{}
+	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
+	s.changed, s.others = map[string]func(map[string]any){}, map[string]string{}
+	t.Cleanup(func() {
+		close(s.released)
+		s.exit()
+		s.serving.Wait()
+	})
+	s.listen(t)
+}
+
+// listen is Codex at its socket: at first, and when it is back after exit.
+func (s *appServer) listen(t *testing.T) {
+	t.Helper()
+	listener, err := net.Listen("unix", s.socket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.listener, s.open = listener, map[net.Conn]*peer{}
-	s.seen = map[string]int{}
-	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
-	released := make(chan struct{})
+	s.mu.Lock()
+	s.listener = listener
+	s.mu.Unlock()
 	s.serving.Add(1)
 	go func() {
 		defer s.serving.Done()
@@ -109,16 +130,23 @@ func serve(t *testing.T, socket string, s *appServer) {
 			go func() {
 				defer s.serving.Done()
 				defer s.forget(p)
-				s.converse(p, released)
+				s.converse(p, s.released)
 			}()
 		}
 	}()
-	t.Cleanup(func() {
-		close(released)
+}
+
+// exit is Codex leaving: its socket goes and every connection ends. What it knows
+// of its threads stays, as on its disk.
+func (s *appServer) exit() {
+	s.mu.Lock()
+	listener := s.listener
+	s.listener = nil
+	s.mu.Unlock()
+	if listener != nil {
 		_ = listener.Close()
-		s.disconnect()
-		s.serving.Wait()
-	})
+	}
+	s.disconnect()
 }
 
 func (s *appServer) forget(p *peer) {
@@ -165,9 +193,16 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 			continue // a notification: "initialized"
 		}
 		s.mu.Lock()
-		late := s.delays[message.Method]
+		late, stalled := s.delays[message.Method], s.stalled
 		delete(s.delays, message.Method)
 		s.mu.Unlock()
+		if stalled != nil {
+			select {
+			case <-stalled:
+			case <-released:
+				return
+			}
+		}
 		if late != nil {
 			close(late.arrived)
 			select {
@@ -186,7 +221,12 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 		} else {
 			reply["result"] = result
 		}
+		// What is told of a start is what Codex did, whatever its reply says.
+		started := result["turn"]
 		s.mu.Lock()
+		if change := s.changed[message.Method]; change != nil && err == nil {
+			change(result)
+		}
 		held, dropped := s.holds[message.Method], s.drops[message.Method]
 		delete(s.holds, message.Method)
 		delete(s.drops, message.Method)
@@ -217,7 +257,7 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 			return
 		}
 		if message.Method == "turn/start" && err == nil {
-			s.tell("turn/started", message.Params["threadId"], result["turn"])
+			s.tell("turn/started", message.Params["threadId"], started)
 		}
 	}
 }
@@ -248,9 +288,13 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		return page(params, []any{map[string]any{"id": "catalogue-" + s.model, "model": s.model, "displayName": "Stand-in model", "hidden": false,
 			"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": s.effort}}, "defaultReasoningEffort": s.effort}}), nil
 	case "project/list":
-		return page(params, []any{map[string]any{"id": s.projectID, "roots": []any{map[string]any{"path": s.projectPath}}}}), nil
+		projects := []any{map[string]any{"id": s.projectID, "roots": []any{map[string]any{"path": s.projectPath}}}}
+		for _, id := range slices.Sorted(maps.Keys(s.others)) {
+			projects = append(projects, map[string]any{"id": id, "roots": []any{map[string]any{"path": s.others[id]}}})
+		}
+		return page(params, projects), nil
 	case "thread/start":
-		if text("projectId") != s.projectID {
+		if _, other := s.others[text("projectId")]; !other && text("projectId") != s.projectID {
 			return nil, errors.New("unknown project")
 		}
 		kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[text("sandbox")]
@@ -420,6 +464,35 @@ func (s *appServer) delay(method string) (arrived <-chan struct{}, run func()) {
 		close(late.release)
 		<-late.applied
 	})
+}
+
+// hang has Codex answer and do nothing until resume is called.
+func (s *appServer) hang() (resume func()) {
+	stalled := make(chan struct{})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stalled = stalled
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		s.stalled = nil
+		s.mu.Unlock()
+		close(stalled)
+	})
+}
+
+// newer has every result of method rewritten by change, as a newer protocol
+// would shape it. A nil change ends that.
+func (s *appServer) newer(method string, change func(map[string]any)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changed[method] = change
+}
+
+// add is one more project of the owner's in Codex.
+func (s *appServer) add(projectID, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.others[projectID] = path
 }
 
 // startByHand is the owner starting a turn of a thread in Codex itself.
