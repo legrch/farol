@@ -60,7 +60,7 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	e.publish("publish")
 	e.connects("connect")
 	e.linked("resumed")
-	e.quitsFresh(client)
+	e.quits(client)
 
 	clean := wire.ComputerResumeLaunch{PreviousRunClean: true}
 	held := fx.next(t, client)

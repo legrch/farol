@@ -25,7 +25,7 @@
   },
   {
     "step": "force-quit",
-    "about": "A start after a force quit: Farol will not resume by itself",
+    "about": "A start after a force quit: nothing is resumed by itself",
     "startupChecking": false,
     "observed": { "running": false, "starting": false, "restoring": false },
     "link": "stopped",
