@@ -430,7 +430,7 @@ export function setupStepCheck(
     : connector?.runtime?.state === "outcome_unknown"
       ? `Farol cannot tell whether the last connection is still running. ${step === "connection" ? "Choose Disconnect to end it, then connect again." : "Open Connect this Mac and choose Disconnect."}`
       : owner && owner !== step
-        ? `${unconfirmedElsewhere[owner]} has no confirmed result. Open ${ownerName} and refresh its status; do not repeat it.`
+        ? `${unconfirmedElsewhere[owner]} could not be confirmed. Open ${ownerName} and refresh its status; do not repeat it.`
         : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`;
   const cause = marked
     ? checking
