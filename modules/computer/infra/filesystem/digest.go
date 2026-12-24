@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // Digester implements the active JSON.stringify fingerprint, including raw
@@ -116,33 +117,6 @@ func (Digester) Digest(input client.MutationDigestInput) (string, error) {
 	return payloadHash([]byte(b.String())), nil
 }
 func payloadHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
-func quoteJS(b *strings.Builder, text string) {
-	const digits = "0123456789abcdef"
-	b.WriteByte('"')
-	for _, r := range text {
-		switch r {
-		case '"', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			if r < 32 {
-				b.WriteString(`\u00`)
-				b.WriteByte(digits[r>>4])
-				b.WriteByte(digits[r&15])
-			} else {
-				b.WriteRune(r)
-			}
-		}
-	}
-	b.WriteByte('"')
-}
+
+// quoteJS is JSON.stringify of a string.
+func quoteJS(b *strings.Builder, text string) { b.Write(codec.Quote(nil, text)) }
