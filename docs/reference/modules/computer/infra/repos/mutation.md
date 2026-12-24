@@ -98,9 +98,9 @@ before, with every entry where it was.
 
 - **One name** (a replacement not yet renamed, or a first publication not yet
   linked): the file moves, under its own name and without replacing anything, to
-  `mutations-leftovers/`, a private (0700) directory beside `mutations/`,
-  created for the first file that moves into it. Both directories are synced.
-  Its bytes are kept.
+  `computer-leftovers/`, a private (0700) directory in the desktop's state
+  directory, created for the first file that moves into it. Both directories are
+  synced. Its bytes are kept.
 - **Two names** (linked, the stage name not yet removed): only the stage name is
   removed. Moving it would leave the record with two links, which no reader
   accepts; the bytes stay in the published record.
@@ -109,7 +109,16 @@ A move that is refused or not confirmed refuses the start with
 `FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED` and
 `COMPUTER_MUTATION_STORE_NOT_SETTLED`. A kill between any two steps leaves a
 store the next fresh start settles. Nothing reads or removes
-`mutations-leftovers/`.
+`computer-leftovers/`.
+
+A stage file is kept because it can be the only copy of something: the result of
+a command or an edit that ran and was never published, or a piece of a command's
+output. It never holds the owner's files. It is kept outside the profile because
+the previous release, to which an update can be rolled back, inspects the
+Computer root, the journal and the profile by their exact names and lists nothing
+beside them. The state directory is two above a Computer root the product laid
+out (`go-core/computer`). A root anywhere else has none: nothing is written above
+it and the start refuses with the stage file where it is.
 
 A kill while a command's output is saved also leaves published chunks that no
 terminal result names. The history qualifier admits such a chunk only under its
@@ -124,9 +133,7 @@ nothing calls yet) are unchanged and refuse an unnamed chunk.
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.
 The folder journal reads only `mutations/` and refuses while the stage file of
-the record it wants is there. Chat's closed-host recovery inventory of the
-Computer root admits exactly that one name beside its own, only as a private
-directory, and never reads it.
+the record it wants is there.
 
 ## Preselected owner Completed observation
 

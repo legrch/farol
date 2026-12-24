@@ -13,9 +13,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// asideName is the private directory beside mutations/ that keeps the stage
-// files a dead writer left. No journal reader lists it.
-const asideName = "mutations-leftovers"
+// asideName is the private directory in the desktop's state directory that keeps
+// the stage files a dead writer left. It lies outside the profile: the previous
+// release inspects the Computer root, the journal and the profile by their exact
+// names, and lists nothing beside them. No reader lists it.
+const asideName = "computer-leftovers"
 
 // stageMark is what stage puts between a record key and its random suffix.
 const stageMark = ".tmp-"
@@ -140,9 +142,18 @@ func (d *disk) stageFile(name string) (unix.Stat_t, bool) {
 		s.Size <= maxRecordBytes && (s.Nlink == 1 || s.Nlink == 2)
 }
 
-// aside opens the directory beside the journal, creating it on first use.
+// aside opens the directory in the desktop's state directory, creating it on
+// first use. The product lays a Computer root out at <state>/go-core/computer. A
+// root anywhere else has no such place, and nothing is written above it.
 func (d *disk) aside() (int, error) {
-	root := d.pins[len(d.pins)-2].fd
+	// The pins run from / through the state directory, the profile and the
+	// Computer root to the journal.
+	computer := len(d.pins) - 2
+	if computer < 3 || d.pins[computer].name != "computer" || d.pins[computer-1].name != "go-core" ||
+		!descriptor.Private(d.pins[computer-2].initial, unix.S_IFDIR, 0700, d.root.OwnerUID) {
+		return -1, unavailable()
+	}
+	root := d.pins[computer-2].fd
 	if err := unix.Mkdirat(root, asideName, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
 		return -1, unknown()
 	}
@@ -151,8 +162,8 @@ func (d *disk) aside() (int, error) {
 		return -1, unavailable()
 	}
 	s, err := descriptor.Stat(fd)
-	// The root is synced also when the directory was there: the run that made it
-	// may have ended before its own sync.
+	// The state directory is synced also when the directory was there: the run
+	// that made it may have ended before its own sync.
 	if err != nil || !descriptor.Private(s, unix.S_IFDIR, 0700, d.root.OwnerUID) || s.Dev != d.pins[len(d.pins)-1].initial.Dev || unix.Fsync(root) != nil {
 		_ = unix.Close(fd)
 		return -1, unavailable()
@@ -161,7 +172,7 @@ func (d *disk) aside() (int, error) {
 }
 
 // setAside takes each leftover out of the journal. A file of one name moves to
-// the directory beside the journal. A second name of a published record is only
+// the directory in the state directory. A second name of a published record is only
 // removed: moving it would keep the record's second link, and the bytes stay
 // where they were published. The directory is made for the first file that moves
 // into it. Every step leaves a store the next start settles.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,10 +30,33 @@ type killedStore struct {
 	raw       []byte
 }
 
+// installedStore is an empty journal whose Computer root lies under the given
+// directories of a private parent. The product's is state/go-core/computer.
+func installedStore(t *testing.T, names ...string) Root {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(names, "mutations") {
+		path = filepath.Join(path, name)
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path = filepath.Dir(path)
+	write(t, filepath.Join(path, writerName), nil, 0600)
+	var found unix.Stat_t
+	if err := unix.Lstat(path, &found); err != nil {
+		t.Fatal(err)
+	}
+	return Root{Path: path, Device: uint64(found.Dev), Inode: found.Ino, OwnerUID: found.Uid}
+}
+
 func killed(t *testing.T) *killedStore {
 	t.Helper()
 	_, _, prepared := connectorV3Fixture(t)
-	root, _, _, _ := settledNativeFixtureForRecords(t, SettledSelection{}, nil, nil)
+	root := installedStore(t, "state", "go-core", "computer")
 	raw, err := encode(prepared)
 	if err != nil {
 		t.Fatal(err)
@@ -48,8 +72,14 @@ func killed(t *testing.T) *killedStore {
 func (s *killedStore) journal(name string) string {
 	return filepath.Join(s.root.Path, "mutations", name)
 }
+
+// state is the desktop's state directory, two above the Computer root.
+func (s *killedStore) state() string { return filepath.Dir(filepath.Dir(s.root.Path)) }
+func (s *killedStore) directory() string {
+	return filepath.Join(s.state(), asideName)
+}
 func (s *killedStore) aside(name string) string {
-	return filepath.Join(s.root.Path, asideName, name)
+	return filepath.Join(s.directory(), name)
 }
 func (s *killedStore) stage() string { return "." + s.key + leftoverSuffix }
 
@@ -105,6 +135,19 @@ func (s *killedStore) unrepeated(t *testing.T, r *Repository) {
 	}
 }
 
+func entries(t *testing.T, directory string) []string {
+	t.Helper()
+	found, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(found))
+	for _, entry := range found {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
 func holds(t *testing.T, path, want string) {
 	t.Helper()
 	var found unix.Stat_t
@@ -138,13 +181,22 @@ func TestFreshStartMovesAnUnpublishedStageAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, s.journal(s.stage()), unpublished, 0600)
+	// The previous release inspects the Computer root and the profile by their
+	// exact names, so neither may gain one.
+	root, profile := entries(t, s.root.Path), entries(t, filepath.Dir(s.root.Path))
 	r := s.starts(t)
+	if now := entries(t, s.root.Path); !slices.Equal(now, root) {
+		t.Fatalf("the Computer root held %v, holds %v", root, now)
+	}
+	if now := entries(t, filepath.Dir(s.root.Path)); !slices.Equal(now, profile) {
+		t.Fatalf("the profile held %v, holds %v", profile, now)
+	}
 	gone(t, s.journal(s.stage()))
 	holds(t, s.aside(s.stage()), string(unpublished))
 	holds(t, s.journal(s.key), string(s.raw))
-	info, err := os.Lstat(filepath.Join(s.root.Path, asideName))
+	info, err := os.Lstat(s.directory())
 	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-		t.Fatal("the directory beside the journal is not private", err)
+		t.Fatal("the directory of the stage files is not private", err)
 	}
 	s.unrepeated(t, r)
 }
@@ -163,7 +215,7 @@ func TestFreshStartDropsTheSecondNameOfAPublishedRecord(t *testing.T) {
 	holds(t, s.journal(s.key), string(s.raw))
 	s.unrepeated(t, r)
 	// Nothing moved, so no directory was made for it.
-	gone(t, filepath.Join(s.root.Path, asideName))
+	gone(t, s.directory())
 }
 
 // A kill before the first publication leaves no record at all. The half-written
@@ -276,23 +328,28 @@ func TestFreshStartMovesNothingBesideAnUnexpectedEntry(t *testing.T) {
 func TestFreshStartRefusesWhenTheStageCannotBeMoved(t *testing.T) {
 	cases := map[string]func(t *testing.T, s *killedStore){
 		"a file in the directory's place": func(t *testing.T, s *killedStore) {
-			write(t, filepath.Join(s.root.Path, asideName), []byte("x"), 0600)
+			write(t, s.directory(), []byte("x"), 0600)
 		},
 		"a directory others can read": func(t *testing.T, s *killedStore) {
-			if err := os.Mkdir(filepath.Join(s.root.Path, asideName), 0700); err != nil {
+			if err := os.Mkdir(s.directory(), 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Chmod(filepath.Join(s.root.Path, asideName), 0755); err != nil {
+			if err := os.Chmod(s.directory(), 0755); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"a link to another directory": func(t *testing.T, s *killedStore) {
-			if err := os.Symlink(t.TempDir(), filepath.Join(s.root.Path, asideName)); err != nil {
+			if err := os.Symlink(t.TempDir(), s.directory()); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a state directory others can read": func(t *testing.T, s *killedStore) {
+			if err := os.Chmod(s.state(), 0755); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"the name is taken": func(t *testing.T, s *killedStore) {
-			if err := os.Mkdir(filepath.Join(s.root.Path, asideName), 0700); err != nil {
+			if err := os.Mkdir(s.directory(), 0700); err != nil {
 				t.Fatal(err)
 			}
 			write(t, s.aside(s.stage()), []byte("earlier"), 0600)
@@ -305,6 +362,24 @@ func TestFreshStartRefusesWhenTheStageCannotBeMoved(t *testing.T) {
 			write(t, s.journal(s.stage()), []byte("x"), 0600)
 			block(t, s)
 			s.refusesUnmoved(t)
+		})
+	}
+}
+
+// Only the installed layout has a state directory to move into. A Computer root
+// anywhere else refuses as before and nothing is written beside or above it.
+func TestFreshStartMovesNothingOutsideTheInstalledLayout(t *testing.T) {
+	for name, path := range map[string][]string{
+		"another root":    {"state", "go-core", "other"},
+		"another profile": {"state", "other", "computer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := killed(t)
+			s.root = installedStore(t, path...)
+			s.publish(t)
+			write(t, s.journal(s.stage()), []byte("x"), 0600)
+			s.refusesUnmoved(t)
+			gone(t, s.directory())
 		})
 	}
 }
@@ -404,7 +479,7 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 				if err != nil || len(chunks) != 2 {
 					t.Fatal(len(chunks), err)
 				}
-				root, _, _, _ := settledNativeFixtureForRecords(t, SettledSelection{}, nil, nil)
+				root := installedStore(t, "state", "go-core", "computer")
 				s := &killedStore{root: root, selection: SettledSelection{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, key: key}
 				publish := func(name string, raw []byte) { write(t, s.journal(name), raw, 0600) }
 				publish(key, reserved)
