@@ -133,6 +133,7 @@ async function setup(
     removal?: GoComputerMcpOptions["removal"];
     processes?: GoComputerMcpOptions["processes"];
     workspaceLabel?: GoComputerMcpOptions["workspaceLabel"];
+    refreshWorkspaceLabels?: GoComputerMcpOptions["refreshWorkspaceLabels"];
     onEffectUnknown?: () => void;
     respond?: (method: string, params: Json, id: string) => unknown;
   } = {},
@@ -175,6 +176,9 @@ async function setup(
       ...(options.processes ? { processes: options.processes } : {}),
       ...(options.workspaceLabel
         ? { workspaceLabel: options.workspaceLabel }
+        : {}),
+      ...(options.refreshWorkspaceLabels
+        ? { refreshWorkspaceLabels: options.refreshWorkspaceLabels }
         : {}),
       ...(options.onEffectUnknown
         ? { onEffectUnknown: options.onEffectUnknown }
@@ -2449,10 +2453,16 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     const removal = {
       remove: vi.fn(refusal("AUTHORITY_PATH_DENIED", "workspace_read_only")),
     };
+    // The names are asked for by the refusal that needs one.
+    let named: string | undefined;
+    const refreshWorkspaceLabels = vi.fn(async () => {
+      named = "brain";
+    });
     const { client } = await setup({
       mutations,
       removal,
-      workspaceLabel: (id) => (id === "workspace" ? "brain" : undefined),
+      refreshWorkspaceLabels,
+      workspaceLabel: (id) => (id === "workspace" ? named : undefined),
     });
     for (const [name, args, effect] of [
       [
@@ -2488,6 +2498,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     expect(mutations.write).toHaveBeenCalledTimes(1);
     expect(mutations.edit).toHaveBeenCalledTimes(1);
     expect(removal.remove).toHaveBeenCalledTimes(1);
+    expect(refreshWorkspaceLabels).toHaveBeenCalledTimes(3);
   });
   it("falls back to the workspace ID when no owner label is known", async () => {
     const { client } = await setup({

@@ -25,10 +25,10 @@ export type ConnectorEngine = Readonly<{
   rows: readonly unknown[];
   /** How many connections were admitted. */
   connections(): number;
+  /** The methods asked for, the waiting read of a member aside. */
+  asked: readonly string[];
   /** A Stop: the waiting read of every member says so. */
   stop(): void;
-  /** From here on no read of the workspace names is answered. */
-  holdLabels(arrived: () => void): void;
   close(): Promise<void>;
 }>;
 
@@ -47,7 +47,7 @@ export async function serveConnector(
   const sockets = new Set<net.Socket>();
   let admitted = 0;
   let stopping = false;
-  let held: (() => void) | undefined;
+  const asked: string[] = [];
   const observing = new Set<() => void>();
 
   function serve(socket: net.Socket): void {
@@ -112,6 +112,7 @@ export async function serveConnector(
         socket.destroy();
         return;
       }
+      if (method !== "computer.member.observe") asked.push(method);
       if (method === "computer.member.observe") {
         // Go holds this read for five seconds, or until a Stop.
         const say = () => {
@@ -126,7 +127,7 @@ export async function serveConnector(
       }
       if (method.startsWith("computer.member.")) return reply({ data: {} });
       if (method === "operation.log.labels")
-        return held ? held() : reply({ data: { workspaces: [], saved: true } });
+        return reply({ data: { workspaces: [], saved: true } });
       if (method === "operation.log.flush")
         return reply({ data: { saved: true, drained: true } });
       if (method === "operation.log.append") {
@@ -161,9 +162,7 @@ export async function serveConnector(
       stopping = true;
       for (const say of [...observing]) say();
     },
-    holdLabels: (arrived) => {
-      held = arrived;
-    },
+    asked,
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy();

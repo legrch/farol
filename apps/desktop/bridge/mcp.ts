@@ -128,6 +128,23 @@ export function createGoComputerMcpServer(
       return workspaceId;
     }
   };
+  // A refusal names the workspace as its owner does now. No other answer needs
+  // the names, so no other call asks the engine for them.
+  const explained = async <
+    T extends { readonly status: string; readonly refusalReason?: string },
+  >(
+    result: T,
+    workspaceId: string,
+    effect?: "removed",
+  ) => {
+    if (result.refusalReason === "workspace_read_only")
+      try {
+        await options.refreshWorkspaceLabels?.();
+      } catch {
+        // The last names known, or the ID, serve.
+      }
+    return explainReadOnlyRefusal(result, workspaceName(workspaceId), effect);
+  };
   const stopping = async (): Promise<boolean> => {
     try {
       return lifecycle ? (await lifecycle.isStopping()) !== false : false;
@@ -186,21 +203,6 @@ export function createGoComputerMcpServer(
       metadata.kind.startsWith("coding_")
     )
       metadata.requestId = call.requestId;
-    // Under way from its first wait, so that a closing process answers it.
-    let release = lifecycle?.enterHandler();
-    if (
-      (metadata.kind === "computer_workspace_read" ||
-        metadata.kind === "computer_workspace_diagnostic_read") &&
-      !signal.aborted &&
-      release !== null &&
-      options.refreshWorkspaceLabels
-    ) {
-      try {
-        await options.refreshWorkspaceLabels();
-      } catch {
-        // Activity is observational and cannot change the actual operation.
-      }
-    }
     const finish =
       (references &&
         options.operations?.beginExecution?.(metadata, references)) ??
@@ -228,14 +230,15 @@ export function createGoComputerMcpServer(
         "computer_mcp_aborted_before_dispatch",
         performance.now() - started,
       );
-      release?.();
       return failure("refused", "computer_mcp_aborted_before_dispatch");
     }
+    let release: (() => void) | null | undefined;
     let dispatched = false;
     // Answered by a closing process while the engine still had the call.
     let cut = false;
     let result: CallToolResult;
     try {
+      release = lifecycle?.enterHandler();
       if ((lifecycle && !release) || (await stopping())) {
         result = failure("refused", "COMPUTER_MCP_STOPPING");
       } else if (signal.aborted) {
@@ -521,7 +524,7 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
+            explained(
               await mutations.write(
                 {
                   ...input,
@@ -532,7 +535,7 @@ export function createGoComputerMcpServer(
                 operationId,
                 call,
               ),
-              workspaceName(input.workspaceId),
+              input.workspaceId,
             ),
           operationId,
           undefined,
@@ -557,13 +560,13 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
+            explained(
               await mutations.edit(
                 { ...input, expectedSHA256: expectedSha256 },
                 operationId,
                 call,
               ),
-              workspaceName(input.workspaceId),
+              input.workspaceId,
             ),
           operationId,
           undefined,
@@ -611,13 +614,13 @@ export function createGoComputerMcpServer(
             },
             ctx.mcpReq.signal,
             async (call) =>
-              explainReadOnlyRefusal(
+              explained(
                 await removal.remove(
                   { ...input, expectedSHA256: expectedSha256 },
                   operationId,
                   call,
                 ),
-                workspaceName(input.workspaceId),
+                input.workspaceId,
                 "removed",
               ),
             operationId,
