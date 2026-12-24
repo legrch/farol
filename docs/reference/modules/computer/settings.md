@@ -288,15 +288,26 @@ the app starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
-The hold is in the core's memory alone. Nothing stored says that a change was
-refused, so the state says it (`withheld`), and the desktop tells the core that it
-starts by itself in the place of a lost one: `publish` with `withheld` takes back
-what the lost one may have left published, publishes nothing and holds on until a
-change of the owner. What each refused change asked for is not known there, so
-that core holds the whole approval. After a relaunch of the app the core reads the
-file, which still grants what the owner asked to take away, and serves it. Nothing
-tells the owner then. They are told when the change
-is refused and only then: a command of the authority that was refused for its
+The hold is in the core's memory alone, and the state says it (`withheld`).
+Nothing is stored about it: after a relaunch of the app the core serves the saved
+settings, also what the owner asked to take away, and says nothing of it.
+
+A core that takes the place of a lost one in the same run of the app is told
+more. `publish` names the owner's changes that the lost one gave no answer to,
+or withheld (`unanswered`, at most 32). Each is applied to the saved document and
+compared, and nothing is written. One that takes nothing away from it was saved,
+or gave access: nothing is held for it and nothing is said. One that still takes
+something away is held as if this core had refused it, and so is one that cannot
+be decided. Where the desktop cannot name them all it says `withheld` alone, and
+the whole approval is held. What a living core answered as unknown is not named
+to the next one, unless that core withheld it: its own state speaks. A change of
+Farol's own, such as the record of an edit or a page visit, is held by no next
+core.
+
+The owner ends a hold by making the change again or by using the settings as they
+are (`computer.keep-settings`, the change `keep`): a write of the unchanged
+document, which publishes it. They are told when the change
+is refused: a command of the authority that was refused for its
 write reads "This change was not saved. Make it again." on whatever page or setup
 step the owner is, or, where it had stopped the connection, says that it did and
 that the change is to be made again.
@@ -323,8 +334,10 @@ Whatever ended a change that takes something away, the state says `withheld` fro
 then on where the change is not known as saved and published and the approval is
 no longer served: also over a withdrawal that failed, where the change was mixed
 and so not saved, and over a lost writer, where nothing is left to compare the
-change with. The desktop tells the next engine, which publishes nothing until the
-owner writes.
+change with. A command that is refused in its drain over a lost writer, before it
+reaches the settings, counts as well. Only a change of the owner does over a lost
+writer: a record that Farol makes itself takes nothing away there. To forget the
+chosen Codex takes something away, although no comparison of approvals shows it.
 
 Where the withdrawal itself fails, the engine stops serving by itself: it
 withdraws the root's fence in memory, with nothing read or written

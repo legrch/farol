@@ -175,21 +175,22 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   confirmed, so that the next start is an unclean one. An unclean start asks for
   the same Stop, because the run before may have lost one: a clean Quit after it
   leaves nothing to resume either. A Stop that waits for the client of an earlier
-  run is finished by the engine itself once that client is gone, which ends it
-  here too.
+  run is finished by the engine itself once that client is gone. A state that the
+  engine shows after its answer ends it here too.
 - An update that is called off gives no connection back while a Stop has no done
   answer.
-- What a change was to take away, and is not known as saved and published, is
-  served by the new engine no more than by the lost one, whatever ended the
-  change: the engine is told so with its first publication, and serves nothing
-  until the owner's next change. The window says that the change may not have
-  been saved and is to be made again, and a start of the connector is refused with the same
-  until then: its client would find nothing served.
 - A change of the access whose engine was lost before the answer stays unknown
-  and is not made again. The settings may still hold what it was to take away, so
-  it counts as such a change: the folders are served again after the owner's next
-  change of them. A check of a folder, a reading and a change of other settings
-  count as none.
+  and is not made again. The new engine is told of it, and of one that the lost
+  engine withheld, with its first publication, and looks whether it is in the
+  saved settings. Where it is, nothing is withheld and nothing is said. Where the
+  settings still allow what it was to take away, nothing is served. A check of a
+  folder and a change of other settings count as none.
+- Until then Home and the setup steps say that the change may not have been saved
+  and, where that is one folder or the writing in one, what is still allowed. A
+  start of the connector is refused in the same words: its client would find
+  nothing served. The owner makes the change again or chooses Use these settings.
+  A relaunch of the app serves the saved settings; see
+  [settings](reference/modules/computer/settings.md).
 - The reading of the records is given up after 60 seconds, for the owner to
   start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A
