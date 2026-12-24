@@ -55,7 +55,7 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("one create over the stand-in: %d verifications of its %d byte executable, %s of a %s lease", native.verifications(), info.Size(), took, lease)
+	t.Logf("one create over the stand-in: %d checks of the host, its executable %d bytes, %s of a %s lease", native.verifications(), info.Size(), took, lease)
 	if took >= lease {
 		t.Fatal("one create outlasted the lease: ", took)
 	}
@@ -220,17 +220,13 @@ func TestAccountChangeRefusesASteer(t *testing.T) {
 	}
 }
 
-// The client cannot stop a turn yet, so the server is asked directly.
 func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
 	f := newFixture(t)
 	client, _ := f.client(t)
 	ref := create(t, client, f)
-	stale := map[string]any{"threadId": ref.ThreadID, "turnId": "another-turn"}
-	if reply, err := f.server.answer("turn/interrupt", stale); err == nil {
-		t.Fatal("interrupted a turn that is not active", reply)
-	}
-	if _, err := f.server.answer("turn/interrupt", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID}); err != nil {
-		t.Fatal(err)
+	stopped, err := client.Dispatch(context.Background(), f.dispatch(task.Cancel, "cancel-1", "", ref), keep)
+	if err != nil || stopped.State != task.Known || !stopped.CancelRequested || stopped.Lifecycle != task.Running || stopped.Reference != ref {
+		t.Fatal(stopped, err)
 	}
 	if got := observe(t, client, f, ref); got.Lifecycle != task.Running {
 		t.Fatal(got)
@@ -239,6 +235,60 @@ func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
 	f.server.finish(t, ref.ThreadID, "finished first")
 	if got := observe(t, client, f, ref); got.Lifecycle != task.Completed {
 		t.Fatal(got)
+	}
+	if n := f.server.mutations()["turn/interrupt"]; n != 1 {
+		t.Fatal("interrupts sent", n)
+	}
+}
+
+func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
+	const size = 8 << 20
+	f := newFixture(t)
+	f.install(t, size)
+	client, native := f.client(t)
+	ctx := context.Background()
+	events := make(chan task.ExecutionEvent, 8)
+	created, err := client.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
+		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
+	if err != nil || created.State != task.Known {
+		t.Fatal(created, err)
+	}
+	// Once by the grant, which had read nothing yet, and once before the start.
+	if n := native.reads(size); n != 2 {
+		t.Fatal("one create read the executable", n)
+	}
+	f.server.finish(t, created.Reference.ThreadID, "answer")
+	for range 2 {
+		select {
+		case <-events:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no event")
+		}
+	}
+	observe(t, client, f, created.Reference)
+	continued, err := client.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", created.Reference), keep)
+	if err != nil || continued.State != task.Known {
+		t.Fatal(continued, err)
+	}
+	if n := native.reads(size); n != 2 {
+		t.Fatal("an event or a later step read the executable", n)
+	}
+
+	// Another file of the same size takes the name while the proxy runs.
+	data, err := os.ReadFile(f.selection.ExecutablePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[len(data)-1] = 1
+	if err := os.WriteFile(f.selection.ExecutablePath+".new", data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(f.selection.ExecutablePath+".new", f.selection.ExecutablePath); err != nil {
+		t.Fatal(err)
+	}
+	steered, err := client.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", continued.Reference), keep)
+	if err != nil || steered.State != task.Rejected || f.server.mutations()["turn/steer"] != 0 {
+		t.Fatal("steered after the executable was replaced", steered, err)
 	}
 }
 

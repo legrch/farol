@@ -88,9 +88,23 @@ claimed-client, physical release and late-exit uncertainty still block cleanup.
 Scratch closure releases only original descriptors and retains every directory.
 The scratch owner's qualified device and inode travel with its path, and the
 native boundary compares them on every verification, including the first one and
-the one before launch, before and after it hashes the executable. The client
-still starts by path, so a swap by the same user between the last check and the
-start itself is not detected.
+the one before launch, before it looks at the executable and again after. The
+client still starts by path, so a swap by the same user between the last check
+and the start itself is not detected.
+
+A changed executable can act only by being started: bytes swapped in between
+their measurement and the start would run as the proxy and carry every later
+request and effect. After the start a change on disk does not reach the running
+proxy and only means that the selected Codex is no longer the one the grant
+names, so no further effect may be sent once it is seen. The native boundary
+therefore hashes the executable in full before every start. Any other
+verification hashes it only when the boundary has no full measurement to rest
+on: none yet, or the name no longer leads to the measured file with the same
+device, inode, size, mode, owner, group, link count, modification and change
+time. A file changed less than two seconds before a measurement is not rested
+on, since a coarse file clock can give a second write the same times. The
+measurement belongs to one boundary and is never shared, stored or restored.
+Grant, publication and lease checks happen as often as before.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`
