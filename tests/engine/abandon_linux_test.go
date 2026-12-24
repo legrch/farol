@@ -58,10 +58,21 @@ func signalled(exit error) bool {
 // givenUp starts an engine and ends it while the call at waits.
 func (d *disk) givenUp(t *testing.T, fx *fixture, at step) {
 	t.Helper()
+	asked := make(chan struct{})
 	d.arm(&at, failure{name: "SIGTERM", then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGTERM)
+		close(asked)
 	}})
-	fx.launch(t).departs(t, d, at)
+	e := fx.launch(t)
+	// The way to the call takes what a start takes; departs bounds the leaving.
+	select {
+	case <-asked:
+	case <-e.exited:
+	case <-time.After(answerBound):
+		came, _ := d.disarm()
+		t.Fatal(at, ": the start did not come to it in time; its calls: ", came)
+	}
+	e.departs(t, d, at)
 	if _, reached := d.disarm(); !reached {
 		t.Fatal(at, ": the start did not come to it")
 	}

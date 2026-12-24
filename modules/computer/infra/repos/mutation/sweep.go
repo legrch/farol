@@ -127,12 +127,12 @@ func (d *disk) leftovers(ctx context.Context) (found []leftover, named bool) {
 		found = append(found, leftover{name: name, found: s})
 	}
 	for _, key := range records {
-		progress.Add(ctx, 1)
 		var s unix.Stat_t
 		if ctx.Err() != nil || unix.Fstatat(d.dir, key, &s, unix.AT_SYMLINK_NOFOLLOW) != nil ||
 			uint32(s.Mode)&unix.S_IFMT != unix.S_IFREG || uint32(s.Mode)&07777 != 0600 || s.Uid != d.root.OwnerUID || s.Size < 1 || s.Size > maxRecordBytes {
 			return nil, false
 		}
+		progress.Add(ctx, 1)
 		if inode, two := linked[key]; s.Nlink != 1 && (!two || s.Nlink != 2 || inode != uint64(s.Ino)) {
 			return nil, false
 		}
