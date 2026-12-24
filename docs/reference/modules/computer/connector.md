@@ -941,7 +941,14 @@ update that was called off.
   ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.
-  The caller runs the ordinary Stop and then says `Stopped`.
+  The caller runs the ordinary Stop and then says `Stopped`, with whether the
+  settings took it where it was the owner's.
+- An owner's Stop that the settings did not take holds every start of this owner:
+  they may still name a connection to give back. The hold ends once a start of
+  the owner's own was answered other than refused (`Started`), or a Stop of his is
+  saved. A Connect that ends before its start, or whose start is refused, leaves
+  it. It is in memory alone, so the next engine decides by what is saved. A folder
+  check goes on under it.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
   resume. A check of unknown outcome is settled by reading the file: it goes on

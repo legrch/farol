@@ -120,6 +120,11 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 			says(t, s, connector.EarlierClosed)
 			// Nothing is owed any more, and nothing was started.
 			w.stays(t, from, one.then...)
+			if one.by == Owner {
+				w.told(t, capability.StopSaved)
+			} else {
+				w.told(t, 0)
+			}
 		})
 	}
 }
@@ -472,4 +477,18 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An owed Stop of the owner whose record fails is owed no longer, and the resume
+// is told that the settings do not have it.
+func TestAnOwedStopThatIsNotSavedIsToldToTheResume(t *testing.T) {
+	w := held()
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	w.told(t, capability.StopUnsaved)
+	w.set(func() { w.earlier, w.stopped, w.record = false, Refused, 0 })
+	from := len(w.noted())
+	w.ticks(t, 1)
+	w.comes(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "resume stopped")
+	w.told(t, capability.StopUnsaved)
 }

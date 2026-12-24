@@ -635,3 +635,23 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }
+
+// Over a pending original stop the owner is told what ends it; a start of
+// Farol's own is told that a change holds.
+func TestAPendingOriginalStopRefusesEveryStart(t *testing.T) {
+	for name, row := range map[string]struct {
+		command StartCommand
+		code    string
+	}{
+		"the owner's": {StartCommand{}, codeStopUnfinished},
+		"a repair":    {StartCommand{Repair: true}, codeStopUnfinished},
+		"of a launch": {StartCommand{Resume: true}, string(connector.RefusedAuthority)},
+	} {
+		w, s := newWorld(t, "stopped")
+		w.answers["original-stop"] = "restricted"
+		outcome := run(t, s, row.command)
+		if outcome.Status != Refused || outcome.Code != row.code || len(w.opened) != 0 {
+			t.Error(name, outcome.Status, outcome.Code, w.calls())
+		}
+	}
+}

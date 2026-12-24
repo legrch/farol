@@ -210,11 +210,19 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	if w.claimed {
 		t.Fatal("the slot is kept")
 	}
-	w.pending = true
-	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeTransition || w.claimed {
-		t.Fatal("over an unfinished stop", refused.Code)
+	// Also where the journal can no longer be read.
+	for _, unread := range []bool{false, true} {
+		w.pending, w.failures["status"] = true, unread
+		if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeStopUnfinished || w.claimed {
+			t.Fatal("over an unfinished stop", refused.Code)
+		}
 	}
-	w.pending, w.busy = false, true
+	w.pending = false
+	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeTransition || w.claimed {
+		t.Fatal("over a journal that cannot be read", refused.Code)
+	}
+	w.failures["status"] = false
+	w.busy = true
 	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeRunning {
 		t.Fatal("beside a connector task", refused.Code)
 	}

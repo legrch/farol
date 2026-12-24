@@ -22,7 +22,7 @@
 {"name":"refuses beside another task","op":"start","setup":{"document":"stopped","slotBusy":true},"r":"CONNECTOR_ALREADY_RUNNING","e":[],"d":"8a8cb375fb8d2a4d"},
 {"name":"refuses beside another change","op":"start","setup":{"document":"stopped","reserved":true},"r":"AUTHORITY_CHANGE_IN_PROGRESS","e":[],"d":"8a8cb375fb8d2a4d"},
 {"name":"refuses after Quit","op":"start","setup":{"document":"stopped","closed":true},"r":"CONNECTOR_START_FAILED","e":[],"d":"8a8cb375fb8d2a4d"},
-{"name":"refuses under an original stop","op":"start","setup":{"document":"stopped"},"ports":{"original-stop":"restricted"},"r":"AUTHORITY_CHANGE_IN_PROGRESS","e":["original-stop"],"d":"8a8cb375fb8d2a4d"},
+{"name":"refuses under an original stop","op":"start","setup":{"document":"stopped"},"ports":{"original-stop":"restricted"},"r":"AUTHORITY_STOP_UNFINISHED","e":["original-stop"],"d":"8a8cb375fb8d2a4d"},
 {"name":"refuses over an unreadable stop","op":"start","setup":{"document":"stopped"},"ports":{"original-stop":"unreadable"},"r":"AUTHORITY_CHANGE_IN_PROGRESS","e":["original-stop"],"d":"8a8cb375fb8d2a4d"},
 {"name":"refuses over an unresolved effect","op":"start","setup":{"document":"stopped","unresolved":true},"r":"CONNECTOR_RUNTIME_OUTCOME_UNKNOWN","e":["original-stop"],"d":"8a8cb375fb8d2a4d"},
 {"name":"refuses over an uncertain document","op":"start","setup":{"document":"uncertain"},"r":"CONNECTOR_RUNTIME_OUTCOME_UNKNOWN","e":["original-stop"],"d":"e33c6dc71a70dc49"},
