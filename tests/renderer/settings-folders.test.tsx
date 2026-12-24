@@ -648,6 +648,30 @@ describe("Setup Folders page", () => {
     );
   });
 
+  it("allows the check again after one that saved the folder alone", async () => {
+    const value = reducible();
+    value.computer.workspaces[1]!.accessCheck = null;
+    const h = await folders(value);
+    h.reply(async () => ({
+      ok: false,
+      error: "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).toContain(
+        "The folder is saved, its check is not. Check it again.",
+      ),
+    );
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.sent().map((command) => command.kind)).toEqual([
+        "computer.verify-workspace",
+        "computer.verify-workspace",
+      ]),
+    );
+  });
+
   it("shows Go's refusal of a reduction and keeps the lost answer under it", async () => {
     const value = reducible();
     const h = await folders(value);

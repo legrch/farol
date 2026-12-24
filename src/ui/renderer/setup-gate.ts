@@ -133,6 +133,8 @@ export const NOT_SAVED: Readonly<Record<string, string>> = {
     "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
   SETTINGS_NOT_SAVED_KEY_SAVED:
     "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+  SETTINGS_NOT_SAVED_FOLDER_SAVED:
+    "The folder is saved, its check is not. Check it again.",
 };
 const refusals: Record<string, string> = {
   ...NOT_SAVED,

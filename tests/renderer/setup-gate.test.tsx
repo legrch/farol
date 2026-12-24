@@ -83,6 +83,10 @@ it.each([
     "SETTINGS_NOT_SAVED_KEY_SAVED",
     "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
   ],
+  [
+    "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+    "The folder is saved, its check is not. Check it again.",
+  ],
 ])(
   "says what had happened before a refused write (%s)",
   async (code, cause) => {
