@@ -3,7 +3,10 @@ import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
-import { pingRefusalText } from "../../../apps/desktop/renderer/probe";
+import {
+  busyPingRefusal,
+  pingRefusalText,
+} from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
   setupStepCheck,
@@ -123,6 +126,35 @@ function eventState(phase: string | null) {
   return "Recorded";
 }
 /** A read-only landing page with explicit local diagnostics on demand. */
+// What a refused row calls the action the owner asked for.
+const actionNames: Readonly<Record<string, string>> = {
+  "chatgpt.open-browser": "Opening ChatGPT",
+  "chatgpt.open-sign-in": "Opening sign-in",
+  "chatgpt.present-browser": "Opening ChatGPT",
+  "chatgpt.verify": "Checking sign-in",
+  "computer.add-workspace": "Adding a workspace",
+  "computer.check-folder": "Checking a workspace",
+  "computer.remove-workspace": "Removing a workspace",
+  "computer.rename": "Renaming a workspace",
+  "computer.update-access": "Changing workspace access",
+  "computer.update-commands": "Changing allowed commands",
+  "computer.update-file-policy": "Changing file rules",
+  "computer.update-git-history": "Changing Git history access",
+  "computer.verify-workspace": "Checking a workspace",
+  "connector.check-attachment": "Checking the ChatGPT app",
+  "connector.check-health": "Checking the connection",
+  "connector.configure": "Saving the connection",
+  "connector.discover-client": "Finding the connection helper",
+  "connector.repair": "Repairing the connection",
+  "connector.save-and-connect": "Saving and connecting",
+  "connector.select-chatgpt-app": "Choosing the ChatGPT app",
+  "connector.start": "Connecting",
+  "connector.stop": "Disconnecting",
+  "connector.verify-app": "Checking the ChatGPT app",
+  "connector.verify-separate-app": "Checking the ChatGPT app",
+  "support.export": "Exporting the support file",
+};
+
 export function Home({ snapshot, facade }: Props) {
   const local = useSetupIntents(facade, snapshot);
   const checklist = setupChecklist(snapshot, false, local);
@@ -167,12 +199,17 @@ export function Home({ snapshot, facade }: Props) {
       ),
   );
   // A refusal stays only while it can still be true: no later attempt went
-  // through, and no passing setup step proves what it was for.
+  // through, and no passing setup step proves what it was for. A busy Ping
+  // sent nothing and ends by itself; the Ping button says it.
   const refused = Object.values(snapshot.intents).filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
       !refusalAnswered(intent, snapshot.intents) &&
+      !(
+        intent.id.startsWith("connection-test:run:") &&
+        busyPingRefusal(intent.code)
+      ) &&
       !setupProves(intent, snapshot, local),
   );
   const recent = activityGroups(
@@ -555,13 +592,19 @@ export function Home({ snapshot, facade }: Props) {
                 </button>
               ))}
               {refused.map((intent) => {
-                const ping = intent.id.startsWith("connection-test:run:");
+                const [group, kind = ""] = intent.id.split(":");
+                const ping = group === "connection-test";
+                const action =
+                  group === "deep-test" ? "The Full check" : actionNames[kind];
+                const inSetup = /^(computer|connector|chatgpt)\./u.test(kind);
                 return (
                   <button
                     className="home-row"
                     key={intent.id}
                     onClick={() =>
-                      facade.navigate({ area: ping ? "activity" : "setup" })
+                      facade.navigate({
+                        area: inSetup ? "setup" : "activity",
+                      })
                     }
                   >
                     <span className="home-row-label">
@@ -571,7 +614,9 @@ export function Home({ snapshot, facade }: Props) {
                       <small>
                         {ping
                           ? pingRefusalText(intent.code)
-                          : "Review setup before trying again"}
+                          : action
+                            ? `${action} did not go through.`
+                            : "Review setup before trying again"}
                       </small>
                     </span>
                     <span className="home-link">Review</span>
