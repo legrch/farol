@@ -240,8 +240,9 @@ offers Try again, Quit and the support file when it keeps stopping. A finished
 restart is counted, so that a window says it once and only to someone who saw
 the window before it. While the engine is down no page judges a connection or a
 check, or offers an action that needs the engine. The message of a stopped
-engine takes the ChatGPT page's place, also after admission has closed. Until
-the restart is wired, main always says running.
+engine takes the ChatGPT page's place, also after admission has closed.
+[What main does meanwhile](../startup-recovery.md#an-engine-lost-while-the-app-runs)
+is its own document.
 
 Pending/unknown intentions retain a SHA-256 payload digest rather than serialized
 commands, including credential-entry values. The latch is installed before

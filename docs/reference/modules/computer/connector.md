@@ -727,7 +727,9 @@ update that was called off.
   same run of the app and whose end it saw. That launch resumes although the run
   did not end cleanly; consent, the running record and every other rule still
   apply. A new core cannot see a Stop that the lost one never recorded, so the
-  desktop does not say it while such a Stop has no answer
+  desktop does not say it while such a Stop, or a change that stops the
+  connector, has no answer (`apps/desktop/connector/stops.ts`), and gives the
+  folder check as not settled, which holds after a clean run too
   ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.

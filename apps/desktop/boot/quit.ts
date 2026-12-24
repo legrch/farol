@@ -107,12 +107,19 @@ export function armSignals(
   void done.installedUpdates.initialize();
 }
 
-/** Shows what Go shows of the connector and tells it the launch is done. */
+/**
+ * Shows what Go shows of the connector and tells it the launch is done, or that
+ * a lost engine was replaced. `replaced` says more of the second.
+ */
 export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
   driftSettled: boolean,
+  replaced?: Readonly<{
+    launch: Readonly<{ successor?: true }>;
+    cancelled: () => boolean;
+  }>,
 ): void {
   const { cells } = base;
   const { buildEnvironment, runtimeEnvironment } = base.environment;
@@ -125,8 +132,10 @@ export function resumeConnector(
       buildEnvironment,
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
+      ...replaced?.launch,
     },
-    cancelled: cells.connector.startupResumeCancelled.get,
+    cancelled:
+      replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,
     startupStage: done.startupStage,
     window: cells.view.window.get,

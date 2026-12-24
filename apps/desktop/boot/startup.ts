@@ -15,6 +15,7 @@ import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { followWindow, presentDesktop } from "./present";
 import { recoverChat } from "./recover";
+import { composeRestart } from "./restart";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
@@ -99,6 +100,8 @@ export async function startDesktop(
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
   armQuit(base, done, startup, admission);
+  // A restart of a lost engine runs in the same sequence, once startup ended.
+  const engine = composeRestart(base, done, admission, startup);
   await startup.run(async () => {
     presentLaunch({
       platform: process.platform,
@@ -120,7 +123,14 @@ export async function startDesktop(
     // admission take the same lease. No nested owner or second lock is used.
     const configuration = await openConfiguration(base);
     proceed();
-    await startOwners(base, done, admission, configuration, proceed);
+    await startOwners(
+      base,
+      done,
+      admission,
+      configuration,
+      engine.follow,
+      proceed,
+    );
     proceed();
     await recoverChat(base, done, admission, configuration, proceed);
     proceed();
@@ -139,4 +149,5 @@ export async function startDesktop(
     proceed();
     resumeConnector(base, done, admission, driftSettled);
   });
+  engine.startupFinished();
 }

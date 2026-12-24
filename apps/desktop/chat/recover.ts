@@ -53,6 +53,19 @@ export async function recoveredOperations(
   return answer.value;
 }
 
+/** The two reads of a recovery out of one reopen, for a later engine. */
+export function reopenedLedger(
+  ledger: Pick<OperationLedger, "reopen">,
+): Pick<OperationLedger, "recover"> {
+  let reopened: ReturnType<OperationLedger["reopen"]> | undefined;
+  return {
+    recover: async (deep, fresh) => {
+      const answers = await (reopened ??= ledger.reopen(fresh));
+      return deep ? answers.deep : answers.task;
+    },
+  };
+}
+
 export type DeepTestRecovery<Attempt> =
   | Readonly<{ ready: true; tests: readonly Attempt[] }>
   | Readonly<{ ready: false }>;

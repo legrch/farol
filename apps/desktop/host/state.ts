@@ -177,6 +177,9 @@ export function runtimeCells() {
     stopping: createCell(false),
     // What became of the Go core; only the owner of its restart sets it.
     engine: createCell<EngineState>("running"),
+    // How many restarts have finished, and the owner's one more start.
+    engineRestarts: createCell(0),
+    retryEngine: createCell<() => void>(() => undefined),
   };
 }
 

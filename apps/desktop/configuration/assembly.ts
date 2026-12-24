@@ -8,7 +8,7 @@ import type { ProductConfigurationService } from "./product";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
-import type { AuthorityCommands } from "./authority";
+import { changesComputerAuthority, type AuthorityCommands } from "./authority";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
@@ -23,6 +23,7 @@ import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { answeredCommands } from "../connector/launch";
+import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { discoverExecutables } from "../host/discovery";
@@ -241,10 +242,15 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   // Once a command was answered Go looks again, and over an unknown file mark
   // the reply says what Go does about it.
   const around = answeredCommands(() => desktopGoCore()?.connection ?? null);
+  const connectorStops = createConnectorStops(changesComputerAuthority);
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return around(() => configurationDispatch().configureProduct(value));
+    return around(() =>
+      connectorStops.around(value, () =>
+        configurationDispatch().configureProduct(value),
+      ),
+    );
   }
 
   function configurationRequest() {
@@ -599,6 +605,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
+    /** What the restart of a lost engine asks before the connector resumes. */
+    connectorStops,
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

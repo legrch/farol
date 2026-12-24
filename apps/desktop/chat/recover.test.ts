@@ -4,6 +4,7 @@ import {
   recoverChatGptTask,
   recoverDeepTests,
   recoveredOperations,
+  reopenedLedger,
 } from "./recover";
 
 type Task = { readonly id: string; readonly result?: string | null };
@@ -117,6 +118,20 @@ describe("recovered operations", () => {
       ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
     },
   );
+});
+
+describe("the ledger of a later engine", () => {
+  it("answers both reads out of one reopen", async () => {
+    const answers = {
+      task: { status: "done" as const, value: [] },
+      deep: { status: "refused" as const, code: "DEEP" },
+    };
+    const reopen = vi.fn(async (_fresh: boolean) => answers);
+    const ledger = reopenedLedger({ reopen });
+    expect(await ledger.recover(false, true)).toBe(answers.task);
+    expect(await ledger.recover(true, true)).toBe(answers.deep);
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(true);
+  });
 });
 
 describe("deep test recovery", () => {

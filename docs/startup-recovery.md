@@ -137,6 +137,37 @@ Offline contract tests demonstrate diagnostic projection and refusal propagation
 through controlled ports. They do not establish original-child cleanup, native
 leases, arbitrary interrupted-effect recovery or any successful live handoff.
 
+## An engine lost while the app runs
+
+The Go core can end while the window stays: it crashes, is killed, or stops
+answering and is ended. Main starts another one in the same run of the app. The
+order of that is the function `replace` in `apps/desktop/core/replace.ts`, which
+is its only list; `apps/desktop/boot/restart.ts` says what each step is over the
+owners of the run, and `apps/desktop/core/restart.ts` whether and when one is
+started. It runs in the startup sequence, so Quit waits for it as for startup.
+
+- Admission closes in the tick of the loss. A command, a Route B request and a
+  Cancel are refused with a code that says so; none of them becomes unknown. The
+  bootstrap, layout, the support file, Quit and the owner's Try again still work.
+- Nothing starts before the end of the exact old process was seen. An end that
+  is not seen is shown as a stopped engine, and Try again starts nothing either.
+  This is what keeps two engines apart at `config.json` and the operations log,
+  which have no lock between processes; the profile has its own.
+- Nothing written to the old pipe is written to the new one. What was under way
+  is unknown and stays so. The exception is `operation.log.labels`, which is sent
+  to each engine: it only gives names to references and does nothing.
+- There are at most three starts in ten minutes. After that, or after a refusal,
+  the engine is shown as stopped until the owner presses Try again. A Quit ends
+  it between two steps; an update waits for a restart and a restart for an update.
+- The connector is given back only where it ran under the lost engine and every
+  Stop of it was answered as done.
+- Work the window admitted before the loss is waited for, for 30 seconds. A
+  ChatGPT page that runs longer leaves the engine stopped, for the owner to start.
+
+The Route B runtime, the ChatGPT page and the window are not opened again. A loss
+during startup is not repaired: a startup that fails over it fails as before, and
+one that finishes is followed by a restart.
+
 ## Independent fresh admission
 
 Ordinary compiled-Go desktop startup selects fresh admission, including after a

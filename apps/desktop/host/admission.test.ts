@@ -150,6 +150,19 @@ describe("DesktopAdmission", () => {
     expect(admission.engineDown()).toBe(false);
   });
 
+  it("is working while a request or a piece of work it admitted is open", async () => {
+    const { admission } = fixture();
+    expect(admission.working()).toBe(false);
+    const work = admission.acquire("chatgpt-task")!;
+    expect(admission.working()).toBe(true);
+    work.release();
+    expect(admission.working()).toBe(false);
+    await admission.withConfigurationRequest(async () => {
+      expect(admission.working()).toBe(true);
+    });
+    expect(admission.working()).toBe(false);
+  });
+
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(
     "retains the update fence for %s until release",
     (kind) => {

@@ -83,6 +83,11 @@ export class DesktopAdmission {
     return this.purpose;
   }
 
+  /** A Settings request or a piece of work this admitted has not ended. */
+  working(): boolean {
+    return this.requests > 0 || this.work.size > 0;
+  }
+
   occupied(kind: DesktopWork): boolean {
     return this.work.has(kind);
   }
