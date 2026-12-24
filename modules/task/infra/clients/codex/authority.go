@@ -55,8 +55,8 @@ type AuthoritySnapshot struct {
 	Interrupt InterruptQualification
 	// Zero unless the publication carries the proof of the message ID.
 	Message MessageQualification
-	// Measured says that Codex was asked for those two proofs: a zero one is
-	// then one it lacks, and is unknown without it.
+	// Measured says that Codex was read and has no proof of the message ID:
+	// without it a zero one is unknown.
 	Measured bool
 }
 

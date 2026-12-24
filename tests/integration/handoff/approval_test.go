@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -101,6 +102,10 @@ func (m *machine) selectCodex(version string) {
 	for _, kind := range m.controls {
 		controls[kind] = map[string]any{"kind": "codex-" + kind + "-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff,
 			"schemaSha256": strings.Repeat(map[string]string{"message": "8", "interrupt": "9"}[kind], 64)}
+	}
+	// As the desktop states it: a schema it read and found no message proof in.
+	if !slices.Contains(m.controls, "message") && !m.unread {
+		controls["messageLacking"] = true
 	}
 	m.version = version
 	m.decide("host.select-codex", "codexHost", map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,

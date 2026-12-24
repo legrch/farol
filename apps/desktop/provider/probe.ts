@@ -91,7 +91,10 @@ export type CodexHostProbe = CodexHostContract &
     // What was proven of the further controls of a handed off task: without the
     // message one it gets no create and no follow-up, without the interrupt one
     // no stop. Go holds them for its publications; no saved form has a place.
+    // messageLacking says that Codex was read and has no message proof, which
+    // gives a lost message up for good: a read that failed says nothing.
     taskControls: Readonly<{
+      messageLacking?: true;
       message?: CodexMessageSchemaWitness;
       interrupt?: CodexInterruptSchemaWitness;
     }>;
@@ -292,6 +295,7 @@ async function inspectTaskSource<T>(
       case "CODEX_HOST_SCHEMA_INVALID":
       case "CODEX_HOST_HANDOFF_UNAVAILABLE":
       case "CODEX_HOST_FOLLOWUP_UNAVAILABLE":
+      case "CODEX_HOST_TASK_SOURCE_CHANGED":
         return { ...binding, status: "unavailable", code };
       default:
         return {
@@ -321,6 +325,7 @@ async function inspectControl<W>(
       case "CODEX_HOST_HANDOFF_UNAVAILABLE":
       case "CODEX_HOST_MESSAGE_UNAVAILABLE":
       case "CODEX_HOST_INTERRUPT_UNAVAILABLE":
+      case "CODEX_HOST_TASK_SOURCE_CHANGED":
         return { witness: null, refused: code };
       default:
         return {
@@ -485,6 +490,9 @@ export async function probeCodexHost(
       taskSource: { handoff, followup },
       taskControls: {
         ...(proven.message.witness ? { message: proven.message.witness } : {}),
+        ...(proven.message.refused === "CODEX_HOST_MESSAGE_UNAVAILABLE"
+          ? { messageLacking: true }
+          : {}),
         ...(proven.interrupt.witness
           ? { interrupt: proven.interrupt.witness }
           : {}),

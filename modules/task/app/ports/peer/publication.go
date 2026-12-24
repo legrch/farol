@@ -25,8 +25,8 @@ type TaskPublicationSource struct {
 	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
 	ProjectBoundCreateStatus                                        bool
 	Followup                                                        *TaskPublicationFollowup
-	// Measured says that this run of the desktop asked this executable for its
-	// further controls. Without it a missing one is not known to be lacking.
+	// Measured says that this run of the desktop read this executable's schema and
+	// found no message proof. Without it a missing one is not known to be lacking.
 	Measured           bool
 	Message, Interrupt *TaskPublicationControl
 }

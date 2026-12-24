@@ -347,11 +347,14 @@ async function inspectControlWitness<Kind extends string>(
       ...(await readSchemaFile(root, name)),
     })),
   );
-  if (!proves(new Map(entries.map((entry) => [entry.name, entry.value]))))
-    contractError(code);
-  // Refuse mixed snapshots.
+  const proven = proves(
+    new Map(entries.map((entry) => [entry.name, entry.value])),
+  );
+  // Refuse mixed snapshots, before anything is said of what Codex lacks.
   const after = await inspectCodexHandoffHostContract(root, versionOutput);
-  if (after.schemaSha256 !== base.schemaSha256) contractError(code);
+  if (after.schemaSha256 !== base.schemaSha256)
+    contractError("CODEX_HOST_TASK_SOURCE_CHANGED");
+  if (!proven) contractError(code);
   const digest = createHash("sha256");
   digest.update(kind);
   digest.update("\0");

@@ -14,6 +14,7 @@ import {
 } from "./contract";
 
 import * as hostContracts from "./contract";
+import * as schemaReader from "../hostschema/read";
 
 const roots: string[] = [];
 
@@ -796,8 +797,56 @@ describe("Task source witnesses from the original generated schema run", () => {
       expect(result.taskControlsRefused.message).toBe(
         lacking === null ? null : "CODEX_HOST_MESSAGE_UNAVAILABLE",
       );
+      expect(result.taskControls.messageLacking).toBe(
+        lacking === null ? undefined : true,
+      );
     },
   );
+
+  // A read that failed says nothing of Codex: a lost message is given up only
+  // where its schema was read and has no proof.
+  it.each([
+    ["with a file that is not there", null, "CODEX_HOST_SCHEMA_UNSAFE"],
+    ["with a file that does not parse", "{", "CODEX_HOST_SCHEMA_INVALID"],
+  ])(
+    "does not call the message proof lacking %s",
+    async (_name, content, refused) => {
+      const { result } = await taskProbe(async (root) => {
+        await writeTaskSchema(root, true);
+        const file = path.join(root, "v2/TurnSteerParams.json");
+        if (content === null) await fs.rm(file);
+        else await fs.writeFile(file, content);
+      });
+      expect(result.taskSource.handoff.status).toBe("supported");
+      expect(result.taskControlsRefused.message).toBe(refused);
+      expect(result.taskControls).toEqual({});
+    },
+  );
+
+  it("does not call the message proof lacking over a mixed snapshot", async () => {
+    const read = schemaReader.readSchemaFile;
+    const { result } = await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+      const file = path.join(root, "v2/TurnSteerParams.json");
+      // Without the ID, so the proof is not there either.
+      await fs.writeFile(file, JSON.stringify({ properties: {} }));
+      vi.spyOn(schemaReader, "readSchemaFile").mockImplementation(
+        async (from, relative) => {
+          const value = await read(from, relative);
+          if (relative === "v2/TurnSteerParams.json")
+            await fs.appendFile(
+              path.join(from, "v2/ProjectListParams.json"),
+              "\n",
+            );
+          return value;
+        },
+      );
+      await expect(
+        inspectCodexMessageHostContract(root, "codex-cli 0.153.4"),
+      ).rejects.toThrow("CODEX_HOST_TASK_SOURCE_CHANGED");
+    });
+    expect(result.taskControls).toEqual({});
+  });
 
   it.each([
     ["with its own schema", null],
