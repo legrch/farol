@@ -7,6 +7,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -59,6 +60,73 @@ func (fx *fixture) healthFile(t *testing.T) string {
 		t.Fatalf("the client was given no health file: %s", raw)
 	}
 	return string(named[1])
+}
+
+// A Cancel or a Quit ends the client's doctor, which found nothing wrong: the
+// start is told as withdrawn, not as a failed doctor. A Cancel's Stop clears the
+// saved runtime; a Quit leaves it as it was, and the next launch resumes it.
+func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
+	t.Parallel()
+	for name, moment := range map[string]struct{ kind, saved string }{
+		"Cancel": {kind: "owner"},
+		"Quit":   {kind: "quit", saved: "ready"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			// No folder: the launch then resumes without a folder check.
+			e := fx.start(t)
+			e.push(client, false)
+			e.choose(client)
+			e.publish("publish")
+			e.connects("connect")
+			e.quits(client)
+
+			next := fx.start(t)
+			next.publish("publish-next")
+			next.push(client, false)
+			held := fx.write(t, filepath.Join("home", commandName), "doctor")
+			starting := next.start("computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "start-again")
+			// The first run's connect asked the doctor once.
+			fx.asks(t, "doctor", 2)
+			if moment.kind == "quit" {
+				next.push(client, true)
+			}
+			deadline := soon(8 * time.Second)
+			next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: moment.kind, DeadlineMillis: &deadline}, "stop")
+			made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", next.outcome(starting))
+			if made.Status != "unknown" || value(made.Code) != "CONNECTOR_START_FAILED" {
+				t.Fatalf("the withdrawn start: %s %s", made.Status, value(made.Code))
+			}
+			_, document := next.publish("publish-after")
+			var recorded struct {
+				Connectors struct {
+					SecureMcp struct{ Runtime *struct{ State string } }
+				}
+			}
+			must(t, json.Unmarshal(document, &recorded))
+			state := ""
+			if runtime := recorded.Connectors.SecureMcp.Runtime; runtime != nil {
+				state = runtime.State
+			}
+			if state != moment.saved {
+				t.Fatalf("the saved runtime is %q", state)
+			}
+			must(t, os.Remove(held))
+			next.stop(t)
+			if moment.kind != "quit" {
+				return
+			}
+			last := fx.start(t)
+			last.publish("publish-last")
+			last.push(client, false)
+			if launch := last.resumes("launch", true); value(launch.Outcome) != "started" {
+				t.Fatalf("the launch after the Quit: %s %s", launch.Status, value(launch.Outcome))
+			}
+			last.end(t)
+		})
+	}
 }
 
 // Quit comes while the tunnel client starts, before it reported or right after.

@@ -410,7 +410,8 @@ func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	c.w.doctorEnded = ctx.Err()
 	switch answer {
 	case "":
-		return nil
+		// An ended command fails, as the real one does.
+		return ctx.Err()
 	case "lost":
 		return failure.New(failure.Unknown, "CONNECTOR_DOCTOR_OUTCOME_UNKNOWN")
 	}
@@ -494,7 +495,8 @@ func (w *world) Fence() *connector.FenceRecovery {
 func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, err
+	// An ended read fails, as the real one does.
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

@@ -123,6 +123,32 @@ func TestAWithdrawalEndsTheCommandsThatOnlyRead(t *testing.T) {
 	}
 }
 
+// A withdrawn read fails, and nothing was found wrong: the start answers as any
+// withdrawn one does, never with the step's own refusal, and records no fault.
+func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNoFault(t *testing.T) {
+	for _, step := range []string{"resources", "doctor"} {
+		for _, by := range []string{"cancel", "quit"} {
+			w, s := newWorld(t, "stopped")
+			w.hooks[step] = func() {
+				// Quit closes the desktop's admission, then stops.
+				if by == "quit" {
+					w.mu.Lock()
+					w.closed = true
+					w.mu.Unlock()
+				}
+				withdraw(t, w, s)
+			}
+			outcome := run(t, s, StartCommand{})
+			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStart) {
+				t.Fatal(step, by, outcome.Status, outcome.Code, w.calls())
+			}
+			if runtime := w.runtime(t); w.called("runtime:unreachable") || runtime != nil && runtime.State == connector.RuntimeUnreachable {
+				t.Fatal(step, by, "recorded a fault", w.calls())
+			}
+		}
+	}
+}
+
 // A desktop that is gone admits nothing more: a start under way sends nothing
 // further and waits for no client, and no later one begins an effect.
 func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
