@@ -135,6 +135,13 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 		"a writer lost during the write": {func(s *Service, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
 		"the route off and a failed check": {func(_ *Service, w *world) { w.save = errPort }, ChangeCommand{Edit: rules.ClearRoute},
 			&ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}},
+		"the route off over a writer lost after a failed check": {func(s *Service, w *world) {
+			w.save = errPort
+			if change(t, s, ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}).Status == Done {
+				t.Fatal("the check is saved")
+			}
+			s.lose()
+		}, ChangeCommand{Edit: rules.ClearRoute}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, routed(t))
