@@ -203,7 +203,7 @@
 }
 .handoff-switch {
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .handoff-switch > .description {
   margin-top: 6px;
