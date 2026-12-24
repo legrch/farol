@@ -77,7 +77,7 @@ func (p *pended) Observe(context.Context, delivery.Selection, delivery.Observati
 
 func edits(t *testing.T) (Edits, *pended) {
 	t.Helper()
-	port := &pended{snapshot: delivery.Snapshot{Revision: 1,
+	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
 	made := 0
 	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{

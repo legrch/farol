@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,7 +46,15 @@ func (m *memoryStore) CompareAndSet(ctx context.Context, c Change) (SaveResult, 
 func (m *memoryStore) check(folder string) {
 	m.snapshot.Revision++
 	m.snapshot.VerificationInvalidated, m.snapshot.Checked = false, folder
+	m.snapshot.Folders = maps.Clone(m.snapshot.Folders)
+	m.snapshot.Folders[folder] = strconv.FormatUint(m.snapshot.Revision, 10)
 }
+
+// approved are the folders of the tests, none of them checked.
+func approved() map[string]string {
+	return map[string]string{fixtureID("workspace"): "", fixtureID("elsewhere"): ""}
+}
+
 func (m *memoryStore) commit(c Change) SaveResult {
 	if !sameSnapshot(c.Expected, m.snapshot) {
 		return SaveResult{Publication: NotWritten}
@@ -96,7 +106,7 @@ func fixtureID(label string) string {
 func setup(t *testing.T) (*Service, *memoryStore, *outcomePort) {
 	t.Helper()
 	identity := Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	store := &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity}, unrelated: "preserved"}
+	store := &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity, Folders: approved()}, unrelated: "preserved"}
 	outcomes := &outcomePort{}
 	service, err := New(identity, store, outcomes, fixedClock{}, &sync.Mutex{})
 	if err != nil {
@@ -668,6 +678,60 @@ func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
 	store.check(p.Binding().WorkspaceID)
 	if err = s.freeze(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// lost is an edit of unknown outcome in a folder, acknowledged by the window.
+func lost(t *testing.T, s *Service, o *outcomePort, id, folder string) {
+	t.Helper()
+	edit := request()
+	edit.WorkspaceID = folder
+	p, err := s.begin(context.Background(), selected(s, id), edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.out = unknownResult(p.Binding())
+	if _, err = s.execute(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.offer(context.Background(), p.Binding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Two edits were lost in two folders. Each folder settles its own edit once it is
+// checked, whichever came last, or once it is no longer approved.
+func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
+	first, second := fixtureID("workspace"), fixtureID("elsewhere")
+	remove := func(m *memoryStore, folder string) {
+		m.snapshot.Revision++
+		m.snapshot.Folders = maps.Clone(m.snapshot.Folders)
+		delete(m.snapshot.Folders, folder)
+	}
+	for name, row := range map[string]struct {
+		after func(*memoryStore)
+		clean bool
+	}{
+		"both checked, the first one first": {func(m *memoryStore) { m.check(first); m.check(second) }, true},
+		"both checked, the first one last":  {func(m *memoryStore) { m.check(second); m.check(first) }, true},
+		"one checked, the other removed":    {func(m *memoryStore) { m.check(second); remove(m, first) }, true},
+		"both removed":                      {func(m *memoryStore) { remove(m, second); remove(m, first) }, true},
+		"only the second checked":           {func(m *memoryStore) { m.check(second) }, false},
+		"only the first removed":            {func(m *memoryStore) { remove(m, first) }, false},
+	} {
+		s, store, o := setup(t)
+		lost(t, s, o, "one", first)
+		// The check of the second folder admits an edit there.
+		store.check(second)
+		lost(t, s, o, "two", second)
+		row.after(store)
+		if err := s.freeze(context.Background()); (err == nil) != row.clean {
+			t.Error(name, err)
+		}
 	}
 }
 

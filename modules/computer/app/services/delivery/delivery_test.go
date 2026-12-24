@@ -47,7 +47,7 @@ type deliveryUnderTest struct {
 func deliveryUnder(t *testing.T) *deliveryUnderTest {
 	t.Helper()
 	identity := Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	f := &deliveryUnderTest{store: &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity}}, outcomes: &outcomePort{}, gate: &heldGate{}, service: &heldGate{}, identity: identity}
+	f := &deliveryUnderTest{store: &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, service: &heldGate{}, identity: identity}
 	f.mint = func() (string, error) { f.minted++; return "receipt-" + strconv.Itoa(f.minted), nil }
 	f.outcomes.executeHook = func() { f.outcomes.out = completed(*f.store.snapshot.Pending) }
 	f.dependencies = DeliveryDependencies{Identity: Identity{ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID},

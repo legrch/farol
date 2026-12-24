@@ -94,6 +94,18 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 	return slot, nil
 }
 
+// FolderChecks is every approved folder with when it last passed its check, empty
+// where no check of it stands.
+func FolderChecks(d *document.Object) map[string]string {
+	checks := map[string]string{}
+	for _, member := range d.List("computer.workspaces") {
+		if folder, ok := member.(*document.Object); ok {
+			checks[folder.Text("workspaceId")] = folder.Text("accessCheck.verifiedAt")
+		}
+	}
+	return checks
+}
+
 // The largest revision the desktop can count past.
 const lastRevision = 1<<53 - 1
 

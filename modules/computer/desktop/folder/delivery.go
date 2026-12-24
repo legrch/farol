@@ -43,7 +43,9 @@ func (s Slots) Load(ctx context.Context) (delivery.Snapshot, error) {
 		}
 		return delivery.Snapshot{}, absent
 	}
-	return loaded(result.Slot), nil
+	snapshot := loaded(result.Slot)
+	snapshot.Folders = result.Folders
+	return snapshot, nil
 }
 
 // CompareAndSet replaces the record over exactly the expected one. Only the

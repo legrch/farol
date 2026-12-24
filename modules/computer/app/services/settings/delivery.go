@@ -21,6 +21,8 @@ type ReadQuery struct{ Scope settings.Scope }
 type ReadResult struct {
 	Status string
 	Slot   settings.Slot
+	// Folders is every approved folder with when it last passed its check.
+	Folders map[string]string
 }
 
 // Read answers the slot only while the file still holds what is current.
@@ -47,7 +49,7 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	case err != nil:
 		return &ReadResult{Status: "unsupported"}, nil
 	}
-	return &ReadResult{Status: "ok", Slot: slot}, nil
+	return &ReadResult{Status: "ok", Slot: slot, Folders: settings.FolderChecks(current)}, nil
 }
 
 // ReplaceCommand replaces the slot over exactly the expected one.

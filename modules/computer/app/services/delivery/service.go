@@ -92,6 +92,11 @@ type attempt struct {
 	receipt   *Receipt
 	settled   bool
 	uncertain bool
+	// checkedAt is when its folder had last passed a check as its receipt was
+	// acknowledged. over says that the folder passed another one since, or is no
+	// longer approved: what the lost edit left there is known, or out of reach.
+	checkedAt string
+	over      bool
 }
 
 type Service struct {
@@ -296,12 +301,13 @@ func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 	receipt.attempted = true
 	receipt.ackErr = s.save(ctx, snapshot, nil, false)
 	receipt.acknowledged = receipt.ackErr == nil
+	a.checkedAt = snapshot.Folders[a.binding.WorkspaceID]
 	return receipt.ackErr
 }
 
 // freeze blocks new writes before checking this lifetime. ACK is
 // delivery only; unresolved/restored/memory-only effects forbid clean retirement
-// until the folder of each was checked after it.
+// until the folder of each was checked after it or is no longer approved.
 // This never retires the actual engine/journal; root must check that owner too.
 func (s *Service) freeze(ctx context.Context) error {
 	s.gate.Lock()
@@ -310,37 +316,53 @@ func (s *Service) freeze(ctx context.Context) error {
 	if s.publicationFence {
 		return ErrFenced
 	}
-	var uncertain []string
+	uncertain := false
 	for _, a := range s.attempts {
 		switch {
 		case a.uncertain:
-			uncertain = append(uncertain, a.binding.WorkspaceID)
+			uncertain = uncertain || !a.over
 		case !a.settled:
 			return ErrEffectUnsettled
 		}
 	}
-	if len(uncertain) == 0 {
+	if !uncertain {
 		return nil
 	}
-	snapshot, err := s.load(ctx)
-	if err != nil {
+	if _, err := s.load(ctx); err != nil {
 		return err
 	}
-	return s.fenced(snapshot, uncertain...)
+	for _, a := range s.attempts {
+		if a.uncertain && !a.over {
+			return ErrEffectUnsettled
+		}
+	}
+	return nil
+}
+
+// note keeps what a load shows of the folders of the uncertain attempts. Each is
+// remembered for itself: the check of one says nothing about another, and what a
+// later change makes of a check does not undo that it passed.
+func (s *Service) note(snapshot Snapshot) {
+	for _, a := range s.attempts {
+		if !a.uncertain || a.receipt == nil || !a.receipt.acknowledged {
+			continue
+		}
+		at, approved := snapshot.Folders[a.binding.WorkspaceID]
+		a.over = a.over || !approved || at != "" && at != a.checkedAt
+	}
 }
 
 // fenced refuses while the effect of an attempt is uncertain. That ends for the
 // attempts after it, never for itself: once its receipt is acknowledged, which
 // takes the recorded invalidation, only a later check can name a folder as
 // checked, and what a new edit then replaces is read anew. The check has to be
-// of the folders asked about: that of another says nothing about them.
-func (s *Service) fenced(snapshot Snapshot, folders ...string) error {
+// of the folder asked about: that of another says nothing about it.
+func (s *Service) fenced(snapshot Snapshot, folder string) error {
 	for _, a := range s.attempts {
 		if !a.uncertain {
 			continue
 		}
-		if a.receipt == nil || !a.receipt.acknowledged || snapshot.Checked == "" ||
-			slices.ContainsFunc(folders, func(folder string) bool { return folder != snapshot.Checked }) {
+		if a.receipt == nil || !a.receipt.acknowledged || snapshot.Checked != folder {
 			return ErrEffectUnsettled
 		}
 	}
@@ -490,6 +512,7 @@ func (s *Service) load(ctx context.Context) (Snapshot, error) {
 	if snapshot.Revision == 0 || snapshot.Revision >= state.MaxSafeInteger || !validIdentity(snapshot.Current) || snapshot.Current.ProfileID != s.identity.ProfileID || snapshot.Current.OwnerID != s.identity.OwnerID || snapshot.Current.ComputerID != s.identity.ComputerID || snapshot.Pending != nil && (!validPending(*snapshot.Pending) || !s.owns(*snapshot.Pending)) {
 		return Snapshot{}, ErrInvalid
 	}
+	s.note(snapshot)
 	return cloneSnapshot(snapshot), nil
 }
 func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, invalidate bool) error {
