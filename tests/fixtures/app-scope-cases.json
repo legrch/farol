@@ -57,7 +57,7 @@
         },
         "credential": "stored",
         "chatgptApp": {
-          "name": "Farol",
+          "name": "Fixture app",
           "tunnelId": "tunnel_fixture",
           "connectorGeneration": 3
         },
@@ -149,7 +149,7 @@
   },
   "scope": {
     "tunnelId": "tunnel_fixture",
-    "appName": "Farol",
+    "appName": "Fixture app",
     "connectorGeneration": 3,
     "computerGeneration": 4,
     "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
