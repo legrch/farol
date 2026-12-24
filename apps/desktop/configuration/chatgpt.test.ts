@@ -308,7 +308,7 @@ function scene() {
     pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
-    connectorRunning: false,
+    connectorServing: false,
     removeRecord: vi.fn(
       async (): Promise<{ dismissed: string | null } | null> => ({
         dismissed: null,
@@ -474,7 +474,7 @@ function scene() {
   const ports = scriptedChatgptPorts({
     configuration: () => configuration as never,
     chatGptRoute: () => state.route as never,
-    connectorRunning: () => state.connectorRunning,
+    connectorServing: () => state.connectorServing,
     chatGptE2eOrigin: () => state.e2eOrigin,
     desktopGoCore: () => state.core as never,
     goChatStartupProfile: () => state.profile as never,
@@ -2883,19 +2883,19 @@ describe("chatgpt.prepare-readonly-task", () => {
     expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
   });
 
-  it("opens no picker while a connector runs", async () => {
+  it("opens no picker while a connector serves", async () => {
     const s = scene();
-    s.state.connectorRunning = true;
+    s.state.connectorServing = true;
     expect(failureOf(await s.run(prepare))).toBe("CONNECTOR_STOP_REQUIRED");
     expect(s.task.pick).not.toHaveBeenCalled();
     expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it("publishes nothing for a file picked while a connector started", async () => {
+  it("publishes nothing for a file picked while a connector began", async () => {
     const s = scene();
     s.task.pick.mockImplementation(() => {
-      s.state.connectorRunning = true;
+      s.state.connectorServing = true;
     });
     expect(failureOf(await s.run(prepare))).toBe("CONNECTOR_STOP_REQUIRED");
     expect(s.task.pick).toHaveBeenCalledTimes(1);
@@ -2904,9 +2904,24 @@ describe("chatgpt.prepare-readonly-task", () => {
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it("still shows a current preview while a connector runs", async () => {
+  // Go decides: it alone knows a start that began after the desktop's look.
+  it.each(["CONNECTOR_STOP_REQUIRED", "AUTHORITY_CHANGE_IN_PROGRESS"])(
+    "tells Go's refusal of the publication, %s",
+    async (code) => {
+      const s = scene();
+      s.core.prepareReadonlyTask.mockResolvedValueOnce({
+        status: "refused",
+        code,
+      });
+      expect(failureOf(await s.run(prepare))).toBe(code);
+      expect(s.state.pendingReadonly).toBeNull();
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  it("still shows a current preview while a connector serves", async () => {
     const s = scene();
-    s.state.connectorRunning = true;
+    s.state.connectorServing = true;
     s.state.pendingReadonly = pendingReadonly(s);
     expect(await s.run(prepare)).toMatchObject({
       ok: true,

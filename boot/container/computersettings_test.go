@@ -20,9 +20,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	authoritysvc "github.com/legrch/farol/modules/computer/app/services/authority"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	authoritydesktop "github.com/legrch/farol/modules/computer/desktop/authority"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -847,6 +849,15 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 	return ingress, store, directory, chat
 }
 
+// unconnected is the owner of the authority over a connector that neither runs
+// nor starts.
+var unconnected = authoritydesktop.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+
+type idleConnector struct{ capability.ExecutionConnector }
+
+func (idleConnector) Running() bool  { return false }
+func (idleConnector) Starting() bool { return false }
+
 // The composed writer's withdrawal lets the admission under way finish: while
 // the effects gate is held, a publication of the settings leaves the fence
 // where it is.
@@ -854,7 +865,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
 	runtime := &nativeRuntime{}
-	runtime.ingress, runtime.store = ingress, store
+	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
@@ -911,7 +922,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
 	methods := owned.Methods()
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
@@ -1033,7 +1044,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
 	methods := owned.Methods()
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, desktop.Request{OperationID: operation, Body: body})
@@ -1180,7 +1191,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 	start := func() *nativeRuntime {
 		t.Helper()
 		runtime := &nativeRuntime{}
-		runtime.ingress, runtime.store = ingress, store
+		runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 		if err := runtime.startDocument(ctx, area, state); err != nil {
 			t.Fatal(err)
 		}

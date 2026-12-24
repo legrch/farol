@@ -86,11 +86,43 @@ func call(t *testing.T, d Document, method, operation, body string) (*desktop.Ou
 	return outcome, answer
 }
 
+// unheld is an authority that nobody holds.
+func unheld(context.Context) (func(), string) { return func() {}, "" }
+
+// A publication asked for is made under the authority, and one that is refused
+// never reaches the owner: nothing was withdrawn.
+func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
+	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: func(context.Context) (func(), string) {
+		if refusal != "" {
+			return nil, refusal
+		}
+		held = true
+		return func() {
+			if !slices.Equal(o.asked, []string{"publish"}) {
+				t.Error("released before the publication", o.asked)
+			}
+			held = false
+		}, ""
+	}}
+	_, answer := call(t, d, "computer.settings.document.publish", "op-refused", `{}`)
+	if answer.Status != "refused" || answer.Code == nil || *answer.Code != refusal || answer.State.Sequence != "9" || len(o.asked) != 0 {
+		t.Fatalf("a refused publication: %+v, asked %v", answer, o.asked)
+	}
+	refusal = ""
+	if _, answer = call(t, d, "computer.settings.document.publish", "op-made", `{}`); answer.Status != "done" || held ||
+		!slices.Equal(o.asked, []string{"publish"}) {
+		t.Fatalf("a publication: %+v, asked %v, held %v", answer, o.asked, held)
+	}
+}
+
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime()}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -256,7 +288,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		"computer.settings.document.publish": `{}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime()}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
 	methods := d.Methods()
 	handle := func(method, operation, request string) *desktop.Outcome {
 		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
@@ -279,7 +311,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 	// The second arrives while the first is still at work.
 	held := &blocked{entered: make(chan struct{}), release: make(chan struct{})}
-	d = Document{Owner: held, Claim: Lifetime()}
+	d = Document{Owner: held, Claim: Lifetime(), Hold: unheld}
 	methods = d.Methods()
 	first := make(chan *desktop.Outcome)
 	go func() { first <- handle("computer.settings.document.publish", "once", "first") }()

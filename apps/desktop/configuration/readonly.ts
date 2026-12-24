@@ -34,7 +34,7 @@ export type ReadonlyPorts = Pick<
   ConfigurationChatgptPorts,
   | "configuration"
   | "chatGptRoute"
-  | "connectorRunning"
+  | "connectorServing"
   | "chatGptE2eOrigin"
   | "desktopGoCore"
   | "goChatStartupProfile"
@@ -66,7 +66,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
   const {
     configuration,
     chatGptRoute,
-    connectorRunning,
+    connectorServing,
     chatGptE2eOrigin,
     desktopGoCore,
     goChatStartupProfile,
@@ -181,9 +181,10 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               return configurationFailure(discarded.code);
             }
           }
-          // Refused while a connector runs: a preview publishes the approval
-          // again, and the connector's core serves only the one it began with.
-          if (connectorRunning())
+          // Refused while a connector runs or starts: a preview publishes the
+          // approval again, and the connector's core serves only the one it
+          // began with. This is the early answer; Go decides.
+          if (connectorServing())
             return configurationFailure("CONNECTOR_STOP_REQUIRED");
           // An open picker holds nothing: the owner may reset meanwhile, and
           // then nothing picked for the old record is previewed.
@@ -221,8 +222,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           ) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
           }
-          // A connector may have started under the open picker too.
-          if (connectorRunning())
+          // A connector may have begun under the open picker too.
+          if (connectorServing())
             return configurationFailure("CONNECTOR_STOP_REQUIRED");
           const core = desktopGoCore();
           if (!core) return configurationFailure("WORKSPACE_READ_FAILED");
