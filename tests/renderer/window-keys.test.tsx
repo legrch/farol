@@ -110,13 +110,7 @@ describe("a chat's own sheet", () => {
   it("names its controls", async () => {
     const h = await mount({ shell: true, value: readySettings(true) });
     const chat = task();
-    await act(async () =>
-      h.f.emit("tasks", {
-        status: "ready",
-        computerId: chat.computerId,
-        tasks: [chat],
-      }),
-    );
+    await act(async () => h.f.emit("tasks", { revision: 1, tasks: [chat] }));
     await act(async () =>
       h.c.navigate({ area: "chatgpt", taskId: chat.taskId }),
     );
