@@ -13,14 +13,30 @@ import (
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
+
+// served are the methods over service, opened as boot does.
+func served(t *testing.T, service *app.Service) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	Register(server, service)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ArchiveServiceListProcedure, chatv1connect.ArchiveServiceReadProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
 
 // authority is a test double for the adapter's translation only. The real
 // history authority, its physical qualification and its revocation are
@@ -67,7 +83,7 @@ func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := Methods(s)
+	methods := served(t, s)
 	for _, tc := range []struct{ method, body, operation string }{
 		{"list", `{"after":""}`, "effect"},
 		{"list", `{"after":"","ownerId":"other"}`, ""},
@@ -136,7 +152,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 				t.Fatal(err)
 			}
 			query, _ := json.Marshal(wire.ChatArchiveReadRequest{Key: summary.Key, Digest: "01" + strings.Repeat("00", 31)})
-			out, err := Methods(service)["chat.retired.read"].Handle(context.Background(), envelope.Request{Body: query})
+			out, err := served(t, service)["chat.retired.read"].Handle(context.Background(), envelope.Request{Body: query})
 			if err != nil || out.Status != "ok" || wire.Validate("ChatArchiveReply", out.Data) != nil {
 				t.Fatal("literal retained text rejected", out, err)
 			}
@@ -213,7 +229,7 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 			if tc.closed {
 				a.closed = true
 			}
-			out, err := Methods(s)["chat.retired."+tc.method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
+			out, err := served(t, s)["chat.retired."+tc.method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(tc.body), OperationID: tc.operation})
 			if err != nil || out == nil || !reflect.DeepEqual(*out, tc.want) || store.calls != tc.calls {
 				t.Fatalf("outcome %+v err %v calls %d, want %+v calls %d", out, err, store.calls, tc.want, tc.calls)
 			}
@@ -227,7 +243,7 @@ func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := Methods(s)
+	methods := served(t, s)
 	if len(methods) != 2 || !methods["chat.retired.list"].Concurrent || !methods["chat.retired.read"].Concurrent {
 		t.Fatal("retired archive method set changed", len(methods))
 	}
@@ -261,7 +277,7 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := Methods(service)
+	methods := served(t, service)
 	list := func() *envelope.Outcome {
 		out, err := methods["chat.retired.list"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"after":""}`)})
 		if err != nil || out == nil {
@@ -336,7 +352,7 @@ func (q query) run(t *testing.T) recorded {
 	if q.left {
 		leave()
 	}
-	out, err := Methods(service)["chat.retired."+q.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: q.operation, Body: json.RawMessage(q.body)})
+	out, err := served(t, service)["chat.retired."+q.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: q.operation, Body: json.RawMessage(q.body)})
 	if err != nil {
 		return recorded{Status: "unknown", Asked: held.calls}
 	}
