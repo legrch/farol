@@ -136,11 +136,16 @@ func (m *machine) route(lifetime time.Duration) {
 	device, inode := identity(m)
 	rooted := map[string]any{"device": device, "inode": inode}
 	approved := time.Now().UTC()
-	m.decide("host.configure-codex-tasks", "codexRoute", map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
+	saving := map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
 		"workspaceId": m.folder, "projectId": m.projectID, "projectRoot": m.project, "projectIdentity": rooted, "writerIdentity": rooted,
 		"gitCommonDirectory": m.project + "/.git", "execution": map[string]any{"sandbox": "workspace-write", "approvalPolicy": "on-request"}, "harness": "codex",
 		"computerGeneration": held.Computer.Generation, "hostGeneration": held.NativeHosts.Generation,
-		"approvedAt": approved.Format(instant), "expiresAt": approved.Add(lifetime).UnixMilli()})
+		"approvedAt": approved.Format(instant), "expiresAt": approved.Add(lifetime).UnixMilli()}
+	// The folder's switch, as the window turns it on.
+	if m.rights == control && !m.seeOnly {
+		saving["control"] = true
+	}
+	m.decide("host.configure-codex-tasks", "codexRoute", saving)
 }
 
 type saved struct {

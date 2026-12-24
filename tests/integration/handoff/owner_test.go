@@ -4,6 +4,7 @@ package handoff_test
 
 import (
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -73,4 +74,84 @@ func TestTheOwnerStopsATaskWhoseRouteWasWithdrawn(t *testing.T) {
 	}
 	m.owned(made, "continue-1", "interrupted", false)
 	m.reached(1, 2, 0, 2)
+}
+
+// ended waits until the owner's list, by itself, tells that the turn ended so and
+// offers no stop of it. Nothing but the list is asked.
+func (m *machine) ended(at wire.TaskHandoffMutation, how string) {
+	m.t.Helper()
+	var rows []wire.TaskHandoffOwnedRow
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		rows = ok[wire.TaskHandoffOwnedList](m.engine.line, "task.owner.list", "TaskHandoffOwnedList", wire.Empty{}, "").Rows
+		if len(rows) == 1 && rows[0].TaskId == at.TaskId && !rows[0].CanStop &&
+			(rows[0].Lifecycle == how || text(rows[0].ReportedLifecycle) == how) {
+			return
+		}
+	}
+	m.t.Fatalf("the list alone did not tell %s: %+v reported %s", how, rows, text(rows[0].ReportedLifecycle))
+}
+
+// The folder's switch from on to a stopped task: a task handed off, Codex asking
+// its owner for an approval, the connector disconnected over the running task,
+// the owner's stop, and its end told by the list.
+func TestTheOwnersFolderSwitchFromOnToAStoppedTask(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	// Codex asks, and Farol answers for nobody: the owner answers in Codex, and
+	// the task reads as running meanwhile.
+	m.codex.askApproval(t, threadOf(made))
+	m.is(made, "create-1", "running")
+	if m.codex.answered() != 0 {
+		t.Fatal("an approval was answered for the owner")
+	}
+	m.owned(made, "create-1", "running", true)
+
+	// Disconnect stops no work: the turn runs on, and can be stopped.
+	m.disconnect()
+	m.owned(made, "create-1", "running", true)
+	m.reached(1, 1, 0, 0)
+
+	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Requested || stopped.Receipt.State != "known" {
+		t.Fatalf("stop %+v", stopped)
+	}
+	m.reached(1, 1, 0, 1)
+	m.codex.interrupt(t, threadOf(made))
+	m.ended(made, "interrupted")
+}
+
+// The switch turned off over a running task leaves the owner's stop, and its end
+// is told by the list too.
+func TestAStopWithTheFolderSwitchedOffIsSeenToEndByTheList(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.disconnect()
+	m.decide("host.clear-codex-tasks", "clearCodexRoute", map[string]any{})
+	m.owned(made, "create-1", "running", true)
+	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Requested || stopped.Receipt.State != "known" {
+		t.Fatalf("stop %+v", stopped)
+	}
+	m.reached(1, 1, 0, 1)
+	m.codex.interrupt(t, threadOf(made))
+	m.ended(made, "interrupted")
+}
+
+// A folder approved for seeing only starts nothing, whatever the launch allows.
+func TestAFolderForSeeingOnlyStartsNoTask(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t, control)
+	m.seeOnly = true
+	m.start()
+	m.approve()
+	m.connect()
+	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
+	if len(projects) != 1 || !projects[0].See || projects[0].Control {
+		t.Fatalf("projects %+v", projects)
+	}
+	outcome := m.chat.call("task.handoff.create", m.creating("goal"), "create-1")
+	if outcome.Status == "ok" || outcome.Status == "unknown" {
+		t.Fatal(outcome.Status, " ", string(outcome.Data))
+	}
+	m.reached(0, 0, 0, 0)
 }

@@ -316,9 +316,11 @@ func must(t *testing.T, err error) {
 // machine is one Mac: the engine's profile, the owner's project and the Codex
 // that runs beside it. It outlives every engine.
 type machine struct {
-	t       *testing.T
-	root    string
-	rights  string
+	t      *testing.T
+	root   string
+	rights string
+	// seeOnly approves the route without the right to change tasks.
+	seeOnly bool
 	binary  string
 	codex   *appServer
 	project string

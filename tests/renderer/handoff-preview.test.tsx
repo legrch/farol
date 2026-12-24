@@ -70,6 +70,12 @@ it("writes a page for every state", async () => {
           }),
           handoffTask(6, { lifecycle: "completed" }),
           handoffTask(7, { lifecycle: "failed" }),
+          // Codex reported the end while nobody looked, as after the owner's
+          // own stop.
+          handoffTask(8, {
+            reportedLifecycle: "interrupted",
+            canStop: false,
+          }),
         ],
       },
     ],
