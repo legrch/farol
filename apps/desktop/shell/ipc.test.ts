@@ -165,6 +165,7 @@ function harness(
     bootstrap: calls.bootstrap,
     engine: {
       state: () => overrides.engine ?? "stopped",
+      restarts: () => 0,
       retry: calls.retry,
     },
     quit: calls.quit,

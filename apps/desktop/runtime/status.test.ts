@@ -20,6 +20,7 @@ type State = {
   } | null;
   runtimeState: "starting" | "ready";
   engine: "running" | "restarting" | "restarted" | "stopped";
+  engineRestarts: number;
   desktopGoCore: { historyContext: unknown; limitedSession: boolean } | null;
   configuration: { snapshot: () => unknown } | null;
   selectedTaskId: string;
@@ -55,6 +56,7 @@ function build(options: Build = {}) {
     runtime: readyRuntime,
     runtimeState: "ready",
     engine: "running",
+    engineRestarts: 0,
     desktopGoCore: null,
     configuration: null,
     selectedTaskId: "",
@@ -77,7 +79,11 @@ function build(options: Build = {}) {
   const ports = {
     runtime: () => state.runtime,
     runtimeState: () => state.runtimeState,
-    engine: { state: () => state.engine, retry: () => {} },
+    engine: {
+      state: () => state.engine,
+      restarts: () => state.engineRestarts,
+      retry: () => {},
+    },
     desktopGoCore: () =>
       fake<ReturnType<RuntimeStatusPorts["desktopGoCore"]>>(
         state.desktopGoCore,
@@ -185,6 +191,7 @@ const payloadKeys = [
   "configuration",
   "runtimeState",
   "engine",
+  "engineRestarts",
   "independentSession",
   "browserRouteState",
   "browserHistoryState",
@@ -249,6 +256,7 @@ describe("bootstrap payload", () => {
       configuration: snapshot,
       runtimeState: "ready",
       engine: "running",
+      engineRestarts: 0,
       independentSession: true,
       browserRouteState: { state: "loaded" },
       browserHistoryState: { taskId: "", back: true, forward: false },
@@ -297,7 +305,8 @@ describe("bootstrap payload", () => {
     (engine) => {
       const { status, state } = build();
       state.engine = engine;
-      expect(status.bootstrap().engine).toBe(engine);
+      state.engineRestarts = 2;
+      expect(status.bootstrap()).toMatchObject({ engine, engineRestarts: 2 });
     },
   );
 

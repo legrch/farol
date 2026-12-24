@@ -124,7 +124,7 @@ function table(): ReadonlyArray<Registered> {
     desktopGoCore: () => null,
     installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
-    engine: { state: unused, retry: unused },
+    engine: { state: unused, restarts: unused, retry: unused },
     quit: unused,
     configureProduct: unused,
     configurationFailure: (error) => ({ failure: error }),

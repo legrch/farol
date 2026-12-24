@@ -29,22 +29,22 @@ const restarted =
 const stopped = "Farol's engine keeps stopping.";
 const actions = ["Try again", "Quit Farol", "Save support file…"];
 
-function payload(engine: EngineState) {
+function payload(engine: EngineState, engineRestarts: number) {
   const data = bootstrap();
   data.configuration.settings.setup.journey.dismissed = true;
   data.configuration.settings.general.openAtLaunch = "home";
-  return { ...data, engine, taskRevision: 1, tasks: [task()] };
+  return { ...data, engine, engineRestarts, taskRevision: 1, tasks: [task()] };
 }
 
 // A window that loads while main says `engine`; `become` is main saying so
 // afresh and telling the window to read again.
-async function window_(engine: EngineState) {
+async function window_(engine: EngineState, restarts = 0) {
   const f = fixture();
   const ask = vi.fn(async (_action: string): Promise<unknown> => ({
     ok: true,
   }));
   Object.assign(f.api, { engine: ask });
-  vi.mocked(f.api.bootstrap).mockResolvedValue(payload(engine));
+  vi.mocked(f.api.bootstrap).mockResolvedValue(payload(engine, restarts));
   const c = new WindowController(f.api);
   await c.start();
   const host = document.createElement("div");
@@ -63,8 +63,11 @@ async function window_(engine: EngineState) {
     await act(async () => root.unmount());
     c.dispose();
   });
-  const become = async (next: EngineState) => {
-    vi.mocked(f.api.bootstrap).mockResolvedValue(payload(next));
+  let count = restarts;
+  // A restart that has finished is counted.
+  const become = async (next: EngineState, nextCount?: number) => {
+    count = nextCount ?? count + (next === "restarted" ? 1 : 0);
+    vi.mocked(f.api.bootstrap).mockResolvedValue(payload(next, count));
     await act(async () => {
       await c.refresh();
     });
@@ -119,9 +122,67 @@ describe("what the window shows of the engine", () => {
     expect(w.said(restarted)).toHaveLength(1);
     await act(async () => vi.advanceTimersByTime(1));
     expect(w.said(restarted)).toHaveLength(0);
-    // Reading the same state again does not bring the line back.
-    await w.become("restarted");
+    // Reading the same restart again does not bring the line back.
+    await w.become("restarted", 1);
     expect(w.said(restarted)).toHaveLength(0);
+  });
+
+  it("says nothing of a restart that was over when the window opened", async () => {
+    const w = await window_("restarted", 1);
+    expect(w.said(restarted)).toHaveLength(0);
+    await w.become("restarting");
+    await w.become("restarted");
+    expect(w.said(restarted)).toHaveLength(1);
+  });
+
+  it("says a second restart whose start it never read", async () => {
+    const w = await window_("running");
+    vi.useFakeTimers();
+    await w.become("restarted");
+    await act(async () => vi.advanceTimersByTime(restartedLineMs));
+    await w.become("restarted");
+    expect(w.said(restarted)).toHaveLength(1);
+  });
+
+  it.each([
+    ["fails", () => Promise.reject(new Error("gone"))],
+    ["cannot be understood", () => Promise.resolve({})],
+  ])(
+    "offers Refresh state when the read after a restart began %s",
+    async (_label, read) => {
+      const w = await window_("running");
+      await w.become("restarting");
+      vi.mocked(w.f.api.bootstrap).mockImplementationOnce(read);
+      await act(async () => {
+        await w.c.refresh();
+      });
+      expect(w.buttons("Refresh state")).toHaveLength(1);
+      // A read that is good again takes the notice away.
+      await w.become("restarting");
+      expect(w.buttons("Refresh state")).toHaveLength(0);
+    },
+  );
+
+  it("shows the result of a support file asked from its message, and of no other", async () => {
+    const w = await window_("running");
+    vi.mocked(w.f.api.configure).mockResolvedValue({
+      ok: false,
+      error: "SUPPORT_EXPORT_CANCELLED",
+      snapshot: bootstrap().configuration,
+    });
+    await act(async () => {
+      await w.c.configure(
+        { kind: "support.export" },
+        "settings:support.export:",
+      );
+    });
+    await w.become("stopped");
+    expect(w.said(stopped)[0]!.textContent).not.toContain("Cancelled.");
+    await w.press("Save support file…");
+    expect(w.said(stopped)[0]!.textContent).toContain("Cancelled.");
+    await w.become("restarting");
+    await w.become("stopped");
+    expect(w.said(stopped)[0]!.textContent).not.toContain("Cancelled.");
   });
 
   it("offers each action of one that keeps stopping once", async () => {
