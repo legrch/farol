@@ -533,7 +533,9 @@ yet told, and keeps what Go last showed once the core is gone.
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
 - `connector/launch.ts` tells Go that the launch is done and that a command was
-  answered.
+  answered. Where the owner took the connector over before that, it says
+  `supersede` first and still tells the launch: Go looks after a file mark only
+  from then. After Quit or an installed update began it tells neither.
 - `connector/supervisor.ts` passes sleep and wake on and projects what Go shows.
   `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
   sample.
