@@ -226,6 +226,8 @@ nothing and is a failed check for the owner.
   after that, under an ID of its own, into the folder which has passed the last
   check. It lets Quit be a clean one where that is the folder of the unknown edit:
   the check of another folder clears the mark, but says nothing about this one.
+  A check that began before the mark ends no fence and no mark: it is refused as
+  failed, and the owner checks again.
   The engine that sent the edit itself keeps its record in the ledger unsettled
   all the same, and its Quit is not confirmed.
 
