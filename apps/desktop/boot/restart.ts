@@ -1,12 +1,11 @@
 import { app } from "electron";
 import { performance } from "node:perf_hooks";
-import { reopenedLedger } from "../chat/recover";
+import { recoverWithin, reopenedLedger } from "../chat/recover";
 import type { DesktopGoCore } from "../core/host";
 import { launchSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
 import type { Sequence } from "../host/sequence";
-import { withinQuitDeadline } from "../quit/drain";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
@@ -37,15 +36,15 @@ export function composeRestart(
   // one its successor: a connection an unclean earlier run left is not resumed.
   let connected = false;
 
-  const recoverRecords = () =>
+  const recoverRecords = (current: () => void) =>
     recoverEngineRecords(
       base,
       done,
       {
-        ledger: reopenedLedger(done.operationLedger),
+        ledger: reopenedLedger(done.operationLedger, current),
         conversation: {
           recover: async (origin) => {
-            await done.retainedConversation.reopen(origin);
+            await done.retainedConversation.reopen(origin, current);
             // The page stays where it is.
             return null;
           },
@@ -54,6 +53,7 @@ export function composeRestart(
       admission,
       configuration(),
       proceed,
+      current,
     );
 
   const replacement = createReplacement<DesktopGoCore>({
@@ -96,11 +96,7 @@ export function composeRestart(
       settings: () => reconnectGoSettings(settingsPorts(base, done)),
       facts: () => done.desktopFacts.changed(),
       records: () =>
-        withinQuitDeadline(
-          recoverRecords(),
-          Date.now() + RECORDS_MS,
-          "restart_records_pending",
-        ),
+        recoverWithin(RECORDS_MS, "restart_records_pending", recoverRecords),
       tasks: () => done.initializeLiveTaskState(),
       context: async () => {
         await contextHost.initializeCodexContextController();

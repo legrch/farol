@@ -179,6 +179,40 @@ describe("startup recovery", () => {
     ]);
   });
 
+  // A wait of the recovery can end after its engine was given up on, and then
+  // another one may be there.
+  it.each([
+    ["custody.settle", []],
+    ["ledger.recover deep=false fresh=true", []],
+    ["observation.record", ["task.publish"]],
+    ["ledger.recover deep=true fresh=true", ["task.publish", "observation"]],
+  ])("publishes nothing after it was given up on at %s", async (at, before) => {
+    const { log, args } = setup();
+    const [base, done, admission, configuration, proceed] = args;
+    await expect(
+      recoverEngineRecords(
+        base,
+        done,
+        {
+          ledger: done.operationLedger,
+          conversation: done.retainedConversation,
+        },
+        admission,
+        configuration,
+        proceed,
+        () => {
+          if (log.includes(at)) throw new Error("GIVEN_UP");
+        },
+      ),
+    ).rejects.toThrow("GIVEN_UP");
+    expect(log.filter((step) => step !== "proceed").at(-1)).toBe(at);
+    expect(
+      log
+        .filter((step) => step.includes("publish"))
+        .map((step) => step.replace("observation.publish", "observation")),
+    ).toEqual(before);
+  });
+
   it("opens the route at home when nothing is retained", async () => {
     const { routes, run } = setup({ url: null });
     await run();

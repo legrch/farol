@@ -907,6 +907,45 @@ describe("a core that is lost", () => {
     expect(f.resumes[1]).not.toHaveProperty("launch.successor");
   });
 
+  it("gives a recovery up with its engine, which then reaches no other", async () => {
+    const ledger = ledgerBridge();
+    const f = fixture({ ledger });
+    await f.start();
+    await until(logged("transport-watch"));
+    const held = deferred();
+    void f.operationLedger.operation(
+      () => held.promise,
+      () => {},
+    );
+    let ended!: (end: { terminal: object }) => void;
+    host.state.core = Promise.resolve({
+      ...f.core,
+      onLost: () => {},
+      onEnded: (listener: typeof ended) => (ended = listener),
+      discard: async () => {
+        host.state.log.push("next-discard");
+        ended({ terminal: { exitCode: 0, signal: null } });
+      },
+    });
+    f.lose();
+    await until(logged("settings-again"));
+    await idle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await until(logged("next-discard"));
+    await idle();
+    const kept = {} as never;
+    f.cells.recovery.task.set(kept);
+    held.resolve();
+    await idle();
+    // Those of startup, and none since.
+    expect(ledger.recover).toHaveBeenCalledTimes(2);
+    expect(f.cells.recovery.task.get()).toBe(kept);
+    expect(host.state.log.filter((e) => e === "staging-cleanup")).toHaveLength(
+      1,
+    );
+    expect(f.cells.run.engine.get()).toBe("restarting");
+  });
+
   it("leaves one engine to a Quit that comes while the next one starts", async () => {
     const f = fixture();
     await f.start();

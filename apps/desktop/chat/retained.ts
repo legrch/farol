@@ -45,8 +45,9 @@ export type RetainedConversation = Readonly<{
    * unconfirmed. No mark taken before holds afterwards, and the open page stays.
    * Called after the ledger's reopen has resolved: that one waits for the
    * admitted commands, and Go reads this record after the ledger recovered.
+   * `current` throws once that engine was given up on: nothing is asked or kept.
    */
-  reopen(fixtureOrigin: string | null): Promise<void>;
+  reopen(fixtureOrigin: string | null, current: () => void): Promise<void>;
   /**
    * What the finished task reports of the conversation. `send` is the one
    * command that finishes the task, asked once whatever is known here; without
@@ -157,10 +158,12 @@ export function createRetainedConversation(
       );
       return answer.status === "done" ? (answer.value.address ?? null) : null;
     },
-    reopen: async (fixtureOrigin) => {
+    reopen: async (fixtureOrigin, current) => {
       // A late answer of the old engine must not replace the new one's.
       await settled();
+      current();
       const answer = await call(ask((go) => go.recover(fixtureOrigin)));
+      current();
       // Go reads once for a run: a repeat answers done with what it knows,
       // which is nothing where its read or its save failed.
       const read =
