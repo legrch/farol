@@ -395,11 +395,19 @@ describe("desktop startup failure boundary", () => {
       ],
       [
         "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
-        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise Farol cannot settle this by itself. Keep the app and its saved installation files, and report the code below.",
+        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
       ],
       [
         "UPDATE_ADOPTION_NETWORK_FAILURE",
         "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
+      ],
+      [
+        "UPDATE_ADOPTION_RATE_LIMITED",
+        "GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Wait up to an hour, then open Farol again.",
+      ],
+      [
+        "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
+        "GitHub no longer has this version's release file, so Farol could not check this copy and did not start. Nothing was changed. Download Farol from its releases page.",
       ],
       [
         "UPDATE_ADOPTION_RELEASE_NOT_FOUND",

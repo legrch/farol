@@ -1510,6 +1510,7 @@ export const refusedCodes = [
   "disabled",
   "disconnected",
   "discovered",
+  "disk_full",
   "draft",
   "duplicate",
   "duplicate_operation_id",
