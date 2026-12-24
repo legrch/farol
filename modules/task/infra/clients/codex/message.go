@@ -84,7 +84,12 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 		return unknown(i.Expected), nil
 	}
 	witness := &steerWitness{ref: i.Expected}
+	// The end may have been reported while nothing controlled the turn, and the
+	// vendor's history can lag behind that report.
+	c.eventMu.Lock()
+	witness.closed.Store(c.ended == i.Expected)
 	c.steer.Store(witness)
+	c.eventMu.Unlock()
 	defer c.steer.CompareAndSwap(witness, nil)
 	qualified, err := c.qualify(ctx)
 	if err != nil {

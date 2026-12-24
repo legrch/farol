@@ -108,9 +108,37 @@ claimed-client, physical release and late-exit uncertainty still block cleanup.
 Scratch closure releases only original descriptors and retains every directory.
 The scratch owner's qualified device and inode travel with its path, and the
 native boundary compares them on every verification, including the first one and
-the one before launch, before and after it hashes the executable. The client
-still starts by path, so a swap by the same user between the last check and the
-start itself is not detected.
+the one before launch, before it looks at the executable and again after. The
+client still starts by path, so a swap by the same user between the last check
+and the start itself is not detected.
+
+A changed executable can act only by being started: bytes swapped in between
+their measurement and the start would run as the proxy and carry every later
+request and effect. After the start a change on disk does not reach the running
+proxy and only means that the selected Codex is no longer the one the grant
+names, so no further effect may be sent once it is seen. The native boundary
+therefore hashes the executable in full before every start. Any other
+verification hashes it only when the boundary has no full measurement to rest
+on: none yet, or the name no longer leads to the measured file with the same
+device, inode, size, mode, owner, group, link count, modification and change
+time. A file changed less than two seconds before a measurement is not rested
+on, since a coarse file clock can give a second write the same times. Grant,
+publication and lease checks happen as often as before.
+
+Those times show a write, a rename, a change of mode and new times set with
+`utimes`, since a user cannot set the change time back. They do not show at once
+a store through a writable shared mapping that already existed when the file was
+read: on macOS they move only when the mapping goes away, so such a change stays
+unseen until then or until the next start. Nothing runs from it, because the
+running proxy was started from bytes read in full and the next start reads them
+in full again.
+
+One composition takes its grant check and its clients from the same
+`NewNative`. Their boundaries share the latest measurement and nothing else: each
+keeps its own account of the socket, scratch and executable it has seen. So the
+first operation of a client reads an unchanged executable twice, once for the
+grant and once before the start. The measurement lives in memory only and is
+never stored or restored.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`
@@ -156,6 +184,10 @@ that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as
 observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
+The client accepts completed, failed and interrupted parents, while
+`app/services/profile` `Selector.Continue` currently selects only a completed
+task with a closed admission, so neither a failed turn nor a stopped one is
+followed up through it.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
 
@@ -171,7 +203,8 @@ active-turn precondition prevents substituting a completed or replacement turn.
 The membership reread shares the original deadline/epoch and is a point-in-time
 witness; the vendor supplies no remote project/writer/model membership CAS.
 An exact completion notice during qualification/write-lock/owner-hook waiting
-also prevents the write. No thread, turn, reconnect or replacement is started.
+also prevents the write, and so does one for the last turn reported ended while
+nothing controlled it. No thread, turn, reconnect or replacement is started.
 
 Only an ACK naming the same exact turn publishes the existing reference once.
 Missing, crossed or malformed ACKs, failed persistence callbacks and post-effect
@@ -182,26 +215,75 @@ retry. Steering preserves the original execution dispatch's event sink, includin
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A known turn also needs the follow-up witness,
+which covers the newest-first order.
+
+Not found is a complete, valid read without exactly one such turn. A lookup that
+could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+found": an unavailable client, a lost connection or an elapsed budget, another
+thread, a page without rows or cursor, a malformed or repeated row, a thread
+that ends without its known turn, a newer turn after one that still runs, and a
+first user message that may be on a page that was not read.
+
+Not found never says that there will be no turn. A server that accepted a start
+may run it later, after the sending client and its connection are gone, and no
+method read here names a queued request or bounds that delay.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is not found, never a guess.
+
+That the schema has `TurnStartParams.clientUserMessageId` and the user message's
+`clientId` is a fact of its own: a `codex-message-schema/v1` witness from
+`inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
+whole selection like the follow-up one. The handoff witness does not ask for the
+two fields, so a Codex without them keeps everything else. Without the witness
+this client refuses create and follow-up of a handed off task with
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything. A lookup needs no
+witness: it only reads, and nothing but the same ID settles.
+
+The host probe computes the schema fact beside the handoff witness and keeps it
+in memory; no saved form has a place for it, and nothing carries it to the
+publication yet, so `Published` never sets `Message`. That an installed Codex
+gives the ID back is established by its schema only, not by a recorded run.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
 one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
-refused before any host check or launch. No host inspection emits this witness
-and the profile lifetime does not carry one, so no production composition can
-enable it. With it, Cancel takes the steps of Message: the same intent and
-admission checks (an empty message; a complete or absent parent), one unique
-active turn between two thread membership reads, the dispatch hook, and the
-refusal of a turn whose completion was already reported. It then sends one
-`turn/interrupt` with `threadId` and `turnId`; the vendor's matching reply is the
-acknowledgement, and the client reads nothing from its body. A known receipt is
-`running` with `cancelRequested`: the stop was requested and acknowledged, and
-only a later observation says how the turn ended, which may be `completed`. A
-refusal before the write is a known no-effect receipt. A lost reply, an RPC
-error, a failed persistence callback or a post-reply grant/account change is
-unknown and fences all later mutations, and so does a refusal at the write
-boundary. A client already fenced by an earlier uncertain mutation sends no
-interrupt. Through `DispatchObserved` the stopped turn keeps its original event
-sink.
+refused before any host check or launch. `AuthoritySnapshot` and
+`ProfileSelection` carry the witness to the profile lifetime's clients, and
+`ProfileSelection.Interrupts` reports it. It is absent by default: no host
+inspection emits it and a publication has no field for it, so production
+composition cannot enable stop. Granting or withdrawing it changes the sealed
+snapshot like any other change of the publication. Even over a granted
+selection, a Chat turn's task never advertises stop, because its lifetime's
+write hook refuses the interrupt. With a witness, Cancel takes the steps of
+Message: the same intent and admission checks (an empty message; a complete or
+absent parent), one unique active turn between two thread membership reads, the
+dispatch hook, and the refusal of a turn whose completion was already reported.
+It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
+matching reply is the acknowledgement, and the client reads nothing from its
+body. A known receipt is `running` with `cancelRequested`: the stop was
+requested and acknowledged, and only a later observation says how the turn
+ended, which may be `completed`. A refusal before the write is a known no-effect
+receipt. A lost reply, an RPC error, a failed persistence callback or a
+post-reply grant/account change is unknown and fences all later mutations, and
+so does a refusal at the write boundary. A client already fenced by an earlier
+uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
+turn keeps its original event sink.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must

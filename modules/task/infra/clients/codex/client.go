@@ -19,9 +19,11 @@ type Client struct {
 	eventMu         sync.Mutex
 	events          *eventRoute
 	steer           atomic.Pointer[steerWitness] // transient exact-target completion fence
+	ended           task.Reference               // last turn reported completed, under eventMu
 	selection       Selection
 	followup        FollowupQualification
 	interrupt       InterruptQualification
+	message         MessageQualification
 	boundary        Boundary
 	now             func() time.Time
 	recheck         func(context.Context, task.Binding) error
@@ -49,11 +51,11 @@ type Client struct {
 // explicitly invoked. Use NativeBoundary for production and an injected pipe
 // boundary for hermetic source tests. The current grant checker is mandatory.
 func New(o Options) (*Client, error) {
-	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) {
+	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) || (o.Message != (MessageQualification{}) && !o.Message.valid(o.Selection)) {
 		return nil, task.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
+	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
 }
 
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
@@ -175,8 +177,10 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	return task.Capabilities{Create: true, Continue: c.followup.valid(c.selection), Message: true, Cancel: c.interrupt.valid(c.selection)}, nil
 }
 
+// refused names no lifecycle: nothing ran, and the journal settles a rejected
+// receipt only without one.
 func refused(code string) task.Receipt {
-	return task.Receipt{State: task.Rejected, Code: code, Lifecycle: task.Refused}
+	return task.Receipt{State: task.Rejected, Code: code}
 }
 func unknown(ref task.Reference) task.Receipt {
 	return task.Receipt{State: task.Uncertain, Code: "CODEX_TASK_OUTCOME_UNKNOWN", Reference: ref, Lifecycle: task.Unknown}
@@ -191,6 +195,9 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	i := d.Intent
 	if i.Action != task.Create || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) || i.Binding != c.selection.Binding || i.Expected != (task.Reference{}) || !i.Parent.Valid() || !task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
+	}
+	if !c.sendable(i) {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -258,6 +265,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if i.Binding.Effort != "" {
 		params["effort"] = i.Binding.Effort
 	}
+	nameMessage(params, i)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
 		return uncertain()
@@ -307,8 +315,11 @@ type Options struct {
 	Followup FollowupQualification
 	// Zero leaves Cancel unsupported. A nonzero value must match Selection.
 	Interrupt InterruptQualification
-	Boundary  Boundary
-	Now       func() time.Time
+	// Zero refuses create and follow-up of a handed off task, and nothing else. A
+	// nonzero value must match Selection.
+	Message  MessageQualification
+	Boundary Boundary
+	Now      func() time.Time
 	// Recheck must use the owning current grant and selected route/config/host
 	// generations, not only Selection.ExpiresAt or the model policy digest.
 	Recheck func(context.Context, task.Binding) error

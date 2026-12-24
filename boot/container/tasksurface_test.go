@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +124,36 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 	closed := p.call("task.resolve", "", taskSurfaceBody(t, h2, nil))
 	if closed.Result == nil || closed.Result.Status != "unavailable" {
 		t.Fatal("closed profile exposed facade", closed)
+	}
+}
+
+// A Chat task is never stopped through its lifetime, whose write hook refuses
+// it: even a granted selection offers no stop, and asking admits nothing.
+func TestTaskSurfaceNeverOffersStopToAChatTask(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	selected := f.task.pipe.selection
+	f.input.Interrupt = codexclient.InterruptQualification{Selection: selected, Witness: codexclient.InterruptSchemaWitness{Kind: codexclient.InterruptSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
+	ctx := context.Background()
+	s, err := NewTaskSurface(f.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.SelectCodex(ctx, f.input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	resolution := taskWireTestData[wire.TaskResolution](t, p.call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
+	if !resolution.Capabilities.Create || !resolution.Capabilities.Message || resolution.Capabilities.Cancel {
+		t.Fatal("stop offered to a Chat task", resolution)
+	}
+	_ = taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "running task"})), "TaskMutation")
+	if out, err := s.handles[h.HandleId].Control().Cancel(ctx, controlct.CancelRequest{OperationID: "stop", TaskID: f.input.Scope.TaskID}); err == nil {
+		t.Fatal("stop of a Chat task admitted", out)
+	}
+	status := taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
+	if status.PendingOperationId != nil || status.Lifecycle != "running" || f.task.pipe.count("turn/interrupt") != 0 {
+		t.Fatal("refused stop left a trace", status)
 	}
 }
 
@@ -297,8 +328,9 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 	f := taskProfileTestSetup(t, false)
 	deadline := time.Now().Add(2500 * time.Millisecond).Truncate(time.Millisecond)
 	boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, want: deadline.Add(-2 * time.Second)}
-	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: boundary, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		selection := selected.Selection
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: boundary, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	s, err := NewTaskSurface(f.profile)
 	if err != nil {
@@ -562,12 +594,13 @@ func TestTaskSurfaceDeadlineKeepsExistingCodexAndGrantCeilings(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			deadline := time.Now().Add(29 * time.Second).Truncate(time.Millisecond)
 			boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, ceiling: cap}
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				selection := selected.Selection
 				now := selection.GrantedAt.Add(time.Minute)
 				if cap < 20*time.Second {
 					now = selection.ExpiresAt.Add(-cap)
 				}
-				return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: boundary, Now: func() time.Time { return now }, Recheck: grant, RecheckDispatch: dispatch})
+				return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: boundary, Now: func() time.Time { return now }, Recheck: grant, RecheckDispatch: dispatch})
 			}
 			s, err := NewTaskSurface(f.profile)
 			if err != nil {
