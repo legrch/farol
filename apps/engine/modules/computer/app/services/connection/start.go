@@ -149,7 +149,7 @@ func (s *Service) record(ctx context.Context) (connector.Settings, bool) {
 }
 
 // begun is the withdrawal of one start of the owner.
-type begun struct{ cancel context.CancelFunc }
+type begun struct{ cancel context.CancelCauseFunc }
 
 // begin registers one start of the owner, which a Stop then finds. Of those that
 // save and connect there is one at a time.
@@ -159,7 +159,7 @@ func (s *Service) begin(ctx context.Context, connects bool) (context.Context, fu
 	if s.closed || s.stopping > 0 || connects && s.connecting {
 		return ctx, nil, false
 	}
-	own, cancel := context.WithCancel(ctx)
+	own, cancel := context.WithCancelCause(ctx)
 	mine := &begun{cancel}
 	s.starts[mine] = struct{}{}
 	s.connecting = s.connecting || connects
@@ -168,13 +168,14 @@ func (s *Service) begin(ctx context.Context, connects bool) (context.Context, fu
 		delete(s.starts, mine)
 		s.connecting = s.connecting && !connects
 		s.mu.unlock()
-		cancel()
+		cancel(nil)
 	}, true
 }
 
-// withdraw ends every start of the owner under way. The caller holds mu.
-func (s *Service) withdraw() {
+// withdraw ends every start of the owner under way, for cause where one is
+// named. The caller holds mu.
+func (s *Service) withdraw(cause error) {
 	for start := range s.starts {
-		start.cancel()
+		start.cancel(cause)
 	}
 }

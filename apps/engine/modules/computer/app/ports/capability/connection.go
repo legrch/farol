@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -147,8 +148,8 @@ type ConnectionResume interface {
 	CalledOff(context.Context, ConnectionDrain) (string, error)
 	// Answered looks again after a command, and Supersede leaves the connector
 	// of this launch to the owner. Started says that a start of the owner's own
-	// was answered other than refused; the context is that start's, which a Stop
-	// ends. Ended says that a live connector
+	// was answered other than refused; the context is that start's, which an
+	// owner's Stop ends with ErrDisconnected. Ended says that a live connector
 	// was ended for a change, and GivesBack takes that up for one start or names
 	// why nothing is given back. None waits.
 	Answered()
@@ -167,6 +168,9 @@ type ConnectionResume interface {
 	View(context.Context) (check connector.FolderCheck, restoring bool)
 	Close(context.Context) error
 }
+
+// ErrDisconnected is why an owner's Stop ended a start of his.
+var ErrDisconnected = errors.New(string(connector.RefusedDisconnected))
 
 // StopRecord says whether the settings took the owner's Stop. The zero value
 // says that the Stop was not the owner's.

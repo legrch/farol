@@ -203,6 +203,35 @@ func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 	expect(t, w, "gives back")
 }
 
+// An update's Stop that withdraws the owner's Connect is no word of his: Connect
+// stays his last one, and ends the hold.
+func TestAnUpdateThatWithdrewAConnectLeavesNoHold(t *testing.T) {
+	ctx := context.Background()
+	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
+	s := serve(t, w)
+	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+		t.Fatal(err)
+	}
+	w.told(t, capability.StopUnsaved)
+	w.set(func() {
+		w.starting, w.late = make(chan struct{}), &capability.ConnectionAnswer{Status: Unknown, Code: "S"}
+		w.lateAfter = make(chan struct{})
+	})
+	ended := make(chan error, 1)
+	go func() { _, err := s.Start(ctx, StartCommand{}); ended <- err }()
+	<-w.starting
+	if _, err := s.Stop(ctx, StopCommand{By: Update}); err != nil {
+		t.Fatal(err)
+	}
+	// The resume keeps its hold over an update's Stop, which says nothing of it.
+	w.set(func() { w.record = capability.StopUnsaved })
+	close(w.lateAfter)
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	w.told(t, 0)
+}
+
 // The start is answered as unknown only after a Stop withdrew it and ended
 // unsaved: the Stop is the owner's later word, and its hold stands.
 func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {

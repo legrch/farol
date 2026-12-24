@@ -201,7 +201,7 @@ type CloseResult struct{}
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
 	s.mu.lock()
 	s.closed = true
-	s.withdraw()
+	s.withdraw(nil)
 	s.mu.unlock()
 	s.cancel()
 	s.move()

@@ -247,8 +247,10 @@ func (w *world) started(ctx context.Context) {
 // did not take. Every start of Farol's own is held, also one decided since, until
 // the owner connects or a Stop of his is saved.
 func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
-	gone, cancel := context.WithCancel(context.Background())
-	cancel()
+	gone, cancel := context.WithCancelCause(context.Background())
+	cancel(capability.ErrDisconnected)
+	updated, end := context.WithCancel(context.Background())
+	end()
 	for name, row := range map[string]struct {
 		since  func(*world)
 		starts bool
@@ -258,6 +260,7 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 		"a refused Stop":             {func(w *world) { w.told(capability.StopRefused) }, false},
 		"a start he withdrew":        {func(w *world) { w.started(gone) }, false},
 		"a start of the folder flow": {func(w *world) { w.changed(); w.givesBack() }, false},
+		"a start an update ended":    {func(w *world) { w.started(updated) }, true},
 		"a command of the owner":     {func(w *world) { w.superseded() }, false},
 		"the owner connects":         {func(w *world) { w.started(context.Background()) }, true},
 		"the record was made":        {func(w *world) { w.told(capability.StopSaved) }, true},
@@ -320,8 +323,8 @@ func (w *world) givesBack() connector.Refusal {
 // One start of the folder flow for each connector that a change ended, and none
 // after a Stop of the owner until he connects.
 func TestOnlyWhatAChangeEndedIsGivenBackToTheFolderFlow(t *testing.T) {
-	gone, cancel := context.WithCancel(context.Background())
-	cancel()
+	gone, cancel := context.WithCancelCause(context.Background())
+	cancel(capability.ErrDisconnected)
 	const none, his = connector.RefusedStart, connector.RefusedDisconnected
 	for name, row := range map[string]struct {
 		before func(*world)
