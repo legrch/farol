@@ -26,8 +26,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
 	defer s.commanded(ctx)()
-	answer := s.deps.Starts.Start(ctx, command.Repair, false)
-	s.started(answer)
+	answer := s.run(ctx, command.Repair, false)
 	return &StartResult{answered(answer)}, nil
 }
 
@@ -35,7 +34,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 // end.
 func (s *Service) commanded(ctx context.Context) func() {
 	s.cancelOwed()
-	s.deps.Resume.Supersede(ctx)
+	s.deps.Resume.Supersede()
 	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionChanging)
 	s.move()
 	return func() {
@@ -43,6 +42,17 @@ func (s *Service) commanded(ctx context.Context) func() {
 		s.move()
 		s.check()
 	}
+}
+
+// run makes one start of the owner's own and takes up its answer. One that was
+// not refused is his word over a Stop of his that was not saved.
+func (s *Service) run(ctx context.Context, repair, held bool) capability.ConnectionAnswer {
+	answer := s.deps.Starts.Start(ctx, repair, held)
+	s.started(answer)
+	if answer.Status != Refused {
+		s.deps.Resume.Started(ctx)
+	}
+	return answer
 }
 
 // Step is where saving and connecting ended.
@@ -110,8 +120,7 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 		result.Outcome, result.Step = refused(connector.RefusedAuthority), ConnectAdmission
 		return result, nil
 	}
-	answer := s.deps.Starts.Start(ctx, false, true)
-	s.started(answer)
+	answer := s.run(ctx, false, true)
 	result.Outcome, result.Step = answered(answer), Connecting
 	if result.Status == Done && result.Code == "" {
 		result.Step = Connected

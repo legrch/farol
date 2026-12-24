@@ -137,9 +137,14 @@ func (r Resume) Answered() {
 	_, _ = r.Owner.Answered(context.Background(), resume.AnsweredCommand{})
 }
 
-// Supersede leaves the connector to the owner.
-func (r Resume) Supersede(ctx context.Context) {
-	_, _ = r.Owner.Supersede(ctx, resume.SupersedeCommand{})
+// Supersede leaves the connector of this launch to the owner.
+func (r Resume) Supersede() {
+	_, _ = r.Owner.Supersede(context.Background(), resume.SupersedeCommand{})
+}
+
+// Started says that the owner's own start was not refused.
+func (r Resume) Started(ctx context.Context) {
+	_, _ = r.Owner.Started(ctx, resume.StartedCommand{})
 }
 
 // Stopped ends one Stop.

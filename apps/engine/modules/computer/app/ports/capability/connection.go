@@ -144,10 +144,13 @@ type ConnectionResume interface {
 	// of the waiting alone.
 	Launch(context.Context, ConnectionLaunch) (string, error)
 	CalledOff(context.Context, ConnectionDrain) (string, error)
-	// Answered looks again after a command. Supersede leaves the connector to the
-	// owner; the context is his command's, which a Stop ends. Neither waits.
+	// Answered looks again after a command, and Supersede leaves the connector
+	// of this launch to the owner. Started says that a start of the owner's own
+	// was answered other than refused; the context is that start's, which a Stop
+	// ends. None waits.
 	Answered()
-	Supersede(context.Context)
+	Supersede()
+	Started(context.Context)
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error

@@ -229,9 +229,16 @@ func (w *world) told(record capability.StopRecord) {
 	w.idle()
 }
 
-func (w *world) superseded(ctx context.Context) {
+func (w *world) superseded() {
 	w.t.Helper()
-	if _, err := w.service.Supersede(ctx, SupersedeCommand{}); err != nil {
+	if _, err := w.service.Supersede(context.Background(), SupersedeCommand{}); err != nil {
+		w.t.Error(err)
+	}
+}
+
+func (w *world) started(ctx context.Context) {
+	w.t.Helper()
+	if _, err := w.service.Started(ctx, StartedCommand{}); err != nil {
 		w.t.Error(err)
 	}
 }
@@ -248,8 +255,9 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 	}{
 		"held":                    {func(*world) {}, false},
 		"an update's Stop":        {func(w *world) { w.told(0) }, false},
-		"a withdrawn start":       {func(w *world) { w.superseded(gone) }, false},
-		"the owner connects":      {func(w *world) { w.superseded(context.Background()) }, true},
+		"a withdrawn start":       {func(w *world) { w.started(gone) }, false},
+		"a command of the owner":  {func(w *world) { w.superseded() }, false},
+		"the owner connects":      {func(w *world) { w.started(context.Background()) }, true},
 		"the record was made":     {func(w *world) { w.told(capability.StopSaved) }, true},
 		"the next was not either": {func(w *world) { w.told(capability.StopSaved); w.told(capability.StopUnsaved) }, false},
 	} {

@@ -144,7 +144,8 @@ func (quiet) CalledOff(context.Context, capability.ConnectionDrain) (string, err
 	return "", nil
 }
 func (quiet) Answered()                     {}
-func (quiet) Supersede(context.Context)     {}
+func (quiet) Supersede()                    {}
+func (quiet) Started(context.Context)       {}
 func (quiet) Stop(context.Context) error    { return nil }
 func (quiet) Stopped(capability.StopRecord) {}
 func (quiet) Suspend()                      {}

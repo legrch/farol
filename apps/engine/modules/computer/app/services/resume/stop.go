@@ -140,12 +140,26 @@ type SupersedeCommand struct{}
 type SupersedeResult struct{}
 
 // Supersede leaves the connector to the owner: the launch resume starts
-// nothing. It also ends the hold of a Stop that was not saved, unless that Stop
-// withdrew the owner's command: it ends ctx before it says Stopped.
-func (s *Service) Supersede(ctx context.Context, _ SupersedeCommand) (*SupersedeResult, error) {
+// nothing.
+func (s *Service) Supersede(context.Context, SupersedeCommand) (*SupersedeResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.superseded = true
-	s.unsaved = s.unsaved && ctx.Err() != nil
 	return &SupersedeResult{}, nil
+}
+
+// StartedCommand says that a start of the owner's own was answered other than
+// refused: it made a connection, or may have.
+type StartedCommand struct{}
+
+// StartedResult is its answer.
+type StartedResult struct{}
+
+// Started ends the hold of an owner's Stop that was not saved. A Stop since that
+// start ends ctx before it says Stopped, and then its word stands.
+func (s *Service) Started(ctx context.Context, _ StartedCommand) (*StartedResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.unsaved = s.unsaved && ctx.Err() != nil
+	return &StartedResult{}, nil
 }
