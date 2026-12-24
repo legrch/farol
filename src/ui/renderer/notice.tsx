@@ -84,7 +84,7 @@ export function UpdateNotice({
               ? update.blockedBy && !isConfirmedBrowserBlock(update.blockedBy)
                 ? `Installation has not started. ${updateBlockMessage(update.blockedBy)}`
                 : update.blockedBy === "UPDATE_BROWSER_BUSY"
-                  ? "ChatGPT is still working. Installing now interrupts it."
+                  ? "ChatGPT was busy when Farol last checked. Installing now may interrupt it."
                   : update.blockedBy === "UPDATE_BROWSER_STATE_UNKNOWN"
                     ? "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it."
                     : "Ready to install. Farol will restart when you choose."

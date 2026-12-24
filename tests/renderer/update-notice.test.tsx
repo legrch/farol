@@ -490,7 +490,7 @@ it.each([
   ],
   [
     "UPDATE_BROWSER_BUSY",
-    "ChatGPT is still working. Installing now interrupts it.",
+    "ChatGPT was busy when Farol last checked. Installing now may interrupt it.",
   ],
 ])("says what installing does while %s holds it", async (blockedBy, text) => {
   const blocked: InstalledUpdateView = {
