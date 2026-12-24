@@ -118,8 +118,9 @@ just before may still be written. A guarded edit and the updater
 exclude each other through the kernel lock of `promotion.lease` in the state
 directory.
 
-`computer.settings.policy` remains a read, for what may be resumed after a
-launch or an abandoned update (`configuration/policy.ts`).
+`computer.settings.policy` remains a read of these rules over facts the caller
+sends. The desktop asks nothing of it: only the contract tests do, to replay the
+recorded rows over the wire.
 
 The approval derivation and consent digest are not on this wire: they change no
 record.
