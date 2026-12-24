@@ -3,6 +3,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
+import { signInOpenSaid } from "../../../src/ui/remedy";
 
 export function ChatBrowser({
   snapshot,
@@ -46,7 +47,7 @@ export function ChatBrowser({
           : pending
             ? "Opening ChatGPT…"
             : signingIn
-              ? `Sign-in is already open in ChatGPT. Finish there${setupDone ? "" : ", then check it in Setup"}.`
+              ? signInOpenSaid(Boolean(setupDone))
               : failed
                 ? snapshot.route === "failed"
                   ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check Connection in Setup."

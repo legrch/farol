@@ -3,6 +3,8 @@ import { folderLimitRefusal } from "../../../src/ui/access";
 import {
   chatGptPreSubmitRemedy,
   connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+  signInOpenSaid,
 } from "../../../src/ui/remedy";
 import {
   workspaceCheckRefusalReason,
@@ -140,12 +142,20 @@ export function useSettingsAttention(
 export function writtenRefusal(result: Intent): string | null {
   if (result.state !== "refused") return null;
   const kind = result.id.split(":")[1] ?? "";
+  if (kind === "chatgpt.open-browser") {
+    if (result.code === "CHATGPT_SIGN_IN_IN_PROGRESS")
+      return signInOpenSaid(false);
+    if (result.code === "CHATGPT_ROUTE_UNAVAILABLE")
+      return SIGN_IN_PAGE_NOT_READY;
+  }
   return (
     connectorRefusal(result.code) ??
     folderLimitRefusal(result.code) ??
     (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
-      ? (workspaceRootChangeRemedy(result.code) ??
-        workspaceCheckRefusalReason(result.code))
+      ? workspaceRootChangeRemedy(result.code)
+      : null) ??
+    (/^computer\./u.test(kind)
+      ? workspaceCheckRefusalReason(result.code)
       : null) ??
     (/^connector\.(?:verify|test)/u.test(kind)
       ? chatGptPreSubmitRemedy(result.code)

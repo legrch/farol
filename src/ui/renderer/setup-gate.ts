@@ -1,7 +1,11 @@
 import { folderLimitRefusal } from "../access";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { setupCompletionChecks } from "../setup-completion";
-import { chatGptPreSubmitRemedy, connectorRefusal } from "../remedy";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+} from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
@@ -203,7 +207,9 @@ const unconfirmedElsewhere = {
 
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
-  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+const connectionChange =
+  /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
 /** A refused write, by what had already happened when it was refused. */
 export const NOT_SAVED: Readonly<Record<string, string>> = {
   SETTINGS_NOT_SAVED:
@@ -259,7 +265,8 @@ export function everyStepRefusal(
     )?.said ?? null
   );
 }
-// Why a folder change was not made, where the window knows.
+// Why a change of the folders or of the connection was not made, where the
+// window knows.
 export function folderRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -267,6 +274,7 @@ export function folderRefusal(
   // The unfinished Stop holds every change of the authority, not of folders only.
   const told =
     folderChange.test(result.id) ||
+    connectionChange.test(result.id) ||
     (result.code === "AUTHORITY_STOP_UNFINISHED" &&
       /^settings:(?:computer|host)\./u.test(result.id));
   return (told && result.code && refusals[result.code]) || null;
@@ -468,9 +476,7 @@ export function setupStepCheck(
   const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
   const refusalCause =
     always ??
-    (pageNotReady
-      ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
-      : null) ??
+    (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
     folderRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
@@ -481,11 +487,13 @@ export function setupStepCheck(
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
         : (connectorRefusal(refusal?.code) ??
+          (step === "folders"
+            ? workspaceCheckRefusalReason(refusal?.code)
+            : null) ??
           (confirmed && !blockingRefusal
             ? "The action could not be completed. Check the setup guide before trying again."
             : step === "folders"
-              ? (workspaceCheckRefusalReason(refusal?.code) ??
-                "Farol could not check this workspace. Make sure it still exists and this account can open it.")
+              ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
               : step === "attachment"
                 ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
                 : step === "signin"

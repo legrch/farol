@@ -103,6 +103,16 @@ function refusal(
   };
 }
 
+const GENERAL =
+  "The action could not be completed. Check the setup guide before trying again.";
+// Whose sentence another command may borrow: a check's words, a Ping's and an
+// opening's are about that act alone.
+const donors = kinds.filter(
+  (kind) =>
+    !/^(?:chatgpt\.|connector\.(?:verify|test)|computer\.(?:verify-workspace|check-folder))/u.test(
+      kind,
+    ),
+);
 // Surfaces that say a code in their own words.
 const ownWords =
   /Full check was not sent|ChatGPT is busy with another check or task/u;
@@ -476,13 +486,17 @@ describe("a refusal from main", () => {
             samples[key] ??= `${code}: ${said.slice(0, 300)}`;
           };
           const sentence = written(kind, code);
+          // The general words where another command's code has its own.
+          const elsewhere =
+            !sentence &&
+            said.includes(GENERAL) &&
+            donors.some((other) => written(other, code));
           // A dialog the owner closed is their own choice: nothing to say.
           if (!said) {
             if (!dismissedDialogs.has(code)) hole("silent");
           } else if (
-            sentence &&
-            !all.includes(sentence) &&
-            !ownWords.test(said)
+            elsewhere ||
+            (sentence && !all.includes(sentence) && !ownWords.test(said))
           )
             hole("general");
           if (
@@ -564,5 +578,58 @@ describe("a setup guide that did not open", () => {
     await h.navigate("signin");
     await h.navigate("overview");
     expect(h.host.textContent).not.toContain(said);
+  });
+});
+
+describe("an opening of ChatGPT refused on the sign-in step", () => {
+  const id = "settings:chatgpt.open-browser:";
+  async function refused(signIn: "unknown" | "authenticated") {
+    const h = await mount({ step: "signin", signIn });
+    h.reply((command) => ({
+      ...(command.kind === "chatgpt.open-browser"
+        ? { ok: false, error: "CHATGPT_ROUTE_UNAVAILABLE" }
+        : { ok: true }),
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure({ kind: "chatgpt.open-browser" }, id);
+    });
+    await settle();
+    expect(h.c.getSnapshot().intents[id]?.code).toBe(
+      "CHATGPT_ROUTE_UNAVAILABLE",
+    );
+    // The opening shows the ChatGPT page: the refusal is read on the way back.
+    await h.navigate("signin");
+    return h;
+  }
+  const said = (host: HTMLElement) =>
+    [...host.querySelectorAll('[role="alert"], [role="status"]')].find((node) =>
+      node.textContent?.startsWith("The ChatGPT page was not ready."),
+    );
+
+  it("is announced once, with its own sentence", async () => {
+    const h = await refused("unknown");
+    expect(said(h.host)?.getAttribute("role")).toBe("alert");
+    await h.navigate("overview");
+    await h.navigate("signin");
+    expect(said(h.host)?.getAttribute("role")).toBe("status");
+  });
+
+  it("goes once a later sign-in was opened", async () => {
+    const h = await refused("unknown");
+    expect(said(h.host)).toBeDefined();
+    await act(async () => {
+      await h.c.configure(
+        { kind: "chatgpt.open-sign-in" },
+        "settings:chatgpt.open-sign-in:",
+      );
+    });
+    await settle();
+    expect(said(h.host)).toBeUndefined();
+  });
+
+  it("is not said over a page that is signed in", async () => {
+    const h = await refused("authenticated");
+    expect(said(h.host)).toBeUndefined();
   });
 });
