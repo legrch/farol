@@ -41,7 +41,7 @@ export function ChatBrowser({
               ? "Sign-in is already open in ChatGPT. Finish there, then check sign-in in Connection."
               : failed
                 ? snapshot.route === "failed"
-                  ? "ChatGPT could not be opened. The page failed to load. Return to Setup to check sign-in; navigation does not retry the page."
+                  ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check sign-in in Connection."
                   : "ChatGPT could not be opened. Check Connection in Setup for details."
                 : "ChatGPT page status has not been confirmed. Check Connection for details."}
       </p>
@@ -55,6 +55,20 @@ export function ChatBrowser({
             }
           >
             {unknown || pending ? "Unresolved actions" : "Connection"}
+          </button>
+        </div>
+      )}
+      {!unknown && !pending && snapshot.route === "failed" && (
+        <div className="control-row">
+          <button
+            onClick={() =>
+              void facade.configure(
+                { kind: "chatgpt.open-browser" },
+                "settings:chatgpt.open-browser:",
+              )
+            }
+          >
+            Reload ChatGPT
           </button>
         </div>
       )}

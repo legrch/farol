@@ -770,6 +770,13 @@ export class ChatGptRoute {
   private discardSurface(): void {
     const failed = this.routeWindow;
     if (!failed) return;
+    // A reload shows what the owner was looking at, where that is ChatGPT's.
+    const shown = failed.webContents.getURL?.() ?? "";
+    if (
+      allowedChatGptPageUrl(shown, this.options.e2eOrigin) &&
+      isChatGptPage(shown, this.options.homeUrl)
+    )
+      this.entryUrl = shown;
     this.disposing = true;
     try {
       if (!failed.isDestroyed()) failed.destroy();

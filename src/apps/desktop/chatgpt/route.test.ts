@@ -438,4 +438,15 @@ describe("the embedded page when something goes wrong", () => {
     expect(h.states.at(-1)).toBe("failed");
   });
 
+  it("is reloaded on the conversation it was showing", async () => {
+    const h = embeddedPage();
+    await h.route.open();
+    h.page().move(CONVERSATION);
+    h.page().webContents.emit("did-finish-load");
+    h.page().crash();
+    await h.route.retryFailedOpen();
+    expect(h.surfaces).toHaveLength(2);
+    expect(h.page().loadURL).toHaveBeenCalledWith(CONVERSATION);
+  });
+
 });
