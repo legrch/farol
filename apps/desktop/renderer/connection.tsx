@@ -82,13 +82,19 @@ function ConnectMac({
           runtimeKey: key,
         }).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
+  const invalidField =
+    valid || (tunnelId.length === 0 && key.length === 0)
+      ? null
+      : !ProductConfigurationCommandSchema.safeParse({
+            kind: "connector.configure",
+            tunnelId,
+            runtimeKey: null,
+          }).success
+        ? "tunnel"
+        : "key";
   const fieldError =
-    !valid && (tunnelId.length > 0 || key.length > 0)
-      ? !ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId,
-          runtimeKey: null,
-        }).success
+    invalidField !== null
+      ? invalidField === "tunnel"
         ? "Copy the complete tunnel ID from OpenAI Tunnels, without spaces."
         : key.length === 0
           ? "Paste the key shown when you created it in OpenAI."
@@ -223,6 +229,10 @@ function ConnectMac({
             }}
             required
             disabled={busy}
+            aria-invalid={invalidField === "tunnel" || undefined}
+            aria-describedby={
+              invalidField === "tunnel" ? "connection-field-error" : undefined
+            }
           />
         </label>
         <label className="setting-row">
@@ -245,7 +255,12 @@ function ConnectMac({
               );
             }}
             disabled={busy}
-            aria-describedby="connection-key-hint"
+            aria-invalid={invalidField === "key" || undefined}
+            aria-describedby={
+              invalidField === "key"
+                ? "connection-key-hint connection-field-error"
+                : "connection-key-hint"
+            }
           />
         </label>
         <p className="description connection-key-hint" id="connection-key-hint">
@@ -264,6 +279,9 @@ function ConnectMac({
           {!connected && (
             <button
               className="primary"
+              aria-describedby={
+                fieldError ? "connection-field-error" : "connection-next"
+              }
               disabled={
                 busy ||
                 connected ||
@@ -311,7 +329,7 @@ function ConnectMac({
         </div>
       </form>
       {fieldError && (
-        <p className="description" role="status">
+        <p className="description" id="connection-field-error" role="status">
           {fieldError}
         </p>
       )}
@@ -321,7 +339,7 @@ function ConnectMac({
         !helperMissing &&
         !busy &&
         !engineDown(snapshot.engine) && (
-          <p className="description">
+          <p className="description" id="connection-next">
             Enter your tunnel ID and key, then connect.
           </p>
         )}

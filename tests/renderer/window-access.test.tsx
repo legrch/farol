@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
+import { settings } from "./fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
@@ -169,5 +170,31 @@ describe("what is said without sight", () => {
     expect(next.disabled).toBe(true);
     const cause = h.host.querySelector(".setup-gate-status p")!.textContent!;
     expect(described(next)).toBe(cause);
+  });
+
+  it("ties a wrong tunnel ID to its field and to Connect", async () => {
+    const h = await mount({ step: "connection", value: settings() });
+    const [tunnel, key] = [
+      ...h.host.querySelectorAll<HTMLInputElement>(
+        ".connection-credentials input",
+      ),
+    ];
+    await type(tunnel!, "bad id");
+    const message =
+      "Copy the complete tunnel ID from OpenAI Tunnels, without spaces.";
+    expect(tunnel!.getAttribute("aria-invalid")).toBe("true");
+    expect(described(tunnel!)).toBe(message);
+    expect(key!.getAttribute("aria-invalid")).toBeNull();
+    expect(described(named(h.host, "Connect"))).toBe(message);
+  });
+
+  it("ties a wrong app name to its field", async () => {
+    const h = await mount({ step: "attachment", value: readySettings() });
+    const name = h.host.querySelector<HTMLInputElement>(
+      '[aria-label="ChatGPT app name"]',
+    )!;
+    await type(name, "!!");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(described(name)).toContain("Enter 1–64 letters");
   });
 });
