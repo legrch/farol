@@ -1389,7 +1389,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
       expect(result.structuredContent).toMatchObject({
         status: "refused",
         code: "COMPUTER_MCP_STOPPING",
-        message: "Farol is stopping.",
+        message: expect.stringMatching(/^Farol is stopping /u),
       });
       expect(request).not.toHaveBeenCalled();
       expect(release).toHaveBeenCalledTimes(mode === "no-handler" ? 0 : 1);
@@ -2582,11 +2582,12 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         retry: "never",
       });
       expect(JSON.stringify(out)).not.toContain("Read & write");
-      // Only what is true of every refused write.
-      expect(out.structuredContent).toHaveProperty(
-        "message",
-        "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. A corrected call needs a new operationId.",
-      );
+      // What is true of every refused write, then what the code says.
+      expect(out.structuredContent).toMatchObject({
+        message: expect.stringMatching(
+          /^This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read\. .+ (?:A new attempt needs|After they change it, use) a new operationId\.$/u,
+        ),
+      });
     }
   });
 });

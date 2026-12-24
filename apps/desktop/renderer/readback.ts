@@ -104,8 +104,11 @@ export type Readback = Readonly<{
   bufferedEvents: (known: ReadonlySet<string>) => ActivityEntry[];
   /** Drop everything buffered before the first read. */
   discardBuffered: () => void;
-  /** One native readback of bootstrap state, with a request-owned receipt. */
-  refresh: () => Promise<NativeRefreshResult>;
+  /**
+   * One native readback of bootstrap state, with a request-owned receipt. With
+   * settle it asks for the settings behind every change under way.
+   */
+  refresh: (settle?: boolean) => Promise<NativeRefreshResult>;
   /** Settle an unknown workspace check from the exact native witness. */
   reconcileWorkspace: (
     receipt: NativeRefreshResult,
@@ -201,14 +204,16 @@ export function createReadback(ports: ReadbackPorts): Readback {
     return true;
   }
 
-  async function refresh(): Promise<NativeRefreshResult> {
+  async function refresh(settle = false): Promise<NativeRefreshResult> {
     if (ports.disposed()) return { status: "unqualified", reason: "disposed" };
     const order = counters.order.begin();
     const browserRouteRevision = counters.browserRoute();
     const staleRevision = counters.stale();
     try {
       const connectionRead = effects.connection.begin();
-      const value = await ports.api.bootstrap();
+      const value = await (settle
+        ? ports.api.bootstrap(true)
+        : ports.api.bootstrap());
       if (ports.disposed())
         return { status: "unqualified", reason: "disposed" };
       if (!counters.order.isLatest(order))
@@ -289,6 +294,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
         generation: adoptedConfiguration.settings.computer.generation,
         configuration: adoptedConfiguration,
         evidence: null,
+        settled: parsed.data.settled === true,
       });
       sources.set(receipt, {
         order,

@@ -227,6 +227,19 @@ func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
 		_, err = opened.Prepare(parent, stage, apps, time.Now().Add(time.Minute), func(context.Context) error { return nil })
 		return err
 	}
+	// The command writes the tree out before the swap's limit starts.
+	if err := files.WriteAhead(staged, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{staged, filepath.Join(staged, "Contents"), deep, binary} {
+		if !flushed[path] {
+			t.Errorf("%s was not written ahead: %v", path, flushed)
+		}
+	}
+	if flushed[filepath.Join(deep, "alias")] {
+		t.Error("a link was opened through ahead of the swap")
+	}
+	clear(flushed)
 	// Outside darwin there is no rename to prepare; the flush still precedes it.
 	_ = prepare()
 	for _, path := range []string{evidence, staged, filepath.Join(staged, "Contents"), deep, binary} {
@@ -240,5 +253,29 @@ func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
 	broken = errors.New("disk")
 	if err := prepare(); !errors.Is(err, broken) {
 		t.Fatalf("move prepared over an unflushed stage: %v", err)
+	}
+	// A failed write may be told only once: a later flush of the same file
+	// succeeds, so the first answer is the one to report.
+	once := errors.New("told once")
+	files.flush = func(*os.File) error {
+		err := once
+		once = nil
+		return err
+	}
+	if err := files.WriteAhead(staged, time.Now().Add(time.Minute)); err == nil || err.Error() != "told once" {
+		t.Fatalf("write ahead = %v", err)
+	}
+	// A disk too slow for the limit of its own ends between two files.
+	clear(flushed)
+	files.flush = func(file *os.File) error {
+		flushed[file.Name()] = true
+		return nil
+	}
+	if err := files.WriteAhead(staged, time.Now()); !errors.Is(err, context.DeadlineExceeded) || len(flushed) != 0 {
+		t.Fatalf("write ahead past its limit = %v, flushed %v", err, flushed)
+	}
+	// Nothing to write is the swap's to refuse, under its own code.
+	if err := files.WriteAhead(filepath.Join(evidence, "absent"), time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("absent stage: %v", err)
 	}
 }

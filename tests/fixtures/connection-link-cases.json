@@ -5,7 +5,7 @@
     "startupChecking": false,
     "saved": null,
     "observed": {
-      "running": false,
+      "running": true,
       "starting": true,
       "restoring": false
     },
@@ -47,7 +47,7 @@
     "startupChecking": true,
     "saved": null,
     "observed": {
-      "running": false,
+      "running": true,
       "starting": true,
       "restoring": true
     },
@@ -75,7 +75,7 @@
     "startupChecking": false,
     "saved": null,
     "observed": {
-      "running": false,
+      "running": true,
       "starting": true,
       "restoring": true
     },

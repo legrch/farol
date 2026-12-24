@@ -19,7 +19,9 @@ export function connectionRuntime(
   startupChecking: boolean,
 ): ConnectionRuntime {
   const seen = core?.backendAvailable ? core.connection.seen : undefined;
-  if (seen?.running) return "running";
+  // `running` says only that the client is this core's process: while a start is
+  // under way it has not reported, and it is no connection yet.
+  if (seen?.running && !seen.starting) return "running";
   // Go gives the connection back, which clears the saved runtime meanwhile.
   if (seen?.restoring) return "resuming";
   return startupChecking || seen?.starting ? "restoring" : "stopped";

@@ -95,5 +95,6 @@ func (a *releaseArea) slot(buildID string) slotcommand.Dependencies[*slotnative.
 }
 
 func (a *releaseArea) install() installcommand.Dependencies {
-	return installcommand.Dependencies{Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: installnative.Files{}, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}
+	files := installnative.Files{}
+	return installcommand.Dependencies{WriteAhead: files.WriteAhead, Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: files, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}
 }

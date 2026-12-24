@@ -37,9 +37,18 @@ describe("connectionRuntime", () => {
   it("is resuming while Go gives the connection back, whatever else holds", () => {
     const seen = { starting: true, restoring: true };
     expect(connectionRuntime(core(seen), true)).toBe("resuming");
+    // The client of that start is this core's process before it reports.
     expect(connectionRuntime(core({ ...seen, running: true }), false)).toBe(
-      "running",
+      "resuming",
     );
+    expect(
+      connectionRuntime(core({ running: true, restoring: true }), false),
+    ).toBe("running");
+  });
+
+  it("never says running of a client whose start has not ended", () => {
+    const seen = { running: true, starting: true };
+    expect(connectionRuntime(core(seen), false)).toBe("restoring");
   });
 
   it("never says running of a core that is gone or was never seen", () => {

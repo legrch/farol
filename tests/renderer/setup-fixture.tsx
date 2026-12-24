@@ -172,9 +172,11 @@ export async function mount({
           }
         : { ok: true, snapshot: configuration() };
   };
-  vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
+  vi.mocked(f.api.bootstrap).mockImplementation(async (settle) => ({
     ...bootstrap(),
     connectionRuntime,
+    // Main says that it read behind every change, where it was asked to.
+    ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),
     ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),
