@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -48,10 +49,6 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 		t.Fatal("closed owner accepted")
 	}
 }
-
-// The names below reach the self-test adapter through the connector and the
-// ledger owner this package composes, so the composed tests keep one short
-// form for each operation.
 
 type selfTestRunLease = selftestsvc.Run
 
@@ -101,110 +98,6 @@ func connectorSelfTestSteps(connector *computerConnector, slot *connectordesktop
 	return connector.selfTest(slot).Steps(publication)
 }
 
-// The names below reach the self-test adapter through the connector and the
-// ledger owner this package composes, so the composed tests keep one short
-// form for each operation.
-
-type selfTestRunLease = selftestsvc.Run
-
-// The plan versions' operation IDs, derived under the desktop ID syntax.
-func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
-}
-
-func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
-}
-
-func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
-}
-
-func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
-}
-
-// selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
-	return s.root.selfTest(s.Connector).Over(slot)
-}
-
-func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	return s.selfTest(slot).Reserved(workspace, operation, publication)
-}
-
-func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
-	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
-}
-
-// The names below reach the self-test adapter through the connector and the
-// ledger owner this package composes, so the composed tests keep one short
-// form for each operation.
-
-type selfTestRunLease = selftestsvc.Run
-
-// The plan versions' operation IDs, derived under the desktop ID syntax.
-func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
-}
-
-func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
-}
-
-func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
-}
-
-func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
-}
-
-// selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
-	return s.root.selfTest(s.Connector).Over(slot)
-}
-
-func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	return s.selfTest(slot).Reserved(workspace, operation, publication)
-}
-
-func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
-	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
-}
-
-func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
-	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, connectordesktop.PublicationFromWire(publication))
-}
-
-// The names below reach the self-test adapter through the connector and the
-// ledger owner this package composes, so the composed tests keep one short
-// form for each operation.
-
-type selfTestRunLease = selftestsvc.Run
-
-// The plan versions' operation IDs, derived under the desktop ID syntax.
-func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, desktop.ValidID)
-}
-
-func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, desktop.ValidID)
-}
-
-func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, desktop.ValidID)
-}
-
-func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
-}
-
-// selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
-	return s.root.selfTest(s.Connector).Over(slot)
-}
-
 func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Reserved(workspace, operation, publication)
 }
@@ -223,10 +116,6 @@ func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, op
 
 func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResult, error) {
 	return s.selfTestOwner().CleanupScratch(ctx, run, connectordesktop.PublicationFromWire(publication))
-}
-
-func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResult, error) {
-	return s.selfTestOwner().ObserveScratch(ctx, operation, workspace, generation)
 }
 
 func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectordesktop.Slot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
