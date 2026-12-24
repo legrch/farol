@@ -734,6 +734,10 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	e.kill(t)
 	gone(t, fx.runs(t)[0])
 	fence := fx.cutKeyChange(t)
+	// The key of that change is still in the file it was written to first.
+	lost := strings.Repeat("l", 32)
+	must(t, os.WriteFile(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector",
+		".control-plane-api-key.0f8fad5b-d9cb-469f-a165-70867728950e.tmp"), []byte(lost), 0o600))
 
 	next := fx.start(t)
 	next.publish("publish-next")
@@ -765,6 +769,11 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 	content(t, filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key"), entered)
 	fx.absent(t, entered)
+	entries, err := os.ReadDir(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector"))
+	must(t, err)
+	if len(entries) != 1 {
+		t.Fatal("a copy of the lost key was left", entries)
+	}
 }
 
 // A client that was left goes on with the key it read: no new one is saved
