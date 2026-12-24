@@ -422,12 +422,15 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 }
 
 // The engine that takes the place of a killed one is told so, and gives the
-// connection back, unless the owner had stopped it.
+// connection back, unless the owner had stopped it. A Stop the killed one never
+// answered is made anew by the next one, which runs nothing: it leaves nothing to
+// give back either, to this engine or to a later clean launch.
 func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	t.Parallel()
-	for name, stopped := range map[string]bool{"running": false, "stopped by the owner": true} {
+	for name, by := range map[string]string{"running": "", "stopped by the owner": "killed", "stopped by the next one": "next"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			stopped := by != ""
 			fx := newFixture(t)
 			client := fx.standIn(t)
 			e := fx.start(t)
@@ -438,13 +441,13 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			e.push(client, false)
 			e.choose(client)
 			e.connects("connect")
-			if stopped {
-				until := deadline()
-				halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-					e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop"))
-				if halted.Status != "done" {
-					t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+			stops := func(e *engine) {
+				if got := e.stops("stop"); got != "done" {
+					t.Fatal("the stop:", got)
 				}
+			}
+			if by == "killed" {
+				stops(e)
 			}
 			e.kill(t)
 			gone(t, fx.runs(t)[0])
@@ -452,6 +455,9 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			next := fx.start(t)
 			next.publish("publish-next")
 			next.push(client, false)
+			if by == "next" {
+				stops(next)
+			}
 			want, runs := "started", 2
 			if stopped {
 				want, runs = "skipped", 1
@@ -463,6 +469,16 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			}
 			next.end(t)
 			gone(t, fx.runs(t)[runs-1])
+			if !stopped {
+				return
+			}
+			later := fx.start(t)
+			later.publish("publish-later")
+			later.push(client, false)
+			if got := later.resumes("launch", true); got.Status != "done" || value(got.Outcome) != "skipped" || len(fx.runs(t)) != runs {
+				t.Fatalf("a later clean launch: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			later.end(t)
 		})
 	}
 }

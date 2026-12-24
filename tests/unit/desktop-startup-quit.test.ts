@@ -241,6 +241,8 @@ function fixture(
     /** Go's saved ChatGPT conversation. */
     record?: RetainedBridge;
     disposeRoutes?: () => void;
+    /** What Go answers to a Stop of the connector. */
+    stops?: "unknown";
   }> = {},
 ) {
   const { log } = host.state;
@@ -266,9 +268,9 @@ function fixture(
         resumes.push(signal);
         return { status: "done", answer: { outcome: "skipped" } };
       },
-      stop: async () => {
-        log.push("connector-stop");
-        return { status: "done" };
+      stop: async (kind: string) => {
+        log.push(`connector-stop:${kind}`);
+        return { status: options.stops ?? "done" };
       },
     },
   };
@@ -851,6 +853,58 @@ describe("Quit during startup", () => {
   );
 });
 
+// What the owner had stopped may still be saved as running by a run that did not
+// end cleanly. The settings outlive the clean run after it, so that run ends it.
+describe("a start after an unclean run", () => {
+  const unclean = () =>
+    writeRunMarker(root, {
+      pid: 2_147_000_000,
+      now: 0,
+      bootTime: null,
+      processStart: null,
+    });
+  const quits = async (f: ReturnType<typeof fixture>, drained: boolean) => {
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained });
+    // The marker is what makes the start after this one an unclean one.
+    expect(await f.marked()).toBe(!drained);
+  };
+
+  it("stops the connection as the owner would and then quits cleanly", async () => {
+    await unclean();
+    const f = fixture({ drift: Promise.resolve(true) });
+    await f.start();
+    await until(logged("transport-watch"));
+    expect(host.state.log).toContain("connector-stop:owner");
+    expect(f.resumes).toMatchObject([
+      { launch: { previousRunClean: false, settled: true } },
+    ]);
+    await quits(f, true);
+  });
+
+  it("hands the unclean run on where that Stop is not done", async () => {
+    await unclean();
+    const f = fixture({ stops: "unknown" });
+    await f.start();
+    await until(logged("transport-watch"));
+    await quits(f, false);
+  });
+
+  it("hands it on where Quit comes before that Stop", async () => {
+    await unclean();
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const started = f.start();
+    await until(logged("window"));
+    host.app.quit();
+    window.resolve();
+    await started;
+    await quits(f, false);
+    expect(host.state.log).not.toContain("connector-stop:owner");
+  });
+});
+
 describe("a core that is lost", () => {
   const settled = () =>
     host.state.log.filter((entry) => entry === "transport-watch").length === 2;
@@ -904,25 +958,59 @@ describe("a core that is lost", () => {
     });
   });
 
-  it.each([
-    ["the connector did not run", false, true],
-    ["a Stop of it has no answer", true, false],
-  ])("gives no connection back where %s", async (_, connected, answered) => {
-    host.state.connected = connected;
+  it("is not succeeded in a connector that did not run", async () => {
     const f = fixture({ drift: Promise.resolve(true) });
-    if (!answered)
+    await f.start();
+    await until(logged("transport-watch"));
+    f.lose();
+    await until(settled);
+    expect(f.resumes[1]).toMatchObject({
+      launch: { settled: true, previousRunClean: true },
+    });
+    expect(f.resumes[1]).not.toHaveProperty("launch.successor");
+    expect(host.state.log).not.toContain("connector-stop:owner");
+  });
+
+  // The next engine reads a connector that still runs from the settings, so it
+  // is given a Stop of its own before it may give anything back.
+  it.each([
+    ["done", undefined, true],
+    ["not done", "unknown", false],
+  ] as const)(
+    "is asked for the owner's lost Stop, which is %s",
+    async (_, stops, answered) => {
+      host.state.connected = true;
+      const f = fixture({
+        drift: Promise.resolve(true),
+        ...(stops ? { stops } : {}),
+      });
+      await f.start();
+      await until(logged("transport-watch"));
       await f.connectorStops.around({ kind: "connector.stop" }, async () => ({
         ok: false,
         error: "CONNECTOR_STOP_UNCONFIRMED",
         snapshot: { status: "error" } as never,
       }));
-    await f.start();
-    await until(logged("transport-watch"));
-    f.lose();
-    await until(settled);
-    expect(f.resumes[1]).toMatchObject({ launch: { settled: answered } });
-    expect(f.resumes[1]).not.toHaveProperty("launch.successor");
-  });
+      f.lose();
+      await until(settled);
+      expect(
+        host.state.log.filter((entry) => entry === "connector-stop:owner"),
+      ).toHaveLength(1);
+      expect(f.resumes[1]).toMatchObject({
+        launch: { settled: answered, previousRunClean: answered },
+      });
+      if (!answered)
+        expect(f.resumes[1]).not.toHaveProperty("launch.successor");
+      host.app.quit();
+      await until(exited);
+      expect(await f.receipt()).toMatchObject(
+        answered
+          ? { drained: true, unconfirmed: [] }
+          : { drained: false, unconfirmed: ["connector"] },
+      );
+      expect(await f.marked()).toBe(!answered);
+    },
+  );
 
   it("gives a recovery up with its engine, which then reaches no other", async () => {
     const ledger = ledgerBridge();

@@ -107,13 +107,11 @@ export function composeRestart(
         await done.desktopFacts.changed();
       },
       folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),
-      resume: (settled) => {
-        const { answered, launch } = done.connectorStops;
+      resume: (settled) =>
         resumeConnector(base, done, admission, settled, {
-          launch: launch(connected),
-          cancelled: () => desktopAdmission.quitInProgress || !answered(),
-        });
-      },
+          connected,
+          cancelled: () => desktopAdmission.quitInProgress,
+        }),
     },
   });
   cells.run.retryEngine.set(() => replacement.retry());

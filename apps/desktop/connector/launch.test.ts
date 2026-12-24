@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { validate } from "../bridge/wire";
 import { answeredCommands, startConnectorResume } from "./launch";
+import { createConnectorStops } from "./stops";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 
@@ -14,12 +15,18 @@ function harness(
     status,
     ...(outcome ? { answer: { outcome } } : {}),
   }));
+  const stop = vi.fn(async (_kind: string) => ({ status: "done" as string }));
+  const stops = createConnectorStops(() => false);
   const stages: string[] = [];
   const events: string[] = [];
   const ports = {
-    connection: (): { resume: typeof resume; seen?: never } | null => ({
-      resume,
-    }),
+    connection: (): {
+      resume: typeof resume;
+      stop: typeof stop;
+      seen?: never;
+    } | null => ({ resume, stop }),
+    stops,
+    ran: false,
     launch: {
       environment: "preview",
       buildEnvironment: "preview",
@@ -40,7 +47,7 @@ function harness(
     startConnectorResume(
       ports as unknown as Parameters<typeof startConnectorResume>[0],
     );
-  return { ports, resume, stages, events, run };
+  return { ports, resume, stop, stops, stages, events, run };
 }
 
 describe("the launch resume", () => {
@@ -80,20 +87,51 @@ describe("the launch resume", () => {
 
   it("can say that this core takes the place of a lost one", async () => {
     const h = harness("done", "started");
-    Object.assign(h.ports.launch, {
-      previousRunClean: false,
-      successor: true,
+    h.ports.launch.previousRunClean = false;
+    h.ports.ran = true;
+    await h.run();
+    const launch = { ...h.ports.launch, successor: true };
+    expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
+    expect(validate("ComputerResumeSignal", { kind: "launch", launch })).toBe(
+      true,
+    );
+    expect(h.stop).not.toHaveBeenCalled();
+  });
+
+  it("stops first what the owner had stopped without an answer", async () => {
+    const h = harness("done", "skipped");
+    h.stops.previousRun(false);
+    h.stop.mockImplementationOnce(async () => {
+      expect(h.resume).not.toHaveBeenCalled();
+      return { status: "done" };
     });
     await h.run();
-    expect(h.resume.mock.calls).toEqual([
-      [{ kind: "launch", launch: h.ports.launch }],
-    ]);
-    expect(
-      validate("ComputerResumeSignal", {
-        kind: "launch",
-        launch: h.ports.launch,
-      }),
-    ).toBe(true);
+    expect(h.stop).toHaveBeenCalledExactlyOnceWith("owner");
+    expect(h.stops.answered()).toBe(true);
+    expect(h.resume).toHaveBeenCalledOnce();
+  });
+
+  it("lets Go start nothing, now or later, where that Stop was not done", async () => {
+    const h = harness("done", "skipped");
+    h.ports.ran = true;
+    h.stops.previousRun(false);
+    h.stop.mockResolvedValueOnce({ status: "unknown" });
+    await h.run();
+    const launch = {
+      ...h.ports.launch,
+      previousRunClean: false,
+      settled: false,
+    };
+    expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
+  });
+
+  it("stops nothing the owner took over meanwhile", async () => {
+    const h = harness("done", "skipped");
+    h.stops.previousRun(false);
+    h.ports.cancelled = () => true;
+    await h.run();
+    expect(h.stop).not.toHaveBeenCalled();
+    expect(h.resume).toHaveBeenCalledOnce();
   });
 
   it("always ends the startup connection check, without a core too", async () => {

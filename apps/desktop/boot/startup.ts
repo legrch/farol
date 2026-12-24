@@ -95,6 +95,7 @@ export async function startDesktop(
   });
   done.instance().listenForSecondInstance();
   const admission = await admitStartup(base, done, primaryInstanceLock);
+  done.connectorStops.previousRun(admission.previousHostAdmissionReady);
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);

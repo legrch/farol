@@ -1,10 +1,15 @@
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ConnectionReply } from "../bridge/connection";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 
 // Whether the owner still waits for the connector to stop. A Go core started in
 // place of a lost one reads only what the lost one recorded, so a Stop, or a
 // change that stops the connector, that never got its answer is known here
-// alone, and the connection is not given back over it.
+// alone. The settings may still name a running connector then, and any later
+// start would give it back. So the next core is asked for a Stop of its own,
+// which goes only the safe way: it records that nothing is to be resumed. Until
+// one is done no core resumes, and a Quit is not confirmed, which tells the next
+// run of the app the same.
 
 /** Their done answer is what the owner wants of the connector now. */
 const SETTLES: ReadonlySet<unknown> = new Set([
@@ -14,11 +19,24 @@ const SETTLES: ReadonlySet<unknown> = new Set([
   "connector.save-and-connect",
 ]);
 
+const UNCONFIRMED = "CONNECTOR_STOP_UNCONFIRMED";
+/** Go stopped what ran, over settings that it resumes nothing from. */
+const UNKNOWN_SETTINGS = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
+
 export function createConnectorStops(
   changesAuthority: (kind: string) => boolean,
 ) {
   // Each command that stops the connector, until its answer says it is done.
   const open = new Set<object>();
+  // Those that are still asked.
+  const asked = new Set<Promise<unknown>>();
+
+  function asking<T>(work: Promise<T>): Promise<T> {
+    const over = () => void asked.delete(work);
+    asked.add(work);
+    work.then(over, over);
+    return work;
+  }
 
   const stops = (kind: unknown): boolean =>
     kind === "connector.stop" ||
@@ -29,12 +47,36 @@ export function createConnectorStops(
   return Object.freeze({
     /** No command that stops the connector is without a done answer. */
     answered: () => open.size === 0,
+    /** One that did not end cleanly may have left a Stop without an answer. */
+    previousRun: (clean: boolean): void => {
+      if (!clean) open.add({});
+    },
+    /** Asks a core for a Stop of its own while one has no done answer. */
+    settle: async (
+      stop: () => Promise<Pick<ConnectionReply<unknown>, "status" | "code">>,
+    ): Promise<void> => {
+      const before = [...open];
+      if (before.length === 0) return;
+      const { status, code } = await asking(stop());
+      if (status === "done" || code === UNKNOWN_SETTINGS)
+        for (const earlier of before) open.delete(earlier);
+    },
+    /** For Quit: waits for those still asked, and rejects while one is open. */
+    ended: async (): Promise<void> => {
+      await Promise.allSettled([...asked]);
+      if (open.size > 0) throw new Error(UNCONFIRMED);
+    },
     /**
-     * What the launch says of a core in place of a lost one: it takes over the
-     * connector where that ran under the lost one and nothing stopped it.
+     * What the launch says of the connector besides what the app started with.
+     * A core in place of a lost one takes it over where it ran under that one.
+     * While a Stop is open no look of Go gives it back, now or later.
      */
-    launch: (ran: boolean): Readonly<{ successor?: true }> =>
-      ran && open.size === 0 ? { successor: true } : {},
+    launch: (
+      ran: boolean,
+    ): Readonly<{ successor?: true; previousRunClean?: false }> => {
+      if (open.size > 0) return { previousRunClean: false };
+      return ran ? { successor: true } : {};
+    },
     /** Every product command passes here with its answer. */
     around: async (
       value: unknown,
@@ -44,7 +86,7 @@ export function createConnectorStops(
       const before = [...open];
       const wish = {};
       if (stops(kind)) open.add(wish);
-      const result = await run();
+      const result = await (open.has(wish) ? asking(run()) : run());
       if (result.ok) {
         open.delete(wish);
         if (SETTLES.has(kind))

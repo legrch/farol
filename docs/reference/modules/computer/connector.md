@@ -726,10 +726,13 @@ update that was called off.
 - The desktop can say that a core is the successor of one that was lost in the
   same run of the app and whose end it saw. That launch resumes although the run
   did not end cleanly; consent, the running record and every other rule still
-  apply. A new core cannot see a Stop that the lost one never recorded, so the
-  desktop does not say it while such a Stop, or a change that stops the
-  connector, has no answer (`apps/desktop/connector/stops.ts`), and gives the
-  folder check as not settled, which holds after a clean run too
+  apply. A new core cannot see a Stop that the lost one never recorded. While
+  such a Stop, or a change that stops the connector, has no answer, the desktop
+  asks the new core for an owner's Stop of its own before it tells the launch,
+  and after an unclean end always (`apps/desktop/connector/stops.ts`). Nothing
+  has to run for it: done, it leaves no runtime saved that a launch or a later
+  look could resume. Where it is not done, the launch is told as one after an
+  unclean end, without a settled folder check
   ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.

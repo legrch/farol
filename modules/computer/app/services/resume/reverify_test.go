@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 func denies(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
@@ -31,6 +32,25 @@ func TestAMarkIsSettledThoughTheLaunchMayNotResume(t *testing.T) {
 	if got := w.launch(unsettled); got != Passed {
 		t.Fatal(got)
 	}
+	if events := w.events(); w.document().Flag("setup.computer.outcomeUnknown") || strings.Contains(events, "start") {
+		t.Fatal(events)
+	}
+}
+
+// The owner's Stop of a connector that nothing runs any more is recorded over a
+// mark too, so that no look after the mark has anything to give back.
+func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {
+	held, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
+		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopRequested}, "2026-10-01T01:00:00.000Z")
+	})(marked(ready()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := compose(t, held)
+	if got := w.launch(func(c *LaunchCommand) { c.Successor = true }); got != Passed {
+		t.Fatal(got)
+	}
+	w.answered()
 	if events := w.events(); w.document().Flag("setup.computer.outcomeUnknown") || strings.Contains(events, "start") {
 		t.Fatal(events)
 	}

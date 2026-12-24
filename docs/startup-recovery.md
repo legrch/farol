@@ -159,14 +159,30 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
 - There are at most three starts in ten minutes. After that, or after a refusal,
   the engine is shown as stopped until the owner presses Try again. A Quit ends
   it between two steps; an update waits for a restart and a restart for an update.
-- The connector is given back only where it ran under the lost engine and every
-  Stop of it was answered as done.
+- The connector is given back where it ran under the lost engine, or where the
+  run of the app before this one ended cleanly and left it saved; and only once
+  every Stop of the owner, and every change that stops it, was answered as done.
+- A Stop that never got its answer is made anew: before the new engine is told
+  that it may resume, it is asked for an owner's Stop of its own, with an
+  operation of its own. Done, it records that nothing is to be resumed. Not done,
+  that engine resumes nothing, and Quit is not confirmed, so that the next start
+  is an unclean one. An unclean start asks for the same Stop, because the run
+  before may have lost one: a clean Quit after it leaves nothing to resume
+  either. A lost change of access stays unknown; only the connection is stopped.
+- The reading of the records is given up after 60 seconds, for the owner to
+  start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A
   ChatGPT page that runs longer leaves the engine stopped, for the owner to start.
 
-The Route B runtime, the ChatGPT page and the window are not opened again. A loss
-during startup is not repaired: a startup that fails over it fails as before, and
-one that finishes is followed by a restart.
+The ChatGPT page and the window are not opened again, nor is a Route B runtime
+that is open; one that startup could not open over the lost engine is opened. A
+loss during startup is not repaired: a startup that fails over it fails as before,
+and one that finishes is followed by a restart.
+
+A Quit waits for the step that runs, also for the start of an engine, within its
+own ten seconds, as at startup. An engine that takes longer to start than that is
+not closed by it: the Quit is recorded as not confirmed, and the engine ends with
+the pipe of the app.
 
 ## Independent fresh admission
 

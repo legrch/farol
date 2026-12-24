@@ -278,6 +278,7 @@ export function assembleQuit(ports: QuitPorts): void {
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
       connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
+      connectorStopsEnded: ports.connectorStopsEnded,
       // The log's last flush needs the core, so it precedes its close. The
       // record step reports the same answer.
       flushOperationsLog: async () => {

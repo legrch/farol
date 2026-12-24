@@ -65,6 +65,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     connectorStartQuitBudgetMs: 8_000,
+    connectorStopsEnded: () => Promise.resolve(),
     flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
     takeRouteB: () => null,
@@ -393,8 +394,10 @@ describe("quitCollect", () => {
 
   it("gives a stop with no start under way the whole Quit", async () => {
     const stop = vi.fn(async () => ({ status: "done" }));
+    // The wait behind the stop is bounded on the real clock.
+    const deadlineAt = Date.now() + 5_000;
     const closers = quitCollect(ports([], { desktopGoCore: serving(stop) }))({
-      deadlineAt: 5_000,
+      deadlineAt,
     });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
@@ -404,7 +407,7 @@ describe("quitCollect", () => {
       "go-core",
     ]);
     await closers[2]!.close();
-    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", 5_000);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", deadlineAt);
   });
 
   it.each([
@@ -422,6 +425,28 @@ describe("quitCollect", () => {
     // Whatever became of it, it is not asked again.
     await closers[2]!.close().catch(() => undefined);
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  // What the owner wanted stopped, and Go never said it was, may still be saved
+  // as running: the next start must not take this Quit for a clean one.
+  it("confirms no stop while one of the owner's has no answer", async () => {
+    const log: string[] = [];
+    const closers = quitCollect(
+      ports([], {
+        desktopGoCore: serving(async () => {
+          log.push("stopped");
+          return { status: "done" };
+        }),
+        connectorStopsEnded: async () => {
+          log.push("asked");
+          throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        },
+      }),
+    )({ deadlineAt: Date.now() + 5_000 });
+    await expect(closers[2]!.close()).rejects.toThrow(
+      "CONNECTOR_STOP_UNCONFIRMED",
+    );
+    expect(log).toEqual(["stopped", "asked"]);
   });
 });
 

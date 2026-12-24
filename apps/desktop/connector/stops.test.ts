@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { createConnectorStops } from "./stops";
 
@@ -56,7 +56,85 @@ it("gives the connector to the next core only where it ran and nothing stopped i
   expect(s.launch(true)).toEqual({ successor: true });
   expect(s.launch(false)).toEqual({});
   await s.ask("connector.stop", failed("CONNECTOR_STOP_UNCONFIRMED"));
-  expect(s.launch(true)).toEqual({});
+  // Go must not start it at a later look either.
+  expect(s.launch(true)).toEqual({ previousRunClean: false });
+});
+
+const LOST = failed("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+
+describe("a Stop without an answer", () => {
+  it("is asked of the next core as a Stop of its own", async () => {
+    const s = setup();
+    const stop = vi.fn(async () => ({ status: "done" as const }));
+    await s.settle(stop);
+    expect(stop).not.toHaveBeenCalled();
+    await s.ask("connector.stop", LOST);
+    // What it took away is not asked again: only the connection is stopped.
+    await s.ask("computer.remove-workspace", LOST);
+    await s.settle(stop);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(s.answered()).toBe(true);
+    await expect(s.ended()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["was not done", { status: "unknown", code: "CONNECTOR_STOP_UNCONFIRMED" }],
+    ["was lost too", { status: "unknown" }],
+    ["did not leave", { status: "refused", code: "SETTINGS_UNAVAILABLE" }],
+  ] as const)("stays one where the new Stop %s", async (_name, answer) => {
+    const s = setup();
+    await s.ask("connector.stop", LOST);
+    await s.settle(async () => answer);
+    expect(s.answered()).toBe(false);
+    await expect(s.ended()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+  });
+
+  // Go stopped what ran, and nothing is resumed over settings it calls unknown.
+  it("ends with a Stop over settings of unknown outcome", async () => {
+    const s = setup();
+    await s.ask("connector.stop", LOST);
+    await s.settle(async () => ({
+      status: "unknown",
+      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    }));
+    expect(s.answered()).toBe(true);
+  });
+
+  it("is not ended by an answer to a Stop before it", async () => {
+    const s = setup();
+    await s.ask("connector.stop", LOST);
+    let answer!: (value: { status: "done" }) => void;
+    const settled = s.settle(() => new Promise((r) => (answer = r)));
+    await s.ask("connector.stop", LOST);
+    answer({ status: "done" });
+    await settled;
+    expect(s.answered()).toBe(false);
+  });
+
+  it("may be one of the run before, where that did not end cleanly", () => {
+    const s = setup();
+    s.previousRun(true);
+    expect(s.answered()).toBe(true);
+    s.previousRun(false);
+    expect(s.answered()).toBe(false);
+  });
+
+  it("is waited for by Quit while it is asked", async () => {
+    const s = setup();
+    let answer!: (result: ProductConfigurationResult) => void;
+    const asked = s.around(
+      { kind: "connector.stop" },
+      () => new Promise((r) => (answer = r)),
+    );
+    const ended = vi.fn();
+    const waiting = s.ended().then(ended);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).not.toHaveBeenCalled();
+    answer(done);
+    await asked;
+    await waiting;
+    expect(ended).toHaveBeenCalledOnce();
+  });
 });
 
 it("does not take an earlier start's answer for one to a later Stop", async () => {

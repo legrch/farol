@@ -50,6 +50,8 @@ export type CollectPorts = Readonly<{
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
   connectorStartQuitBudgetMs: number;
+  /** Rejects while a Stop the owner asked for has no answer that it is done. */
+  connectorStopsEnded: () => Promise<void>;
   flushOperationsLog: () => Promise<void>;
   takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
   takeRouteB: () => Closeable | null;
@@ -154,12 +156,17 @@ export function quitCollect(
           Math.min(context.deadlineAt, ports.now() + ports.toldQuitBudgetMs),
           "quit_facts_unconfirmed",
         ).catch(() => undefined);
-        const stopped = await core.connection.stop(
-          "quit",
-          startDeadlineAt ?? context.deadlineAt,
-        );
+        const deadlineAt = startDeadlineAt ?? context.deadlineAt;
+        const stopped = await core.connection.stop("quit", deadlineAt);
         if (stopped.status !== "done")
           throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        // Quit keeps the saved connection for the next clean start, so one the
+        // owner wanted stopped must not look clean.
+        await withinQuitDeadline(
+          ports.connectorStopsEnded(),
+          deadlineAt,
+          "CONNECTOR_STOP_UNCONFIRMED",
+        );
       },
     };
     // The routes are disposed and Route B is closed below, which starts the end
