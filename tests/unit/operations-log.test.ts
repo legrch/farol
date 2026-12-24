@@ -902,6 +902,57 @@ it("returns begin/completion immediately while the log is stalled and bounds shu
     log.calls.filter(({ method }) => method === "operation.log.append"),
   ).toHaveLength(2);
 });
+it("appends a reading call's start with its end, and a change's start at once", async () => {
+  vi.useFakeTimers();
+  try {
+    const log = fakeOperationsLog();
+    const store = new OperationsStore(
+      () => log.link,
+      () => 1792670400000,
+      undefined,
+      undefined,
+      5,
+      50,
+    );
+    stores.push(store);
+    type Recorded = { kind: string; lifecycle: { phase: string } };
+    const appends = () =>
+      log.calls
+        .filter(({ method }) => method === "operation.log.append")
+        .map(({ body }) =>
+          (body as { entries: { event: Recorded }[] }).entries.map(
+            ({ event }) => `${event.kind} ${event.lifecycle.phase}`,
+          ),
+        );
+    const read = { ...metadata, kind: "computer_workspace_read" as const };
+    // Ended in time: one append holds both.
+    const finish = store.begin(read);
+    await vi.advanceTimersByTimeAsync(10);
+    finish("done", null, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    const whole = [
+      "computer_workspace_read started",
+      "computer_workspace_read observed",
+    ];
+    expect(appends()).toEqual([whole]);
+    // Still running: its start is stored while it runs.
+    store.begin(read);
+    await vi.advanceTimersByTimeAsync(49);
+    expect(appends()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(appends().at(-1)).toEqual(["computer_workspace_read started"]);
+    // A change is recorded as begun at once, with what waited before it.
+    store.begin(read);
+    store.begin({ ...metadata, kind: "computer_workspace_write" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appends().at(-1)).toEqual([
+      "computer_workspace_read started",
+      "computer_workspace_write started",
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it("sends nothing from inside begin/completion, including workspace-label updates", async () => {
   const { store, log, release } = held("operation.log.labels");
   try {

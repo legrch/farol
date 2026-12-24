@@ -59,9 +59,30 @@ const maxRecentRejections = 5;
 const endShare = 16;
 
 /** One event, or one change of the workspace names, in the order it happened. */
-type Item = { workspaceId?: string; event: { kind: string } };
+type Item = {
+  workspaceId?: string;
+  event: { kind: string; lifecycle?: { phase: string } };
+};
 type Row = { item: Item; bytes: number };
 type Waiting = Row | Readonly<{ labels: Labels }>;
+
+/** The calls that change nothing. Only their starts may wait for their ends. */
+const reading: ReadonlySet<string> = new Set([
+  "codex_selected_thread_read",
+  "coding_project_list",
+  "coding_task_list",
+  "coding_task_operation_read",
+  "coding_task_status",
+  "computer_connection_status",
+  "computer_mutation_read",
+  "computer_shell_read",
+  "computer_workspace_bootstrap",
+  "computer_workspace_catalogue",
+  "computer_workspace_diagnostic_read",
+  "computer_workspace_list",
+  "computer_workspace_read",
+  "computer_workspace_search",
+]);
 
 function emptyCounters() {
   return {
@@ -134,6 +155,7 @@ export class OperationsStore implements OperationsRecorder {
   private labelRefreshSequence = 0;
   private sending: Promise<boolean> | undefined;
   private scheduled: NodeJS.Immediate | undefined;
+  private lingering: NodeJS.Timeout | undefined;
   private retry: NodeJS.Timeout | undefined;
   private closed = false;
   private final: Promise<boolean> | undefined;
@@ -174,6 +196,9 @@ export class OperationsStore implements OperationsRecorder {
     private readonly queueLimit = 1024,
     private readonly queueByteLimit = 1024 * 1024,
     private readonly retryMs = 250,
+    // How long the start of a reading call waits for its end, so that both are
+    // one append. Zero sends it at once.
+    private readonly startWaitMs = 0,
   ) {
     this.writer = `${String(this.now()).padStart(13, "0")}-${randomUUID()}`;
   }
@@ -383,22 +408,48 @@ export class OperationsStore implements OperationsRecorder {
   private get unsent(): boolean {
     return !!(this.queue.length || this.diagnosticsDirty);
   }
+  /** Nothing waits but starts that may wait for their ends. */
+  private get mayLinger(): boolean {
+    return (
+      this.startWaitMs > 0 &&
+      !this.diagnosticsDirty &&
+      this.queue.length > 0 &&
+      this.queue.every(
+        (waiting) =>
+          "item" in waiting &&
+          waiting.item.event.lifecycle?.phase === "started" &&
+          reading.has(waiting.item.event.kind),
+      )
+    );
+  }
   private schedule(): void {
     if (this.sending || this.scheduled || this.retry || this.closed) return;
+    if (this.mayLinger) {
+      this.lingering ??= setTimeout(() => {
+        this.lingering = undefined;
+        void this.send();
+      }, this.startWaitMs);
+      this.lingering.unref();
+      return;
+    }
+    clearTimeout(this.lingering);
+    this.lingering = undefined;
     this.scheduled = setImmediate(() => {
       this.scheduled = undefined;
-      void this.send();
+      void this.send(false);
     });
   }
   private idle(): void {
     if (this.scheduled) clearImmediate(this.scheduled);
     clearTimeout(this.retry);
-    this.scheduled = this.retry = undefined;
+    clearTimeout(this.lingering);
+    this.scheduled = this.retry = this.lingering = undefined;
   }
-  /** Sends what waits, in order. False means that nothing takes it now. */
-  private send(): Promise<boolean> {
+  /** Sends what waits, in order; with `all` false, starts that may linger are
+   * left. False means that nothing takes it now. */
+  private send(all = true): Promise<boolean> {
     this.idle();
-    this.sending ??= this.drain()
+    this.sending ??= this.drain(all)
       .catch(() => false)
       .then((taken) => {
         this.sending = undefined;
@@ -415,8 +466,8 @@ export class OperationsStore implements OperationsRecorder {
       });
     return this.sending;
   }
-  private async drain(): Promise<boolean> {
-    while (this.unsent) {
+  private async drain(all: boolean): Promise<boolean> {
+    while (this.unsent && (all || !this.mayLinger)) {
       if (!this.link()) return false;
       const next = this.queue[0];
       if (
