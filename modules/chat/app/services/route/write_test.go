@@ -14,7 +14,6 @@ import (
 // before it, however long that write takes.
 func TestRegistryWritesOfAThreadLeaveInTransitionOrder(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	writing, release := make(chan struct{}), make(chan struct{})
 	w.at["tasks.finish"] = func() {

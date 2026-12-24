@@ -225,7 +225,10 @@ func (d *disk) serve(listener int) {
 			return
 		}
 		if ready[0].Revents&unix.POLLIN == 0 {
-			if ready[0].Revents != 0 {
+			// The kernel answers POLLERR where a signal met its lock: only a
+			// hang-up says that no process holds the filter. A listener closed
+			// before that fails every later call of the engine with ENOSYS.
+			if ready[0].Revents&(unix.POLLHUP|unix.POLLNVAL) != 0 {
 				return
 			}
 			continue
@@ -239,7 +242,9 @@ func (d *disk) serve(listener int) {
 			reply = verdict{ID: n.ID, Error: -int32(errno)}
 		}
 		time.Sleep(d.slow)
-		_ = control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply))
+		// A signal that met the lock left the caller unanswered.
+		for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
+		}
 	}
 }
 
