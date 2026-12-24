@@ -130,10 +130,11 @@ TurnCorrelation rather than admitting a new participant. The same generation
 means the exact connector generation and Settings consent receipt, and a
 participant seal derived from current approval that equals the retained one;
 RuntimeId, launch digest and challenge may change. Any other Open revokes the
-retained participant once before admitting a new one. An unacknowledged
-revocation is never asked again: that Open is refused, and so is every later one
-while the journal still reads the participant; the first one that reads it gone
-goes on. `owner_stop`, an original Stop, a failed
+retained participant before admitting a new one. An Open whose revocation is not
+acknowledged is refused, and the participant is not resumed again. A later Open
+reads the journal first: where it no longer reads the participant it goes on,
+and where it still does, which proves that nothing was written, it asks one
+revocation more. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
 minutes, a rate limit and not a count cap
@@ -568,13 +569,15 @@ an answer without its launch contract, a close that was not acknowledged.
 is asked twice. The owner's Stop is the way out. It asks the session to settle
 the slot, and a slot whose close was never asked is closed, once. After a close
 that did not come to its end, the endpoint's handlers and the lease renewal are
-only awaited: a slot where either still lives is kept. Once both are done, a
-participant the authority journal still reads is revoked, once, for a close that
-ran out of time never wrote that, and the journal is read back. The slot is let
-go where it reads back no live participant, its guard being closed already. A
-live participant, a journal that cannot be read or a pending original stop keeps
-the slot, and the Stop stays `CONNECTOR_STOP_UNCONFIRMED`. No recovery starts
-from a settled slot.
+only awaited: a slot where either still lives is kept. The endpoint of a failed
+start has no listener and nothing to await. Once that is done, a participant the
+authority journal still reads is revoked, for a close that ran out of time never
+wrote that, and the journal is read back; the three have 3 s of their own, which
+the wait cannot use up. The slot is let go where the journal reads back no live
+participant, its guard being closed already. A live participant, a journal that
+cannot be read or a pending original stop keeps the slot, and the Stop stays
+`CONNECTOR_STOP_UNCONFIRMED`; the next one reads again, and revokes where it
+reads the participant live. No recovery starts from a settled slot.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
