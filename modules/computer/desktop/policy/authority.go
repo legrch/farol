@@ -61,7 +61,7 @@ func (a *Authority) Amend(ctx context.Context, saved *document.Object) error {
 	}
 	controls := a.Measured.offered()
 	amended, err := a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{
-		SettingsRevision: revision, TaskCurrentSettings: facts(saved, a.Now(), controls)})
+		SettingsRevision: revision, TaskCurrentSettings: taskFacts(saved, a.Now(), controls)})
 	if err != nil {
 		return err
 	}
@@ -71,8 +71,8 @@ func (a *Authority) Amend(ctx context.Context, saved *document.Object) error {
 	return nil
 }
 
-// facts is what a publication of saved says beside its approval.
-func facts(saved *document.Object, now time.Time, controls *wire.TaskSourceControls) *wire.TaskCurrentSourceFacts {
+// taskFacts is what a publication of saved says beside its approval.
+func taskFacts(saved *document.Object, now time.Time, controls *wire.TaskSourceControls) *wire.TaskCurrentSourceFacts {
 	return &wire.TaskCurrentSourceFacts{
 		Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
 		NowMillis: desktop.Decimal(uint64(now.UnixMilli())),
@@ -121,7 +121,7 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 		Fence: p.receipt.Fence, ExpectedStoreRevision: p.receipt.StoreRevision,
 		SettingsRevision:      desktop.Decimal(saved.Count("revision")),
 		RenewableOwnerConsent: &renewable,
-		TaskCurrentSettings:   facts(saved, now, controls),
+		TaskCurrentSettings:   taskFacts(saved, now, controls),
 	})
 	if err != nil {
 		return err
