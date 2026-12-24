@@ -112,6 +112,9 @@ type VerifyCommand struct {
 	GitMetadata                *Next[authority.GitMetadata] // nil: not measured; a nil Value: inside the root
 	ExpectedGeneration         *uint64
 	ExpectedRoot               *string
+	// Unmarked says that the check began while no unknown file effect was marked,
+	// so that it says nothing about one marked since.
+	Unmarked bool
 }
 
 // Verify binds an unbound folder, records its check and the Computer step's
@@ -122,6 +125,9 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	current := find(state.Computer, cmd.WorkspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
+	}
+	if cmd.Unmarked && state.Step.OutcomeUnknown {
+		return Delta{}, CheckOutdated
 	}
 	if cmd.ExpectedGeneration != nil && state.Computer.Generation != *cmd.ExpectedGeneration ||
 		cmd.ExpectedRoot != nil && current.Root != *cmd.ExpectedRoot {

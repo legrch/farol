@@ -3979,6 +3979,22 @@
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
+    "SettingsDocumentPublish": {
+      "type": "object",
+      "fields": {
+        "withheld": {
+          "type": "boolean",
+          "description": "The engine before this one withheld a change that nobody can name.",
+          "optional": true
+        },
+        "unanswered": {
+          "type": "SettingsDocumentChange[]",
+          "description": "The owner's changes that engine gave no answer to, or withheld.",
+          "maxItems": 32,
+          "optional": true
+        }
+      }
+    },
     "SettingsDocumentNext": {
       "type": "object",
       "fields": {
@@ -4001,6 +4017,7 @@
           ],
           "optional": true
         },
+        "withheld": { "type": "boolean", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",
@@ -8946,7 +8963,10 @@
     "ComputerConnectorStop": {
       "type": "object",
       "fields": {
-        "kind": { "type": "text", "values": ["owner", "quit", "update"] },
+        "kind": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "renewed"]
+        },
         "deadlineMillis": { "type": "decimal", "optional": true }
       }
     },
@@ -9052,7 +9072,14 @@
           "optional": true
         },
         "keepsStopping": { "type": "boolean" },
+        "restarts": { "type": "ComputerConnectorRestart[]", "maxItems": 3 },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
+      }
+    },
+    "ComputerConnectorRestart": {
+      "type": "object",
+      "fields": {
+        "atMillis": { "type": "decimal" }
       }
     },
     "ComputerConnectorSignal": {
@@ -9077,7 +9104,12 @@
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
         "settled": { "type": "boolean" },
-        "successor": { "type": "boolean", "optional": true }
+        "successor": { "type": "boolean", "optional": true },
+        "restarts": {
+          "type": "ComputerConnectorRestart[]",
+          "maxItems": 3,
+          "optional": true
+        }
       }
     },
     "ComputerResumeSignal": {

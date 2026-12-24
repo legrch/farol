@@ -52,6 +52,7 @@ import {
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
+  type SettingsDocumentChange,
 } from "../bridge/wire.ts";
 import { qualifyProfileLaunch } from "../bridge/profile.ts";
 import { openNativeProfileStorage } from "../bridge/storage.ts";
@@ -91,6 +92,8 @@ export type DesktopBrowserConnection = Readonly<{
   // Synchronously revoke the exact host assignments before closing the pipe.
   // Revocation does not claim provider cancellation or clean module retirement.
   withdraw: () => void;
+  // Destroys the views the connection opened, for a core that has ended.
+  dispose?: () => void;
 }>;
 
 export type DesktopCoreSelection = Readonly<{
@@ -122,6 +125,10 @@ export type DesktopCoreSelection = Readonly<{
   settings: () => ProductSettings;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
+  // Called in the tick of the spawn: what it throws starts no process.
+  beforeSpawn?: () => void;
+  /** The owner's changes that the lost core before this one left open. */
+  unanswered?: readonly SettingsDocumentChange[];
   onQualificationObservation?: QualificationObserver;
   /** Fires when the start is no longer wanted; see StartAbandoned. */
   abandon?: AbortSignal | undefined;
@@ -132,6 +139,10 @@ export type DesktopCoreSelection = Readonly<{
 const uncleanExit = (error: unknown): boolean =>
   error instanceof BridgeError &&
   error.code === "fresh_session_terminal_unconfirmed";
+
+/** The rejection of a cleanup that waited for the exit in vain. */
+const gaveUp = (error: unknown): boolean =>
+  error instanceof BridgeError && error.code === "backend_cleanup_unconfirmed";
 
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
@@ -342,14 +353,17 @@ export class DesktopGoCore {
     throw unpublished(status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
-  // nothing, and so does a Stop left unfinished; neither ends the app. An
-  // unknown answer and a failed request do.
-  async publishStarted(): Promise<void> {
-    const { status, code } = await this.documents.publish();
+  // nothing, and so do a Stop left unfinished and a change left open;
+  // none ends the app. An unknown answer and a failed request do.
+  async publishStarted(
+    unanswered?: readonly SettingsDocumentChange[],
+  ): Promise<void> {
+    const { status, code } = await this.documents.publish(unanswered);
     if (status === "done") return;
     if (
       status === "refused" &&
       (this.documents.fault !== undefined ||
+        this.documents.withheld ||
         code === "AUTHORITY_CHANGE_IN_PROGRESS")
     )
       return;
@@ -442,6 +456,10 @@ export class DesktopGoCore {
     } catch {
       return false;
     }
+  }
+  /** Tells at once that this backend was lost; `onEnded` tells how it ended. */
+  onLost(listener: () => void): () => void {
+    return this.client.onLost(listener);
   }
   /**
    * Tells how this backend ended, also after this core was closed. Only an exit
@@ -603,6 +621,28 @@ export class DesktopGoCore {
   abortStartup(): Promise<void> {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
+  }
+  /** The engine is lost: no request of it that is still served acts on a page. */
+  withdrawBrowser(): void {
+    this.browser?.withdraw();
+  }
+  // Releases a core whose engine is gone: what a failed start releases, which
+  // asks the engine nothing, and the views its browser opened. An engine that
+  // crashed or was killed shows no clean exit, so that one rejection, which
+  // follows the cleanup, is expected. So is that of a cleanup that had given up
+  // before the exit came. Any other is passed on.
+  async discard(): Promise<void> {
+    const failures: unknown[] = [];
+    await this.abortStartup().catch((error: unknown) => {
+      if (!uncleanExit(error) && !(this.client.ended && gaveUp(error)))
+        failures.push(error);
+    });
+    try {
+      this.browser?.dispose?.();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length > 0) throw failures[0];
   }
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
@@ -799,6 +839,7 @@ export async function startDesktopGoCore(
   let released = false;
   const profile = {
     beforeSpawn: () => {
+      selection.beforeSpawn?.();
       handedToClient = true;
       return qualified.profile.beforeSpawn();
     },
@@ -871,7 +912,7 @@ export async function startDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishStarted();
+    await host.publishStarted(selection.unanswered);
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

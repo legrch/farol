@@ -124,6 +124,27 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 	}
 }
 
+// A Stop which found nothing of this process running, but a client that an
+// earlier run left, records the owner's wish at once, and is finished as his once
+// that client closed. One asked anew for him is his too.
+func TestTheOwnersStopOverALeftClientIsRecordedAtOnceAndFinished(t *testing.T) {
+	for name, by := range map[string]Stopper{"asked": Owner, "asked anew": Renewed} {
+		t.Run(name, func(t *testing.T) {
+			w := held(func(w *world) { w.left = true })
+			s := serve(t, w)
+			if got := stopBy(t, s, by); got.Status != Unknown || got.Code != client.TunnelEarlierClient || !slices.Contains(w.noted(), "record stop") {
+				t.Fatal(got, w.noted())
+			}
+			says(t, s, connector.EarlierClosing)
+			w.set(func() { w.earlier = false })
+			from := len(w.noted())
+			w.ticks(t, 1)
+			says(t, s, connector.EarlierClosed)
+			w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
+		})
+	}
+}
+
 // A start and a save-and-connect that only waited leave their runtime unknown:
 // the Stop owed for them settles it and records no Stop of the owner.
 func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {

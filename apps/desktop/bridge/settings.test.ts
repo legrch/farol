@@ -134,6 +134,40 @@ describe("the settings document bridge", () => {
     expect(h.call("document.next")[1]!.body).toMatchObject({ after: "5" });
   });
 
+  it("names what a lost core left open, and says what this one withholds", async () => {
+    const h = harness();
+    expect(h.documents.withheld).toBeUndefined();
+    const open = { kind: "remove", now: at, input: "{}" };
+    const reply = h.documents.publish([open]);
+    const [asked] = h.call("document.publish");
+    expect(asked!.body).toEqual({ unanswered: [open] });
+    asked!.answer({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { ...state("7"), withheld: true },
+      } as unknown as Json,
+    });
+    await expect(reply).resolves.toMatchObject({ status: "refused" });
+    expect(h.documents.withheld).toBe(true);
+    const next = h.documents.publish();
+    expect(h.call("document.publish")[1]!.body).toEqual({});
+    h.call("document.publish")[1]!.answer(done("8"));
+    await next;
+    expect(h.documents.withheld).toBe(false);
+    // More than one request takes: it says only that there are some.
+    void h.documents.publish(Array.from({ length: 33 }, () => open));
+    void h.documents.publish(
+      Array.from({ length: 2 }, () => ({
+        ...open,
+        input: "x".repeat(300_000),
+      })),
+    );
+    for (const { body } of h.call("document.publish").slice(2))
+      expect(body).toEqual({ withheld: true });
+    expect(h.call("document.publish")).toHaveLength(4);
+  });
+
   it("shows what was answered before anyone followed", async () => {
     const h = harness();
     const reply = h.documents.publish();

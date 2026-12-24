@@ -437,6 +437,8 @@ export function Settings({
   const stepAction = notLive
     ? ({ kind: "refresh", label: "Refresh status" } as const)
     : gate?.action;
+  const keepSettings = () =>
+    void actions.run({ kind: "computer.keep-settings" });
   // On the overview the step's panel is mounted and hidden.
   const hidden = snapshot.destination.setupStep !== setupStep;
   // The folder change whose reason nothing else on the page says.
@@ -514,8 +516,13 @@ export function Settings({
                 <button
                   type="button"
                   className="text-button"
+                  disabled={
+                    stepAction.kind === "keep" &&
+                    !allowed("computer.keep-settings")
+                  }
                   onClick={() => {
                     if (stepAction.kind === "refresh") void actions.refresh();
+                    else if (stepAction.kind === "keep") keepSettings();
                     else if (stepAction.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
@@ -567,8 +574,14 @@ export function Settings({
             <button
               type="button"
               className="text-button"
+              disabled={
+                gate?.actionError?.action.kind === "keep" &&
+                !allowed("computer.keep-settings")
+              }
               onClick={() => {
                 if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
+                else if (gate?.actionError?.action.kind === "keep")
+                  keepSettings();
                 else
                   void actions.run({
                     kind: "onboarding.open-help",

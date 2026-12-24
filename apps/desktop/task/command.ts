@@ -116,6 +116,7 @@ export type TaskCommandsPorts<Result> = Readonly<{
   taskSuccess: (taskId: string | null) => Result;
   desktopAdmission: Readonly<{
     closed: () => boolean;
+    engineDown: () => boolean;
     // Until its release no slow effect of Go is waited for past its limit.
     hurry: () => () => void;
   }>;
@@ -313,6 +314,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   async function run(value: unknown): Promise<Result> {
     const command = parseCommand(value);
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
+    // The judge is not there. The answer is the one it gives while the desktop
+    // takes no command: nothing was done, and the owner can ask again.
+    if (desktopAdmission.engineDown())
+      return taskFailure("TASK_OPERATION_IN_PROGRESS");
     // Claimed before anything is awaited, so that two commands can never both
     // be told that no other one holds it.
     const mutation = taskMutations.tryEnter();

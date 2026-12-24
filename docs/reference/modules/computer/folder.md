@@ -189,8 +189,12 @@ that serves a settings document: `Records` over the settings writer; `Published`
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
 roots of this machine. A mutation owner composes one delivery, so this is the
 only one: retirement freezes it in process, and no wire method delivers, observes
-or acknowledges an edit beside these commands. A launch without mutation storage
-refuses an edit before anything is saved.
+or acknowledges an edit beside these commands. An edit of unknown outcome holds
+the next edit until the folder of that one passed a check, and it holds the
+retirement until its own folder passed a check after it or is no longer approved.
+The retirement then reads the outcome once more: an edit whose end the journal does
+not hold durably still leaves it unconfirmed.
+A launch without mutation storage refuses an edit before anything is saved.
 
 | Window command                                         | Owner calls                                                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |

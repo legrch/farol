@@ -22,6 +22,8 @@ type StartGate struct {
 	OriginalStopClear bool `json:"originalStopClear"`
 	// Unresolved: this process holds a tunnel effect of unknown outcome.
 	Unresolved bool `json:"unresolved,omitempty"`
+	// Withheld: nothing is served until the owner's next change.
+	Withheld bool `json:"withheld,omitempty"`
 	// Fence is nil when no launch recovery could keep a record.
 	Fence   *FenceRecovery `json:"fence"`
 	Running bool           `json:"running,omitempty"`
@@ -41,6 +43,9 @@ func AdmitStart(settings Settings, gate StartGate) error {
 		return RefusedFence
 	case gate.Running && !gate.Repair:
 		return RefusedRunning
+	// A client over nothing served ends as one of unknown outcome.
+	case gate.Withheld:
+		return RefusedWithheld
 	}
 	return nil
 }

@@ -8,7 +8,10 @@ import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 
 function fixture() {
   const recorded: unknown[] = [];
-  const desktopAdmission = vi.fn(() => ({ closed: () => true }));
+  const desktopAdmission = vi.fn(() => ({
+    closed: () => true,
+    engineDown: () => false,
+  }));
   const operationsStore = vi.fn(() => ({
     begin: (input: unknown) => {
       recorded.push(input);

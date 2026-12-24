@@ -110,6 +110,7 @@ describe("configuration computer", () => {
   const workspaceId = "00000000-0000-4000-8000-000000000001";
   it.each([
     [{ kind: "computer.rename", name: "a" }, "rename", { name: "a" }],
+    [{ kind: "computer.keep-settings" }, "keep", {}],
     [
       { kind: "computer.remove-workspace", workspaceId },
       "remove",

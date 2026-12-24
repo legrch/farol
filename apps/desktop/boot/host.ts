@@ -72,6 +72,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     { ...authority, ...tasks, ...shell },
     {
       applyLayout: () => navigation.applyLayout(),
+      stopsAnswered: () => configuration.connectorStops.answered(),
     },
   );
   const navigation: NavigationStep = composeNavigation(

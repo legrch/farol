@@ -108,7 +108,7 @@ export const unsent: string[] = [
   "model.status",
   // A control or a flow does, from a state these fixtures do not reach: the chat
   // conversations sheet, a sign-in observed by itself, a task's kept result, a
-  // delivered edit, and later steps of the folder and attachment flows.
+  // delivered edit, access that a lost change may have left, and later steps of the folder and attachment flows.
   "chatgpt.ack-readonly-conversation",
   "chatgpt.ack-task-result",
   "chatgpt.approve-readonly-account",
@@ -125,6 +125,7 @@ export const unsent: string[] = [
   "chatgpt.submit-readonly-task",
   "computer.ack-workspace-edit",
   "computer.check-folder",
+  "computer.keep-settings",
   "computer.update-commands",
   "computer.update-git-history",
   "connector.check-attachment",

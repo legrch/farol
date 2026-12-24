@@ -90,7 +90,8 @@ type failure struct {
 	name  string
 	errno unix.Errno
 	lost  bool
-	// then, where it is set, runs while the step waits; the step is not failed.
+	// then, where it is set, runs while the step waits; without an errno the step
+	// is not failed.
 	then func(thread int)
 }
 
@@ -357,7 +358,7 @@ func (d *disk) due(n notice) unix.Errno {
 	d.fired = true
 	if d.how.then != nil {
 		d.how.then(int(n.Process))
-		return 0
+		return d.how.errno
 	}
 	if d.how.lost {
 		if err := c.carryOut(); err != nil {

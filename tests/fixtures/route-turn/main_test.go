@@ -29,14 +29,14 @@ import (
 )
 
 // served runs the fixture and answers one request after another.
-func served(t *testing.T, args ...string) (func(method, body string) wire.Outcome, func() int) {
+func served(t *testing.T, set settings, args ...string) (func(method, body string) wire.Outcome, func() int) {
 	t.Helper()
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
 	done := make(chan int, 1)
-	go func() { done <- run(args, settings{}, input, output, io.Discard) }()
+	go func() { done <- run(args, set, input, output, io.Discard) }()
 	sequence := 0
-	context := &wire.Context{ProfileId: "profile", BackendGeneration: "route-turn-generation"}
+	context := &wire.Context{ProfileId: "profile"}
 	call := func(method, body string) wire.Outcome {
 		t.Helper()
 		sequence++
@@ -66,9 +66,11 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 		return *response.Result
 	}
 	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, BuildId: fixtureBuild, ProfileId: "profile"})
-	if got := call("core.handshake", string(hello)); got.Status != "ok" {
+	got := call("core.handshake", string(hello))
+	if got.Status != "ok" {
 		t.Fatal(got)
 	}
+	context.BackendGeneration = got.Context.BackendGeneration
 	return call, func() int {
 		t.Helper()
 		if err := send.Close(); err != nil {
@@ -93,7 +95,7 @@ func TestFixtureServesATurnAndItsTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The registry makes its state directory private itself.
-	call, end := served(t, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
+	call, end := served(t, settings{}, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
 	for _, step := range [][2]string{
 		{"task.registry.open", `{}`},
 		{"chat.route.receive", turn},
@@ -106,6 +108,94 @@ func TestFixtureServesATurnAndItsTask(t *testing.T) {
 		}
 	}
 	// A turn in flight does not hold the close back.
+	if code := end(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+const (
+	change = `{"kind":"general","now":"2026-12-24T00:00:00.000Z","input":"{\"openAtLaunch\":\"home\",\"sidebarDefault\":\"rail\",\"activityDetail\":\"summary\"}"}`
+	event  = `{"writer":"0000000000001-00000000-0000-4000-8000-000000000001","entries":[{"workspaceId":"workspace",` +
+		`"event":{"source":"Setup","kind":"hub.start","target":{},"at":1,"durationMs":0,"stated":{"outcome":"done","code":null}}}]}`
+)
+
+// The settings and the log are saved in the state directory, and the record is
+// whole frames in the order they were read.
+func TestFixtureServesTheSettingsAndTheLogAndRecordsWhatItReads(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state")}
+	set := settings{received: filepath.Join(directory, "received")}
+	call, end := served(t, set, args...)
+	if got := call("computer.settings.document.change", change); got.Status != "ok" || !strings.Contains(string(got.Data), `"status":"done"`) {
+		t.Fatal(got.Status, string(got.Data))
+	}
+	if got := call("operation.log.append", event); got.Status != "ok" || !strings.Contains(string(got.Data), `"saved":true`) {
+		t.Fatal(got.Status, string(got.Data))
+	}
+	if code := end(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	saved, err := os.ReadFile(filepath.Join(directory, "state", "config.json"))
+	if err != nil || !strings.Contains(string(saved), `"rail"`) {
+		t.Fatal(string(saved), err)
+	}
+	record, err := os.Open(set.received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer record.Close()
+	for _, method := range []string{"core.handshake", "computer.settings.document.change", "operation.log.append"} {
+		frame, err := ipc.ReadFrame(record)
+		var request wire.Request
+		if err != nil || json.Unmarshal(frame, &request) != nil || request.Method != method {
+			t.Fatal(method, string(frame), err)
+		}
+	}
+	if _, err := ipc.ReadFrame(record); err != io.EOF {
+		t.Fatal(err)
+	}
+	// No launch writes over the record of another.
+	var said strings.Builder
+	if code := run(args, set, nil, nil, &said); code != 2 || said.String() != "fixture_record_failed\n" {
+		t.Fatal(code, said.String())
+	}
+}
+
+func TestAHeldRequestIsReadAndWaits(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := settings{faults: t.TempDir(), received: filepath.Join(directory, "received")}
+	hold := filepath.Join(set.faults, "operation.log.append")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	call, end := served(t, set, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
+	answered := make(chan string, 1)
+	go func() { answered <- call("operation.log.append", event).Status }()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if raw, _ := os.ReadFile(set.received); strings.Contains(string(raw), `"hub.start"`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the held request was not read")
+		}
+	}
+	select {
+	case status := <-answered:
+		t.Fatal("the held request was answered", status)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-answered; status != "ok" {
+		t.Fatal(status)
+	}
 	if code := end(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
@@ -253,7 +343,7 @@ func TestAWriteBlockedPastItsBoundKeepsTheTurnsOpen(t *testing.T) {
 }
 
 func TestFixtureWithoutAStateDirectoryRefusesEveryTurn(t *testing.T) {
-	call, end := served(t, "serve", "--profile", "profile")
+	call, end := served(t, settings{}, "serve", "--profile", "profile")
 	got := call("chat.route.receive", turn)
 	if got.Status != "unavailable" || got.Code == nil || *got.Code != "route_turn_unavailable" {
 		t.Fatal(got)

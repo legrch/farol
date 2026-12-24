@@ -29,6 +29,8 @@ type owner struct {
 	outcome service.Outcome
 	quiet   bool
 	unread  bool
+	// left is what the last engine left open.
+	left service.WithholdCommand
 }
 
 func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.SettledResult, error) {
@@ -48,6 +50,11 @@ func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.C
 func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
 	o.asked = append(o.asked, "publish")
 	return &service.PublishResult{Outcome: o.outcome}, nil
+}
+
+func (o *owner) Withhold(_ context.Context, command service.WithholdCommand) (*service.WithholdResult, error) {
+	o.asked, o.left = append(o.asked, "withhold"), command
+	return &service.WithholdResult{}, nil
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
@@ -125,6 +132,27 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	if _, answer = call(t, d, "computer.settings.document.publish", "op-made", `{}`); answer.Status != "done" || held ||
 		!slices.Equal(o.asked, []string{"publish"}) {
 		t.Fatalf("a publication: %+v, asked %v, held %v", answer, o.asked, held)
+	}
+	// What the lost engine withheld is kept also where the publication is refused.
+	refusal, o.asked = "CONNECTOR_STOP_REQUIRED", nil
+	o.outcome.Withheld = true
+	if _, answer = call(t, d, "computer.settings.document.publish", "op-withheld", `{"withheld":true}`); answer.Status != "refused" ||
+		!slices.Equal(o.asked, []string{"withhold"}) {
+		t.Fatalf("a withheld publication: %+v, asked %v", answer, o.asked)
+	}
+	// A change without an answer comes as itself, and one that is none of the
+	// owner's as a change nobody can name.
+	o.asked = nil
+	call(t, d, "computer.settings.document.publish", "op-unanswered", `{"unanswered":[
+		{"kind":"commands","now":"","revision":"1","input":"{\"commands\":\"none\"}"},
+		{"kind":"codexRoute","now":"","input":"{}"},
+		{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}]}`)
+	if !slices.Equal(o.asked, []string{"withhold"}) || !o.left.Unknown || len(o.left.Changes) != 1 {
+		t.Fatalf("the unanswered changes: %+v, asked %v", o.left, o.asked)
+	}
+	open := kept(t, "").With("computer.commands", "verification")
+	if next, err := o.left.Changes[0](open); err != nil || next.Text("computer.commands") != "none" {
+		t.Fatal("not the change that was asked", err)
 	}
 }
 
@@ -210,7 +238,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	applied := map[string]string{
 		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
 		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
-		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`,
+		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`, "keep": `{}`,
 		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
 			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,

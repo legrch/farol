@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import { notSent, ReadExpiredError } from "./errors.ts";
 import {
+  maxFrameBytes,
   validate,
   type ComputerCustodyAnswer,
   type ComputerCustodyAttach,
@@ -15,6 +16,7 @@ import {
   type Json,
   type Outcome,
   type SettingsDocumentAnswer,
+  type SettingsDocumentChange,
   type SettingsDocumentState,
 } from "./wire.ts";
 
@@ -88,6 +90,9 @@ const settleMillis = 5000;
 // A read the client could not write is asked again after this long.
 const resendMillis = 100;
 const refreshTries = 5;
+// More open changes than one request takes are open without a name.
+const openChanges = 32;
+const openBytes = maxFrameBytes / 2;
 
 const pause = () =>
   new Promise<void>((resolve) => setTimeout(resolve, resendMillis));
@@ -162,9 +167,33 @@ export class SettingsDocuments {
     );
   }
 
-  /** Serves the approval of the saved document anew. */
-  publish(): Promise<SettingsReply> {
-    return this.effect("publish", {}, "Empty");
+  /**
+   * Whether Go keeps the saved document unpublished because it grants what a
+   * change that may not be saved was to take away. Undefined before its first state.
+   */
+  get withheld(): boolean | undefined {
+    return this.latest && this.latest.withheld === true;
+  }
+
+  /**
+   * Serves the approval of the saved document anew. `unanswered` are the owner's
+   * changes that a core before this one left open: where one still takes access
+   * away from what is saved, nothing is served until his next change.
+   */
+  publish(
+    unanswered: readonly SettingsDocumentChange[] = [],
+  ): Promise<SettingsReply> {
+    const named = unanswered as unknown as Json;
+    const tooMany =
+      unanswered.length > openChanges ||
+      Buffer.byteLength(JSON.stringify(named)) > openBytes;
+    const body: Json =
+      unanswered.length === 0
+        ? {}
+        : tooMany
+          ? { withheld: true }
+          : { unanswered: named };
+    return this.effect("publish", body, "SettingsDocumentPublish");
   }
 
   /** One command of the connector key's owner, asked once. */

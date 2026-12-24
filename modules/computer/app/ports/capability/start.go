@@ -21,6 +21,8 @@ type StartRecords interface {
 	// Current is the document, nil where the settings cannot be shown. It waits
 	// for no turn.
 	Current(context.Context) *document.Object
+	// Withheld reports that nothing is served until the owner's next change.
+	Withheld(context.Context) bool
 	Stopped(context.Context, connector.Stop, time.Time) Recorded
 	Runtime(context.Context, connector.RuntimeObservation, time.Time) Recorded
 	Challenge(context.Context, connector.ChallengeRequest, time.Time) Recorded

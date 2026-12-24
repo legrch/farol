@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createConnectorStops } from "../connector/stops";
 import { admitted, scriptedLink, started } from "../../../tests/support/link";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
@@ -54,6 +55,8 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     connectorStartQuitBudgetMs: 8_000,
+    settleConnectorStops: () => Promise.resolve(),
+    connectorStopsEnded: () => Promise.resolve(),
     flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
     takeRouteB: () => null,
@@ -375,8 +378,10 @@ describe("quitCollect", () => {
 
   it("gives a stop with no start under way the whole Quit", async () => {
     const stop = vi.fn(async () => ({ status: "done" }));
+    // The wait behind the stop is bounded on the real clock.
+    const deadlineAt = Date.now() + 5_000;
     const closers = quitCollect(ports([], { desktopGoCore: serving(stop) }))({
-      deadlineAt: 5_000,
+      deadlineAt,
     });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
@@ -386,7 +391,7 @@ describe("quitCollect", () => {
       "go-core",
     ]);
     await closers[2]!.close();
-    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", 5_000);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", deadlineAt);
   });
 
   it.each([
@@ -405,6 +410,74 @@ describe("quitCollect", () => {
     await closers[2]!.close().catch(() => undefined);
     expect(stop).toHaveBeenCalledOnce();
   });
+
+  // What the owner wanted stopped, and Go never said it was, may still be saved
+  // as running: the next start must not take this Quit for a clean one.
+  it("confirms no stop while one of the owner's has no answer", async () => {
+    const log: string[] = [];
+    const closers = quitCollect(
+      ports([], {
+        desktopGoCore: serving(async () => {
+          log.push("stopped");
+          return { status: "done" };
+        }),
+        connectorStopsEnded: async () => {
+          log.push("asked");
+          throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        },
+      }),
+    )({ deadlineAt: Date.now() + 5_000 });
+    await expect(closers[2]!.close()).rejects.toThrow(
+      "CONNECTOR_STOP_UNCONFIRMED",
+    );
+    expect(log).toEqual(["stopped", "asked"]);
+  });
+});
+
+describe("quitCollect and a Stop the owner still waits for", () => {
+  const ENDING = "CONNECTOR_EARLIER_CLIENT_ENDING";
+  const quits = async (answers: readonly Stopped[]) => {
+    const asked: string[] = [];
+    const left = [...answers];
+    const stops = createConnectorStops(
+      () => false,
+      () => null,
+    );
+    // The client of an earlier run held it up.
+    await stops.around({ kind: "connector.stop" }, async () => ({
+      ok: false,
+      error: ENDING,
+      snapshot: { status: "error" } as never,
+    }));
+    const closers = quitCollect(
+      ports([], {
+        desktopGoCore: serving(async (kind, at) => {
+          asked.push(`${kind}:${at === deadlineAt}`);
+          return kind === "renewed" ? left.shift()! : { status: "done" };
+        }),
+        settleConnectorStops: stops.settle as never,
+        connectorStopsEnded: stops.ended,
+      }),
+    )({ deadlineAt });
+    const closed = closers[2]!.close();
+    return { asked, closed };
+  };
+  const deadlineAt = Date.now() + 60_000;
+
+  it("asks for it once more, and is clean where the client is gone", async () => {
+    const h = await quits([{ status: "done" }]);
+    await expect(h.closed).resolves.toBeUndefined();
+    expect(h.asked).toEqual(["renewed:true", "quit:true"]);
+  });
+
+  it.each([{ status: "unknown", code: ENDING }, { status: "unknown" }])(
+    "stays unconfirmed where Go answers %j",
+    async (answer) => {
+      const h = await quits([answer]);
+      await expect(h.closed).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+      expect(h.asked).toEqual(["renewed:true", "quit:true"]);
+    },
+  );
 });
 
 describe("quitCollect and what Go is told", () => {
@@ -466,6 +539,8 @@ describe("quitCollect and the live task saves", () => {
       turn?: boolean;
       budgetMs?: number;
       flushFails?: boolean;
+      /** The disk takes nothing: the first save fails when the test says so. */
+      diskFails?: boolean;
     }> = {},
   ) {
     const log: string[] = [];
@@ -491,6 +566,8 @@ describe("quitCollect and the live task saves", () => {
         const save = deferred();
         const index = saves.push(save);
         log.push(`save-begin:${index}`);
+        // What the failed one left owed is asked again before the drain.
+        if (options.diskFails && index > 1) save.reject(new Error("disk"));
         return save.promise.finally(() => log.push(`save-end:${index}`));
       },
     });
@@ -644,7 +721,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("records a failed save as unconfirmed and still closes the core", async () => {
-    const h = await harness({ routesSave: true });
+    const h = await harness({ routesSave: true, diskFails: true });
     h.beforeQuit();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     h.saves[0]!.reject(new Error("disk"));

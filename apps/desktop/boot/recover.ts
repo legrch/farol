@@ -1,6 +1,8 @@
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
+import type { OperationLedger } from "../chat/ledger";
+import type { RetainedConversation } from "../chat/retained";
 import {
   publishDeepTests,
   recoverChatGptTask,
@@ -19,15 +21,27 @@ import type { Admission } from "./steps";
 // given the first without the second.
 
 /**
+ * The two reads a first engine and a later one ask differently: a later one has
+ * to end first what the run holds of the one before it.
+ */
+export type EngineReads = Readonly<{
+  ledger: Pick<OperationLedger, "recover">;
+  conversation: Pick<RetainedConversation, "recover">;
+}>;
+
+/**
  * Once for an engine: Go's records are read back. Answers the address of the
- * retained conversation.
+ * retained conversation. `current` throws once a later engine was given up on,
+ * before anything is asked of the one after it or published over its answers.
  */
 export async function recoverEngineRecords(
   base: DesktopBase,
   done: DesktopSteps,
+  reads: EngineReads,
   admission: Admission,
   configuration: ProductConfigurationService,
   proceed: () => void,
+  current: () => void = () => undefined,
 ): Promise<string | null> {
   const { cells } = base;
   const { freshStartup } = admission;
@@ -35,22 +49,29 @@ export async function recoverEngineRecords(
   // key file it cannot read records nothing and does not stop the launch.
   await configuration.custody("settle", {});
   proceed();
+  current();
   await recoverChatGptTask({
     recover: async () =>
-      (
-        await recoveredOperations(done.operationLedger, false, freshStartup)
-      )[0] ?? null,
+      (await recoveredOperations(reads.ledger, false, freshStartup))[0] ?? null,
     recordObservation: (result: ChatGptTaskJournalResult) =>
       configuration.recordChatGptObservation(
         done.chatGptJournalObservation(result),
       ),
-    setRecoverableTask: cells.recovery.task.set,
-    setObservationPersisted: cells.recovery.observationPersisted.set,
+    setRecoverableTask: (task) => {
+      current();
+      cells.recovery.task.set(task);
+    },
+    setObservationPersisted: (persisted) => {
+      current();
+      cells.recovery.observationPersisted.set(persisted);
+    },
   });
   proceed();
+  current();
   const deepTests = await recoverDeepTests(() =>
-    recoveredOperations(done.operationLedger, true, freshStartup),
+    recoveredOperations(reads.ledger, true, freshStartup),
   );
+  current();
   publishDeepTests(deepTests, {
     setTests: cells.recovery.deepTests.set,
     setReady: cells.recovery.deepTestsReady.set,
@@ -59,8 +80,9 @@ export async function recoverEngineRecords(
   // Go removes the attachment copies that an earlier run left.
   await done.preparedTasks.recover();
   proceed();
+  current();
   // Go reads the retained conversation: the route opens it, or home.
-  const retainedUrl = await done.retainedConversation.recover(
+  const retainedUrl = await reads.conversation.recover(
     cells.chat.e2eOrigin.get(),
   );
   proceed();
@@ -71,8 +93,9 @@ export async function recoverEngineRecords(
 export async function recoverEngineContext(
   done: DesktopSteps,
   proceed: () => void,
+  moved?: () => void,
 ): Promise<void> {
-  await startEngineContext(done, process.env, proceed);
+  await startEngineContext(done, process.env, proceed, moved);
 }
 
 // Once for an app run: the managed ChatGPT route, which keeps its page when the
@@ -121,6 +144,10 @@ export async function recoverChat(
   const retainedUrl = await recoverEngineRecords(
     base,
     done,
+    {
+      ledger: done.operationLedger,
+      conversation: done.retainedConversation,
+    },
     admission,
     configuration,
     proceed,

@@ -3,7 +3,7 @@ import { createRuntimeStart } from "./start";
 
 function fixture() {
   const log: string[] = [];
-  const owner = { closed: false, stopping: false };
+  const owner = { leaving: false, stopping: false };
   let settle!: () => void;
   let refuse!: (error: Error) => void;
   const rechecked = new Promise<void>((resolve, reject) => {
@@ -11,7 +11,7 @@ function fixture() {
     refuse = reject;
   });
   const start = createRuntimeStart({
-    desktopAdmission: { closed: () => owner.closed },
+    desktopAdmission: { leaving: () => owner.leaving },
     runtimeStopping: () => owner.stopping,
     setRuntime: (value) => void log.push(value.identity),
     setRuntimeState: (value) => void log.push(value),
@@ -38,14 +38,14 @@ describe("local runtime start", () => {
     expect(f.log).toEqual(["recheck", "farol-dev-runtime", "ready"]);
   });
 
-  it("rechecks nothing once admission is closed", async () => {
+  it("rechecks nothing once the app is leaving", async () => {
     const f = fixture();
-    f.owner.closed = true;
+    f.owner.leaving = true;
     await f.start();
     expect(f.log).toEqual([]);
   });
 
-  it.each(["closed", "stopping"] as const)(
+  it.each(["leaving", "stopping"] as const)(
     "stays starting when %s arrives during the recheck",
     async (flag) => {
       const f = fixture();

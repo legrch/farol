@@ -120,6 +120,8 @@ type Service struct {
 	stopping   int
 	starts     map[*begun]struct{}
 	connecting bool
+	// launching says that a start of the launch is still to come.
+	launching bool
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string

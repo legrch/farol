@@ -131,6 +131,7 @@ function build(mode: "pending" | "attached" = "pending") {
     runReadonlyTask: vi.fn(async () => ({ state: "completed", code: null })),
   };
   const core = {
+    backendAvailable: true,
     observeComputerConnectorVerification: vi.fn(async () => state.observed),
     claimConnectionCheck: vi.fn(),
     prepareConnectionCheck: vi.fn(),
@@ -198,6 +199,8 @@ function build(mode: "pending" | "attached" = "pending") {
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     facts,
   );

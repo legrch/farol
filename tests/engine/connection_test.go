@@ -461,12 +461,15 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 }
 
 // The engine that takes the place of a killed one is told so, and gives the
-// connection back, unless the owner had stopped it.
+// connection back, unless the owner had stopped it. A Stop the killed one never
+// answered is made anew by the next one, which runs nothing: it leaves nothing to
+// give back either, to this engine or to a later clean launch.
 func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	t.Parallel()
-	for name, stopped := range map[string]bool{"running": false, "stopped by the owner": true} {
+	for name, by := range map[string]string{"running": "", "stopped by the owner": "killed", "stopped by the next one": "next"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			stopped := by != ""
 			fx := newFixture(t)
 			client := fx.standIn(t)
 			e := fx.start(t)
@@ -477,13 +480,13 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			e.push(client, false)
 			e.choose(client)
 			e.connects("connect")
-			if stopped {
-				until := deadline()
-				halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-					e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop"))
-				if halted.Status != "done" {
-					t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+			stops := func(e *engine) {
+				if got := e.stops("stop"); got != "done" {
+					t.Fatal("the stop:", got)
 				}
+			}
+			if by == "killed" {
+				stops(e)
 			}
 			e.kill(t)
 			gone(t, fx.runs(t)[0])
@@ -491,6 +494,9 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			next := fx.start(t)
 			next.publish("publish-next")
 			next.push(client, false)
+			if by == "next" {
+				stops(next)
+			}
 			want, runs := "started", 2
 			if stopped {
 				want, runs = "skipped", 1
@@ -502,6 +508,16 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			}
 			next.end(t)
 			gone(t, fx.runs(t)[runs-1])
+			if !stopped {
+				return
+			}
+			later := fx.start(t)
+			later.publish("publish-later")
+			later.push(client, false)
+			if got := later.resumes("launch", true); got.Status != "done" || value(got.Outcome) != "skipped" || len(fx.runs(t)) != runs {
+				t.Fatalf("a later clean launch: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			later.end(t)
 		})
 	}
 }
@@ -700,26 +716,63 @@ func TestAQuitBesideALeftClientWaitsForItsLockOnce(t *testing.T) {
 	}
 }
 
+// savedRuntime is the state of the connector the settings name, empty for none.
+func (e *engine) savedRuntime(operation string) string {
+	e.t.Helper()
+	_, document := e.publish(operation)
+	var recorded struct {
+		Connectors struct {
+			SecureMcp struct{ Runtime *struct{ State string } }
+		}
+	}
+	must(e.t, json.Unmarshal(document, &recorded))
+	if runtime := recorded.Connectors.SecureMcp.Runtime; runtime != nil {
+		return runtime.State
+	}
+	return ""
+}
+
 // The next engine after a kill owns no tunnel and has tried no start. While a
-// client that was left holds the lock its Stop is unknown, and no restart is
-// needed for the next one to be done.
-func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
+// client that was left holds the lock its Stop is unknown, but the settings name
+// no connector any more: a start waits for that client, and one that waited in
+// vain is settled by the next Stop. No other engine is needed for either.
+func TestTheNextEngineIsNotBoundByAClientThatWasLeft(t *testing.T) {
 	t.Parallel()
-	fx, e, client := serving(t)
-	e.kill(t)
-	gone(t, fx.runs(t)[0])
-	held := fx.left(t)
-	next := fx.start(t)
-	next.publish("publish-next")
-	next.push(client, false)
-	if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
-		t.Fatal("the stop beside the client:", got)
+	for name, waited := range map[string]bool{"it ends before the start": false, "it outlasts a start": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx, e, client := serving(t)
+			e.kill(t)
+			gone(t, fx.runs(t)[0])
+			held := fx.left(t)
+			next := fx.start(t)
+			if state := next.savedRuntime("publish-next"); state != "ready" {
+				t.Fatalf("the kill left the saved runtime %q", state)
+			}
+			next.push(client, false)
+			if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			if state := next.savedRuntime("publish-held"); state != "" {
+				t.Fatalf("after the stop the saved runtime is %q", state)
+			}
+			if waited {
+				if got := next.starts("start", "start-held"); !strings.HasPrefix(got, "unknown ") || len(fx.runs(t)) != 1 {
+					t.Fatal("the start beside the client:", got)
+				}
+			}
+			must(t, held.Close())
+			if waited {
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "start-after"); got != "done" {
+				t.Fatal("the start after the client ended:", got)
+			}
+			next.end(t)
+		})
 	}
-	must(t, held.Close())
-	if got := next.stops("stop-after"); got != "done" {
-		t.Fatal("the stop after the client ended:", got)
-	}
-	next.end(t)
 }
 
 // cutKeyChange leaves the settings as an engine does that ended between the two
@@ -1119,6 +1172,52 @@ func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
 	}
 	if e.connection().KeepsStopping {
 		t.Fatal("still said over the owner's start")
+	}
+	e.end(t)
+}
+
+// The limit is one, whichever engine starts the client: the engine that takes the
+// place of a killed one counts on, also the start by which it gives the
+// connection back.
+func TestTheNextEngineCountsTheRestartsOn(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	// Only a verified folder is given back without the owner.
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	for number := 1; number <= 2; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	successor := true
+	for kill, want := range []string{"started", "start-refused"} {
+		taken := e.connection().Restarts
+		if len(taken) != kill+2 {
+			t.Fatalf("told before kill %d: %+v", kill, taken)
+		}
+		e.kill(t)
+		runs := fx.runs(t)
+		gone(t, runs[len(runs)-1])
+		e = fx.start(t)
+		e.publish("publish-" + strconv.Itoa(kill))
+		e.push(client, false)
+		got := e.launches("launch", wire.ComputerResumeLaunch{Successor: &successor, Restarts: &taken})
+		if seen := e.connection(); value(got.Outcome) != want || seen.Running != (kill == 0) || seen.KeepsStopping != (kill == 1) {
+			t.Fatalf("the launch after kill %d: %s %s, %+v", kill, got.Status, value(got.Outcome), seen)
+		}
+	}
+	if len(fx.runs(t)) != 4 {
+		t.Fatal("runs:", fx.runs(t))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start:", got)
 	}
 	e.end(t)
 }

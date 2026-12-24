@@ -70,6 +70,7 @@ type world struct {
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
+	missed     int
 	stopped    journal.StopRequest
 }
 
@@ -86,6 +87,8 @@ func (w *world) reached(point string) error {
 }
 
 func (w *world) Current(context.Context) *document.Object { return w.saved }
+
+func (w *world) Missed(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.

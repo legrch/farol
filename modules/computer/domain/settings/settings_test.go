@@ -378,8 +378,9 @@ func TestEveryRefusalHasARow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The desktop made no list full, so its frozen rows have none:
-	// TestAFullListOfFoldersRefusesAnother pins that one.
-	seen := map[Refusal]bool{FoldersFull: true}
+	// TestAFullListOfFoldersRefusesAnother pins that one. Nor did it ask when a
+	// check began: TestVerifyEndsNoMarkMadeDuringIt does.
+	seen := map[Refusal]bool{FoldersFull: true, CheckOutdated: true}
 	for _, r := range rows(t) {
 		seen[r.Refusal] = true
 	}

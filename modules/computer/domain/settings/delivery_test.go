@@ -18,7 +18,7 @@ func slotEdit() *Pending {
 func TestTheSlotIsReplacedOverExactlyTheExpectedOne(t *testing.T) {
 	d := rich(t)
 	empty, err := Project(d, docScope)
-	if err != nil || empty.Pending != nil || empty.Invalidated || empty.Revision != 10 {
+	if err != nil || empty.Pending != nil || empty.Invalidated || empty.Checked != docFolder || empty.Revision != 10 {
 		t.Fatal(err)
 	}
 	next, ok := Replacement(d, docScope, empty, slotEdit(), false)
@@ -54,8 +54,13 @@ func TestInvalidatingWithdrawsTheFolderProofAndMovesTheGeneration(t *testing.T) 
 		t.Fatalf("%v %s", ok, document.Compact(next))
 	}
 	slot, err := Project(next, docScope)
-	if err != nil || !slot.Invalidated {
+	if err != nil || !slot.Invalidated || slot.Checked != "" {
 		t.Fatal(err)
+	}
+	// A check that failed leaves no mark, and is none that passed.
+	failed, err := Project(next.With("setup.computer.reachable", "unreachable").With("setup.computer.outcomeUnknown", false), docScope)
+	if err != nil || failed.Invalidated || failed.Checked != "" {
+		t.Fatal(failed, err)
 	}
 }
 

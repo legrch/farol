@@ -154,6 +154,7 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "computer.update-git-history": "read",
   "computer.update-commands": "read",
   "computer.update-file-policy": "read",
+  "computer.keep-settings": "read",
   "computer.check-folder": "held",
   "computer.verify-workspace": "held",
   "computer.list-workspace": "held",

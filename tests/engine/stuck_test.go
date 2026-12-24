@@ -410,6 +410,38 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	gone(t, fx.runs(t)[2])
 }
 
+// The desktop's Stop after a crash comes before every rule over the stop journal:
+// it runs over the released entry, takes the saved runtime back and leaves the
+// entry, which the owner's own start drops.
+func TestTheStopAfterACrashRunsOverAStopNobodyFinished(t *testing.T) {
+	t.Parallel()
+	fx, e, client := changing(t, false)
+	address := fx.runs(t)[0]
+	e.start("computer.authority.change", fx.another(t), "add")
+	e.killOnce(func() bool { return fx.unfinished(t) != "" })
+	gone(t, address)
+	left := fx.unfinished(t)
+	if left == "" {
+		t.Fatal("the kill left no unfinished Stop")
+	}
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if got := next.stops("stop"); got != "done" {
+		t.Fatal("the stop after the crash:", got)
+	}
+	if state := next.savedRuntime("publish-stopped"); state != "" || fx.unfinished(t) != left {
+		t.Fatalf("the saved runtime is %q and the entry %q", state, fx.unfinished(t))
+	}
+	if got := next.resumes("launch", false); got.Status != "done" || value(got.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
+		t.Fatalf("the launch: %s %s", got.Status, value(got.Outcome))
+	}
+	if got := next.starts("start", "owner"); got != "done" || fx.unfinished(t) != "" {
+		t.Fatal("the owner's start:", got, fx.unfinished(t))
+	}
+	next.end(t)
+}
+
 // A release says nothing about commands. The core that releases, and then
 // answers done to a removal and to a Stop, names the command whose end the
 // killed one never saw: the desktop records it as that core starts.

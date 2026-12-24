@@ -110,10 +110,10 @@ describe("application menu wiring", () => {
       at("present", "done.installIpc();"),
     );
     expect(at("startup", "presentLaunch({")).toBeLessThan(
-      at("startup", "await openConfiguration(base);"),
+      at("startup", "await openConfiguration(base, done);"),
     );
     expect(
       at("startup", "showStartupSplash: done.showStartupSplash,"),
-    ).toBeLessThan(at("startup", "await openConfiguration(base);"));
+    ).toBeLessThan(at("startup", "await openConfiguration(base, done);"));
   });
 });

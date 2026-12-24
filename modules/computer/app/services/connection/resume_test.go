@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
@@ -23,6 +24,46 @@ func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
 	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Unknown || got.Code == "" {
 		t.Fatal(got, err)
 	}
+}
+
+// What the cores before this one started is counted before anything is started.
+func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
+	w := &world{run: "started"}
+	s := serve(t, w)
+	command := LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{Successor: true}, Restarts: connector.Restarts{1}}
+	if _, err := s.Launch(context.Background(), command); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, "inherit", "launch", "launched")
+
+	// A start that something busy holds back is still the launch's.
+	w = &world{run: runWaiting}
+	if _, err := serve(t, w).Launch(context.Background(), command); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, "inherit", "launch")
+}
+
+// The first check of the folder failed and it is checked again: the start that
+// follows is the launch's too, and only then the launch ends.
+func TestAStartAfterARetriedCheckIsStillTheLaunchs(t *testing.T) {
+	w := &world{run: "check-failed", restoring: true}
+	s := serve(t, w)
+	if _, err := s.Launch(context.Background(), LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{Successor: true}}); err != nil {
+		t.Fatal(err)
+	}
+	look := func() {
+		t.Helper()
+		if _, err := s.Watch(context.Background(), WatchQuery{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look()
+	expect(t, w, "inherit", "launch")
+	w.set(func() { w.restoring = false })
+	look()
+	look()
+	expect(t, w, "inherit", "launch", "launched")
 }
 
 func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {

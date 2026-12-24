@@ -22,6 +22,7 @@ const kinds = [
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
+  "computer.keep-settings",
   "computer.verify-workspace",
   "host.select-codex",
   "host.select-discovered-codex",
@@ -35,6 +36,11 @@ export type AuthorityCommand = Extract<
   ProductConfigurationCommand,
   { kind: (typeof kinds)[number] }
 >;
+
+/** What the command is to Go is Go's to say; this only names its route. */
+export function changesComputerAuthority(kind: string): boolean {
+  return (kinds as readonly string[]).includes(kind);
+}
 
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 

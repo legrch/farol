@@ -154,6 +154,28 @@ describe("argument object", () => {
     expect(selection.onLifecycleObservation).toBe(reportOwnedBackendLifecycle);
   });
 
+  it("asks a restart at the spawn and tells it of the end of a child", async () => {
+    const { ports, selections } = build();
+    const open = { kind: "remove", now: "n", input: "{}" };
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [open] };
+    reportOwnedBackendLifecycle.mockClear();
+    await startGoCore({ ...ports, watch });
+    const { beforeSpawn, onLifecycleObservation } = selections[0]!;
+    expect(beforeSpawn).toBe(watch.spawning);
+    expect(selections[0]!.unanswered).toEqual([open]);
+    expect(watch.spawning).not.toHaveBeenCalled();
+    const seen = [{ event: "pipe-lost" }, { event: "child-close" }] as never[];
+    onLifecycleObservation!(seen[0]!);
+    expect(watch.exited).not.toHaveBeenCalled();
+    onLifecycleObservation!(seen[1]!);
+    expect(watch.exited).toHaveBeenCalledOnce();
+    // Both are reported as those of any other engine.
+    expect(reportOwnedBackendLifecycle.mock.calls).toEqual([
+      [seen[0]],
+      [seen[1]],
+    ]);
+  });
+
   it("passes the previous drain confirmation only when not fresh", async () => {
     for (const ready of [true, false]) {
       const { ports, selections } = build({ ready });
@@ -343,10 +365,15 @@ describe("a start that still reads", () => {
   it("hands the launch what says so, and none where nothing does", async () => {
     const { ports, selections } = build();
     const reading = () => {};
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [] };
     await startGoCore({ ...ports, reading });
     await startGoCore(ports);
+    // The splash is a launch's: a restart shows none.
+    await startGoCore({ ...ports, reading, watch });
     expect(selections[0]!.onStartReading).toBe(reading);
     expect("onStartReading" in selections[1]!).toBe(false);
+    expect("onStartReading" in selections[2]!).toBe(false);
+    expect(selections[2]!.abandon).toBe(ports.abandon);
   });
 });
 

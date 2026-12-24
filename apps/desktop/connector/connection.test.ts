@@ -55,6 +55,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
   let fingerprint: string | null = null;
   let proof = false;
   let sends = 0;
+  let lost = false;
   const prepared: ComputerCheckPrepareResponse = {
     operationId: id,
     phase: "prepared",
@@ -73,6 +74,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
     promptDigest: connectionCheckDigest(prepared.prompt),
   };
   const go = {
+    lost: () => lost,
     claim: vi.fn(
       async (input: { operationId: string; fingerprint: string }) => {
         events.push("claim");
@@ -188,6 +190,9 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
     },
     proof: (value: boolean) => {
       proof = value;
+    },
+    lose: () => {
+      lost = true;
     },
   };
 }
@@ -524,6 +529,68 @@ it("keeps polling when a receipt read is rejected, and verifies on the next one"
     "confirm",
   ]);
 });
+it("ends not confirmed at once, and asks nothing more, where its engine was lost", async () => {
+  vi.useFakeTimers();
+  const f = fixture("status");
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    throw new BridgeError("unknown", "lost");
+  });
+  let settled: unknown;
+  const pending = f.run({}).then((value) => (settled = value));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(settled).toBeUndefined();
+  f.lose();
+  const reads = f.go.observe.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(settled).toEqual({
+    state: "unknown",
+    operationId: id,
+    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+  });
+  await pending;
+  expect(f.go.observe).toHaveBeenCalledTimes(reads);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
+    "dispatch",
+    "sent",
+  ]);
+  expect(f.sends()).toBe(1);
+});
+it.each(["confirm", "unknown"] as const)(
+  "ends the Send too where its engine was lost in %s",
+  async (stage) => {
+    vi.useFakeTimers();
+    const f = fixture("status");
+    f.proof(stage === "confirm");
+    const advance = f.go.advance.getMockImplementation()!;
+    f.go.advance.mockImplementation(async (input) => {
+      if (input.stage !== stage) return advance(input);
+      f.lose();
+      throw new BridgeError("unknown", "lost");
+    });
+    const ended = vi.fn();
+    vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+      await observer.onDispatchIntent!();
+      f.markSend();
+      await observer.onSendAcknowledged!();
+      try {
+        // The page asks later than the check itself, and until it has an answer.
+        do await new Promise((resolve) => setTimeout(resolve, 1_000));
+        while (!(await observer.readConnectorReceipt()));
+      } finally {
+        ended();
+      }
+      return { state: "receipt_confirmed", code: null };
+    });
+    const pending = f.run({ receiptWaitMs: 600 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await pending).toMatchObject({ state: "unknown" });
+    expect(ended).toHaveBeenCalledOnce();
+    expect(f.sends()).toBe(1);
+  },
+);
 it("verifies as soon as the receipt exists while the Send is still pending, and never cancels or repeats it", async () => {
   vi.useFakeTimers();
   const f = fixture("bootstrap");
