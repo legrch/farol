@@ -156,7 +156,7 @@ func (s *session) fenced(next handler, giveWay func(error)) handler {
 			}
 			return answer(domain.ErrStopping)
 		}
-		out, err := next(ctx, r)
+		out, err := next(desktop.WithStop(ctx, s.stopping), r)
 		if held.Lock.Release() != nil {
 			return answer(execution.ErrRelease)
 		}

@@ -4,6 +4,68 @@
 // included), timeout, `needs`, `if` and runner. Change them only in a
 // reviewed change that also explains the new behaviour.
 
+// One part of the portable tests (tooling/portable-test-plan.mjs) on its own
+// runner, with what is left of `task ci:cloud:portable` beside the tests.
+function portablePart(number) {
+  return {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 20,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci" },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Run one part of the portable tests",
+        run: `task ci:portable:${number}`,
+      },
+      {
+        name: "Show the failed portable cases",
+        if: "failure()",
+        run: "node tooling/print-failed-scope.mjs _output/evidence/test-scopes",
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  };
+}
+
+// A job that holds no work and succeeds only when every job it stands for did:
+// failed, cancelled, skipped and missing are all red. `parts` maps a variable
+// to the job whose result it carries.
+function aggregate(name, parts) {
+  const awaited = { CHANGES: "changes", ...parts };
+  return {
+    needs: Object.values(awaited),
+    if: "always() && needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 2,
+    steps: [
+      {
+        name,
+        env: Object.fromEntries(
+          Object.entries(awaited).map(([variable, job]) => [
+            variable,
+            `\${{ needs.${job}.result }}`,
+          ]),
+        ),
+        run: Object.keys(awaited)
+          .map((variable) => `test "$${variable}" = success\n`)
+          .join(""),
+      },
+    ],
+  };
+}
+
 // One part of the core gate (tooling/core-test-plan.mjs) on its own runner.
 function corePart(part) {
   return {
@@ -74,62 +136,20 @@ export const REVIEWED_JOBS = {
       },
     ],
   },
-  portable: {
-    needs: "changes",
-    if: "needs.changes.outputs.docs_only != 'true'",
-    "runs-on": "ubuntu-24.04",
-    "timeout-minutes": 20,
-    steps: [
-      {
-        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-        with: { "fetch-depth": 0, "persist-credentials": false },
-      },
-      { uses: "./.github/actions/setup-ci" },
-      {
-        name: "Require the checked-out candidate",
-        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
-      },
-      {
-        name: "Run the portable source profile without the core gate",
-        run: "task ci:cloud:portable",
-      },
-      {
-        name: "Show the failed portable cases",
-        if: "failure()",
-        run: "node tooling/print-failed-scope.mjs _output/evidence/test-scopes",
-      },
-      {
-        name: "Require unchanged source",
-        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
-      },
-    ],
-  },
+  portable_tests_1: portablePart(1),
+  portable_tests_2: portablePart(2),
+  portable: aggregate("Require every part of the portable tests", {
+    TESTS_1: "portable_tests_1",
+    TESTS_2: "portable_tests_2",
+  }),
   portable_core_computer: corePart("computer"),
   portable_core_modules: corePart("modules"),
   portable_core_rest: corePart("rest"),
-  portable_core: {
-    needs: [
-      "changes",
-      "portable_core_computer",
-      "portable_core_modules",
-      "portable_core_rest",
-    ],
-    if: "always() && needs.changes.outputs.docs_only != 'true'",
-    "runs-on": "ubuntu-24.04",
-    "timeout-minutes": 2,
-    steps: [
-      {
-        name: "Require every part of the core gate",
-        env: {
-          CHANGES: "${{ needs.changes.result }}",
-          COMPUTER: "${{ needs.portable_core_computer.result }}",
-          MODULES: "${{ needs.portable_core_modules.result }}",
-          REST: "${{ needs.portable_core_rest.result }}",
-        },
-        run: 'test "$CHANGES" = success\ntest "$COMPUTER" = success\ntest "$MODULES" = success\ntest "$REST" = success\n',
-      },
-    ],
-  },
+  portable_core: aggregate("Require every part of the core gate", {
+    COMPUTER: "portable_core_computer",
+    MODULES: "portable_core_modules",
+    REST: "portable_core_rest",
+  }),
   native: {
     needs: "changes",
     if: "needs.changes.outputs.docs_only != 'true'",
@@ -315,9 +335,9 @@ export const LINUX_ELECTRON_JOB = {
   "runs-on": "ubuntu-24.04",
   "timeout-minutes": 15,
   steps: [
-    REVIEWED_JOBS.portable.steps[0],
+    REVIEWED_JOBS.portable_tests_1.steps[0],
     { uses: "./.github/actions/setup-ci", with: { electron: "true" } },
-    REVIEWED_JOBS.portable.steps[2],
+    REVIEWED_JOBS.portable_tests_1.steps[2],
     {
       name: "Give the Chromium sandbox helper its owner and mode",
       run: "sudo chown root:root node_modules/electron/dist/chrome-sandbox\nsudo chmod 4755 node_modules/electron/dist/chrome-sandbox\n",
@@ -337,7 +357,7 @@ export const LINUX_ELECTRON_JOB = {
         "if-no-files-found": "ignore",
       },
     },
-    REVIEWED_JOBS.portable.steps.at(-1),
+    REVIEWED_JOBS.portable_tests_1.steps.at(-1),
   ],
 };
 

@@ -49,6 +49,13 @@ var binary string
 // environment the engine starts with.
 var engineFlags, engineEnvironment []string
 
+// prepared adds to both, once the run's flags are read and with a directory of
+// its own to write in. Nil where a run adds nothing.
+var prepared func(directory string) error
+
+// faultSample is how far apart the cases are that the fault table runs.
+var faultSample = 1
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -66,6 +73,12 @@ func run(m *testing.M) int {
 	}
 	defer os.RemoveAll(directory)
 	binary = filepath.Join(directory, "farol")
+	if prepared != nil {
+		if err := prepared(directory); err != nil {
+			fmt.Fprintln(os.Stderr, "prepare the engine:", err)
+			return 1
+		}
+	}
 	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
 	build := exec.Command("go", append(arguments, "./cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
@@ -88,6 +101,9 @@ type fixture struct {
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
+	// wrap changes how the engine's process is started, and answers what is to
+	// be done once it was.
+	wrap func(*testing.T, *exec.Cmd) func()
 }
 
 type ending int
@@ -305,6 +321,11 @@ type engine struct {
 	fresh bool
 	// pushes counts what the desktop told this engine of itself.
 	pushes int
+	// asks counts what a case asked this engine again.
+	asks int
+	// recovery is the key change the engine says it can still settle, which the
+	// window names when the owner connects again.
+	recovery *wire.ComputerCustodyRecovery
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -355,7 +376,12 @@ func (fx *fixture) launch(t *testing.T) *engine {
 	receive, send, err := os.Pipe()
 	must(t, err)
 	e.command.Stdout = send
+	begun := func() {}
+	if fx.wrap != nil {
+		begun = fx.wrap(t, e.command)
+	}
 	must(t, e.command.Start())
+	begun()
 	must(t, send.Close())
 	e.input = input
 	go func() { e.exit = e.command.Wait(); close(e.exited) }()

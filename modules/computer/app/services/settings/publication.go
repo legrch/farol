@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
@@ -79,9 +81,16 @@ func (s *Service) serving() {
 	s.mu.unlock()
 }
 
-// restricted says a pending original Stop is what refused a withdrawal. The
-// serving authority answers nothing then: nothing is served, nothing is in
-// doubt and the document stays as readable as it was.
+// refusedByStop says a pending original Stop is what refused a serving call.
+// The refusal names it, so a Stop that is over before the refusal is judged
+// changes nothing. The serving authority answers nothing then: nothing is
+// served, nothing is in doubt and the document stays as readable as it was.
+func refusedByStop(err error) bool {
+	return errors.Is(err, journal.ErrStopPending) && failure.Of(err) != failure.Unknown
+}
+
+// restricted says an original Stop is pending now, which refuses every serving
+// call. Only for what was not asked: a refused call is judged by its refusal.
 func (s *Service) restricted(ctx context.Context) bool {
 	if s.deps.Stops == nil {
 		return false
@@ -92,8 +101,8 @@ func (s *Service) restricted(ctx context.Context) bool {
 
 // unwritten says that a Stop begun after the withdrawal had the store refuse the
 // publication before writing: the approval stays withdrawn, nothing is in doubt.
-func (s *Service) unwritten(ctx context.Context, err error) bool {
-	if failure.Of(err) == failure.Unknown || !s.restricted(ctx) {
+func (s *Service) unwritten(err error) bool {
+	if !refusedByStop(err) {
 		return false
 	}
 	s.withdrawn = true
@@ -147,7 +156,7 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
-	if err != nil && s.restricted(ctx) {
+	if refusedByStop(err) {
 		s.unserved(s.asked)
 		return s.refused(codeAuthority)
 	}
@@ -155,7 +164,7 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		asked := s.asked
 		s.serving()
 		err = publisher.Publish(ctx, s.floored(current))
-		if err != nil && s.unwritten(ctx, err) {
+		if s.unwritten(err) {
 			s.unserved(asked)
 			return s.refused(codeAuthority)
 		}
@@ -185,7 +194,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	s.mu.lock()
 	floor := s.floor
 	s.mu.unlock()
-	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling})
+	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
+		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
 	case errors.Is(err, settings.ConnectorUnknown):
 		return s.refused(codeUncertain)
@@ -197,9 +207,16 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
+	// unpublished: the file is saved while a Stop restricts.
+	var unpublished bool
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
+		}
+		// The owner's write ends what was held before it, also where a Stop
+		// keeps it unpublished: what is owed then is this document alone.
+		if unpublished && byOwner(ctx) {
+			s.asked = []*document.Object{saved}
 		}
 		// What is held back stays withdrawn over the saved document, and owed,
 		// until the owner writes.
@@ -211,7 +228,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		err := publisher.Publish(ctx, saved)
 		switch {
 		case err == nil:
-		case s.unwritten(ctx, err):
+		case s.unwritten(err):
 			// The owner's write ends what was held back, served or not.
 			if !byOwner(ctx) {
 				s.asked = asked
@@ -233,20 +250,26 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		if (changed || s.confirms(ctx)) && s.authority != nil {
-			if publisher, err = s.withdraw(ctx); err != nil {
-				if s.restricted(ctx) {
-					// Nothing is served while the Stop restricts, and what this
-					// write was to take away stays held after it.
-					s.keep(before, candidate)
+			publisher, err = s.withdraw(ctx)
+			switch {
+			case err == nil:
+				s.withdrawn = true
+			case refusedByStop(err):
+				// Nothing is served while the Stop restricts, and what this
+				// write was to take away stays held after it. Access that is
+				// only taken away is saved all the same, unpublished.
+				s.keep(before, candidate)
+				if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(before, candidate) {
 					return err
 				}
+				publisher, unpublished = nil, true
+			default:
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)
 				}
 				return err
 			}
-			s.withdrawn = true
 		}
 		if err := s.unmoved(original); err != nil {
 			return err

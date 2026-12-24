@@ -117,6 +117,11 @@ export async function computerMcp(
     stderr: () => said,
     close: () => client.close(),
     tools: async () => (await client.listTools()).tools,
+    /** The text of an answer, which is all a refused argument gets. */
+    text: async (name: string, args: Record<string, unknown>) =>
+      (await client.callTool({ name, arguments: args })).content
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .join(""),
     call: async (name: string, args: Record<string, unknown> = {}) => {
       const out = await client.callTool({ name, arguments: args });
       return out.structuredContent as {

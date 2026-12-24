@@ -88,8 +88,8 @@ type Dependencies struct {
 	Documents repo.Documents
 	// History is asked before a first document is saved over none.
 	History repo.DocumentHistory
-	// Stops is asked why a withdrawal failed. It may be absent: then every
-	// failure fences a delivering writer.
+	// Stops is asked whether a pending original Stop refuses every serving call
+	// now, so that none is tried. It may be absent.
 	Stops  repo.StopRestriction
 	Tasks  peer.DocumentTasks
 	Models peer.DocumentModels

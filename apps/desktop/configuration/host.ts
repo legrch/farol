@@ -786,6 +786,9 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         }
       }
       case "host.run-codex-agent-check": {
+        // Dispatch refuses it for its retired model. Whoever admits it again has
+        // to refuse it while a connector runs, as `hostRefusal` does: it records
+        // the host again, and with that publishes a new approval under it.
         if (
           desktopAdmission.occupied("codex-host-task") ||
           activeProductAgentSession() ||

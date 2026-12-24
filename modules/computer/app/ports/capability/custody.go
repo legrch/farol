@@ -60,6 +60,9 @@ type ConnectorProcess interface {
 	Running(context.Context) bool
 	// Unresolved reports an earlier process effect of unknown outcome.
 	Unresolved(context.Context) bool
+	// Absent proves that no client runs, not even one an earlier core left. It
+	// may wait a bounded time for such a client's end.
+	Absent(context.Context) bool
 }
 
 // VerificationProof is the answered challenge the running connector retains. A
