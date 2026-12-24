@@ -151,7 +151,8 @@ wrote more would leave the next fresh-session startup unable to confirm
 process safety. A command whose operation ID the journal already holds, from an
 earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
 attempt owns no child: it leaves nothing for retirement or recovery to settle,
-and a later read still finds the stored result of the original. Durable
+and a later read still finds the stored result of the original. A file edit that
+reuses an ID is the same: it hides no stored result, a command's included. Durable
 participants grow by one per backend lifetime or connector generation, within
 the access Store bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another

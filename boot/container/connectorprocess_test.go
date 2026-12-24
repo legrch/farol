@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -508,6 +509,47 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A command and a file edit share one operation ledger. The one the journal
+// refused because the other held the ID owns nothing, so it hides no stored
+// result.
+func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
+	t.Run("a command reused the ID of an edit", func(t *testing.T) {
+		s, _, journal, native, _ := connectorProcessFixture(t)
+		journal.rebound = true
+		if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", native.selectLaunch); out != nil || err == nil {
+			t.Fatal("a recorded operation was started again", out, err)
+		}
+		loads := journal.loads
+		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		var classified *mutationct.Failure
+		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
+			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
+		}
+	})
+	t.Run("an edit reused the ID of a command", func(t *testing.T) {
+		earlier, _, held, _, _ := connectorMutationFixture(t)
+		if _, err := earlier.mutate(context.Background(), connectorSlotHandle(t, earlier), "process-operation", "earlier-call", connectorWriteFixture()); err != nil {
+			t.Fatal(err)
+		}
+		stored := &storedProcessJournalDouble{}
+		s, access, journal, _, input := connectorProcessFixture(t, stored)
+		access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}
+		access.approval.Workspaces[0].Access = authority.WriteAccess
+		access.PutApproval(access.approval)
+		s.root.known().Approval = access.approval.Clone()
+		selectConnectorProcessSlot(t, s, access, input, "writer")
+		maps.Copy(journal.records, held.records)
+		if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", connectorWriteFixture()); out != nil || err == nil {
+			t.Fatal("a recorded operation was run again", out, err)
+		}
+		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
+		var refused *processct.Failure
+		if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
+			t.Fatal("the stored command result was not looked up", read, err, stored.lookups)
+		}
+	})
 }
 
 func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
