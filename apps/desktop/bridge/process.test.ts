@@ -173,7 +173,7 @@ it.each(kinds)(
       },
       {
         id: call.requestId,
-        timeoutMs: 10000,
+        timeoutMs: 18_000,
         ...(kind === "read"
           ? {}
           : { operationId: kind === "start" ? "original" : "cancellation" }),

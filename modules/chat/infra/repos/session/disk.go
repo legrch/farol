@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -189,17 +190,7 @@ func (d Disk) sync(directory string) error { return d.syncStep("directory", dire
 func (d Disk) Durable(directory string) error { return d.syncStep("parent", directory) }
 
 func (d Disk) syncStep(step, directory string) error {
-	return d.step(step, func() error {
-		file, err := open(directory, unix.O_RDONLY|unix.O_DIRECTORY, 0)
-		if err != nil {
-			return err
-		}
-		err = file.Sync()
-		if closed := file.Close(); err == nil {
-			err = closed
-		}
-		return err
-	})
+	return d.step(step, func() error { return durable.Directory(directory) })
 }
 
 // Resync makes a record that is already there durable: its bytes, then its
