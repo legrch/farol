@@ -730,14 +730,22 @@
         "UPDATE_ADOPTION_MISSING_ASSET",
         "UPDATE_ADOPTION_OVERSIZE",
         "UPDATE_ADOPTION_PACKAGE_MISMATCH",
+        "UPDATE_ADOPTION_RATE_LIMITED",
         "UPDATE_ADOPTION_RELEASE_CATALOGUE_INCOMPLETE",
+        "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
         "UPDATE_ADOPTION_WRONG_PROVENANCE",
         "UPDATE_CHECKSUM_MISMATCH",
         "UPDATE_DISCOVERY_OUTCOME_UNKNOWN",
+        "UPDATE_DISK_FULL",
+        "UPDATE_DOWNLOAD_TIMED_OUT",
+        "UPDATE_INSTALLER_RECORD_DISK_FULL",
         "UPDATE_OFFLINE",
         "UPDATE_OUTCOME_UNKNOWN",
+        "UPDATE_RATE_LIMITED",
         "UPDATE_RECEIPT_INVALID",
         "UPDATE_RELEASE_NOT_FOUND",
+        "UPDATE_RELEASE_WITHDRAWN",
+        "UPDATE_STAGE_UNAVAILABLE",
         "UPDATE_STAGING_FAILED",
         "UPDATE_UNCLASSIFIED",
         "UPDATE_WRITE_REFUSED",
@@ -762,6 +770,7 @@
         "cwd_fence",
         "delivery_acknowledged",
         "directory_policy",
+        "disk_full",
         "durably_stored",
         "executable_integrity",
         "false",
@@ -799,6 +808,7 @@
         "tunnel_request_failed",
         "tunnel_response_invalid",
         "tunnel_unavailable",
+        "untouched",
         "validated",
         "verification-refused",
         "workspace_root_identity"
@@ -1827,6 +1837,20 @@
         "UPDATE_HANDOFF_UNKNOWN",
         "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
         "UPDATE_WORK_PENDING"
+      ]
+    }
+  ],
+  "update-records": [
+    {
+      "why": "No record gained a member or a value: ENOSPC and EDQUOT are error numbers a failed write is compared with, custody and lock are the path of the lock the installer holds, which this release only asks for, exclusive is its lock mode, and hold and installedDigest are inputs of the settling function.",
+      "added": [
+        "EDQUOT",
+        "ENOSPC",
+        "custody",
+        "exclusive",
+        "hold",
+        "installedDigest",
+        "lock"
       ]
     }
   ]
