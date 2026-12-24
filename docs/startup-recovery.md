@@ -179,6 +179,11 @@ that is open; one that startup could not open over the lost engine is opened. A
 loss during startup is not repaired: a startup that fails over it fails as before,
 and one that finishes is followed by a restart.
 
+No update is offered while the engine is stopped. One could be looked for and
+downloaded without it, but not installed, by the owner or at Quit: both hold Go
+first, so that nothing is admitted while the app is replaced, and without an
+engine they are refused with `UPDATE_WORK_PENDING`.
+
 A Quit waits for the step that runs, also for the start of an engine, within its
 own ten seconds, as at startup. An engine that takes longer to start than that is
 not closed by it: the Quit is recorded as not confirmed, and the engine ends with

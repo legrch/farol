@@ -164,7 +164,7 @@ describe("DesktopAdmission", () => {
     expect(admission.closed()).toBe(true);
     expect(admission.acquire("chatgpt-task")).toBeNull();
     expect(admission.leaving()).toBe(false);
-    // An update may take the place of an engine that is given up on.
+    // It blocks no update by itself; Go, which an update has to hold, does.
     expect(admission.updateBlocker(true)).toBeNull();
     flags.engineDown = false;
     expect(admission.closed()).toBe(false);
