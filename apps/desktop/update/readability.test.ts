@@ -188,7 +188,8 @@ describe("originalPredecessorSettingsReadable", () => {
     // folderCheck of the configuration snapshot in settings.ts. A snapshot is
     // never stored, so no stored validator, default or dependency changed.
     // 2026-12-24: the only change since the previous hash is the optional
-    // earlierClient of that same snapshot, never stored either.
+    // earlierClient of that same snapshot, never stored either, and later that
+    // day its optional keepsStopping, never stored either.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -205,7 +206,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "fbaa4f1179b8b71efa147e888058041a2136187efba96db9401d42688771eb4d",
+      "97457904aaae1ebdf3ab4bf72051b984c83d3d2cc564b69985c7e3183e4402fe",
     );
     const continuity = readFileSync(
       new URL(

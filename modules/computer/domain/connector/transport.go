@@ -1,6 +1,9 @@
 package connector
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // TunnelObservation is a terminal observation of one tunnel process; nil while
 // nothing was seen.
@@ -78,6 +81,12 @@ func Judge(verdict Verdict, sampled bool, attempt int) Move {
 // refuses new effects rather than forget that one was used.
 const SupervisedLimit = 64
 
+// A runtime that keeps being lost is not started again without end.
+const (
+	restartLimit  = 3
+	restartWindow = 10 * time.Minute
+)
+
 // Supervision counts what the observations of the transport may still do. Sleep
 // expires an observation; Stop, a settings change, an update and Quit also end
 // what an admitted recovery may continue. Each runtime is acted on once. The
@@ -86,6 +95,7 @@ type Supervision struct {
 	revision, cancellation uint64
 	suspended, closed      bool
 	used                   map[string]bool
+	restarted              []time.Time
 }
 
 // Epoch names what one observation started under.
@@ -114,6 +124,17 @@ func (s *Supervision) Closed() bool { return s.closed }
 // Fresh reports a runtime that may still be acted on.
 func (s *Supervision) Fresh(key string) bool {
 	return len(s.used) < SupervisedLimit && !s.used[key]
+}
+
+// Restart takes one of the starts a recovery may still make at now: at most
+// restartLimit within restartWindow. A refused one is not counted.
+func (s *Supervision) Restart(now time.Time) bool {
+	s.restarted = slices.DeleteFunc(s.restarted, func(at time.Time) bool { return now.Sub(at) >= restartWindow })
+	if len(s.restarted) >= restartLimit {
+		return false
+	}
+	s.restarted = append(s.restarted, now)
+	return true
 }
 
 // Spend takes the one action on a runtime; false where it was taken already or

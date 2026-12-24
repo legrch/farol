@@ -14,10 +14,13 @@ import {
 } from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
+  everyStepRefusal,
   setupStepCheck,
   setupProves,
   unknownOwner,
 } from "./setup-gate";
+import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
+import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
@@ -210,7 +213,11 @@ export function Home({ snapshot, facade }: Props) {
         !(
           checklist.completed &&
           computer.localConnectionCurrent &&
-          item.step === "attachment"
+          (item.step === "attachment" ||
+            // The connection's own card says what the server answers it.
+            (item.step === "connection" &&
+              item.liveState === "needed" &&
+              connection.transportNeedsAttention))
         ),
     );
   const working =
@@ -407,7 +414,9 @@ export function Home({ snapshot, facade }: Props) {
           ? `Connection check finished at ${new Date().toLocaleTimeString()}.`
           : result.state === "unknown"
             ? "The check has no confirmed result. Review Unresolved actions."
-            : "The check could not finish. Review Setup.",
+            : (everyStepRefusal(result) ??
+              writtenRefusal(result) ??
+              "The check could not finish. Review Setup."),
       );
     } finally {
       setChecking(false);
@@ -820,11 +829,14 @@ export function Home({ snapshot, facade }: Props) {
                     <small>
                       {ping
                         ? pingRefusalText(intent.code)
-                        : keySaved
-                          ? "The key is saved, but Farol did not connect."
-                          : action
+                        : (everyStepRefusal(intent) ??
+                          (keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : null) ??
+                          connectorRefusal(intent.code) ??
+                          (action
                             ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
-                            : "Review setup before trying again"}
+                            : "Review setup before trying again"))}
                     </small>
                   </span>
                   <span className="home-link">Review</span>

@@ -452,6 +452,12 @@ describe("save and connect as one command of Go", () => {
     ],
     ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
     [
+      "refused",
+      "connection",
+      "CONNECTOR_RUNTIME_UNREACHABLE",
+      ["saved", "refused"],
+    ],
+    [
       "unknown",
       "connection",
       "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",

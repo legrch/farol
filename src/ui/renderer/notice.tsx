@@ -105,9 +105,11 @@ export function UpdateNotice({
       <div>
         <strong>
           {update.phase === "failed"
-            ? update.code === "UPDATE_NETWORK_FAILURE"
-              ? "Update network request failed"
-              : "The update did not finish"
+            ? updateOutcomeUnresolved(update.code)
+              ? "Update result not confirmed"
+              : update.code === "UPDATE_NETWORK_FAILURE"
+                ? "Update network request failed"
+                : "The update did not finish"
             : `Farol ${updateVersionLabel(update.version)} is ${update.phase === "ready" ? "downloaded" : "available"}`}
         </strong>
         <p>

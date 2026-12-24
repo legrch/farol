@@ -103,6 +103,7 @@ const seen = (
   busy: false,
   reserved: false,
   restoring: false,
+  keepsStopping: false,
   reports: [],
   ...over,
 });

@@ -74,7 +74,7 @@ export type ConnectorSetupReceipt = Readonly<{
 }>;
 
 const codes = new Set<string>(connectorSetupCodes);
-const uncertainCodes = new Set<ConnectorSetupCode>([
+export const uncertainCodes = new Set<ConnectorSetupCode>([
   "SETTINGS_WRITE_FAILED",
   "CONNECTOR_STOP_UNCONFIRMED",
   "CONNECTOR_EARLIER_CLIENT_ENDING",

@@ -36,23 +36,32 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	}
 	outcome := s.admitted(ctx, run, command)
 	outcome.Begun = run.nth
-	if command.Resume && outcome.Code == string(refusedEarlierClient) {
-		s.mu.lock()
-		s.waited = run.nth
-		s.mu.unlock()
+	if command.Resume {
+		s.waits(run.nth, outcome.Code)
 	}
 	return &StartResult{ended(outcome, run.left)}, nil
 }
 
-// WaitedCommand takes what a start of Farol's own left to settle.
+// waits keeps the count of an attempt of Farol's own that only waited for an
+// earlier client, for Waited to hand over.
+func (s *Service) waits(nth uint64, code string) {
+	if code != string(refusedEarlierClient) {
+		return
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.waited = nth
+}
+
+// WaitedCommand takes what an attempt of Farol's own left to settle.
 type WaitedCommand struct{}
 
-// WaitedResult is the Begun of such a start that only waited for an earlier
-// client, 0 where there was none since the last command.
+// WaitedResult is the Begun of a resume's start or a recovery that only waited
+// for an earlier client, 0 where there was none since the last command.
 type WaitedResult struct{ Begun uint64 }
 
-// Waited hands it over once. That start answered its resume alone, and the Stop
-// it is owed is another's.
+// Waited hands it over once. Such an attempt answered nobody who could stop
+// anything, and the Stop it is owed is another's.
 func (s *Service) Waited(context.Context, WaitedCommand) (*WaitedResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
@@ -175,6 +184,19 @@ func (a *attempt) failed(recorded capability.Recorded) Outcome {
 	return a.end(connector.Refusal(recorded.Code))
 }
 
+// gone ends a start whose client is proven gone, with that recorded. It says so
+// beside the status, which is unknown after what was written: nothing of this
+// start is still open, and Connect may be pressed again.
+func (a *attempt) gone(code connector.Refusal) Outcome {
+	// Its session stays open over nothing: the next start ends it first.
+	if binding, open := a.s.deps.Session.Binding(); open {
+		a.s.spent = binding
+	}
+	answer := a.end(code)
+	answer.Gone = true
+	return answer
+}
+
 // unrecorded answers a record that could not be written after an effect:
 // unknown over the latest settings, whatever refused it. A code of its own stays
 // only where it already reads as unknown.
@@ -260,11 +282,18 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if reached {
 		return s.answer(a.kept, Refused, capability.CodeStartLimit)
 	}
-	if repair {
+	// A repair ends what is there; so does a start over the session which one
+	// with a client that is gone left open.
+	binding, open := deps.Session.Binding()
+	if spent := open && binding == s.spent; repair || spent {
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		switch _, end := s.halt(a.ctx, connector.EndedByChange, &a.seen); end {
+		ended := connector.EndedByChange
+		if !repair {
+			ended = connector.EndedByLoss
+		}
+		switch _, end := s.halt(a.ctx, ended, &a.seen); end {
 		case haltConfirmed:
 			a.effected = true
 		case haltYielded:
@@ -508,7 +537,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != capability.RecordDone {
 			return a.unrecorded(recorded)
 		}
-		return a.end(refusal)
+		return a.gone(refusal)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -599,8 +628,10 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if recorded.Status != capability.RecordDone {
 		return a.unrecorded(recorded)
 	}
+	// A refusal of an observed client is of one that ended: its owner tells
+	// unreachable only with the end of its group proven.
 	if outcome.Refusal != "" {
-		return a.end(outcome.Refusal)
+		return a.gone(outcome.Refusal)
 	}
 	// The result above is kept, but a withdrawn start publishes no challenge.
 	if !a.permitted() {

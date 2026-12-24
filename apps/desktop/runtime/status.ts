@@ -16,7 +16,7 @@ import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncer
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
 import type { RuntimeReady } from "./start";
-import { withEarlierClient } from "../connector/launch";
+import { withGoSays } from "../connector/launch";
 import type { ConnectionRuntime } from "../renderer/status";
 
 // The renderer's runtime status: the bootstrap payload the renderer reads once
@@ -136,7 +136,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       build: buildIdentity,
       demoMode,
       legacySetupTestMode,
-      configuration: withEarlierClient(
+      configuration: withGoSays(
         configuration()?.snapshot() ?? {
           status: "error",
           error: "SETTINGS_READ_FAILED",

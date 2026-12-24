@@ -345,7 +345,9 @@ func connectionFailure(poll *ControlPlaneHealth) (ConnectionState, ConnectionRea
 	}
 	if details.HTTPStatus != nil {
 		status := *details.HTTPStatus
-		if status == 401 || status == 403 {
+		// A poll the server does not know is one of a tunnel that is gone, or
+		// of a key that may not see it: no retry mends it.
+		if status == 401 || status == 403 || status == 404 {
 			return ConnectionStateActionRequired, ConnectionReasonAuthorizationRequired
 		}
 		if status == 429 || status >= 500 {
@@ -354,6 +356,11 @@ func connectionFailure(poll *ControlPlaneHealth) (ConnectionState, ConnectionRea
 	}
 	if category == "timeout" || category == "network_error" {
 		return ConnectionStateUnavailable, ConnectionReasonTransportUnavailable
+	}
+	// Any other refusal of the server: Farol does not know its cause, and it
+	// never reads as connected.
+	if details.HTTPStatus != nil && *details.HTTPStatus >= 400 && *details.HTTPStatus < 500 {
+		return ConnectionStateUnavailable, ConnectionReasonFailureUnobserved
 	}
 	return ConnectionStateUnobserved, ConnectionReasonFailureUnobserved
 }

@@ -22,6 +22,25 @@ export const generalCheckCodes: readonly string[] = [
   "SETTINGS_UNAVAILABLE",
 ];
 
+export const SIGN_IN_PAGE_NOT_READY =
+  "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again.";
+export function signInOpenSaid(setupDone: boolean): string {
+  return `Sign-in is already open in ChatGPT. Finish there${setupDone ? "" : ", then check it in Setup"}.`;
+}
+
+/** What a refused connection change says where its code tells more. */
+export function connectorRefusal(
+  code: string | null | undefined,
+): string | null {
+  if (code === "CONNECTOR_CREDENTIAL_STORE_FAILED")
+    return "Farol could not use the key storage on this Mac.";
+  if (code === "CONNECTOR_POLLING_EXPIRED")
+    return "The connection started, but its health check did not finish. The connection is not confirmed.";
+  if (code === "CONNECTOR_START_LIMIT")
+    return "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again.";
+  return null;
+}
+
 export function chatGptPreSubmitRemedy(code: string | null): string | null {
   if (code === "CONNECTION_CHECK_PREREQUISITES_REQUIRED") {
     return "Ping was not sent: open the ChatGPT page in Farol (composer ready), then try Ping again. A Connected tunnel alone is not enough if the page is not ready. Folder access problems do not block Ping.";

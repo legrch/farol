@@ -74,6 +74,7 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 	s.recovery()
 	result := &RecoverResult{}
 	result.Outcome = run.recover(original, observed, command.Resumed, &result.Disposition)
+	s.waits(run.nth, result.Code)
 	return result, nil
 }
 
@@ -100,6 +101,9 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	a.effected = true
 	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
+		if end == haltHeld {
+			s.doubt(a.kept)
+		}
 		return a.unknown(end.unconfirmed())
 	}
 	*disposition = closure.Recovery
@@ -138,6 +142,11 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	if !holds() {
 		return a.end(connector.RefusedAuthority)
+	}
+	// The stop above is known. Only the owner starts a connector that keeps
+	// being lost.
+	if !s.restart() {
+		return a.end(connector.RefusedRecovery)
 	}
 	a.from, a.observed = &original.Binding, current
 	return a.start(false, false)

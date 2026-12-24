@@ -26,11 +26,11 @@ func (s Starts) State() capability.ConnectionState {
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
 		Recovering: held.Recovering,
-		Runtime:    held.RuntimeGeneration, Session: held.Session}
+		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
-	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun}
+	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun, Gone: outcome.Gone}
 	if attempt := outcome.Attempt; attempt != nil {
 		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}

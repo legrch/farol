@@ -31,6 +31,8 @@ type ConnectionAnswer struct {
 	Code     string
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
 	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
 	// takes it.
 	Begun uint64
@@ -46,6 +48,8 @@ type ConnectionState struct {
 	// Session is that of the running or starting connector, or the last one of
 	// this run.
 	Session connector.Session
+	// KeepsStopping: the lost connector is no longer started again by itself.
+	KeepsStopping bool
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
@@ -92,8 +96,8 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
-	// Waited takes the Begun of a start of Farol's own that only waited for an
-	// earlier client, 0 where there was none since the last call.
+	// Waited takes the Begun of a resume's start or a recovery that only waited
+	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
