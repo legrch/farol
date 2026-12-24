@@ -16,7 +16,8 @@ type Group struct {
 }
 
 // Open is the desktop methods of the groups over one registry, which has no
-// listener. Two procedures with one name fail it.
+// listener. Two procedures with one name fail it, and so do two groups that serve
+// one name.
 func Open(groups ...Group) (map[string]envelope.Method, error) {
 	server := connect.NewServer()
 	var procedures []string
