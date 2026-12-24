@@ -167,18 +167,13 @@ func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
+	if err := e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+		t.Fatal(err)
+	}
 	way := &ownerWay{e: e}
 	o := e.switchedOff().owner(way)
-	found, err := e.store.Read(context.Background(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.store.RecordEvent(context.Background(), task.ExecutionEvent{RunID: id, DispatchID: "op", EventID: "ended", StreamID: "stream", Generation: 1, SourceSequence: 1, TimestampMillis: 7,
-		Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed, Source: task.RuntimeEvidence, Reference: found.Task.Reference}); err != nil {
-		t.Fatal(err)
-	}
 	rows, err := o.List(context.Background())
-	if err != nil || len(rows) != 1 || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || rows[0].SeenAt != 7 || way.asked != 0 {
+	if err != nil || len(rows) != 1 || rows[0].TaskID != id || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || way.asked != 0 {
 		t.Fatal(rows, err, way.asked)
 	}
 }
