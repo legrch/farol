@@ -406,6 +406,17 @@ func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 	}
 }
 
+// The time of an effect ran out before its intent was stored.
+func TestAnEffectThatIsTooLateToBeStoredIsNotUnknown(t *testing.T) {
+	for _, late := range []error{context.DeadlineExceeded, context.Canceled} {
+		f := newHandoffFixture(t)
+		f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { return task.Receipt{}, late }
+		if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrUnavailable {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestDispatchOutlivesTheCallThatAsked(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())

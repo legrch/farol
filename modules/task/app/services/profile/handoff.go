@@ -341,7 +341,7 @@ func (s *Service) outcome(ctx context.Context, operation string, receipt task.Re
 	case lookup != nil || op == nil && err == nil:
 		return task.Receipt{}, unsettled, task.ErrUnknown
 	case op == nil:
-		if errors.Is(err, task.ErrUnknown) {
+		if errors.Is(err, task.ErrUnknown) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = task.ErrUnavailable
 		}
 		return task.Receipt{}, nothing, err
