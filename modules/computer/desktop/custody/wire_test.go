@@ -45,6 +45,7 @@ func (k *keyFile) Store(value connector.Secret) error {
 	}
 	return nil
 }
+func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
 type claimFiles map[string][]byte
