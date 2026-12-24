@@ -12,13 +12,13 @@ import (
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
-	operationdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/operation"
 	taskdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/task"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -365,7 +365,7 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 // preparedMethods are its methods.
 func preparedMethods(prepared *chattask.Service) func() map[string]envelope.Method {
 	return func() map[string]envelope.Method {
-		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationdesktop.Record})
+		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationrpc.Record})
 	}
 }
 
@@ -373,7 +373,6 @@ func preparedMethods(prepared *chattask.Service) func() map[string]envelope.Meth
 // conversation they leave, as far as this launch has them.
 func (r *owners) oneShots() []map[string]envelope.Method {
 	return []map[string]envelope.Method{
-		envelope.When(r.operations != nil, func() map[string]envelope.Method { return operationdesktop.Methods(r.operations) }),
 		envelope.When(r.savedChat != nil, func() map[string]envelope.Method { return conversation.Saved(r.savedChat) }),
 		envelope.When(r.prepared != nil, preparedMethods(r.prepared)),
 		envelope.When(r.checks != nil, checkMethods(r.checks)),

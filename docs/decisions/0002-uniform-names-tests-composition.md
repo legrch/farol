@@ -321,6 +321,11 @@ module, no `boot` and, of the generated wire, only the envelope; a module's name
 in a text of theirs is `GO_KIT_NAMES_MODULE`. `GO_TRANSPORT_ROOT`
 refuses a `transport` at the root, and `GO_ENGINE_ROOT` one under `apps/engine`.
 
+`pkg/invocation` is the framed kit of a typed call: it admits a body by the shape
+of the wire, asks the method once and checks the answer. It alone of the kits
+reaches the call libraries and `gen/method/v1`, which names a method for the
+desktop. Only `boot` and `modules/<module>/rpc` import it (`GO_RPC_IMPORT`).
+
 Package names that shadow a Go predeclared identifier or a standard-library
 package, such as `error` or `json`, are discouraged even though the shared word
 set admits them as file stems; review rejects such a package directory.

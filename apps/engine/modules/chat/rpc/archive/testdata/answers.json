@@ -1,0 +1,164 @@
+{
+  "list after a key": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"observation\":\"stored_unconfirmed\",\"entries\":[{\"key\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000001\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"\",\"recordedOutcome\":\"completed\",\"bytes\":0},{\"key\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000002\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"conversation\\u003c\\u0026\\u003e\\u2028é\",\"recordedOutcome\":\"refused\",\"bytes\":1}],\"next\":\"\",\"unresolved\":false}",
+    "asked": 1
+  },
+  "list caller left": {
+    "status": "unavailable",
+    "code": "CHAT_ARCHIVE_UNAVAILABLE",
+    "data": "",
+    "asked": 0
+  },
+  "list caller left wrong": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "asked": 0
+  },
+  "list classified": {
+    "status": "unavailable",
+    "code": "CHAT_ARCHIVE_UNAVAILABLE",
+    "data": "",
+    "asked": 1
+  },
+  "list closed": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 0
+  },
+  "list closed during": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "list empty": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"observation\":\"stored_unconfirmed\",\"entries\":[],\"next\":\"\",\"unresolved\":false}",
+    "asked": 1
+  },
+  "list failure": {
+    "status": "unavailable",
+    "code": "CHAT_ARCHIVE_UNAVAILABLE",
+    "data": "",
+    "asked": 1
+  },
+  "list full page": {
+    "status": "ok",
+    "code": "",
+    "data": "sha256 a43502599e1a156392997697da683b248b4d789e6d091bab53515fd16a82bedb of 10455 bytes",
+    "asked": 1
+  },
+  "list nothing": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "list operation ID": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "asked": 0
+  },
+  "list too many": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "list unresolved": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"observation\":\"stored_unconfirmed\",\"entries\":[{\"key\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000001\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"\",\"recordedOutcome\":\"completed\",\"bytes\":0},{\"key\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000002\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"conversation\\u003c\\u0026\\u003e\\u2028é\",\"recordedOutcome\":\"refused\",\"bytes\":1},{\"key\":\"0000000000000000000000000000000000000000000000000000000000000003\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000003\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"\",\"recordedOutcome\":\"failed\",\"bytes\":2},{\"key\":\"0000000000000000000000000000000000000000000000000000000000000004\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000004\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"conversation\\u003c\\u0026\\u003e\\u2028é\",\"recordedOutcome\":\"cancelled\",\"bytes\":3},{\"key\":\"0000000000000000000000000000000000000000000000000000000000000005\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000005\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"\",\"recordedOutcome\":\"unknown\",\"bytes\":4}],\"next\":\"\",\"unresolved\":true}",
+    "asked": 1
+  },
+  "read": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"observation\":\"stored_unconfirmed\",\"summary\":{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000000\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"conversation\\u003c\\u0026\\u003e\\u2028é\",\"recordedOutcome\":\"completed\",\"bytes\":37},\"text\":\"first line\\n\\u003cscript\\u003e\\u0026\\u2028\\u0001\\u003c/script\\u003e ✓\"}",
+    "asked": 1
+  },
+  "read another": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "read caller left": {
+    "status": "unavailable",
+    "code": "CHAT_ARCHIVE_UNAVAILABLE",
+    "data": "",
+    "asked": 0
+  },
+  "read closed": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 0
+  },
+  "read closed during": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "read empty": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"observation\":\"stored_unconfirmed\",\"summary\":{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"digest\":\"0100000000000000000000000000000000000000000000000000000000000000\",\"backendGeneration\":\"original\",\"operationId\":\"original-operation\",\"resultId\":\"stored-result\",\"conversationId\":\"conversation\\u003c\\u0026\\u003e\\u2028é\",\"recordedOutcome\":\"completed\",\"bytes\":0},\"text\":\"\"}",
+    "asked": 1
+  },
+  "read failure": {
+    "status": "unavailable",
+    "code": "CHAT_ARCHIVE_UNAVAILABLE",
+    "data": "",
+    "asked": 1
+  },
+  "read longest": {
+    "status": "ok",
+    "code": "",
+    "data": "sha256 bccfc1affc21438f9f859386bb7e9540f15e03596b1d001032df5ecc7482b795 of 49553 bytes",
+    "asked": 1
+  },
+  "read no text": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "read nothing": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_REFUSED",
+    "data": "",
+    "asked": 1
+  },
+  "read null": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "asked": 0
+  },
+  "read operation ID": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "asked": 0
+  },
+  "read snake case": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "asked": 0
+  },
+  "read zero digest": {
+    "status": "refused",
+    "code": "CHAT_ARCHIVE_INVALID",
+    "data": "",
+    "asked": 0
+  }
+}
