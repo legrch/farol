@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/composed"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -38,7 +38,12 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	shared := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
 		return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}
-	listener, err := connectordesktop.Listen(connectordesktop.Published(), members)(ctx, binding, shared)
+	dial, err := composed.Dial(members)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	listener, err := dial(ctx, binding, shared)
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)

@@ -8,17 +8,13 @@
 package task_test
 
 import (
-	"cmp"
 	"context"
 	"reflect"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"connectrpc.com/connect/v2"
-
 	"github.com/legrch/farol/boot/container"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -33,7 +29,6 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
-	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -44,7 +39,6 @@ import (
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	workspacerpc "github.com/legrch/farol/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
@@ -68,10 +62,9 @@ import (
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	settingsnative "github.com/legrch/farol/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
-	systemclock "github.com/legrch/farol/pkg/clock"
 	hostprofile "github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/composed"
 	"github.com/legrch/farol/transport/desktop"
-	"github.com/legrch/netgex/rpc"
 )
 
 // ComputerIngress is one Computer root over the Store, files and clock a test
@@ -104,42 +97,36 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.bind(service)
-	root.typed, err = typedCalls()
+	root.typed, err = composed.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
-	root.intents, err = intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
-		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
-		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
+	root.intents, err = root.shared().Intents(root.root)
 	if err != nil {
 		panic(err)
 	}
 	return root
 }
 
+// shared is this root as its shared owners see it.
+func (s *ComputerIngress) shared() composed.Root {
+	return composed.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
+		Clock: func() computerport.Clock { return s.clock }, Identity: s.publicationIdentity, Claim: s.claim,
+		Route: func() *connectordesktop.Holder { return s.route }}
+}
+
 // publicationDependencies is what the root's publication service runs over,
 // with fence as its activation fence.
 func (s *ComputerIngress) publicationDependencies(fence publication.Gate) publication.Dependencies {
-	return publication.Dependencies{Effects: &s.effects, Projection: &s.approvalProjection, Fence: fence, State: &s.mu,
-		Claims: s.claimSet, Store: heldStore(s), Codec: connectordesktop.Digest{}, Identity: s.publicationIdentity,
-		Clock: s.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
-		PublicationUnknown: settingsdesktop.PublicationUnknown}
+	root := s.shared()
+	root.Fence = fence
+	return root.Publication(func(operations *operationsvc.Service) { s.operations = operations })
 }
 
 func (s *ComputerIngress) bind(service *publication.Service) {
 	s.root, s.published = service, publicationct.New(service)
 	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
-}
-
-// heldStore adapts the Store the root holds when it is used.
-func heldStore(root *ComputerIngress) accessrepo.Publication {
-	return accessrepo.NewPublication(func() accessrepo.Held { return root.store }, workspacect.StoreUnavailable)
-}
-
-func (s *ComputerIngress) claimSet(state publication.Gate, revoked func() bool) (publication.Claims, error) {
-	var err error
-	s.operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
-	return publication.ClaimFunc(s.claim), err
 }
 
 func (s *ComputerIngress) claim(operation string) error {
@@ -151,21 +138,11 @@ func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity
 	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
-func (s *ComputerIngress) publicationClock() computerport.Clock {
-	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
-}
+func (s *ComputerIngress) publicationClock() computerport.Clock { return s.shared().SelectedClock() }
 
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
 	return err
-}
-
-func (s *ComputerIngress) intentRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
-	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
-	if err != nil {
-		return computercapability.IntentRoute{}, err
-	}
-	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route.Install(route) }}, nil
 }
 
 func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
@@ -178,7 +155,7 @@ func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, 
 
 func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
-		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
+		Claim: s.claim, Store: s.shared().HeldStore(), Identity: s.publicationIdentity, Clock: s.publicationClock,
 		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
 }
@@ -189,11 +166,7 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 }
 
 func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return settingsdesktop.Publisher{OwnerID: s.ownerID, ComputerID: s.computerID, Root: s.root, Select: s.publishedSelection}
-}
-
-func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	return publicationpeer.Carry(ctx, taskpublication.Joined(s.taskCurrentSource, s.peer.ProfileId), in.TaskCurrentSettings, approvalct.Project(approval))
+	return s.shared().Publisher(s.root, s.taskCurrentSource)
 }
 
 // Publish publishes the owner's approval at this root.
@@ -209,25 +182,6 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 // taskPublication is Task's view of this root's publication.
 func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
 	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
-}
-
-// typedCalls opens the calls of the typed Computer contract, as the product does.
-func typedCalls() (connectordesktop.Typed, error) {
-	server := connect.NewServer()
-	workspacerpc.Register(server)
-	opened, err := rpc.Bind(server, workspacerpc.OuterName,
-		computerv1connect.WorkspaceServiceReadProcedure,
-		computerv1connect.WorkspaceServiceListProcedure,
-		computerv1connect.WorkspaceServiceSearchProcedure,
-		computerv1connect.WorkspaceServiceCatalogueProcedure,
-		computerv1connect.WorkspaceServiceBootstrapProcedure,
-	)
-	if err != nil {
-		return connectordesktop.Typed{}, err
-	}
-	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
-		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
 }
 
 func newTaskCurrentSource() *sourcect.Contract {

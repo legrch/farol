@@ -23,6 +23,7 @@ import (
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
+	"github.com/legrch/farol/tests/support/composed"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -193,7 +194,7 @@ func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outc
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() connectordesktop.Typed {
-	typed, err := openTypedCalls()
+	typed, err := composed.TypedCalls()
 	if err != nil {
 		panic(err)
 	}

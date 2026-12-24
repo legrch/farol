@@ -25,6 +25,7 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/composed"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -138,7 +139,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	dial, err := dialConnector(nil)
+	dial, err := composed.Dial(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +357,7 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	s, _, _, _, in := newConnectorFixture(t)
 	// Cleanup is registered as soon as the real listener exists, so a failed
 	// Open still settles it and removes the owned root.
-	dial, err := dialConnector(nil)
+	dial, err := composed.Dial(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -420,7 +420,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	}
 	root.bind(service)
 	root.typed = typedCalls()
-	root.intents, err = computerIntents(root)
+	root.intents, err = root.shared().Intents(root.root)
 	if err != nil {
 		panic(err)
 	}
