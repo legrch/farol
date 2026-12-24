@@ -8,7 +8,7 @@ import {
   updateVersionLabel,
 } from "./update-eligibility";
 import { updateOutcomeUnresolved } from "../../modules/release/contract/installed";
-import { updateBlockMessage } from "../update-block-message";
+import { updateHoldMessage } from "../update-block-message";
 
 // The shell can remount this component while an update changes phase. A
 // dismissed popup stays hidden for this window session; the saved update and
@@ -117,12 +117,14 @@ export function UpdateNotice({
               : "Review the update status when you choose."
             : update.phase === "ready"
               ? update.blockedBy && !isConfirmedBrowserBlock(update.blockedBy)
-                ? `Installation has not started. ${updateBlockMessage(update.blockedBy)}`
+                ? `Installation has not started. ${updateHoldMessage(update.blockedBy, update.installsByItself)}`
                 : update.blockedBy === "UPDATE_BROWSER_BUSY"
                   ? "ChatGPT was busy when Farol last checked. Installing now may interrupt it."
                   : update.blockedBy === "UPDATE_BROWSER_STATE_UNKNOWN"
                     ? "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it."
-                    : "Ready to install. Farol will restart when you choose."
+                    : update.installsByItself
+                      ? "Ready to install. Farol installs it by itself when idle."
+                      : "Ready to install. Farol will restart when you choose."
               : "A new version is available when you’re ready."}
         </p>
         <button onClick={() => facade.overlay("update")}>View update</button>

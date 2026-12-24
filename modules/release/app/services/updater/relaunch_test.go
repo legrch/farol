@@ -416,6 +416,10 @@ func (j *journaled) Exchange(_ context.Context, left, right client.HelperRecover
 	return nil
 }
 func (j *journaled) RejectTarget(context.Context, release.HelperIdentity) error {
+	if j.refuses == "rejected-target" {
+		j.lost = true
+		return &release.HelperRecoveryFailure{Code: "internal", Phase: "refused", Internal: true, Uncertain: true}
+	}
 	j.rejected = true
 	return j.answer()
 }
@@ -442,6 +446,7 @@ func TestMilestoneThroughWatchedNamesTheSlotAfterARefusedPhase(t *testing.T) {
 		{"launch_requested", "apply", "launch_requested", false, target},
 		{"a rollback's rolled_back", "rollback", "rolled_back", false, source},
 		{"rolled_back of a compensated apply", "apply", "rolled_back", true, source},
+		{"the rejected target's record", "apply", "rejected-target", true, source},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			request := release.HelperRequest{Action: c.action, Source: source, Target: target, OperationID: "operation", Home: "/symbolic", Relaunch: true}
