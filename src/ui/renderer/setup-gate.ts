@@ -16,6 +16,7 @@ import {
   unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
+import { signInPresentation } from "./sign-in-presentation";
 import type { SetupCheckpoint } from "./setup-checklist";
 
 export type SetupResultState =
@@ -164,9 +165,16 @@ export function setupStepCheck(
   const observation = snapshot.signInObservation;
   const check = snapshot.setupSignInCheck;
   const saved = settings?.setup.chatgpt;
+  // A page Farol sees signed out. Anything less sure says nothing.
+  const signedOut =
+    step === "signin" && signInPresentation(snapshot).label === "Signed out";
   // Sign-in is a first-run setup step. Once setup is finished, a missing or
   // stale check is not a connection problem and must not be renewed.
-  if (step === "signin" && settings?.setup.journey.dismissed === true)
+  if (
+    step === "signin" &&
+    settings?.setup.journey.dismissed === true &&
+    !signedOut
+  )
     return {
       state: "success",
       allowed: true,
@@ -279,7 +287,7 @@ export function setupStepCheck(
       ? "pending"
       : refused
         ? "refused"
-        : !current || marked
+        : !current || marked || signedOut
           ? "missing"
           : inputsChanged
             ? "stale"
@@ -373,11 +381,13 @@ export function setupStepCheck(
             : `${label} check is still in progress. Wait for its result.`
           : state === "refused"
             ? refusalCause
-            : state === "stale"
-              ? staleCopy[step]
-              : step === "signin" && observation?.state === "unknown"
-                ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                : `${label} has no current confirmed check. Complete this step before continuing.`;
+            : signedOut
+              ? "ChatGPT is signed out. Choose Sign in, then return here."
+              : state === "stale"
+                ? staleCopy[step]
+                : step === "signin" && observation?.state === "unknown"
+                  ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                  : `${label} has no current confirmed check. Complete this step before continuing.`;
   return {
     state,
     allowed: state === "success",

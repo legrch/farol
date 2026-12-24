@@ -583,7 +583,7 @@ describe("Setup Sign in page", () => {
     expect(status.getAttribute("data-result-state")).toBe("missing");
     expect(status.querySelector("strong")?.textContent).toBe("Your next step");
     expect(status.querySelector("p")?.textContent).toBe(
-      "Sign-in has no current confirmed check. Complete this step before continuing.",
+      "ChatGPT is signed out. Choose Sign in, then return here.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(h.button("Continue")!.disabled).toBe(true);
