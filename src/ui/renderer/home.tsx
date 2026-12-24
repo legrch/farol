@@ -18,7 +18,7 @@ import {
   setupProves,
   unknownOwner,
 } from "./setup-gate";
-import { signInPresentation } from "./sign-in-presentation";
+import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -36,6 +36,7 @@ type Props = { snapshot: WindowSnapshot; facade: RendererFacade };
 function ConnectionProgress({
   title,
   detail,
+  slowDetail = "The current check is still in progress. Your setup remains saved.",
   appChecking,
   checking,
   waits,
@@ -43,6 +44,7 @@ function ConnectionProgress({
 }: {
   title: string;
   detail: string;
+  slowDetail?: string | undefined;
   appChecking: boolean;
   checking: boolean;
   /** Farol waits by itself, for as long as ten minutes: nothing is late. */
@@ -67,11 +69,7 @@ function ConnectionProgress({
       <span className="home-progress-spinner" aria-hidden="true" />
       <div>
         <h2>{displayedTitle}</h2>
-        <p>
-          {slow
-            ? "The current check is still in progress. Your setup remains saved."
-            : detail}
-        </p>
+        <p>{slow ? slowDetail : detail}</p>
       </div>
       {appChecking ? (
         <button
@@ -176,10 +174,13 @@ function stepOf(kind: string) {
   if (attachmentKinds.includes(kind)) return "attachment";
   if (kind.startsWith("computer.")) return "folders";
   if (kind.startsWith("connector.")) return "connection";
+  if (kind === "chatgpt.verify" || kind === "chatgpt.open-sign-in")
+    return "signin";
   return undefined;
 }
 // What a finished setup still names when something needs its owner.
 const problemNames = {
+  signin: "sign-in",
   folders: "workspace",
   connection: "connection",
   attachment: "ChatGPT app",
@@ -217,6 +218,11 @@ export function Home({ snapshot, facade }: Props) {
     snapshot.configuration?.status === "ready" &&
     snapshot.configuration.settings.setup.journey.dismissed &&
     (checklist.ready || (computer.localConnectionCurrent && !first));
+  // A lost answer reads every step unconfirmed; only its owner is named.
+  const named =
+    first && (first.liveState !== "unknown" || first.step === owner)
+      ? first.step
+      : null;
   // The one thing a finished setup asks for first. A broken connection comes
   // before everything; a refused workspace check is a workspace problem even
   // while nothing is connected.
@@ -235,13 +241,13 @@ export function Home({ snapshot, facade }: Props) {
                 (owner === "connection" ||
                   stepEntry("connection")?.liveState !== "verified")
               ? "connection"
-              : // An unconfirmed connect leaves the other steps unread.
-                owner !== "connection" &&
-                  (first?.step === "folders" || first?.step === "attachment")
-                ? first.step
-                : connection.connected
-                  ? null
-                  : "connection";
+              : owner === "signin"
+                ? "signin"
+                : named === "folders" || named === "attachment"
+                  ? named
+                  : connection.connected
+                    ? null
+                    : "connection";
   // The transport's own words, where the connection step still reads as done.
   const problemCause =
     problem === "state"
@@ -256,17 +262,14 @@ export function Home({ snapshot, facade }: Props) {
               "",
             )
           : undefined;
-  // A page seen signed out. Setup stays finished; the owner is told.
+  // A page seen signed out. Setup stays finished; the owner is told, unless a
+  // lost sign-in action is named first.
   const signedOut =
-    checklist.completed &&
-    signInPresentation(snapshot, local).label === "Signed out";
+    checklist.completed && owner !== "signin" && signedOutPage(snapshot);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const unresolved = unresolvedActions(snapshot, local).filter(
     (action) => !action.inProgress,
-  );
-  const actionable = unresolved.filter(
-    (action) => !action.id.startsWith("operation:"),
   );
   const tasks = snapshot.tasks.tasks.filter(
     (task) =>
@@ -323,20 +326,29 @@ export function Home({ snapshot, facade }: Props) {
         "connection.health",
       ].includes(entry.kind),
   );
+  const actionable = unresolved.filter(
+    (action) =>
+      !action.id.startsWith("operation:") &&
+      // Farol is settling that one itself.
+      !(checkingFolders && action.id === "setup:computer"),
+  );
   // What the engine does or could do is not said while it is down: its own
   // line and message say that. What was last read of tasks stays.
   const down = engineDown(snapshot.engine);
+  // What is under way and will end soon. A folder check, or Go giving the
+  // connection back, can wait for as long as an Agent works, so neither takes
+  // the other rows with it.
+  const passing =
+    updating ||
+    restoring ||
+    checking ||
+    snapshot.connectionChecking === true ||
+    appChecking ||
+    (checklist.completed && connectionPending);
   const progress =
     !down &&
     !snapshot.independentSession &&
-    (updating ||
-      restoring ||
-      checking ||
-      checkingFolders ||
-      snapshot.connectionChecking === true ||
-      connection.restoring ||
-      appChecking ||
-      (checklist.completed && connectionPending));
+    (passing || checkingFolders || connection.restoring);
   const [progressTitle, progressDetail] = updating
     ? ["Restarting to update…", "Your saved setup stays in place."]
     : restoring
@@ -461,6 +473,11 @@ export function Home({ snapshot, facade }: Props) {
           key={progressTitle}
           title={progressTitle}
           detail={progressDetail}
+          slowDetail={
+            updating
+              ? "The update is still being installed. Your setup remains saved."
+              : undefined
+          }
           appChecking={appChecking}
           checking={checking}
           waits={connection.restoring}
@@ -472,11 +489,13 @@ export function Home({ snapshot, facade }: Props) {
           aria-label={
             connection.notConnected
               ? "Not connected"
-              : problem === "folders"
-                ? "Workspace needs attention"
-                : problem === "attachment"
-                  ? "ChatGPT app needs attention"
-                  : "Connection needs attention"
+              : problem === "signin"
+                ? "Sign-in needs attention"
+                : problem === "folders"
+                  ? "Workspace needs attention"
+                  : problem === "attachment"
+                    ? "ChatGPT app needs attention"
+                    : "Connection needs attention"
           }
           role="status"
         >
@@ -521,11 +540,13 @@ export function Home({ snapshot, facade }: Props) {
             >
               {problem === "state"
                 ? "Refresh state"
-                : problem === "folders"
-                  ? "Review workspaces"
-                  : problem === "attachment"
-                    ? "Review ChatGPT app"
-                    : "Review connection"}
+                : problem === "signin"
+                  ? "Review sign-in"
+                  : problem === "folders"
+                    ? "Review workspaces"
+                    : problem === "attachment"
+                      ? "Review ChatGPT app"
+                      : "Review connection"}
             </button>
           )}
         </section>
@@ -686,7 +707,7 @@ export function Home({ snapshot, facade }: Props) {
           )}
         </>
       )}
-      {!progress &&
+      {!(progress && passing) &&
         !snapshot.independentSession &&
         (checklist.completed || working || down) &&
         (signedOut ||

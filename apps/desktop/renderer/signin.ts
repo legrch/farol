@@ -7,7 +7,7 @@ import {
   commandAllowed,
   refusalAnswered,
 } from "../../../src/ui/renderer/command-eligibility";
-import { staleAutomaticSignInCheck } from "./configure";
+import { isConnectorVerifyKey, staleAutomaticSignInCheck } from "./configure";
 import type {
   Destination,
   Intent,
@@ -73,6 +73,8 @@ export type SignIn = Readonly<{
   invalidate: () => void;
   /** Re-read when facts a loaded browser waited on have arrived. */
   reconcile: () => void;
+  /** A command settled; read the page again, or drop what it outdated. */
+  afterCommand: (key: string, result: Intent) => void;
   /** Forget the bounded passive reads of the previous document. */
   resetReads: () => void;
   /** Arm the next bounded passive read of a loaded document. */
@@ -339,6 +341,33 @@ export function createSignIn(ports: SignInPorts): SignIn {
     }, delay);
   }
 
+  function afterCommand(key: string, result: Intent): void {
+    // A read may have settled behind the command's pending fence (notably Back
+    // to setup), and nothing can be read while a connector check owns its task.
+    // A refusal for sign-in says the page is not what was last read. This pure
+    // query cannot replay the command or settle an effect.
+    const appCheck = isConnectorVerifyKey(key);
+    if (
+      (appCheck ||
+        (result.state === "refused" &&
+          result.code === "CHATGPT_SIGN_IN_REQUIRED")) &&
+      observationEntry()
+    ) {
+      resetReads();
+      invalidate();
+      observe();
+      return;
+    }
+    // A check that went through reached a signed-in page.
+    if (
+      result.state === "applied" &&
+      result.code === null &&
+      (appCheck || /^(?:connection-test|deep-test):run:/u.test(key)) &&
+      ports.snapshot().signInObservation?.state === "signed_out"
+    )
+      invalidate();
+  }
+
   function currentAttempt(): boolean {
     const attempt = returnAttempt;
     const state = ports.snapshot();
@@ -431,6 +460,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
     retire,
     invalidate,
     reconcile,
+    afterCommand,
     resetReads,
     scheduleReads,
     returnAfterConfirmed,
