@@ -11,6 +11,7 @@ function fixture() {
     codexAgent: false,
     hostCheck: false,
     connectorStart: false,
+    engineRestart: false,
   };
   const pending = Object.fromEntries(
     Object.keys(flags).map((key) => [
@@ -122,6 +123,7 @@ describe("DesktopAdmission", () => {
     "workspaceEdit",
     "codexAgent",
     "hostCheck",
+    "engineRestart",
   ] as const)("prioritizes pending %s over connector activity", (key) => {
     const { admission, flags } = fixture();
     flags[key] = true;

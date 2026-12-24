@@ -68,6 +68,7 @@ export function composeServices(
       codexAgent: () => done.codexAgentOperationActive(),
       hostCheck: () => cells.work.hostCheckClients.size > 0,
       connectorStart: () => cells.connector.startInFlight.get() !== null,
+      engineRestart: cells.run.restarting.get,
     },
     done.desktopFacts,
   );
