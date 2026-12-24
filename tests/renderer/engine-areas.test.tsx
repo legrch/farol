@@ -57,10 +57,10 @@ const sheets = [
 
 // Words of a window that judges a connection or a check, or that asks for one.
 const untrue =
-  /Refresh|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
+  /[Rr]efresh|[Oo]bserve |Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
 // Actions that need the engine.
 const needsEngine =
-  /^(Refresh|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name)/u;
+  /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name)/u;
 
 async function window_(dismissed: boolean) {
   const f = fixture();
@@ -69,13 +69,37 @@ async function window_(dismissed: boolean) {
   value.general.openAtLaunch = "home";
   // An earlier check nobody confirmed, so that there is something unresolved.
   value.setup.connect.outcomeUnknown = true;
+  // From the loss on: a folder edit that was never answered.
+  const lost = structuredClone(value);
+  lost.computer.pendingEdit = {
+    operationId: "11111111-1111-4111-8111-111111111111",
+    workspaceId: lost.computer.workspaces[0]!.workspaceId,
+    relativePath: "file.txt",
+    computerGeneration: 1,
+    submittedAt: "2026-10-02T20:00:00.000Z",
+  };
   const payload = (engine: EngineState) => ({
     ...bootstrap(),
     engine,
     engineRestarts: 0,
-    configuration: { status: "ready" as const, settings: value },
+    configuration: {
+      status: "ready" as const,
+      settings: engine === "running" ? value : lost,
+    },
     taskRevision: 1,
-    tasks: [{ ...task(), lifecycle: "failed" }],
+    tasks: [
+      {
+        ...task(),
+        lifecycle: "failed",
+        agent: {
+          phase: "running",
+          workspaceId: "approved",
+          parentDelivery: "not_applicable",
+          workspaceEnforcement: "verified",
+          resultAvailable: false,
+        },
+      },
+    ],
   });
   vi.mocked(f.api.bootstrap).mockResolvedValue(payload("running"));
   const c = new WindowController(f.api);
@@ -96,14 +120,39 @@ async function window_(dismissed: boolean) {
     await act(async () => root.unmount());
     c.dispose();
   });
+  const go = async (place: (typeof places)[number]) =>
+    act(async () => c.navigate(place));
   const become = async (engine: EngineState) => {
+    // A Disconnect whose answer is lost, asked before the engine went.
+    await go({ area: "setup", setupStep: "connection" });
+    vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost"));
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent === "Disconnect")!
+        .click(),
+    );
+    expect(f.api.configure).toHaveBeenCalledWith({ kind: "connector.stop" });
     vi.mocked(f.api.bootstrap).mockResolvedValue(payload(engine));
     await act(async () => {
       await c.refresh();
     });
+    // What else can be left over: a result of an edit still to be recorded,
+    // and an update preference nobody confirmed.
+    await act(async () => {
+      (c as unknown as { patch(value: object): void }).patch({
+        workspaceEditDelivery: "22222222-2222-4222-8222-222222222222",
+      });
+      f.emit("update", {
+        phase: "idle",
+        checkedAt: null,
+        automaticUpdatePreference: {
+          status: "unknown",
+          enabled: false,
+          code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+        },
+      });
+    });
   };
-  const go = async (place: (typeof places)[number]) =>
-    act(async () => c.navigate(place));
   return { f, c, host, become, go };
 }
 
@@ -191,5 +240,17 @@ describe("a support file that was refused", () => {
     ).toBe(
       "The support file was not saved. Try again, or choose another folder.",
     );
+  });
+});
+
+describe("a support report too large to save", () => {
+  it("is not offered another try or folder", () => {
+    expect(
+      actionFeedback({
+        id: "settings:support.export:",
+        state: "refused",
+        code: "SUPPORT_EXPORT_TOO_LARGE",
+      }),
+    ).toBe("Farol cannot save a support file: the report is too large.");
   });
 });
