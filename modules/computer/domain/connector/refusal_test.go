@@ -56,7 +56,8 @@ func declaredRefusals(t *testing.T) []string {
 }
 
 func TestEveryRefusalHasARow(t *testing.T) {
-	var recorded []string
+	// Withheld access is Go's own: the desktop never decided over it.
+	recorded := []string{string(RefusedWithheld)}
 	note := func(value any) {
 		if object, ok := value.(map[string]any); ok {
 			if code, ok := object["refusal"].(string); ok && !slices.Contains(recorded, code) {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,10 +13,9 @@ import (
 // What the owner took away, and is not known as saved and published, is served
 // by no engine that takes the place of this one until he writes again.
 
-// A change withdraws the approval, which reads its file first, then saves the
-// settings and then writes the next approval.
+// A change withdraws the approval, then saves the settings and then writes the
+// next approval.
 var (
-	withdrawal  = step{"open", "state/go-core/computer/computer-access.json", 1}
 	saving      = step{"rename", "state/config.json", 1}
 	publication = step{"create", "state/go-core/computer/.computer-access-*.tmp", 1}
 )
@@ -54,22 +54,36 @@ func (fx *fixture) succeeded(t *testing.T, e *engine, withheld *bool, write wire
 }
 
 // One exclusion in the place of another gives and takes, so it is not saved over
-// a withdrawal that failed.
+// a withdrawal that failed. The approval's file is read more than once: a change
+// refused before its withdrawal leaves the approval served as it was, and what
+// is neither saved nor served is withheld.
 func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 	t.Parallel()
-	fx := newFixture(t)
-	faults := newDisk(t, fx)
-	fx.write(t, "workspace/a/one.txt", before)
-	fx.write(t, "workspace/secrets/two.txt", before)
-	e := fx.start(t)
-	e.approve(fx.workspace, "read", "a")
-	saved := string(fx.saved(t))
-	faults.arm(&withdrawal, ioError)
-	made := e.changed(e.ok("computer.authority.change", fx.excludes("secrets"), "swap"))
-	if came, fired := faults.disarm(); !fired || made.Status == "done" || string(fx.saved(t)) != saved {
-		t.Fatalf("the change: %s %s; %v", made.Status, value(made.Code), came)
+	withheld := 0
+	for nth, more := 1, true; more; nth++ {
+		more = t.Run("read "+strconv.Itoa(nth), func(t *testing.T) {
+			fx := newFixture(t)
+			faults := newDisk(t, fx)
+			fx.write(t, "workspace/a/one.txt", before)
+			fx.write(t, "workspace/secrets/two.txt", before)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read", "a")
+			saved := string(fx.saved(t))
+			faults.arm(&step{"open", "state/go-core/computer/computer-access.json", nth}, ioError)
+			made := e.changed(e.ok("computer.authority.change", fx.excludes("secrets"), "swap"))
+			_, more = faults.disarm()
+			t.Logf("%s %s, serves %s", made.Status, value(made.Code), made.State.Served)
+			if string(fx.saved(t)) != saved || made.State.Served == "granted" {
+				e.end(t)
+				return
+			}
+			withheld++
+			fx.succeeded(t, e, made.State.Withheld, fx.excludes("secrets"))
+		}) && more
 	}
-	fx.succeeded(t, e, made.State.Withheld, fx.excludes("secrets"))
+	if withheld == 0 {
+		t.Fatal("no read was the withdrawal's")
+	}
 }
 
 // A publication that failed may serve, so the writer is lost and no later change
