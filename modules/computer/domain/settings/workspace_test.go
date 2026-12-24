@@ -2,6 +2,8 @@ package settings
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -50,5 +52,29 @@ func TestARefusalCarriesNoChange(t *testing.T) {
 	d, err := Remove(bound(3), "absent")
 	if !errors.Is(err, FolderMissing) || d.Revision != nil || d.Removed != "" {
 		t.Fatal(d, err)
+	}
+}
+
+// A publication serves 32 folders, so no add makes a longer list. A folder that
+// is already in it is still added without a change.
+func TestAFullListOfFoldersRefusesAnother(t *testing.T) {
+	saved := make([]snapshot.Workspace, authority.ApprovedWorkspaces)
+	for i := range saved {
+		saved[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i)}
+	}
+	add := func(folders []snapshot.Workspace, root string) (Delta, error) {
+		return Add(State{Computer: snapshot.Computer{Workspaces: folders}},
+			AddCommand{WorkspaceID: "new", Root: root, Access: authority.ReadAccess, Home: "/home/owner"})
+	}
+	if d, err := add(saved[1:], "/new"); err != nil || d.Added == nil {
+		t.Fatal("the last place was refused", err)
+	}
+	for _, full := range [][]snapshot.Workspace{saved, append(slices.Clone(saved), snapshot.Workspace{WorkspaceID: "more", Root: "/more"})} {
+		if d, err := add(full, "/new"); !errors.Is(err, InputInvalid) || d.Revision != nil {
+			t.Fatal(len(full), d, err)
+		}
+		if d, err := add(full, "/w0"); err != nil || d.Added != nil {
+			t.Fatal("a folder of the list", d, err)
+		}
 	}
 }

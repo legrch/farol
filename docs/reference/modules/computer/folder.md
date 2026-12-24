@@ -149,6 +149,10 @@ Decided differences:
   turn and the file write itself take no context, so the limit does not reach
   them.
 - A pick ends by either clock, monotonic or wall, as a preview does.
+- An approval holds 32 folders, the document 64. An add to a list of 32 or more
+  is refused with `SETTINGS_INPUT_INVALID`, where the desktop saved the folder
+  and could then publish nothing. A document that already holds more keeps
+  opening and taking changes, and serves no folder until it holds at most 32.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.
 - A refusal after a legacy folder was bound is answered as done with its code,

@@ -32,7 +32,8 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 	if slices.ContainsFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.Root == cmd.Root }) {
 		return settle(state, state), nil
 	}
-	if !authority.CanonicalPath(cmd.Root) {
+	// A publication serves no longer list, so none is made.
+	if !authority.CanonicalPath(cmd.Root) || len(state.Computer.Workspaces) >= authority.ApprovedWorkspaces {
 		return Delta{}, InputInvalid
 	}
 	next := authorize(state)

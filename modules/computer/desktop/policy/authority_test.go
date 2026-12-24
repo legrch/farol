@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,17 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	}
 	if got := serve(kept(t, bound)); got.Kind != "granted" || len(approvals[1].Workspaces) != 1 || approvals[1].ComputerID != computerID {
 		t.Fatalf("a verified folder: %+v", got)
+	}
+
+	// A longer list than an approval holds is published to nobody.
+	first := kept(t, bound).List("computer.workspaces")[0].(*document.Object)
+	folders := []any{}
+	for i := range authority.ApprovedWorkspaces + 1 {
+		folders = append(folders, first.With("workspaceId", fmt.Sprintf("00000000-0000-4000-8000-%012d", i+10)).With("root", fmt.Sprint("/a", i)))
+	}
+	sent := len(published)
+	if got := serve(kept(t, bound).With("computer.workspaces", folders)); got.Kind != "none" || len(published) != sent {
+		t.Fatalf("a longer list: %+v %d", got, len(published))
 	}
 
 	fail = errors.New("lost")
