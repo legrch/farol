@@ -73,6 +73,7 @@ import {
   launchDestination,
   layoutArguments,
   navigatePatch,
+  selectionAfter,
   startupStatus,
   travelPatch,
   welcomeDestination,
@@ -314,6 +315,16 @@ export class WindowController implements RendererFacade {
   };
   private patch(value: Partial<WindowSnapshot>): void {
     if (this.disposed) return;
+    // main has left a chat that is gone, and so does the window, with no new
+    // entry in its history.
+    const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
+    if (taskId !== null) {
+      this.draft.select(taskId);
+      value = {
+        ...value,
+        destination: { ...this.state.destination, taskId },
+      };
+    }
     // Main's recovery statement is advisory and describes one document. It is
     // dropped the moment the window's own document stops being that one.
     if (
@@ -351,7 +362,7 @@ export class WindowController implements RendererFacade {
       return;
     this.state = immutable({ ...this.state, ...value });
     for (const listener of this.listeners) listener();
-    if (value.status !== undefined) this.presentation();
+    if (value.status !== undefined || taskId !== null) this.presentation();
   }
   /** Called exactly once by the window entrypoint, outside React. */
   start(): Promise<void> {

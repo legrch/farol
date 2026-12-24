@@ -1506,6 +1506,23 @@ describe("F0 window owner", () => {
       c.dispose();
     },
   );
+  it("leaves a chat that the tasks no longer hold, as main has", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    f.emit("tasks", { revision: 5, tasks: [task("kept"), task("removed")] });
+    c.navigate({ area: "chatgpt", taskId: "removed" });
+    f.emit("tasks", { revision: 6, tasks: [task("kept")] });
+    expect(c.getSnapshot().destination).toMatchObject({
+      area: "chatgpt",
+      taskId: "kept",
+    });
+    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[1]).toBe("kept");
+    f.emit("tasks", { revision: 7, tasks: [] });
+    expect(c.getSnapshot().destination.taskId).toBe("");
+    expect(f.api.task).not.toHaveBeenCalled();
+    c.dispose();
+  });
   it("does not restore a bootstrap selector removed by a newer buffered task list", async () => {
     const f = fixture();
     const reply = deferred<unknown>();

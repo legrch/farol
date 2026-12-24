@@ -73,6 +73,25 @@ export function welcomeDestination(current: Destination): Destination {
   return { ...current, area: "setup", page: "general", setupStep: "overview" };
 }
 
+/**
+ * The chat to show instead of the shown one, which these tasks no longer hold:
+ * the first of them, as main selects. Null while the shown one stays, as a chat
+ * the owner closed here does: its page says how the close ended.
+ */
+export function selectionAfter(
+  state: WindowSnapshot,
+  tasks: WindowSnapshot["tasks"],
+): string | null {
+  const shown = state.destination.taskId;
+  const holds = (list: WindowSnapshot["tasks"]) =>
+    list.tasks.some((task) => task.taskId === shown);
+  const close = state.intents[`close:${shown}`];
+  if (close && close.state !== "refused") return null;
+  return holds(state.tasks) && !holds(tasks)
+    ? (tasks.tasks[0]?.taskId ?? "")
+    : null;
+}
+
 /** The window state published when navigation pushes a new destination. */
 export function navigatePatch(
   state: WindowSnapshot,
