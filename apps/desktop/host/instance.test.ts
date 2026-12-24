@@ -50,6 +50,7 @@ type Options = Readonly<{
   foreign?: number | "throws";
   requestIdentity?: LaunchIdentity;
   backgroundOnly?: boolean;
+  env?: NodeJS.ProcessEnv;
 }>;
 
 function build(options: Options = {}) {
@@ -163,7 +164,12 @@ function build(options: Options = {}) {
     options.requestIdentity ?? identity,
     options.backgroundOnly ?? false,
   );
+  const notify = vi.fn((title: string, _message: string) => {
+    log.push(`notify:${title}`);
+  });
   const ports: InstancePorts = {
+    dialog: { showErrorBox: notify },
+    env: options.env ?? {},
     app,
     stderr,
     desktopAdmission: {
@@ -192,6 +198,7 @@ function build(options: Options = {}) {
   };
   return {
     instance: createInstance(ports),
+    notify,
     state,
     sync,
     request,
@@ -537,6 +544,32 @@ describe("a second launch waiting to be acknowledged", () => {
     const h = await settle({ waited: "throws" });
     expect(h.written).toEqual([`${secondInstanceResultPrefix}unverified\n`]);
     expect(h.foreign).not.toHaveBeenCalled();
+  });
+
+  it.each([{ waited: null }, { waited: "throws" as const }])(
+    "tells the owner when the running app does not answer ($waited)",
+    async (options) => {
+      const h = await settle(options);
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        "Farol is already running",
+        "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+      );
+      expect(h.log.indexOf("notify:Farol is already running")).toBeLessThan(
+        h.log.indexOf("quit"),
+      );
+    },
+  );
+
+  it("shows no notice for an answered, background or unattended launch", async () => {
+    for (const options of [
+      { waited: acknowledgement("reopened") },
+      { waited: acknowledgement("reopen-failed") },
+      { waited: null, backgroundOnly: true },
+      { waited: null, env: { FAROL_E2E: "1" } },
+    ]) {
+      const h = await settle(options);
+      expect(h.notify).not.toHaveBeenCalled();
+    }
   });
 
   it("quits exactly once and never exits hard", async () => {

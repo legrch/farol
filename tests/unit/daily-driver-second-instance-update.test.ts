@@ -116,6 +116,8 @@ function host({
     writeInstanceAcknowledgement: acknowledge,
     waitForInstanceAcknowledgement: async () => null,
     foreignAcknowledgementCount: async () => 0,
+    dialog: { showErrorBox: vi.fn() },
+    env: {},
   });
   return {
     handle: actions.handleSecondInstance,
