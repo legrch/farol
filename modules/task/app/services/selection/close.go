@@ -72,7 +72,7 @@ func (s *Service) cleanup(ctx context.Context, cancel context.CancelFunc) {
 	source, initialization := s.source, s.initErr
 	if s.unattempted {
 		// Selection remains sticky in initErr. This one proved refusal had no
-		// client to close; actual source close, handler drain, physical release
+		// client of its own to close; actual source close, handler drain, physical release
 		// and the original deadline still independently determine cleanup.
 		initialization = nil
 	}
