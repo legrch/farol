@@ -4,8 +4,20 @@ export const GITHUB_RELEASE_REPOSITORY = "legrch/farol";
 // Historical manifests are local recovery evidence, never a second feed.
 export const RETAINED_GITHUB_RELEASE_REPOSITORY = "legrch/farol-releases";
 export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_RELEASE_REPOSITORY}/releases?per_page=100`;
+// GitHub answers at most this many releases on a page, so only a shorter page
+// ends the catalogue.
+export const RELEASE_PAGE_SIZE = 100;
+// The catalogue is bounded: these are the only API URLs ever asked for.
+export const GITHUB_RELEASE_PAGES: readonly string[] = Array.from(
+  { length: 10 },
+  (_, index) =>
+    index === 0
+      ? GITHUB_RELEASES_API
+      : `${GITHUB_RELEASES_API}&page=${index + 1}`,
+);
 export const RELEASE_MANIFEST_ASSET = "farol-release.json";
-export const MAX_RELEASES_JSON_BYTES = 1_048_576;
+// One page. A published release is about 7 KiB of metadata before its notes.
+export const MAX_RELEASES_JSON_BYTES = 4_194_304;
 export const MAX_MANIFEST_BYTES = 16_384;
 export const MAX_ARCHIVE_BYTES = 2_147_483_648;
 export const FAROL_BUNDLE_ID = "io.github.legrch.farol";

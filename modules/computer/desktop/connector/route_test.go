@@ -76,12 +76,20 @@ type routeWorkspace struct{ store.Workspace }
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()
 	methods := Selected(wire.Context{}, func() (*Route, error) { return nil, refusal })
-	if len(methods) != 5 || len((&Route{}).Methods(wire.Context{})) != 5 {
+	socket := (&Route{}).Methods(wire.Context{})
+	if len(methods) != 5 || len(socket) != 5 {
 		t.Fatal("workspace methods", len(methods))
+	}
+	// A connector's socket runs its reads beside each other; the host pipe
+	// serves them one at a time.
+	for name, method := range socket {
+		if !method.Shared || method.Concurrent {
+			t.Fatal("socket read", name)
+		}
 	}
 	for name, method := range methods {
 		out, err := method.Handle(context.Background(), desktop.Request{})
-		if err != nil || method.Concurrent || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+		if err != nil || method.Shared || method.Concurrent || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatal(name, out, err)
 		}
 	}

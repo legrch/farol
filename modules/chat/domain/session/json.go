@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // Object is a JSON object in the order JavaScript enumerates its keys. Parse
@@ -239,7 +241,7 @@ func appendValue(out []byte, value any) []byte {
 			if i > 0 {
 				out = append(out, ',')
 			}
-			out = appendValue(append(appendString(out, member.Name), ':'), member.Value)
+			out = appendValue(append(codec.QuoteUTF16(out, member.Name), ':'), member.Value)
 		}
 		return append(out, '}')
 	case []any:
@@ -252,7 +254,7 @@ func appendValue(out []byte, value any) []byte {
 		}
 		return append(out, ']')
 	case string:
-		return appendString(out, v)
+		return codec.QuoteUTF16(out, v)
 	case float64:
 		return appendNumber(out, v)
 	case bool:
@@ -361,40 +363,6 @@ func text(s string) bool {
 		i, high = i+3, s[i+1] < 0xB0
 	}
 	return true
-}
-
-// appendString escapes a quote, a backslash, a control character and a lone
-// surrogate, and nothing else.
-func appendString(out []byte, s string) []byte {
-	const hex = "0123456789abcdef"
-	out = append(out, '"')
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '"' || c == '\\':
-			out = append(out, '\\', c)
-		case c == '\b':
-			out = append(out, `\b`...)
-		case c == '\f':
-			out = append(out, `\f`...)
-		case c == '\n':
-			out = append(out, `\n`...)
-		case c == '\r':
-			out = append(out, `\r`...)
-		case c == '\t':
-			out = append(out, `\t`...)
-		case c < 0x20:
-			out = append(out, '\\', 'u', '0', '0', hex[c>>4], hex[c&15])
-		// In accepted text, 0xED before 0xA0 or more begins a surrogate and
-		// nothing else.
-		case c == 0xED && i+2 < len(s) && s[i+1] >= 0xA0:
-			unit := 0xD000 | int(s[i+1]&0x3F)<<6 | int(s[i+2]&0x3F)
-			out = append(out, '\\', 'u', 'd', hex[unit>>8&15], hex[unit>>4&15], hex[unit&15])
-			i += 2
-		default:
-			out = append(out, c)
-		}
-	}
-	return append(out, '"')
 }
 
 // appendNumber follows Number::toString: the shortest digits, in exponent form

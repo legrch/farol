@@ -46,6 +46,9 @@ func NewPolicyReaders(home string) (*Policies, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One gate for both: an engine builds one set of policies.
+	legacyRead.searches = newSearchGate()
+	rootRead.searches = legacyRead.searches
 	return &Policies{LegacyRead: legacyRead, RootRead: rootRead}, nil
 }
 

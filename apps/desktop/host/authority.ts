@@ -81,8 +81,15 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
 
   /** Work that excludes a change, or why it is not held. */
   async function hold(kind: HoldKind): Promise<Held | NotHeld> {
+    const end = async (release: Held["release"]): Promise<void> => {
+      if (kind !== "agent") return release();
+      // Go writes what the release says over what was pushed. The Agent may
+      // have ended since, so what is true now is pushed after the answer.
+      await release(ports.agentRunning());
+      await ports.facts.again();
+    };
     const held: Held | NotHeld = (await ports.facts.changed())
-      ? await holdAuthority(ports.link(), kind)
+      ? await holdAuthority(ports.link(), kind, (release) => void end(release))
       : { held: false, status: "refused", code: "SETTINGS_UNAVAILABLE" };
     if (!held.held) {
       refused(kind, held);
@@ -90,14 +97,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
     }
     const { release } = held;
     let ended: Promise<void> | undefined;
-    const end = async (): Promise<void> => {
-      if (kind !== "agent") return release();
-      // Go writes what the release says over what was pushed. The Agent may
-      // have ended since, so what is true now is pushed after the answer.
-      await release(ports.agentRunning());
-      await ports.facts.again();
-    };
-    return { held: true, release: () => (ended ??= end()) };
+    return { held: true, release: () => (ended ??= end(release)) };
   }
 
   return Object.freeze({

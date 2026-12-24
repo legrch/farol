@@ -11,6 +11,8 @@ import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
@@ -323,7 +325,9 @@ export function setupStepCheck(
     : state === "success"
       ? successCopy[step]
       : state === "unknown"
-        ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+        ? intents.some(unconfirmedStop)
+          ? STOP_UNCONFIRMED
+          : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."

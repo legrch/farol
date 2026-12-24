@@ -37,3 +37,33 @@ func TestUnknownAndNeedsInputDoNotAuthorizeContinuation(t *testing.T) {
 		}
 	}
 }
+
+func TestAFolderIsBoundByItsPath(t *testing.T) {
+	root := Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}
+	b := Binding{Provider: Codex, ProjectID: "project", Project: root, Writer: root, ConfigDigest: "digest"}
+	renumbered := b
+	renumbered.Project.Device, renumbered.Project.Inode, renumbered.Writer.Device, renumbered.Writer.Inode = "3", "4", "5", "6"
+	if !b.Same(renumbered) {
+		t.Fatal("a renumbered volume is another folder")
+	}
+	for name, change := range map[string]func(*Binding){
+		"project": func(b *Binding) { b.Project.Path = "/other" },
+		"writer":  func(b *Binding) { b.Writer.Path = "/other" },
+		"git":     func(b *Binding) { b.Writer.GitCommonDirectory = "/other" },
+		"policy":  func(b *Binding) { b.ConfigDigest = "other" },
+	} {
+		other := renumbered
+		change(&other)
+		if b.Same(other) {
+			t.Fatal(name, "is not compared")
+		}
+	}
+	for lifecycle, pending := range map[Lifecycle]string{Running: "", Unknown: "", Completed: "operation"} {
+		if !(Task{Binding: b, Lifecycle: lifecycle}).Occupies(renumbered.Writer, pending) {
+			t.Fatal("the folder is free beside", lifecycle, pending)
+		}
+	}
+	if (Task{Binding: b, Lifecycle: Completed}).Occupies(root, "") || (Task{Binding: b, Lifecycle: Running}).Occupies(Root{Path: "/other"}, "") {
+		t.Fatal("the folder is taken by nobody")
+	}
+}

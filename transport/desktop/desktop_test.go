@@ -734,3 +734,242 @@ func TestResponseDeliveryConcurrentBackpressureAndCancellation(t *testing.T) {
 		seen[event.request.RequestID] = true
 	}
 }
+
+// heldCalls is an owner whose every call says that it entered and then waits to
+// be released by its request ID.
+type heldCalls struct {
+	mu      sync.Mutex
+	gates   map[string]chan struct{}
+	entered chan string
+}
+
+func (h *heldCalls) gate(id string) chan struct{} {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.gates[id] == nil {
+		h.gates[id] = make(chan struct{})
+	}
+	return h.gates[id]
+}
+
+func (h *heldCalls) release(id string) { close(h.gate(id)) }
+
+// sharedConnection is one connection with a shared read, a call that runs alone,
+// an effect and a concurrent call that is none of those.
+type sharedConnection struct {
+	*concurrentFixture
+	held  *heldCalls
+	bound wire.Context
+	// frames go to the server from one writer, which blocks while the server
+	// reads nothing more.
+	frames chan []byte
+}
+
+func sharedServer(t *testing.T, handle func(*heldCalls) func(context.Context, Request) (*Outcome, error)) *sharedConnection {
+	t.Helper()
+	held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 64)}
+	owner := handle(held)
+	server, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{
+		"computer.workspace.read":   {Shared: true, Handle: owner},
+		"computer.workspace.search": {Handle: owner},
+		"computer.workspace.write":  {Concurrent: true, Handle: owner},
+		"computer.workspace.list":   {Concurrent: true, Handle: owner},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, input := io.Pipe()
+	output, out := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &sharedConnection{
+		concurrentFixture: &concurrentFixture{input: input, output: output, terminal: make(chan error, 1), cancel: cancel},
+		held:              held,
+		bound:             wire.Context{ProfileId: "test", BackendGeneration: "generation"},
+		frames:            make(chan []byte, 64),
+	}
+	go func() { c.terminal <- server.Serve(ctx, in, out) }()
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		for frame := range c.frames {
+			if ipc.WriteFrame(input, frame) != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		input.Close()
+		output.Close()
+		close(c.frames)
+		<-wrote
+		select {
+		case <-c.terminal:
+		case <-time.After(2 * time.Second):
+			t.Error("server retained an owned handler after cancellation")
+		}
+	})
+	c.frames <- request(c.id(), "core.handshake", helloBody, nil)
+	if c.read(t).Result == nil {
+		t.Fatal("handshake refused")
+	}
+	return c
+}
+
+func untilReleased(h *heldCalls) func(context.Context, Request) (*Outcome, error) {
+	return func(ctx context.Context, r Request) (*Outcome, error) {
+		gate := h.gate(r.RequestID)
+		h.entered <- r.RequestID
+		select {
+		case <-gate:
+			return &Outcome{Status: "ok"}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (c *sharedConnection) ask(method string) string {
+	id := c.id()
+	c.frames <- request(id, method, `{}`, &c.bound)
+	return id
+}
+
+func (c *sharedConnection) effect(t *testing.T) string {
+	t.Helper()
+	id, operation := c.id(), "effect-1"
+	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "computer.workspace.write", Params: wire.Call{Context: &c.bound, OperationId: &operation, Body: json.RawMessage(`{}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.frames <- raw
+	return id
+}
+
+// enters requires that exactly these calls reach the owner next, in any order.
+func (c *sharedConnection) enters(t *testing.T, ids ...string) {
+	t.Helper()
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	for range ids {
+		select {
+		case id := <-c.held.entered:
+			if !want[id] {
+				t.Fatalf("%s reached its owner early", id)
+			}
+			delete(want, id)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("not reached: %v", want)
+		}
+	}
+}
+
+func (c *sharedConnection) waits(t *testing.T) {
+	t.Helper()
+	select {
+	case id := <-c.held.entered:
+		t.Fatalf("%s reached its owner early", id)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func (c *sharedConnection) answers(t *testing.T, id string) {
+	t.Helper()
+	got := c.read(t)
+	if got.Result == nil || got.Result.Status != "ok" || got.Result.RequestId != id {
+		t.Fatalf("answer of %s: %+v", id, got)
+	}
+}
+
+func TestSharedCallsRunBesideEachOtherUpToTheirBoundAndThenWaitInOrder(t *testing.T) {
+	c := sharedServer(t, untilReleased)
+	var reads []string
+	for range sharedCalls {
+		reads = append(reads, c.ask("computer.workspace.read"))
+	}
+	c.enters(t, reads...)
+	past := c.ask("computer.workspace.read")
+	status := c.ask("core.status")
+	c.waits(t)
+	// The answers come in the order the calls ended.
+	c.held.release(reads[2])
+	c.answers(t, reads[2])
+	c.enters(t, past)
+	c.answers(t, status)
+	c.held.release(past)
+	c.answers(t, past)
+	for _, id := range append(reads[:2:2], reads[3:]...) {
+		c.held.release(id)
+		c.answers(t, id)
+	}
+}
+
+func TestAnEffectAndACallThatRunsAloneStartAfterTheSharedCallsBeforeThem(t *testing.T) {
+	c := sharedServer(t, untilReleased)
+	before := c.ask("computer.workspace.read")
+	c.enters(t, before)
+	// A concurrent call without an operation ID is not held back.
+	beside := c.ask("computer.workspace.list")
+	c.enters(t, beside)
+	effect := c.effect(t)
+	c.waits(t)
+	c.held.release(before)
+	c.answers(t, before)
+	c.enters(t, effect)
+	// A read behind a running effect runs beside it, as it did.
+	after := c.ask("computer.workspace.read")
+	c.enters(t, after)
+	alone := c.ask("computer.workspace.search")
+	c.waits(t)
+	c.held.release(after)
+	c.answers(t, after)
+	c.enters(t, alone)
+	for _, id := range []string{alone, effect, beside} {
+		c.held.release(id)
+		c.answers(t, id)
+	}
+}
+
+func TestCloseJoinsEverySharedCallAndReachesNoneThatWaited(t *testing.T) {
+	cancelled := make(chan struct{}, sharedCalls+1)
+	finish := make(chan struct{})
+	c := sharedServer(t, func(h *heldCalls) func(context.Context, Request) (*Outcome, error) {
+		return func(ctx context.Context, r Request) (*Outcome, error) {
+			h.entered <- r.RequestID
+			<-ctx.Done()
+			cancelled <- struct{}{}
+			<-finish
+			return nil, ctx.Err()
+		}
+	})
+	var reads []string
+	for range sharedCalls {
+		reads = append(reads, c.ask("computer.workspace.read"))
+	}
+	c.enters(t, reads...)
+	c.ask("computer.workspace.read")
+	c.waits(t)
+	c.cancel()
+	for range sharedCalls {
+		select {
+		case <-cancelled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a shared call did not receive cancellation")
+		}
+	}
+	select {
+	case err := <-c.terminal:
+		t.Fatalf("Serve left its calls behind: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(finish)
+	select {
+	case err := <-c.terminal:
+		c.terminal <- err
+	case <-time.After(2 * time.Second):
+		t.Fatal("Serve did not end after its calls")
+	}
+	c.waits(t)
+}

@@ -3,7 +3,11 @@ import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
-import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
+import {
+  fencesNothing,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type {
   Destination,
   Intent,
@@ -65,13 +69,12 @@ export function settledEdit(
   result: Intent | "unretained" | null,
   snapshot: WindowSnapshot,
 ) {
-  if (
-    !result ||
-    result === "unretained" ||
-    !result.id.startsWith("settings:computer.apply-workspace-edit:")
-  )
-    return null;
+  if (!result || result === "unretained") return null;
+  // A read answered this write: the window's own record says so.
   const current = snapshot.intents[result.id];
+  if (current?.savedValueRead) return current;
+  if (!result.id.startsWith("settings:computer.apply-workspace-edit:"))
+    return null;
   return current &&
     current !== result &&
     (current.state === "applied" || current.state === "refused")
@@ -132,6 +135,7 @@ export function actionFeedback(result: Intent): string {
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
+  if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   if (result.state === "refused")

@@ -7,6 +7,7 @@ package profile
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
@@ -49,6 +50,11 @@ type Service struct {
 	// unclosed keeps the failed closes of clients that were never registered,
 	// for Close to report with the others.
 	unclosed []error
+	// callers are the checks of the handoff operations in flight, turnstile lets
+	// one of their changes in at a time, and observer is their one reading client.
+	callers   map[string]capability.HandoffCaller
+	turnstile chan struct{}
+	observer  observer
 }
 
 type owned struct {
@@ -57,6 +63,8 @@ type owned struct {
 	parent    task.Parent
 	client    clientport.ProfileClient
 	turns     map[task.CurrentBinding]turn
+	// served is set for a task that no Chat turn started, and only then.
+	served *served
 }
 
 type turn struct {
@@ -68,7 +76,8 @@ type turn struct {
 
 // New is inert: it opens no journal, client or Chat turn.
 func New(d Dependencies) *Service {
-	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]string), closeDone: make(chan struct{})}
+	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]string), closeDone: make(chan struct{}),
+		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1)}
 }
 
 // own reports that a publication of this origin belongs to this lifetime.

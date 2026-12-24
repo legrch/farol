@@ -254,7 +254,8 @@ export class SettingsDocuments {
           )
             return;
           const answer = outcome.data as unknown as A;
-          if (answer.state) this.adopt(answer.state);
+          // The caller has its answer already, so the window is told here.
+          if (answer.state && this.adopt(answer.state)) this.announced?.();
           call.late?.(answer);
         },
       });
@@ -365,20 +366,21 @@ export class SettingsDocuments {
   // A request the client never wrote, being busy or full, or one that was not
   // answered in time, is asked again: the read is pure.
   private async wait(): Promise<void> {
+    // The newest wait that was written got no answer.
+    let unanswered = false;
     try {
       while (!this.stopRequested) {
         try {
-          if (!(await this.next(String(this.sequence)))) break;
+          const more = await this.next(String(this.sequence));
+          unanswered = false;
+          if (!more) break;
         } catch (error) {
-          if (
-            !(error instanceof RequestNotSentError) &&
-            !(error instanceof ReadExpiredError)
-          )
-            throw error;
+          if (error instanceof ReadExpiredError) unanswered = true;
+          else if (!(error instanceof RequestNotSentError)) throw error;
           await pause();
         }
       }
-      this.stateValue = "stopped";
+      this.stateValue = unanswered ? "unknown" : "stopped";
     } catch {
       // What was shown stays; the next answer or start shows what is saved.
       // Only the original wait's own answer is a clean end, also while

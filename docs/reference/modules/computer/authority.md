@@ -85,8 +85,8 @@ published once. `host/authority.ts` pushes the facts first and asks only where G
 has them. A refusal shows its own code, `busy` and a held reservation read as
 `AUTHORITY_CHANGE_IN_PROGRESS`, and an answer that is lost is unknown: the window
 reads the settings again and nothing is sent twice. Without a core all of it is
-refused. A hold granted after the desktop stopped waiting for it is released at
-once, for nobody else would end it.
+refused. A hold granted after the desktop stopped waiting for it is ended at
+once, as any other hold is, for nobody else would end it.
 
 Go refuses it too: while the pushed facts say that the desktop quits, or that an
 installed update holds it, `Change`, `Reserve` and a choice of a folder answer

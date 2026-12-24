@@ -52,7 +52,12 @@ type Method struct {
 	// capability. All existing owners remain serialized by default, and those
 	// that wire.AnsweredInOrder names always: New refuses them otherwise.
 	Concurrent bool
-	Handle     func(context.Context, Request) (*Outcome, error)
+	// Shared is a read that runs beside the other Shared calls of its
+	// connection, up to sharedCalls of them; one past that waits for a place,
+	// in the order sent. A call that runs alone, or carries an operation ID,
+	// starts after the Shared calls sent before it have ended.
+	Shared bool
+	Handle func(context.Context, Request) (*Outcome, error)
 	// AfterReply is a trusted, nonblocking local delivery notification. True
 	// means an OK frame was completely written, not received/acknowledged by
 	// the peer or retained durably. It is never called for an uninvoked handler.
@@ -104,6 +109,11 @@ func New(config Config) (*Server, error) {
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
 }
 
+// sharedCalls bounds the Shared calls one connection runs at once, as many as
+// a reciprocal exchange keeps under way. What a call holds is bounded for the
+// engine by its owner, as the filesystem bounds its searches.
+const sharedCalls = 8
+
 // Serve owns the supplied pipe endpoints for its lifetime. Cancellation closes
 // those exact endpoints to interrupt blocked IO and propagates to the handler;
 // it does not establish cancellation of module-owned OS/provider work.
@@ -119,6 +129,8 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 	// Bound outstanding reciprocal calls without blocking the reader that must
 	// accept their completion. Saturation refuses before invoking any owner.
 	pending := make(chan struct{}, 32)
+	places := make(chan struct{}, sharedCalls)
+	var shared sync.WaitGroup
 	stop := make(chan struct{})
 	terminal := make(chan struct{})
 	go func() {
@@ -210,6 +222,30 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			invalid++
 		} else {
 			invalid = 0
+		}
+		if call != nil && call.method.Shared {
+			// Nothing more is read while every place is taken, so what follows
+			// keeps its order.
+			select {
+			case places <- struct{}{}:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			shared.Add(1)
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				defer shared.Done()
+				defer func() { <-places }()
+				_ = invokeAndWrite(call)
+			}()
+			continue
+		}
+		if call != nil && (!call.method.Concurrent || call.request.Params.OperationId != nil) {
+			shared.Wait()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		if call != nil && call.method.Concurrent {
 			select {

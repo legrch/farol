@@ -158,8 +158,18 @@ export class ConnectorHostBridge {
         "unavailable",
         "connector_verification_unavailable",
       );
+    // The host pipe's client waits 2 s of itself.
     const result = await read(
-      new ConnectorVerificationBridge(this.client, { binding }),
+      new ConnectorVerificationBridge(
+        {
+          request: (method, body, options) =>
+            this.client.request(method, body, {
+              ...options,
+              timeoutMs: 10_000,
+            }),
+        },
+        { binding },
+      ),
     );
     if (this.currentBinding !== binding)
       throw new BridgeError(

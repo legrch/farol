@@ -66,23 +66,14 @@ The sidebar stays visible on every page, including Setup. Use **Collapse sidebar
 
 ## Chat conversations
 
-Open **ChatGPT**, then choose **Chat conversations** in its toolbar. To start
-with a typed message, choose **Check account**, review the signed-in account in
-ChatGPT, and choose **Use this account and send** only for the account you intend
-to use. A workspace-backed conversation requires a verified workspace with
-read-only access: choose a text file, review its metadata, inspect and confirm
-the account, then explicitly send. Opening this sheet never reads a file or
-sends a message. If an outcome is unconfirmed, do not submit it again.
-
-The same sheet offers **Load saved answers** for retained answers from an earlier
-app session and **Stored replies** for recovery copies. These readers load only
-on explicit action; saved answers cannot be continued here. Chat conversations
-belong to the ChatGPT area and remain separate from Settings.
+No button or menu item opens the **Chat conversations** sheet at present, so a
+conversation with a typed message, saved answers and stored replies cannot be
+reached from the window.
 
 ## Settings and support
 
 **Settings → General** has the Setup status card and **Open Setup**, **Install updates automatically**, **Version**, **Check for updates**, **Update recovery…** for a recorded update, and **Save support file…**. Appearance and Keyboard shortcuts remain separate pages. Workspace access, commands and connection setup belong in Setup.
 
-If an action's result is unconfirmed, choose **Review unresolved actions** in the sidebar to open **Unresolved actions**. This control appears only while something is unresolved. Inspect the original action and use **Refresh status** to observe available evidence. Existing workspace edits also offer **Observe existing edit** and, after review, **Record result delivery**; other actions do not gain operation readback from refreshing. Refresh, navigation and reopening a page do not repeat it or turn uncertainty into success. Do not re-enter the key, rerun the ChatGPT test or change the connection to obtain a green status while an earlier action remains unconfirmed.
+If an action's result is unconfirmed, choose **Review unresolved actions** in the sidebar to open **Unresolved actions**. This control appears only while something is unresolved. Inspect the original action and use **Refresh status** to observe available evidence. Existing workspace edits also offer **Observe existing edit** and, after review, **Record result delivery**; other actions do not gain operation readback from refreshing. Refresh, navigation and reopening a page do not repeat it or turn uncertainty into success. Do not re-enter the key, rerun the ChatGPT test or change the connection to obtain a green status while an earlier action remains unconfirmed. The one exception is the Stop: you may press **Disconnect** or **Cancel** while other results are unconfirmed, and after a Stop that could not be confirmed you may press **Disconnect** again.
 
 For support, save a support file from General and attach it to a GitHub issue. The export excludes messages, keys and file contents.

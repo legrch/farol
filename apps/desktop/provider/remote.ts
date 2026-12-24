@@ -57,6 +57,10 @@ export type RemoteTurnOwner = RouteTurnOwner &
     turn(thread: string): "none" | "admitting" | number;
     // Go's `Cancel` of a started turn: it asks the page and writes the task.
     cancel(thread: string, epoch: number): Promise<RouteCancellation>;
+    // Another process decides from here on, and this one never answers again:
+    // the host side of every turn ends as unknown and no Send is permitted.
+    // What still runs on a page is the caller's to wait for.
+    retire(): void;
   }>;
 
 export type RouteTurnDesktop = Readonly<{
@@ -127,7 +131,7 @@ function known<T extends string>(
   return words.find((word) => word === code) ?? otherwise;
 }
 
-const lost = () => new Error(UNKNOWN);
+export const lost = () => new Error(UNKNOWN);
 
 // The value of an answer that has to be there: without it the step is lost.
 function done<T>(answer: RouteAnswer<T>): T {
@@ -661,6 +665,15 @@ export function remoteOwner(
       if (answer.status === "refused") return "unavailable";
       unanswered.set(thread, epoch);
       return "outcome_unknown";
+    },
+
+    retire: () => {
+      gone = true;
+      for (const [ref, turn] of turns) {
+        if (turn.ended) continue;
+        turn.ended = true;
+        listener(ref, turn.round, UNKNOWN);
+      }
     },
 
     watch: (ended) => {

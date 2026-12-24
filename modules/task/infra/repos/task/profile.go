@@ -1,6 +1,8 @@
 package task
 
 import (
+	"context"
+
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	taskdomain "github.com/legrch/farol/modules/task/domain/task"
 )
@@ -21,6 +23,25 @@ func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
 }
 
 func (p *Profile) Unreadable() bool { return p.Journal.Unreadable() }
+
+// List needs a journal that can name its tasks, as the filesystem one can.
+func (p *Profile) List(ctx context.Context) ([]repo.ProfileTask, error) {
+	journal, ok := p.Journal.(interface {
+		List(context.Context) ([]repo.ProfileTask, error)
+	})
+	if !ok {
+		return nil, taskdomain.ErrUnavailable
+	}
+	return journal.List(ctx)
+}
+
+func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
+	return p.Journal.Lookup(ctx, operationID)
+}
+
+func (p *Profile) Read(ctx context.Context, taskID string) (*repo.Snapshot, error) {
+	return p.Journal.Read(ctx, taskID)
+}
 
 func (p *Profile) Close() error {
 	if p.Retire == nil {

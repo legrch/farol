@@ -147,8 +147,29 @@ export class ProductConfigurationService {
   // Trusted boot composition only, once the core runs.
   attachDocuments(link: SettingsLink, announced: () => void = () => {}): void {
     if (this.link) throw new Error("COMPUTER_AUTHORITY_ALREADY_BOUND");
+    this.follow(link, announced);
+  }
+
+  // The link of a core started in place of a lost one. It waits for the turn,
+  // so that a change under way ends on the link it was asked of, and from then
+  // the old link shows nothing.
+  replaceDocuments(
+    link: SettingsLink,
+    announced: () => void = () => {},
+  ): Promise<void> {
+    return this.exclusive(async () => this.follow(link, announced));
+  }
+
+  private follow(link: SettingsLink, announced: () => void): void {
     this.link = link;
-    link.follow((state) => this.show(state), announced);
+    link.follow(
+      (state) => {
+        if (this.link === link) this.show(state);
+      },
+      () => {
+        if (this.link === link) announced();
+      },
+    );
   }
 
   // What the core is started from: the saved document, read without creating,
