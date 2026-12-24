@@ -94,8 +94,10 @@ request's deadline only as far as the file system honours it.
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a
-verification of its own that may or may not have been recorded it only reads the
-settings again.
+verification of its own that may or may not have been recorded it reads the
+settings again, and they [settle it](settings.md#unknown-outcome). One that did
+not end judged nothing: the resume makes one more and withdraws nothing for it,
+whatever bound it met.
 
 `tests/integration/folder` replays the recorded rows of
 `tests/fixtures/folder-cases.json` and `folder-refusal-cases.json` against the Go
@@ -159,6 +161,15 @@ Decided differences:
   turn and the file write itself take no context, so the limit does not reach
   them.
 - A pick ends by either clock, monotonic or wall, as a preview does.
+- An approval holds 32 folders and 32 excluded paths in all; the document holds
+  64 folders and 32 paths per folder. An add to a list of 32 folders or more is
+  refused with `WORKSPACE_LIMIT_REACHED`, and a change that would add excluded
+  paths past 32 in all with `SETTINGS_INPUT_INVALID`, for which the window has no
+  control. A folder that an older profile saved without an identity is held to
+  the same limits when a check or a bind would add it to what is served. The
+  desktop saved all of these and could then publish nothing. A document that
+  already holds more keeps opening and taking changes, the folders page says why,
+  and it serves no folder until it is within both limits.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.
 - A refusal after a legacy folder was bound is answered as done with its code,

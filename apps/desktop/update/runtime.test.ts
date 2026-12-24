@@ -1382,6 +1382,24 @@ describe("installed updater startup correlation (pure ports only)", () => {
     expect(await waitForInstalledUpdateRelaunch(f.options)).not.toBeNull();
   });
 
+  // What a helper leaves when it could not write a phase after the swap and
+  // opened the slot's build all the same.
+  it.each([
+    ["apply", "completed", "prepared"],
+    ["apply", "completed", "new_installed"],
+    ["apply", "completed", "verified"],
+    ["apply", "rollback_completed", "rollback_started"],
+    ["apply", "rollback_completed", "rolled_back"],
+    ["rollback", "rollback_completed", "rollback_started"],
+  ] as const)(
+    "admits the build of a %s opened as %s with the journal at %s",
+    async (action, phase, left) => {
+      const f = fixture(phase, action);
+      f.journal.phase = left;
+      expect(await waitForInstalledUpdateRelaunch(f.options)).not.toBeNull();
+    },
+  );
+
   it.each(["prepared", "verified", "rollback_completed"])(
     "settles known installed content independently of prior phase %s",
     async (phase) => {

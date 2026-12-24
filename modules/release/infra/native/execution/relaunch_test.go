@@ -253,11 +253,16 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 		name, action, phase string
 		shared              bool
 		changed             bool
+		// fresh is the target an apply put in the slot; unsigned fails its
+		// executable signatures.
+		fresh, unsigned bool
 	}{
 		{name: "apply", action: "apply", phase: "rollback_completed"},
 		{name: "rollback", action: "rollback", phase: "completed"},
 		{name: "changed app", action: "apply", changed: true},
 		{name: "changed target", action: "rollback", changed: true},
+		{name: "the target just installed", action: "apply", phase: "completed", fresh: true},
+		{name: "the target just installed, badly signed", action: "apply", fresh: true, unsigned: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCompositionFixture(t)
@@ -267,7 +272,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 			request := f.config.Request
 			request.Schema, request.Action, request.Home = "farol.installed-update/1", c.action, f.root
 			other := request.Target
-			if c.action == "apply" {
+			if c.action == "apply" && !c.fresh {
 				request.Source, request.Target = installed, other
 			} else {
 				request.Target = installed
@@ -281,6 +286,14 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				must(t, os.WriteFile(filepath.Join(app, "Contents/Resources/app/added"), []byte("x"), 0600))
 			}
 			var opened [][]string
+			var signed []string
+			f.config.verifyExecutables = func(_ context.Context, _ time.Time, slot string) error {
+				signed = append(signed, slot)
+				if c.unsigned {
+					return errors.New("bad signature")
+				}
+				return nil
+			}
 			self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}
 			f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return self, nil }
 			f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
@@ -291,7 +304,10 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				return fence(ctx)
 			}
 			err = reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
-			if c.changed {
+			if c.fresh && len(signed) != 1 || !c.fresh && len(signed) != 0 {
+				t.Fatal("executable signatures", signed)
+			}
+			if c.changed || c.unsigned {
 				if err == nil || len(opened) != 0 {
 					t.Fatal("an unverified app was opened", err, opened)
 				}
@@ -306,7 +322,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				t.Fatal(opened)
 			}
 			if c.action == "apply" && !strings.Contains(hint, `"buildId":"`+installed.BuildID+`"`) {
-				t.Fatal("the hint does not name the source", hint)
+				t.Fatal("the hint does not name the opened build", hint)
 			}
 			if _, err := os.Stat(filepath.Join(f.path, "journal.json")); !os.IsNotExist(err) {
 				t.Fatal("a journal was written", err)
