@@ -1,6 +1,7 @@
 package start
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,8 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// entry is where the app now has what the client runs, /entry where empty.
+	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -436,6 +439,13 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		}
 		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
 	}
+	// The owner reads again what the client runs from, after its wait.
+	if start.Recheck != nil && start.Recheck(ctx) != nil {
+		if start.Wait != nil && start.Wait(ctx) != nil {
+			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+		}
+		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -510,7 +520,7 @@ func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
+	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

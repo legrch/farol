@@ -94,6 +94,8 @@ func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() && !a.s.unhea
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }
 
+var errResourcesMoved = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
+
 func question(yes func() bool) func(context.Context) error {
 	return func(context.Context) error {
 		if yes() {
@@ -483,12 +485,22 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	s.sending()
+	// The tunnel may wait for an earlier client first: what the client was
+	// configured to run is then read again, and has to be where it was.
+	recheck := func(context.Context) error {
+		now, err := deps.Desktop.Resources(a.ctx)
+		now.LaunchContract = mcp.LaunchContract
+		if err == nil && now != mcp {
+			return errResourcesMoved
+		}
+		return err
+	}
 	started, err := deps.Tunnel.Start(a.kept, client.TunnelStart{
 		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
 		// cancellation and an expiry; Check is asked during the wait too.
-		Check: question(a.alive), Wait: question(a.permitted), Confirm: question(a.permitted),
+		Check: question(a.alive), Wait: question(a.permitted), Recheck: recheck, Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	// A withdrawn start that did not end ready records nothing, however its end
