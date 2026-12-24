@@ -39,6 +39,8 @@ export type GoCoreStartPorts = Readonly<{
   >;
   stateRoot: string;
   home: () => string;
+  /** Says that the start still reads; see the splash. */
+  reading?: () => void;
   settings: DesktopCoreSelection["settings"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
@@ -106,6 +108,7 @@ export function startGoCore(
     artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
+    ...(ports.reading ? { onStartReading: ports.reading } : {}),
     settings: ports.settings,
     onLifecycleObservation: ports.reportOwnedBackendLifecycle,
     ...(ports.runtimeEnvironment === "dev" || process.env.FAROL_E2E === "1"

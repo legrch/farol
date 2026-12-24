@@ -177,6 +177,29 @@ root in bounded batches and sets no total entry ceiling on it. Original Chat,
 mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
 
+### A start that still reads
+
+The handshake is answered only after composition, and a large journal takes
+longer to read than the desktop's 15 s for it. While the engine composes the
+journal's owners it writes, at most once a second and only when the count grew,
+
+    farol-reading <count>
+
+on its diagnostics (standard error). The count is of names listed and records
+read; it says nothing else. A short start writes no line. The line is no part of
+the framed protocol and needs no negotiation: an older desktop only counts the
+bytes of the diagnostics, and an older engine writes nothing, so that either pair
+behaves as before.
+
+The desktop starts the handshake's 15 s again for each higher count, so a start
+fails only when nothing moved for that long: a read that hangs on a volume that
+stopped answering stands still, because a record is counted after its file
+answered. A repeated or falling count, or any other text, moves nothing. After
+3 s of a start that reads, the splash shows one sentence that says so.
+`tests/engine/reading_linux_test.go` holds the built engine to this over a slow
+volume and over one that stops answering, and over a large journal when
+`-journal` names its size.
+
 ### Chat root lock
 
 A claim file cannot exclude an owner that has not created it yet, so the Chat root
