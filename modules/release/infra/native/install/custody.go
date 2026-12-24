@@ -83,9 +83,9 @@ func (c *custody) Previous() ([]byte, bool, error) {
 }
 
 // Write replaces current.json with record through a fresh synced temporary
-// file and syncs the directory. A failure before the rename changed nothing
-// and removes the temporary; a failure from the rename on leaves the
-// replacement unknown.
+// file and syncs the directory. A failure before the rename changed nothing;
+// a failure from the rename on leaves the replacement unknown. Neither leaves
+// the temporary: after a rename that did take effect the name is already gone.
 func (c *custody) Write(id string, record []byte) error {
 	tmp := filepath.Join(c.dir, "."+id+".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -105,6 +105,7 @@ func (c *custody) Write(id string, record []byte) error {
 		return installdomain.New(installdomain.CustodyUnavailable)
 	}
 	if err = os.Rename(tmp, filepath.Join(c.dir, "current.json")); err != nil {
+		os.Remove(tmp)
 		return installdomain.New(installdomain.CustodyOutcomeUnknown)
 	}
 	d, err := os.Open(c.dir)

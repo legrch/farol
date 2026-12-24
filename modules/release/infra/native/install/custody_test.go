@@ -198,6 +198,9 @@ func TestCustodyWriteFailures(t *testing.T) {
 		if err := c.Write(id, data); code(err) != "INSTALL_CUSTODY_OUTCOME_UNKNOWN" {
 			t.Fatalf("error = %v", err)
 		}
+		if _, err := os.Lstat(filepath.Join(c.dir, "."+id+".tmp")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("temporary remains: %v", err)
+		}
 	})
 }
 
