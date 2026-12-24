@@ -44,19 +44,12 @@ const (
 )
 
 // switched is what the production source has no switch for: which rights a launch
-// gives, and the two proofs no publication carries yet. Only these lines differ
-// between the engine of the journeys and the released one.
+// gives. Only these lines differ between the engine of the journeys and the
+// released one.
 var switched = []struct{ file, line, instead string }{
 	{"modules/task/desktop/delegation/launch.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"modules/task/desktop/delegation/launch.go", "TrustedTemp: temp.Value}",
 		`TrustedTemp: temp.Value, Handoff: HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}}`},
-	{"modules/task/infra/clients/codex/publication.go", "\treturn out\n}",
-		"\tproof := func(kind, digit string) FollowupSchemaWitness {\n" +
-			"\t\treturn FollowupSchemaWitness{Kind: kind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: strings.Repeat(digit, 64)}\n\t}\n" +
-			"\tout.Message = MessageQualification{Selection: x, Witness: MessageSchemaWitness(proof(MessageSchemaKind, \"8\"))}\n" +
-			"\tout.Interrupt = InterruptQualification{Selection: x, Witness: InterruptSchemaWitness(proof(InterruptSchemaKind, \"9\"))}\n" +
-			"\treturn out\n}"},
-	{"modules/task/infra/clients/codex/publication.go", "import (\n", "import (\n\t\"strings\"\n"},
 }
 
 var journeyEngine struct {
@@ -343,6 +336,12 @@ type machine struct {
 	before string
 	engine *engine
 	chat   *line
+	// version is the Codex the owner chose, and controls the further controls its
+	// schema proves.
+	version  string
+	controls []string
+	// served are the methods the connector offered its MCP process.
+	served []string
 }
 
 // newMachine stays below the checkout: on Linux no profile may have the shared
@@ -362,7 +361,8 @@ func newMachine(t *testing.T, rights string) *machine {
 	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
 	m := &machine{t: t, root: root, rights: rights, binary: binary, executable: executable, sha256: digest,
-		projectID: "11111111-1111-4111-8111-111111111111", project: filepath.Join(root, "project")}
+		projectID: "11111111-1111-4111-8111-111111111111", project: filepath.Join(root, "project"),
+		controls: []string{"message", "interrupt"}}
 	t.Cleanup(func() {
 		for _, contract := range m.contracts() {
 			if private := filepath.Dir(contract); strings.HasPrefix(filepath.Base(private), "farol-mcp-") {
@@ -578,6 +578,7 @@ func (m *machine) connect() {
 		t.Fatal("the connector's handshake ", shake.Status, text(shake.Code))
 	}
 	m.chat.context = &shake.Context
+	m.served = read[wire.Identity](t, "Identity", shake).Capabilities
 	sum := sha256.Sum256(raw)
 	if joined := m.chat.call("computer.member.join", wire.ComputerMemberJoin{Digest: hex.EncodeToString(sum[:])}, ""); joined.Status != "ok" {
 		t.Fatal("join ", joined.Status, text(joined.Code))
@@ -601,9 +602,8 @@ func (m *machine) reconnect() {
 	m.connect()
 }
 
-// replace ends the engine as how says and starts the next one, which the owner
-// connects again.
-func (m *machine) replace(how string) {
+// restart ends the engine as how says and starts the next one.
+func (m *machine) restart(how string) {
 	m.t.Helper()
 	if how == "retired" {
 		m.engine.retire()
@@ -613,6 +613,14 @@ func (m *machine) replace(how string) {
 	m.start()
 	m.engine.push()
 	m.publish()
+}
+
+// replace is a restart after which the desktop checks Codex again, as a change of
+// a task asks, and the owner connects again.
+func (m *machine) replace(how string) {
+	m.t.Helper()
+	m.restart(how)
+	m.selectCodex(m.version)
 	m.connect()
 }
 

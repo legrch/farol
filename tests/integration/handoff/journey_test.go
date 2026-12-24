@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +110,16 @@ func (m *machine) reached(threads, turns, corrections, stops int) {
 	}
 }
 
+// handoffs are the methods of the handoff the connector offers.
+func (m *machine) handoffs() (offered []string) {
+	for _, method := range m.served {
+		if strings.HasPrefix(method, "task.handoff.") {
+			offered = append(offered, method)
+		}
+	}
+	return offered
+}
+
 func threadOf(made wire.TaskHandoffMutation) string { return text(made.Receipt.Reference.ThreadId) }
 
 func TestALaunchWithoutTheRightServesNoHandoff(t *testing.T) {
@@ -125,12 +136,19 @@ func TestALaunchWithoutTheRightServesNoHandoff(t *testing.T) {
 			}
 		}
 	}
+	// The MCP process makes its tools from what the connector offers.
+	if offered := m.handoffs(); len(offered) != 0 {
+		t.Error("offered ", offered)
+	}
 	m.reached(0, 0, 0, 0)
 }
 
 func TestATaskIsCreatedAndFollowedOverAnotherConnector(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
+	if offered := m.handoffs(); len(offered) != 9 {
+		t.Fatal("offered ", offered)
+	}
 	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
 	if len(projects) != 1 || projects[0].ProjectId != m.projectID || projects[0].Folder != m.project || text(projects[0].Revision) != revision ||
 		!projects[0].Control || !projects[0].Capabilities.Create {
@@ -335,6 +353,7 @@ func TestATaskOutlivesItsEngine(t *testing.T) {
 		m.start()
 		m.engine.push()
 		m.publish()
+		m.selectCodex(m.version)
 		m.connect()
 		// The caller got no answer: the same request again is how it learns.
 		again := m.chat.call("task.handoff.create", m.creating("goal"), "create-1")

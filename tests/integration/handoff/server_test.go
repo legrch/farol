@@ -59,9 +59,13 @@ type thread struct {
 
 type turn struct {
 	id, status, final string
-	// clientID is what the sender of the first input called it.
+	// clientID is what the sender of the first input called it, and named that of
+	// each later one that was given a name.
 	clientID string
+	named    map[int]string
 	inputs   []string
+	// worked are the command and file change items the turn reports.
+	worked []map[string]any
 }
 
 type hold struct{ arrived, release chan struct{} }
@@ -249,6 +253,12 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if active == nil || text("expectedTurnId") != active.id {
 			return nil, errors.New("not the active turn")
 		}
+		if name := text("clientUserMessageId"); name != "" {
+			if active.named == nil {
+				active.named = map[int]string{}
+			}
+			active.named[len(active.inputs)] = name
+		}
 		active.inputs = append(active.inputs, inputs(params)...)
 		return map[string]any{"turnId": active.id}, nil
 	case "turn/interrupt":
@@ -275,12 +285,19 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 				continue
 			}
 			for n, input := range each.inputs {
+				name := each.named[n]
+				if n == 0 {
+					name = each.clientID
+				}
 				var clientID any
-				if n == 0 && each.clientID != "" {
-					clientID = each.clientID
+				if name != "" {
+					clientID = name
 				}
 				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage", "clientId": clientID,
 					"content": []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}}}})
+			}
+			for _, item := range each.worked {
+				rows = append(rows, map[string]any{"turnId": each.id, "item": item})
 			}
 			if each.status == "completed" {
 				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-final", "type": "agentMessage", "phase": "final_answer", "text": each.final}})
@@ -381,6 +398,23 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 		t.Fatal("no idle thread to type into", threadID)
 	}
 	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
+}
+
+// work has the active turn of a thread report one successful command and one
+// completed change of a file.
+func (s *appServer) work(t *testing.T, threadID, path string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(threadID)
+	if found == nil || found.active() == nil {
+		t.Fatal("no active turn to work in", threadID)
+	}
+	turn := found.active()
+	turn.worked = append(turn.worked,
+		map[string]any{"id": turn.id + "-command", "type": "commandExecution", "status": "completed", "exitCode": 0, "command": "go test ./..."},
+		map[string]any{"id": turn.id + "-change", "type": "fileChange", "status": "completed",
+			"changes": []any{map[string]any{"path": path, "kind": map[string]any{"type": "update"}, "diff": "-a\n+b\n"}}})
 }
 
 // move is the owner giving the folder to another project. A thread stays with the

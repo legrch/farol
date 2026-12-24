@@ -87,7 +87,9 @@ func (m *machine) approve() {
 	m.route(time.Hour)
 }
 
-// selectCodex records the Codex of that version, which the owner chose, with what its schema proves.
+// selectCodex records the Codex of that version, which the owner chose, with what
+// its schema proves: the handoff and follow-up it saves, and the further controls
+// it only publishes.
 func (m *machine) selectCodex(version string) {
 	m.t.Helper()
 	const protocol = "codex-app-server/v2"
@@ -95,8 +97,14 @@ func (m *machine) selectCodex(version string) {
 	witness := func(contract map[string]any) map[string]any {
 		return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256, "baseSchemaSha256": base, "status": "supported", "contract": contract}
 	}
+	controls := map[string]any{}
+	for _, kind := range m.controls {
+		controls[kind] = map[string]any{"kind": "codex-" + kind + "-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff,
+			"schemaSha256": strings.Repeat(map[string]string{"message": "8", "interrupt": "9"}[kind], 64)}
+	}
+	m.version = version
 	m.decide("host.select-codex", "codexHost", map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,
-		"version": version, "protocol": protocol, "schemaSha256": base, "buildId": buildID, "taskSource": map[string]any{
+		"version": version, "protocol": protocol, "schemaSha256": base, "buildId": buildID, "taskControls": controls, "taskSource": map[string]any{
 			"handoff":  witness(map[string]any{"version": version, "protocol": protocol, "schemaSha256": handoff, "projectBoundCreateStatus": true}),
 			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff, "schemaSha256": followup})}})
 }
