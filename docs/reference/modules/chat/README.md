@@ -92,7 +92,8 @@ page sends into the conversation the reference names and no other, and resets
 it only while it still shows that one. A note of a send is granted only for the
 address the attempt was prepared from and the turn it already recorded, and the
 page is looked at once more right before the click. A record that cannot be
-read concludes nothing: the compaction is observed again. An ask the desktop
+read or removed concludes nothing: the compaction stays where it is and the
+same ask takes it up again. An ask the desktop
 never took, any lost before the submit, a page that cannot be had and a record
 that cannot be written before it leave the summary unsent and the session open.
 A submit that ends without a granted note is one of them, as the page presses

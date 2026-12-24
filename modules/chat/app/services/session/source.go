@@ -19,17 +19,23 @@ const (
 
 type adapter struct{ c *Continuity }
 
-// original is the kept original of the summary asked for.
-func (a adapter) original(ctx context.Context, binding session.Binding, operation string) (session.Original, bool) {
-	original, found, err := a.c.deps.Store.Source(context.WithoutCancel(ctx), binding, operation)
-	return original, err == nil && found
+// original is the kept original of the summary asked for. found is false only
+// when the store answers that there is none.
+func (a adapter) original(ctx context.Context, binding session.Binding, operation string) (session.Original, bool, error) {
+	return a.c.deps.Store.Source(context.WithoutCancel(ctx), binding, operation)
 }
 
+// summarize asks with the kept original. unread answers for one the store could
+// not read, of which nothing is concluded.
 func (a adapter) summarize(ctx context.Context, ask session.SummaryAsk,
 	call func(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error),
+	unread func() (session.SummaryReceipt, error),
 ) (session.SummaryReceipt, error) {
-	original, found := a.original(ctx, ask.Binding, ask.Request.OperationID)
-	if !found || original.Source != ask.Request.Source || original.SourceBoundary != ask.Request.SourceBoundary {
+	original, found, err := a.original(ctx, ask.Binding, ask.Request.OperationID)
+	switch {
+	case err != nil:
+		return unread()
+	case !found || original.Source != ask.Request.Source || original.SourceBoundary != ask.Request.SourceBoundary:
 		return session.SummaryReceipt{Outcome: session.ReceiptBlocked, Code: sourceUnavailable}, nil
 	}
 	receipt, err := call(ctx, ask, original)
@@ -42,12 +48,17 @@ func (a adapter) summarize(ctx context.Context, ask session.SummaryAsk,
 	return receipt, nil
 }
 
+// Request is the one call that sends: before it nothing was typed.
 func (a adapter) Request(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, error) {
-	return a.summarize(ctx, ask, a.c.deps.Engine.Request)
+	return a.summarize(ctx, ask, a.c.deps.Engine.Request, func() (session.SummaryReceipt, error) {
+		return unsent(summaryStoreFailed)
+	})
 }
 
 func (a adapter) Observe(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, error) {
-	return a.summarize(ctx, ask, a.c.deps.Engine.Observe)
+	return a.summarize(ctx, ask, a.c.deps.Engine.Observe, func() (session.SummaryReceipt, error) {
+		return session.SummaryReceipt{}, client.ErrSummaryUnread
+	})
 }
 
 func (a adapter) Conclude(ctx context.Context, ask session.SummaryAsk) error {
@@ -55,8 +66,11 @@ func (a adapter) Conclude(ctx context.Context, ask session.SummaryAsk) error {
 }
 
 func (a adapter) Retire(ctx context.Context, ask session.RetirementAsk) (session.Receipt, error) {
-	original, found := a.original(ctx, ask.Binding, ask.OperationID)
-	if !found {
+	original, found, err := a.original(ctx, ask.Binding, ask.OperationID)
+	switch {
+	case err != nil:
+		return session.Receipt{}, client.ErrSummaryUnread
+	case !found:
 		return session.Receipt{Outcome: session.ReceiptBlocked, Code: sourceUnavailable}, nil
 	}
 	return a.c.deps.Engine.Retire(ctx, ask, original)

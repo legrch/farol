@@ -17,8 +17,9 @@ var (
 	ErrAskLost = errors.New("context_desktop_unanswered")
 )
 
-// ErrSummaryUnread: a record of the summary could not be read, so nothing is
-// concluded of it. The compaction stays as it is and is only observed.
+// ErrSummaryUnread: a local record of the compaction could not be read or
+// removed, so nothing is concluded of it. The compaction stays as it is and is
+// asked again, without a send.
 var ErrSummaryUnread = errors.New("context_summary_unread")
 
 // ContextSummarizer asks for the summary of a compaction and observes one that

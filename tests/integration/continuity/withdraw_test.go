@@ -230,3 +230,84 @@ func TestAStartTakesBackAQuiescingCompaction(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A local record that cannot be read or removed is no refusal: the same ask
+// goes on once the disk answers.
+func TestAnUnreadableRecordIsNoBlock(t *testing.T) {
+	// The first ask that finds nothing left answers that there is no
+	// checkpoint, and the one after it sends.
+	through := func(t *testing.T, continuity *chat.Continuity) {
+		t.Helper()
+		err := replace(continuity, compaction)
+		if errors.Is(err, chat.CheckpointNotFound) {
+			err = replace(continuity, compaction)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("the original before the send", func(t *testing.T) {
+		c := faulty(t)
+		// The second read is the one the summary is asked from.
+		c.unread = 2
+		continuity := begun(t, c)
+		if replace(continuity, compaction) == nil || c.sends() != 0 {
+			t.Fatal(c.effects())
+		}
+		through(t, continuity)
+	})
+	t.Run("the original of a requested summary", func(t *testing.T) {
+		c := faulty(t)
+		interrupted(t, c)
+		c.unread = 2
+		continuity := begun(t, c)
+		if replace(continuity, compaction) == nil {
+			t.Fatal("compacted")
+		}
+		through(t, continuity)
+	})
+	t.Run("an attempt that cannot be removed", func(t *testing.T) {
+		c := faulty(t)
+		c.attempt = true
+		page := &signedOut{chatgpt: c.chatgpt}
+		turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: page, Fence: c, Gate: &sync.Mutex{}})
+		continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
+			Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: c.product.Store, Fences: fences{c.chatgpt},
+			Engine: turns, Codec: c, Clock: c, IDs: names{}, Gate: &sync.Mutex{},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replace(continuity, compaction) == nil {
+			t.Fatal("compacted without a sign-in")
+		}
+		through(t, continuity)
+	})
+	t.Run("the original at the retirement", func(t *testing.T) {
+		c := faulty(t)
+		continuity := begun(t, c)
+		if err := replace(continuity, compaction); err != nil {
+			t.Fatal(err)
+		}
+		checkpoint, found, err := c.Checkpoint(ctx, binding, "checkpoint-1")
+		if err != nil || !found {
+			t.Fatal(found, err)
+		}
+		carried := func() error {
+			_, err := continuity.Prepare(ctx, chat.PrepareCommand{
+				ThreadID: "thread-1", TurnID: "turn-2", ModelID: binding.ModelID,
+				Replay: session.Replay{Origin: session.CompactionItem, Checkpoint: checkpoint},
+			})
+			return err
+		}
+		// The turn reads the original once to prove the offer, and the
+		// retirement reads it again.
+		c.unread = 2
+		if carried() == nil {
+			t.Fatal("retired from an unread original")
+		}
+		if err := carried(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

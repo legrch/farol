@@ -349,7 +349,8 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 }
 
 // withdrawn clears all that an ask of which nothing left still holds: its
-// fence, the page made for it, its mark and its attempt.
+// fence, the page made for it, its mark and its attempt. An attempt that cannot
+// be removed concludes nothing.
 func (s *SummaryTurns) withdrawn(ctx context.Context, binding session.Binding, operation, code string) (session.SummaryReceipt, error) {
 	key := keyOf(binding, operation)
 	s.lower(ctx, operation)
@@ -360,7 +361,7 @@ func (s *SummaryTurns) withdrawn(ctx context.Context, binding session.Binding, o
 	delete(s.dispatched, key)
 	release()
 	if s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), binding, operation) != nil {
-		return blocked(summaryStoreFailed)
+		return session.SummaryReceipt{}, client.ErrSummaryUnread
 	}
 	return unsent(code)
 }
