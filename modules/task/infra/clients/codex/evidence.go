@@ -7,9 +7,11 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -41,6 +43,11 @@ const (
 	maxCommands  = 64
 	maxPaths     = 64
 	maxPathBytes = 1024
+	// A stored item carries diffs and output, so evidence asks for far fewer of
+	// them at once than other reads, to keep one reply within the transport's
+	// bound, and for as many pages as reach the same number of items.
+	evidencePageLimit = 10
+	evidencePageCount = maxPages * pageSize / evidencePageLimit
 )
 
 // ReportedCommand is one command item. ReportedExitCode is what Codex stored and
@@ -72,9 +79,26 @@ type Evidence struct {
 	Gaps             []Gap
 }
 
-// Evidence reads the items of one exact ended turn under the checks of Observe.
+// Evidence reads what stored history shows of one exact ended turn, on a client
+// of its own which it closes. A reply too large for the transport ends that
+// connection, and never the one that controls live work. grant is the check of
+// this read; the client has no dispatch check and sends no work.
+func (c *ProfileClients) Evidence(ctx context.Context, selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, b task.Binding, ref task.Reference) (Evidence, error) {
+	client, err := c.New(SelectedProfile(selection), grant, nil)
+	if err != nil || client == nil {
+		return Evidence{}, task.ErrUnknown
+	}
+	out, err := client.evidence(ctx, b, ref)
+	// An exit that is not proven leaves a connection nobody owns.
+	if client.Close(context.WithoutCancel(ctx)) != nil {
+		return Evidence{}, task.ErrUnknown
+	}
+	return out, err
+}
+
+// evidence reads the items of one exact ended turn under the checks of Observe.
 // It only reads, admits and retains nothing, and is unknown when in doubt.
-func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (Evidence, error) {
+func (c *Client) evidence(parent context.Context, b task.Binding, ref task.Reference) (Evidence, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return Evidence{}, task.ErrUnknown
@@ -82,6 +106,10 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
 		return Evidence{}, task.ErrIdentity
+	}
+	// The message witness covers the order the items are asked in.
+	if !c.message.valid(c.selection) {
+		return Evidence{}, task.ErrUnknown
 	}
 	if err := c.verify(ctx); err != nil {
 		return Evidence{}, task.ErrUnknown
@@ -100,7 +128,11 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	if lifecycle == task.Running {
 		return Evidence{}, task.ErrState
 	}
-	out, err := readEvidence(ctx, c.rpc, ref, b.Writer.Path)
+	// Paging stops while there is still time to check what was read, so that a
+	// long turn is told as truncated and not as unknown.
+	deadline, _ := ctx.Deadline()
+	reserve := time.Until(deadline) / 4
+	out, err := readEvidence(ctx, c.rpc, ref, b.Writer.Path, func() bool { return time.Until(deadline) < reserve })
 	if err != nil {
 		return Evidence{}, task.ErrUnknown
 	}
@@ -116,19 +148,20 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	return out, nil
 }
 
-func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string) (Evidence, error) {
+// readEvidence follows the pages until the turn ends, the page bound or spent.
+func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string, spent func() bool) (Evidence, error) {
 	var cursor any
 	seen := map[string]bool{}
 	ids := map[string]bool{}
 	named := map[string]bool{}
 	out := Evidence{}
 	missingExit, leftOut, more := false, false, true
-	for page := 0; more && page < maxPages; page++ {
-		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": pageSize})
+	for page := 0; more && page < evidencePageCount && (page == 0 || !spent()); page++ {
+		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
 			return Evidence{}, err
 		}
-		rows, ok := array(m, "data", pageSize)
+		rows, ok := array(m, "data", evidencePageLimit)
 		if !ok {
 			return Evidence{}, protocolError()
 		}
@@ -146,6 +179,9 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			ids[id] = true
 			switch kind {
 			case "commandExecution":
+				if _, known := itemEnded(item); !known {
+					return Evidence{}, protocolError()
+				}
 				command := commandExit(item)
 				missingExit = missingExit || !command.HasExitCode
 				out.CommandCount++
@@ -153,8 +189,12 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 					out.ReportedCommands = append(out.ReportedCommands, command)
 				}
 			case "fileChange":
+				completed, known := itemEnded(item)
+				if !known {
+					return Evidence{}, protocolError()
+				}
 				out.FileChangeCount++
-				if !equals(item, "status", "completed") {
+				if !completed {
 					continue
 				}
 				paths, err := changedPaths(item)
@@ -201,6 +241,19 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		out.Gaps = append(out.Gaps, GapTruncated)
 	}
 	return out, nil
+}
+
+// itemEnded reads the status of a command or file change item: whether it is
+// completed, and whether it is one of the four that CLI 0.177.4 names at all. Any
+// other, or none, cannot be read.
+func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
+	switch status, _ := str(item, "status"); status {
+	case "completed":
+		return true, true
+	case "failed", "declined", "inProgress":
+		return false, true
+	}
+	return false, false
 }
 
 // commandExit takes the exit code of a command that ran to an end, which Codex
@@ -263,8 +316,12 @@ func projectName(root, path string) (string, bool) {
 	return name, len(name) <= maxPathBytes && !strings.ContainsFunc(name, unprintable)
 }
 
-// unprintable reports a character that could change how a name is shown, and the
-// replacement character, which stands where the real name was lost.
+// unprintable reports a character that could hide in a name or change how it is
+// shown: control, format and line separating characters, those a renderer draws
+// as nothing, and the replacement character, which stands where the real name was
+// lost. U+FE0F stays on purpose: it only picks the emoji form of the character
+// before it and is part of ordinary file names.
 func unprintable(r rune) bool {
-	return r == utf8.RuneError || unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp)
+	return r != '\uFE0F' && (r == utf8.RuneError || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp,
+		unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point))
 }

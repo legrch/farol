@@ -62,12 +62,20 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
-`Evidence` reads what the same stored items show of the work of one exact ended
-turn, under the checks of Observe; a running turn is refused. It has no caller
-and no wire shape: the result is a Go value with the lifecycle, the exit codes of
-the first 64 command items, the names of changed files, counts of command, file
-change and other items, and a list of gaps. It follows at most 32 pages of 100
-items.
+`ProfileClients.Evidence` reads what the same stored items show of the work of
+one exact ended turn, under the checks of Observe; a running turn is refused. It
+has no caller and no wire shape: the result is a Go value with the lifecycle, the
+exit codes of the first 64 command items, the names of changed files, counts of
+command, file change and other items, and a list of gaps.
+
+It needs the message witness, which covers the `asc` order it asks
+`thread/items/list` in, and is unknown without it. A stored item carries diffs
+and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
+paging while a quarter of its time is left, which `truncated` tells. One reply
+over the transport's 8 MiB still ends the connection it came on. So the read
+opens a client of its own, with no dispatch check, and closes it: the client that
+controls live work is not the one at risk. A turn with so large a page has no
+answer, and asking again gives the same.
 
 **What it gives is what Codex reported, not what Farol saw.** Farol has seen no
 process exit and looks at no file, which is why the fields are called
@@ -81,10 +89,14 @@ them says so.
   item marked `completed`; the diff is never decoded. It is given relative to the
   writer root, and only when the stored path is absolute and clean, lies under
   that root by name, and is at most 1024 bytes of valid text without control,
-  line-separating or text-direction characters. Every other mention is counted in
-  `UnnamedPathCount`. The first 64 distinct names are given. A name may be of a
-  file that a move or a delete took away.
-- A completed change that cannot be read makes the whole answer unknown.
+  format or line-separating characters, variation selectors or characters drawn
+  as nothing. U+FE0F alone of those stays, as part of an emoji in a name. Every
+  other mention is counted in `UnnamedPathCount`, so a name with a joined emoji
+  is counted and not given. The first 64 distinct names are given. A name may be
+  of a file that a move or a delete took away.
+- A command or file change item whose status is missing or is none of
+  `completed`, `failed`, `declined` and `inProgress`, and a completed change that
+  cannot be read, make the whole answer unknown.
 - Names are the owner's project data. They are only in the returned value; the
   client logs and stores none, and the answer holds no command line, output, file
   content or other vendor text.
