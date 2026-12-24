@@ -293,6 +293,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
     connectContextSession: (callbacks) =>
       ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
+    observeLaunch: () => ports.desktopGoCore()?.lifetime.observe() ?? null,
     tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
     writable: taskOwner.writable,

@@ -16,7 +16,9 @@ import {
   startEngineContext,
   startModelRoute,
 } from "../../apps/desktop/task/launch";
+import { LifetimeBridge } from "../../apps/desktop/bridge/lifetime";
 import { startContextCore } from "../../tooling/context-core";
+import { remoteOwner } from "../support/tasks";
 
 import type { ContextSummaryRoute } from "../../apps/desktop/chat/summary";
 import type { ProductTaskContext } from "../../src/modules/chat/contract/product-task";
@@ -487,46 +489,101 @@ async function kept(core: string): Promise<Record<string, string>> {
   return files;
 }
 
+// A launch of the desktop over the core an earlier run left, with the model
+// route off, as far as it goes for the context.
+async function quietLaunch(root: string) {
+  const core = await startContextCore(await contextExecutable(), root);
+  const contextHost = createContextHost({
+    contextOwnerId: "owner-desktop",
+    contextProviderProfileId: "profile-isolated-farol",
+    contextModel: model,
+    owner: remoteOwner().owner,
+    // An unread registry closes no task: the thread's stays open.
+    tasksLoaded: () => false,
+    liveTaskRoutes: new Map(),
+    publishTasksState: () => undefined,
+    observeLaunch: () => new LifetimeBridge(core).observe(),
+    connectContextSession: (callbacks: ContextSessionCallbacks) =>
+      new ContextSessionBridge(core, callbacks),
+    createCodexContextController,
+  } as unknown as ContextHostPorts);
+  const relay = vi.fn(async () => undefined);
+  const proceed = () => undefined;
+  await startEngineContext({ contextHost }, {}, proceed);
+  await startModelRoute(
+    { contextHost, bridge: { initializeCallerRelay: relay } },
+    {},
+    proceed,
+  );
+  expect(relay).not.toHaveBeenCalled();
+  return { core, contextHost };
+}
+
+// What a Computer read answers a member of that core.
+async function read(core: Awaited<ReturnType<typeof startContextCore>>) {
+  await core.request("computer.member.join", { digest: "a".repeat(64) });
+  return core.request("computer.workspace.read", {});
+}
+
+const fencedRead = {
+  status: "refused",
+  code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
+};
+
 describe("a launch with the model route off", () => {
-  it("leaves what an earlier build stored, and its fence still refuses", async () => {
+  // Nothing of a summary cut at `prepared` left; one cut at `sent` may have.
+  it.each([
+    ["lowers the fence of a summary that never left", "prepared", 0],
+    ["keeps the fence of a summary that may have left", "sent", 1],
+  ] as const)("%s", async (_name, cut, fences) => {
     const page = new Page();
     const { start, fenced, core: root } = await product({ [thread]: page });
     const earlier = await start();
-    // Nothing was sent, so a start that reconciled would lower this fence.
-    page.cut = "prepared";
+    page.cut = cut;
     page.crash = earlier.kill;
     await expect(compact(earlier)).resolves.toMatchObject({ ok: false });
     expect(await fenced()).toBe(1);
-    const before = await kept(root);
-    expect(Object.keys(before).length).toBeGreaterThan(1);
 
-    const core = await startContextCore(await contextExecutable(), root);
+    const { core, contextHost } = await quietLaunch(root);
     try {
-      const contextHost = createContextHost({
-        connectContextSession: (callbacks: ContextSessionCallbacks) =>
-          new ContextSessionBridge(core, callbacks),
-        createCodexContextController,
-      } as unknown as ContextHostPorts);
-      const relay = vi.fn(async () => undefined);
-      const proceed = () => undefined;
-      await startEngineContext({ contextHost }, {}, proceed);
-      await startModelRoute(
-        { contextHost, bridge: { initializeCallerRelay: relay } },
-        {},
-        proceed,
-      );
-
-      expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
-      expect(contextHost.controller.get()).toBeNull();
-      expect(relay).not.toHaveBeenCalled();
-      await core.request("computer.member.join", { digest: "a".repeat(64) });
-      expect(await core.request("computer.workspace.read", {})).toMatchObject({
-        status: "refused",
-        code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
+      expect(contextHost.recovery.get()).toEqual({
+        status: "reconciled",
+        unresolved: fences,
       });
+      const answer = expect(await read(core));
+      if (fences === 0) answer.not.toMatchObject(fencedRead);
+      else answer.toMatchObject(fencedRead);
     } finally {
       await core.close();
     }
-    expect(await kept(root)).toEqual(before);
+    expect(await fenced()).toBe(fences);
+  });
+
+  it("leaves a store without a record as it is, until its task is closed", async () => {
+    const {
+      start,
+      fenced,
+      core: root,
+    } = await product({
+      [thread]: new Page(),
+    });
+    const earlier = await start();
+    expect((await compact(earlier)).ok).toBe(true);
+    await earlier.close();
+    expect(await fenced()).toBe(0);
+    const before = stored(await kept(root));
+    expect(Object.keys(before).length).toBeGreaterThan(0);
+
+    const { core, contextHost } = await quietLaunch(root);
+    try {
+      expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
+      expect(contextHost.controller.get()).toBeNull();
+      expect(stored(await kept(root))).toEqual(before);
+      const controller = await contextHost.contextOfClosedTask();
+      await expect(controller?.delete(thread, model)).resolves.toBe("deleted");
+    } finally {
+      await core.close();
+    }
+    expect(stored(await kept(root))).not.toEqual(before);
   });
 });

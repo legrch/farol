@@ -7,8 +7,9 @@ import { createContextHost, type ContextHostPorts } from "./context";
 import { startEngineContext, startModelRoute } from "./launch";
 
 // What a launch starts, over the real context host and caller relay owner. What
-// listens or makes a token is behind the starters, and the context store is
-// behind the connection to Go: all three are fakes that only count.
+// listens or makes a token is behind the starters, the fence is behind Go's
+// launch root and the context store behind the connection to Go: all are fakes
+// that only count.
 
 const modelRoute = vi.hoisted(() => ({ on: false }));
 vi.mock("../host/features", () => ({
@@ -21,7 +22,13 @@ afterEach(() => {
   modelRoute.on = false;
 });
 
-async function launch(environment: Record<string, string> = {}) {
+async function launch(
+  environment: Record<string, string> = {},
+  observed: () => Promise<{ fenced: boolean }> | null = async () => ({
+    fenced: false,
+  }),
+) {
+  const observeLaunch = vi.fn(observed);
   const restore = vi.fn(async () => ({
     status: "done",
     value: { views: [], status: "reconciled", unresolved: 0 },
@@ -48,6 +55,7 @@ async function launch(environment: Record<string, string> = {}) {
     callerRelay: () => null,
     publishTasksState: () => undefined,
     connectContextSession,
+    observeLaunch,
     createCodexContextController,
     startRouteBRuntime,
   } as unknown as ContextHostPorts);
@@ -62,6 +70,7 @@ async function launch(environment: Record<string, string> = {}) {
   return {
     contextHost,
     connectContextSession,
+    observeLaunch,
     restore,
     startCodexCallerRelay,
     startRouteBRuntime,
@@ -77,16 +86,50 @@ describe("what a launch starts for the model route", () => {
     // Without the connection Go opens no context store: what an earlier build
     // left there is neither read nor written.
     expect(started.connectContextSession).not.toHaveBeenCalled();
-    // Nothing was reconciled, so no fence was lowered, and the Computer
-    // connector may still start: Go refuses its tools beside a raised fence.
+    // No record stands, so the Computer connector may start.
     const recovery = started.contextHost.recovery.get();
     expect(recovery).toEqual({ status: "untouched" });
     expect(computerConnectorAdmission(recovery)).toEqual({ admissible: true });
   });
 
+  it.each([
+    ["stands", async () => ({ fenced: true })],
+    ["cannot be asked about", () => Promise.reject(new Error("lost"))],
+    ["has no core to ask", () => null],
+  ])(
+    "reconciles a fence whose record %s, and still starts no route",
+    async (_name, observed) => {
+      const started = await launch({}, observed);
+
+      expect(started.restore).toHaveBeenCalledOnce();
+      expect(started.contextHost.recovery.get()).toEqual({
+        status: "reconciled",
+        unresolved: 0,
+      });
+      expect(started.startCodexCallerRelay).not.toHaveBeenCalled();
+      expect(started.startRouteBRuntime).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens a store it left alone once, for the tasks closed later", async () => {
+    const started = await launch();
+
+    const answers = await Promise.all([
+      started.contextHost.contextOfClosedTask(),
+      started.contextHost.contextOfClosedTask(),
+    ]);
+
+    expect(answers[0]).not.toBeNull();
+    expect(answers[1]).toBe(answers[0]);
+    expect(started.connectContextSession).toHaveBeenCalledOnce();
+    // Nothing was reconciled: only the closed task's context is touched.
+    expect(started.restore).not.toHaveBeenCalled();
+  });
+
   it("opens the store and the relay the E2E lanes drive, never the runtime", async () => {
     const started = await launch({ FAROL_E2E: "1" });
 
+    expect(started.observeLaunch).not.toHaveBeenCalled();
     expect(started.restore).toHaveBeenCalledOnce();
     expect(started.startCodexCallerRelay).toHaveBeenCalledOnce();
     expect(started.startRouteBRuntime).not.toHaveBeenCalled();
@@ -97,6 +140,7 @@ describe("what a launch starts for the model route", () => {
 
     const started = await launch();
 
+    expect(started.observeLaunch).not.toHaveBeenCalled();
     const order = [
       started.restore,
       started.startCodexCallerRelay,

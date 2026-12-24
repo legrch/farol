@@ -545,6 +545,7 @@
         "stopping": { "type": "boolean" },
         "unconfirmed": { "type": "boolean" },
         "interrupted": { "type": "boolean" },
+        "fenced": { "type": "boolean" },
         "proof": { "type": "ComputerLaunchProof", "optional": true }
       }
     },

@@ -40,6 +40,7 @@ function fixture(owner: object = {}) {
         status: "done",
         value: { maximumCheckpointContentBytes: 1024 },
       }),
+      delete: async () => ({ status: "done", value: { status: "done" } }),
     };
   };
   const thread = assembleTaskThread({
@@ -82,9 +83,9 @@ describe("task thread assembly", () => {
     expect(callerRelay).not.toHaveBeenCalled();
   });
 
-  it("deletes nothing of a context store this launch never opened", async () => {
+  it("deletes a closed task's context from a store this launch left alone", async () => {
     const answered = async (value: unknown) => ({ status: "done", value });
-    const { thread } = fixture({
+    const { thread, sessions } = fixture({
       ref: () => ({}),
       steps: () => answered(["remove", "context", "route"]),
       close: () => answered(null),
@@ -100,9 +101,10 @@ describe("task thread assembly", () => {
       }),
     ).resolves.toEqual({
       ok: true,
-      contextDeletion: "none",
+      contextDeletion: "deleted",
       agentInput: "removed",
     });
+    expect(sessions).toHaveLength(1);
   });
 
   it("moves the turns to another Go core through the context host", () => {

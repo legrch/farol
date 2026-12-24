@@ -347,6 +347,7 @@ function fixture(
     codexHostProcessHomePath: async () => root,
     contextHost: {
       routeB: { get: () => null, set: () => {} },
+      fenceRecorded: async () => false,
       leaveContextStore: () => {},
       initializeCodexContextController: opened("context"),
       reconcileContextAfterRestart: async () => {},

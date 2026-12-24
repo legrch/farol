@@ -191,11 +191,14 @@ prepared or deleted. Tests that drive the bridge against it on any platform
 use `tests/fixtures/context-session`: `farol serve` takes a state directory only
 with a macOS profile.
 
-While `FAROL_MODEL_ENABLED` is false a launch opens no context session
-(`apps/desktop/task/launch.ts`; the E2E lanes do, for their fixture). The store
-and every raised fence stay as an earlier build left them, closing a task
-deletes nothing there, and Go still refuses Computer tools beside a raised
-fence until a build with the route on reconciles it.
+While `FAROL_MODEL_ENABLED` is false a launch starts no listener and no caller
+relay (`apps/desktop/task/launch.ts`; the E2E lanes get the relay, for their
+fixture). It asks Go whether a record stands in the fence
+(`computer.launch.observe`). Where none does, no context session is opened and
+the store stays as an earlier build left it, until a task is closed: the session
+is then opened and that task's context deleted. Where one does, or Go does not
+say, the context owner starts and reconciles as above, so only a summary that
+may have left stays fenced.
 
 ### Codex compaction forms
 

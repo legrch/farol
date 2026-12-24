@@ -80,6 +80,7 @@ function setup({
     initializeLiveTaskState: later("tasks.live", undefined),
     recoverProductAgentExpiry: later("agent.expiry", undefined),
     contextHost: {
+      fenceRecorded: later("context.fence", false),
       leaveContextStore: () => step("context.leave"),
       initializeCodexContextController: later("context.controller", undefined),
       reconcileContextAfterRestart: later("context.reconcile", undefined),
@@ -164,12 +165,14 @@ describe("startup recovery", () => {
       ...records,
       ...route,
       ...owners.slice(0, owners.indexOf("context.controller")),
+      "context.fence",
+      "proceed",
       "context.leave",
     ]);
     log.length = 0;
     const [, done, , , proceed] = args;
     await recoverEngineContext(done, proceed);
-    expect(log).toEqual(["context.leave"]);
+    expect(log).toEqual(["context.fence", "proceed", "context.leave"]);
   });
 
   it("opens the route at home when nothing is retained", async () => {
