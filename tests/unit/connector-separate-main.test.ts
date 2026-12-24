@@ -172,6 +172,7 @@ function fixture() {
       process: { env: {} },
       secureMcpConnectorRuntime: {
         isRunning: () => true,
+        getTunnelObservation: () => null,
         hasUnresolvedEffect: () => false,
       },
       desktopGoCore: {

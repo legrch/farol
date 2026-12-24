@@ -8,6 +8,21 @@ import type { RendererFacade } from "./contract";
 type Selection = Extract<SelfTestCommand, { kind: "observe" }>["selection"];
 type Workspace = Readonly<{ workspaceId: string; label: string }>;
 
+// The record's phases and the steps' states, as the owner reads them. An
+// operation's ID and a step's code tell them nothing.
+const ends: Readonly<Record<string, string>> = {
+  prepared: "did not finish.",
+  completed: "finished.",
+  failed: "failed.",
+  outcome_unknown: "could not confirm how it ended.",
+};
+const stepEnds = {
+  pass: "passed.",
+  fail: "failed.",
+  unknown: "could not be confirmed.",
+  not_tested: "not tested.",
+} as const;
+
 export function PreviousSelfTests({
   facade,
   workspaces,
@@ -63,13 +78,16 @@ function PreviousSelfTestsForWorkspaces({
         setReport(
           result.report?.steps.map(
             (step) =>
-              `${step.name} · ${step.status}${step.code ? ` · ${step.code}` : ""}`,
+              `${step.name.charAt(0).toUpperCase()}${step.name.slice(1)}: ${stepEnds[step.status]}`,
           ) ?? [],
         );
+        const test = `Test ${records.findIndex((entry) => entry.selection.operationId === selection.operationId) + 1}`;
         setMessage(
-          result.report
-            ? `${result.state} · ${selection.operationId}`
-            : `Result unavailable · ${selection.operationId}`,
+          !result.report
+            ? `${test} has no recorded result.`
+            : result.state === "observed"
+              ? `${test}, step by step.`
+              : `${test}: Farol could not confirm the whole result. These steps are recorded.`,
         );
       } else if (!selection && parsed.data.kind === "history") {
         const history = parsed.data.history;
@@ -143,9 +161,9 @@ function PreviousSelfTestsForWorkspaces({
         Previous local results
       </button>
       {message && <p role="status">{message}</p>}
-      {records.map((entry) => (
+      {records.map((entry, index) => (
         <p key={entry.selection.operationId}>
-          {entry.phase} · {entry.selection.operationId}{" "}
+          Test {index + 1}: {ends[entry.phase]}{" "}
           <button type="button" onClick={() => void read(entry.selection)}>
             View original result
           </button>

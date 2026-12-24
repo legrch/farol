@@ -59,6 +59,8 @@ export type SurfaceNavigationPorts = Readonly<{
   signInSurfaceId: string;
   /** `compactBrowserSelected` for this launch's environment and modes. */
   compactBrowser(): boolean;
+  /** The retained home document has nothing to show: the renderer says why. */
+  browserPageLost(): boolean;
   productTasksState(): Readonly<{
     tasks: ReadonlyArray<Readonly<{ taskId: string }>>;
   }>;
@@ -163,7 +165,8 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
     const visibleTaskId =
       !host.quitInProgress() &&
       !host.installedUpdateAdmission() &&
-      layout.pageVisible
+      layout.pageVisible &&
+      !(layout.showBrowserHome && host.browserPageLost())
         ? layout.showBrowserHome
           ? host.signInSurfaceId
           : state.selectedTaskId

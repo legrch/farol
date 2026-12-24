@@ -678,7 +678,7 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 				t.Fatal(err)
 			}
 			binding := accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
-			store, err := accessrepo.OpenMode("create", root, binding, accessrepo.Clock{})
+			store, err := accessrepo.OpenMode(context.Background(), "create", root, binding, accessrepo.Clock{})
 			if err != nil {
 				t.Fatal(err)
 			}

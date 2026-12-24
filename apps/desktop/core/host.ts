@@ -330,11 +330,17 @@ export class DesktopGoCore {
     if (reply.status !== "done") throw unpublished(reply.status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
-  // nothing; it does not end the app. An unknown answer and a failed request do.
+  // nothing, and so does a Stop left unfinished; neither ends the app. An
+  // unknown answer and a failed request do.
   async publishStarted(): Promise<void> {
-    const { status } = await this.documents.publish();
+    const { status, code } = await this.documents.publish();
     if (status === "done") return;
-    if (status === "refused" && this.documents.fault !== undefined) return;
+    if (
+      status === "refused" &&
+      (this.documents.fault !== undefined ||
+        code === "AUTHORITY_CHANGE_IN_PROGRESS")
+    )
+      return;
     throw unpublished(status);
   }
   // One preview of a picked file. The approval is published first, because the

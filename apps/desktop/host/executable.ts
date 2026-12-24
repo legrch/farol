@@ -94,16 +94,32 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       : "invalid";
   }
 
+  function savedCodex() {
+    const current = configuration()?.snapshot();
+    return current?.status === "ready"
+      ? current.settings.nativeHosts.codex
+      : null;
+  }
+
   // A saved Codex is disproven only by a check of its own file. A file picked in
   // its place and refused says nothing about it, under whatever name it came.
   async function ofAnotherFile(executablePath: string): Promise<boolean> {
-    const current = configuration()?.snapshot();
-    const saved =
-      current?.status === "ready"
-        ? current.settings.nativeHosts.codex?.executablePath
-        : undefined;
+    const saved = savedCodex()?.executablePath;
     if (saved === undefined || saved === executablePath) return false;
     return saved !== (await realpath(executablePath).catch(() => null));
+  }
+
+  // A file without a proven handoff is refused where it would take the place of
+  // a proven one that is still there.
+  async function keepsProven(executablePath: string): Promise<boolean> {
+    const saved = savedCodex();
+    if (
+      !saved?.localVerification ||
+      saved.taskSource?.evidence.handoff.status !== "supported" ||
+      !(await ofAnotherFile(executablePath))
+    )
+      return false;
+    return (await realpath(saved.executablePath).catch(() => null)) !== null;
   }
 
   // What was just measured is the change of the owner's command: Go refuses it
@@ -120,6 +136,11 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         scratchRoot: statePaths().codexHostProbe,
         ...(expectedDiscovery ? { expectedDiscovery } : {}),
       });
+      if (
+        probe.taskSource.handoff.status !== "supported" &&
+        (await keepsProven(executablePath))
+      )
+        return configurationFailure("CODEX_HOST_INCOMPATIBLE");
       const recorded = await authorityCommands().change(command, "codexHost", {
         executablePath: probe.executablePath,
         executableSha256: probe.executableSha256,
