@@ -220,10 +220,20 @@ describe("an owner's change that may not be saved", () => {
     await h.makes({ add: { access: "read" } }, LOST);
     await h.makes(change("codexHostFailure"), LOST);
     expect(h.kinds()).toEqual([]);
-    // What it withholds is in its memory alone.
+    // What it withholds may be in its memory alone.
     await h.makes(change("remove"), answered("refused", true));
     await h.makes(change("access"), answered("unknown", true));
     expect(h.kinds()).toEqual(["remove", "access"]);
+  });
+
+  it("outlives another change that leaves access withheld", async () => {
+    const h = setup();
+    await h.makes(change("remove"), answered("refused", true));
+    const withheld = { ...DONE, answer: { state: { withheld: true } } };
+    await h.makes(change("rename"), withheld);
+    expect(h.kinds()).toEqual(["remove"]);
+    await h.makes(change("remove"), DONE);
+    expect(h.kinds()).toEqual([]);
   });
 
   it("is not ended by a change made while it was still asked", async () => {

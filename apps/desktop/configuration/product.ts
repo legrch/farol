@@ -413,7 +413,7 @@ export class ProductConfigurationService {
       "document" | "error" | "held" | "withheld"
     >,
   ): void {
-    // The other sentences ask for a restart, which would end what is withheld.
+    // The other sentences ask for a restart, which does not end what is withheld.
     this.accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;
     if (state.document === undefined) {
       this.held = null;

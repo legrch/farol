@@ -253,11 +253,11 @@ export function words(file, text) {
   return go ? named.concat(goFields(code)) : named;
 }
 
-/** The file names one source file spells. */
+/** The file names one source file spells: by their suffix, or one by one. */
 export function fileNames(text) {
   return [
     ...text.matchAll(
-      /["'`](\.?[A-Za-z0-9][A-Za-z0-9._%-]*\.(?:json|jsonl|lock|claim|attempt|commit|pending))["'`]/gu,
+      /["'`](\.?[A-Za-z0-9][A-Za-z0-9._%-]*\.(?:json|jsonl|lock|claim|attempt|commit|pending)|resume-held)["'`]/gu,
     ),
   ].map((match) => match[1]);
 }

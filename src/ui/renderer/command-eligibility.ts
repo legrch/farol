@@ -77,7 +77,8 @@ export function shownByRead(intent: Intent): boolean {
     shownBySettings.has(kind as Kind) &&
     (intent.code === "SETTINGS_WRITE_FAILED" ||
       (intent.state === "unknown" &&
-        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN"))
+        (intent.code === "CONFIGURATION_OUTCOME_UNKNOWN" ||
+          intent.code === "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART")))
   );
 }
 
