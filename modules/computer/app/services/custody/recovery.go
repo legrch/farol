@@ -112,11 +112,8 @@ func (s *Service) standing(ctx context.Context) *retained {
 // change end before its owner lets go of the gate or of the profile. The fence
 // falls only over a file that is known to hold the new key.
 func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
-	// A client an earlier core left would go on with the old key.
-	if !s.deps.Process.Absent(ctx) {
-		return s.refused(ctx, codeBusy)
-	}
-	// That question takes its time, and the settings may have moved on.
+	// The question for a client that was left takes its time, and the settings
+	// may have moved on.
 	if now := s.standing(ctx); now == nil || *now != left {
 		return s.refused(ctx, codeStale)
 	}
