@@ -3993,6 +3993,14 @@
         "sequence": { "type": "decimal" },
         "document": { "type": "string", "maxBytes": 524288, "optional": true },
         "error": { "type": "text", "optional": true },
+        "held": {
+          "type": "text",
+          "values": [
+            "SETTINGS_SAVED_ACCESS_HELD",
+            "SETTINGS_SAVED_ACCESS_UNPROVEN"
+          ],
+          "optional": true
+        },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",
@@ -8043,7 +8051,9 @@
       "type": "object",
       "fields": {
         "revision": { "type": "string" },
+        "names": { "type": "string" },
         "unchanged": { "type": "boolean" },
+        "since": { "type": "string", "optional": true },
         "entries": { "type": "json" },
         "next": { "type": "string", "optional": true },
         "diagnostics": { "type": "json", "optional": true },
@@ -8134,6 +8144,11 @@
           "maxBytes": 8192,
           "optional": true,
           "description": "The retained address a start opens."
+        },
+        "setAside": {
+          "type": "boolean",
+          "optional": true,
+          "description": "A record that could never be used was set aside, by this start or one that ended before the owner was told; absent otherwise."
         },
         "dismissed": {
           "type": "string",
@@ -8913,6 +8928,11 @@
       "fields": {
         "status": { "type": "text", "values": ["done", "refused", "unknown"] },
         "code": { "type": "text", "optional": true },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
+        },
         "state": { "type": "SettingsDocumentState" },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
         "clientGone": { "type": "boolean", "optional": true },
@@ -8963,6 +8983,11 @@
           ],
           "description": "The step the status is of. Those before it are done."
         },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
+        },
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
@@ -9009,6 +9034,7 @@
         "starting": { "type": "boolean" },
         "busy": { "type": "boolean" },
         "reserved": { "type": "boolean" },
+        "restoring": { "type": "boolean" },
         "runtimeGeneration": { "type": "text", "optional": true },
         "session": { "type": "ComputerConnectorSession", "optional": true },
         "folder": {

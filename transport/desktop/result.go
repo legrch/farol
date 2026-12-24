@@ -35,6 +35,13 @@ type codedFailure interface {
 	FailureCode() string
 }
 
+// describedFailure is a coded failure whose module shows the caller more than
+// its code. The data is the module's, already in the shape of its wire.
+type describedFailure interface {
+	codedFailure
+	FailureData() json.RawMessage
+}
+
 // Result turns a handler result into an ok outcome, and a classified failure
 // into the refused or unavailable outcome that its kind and code allow. An
 // uncertain effect is never reported as a refusal: a failure whose whole graph
@@ -59,34 +66,36 @@ func Result(value any, err error) (*Outcome, error) {
 	default:
 		return nil, err
 	}
-	code, own, ok := firstCode(err)
+	code, own, data, ok := firstCode(err)
 	if !ok || own != kind || code == "" {
 		return nil, err
 	}
-	return &Outcome{Status: status, Code: code}, nil
+	return &Outcome{Status: status, Code: code, Data: data}, nil
 }
 
-// firstCode returns the code and kind of the first coded node of err in
+// firstCode returns the code, kind and data of the first coded node of err in
 // depth-first order. errors.As cannot find the first of two node shapes, and
 // a classified node without a code must not hide a coded one behind it. The
 // caller has already classified err with failure.Of as Refused or Unavailable,
 // which bounds the graph and rules out a cycle, so the walk ends.
-func firstCode(err error) (code string, kind failure.Kind, ok bool) {
+func firstCode(err error) (code string, kind failure.Kind, data json.RawMessage, ok bool) {
 	switch node := err.(type) {
 	case nil:
-		return "", failure.Unknown, false
+		return "", failure.Unknown, nil, false
 	case *failure.Error:
-		return node.Code(), node.Kind(), true
+		return node.Code(), node.Kind(), nil, true
+	case describedFailure:
+		return node.FailureCode(), node.Kind(), node.FailureData(), true
 	case codedFailure:
-		return node.FailureCode(), node.Kind(), true
+		return node.FailureCode(), node.Kind(), nil, true
 	case interface{ Unwrap() []error }:
 		for _, cause := range node.Unwrap() {
-			if code, kind, ok := firstCode(cause); ok {
-				return code, kind, true
+			if code, kind, data, ok := firstCode(cause); ok {
+				return code, kind, data, true
 			}
 		}
 	case interface{ Unwrap() error }:
 		return firstCode(node.Unwrap())
 	}
-	return "", failure.Unknown, false
+	return "", failure.Unknown, nil, false
 }

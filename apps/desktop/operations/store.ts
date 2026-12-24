@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
 import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
-import { operationResolver } from "./target";
+import { namesDigest, resolveOperationEntries } from "./target";
 import {
   OperationEntrySchema,
   OperationsDiagnosticsSchema,
+  rebuiltRows,
   WorkspaceReadDiagnosticSchema,
   type OperationMetadata,
   type OperationEntry,
@@ -29,7 +29,21 @@ export type OperationsLink = Readonly<{
 
 type Labels = readonly { workspaceId: string; label: string }[];
 type Counters = ReturnType<typeof emptyCounters>;
-type LogRead = Omit<OperationsSnapshot, keyof Counters> & Counters;
+/** The log as the core last answered it: its rows in their places, none where
+ * one cannot be read, the revision that names them and, where the core answered
+ * with one, the delta from the revision before. */
+type LogRead = Omit<OperationsSnapshot, keyof Counters | "entries"> &
+  Counters &
+  Readonly<{
+    rows: readonly (OperationEntry | null)[];
+    revision?: string;
+    since?: string;
+    delta?: readonly unknown[];
+    // The digest of the names the log resolved them under.
+    names?: string | undefined;
+  }>;
+const readable = (rows: LogRead["rows"]) =>
+  rows.filter((row): row is OperationEntry => row !== null);
 type Lookup =
   | {
       status: "found";
@@ -132,6 +146,14 @@ export class OperationsStore implements OperationsRecorder {
   // Batches the log owner could not write; it has counted what they held.
   private unkept = 0;
   private currentLabels: Labels | undefined;
+  // Rows resolved here: of which rows of the log, under which names.
+  private resolved:
+    | Readonly<{
+        of: LogRead["rows"];
+        names: string;
+        rows: readonly OperationEntry[];
+      }>
+    | undefined;
   private labelRefreshSequence = 0;
   private sending: Promise<boolean> | undefined;
   private scheduled: NodeJS.Immediate | undefined;
@@ -145,12 +167,10 @@ export class OperationsStore implements OperationsRecorder {
     counted(emptyCounters(), emptyCounters()),
   );
   private cached: LogRead = {
-    entries: [],
+    rows: [],
     corruptLines: 0,
     ...emptyCounters(),
   };
-  private readonly resolve = operationResolver();
-  private revision: string | undefined;
   private reading: Promise<LogRead> | undefined;
   private readonly recorder = createTotalOperationsRecorder(
     {
@@ -194,9 +214,7 @@ export class OperationsStore implements OperationsRecorder {
     if (last === undefined || !same(this.named(last), labels))
       this.queue.push({ labels });
     while (this.changes().length > waitingNames) this.forgetName();
-    // The same names told again keep what was resolved by them.
-    if (!this.currentLabels || !same(this.currentLabels, labels))
-      this.currentLabels = labels;
+    this.currentLabels = labels;
     this.schedule();
   }
   /** Where the waiting name changes stand in the queue. */
@@ -638,6 +656,26 @@ export class OperationsStore implements OperationsRecorder {
   }
   /** Reads never wait for the queue. Slow reads return the last snapshot. */
   async snapshot(deadlineMs = 100): Promise<OperationsSnapshot> {
+    const { rows, revision, since, delta, names, ...told } =
+      await this.told(deadlineMs);
+    return { ...told, entries: readable(rows) };
+  }
+  /** What a window that holds the revision `known` lacks of the snapshot: the
+   * counts and what runs always, and of the rows none, the core's delta where
+   * it builds on that revision, else all of them in their places. */
+  async view(known: string, deadlineMs = 100) {
+    const { rows, revision, since, delta, names, ...told } =
+      await this.told(deadlineMs);
+    // Nothing has been read: there are no rows to name.
+    if (revision === undefined) return { ...told, entries: rows };
+    if (known === revision) return { ...told, revision };
+    return since !== undefined && known === since
+      ? { ...told, revision, since, delta }
+      : { ...told, revision, entries: rows };
+  }
+  private async told(
+    deadlineMs: number,
+  ): Promise<LogRead & Pick<OperationsSnapshot, "activeLifecycleIds">> {
     this.reading ??= this.readLog().finally(() => {
       this.reading = undefined;
     });
@@ -652,7 +690,7 @@ export class OperationsStore implements OperationsRecorder {
     // the counts say, hides none of it. Rows that are not current do.
     const untrusted =
       this.closed || read.readPending === true || read.readIncomplete === true;
-    const snapshot: OperationsSnapshot = {
+    const told = {
       ...read,
       ...diagnostics,
       // Lifecycles still active are only claimed from a trustworthy read.
@@ -660,10 +698,29 @@ export class OperationsStore implements OperationsRecorder {
         ? []
         : [...this.activeLifecycles].slice(0, 20000),
     };
-    // Names told since the read apply to it too.
-    return this.currentLabels
-      ? this.resolve(snapshot, this.currentLabels)
-      : snapshot;
+    const labels = this.currentLabels;
+    if (!labels) return told;
+    const names = namesDigest(labels);
+    if (told.names === names) {
+      // What was resolved here is not held past its use.
+      this.resolved = undefined;
+      return told;
+    }
+    // The log has not answered under these names, as while it stalls after a
+    // rename. Its rows are resolved here, once for one set of rows and names,
+    // and named by both.
+    const { since: _, delta: __, revision, rows: of, ...rest } = told;
+    if (this.resolved?.of !== of || this.resolved.names !== names)
+      this.resolved = {
+        of,
+        names,
+        rows: resolveOperationEntries(readable(of), labels),
+      };
+    return {
+      ...rest,
+      rows: this.resolved.rows,
+      ...(revision === undefined ? {} : { revision: `${revision}/${names}` }),
+    };
   }
   private async readLog(): Promise<LogRead> {
     try {
@@ -693,14 +750,16 @@ export class OperationsStore implements OperationsRecorder {
       writer: this.writer,
       ...(cursor !== undefined
         ? { cursor }
-        : this.revision !== undefined
-          ? { known: this.revision }
+        : this.cached.revision !== undefined
+          ? { known: this.cached.revision }
           : {}),
     });
     if (outcome.status !== "ok") throw Error(outcome.code ?? outcome.status);
     return outcome.data as unknown as {
       revision: string;
+      names: string;
       unchanged: boolean;
+      since?: string;
       entries: unknown[];
       next?: string;
       diagnostics?: unknown;
@@ -710,32 +769,39 @@ export class OperationsStore implements OperationsRecorder {
   }
   private async pages(): Promise<LogRead> {
     const first = await this.page(undefined);
-    if (first.unchanged) return this.cached;
-    const entries: OperationEntry[] = [];
-    let corruptLines = first.corruptLines;
-    // A row sent again as it was stays the row it was: it is not checked or
-    // resolved anew.
-    const kept = new Map(this.cached.entries.map((entry) => [entry.id, entry]));
+    const { since, names } = first;
+    // Names that change no row leave the revision as it was.
+    if (first.unchanged)
+      return this.cached.names === names
+        ? this.cached
+        : (this.cached = { ...this.cached, names });
+    if (since !== undefined && since !== this.cached.revision)
+      throw Error("OPERATION_SNAPSHOT_BASE");
+    // The rows, or the parts of a delta, each row checked as it comes in.
+    const answered: unknown[] = [];
     for (let page = first; ; page = await this.page(page.next)) {
       for (const value of page.entries) {
-        const before = kept.get((value as { id?: string } | null)?.id ?? "");
-        if (before && isDeepStrictEqual(before, value)) {
-          entries.push(before);
-          continue;
+        if (since !== undefined && Array.isArray(value)) answered.push(value);
+        else {
+          const entry = OperationEntrySchema.safeParse(value);
+          answered.push(entry.success ? entry.data : null);
         }
-        const entry = OperationEntrySchema.safeParse(value);
-        if (entry.success) entries.push(entry.data);
-        else corruptLines++;
       }
       if (page.next === undefined) break;
     }
+    const rows =
+      since === undefined
+        ? (answered as LogRead["rows"])
+        : rebuiltRows(this.cached.rows, answered);
     const read: LogRead = {
-      entries,
-      corruptLines,
+      rows,
+      corruptLines: first.corruptLines + rows.length - readable(rows).length,
       ...(first.readIncomplete ? { readIncomplete: true } : {}),
       ...OperationsDiagnosticsSchema.parse(first.diagnostics),
+      revision: first.revision,
+      names,
+      ...(since === undefined ? {} : { since, delta: answered }),
     };
-    this.revision = first.revision;
     this.cached = read;
     return read;
   }

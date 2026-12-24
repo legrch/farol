@@ -59,6 +59,12 @@ func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Unknown, rules.CodeWriteFailed)
 }
 
+func TestACheckThatIsSavedWithACaveatCarriesIt(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.recorded["verify"] = capability.Recorded{Status: Done, Code: "SETTINGS_SAVED_ACCESS_HELD"}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "SETTINGS_SAVED_ACCESS_HELD")
+}
+
 func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
 	w, s := opened(t, "ready")
 	revision := w.doc.Count("revision")

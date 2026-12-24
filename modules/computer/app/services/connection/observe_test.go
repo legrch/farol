@@ -65,6 +65,21 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 	if got := watch(t, s, 4); got.Sequence != 5 || !got.Busy {
 		t.Fatal(got)
 	}
+	w.set(func() { w.restoring = true })
+	if _, err := s.Moved(context.Background(), MovedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := watch(t, s, 5); got.Sequence != 6 || !got.Restoring {
+		t.Fatal(got)
+	}
+	// A recovery gives the connection back too, whatever the resume says.
+	w.set(func() { w.restoring, w.state.Recovering = false, true })
+	if _, err := s.Moved(context.Background(), MovedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := watch(t, s, 6); got.Sequence != 7 || !got.Restoring {
+		t.Fatal(got)
+	}
 }
 
 func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {

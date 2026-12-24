@@ -49,6 +49,7 @@ type openPorts struct {
 	invalidEndpoint, invalidOpened bool
 	encodeErr, launchErr           error
 	ownerErr, routeErr, startErr   error
+	closeErr                       error // the endpoint's Close
 	startNil                       bool
 	codexRead                      *connector.CodexRead
 	participant                    *participantDouble
@@ -133,8 +134,11 @@ func (p *openPorts) EncodeLaunch(opened connector.Opened, root, challenge string
 	p.encoded = []byte(opened.Endpoint.Token + "\n")
 	return p.encoded, p.encodeErr
 }
-func (p *openPorts) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	p.step("snapshot %s", id)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if p.snapshotErr != nil {
 		return p.snapshotErr
 	}
@@ -186,7 +190,11 @@ type openTransport struct {
 }
 
 func (t *openTransport) Endpoint() connector.Endpoint { return t.endpoint }
-func (t *openTransport) Close(context.Context) error  { t.p.calls.add("transport close"); return nil }
+func (t *openTransport) Close(context.Context) error {
+	t.p.calls.add("transport close")
+	return t.p.closeErr
+}
+func (t *openTransport) Retire() { t.p.calls.add("transport retire") }
 func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
 	t.p.step("launch %d", len(data))
 	return "launch.json", "launch-digest", t.p.launchErr
@@ -414,10 +422,6 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 		}},
 		"ended lifetime": {func(h *harness, _ *OpenCommand) context.Context { h.service.cancel(); return context.Background() }},
 		"current slot":   {func(h *harness, _ *OpenCommand) context.Context { h.open("first"); return context.Background() }},
-		"retained revocation unknown": {func(h *harness, _ *OpenCommand) context.Context {
-			h.service.retained = &Participant{revokeErr: errors.New("lost")}
-			return context.Background()
-		}},
 		"attempt window spent": {func(h *harness, _ *OpenCommand) context.Context {
 			for range OpenBurst {
 				h.service.recentOpens = append(h.service.recentOpens, h.clock.now)
@@ -446,7 +450,8 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			h.calls.take()
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
-			if out != nil || !errors.Is(err, errUnavailable) {
+			var unpublished *Unpublished
+			if out != nil || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
 			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != before {
@@ -461,8 +466,8 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 
 // Every refusal after the claim and before the participant is written is a
 // plain refusal that consumed the claim and one attempt and published
-// nothing. A guard built before it is closed exactly once; only an owner
-// constructor failure says BeforePublication.
+// nothing. A guard built before it is closed exactly once. Every one says
+// Unpublished, and the failure of the publication itself does not.
 func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 	cause := errors.New("cause")
 	for _, test := range []struct {
@@ -496,9 +501,9 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			if out != nil || err == nil || test.err != nil && !errors.Is(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
-			var before *BeforePublication
-			if errors.As(err, &before) != (test.name == "owner") {
-				t.Fatal("before-publication receipt", err)
+			var unpublished *Unpublished
+			if errors.As(err, &unpublished) != (test.name != "publish") {
+				t.Fatal("what was published", err)
 			}
 			requireCalls(t, h.calls.take(), test.log...)
 			if len(h.service.recentOpens) != test.attempts || len(h.ports.timers.Durations()) != 0 {
@@ -836,7 +841,25 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		}
 	}
 	h.calls.take()
-	if _, err := h.openWith(h.openCommand("beyond")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+	reached := func() bool {
+		t.Helper()
+		out, err := h.service.OpenLimit(context.Background(), OpenLimitQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Reached == out.Until.IsZero() {
+			t.Fatal("the time of the next open", out)
+		}
+		return out.Reached
+	}
+	if !reached() {
+		t.Fatal("a spent window reads as room")
+	}
+	_, err := h.openWith(h.openCommand("beyond"))
+	var limited *Limited
+	var unpublished *Unpublished
+	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
+		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(OpenWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}
 	start := h.clock.now
@@ -845,7 +868,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		t.Fatal("a clock moved backwards widened the window")
 	}
 	h.clock.now = start.Add(OpenWindow)
-	if !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
+	if reached() || !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
 		t.Fatal("attempts outside the window were kept")
 	}
 }

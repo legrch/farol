@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -19,8 +20,10 @@ import (
 type Authority struct {
 	Deactivate func(context.Context, string) (*wire.ComputerAuthorityDeactivateResponse, error)
 	Publish    func(context.Context, string, authority.Approval, wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error)
-	NewID      func() (string, error)
-	Now        func() time.Time
+	// Cut withdraws the root's fence in memory alone.
+	Cut   func(context.Context) error
+	NewID func() (string, error)
+	Now   func() time.Time
 
 	mu     sync.Mutex
 	served peer.Served
@@ -42,6 +45,18 @@ func (a *Authority) serve(served peer.Served) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.served = served
+}
+
+var errNoCut = errors.New("policy: no engine hold")
+
+// Hold stops serving without the protected store: none is shown served, and the
+// root's fence is withdrawn.
+func (a *Authority) Hold(ctx context.Context) error {
+	a.serve(peer.Served{Kind: peer.ServedNone})
+	if a.Cut == nil {
+		return errNoCut
+	}
+	return a.Cut(ctx)
 }
 
 // Withdraw stops serving the current approval under its own operation.

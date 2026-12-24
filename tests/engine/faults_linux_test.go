@@ -870,3 +870,59 @@ func (e *engine) shake() bool {
 		return false
 	}
 }
+
+// published says whether the profile has its Access Store, which is what a first
+// start publishes of it that no later start makes again.
+func (fx *fixture) published(t *testing.T) bool {
+	t.Helper()
+	_, err := os.Lstat(filepath.Join(fx.profile, "computer", "computer-access.json"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// desktop sets what the desktop would ask of the next engine of a profile whose
+// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
+// fresh session: create while no store is published and the profile holds no
+// more than is made on the way to one, and else open. It answers what else is
+// there.
+func (fx *fixture) desktop(t *testing.T) []string {
+	t.Helper()
+	fx.before, fx.mode = dirty, "open"
+	if fx.published(t) {
+		return nil
+	}
+	var other []string
+	for directory, allowed := range map[string]string{
+		".":                  "chat computer profile.json task",
+		"chat":               "",
+		"task":               "",
+		"computer":           "mutations computer-access.lock .computer-access-first.tmp",
+		"computer/mutations": "",
+	} {
+		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
+		if os.IsNotExist(err) {
+			continue
+		}
+		must(t, err)
+		for _, entry := range entries {
+			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
+				other = append(other, directory+"/"+entry.Name())
+			}
+		}
+	}
+	if len(other) == 0 {
+		fx.mode = "create"
+	}
+	return other
+}
+
+// first is the command of a desktop whose engine never served. An interrupted
+// start that leaves what makes the desktop ask to open over no store fails.
+func (fx *fixture) first(t *testing.T) {
+	t.Helper()
+	if other := fx.desktop(t); len(other) != 0 {
+		t.Fatal("the desktop would ask to open over", other)
+	}
+}

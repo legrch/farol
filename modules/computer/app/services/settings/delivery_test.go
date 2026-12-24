@@ -60,7 +60,7 @@ func TestWhatAReplacementAnswers(t *testing.T) {
 		"a lost lease":  {func(w *world) { w.invalid = true }, repo.DocumentNotWritten, "lease release"},
 		"refused write": {func(w *world) { w.save = errPort }, repo.DocumentNotWritten, "lease withdraw release"},
 		"lost write":    {func(w *world) { w.submit = errPort }, repo.DocumentUnknown, "lease withdraw save release"},
-		"lost withdraw": {func(w *world) { w.withdraw = errPort }, repo.DocumentUnknown, "lease withdraw release"},
+		"lost withdraw": {func(w *world) { w.withdraw = errPort }, repo.DocumentUnknown, "lease withdraw hold release"},
 		"lost publish":  {func(w *world) { w.publish = errPort }, repo.DocumentUnknown, "lease withdraw save publish release"},
 	} {
 		s, w := open(t, verified(t))
