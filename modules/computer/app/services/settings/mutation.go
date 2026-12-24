@@ -43,6 +43,10 @@ type ChangeCommand struct {
 	// Finishing moves setup to finished, which the first time needs Proof.
 	Finishing bool
 	Proof     func(*document.Object) bool
+	// Beside takes what the change states and the document does not save, once
+	// the turn is this change's, so that its publication can carry it. undo takes
+	// it back under the same turn where the change is not done.
+	Beside func() (undo func())
 }
 
 // ChangeResult is its answer.
@@ -52,7 +56,15 @@ type ChangeResult struct{ Outcome }
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	return &ChangeResult{s.change(ctx, command)}, nil
+	undo := func() {}
+	if command.Beside != nil {
+		undo = command.Beside()
+	}
+	outcome := s.change(ctx, command)
+	if outcome.Status != Done {
+		undo()
+	}
+	return &ChangeResult{outcome}, nil
 }
 
 func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {

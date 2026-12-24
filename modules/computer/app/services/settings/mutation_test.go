@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -121,6 +122,38 @@ func TestAHoldEndsWhileAnotherChangeHasTheTurn(t *testing.T) {
 	}
 	if w.order() != "release" {
 		t.Fatal("still held")
+	}
+}
+
+// What a change states beside the document is taken under its turn, before the
+// publication of the change, and taken back where the change is not done.
+func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
+	s, w := open(t, verified(t))
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, row := range map[string]struct {
+		command ChangeCommand
+		kept    bool
+	}{
+		"done":    {ChangeCommand{Edit: same}, true},
+		"refused": {ChangeCommand{Edit: same, Require: func(*document.Object) bool { return false }}, false},
+	} {
+		order := []string{}
+		row.command.Beside = func() func() {
+			if len(s.turn) != 1 {
+				t.Error(name, "taken outside the turn")
+			}
+			order = append(order, "taken "+w.order())
+			return func() { order = append(order, "undone") }
+		}
+		change(t, s, row.command)
+		want := []string{"taken "}
+		if !row.kept {
+			want = append(want, "undone")
+		}
+		if !slices.Equal(order, want) {
+			t.Error(name, order)
+		}
+		w.order()
 	}
 }
 
