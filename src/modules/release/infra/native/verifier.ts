@@ -4,6 +4,7 @@ import { constants, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { diskFull } from "./failure";
 import { captureInstalledProcessStart } from "./helper";
 import { reclaimExtractions } from "./reclaim";
 import {
@@ -36,11 +37,32 @@ export class PackageVerificationError extends Error {
       | "invalid_stage"
       | "stage_capacity"
       | "archive_refused"
+      | "disk_full"
       | "cleanup_unknown"
       | "package_mismatch",
     cause?: unknown,
   ) {
     super(code, { cause });
+  }
+}
+
+// The extractor says only that it could not read or write, and it removes what
+// it had written. With less room left than the package takes unpacked, that
+// was the disk: a Farol archive unpacks to less than four times its size.
+async function ranOutOfRoom(
+  cause: unknown,
+  directory: string,
+  archiveSize: number,
+): Promise<boolean> {
+  if (diskFull(cause)) return true;
+  const stderr = String((cause as { stderr?: unknown } | null)?.stderr ?? "");
+  if (/^ARCHIVE_REFUSED:\[Errno (28|69)\]/mu.test(stderr)) return true;
+  if (!stderr.includes("ARCHIVE_REFUSED:ARCHIVE_IO_FAILED")) return false;
+  try {
+    const { bsize, bavail } = await fs.statfs(directory);
+    return bsize * bavail < 4 * archiveSize;
+  } catch {
+    return false;
   }
 }
 
@@ -523,7 +545,16 @@ export function createUpdatePackageVerifier(
           throw new PackageVerificationError("cleanup_unknown", cleanupError);
         }
         if (cause instanceof PackageVerificationError) throw cause;
-        throw new PackageVerificationError("archive_refused", cause);
+        throw new PackageVerificationError(
+          (await ranOutOfRoom(
+            cause,
+            options.stagingParent,
+            expected.archiveSize,
+          ))
+            ? "disk_full"
+            : "archive_refused",
+          cause,
+        );
       }
     },
     /**

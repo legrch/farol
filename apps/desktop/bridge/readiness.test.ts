@@ -184,3 +184,30 @@ it.each(["permanent-negative", "invalidated", "protected-opener"])(
     );
   },
 );
+
+it.each(["signed_out", "unknown"] as const)(
+  "says whether a page that was not ready is signed out (%s)",
+  async (state) => {
+    let now = 0;
+    const route = {
+      open: vi.fn(async () => ({ status: "opened" as const })),
+      hasPendingReadinessDocument: () => false,
+      observeSignInStatus: vi.fn(async () => ({ state, binding: null })),
+      isCurrentSignInStatus: () => false,
+      openTemporaryChat: vi.fn(async () => ({ status: "opened" as const })),
+    };
+    const prepared = await prepareConnectorCheckDocument(route, () => true, {
+      now: () => now,
+      wait: async (ms) => {
+        now += ms;
+      },
+      timeoutMs: 300,
+    });
+    expect(prepared).toEqual({
+      ready: false,
+      stage: "initial-readiness",
+      ...(state === "signed_out" ? { signedOut: true } : {}),
+    });
+    expect(route.openTemporaryChat).not.toHaveBeenCalled();
+  },
+);

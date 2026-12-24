@@ -1,6 +1,8 @@
 package evidence
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -44,11 +46,11 @@ func TestActiveOperationsNeedACompleteRead(t *testing.T) {
 		"dropped":      {Counters: audit.Counters{DroppedEntries: 1}},
 	} {
 		operations.Active = []string{"running"}
-		if got := operations.value().List("activeLifecycleIds"); len(got) != 0 {
+		if got := operations.value(0).List("activeLifecycleIds"); len(got) != 0 {
 			t.Fatal(name, got)
 		}
 	}
-	complete := Operations{Active: []string{"running"}}.value()
+	complete := Operations{Active: []string{"running"}}.value(0)
 	if got := complete.List("activeLifecycleIds"); len(got) != 1 || got[0] != "running" || complete.Get("readIncomplete") != nil {
 		t.Fatal(got)
 	}
@@ -61,8 +63,81 @@ func TestAnEndedOperationIsNotUnderWay(t *testing.T) {
 		return audit.Entry{Lifecycle: &audit.Lifecycle{ID: id, Phase: phase}}
 	}
 	got := Operations{Entries: []audit.Entry{step("running", "started"), step("ended", "observed"), {}},
-		Active: []string{"running", "ended", "unwritten"}}.value().List("activeLifecycleIds")
+		Active: []string{"running", "ended", "unwritten"}}.value(0).List("activeLifecycleIds")
 	if len(got) != 2 || got[0] != "running" || got[1] != "unwritten" {
 		t.Fatal(got)
+	}
+}
+
+// A stored line is read by a closed schema. The path inside a workspace is the
+// one text of the owner's that the report carries.
+func TestNothingPlantedInAStoredLineLeaves(t *testing.T) {
+	in := input(t, "verified")
+	if in.Log == nil || len(in.Log.Lines) == 0 {
+		t.Fatal("no lines")
+	}
+	settings, err := document.Read(in.Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := Settings{Document: settings}.Labels()
+	stored := 0
+	for _, line := range in.Log.Lines {
+		var shape any
+		if err := json.Unmarshal(line, &shape); err != nil {
+			t.Fatal(err)
+		}
+		for _, spot := range spots(shape, nil) {
+			var mutated any
+			if err := json.Unmarshal(line, &mutated); err != nil {
+				t.Fatal(err)
+			}
+			set(mutated, spot, canary)
+			raw, err := json.Marshal(mutated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, ok := audit.Stored(raw, labels)
+			if !ok {
+				continue
+			}
+			stored++
+			for _, leak := range reported(t, &Operations{Entries: []audit.Entry{entry}}, Settings{}) {
+				if leak != ".operations.entries[].target.relativePath" {
+					t.Error(spot, leak)
+				}
+			}
+		}
+	}
+	if stored == 0 {
+		t.Fatal("no planted line was read")
+	}
+}
+
+// The counts of what was not recorded are read back from files. Only words of
+// Farol's own schema leave them, however a planted value is shaped.
+func TestOnlyTheSchemasWordsLeaveTheCounts(t *testing.T) {
+	rejected := func(kind string, issues ...audit.Issue) Operations {
+		return Operations{Counters: audit.Counters{RecentRejections: []audit.Rejection{{Kind: kind, Issues: issues}}}}
+	}
+	other := audit.Rejection{Kind: "unrecognized", Issues: []audit.Issue{{Path: "unrecognized", Code: "unrecognized"}}}
+	for _, planted := range []string{canary, "sk-live-abc123", "192.168.1.20", "mail.example.com", "ghp_abc123",
+		"target.sk-live-abc123", "target.ghp_abc123…", "custom.host", ""} {
+		operations := rejected(planted, audit.Issue{Path: planted, Code: planted})
+		if got := operations.Closed().Counters.RecentRejections; !reflect.DeepEqual(got, []audit.Rejection{other}) {
+			t.Error(planted, got)
+		}
+		if got := operations.Counters.RecentRejections[0].Kind; got != planted {
+			t.Error("changed what it was given", got)
+		}
+	}
+	known := []audit.Issue{{Path: "(root)", Code: "custom"}, {Path: "target.relativePath", Code: "invalid_type"},
+		{Path: "operationRef.operationId", Code: "invalid_format"}, {Path: "target.#.?", Code: "too_big"},
+		{Path: "executionFacts.groupCleanup…", Code: "invalid_value"}}
+	for _, kind := range []string{"general.update", "unparsed"} {
+		got := rejected(kind, known...).Closed().Counters.RecentRejections
+		if !reflect.DeepEqual(got, rejected(kind, known...).Counters.RecentRejections) {
+			t.Error(kind, got)
+		}
 	}
 }

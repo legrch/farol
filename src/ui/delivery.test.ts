@@ -87,6 +87,7 @@ describe("guarded edit delivery acknowledgement", () => {
       "WORKSPACE_MUTATION_CONFLICT",
       "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
       "WORKSPACE_MUTATION_NOT_ADMITTED",
+      "WORKSPACE_METADATA_NOT_KEPT",
     ]) {
       expect(
         workspaceEditToAcknowledge(observe, refused(code, operationId)),
@@ -136,6 +137,12 @@ describe("A6 unknown guarded-edit outcome message", () => {
     expect(message).toMatch(/\.farol-stage/u);
     // Content-free: no path of the owner's machine and no file content.
     expect(message).not.toMatch(/\/Users\/|~\/|README/u);
+  });
+
+  it("says that an edit that would lose metadata left the file alone", () => {
+    const message = workspaceEditRefusalMessage("WORKSPACE_METADATA_NOT_KEPT");
+    expect(message).toMatch(/not applied/u);
+    expect(message).toMatch(/untouched/u);
   });
 
   it("leaves every other refusal to its own sentence", () => {

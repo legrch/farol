@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../src/ui/update-block-message";
 import {
@@ -163,6 +164,95 @@ describe("the one predicate for an unresolved update outcome", () => {
       expect(updateBlockMessage(code)).not.toBe(
         updateBlockMessage("UPDATE_NOT_A_CODE"),
       );
+  });
+});
+
+describe("why a download stopped, and the one thing to do", () => {
+  const failed = (code: string, retryAt?: number) =>
+    updateResultMessage("failed", false, code, retryAt);
+  const retryAt = Date.UTC(2026, 11, 24, 12, 5);
+  const clock = new Date(retryAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  it.each([
+    ["UPDATE_INTERRUPTED", /connection .* stopped.*Check for updates again/u],
+    ["UPDATE_DOWNLOAD_TIMED_OUT", /15 minute limit.*faster connection/u],
+    ["UPDATE_RELEASE_WITHDRAWN", /no longer has.*Check for updates again/u],
+    ["UPDATE_CHECKSUM_MISMATCH", /removed and not installed/u],
+    ["UPDATE_DISK_FULL", /disk is full.*Free disk space/u],
+    ["UPDATE_STAGE_UNAVAILABLE", /update folder.*nothing was installed/u],
+  ])("says it for %s", (code, text) => {
+    expect(failed(code)).toMatch(text);
+    expect(failed(code)).not.toMatch(/did not finish|Check your connection/u);
+  });
+
+  it("says when GitHub's limit ends", () => {
+    for (const code of [
+      "UPDATE_RATE_LIMITED",
+      "UPDATE_ADOPTION_RATE_LIMITED",
+    ]) {
+      expect(failed(code, retryAt)).toMatch(/GitHub is limiting requests/u);
+      expect(failed(code, retryAt)).toContain(`after ${clock}`);
+      expect(failed(code)).not.toContain(clock);
+    }
+  });
+
+  // A check before the limit ends does nothing, so the named minute is never
+  // earlier than the limit's end.
+  it("names the first whole minute after GitHub's limit ends", () => {
+    const next = new Date(retryAt + 60_000).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    expect(failed("UPDATE_RATE_LIMITED", retryAt + 40_000)).toContain(
+      `after ${next}`,
+    );
+  });
+
+  it("claims no removal for a result that still needs recovery", () => {
+    expect(
+      updateResultMessage("failed", true, "UPDATE_CHECKSUM_MISMATCH"),
+    ).toMatch(/needs recovery/u);
+    expect(updateResultMessage("failed", true, "UPDATE_DISK_FULL")).toMatch(
+      /disk is full.*reopen Farol/u,
+    );
+  });
+});
+
+describe("what holds a ready update", () => {
+  const holds = [
+    "UPDATE_CONNECTOR_ACTIVE",
+    "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+    "UPDATE_BROWSER_BUSY",
+    "UPDATE_BROWSER_DRAFT",
+    "UPDATE_BROWSER_STATE_UNKNOWN",
+    "UPDATE_WORK_PENDING",
+    "UPDATE_RESTORE_NOT_READY",
+    "UPDATE_DISK_FULL",
+  ];
+
+  it("says a full disk stopped the check or the preparation", () => {
+    expect(updateBlockMessage("UPDATE_DISK_FULL")).toMatch(
+      /disk is full.*check or prepare/u,
+    );
+  });
+
+  it("has its own sentence for each", () => {
+    const messages = holds.map((code) => updateBlockMessage(code));
+    expect(new Set(messages).size).toBe(holds.length);
+    for (const message of messages)
+      expect(message).not.toBe(updateBlockMessage("UPDATE_NOT_A_CODE"));
+  });
+
+  it("promises to install by itself only when told it will", () => {
+    for (const code of holds) {
+      expect(updateHoldMessage(code, false)).toBe(updateBlockMessage(code));
+      expect(updateHoldMessage(code, true)).toBe(
+        `${updateBlockMessage(code)} Farol installs it by itself once this has passed.`,
+      );
+    }
   });
 });
 

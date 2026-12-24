@@ -84,6 +84,7 @@ function start(
   };
   const environment = readDesktopEnvironment({
     directory,
+    dialog: { showErrorBox: () => undefined },
     app: {
       commandLine: { getSwitchValue: () => "" },
       getPath(name) {
@@ -197,6 +198,7 @@ describe("desktop environment", () => {
     expect(() =>
       readDesktopEnvironment({
         directory: temporary("farol-environment-empty-"),
+        dialog: { showErrorBox: () => undefined },
         app: {
           commandLine: { getSwitchValue: () => "" },
           getPath: (name) => (calls.push(`get:${name}`), "/unused"),

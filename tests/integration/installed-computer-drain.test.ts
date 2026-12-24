@@ -8,10 +8,12 @@ import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/
 import type { HandoffRecord } from "../../src/modules/chat/app/service/codex";
 import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/mutations";
 import {
+  drainInstalledComputer,
   drainInstalledComputerWork,
   type ComputerUpdateDrainPorts,
 } from "../../src/apps/desktop/installed-computer-drain";
 import type { HandoffStatusResult } from "../../src/modules/chat/app/service/codex";
+import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
 const settled: HandoffStatusResult = {
   status: "known",
@@ -295,6 +297,30 @@ describe("physical update admission (disposable roots, no live endpoint)", () =>
     expect(await journal.updateTaskKeys()).toEqual([]);
     await journal.claimThread(key);
     expect(await journal.updateTaskKeys()).toEqual([key]);
+  });
+  // A failed or unproven check keeps the route the owner chose and moves the host
+  // generation past it. That route cannot read any task back.
+  it("asks for a drain of an issued task when the saved route is set aside", async () => {
+    const directory = await root();
+    const journal = new PrivateCodexHandoffJournal(
+      path.join(directory, "codex-task-journal"),
+    );
+    await journal.reserve(key, reservation);
+    await journal.claimThread(key);
+    const stopOwnedClients = vi.fn(async () => undefined);
+    await expect(
+      drainInstalledComputer({
+        root: directory,
+        settings: {
+          nativeHosts: { generation: 2, taskRoute: { hostGeneration: 1 } },
+        } as unknown as ProductSettings,
+        desktopWorkSettled: async () => true,
+        stillCurrent: () => true,
+        stopOwnedClients,
+        drained: (work) => work(),
+      }),
+    ).resolves.toEqual({ ok: false, code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN" });
+    expect(stopOwnedClients).not.toHaveBeenCalled();
   });
   it("returns issued handles for provider readback and refuses unacknowledged steer", async () => {
     const journal = new PrivateCodexHandoffJournal(

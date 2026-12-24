@@ -229,3 +229,46 @@ describe("backend lifecycle observation", () => {
     expect(log).toEqual(["record"]);
   });
 });
+
+describe("the ends kept for a support report", () => {
+  const closed = {
+    source: "go-backend",
+    phase: "active",
+    event: "child-close",
+    code: "backend_child_closed",
+    state: "observed",
+    exitCode: null,
+    signal: "SIGKILL",
+    forced: false,
+  } as const;
+
+  it("keeps the closed facts of the latest ends and no identity", () => {
+    const { reportOwnedBackendLifecycle, recentEnds } = build();
+    for (let n = 0; n < 20; n++)
+      reportOwnedBackendLifecycle({
+        ...closed,
+        exitCode: n,
+        hostLifetimeId: "host",
+        childLaunchId: "child",
+      });
+    // A tunnel that ends under an admitted Stop is that Stop, not a fault.
+    reportOwnedBackendLifecycle({
+      ...closed,
+      source: "connector-tunnel",
+      phase: "closing",
+      event: "exit",
+      code: "CONNECTOR_TUNNEL_EXIT",
+      runtimeGeneration: "g",
+    } as never);
+    const kept = recentEnds();
+    expect(kept).toHaveLength(16);
+    expect(kept.map((end) => end.exitCode)).toEqual(
+      Array.from({ length: 16 }, (_, n) => n + 4),
+    );
+    expect(kept[0]).toEqual({
+      ...closed,
+      exitCode: 4,
+      at: expect.stringMatching(/^\d{4}-.*Z$/u),
+    });
+  });
+});

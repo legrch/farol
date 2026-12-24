@@ -72,14 +72,32 @@ export async function prepareConnectorCheckDocument(
         | "binding-invalidated"
         | "temporary-navigation"
         | "temporary-readiness";
+      // The page's last answer was that nobody is signed in.
+      signedOut?: true;
     }
 > {
+  let signedOut = false;
+  // The wait's own reads, so that a refusal can say what the last one saw.
+  const watched: Parameters<typeof waitForConnectorCheckReadiness>[0] = {
+    open: () => route.open(),
+    observeSignInStatus: async () => {
+      const observed = await route.observeSignInStatus();
+      signedOut = observed.state === "signed_out";
+      return observed;
+    },
+    isCurrentSignInStatus: (observed) => route.isCurrentSignInStatus(observed),
+    hasPendingReadinessDocument: () => route.hasPendingReadinessDocument(),
+  };
+  const refused = <Stage extends string>(stage: Stage) => ({
+    ready: false as const,
+    stage,
+    ...(signedOut ? { signedOut: true as const } : {}),
+  });
   const bounded = { ...timing, deadlineAt: timing.now() + timing.timeoutMs };
-  if (!(await waitForConnectorCheckReadiness(route, current, bounded)))
-    return {
-      ready: false,
-      stage: current() ? "initial-readiness" : "binding-invalidated",
-    };
+  if (!(await waitForConnectorCheckReadiness(watched, current, bounded)))
+    return current()
+      ? refused("initial-readiness")
+      : { ready: false, stage: "binding-invalidated" };
   if (!current()) return { ready: false, stage: "binding-invalidated" };
   if (timing.now() >= bounded.deadlineAt)
     return { ready: false, stage: "initial-readiness" };
@@ -91,10 +109,9 @@ export async function prepareConnectorCheckDocument(
     ...timing,
     deadlineAt: timing.now() + timing.timeoutMs,
   };
-  return (await waitForConnectorCheckReadiness(route, current, temporaryBudget))
-    ? { ready: true }
-    : {
-        ready: false,
-        stage: current() ? "temporary-readiness" : "binding-invalidated",
-      };
+  if (await waitForConnectorCheckReadiness(watched, current, temporaryBudget))
+    return { ready: true };
+  return current()
+    ? refused("temporary-readiness")
+    : { ready: false, stage: "binding-invalidated" };
 }

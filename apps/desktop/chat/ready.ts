@@ -1,3 +1,4 @@
+import { refusedAnAddress } from "./harden";
 import { isChatGptPage } from "./policy";
 import type { ChatGptSignInBlockedDiagnostic } from "./signin";
 import {
@@ -51,6 +52,7 @@ export type ReadinessContents = Readonly<{
       isMainFrame: boolean,
     ) => void,
   ): unknown;
+  on(event: "did-stop-loading", listener: () => void): unknown;
   on(
     event: "did-navigate",
     listener: (event: unknown, url: string) => void,
@@ -119,6 +121,10 @@ export type ReadinessEvents = Readonly<{
   conversationUrl: () => void;
   blocked: (diagnostic: ChatGptSignInBlockedDiagnostic) => void;
   signInReturn: () => void;
+  // Another document took the page's place.
+  committed: () => void;
+  // The page's process is gone.
+  crashed: () => void;
   // The page died while the task was running: the outcome is unknown.
   taskOutcomeUnknown: () => void;
 }>;
@@ -186,7 +192,7 @@ function installWait() {
 /**
  * Registers the readiness, load-state and submission-gate listeners on the
  * route's contents, in this order: redirect, navigate, dom-ready, start,
- * fail, finish, console, in-page navigation, renderer gone. A full navigation
+ * fail, finish, console, in-page navigation, renderer gone, stopped. A full navigation
  * waits for its commit; a failure or a cancelled earlier navigation never
  * describes the successor's document; the submission gate is installed before
  * a finished load is trusted, and a gate that fails blocks the surface. An
@@ -204,6 +210,9 @@ export function trackRouteReadiness(
   // URL but never this one, so a late failure of the followed navigation still
   // ends the wait that a replacement install would otherwise claim.
   let followedNavigationUrl: string | null = null;
+  // What the page was before the navigation now awaited, which a navigation
+  // that brings no document leaves it as.
+  let before: Readonly<{ load: ReadinessLoad; failed: boolean }> | null = null;
   const wait = installWait();
   const trackNavigationUrl = (
     _event: unknown,
@@ -226,6 +235,8 @@ export function trackRouteReadiness(
       return;
     currentNavigationUrl = url;
     followedNavigationUrl = url;
+    before = null;
+    events.committed();
     // Electron emits did-navigate only for a committed non-error page.
     // Its commit supersedes failures from an earlier same-URL navigation.
     state.setLoadFailed(false);
@@ -259,6 +270,8 @@ export function trackRouteReadiness(
     if (!inPlace) {
       currentNavigationUrl = url;
       followedNavigationUrl = url;
+      if (!state.awaitingCommit())
+        before = { load: state.load(), failed: state.loadFailed() };
       state.setAwaitingCommit(true);
       wait.end();
     }
@@ -283,6 +296,7 @@ export function trackRouteReadiness(
         if (followedNavigationUrl !== null && url !== followedNavigationUrl)
           return;
         wait.end();
+        before = null;
         state.advanceDocument();
         state.setLoadFailed(true);
         state.setLoad("failed");
@@ -373,6 +387,8 @@ export function trackRouteReadiness(
   contents.on("render-process-gone", () => {
     if (!owns()) return;
     wait.end();
+    before = null;
+    events.crashed();
     if (activity.running() === true) {
       events.taskOutcomeUnknown();
     }
@@ -382,6 +398,23 @@ export function trackRouteReadiness(
     state.setLoad("failed");
     events.loadState("failed");
     surface.hide();
+  });
+  // A navigation that ends with no new document and no failure (a download, a
+  // refused redirect) leaves the old page as it was.
+  contents.on("did-stop-loading", () => {
+    if (
+      options.requireApp() ||
+      !owns() ||
+      !state.awaitingCommit() ||
+      before === null
+    )
+      return;
+    const { load, failed } = before;
+    before = null;
+    state.setAwaitingCommit(false);
+    state.setLoadFailed(failed);
+    state.setLoad(load);
+    events.loadState(load);
   });
 }
 
@@ -398,9 +431,14 @@ export type PopupContents = Readonly<{
     ) => void,
   ): unknown;
   on(
-    event: "did-finish-load" | "render-process-gone",
+    event:
+      | "did-navigate"
+      | "did-finish-load"
+      | "render-process-gone"
+      | "did-stop-loading",
     listener: () => void,
   ): unknown;
+  getURL(): string;
   on(
     event: "did-fail-load",
     listener: (
@@ -423,7 +461,7 @@ export type AdoptedPopup = Readonly<{
   isDestroyed: () => boolean;
   hide: () => void;
   destroy: () => void;
-  on(event: "closed", listener: () => void): unknown;
+  on(event: "closed" | "close", listener: () => void): unknown;
   once(event: "ready-to-show", listener: () => void): unknown;
 }>;
 
@@ -448,7 +486,55 @@ export type PopupAdoptionPorts<Popup> = Readonly<{
   requireApp: () => boolean;
   reconcile: (popup: Popup) => void;
   installGate: (popup: Popup) => Promise<"installed" | "failed" | "stale">;
+  // The popup could not be used and was closed.
+  failed?: () => void;
 }>;
+
+// How long a popup may take to show its first page.
+const POPUP_ANSWER_MS = 30_000;
+
+// Closes a popup that failed to load, lost its process, stayed blank or never
+// answered, and says so. One the owner or the page is closing says nothing,
+// and neither does one left blank by a refused address: that is already said.
+function closeUnusable(popup: AdoptedPopup, failed: () => void): void {
+  let closing = false;
+  // The main-frame navigation now under way: an older one failing late is no
+  // failure of this popup.
+  let current: string | null = null;
+  const contents = popup.webContents;
+  const fail = () => {
+    if (closing || popup.isDestroyed()) return;
+    clearTimeout(timer);
+    const said = refusedAnAddress(contents);
+    popup.destroy();
+    if (!said) failed();
+  };
+  const timer = setTimeout(fail, POPUP_ANSWER_MS);
+  const answered = () => clearTimeout(timer);
+  popup.on("close", () => {
+    closing = true;
+    answered();
+  });
+  popup.on("closed", answered);
+  contents.on("did-navigate", answered);
+  contents.on("did-start-navigation", (_event, url, inPlace, isMainFrame) => {
+    if (isMainFrame && !inPlace) current = url;
+  });
+  contents.on("did-redirect-navigation", (_event, url, _in, isMainFrame) => {
+    if (isMainFrame) current = url;
+  });
+  contents.on(
+    "did-fail-load",
+    (_event, code, _description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      if (current === null || url === current) fail();
+    },
+  );
+  contents.on("render-process-gone", fail);
+  contents.on("did-stop-loading", () => {
+    if (!popup.isDestroyed() && contents.getURL() === "") fail();
+  });
+}
 
 /**
  * Takes a popup the page opened into the route's books and hardens it. With a
@@ -464,6 +550,8 @@ export function adoptPopupWindow<Popup extends AdoptedPopup>(
   books.add(popup);
   books.resetGeneration(popup);
   ports.harden(popup);
+  // A protected surface has its own rule for a popup that fails.
+  if (ports.failed && !ports.requireApp()) closeUnusable(popup, ports.failed);
   popup.on("closed", () => {
     books.release(popup);
   });

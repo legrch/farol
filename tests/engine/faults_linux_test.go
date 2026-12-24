@@ -514,7 +514,7 @@ func failed(t *testing.T, f flow, base reference, at step, how failure) {
 	here := c.again(e)
 	held := c.made()
 	e.kill(t)
-	next := fx.spawn(t)
+	next := fx.launch(t)
 	if !next.shake() {
 		left := next.left()
 		if strings.Contains(left, "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE") {
@@ -699,7 +699,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(&one.at, one.how)
-		e := fx.spawn(t)
+		e := fx.launch(t)
 		answered := e.shake()
 		if _, fired := faults.disarm(); !fired {
 			unreached.add("first start: " + one.at.String())
@@ -719,7 +719,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		// opens: the desktop asks to create only as it makes the profile.
 		if !answered {
 			t.Logf("the engine left: %s", e.left())
-			e = fx.spawn(t)
+			e = fx.launch(t)
 			if !e.shake() {
 				left := e.left()
 				for _, refusal := range []string{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "FRESH_SESSION_CLAIM_UNCONFIRMED"} {
@@ -769,7 +769,7 @@ func (e *engine) left() string {
 // shake completes the handshake of an engine that may not come up.
 func (e *engine) shake() bool {
 	e.t.Helper()
-	body, err := json.Marshal(e.hello())
+	body, err := json.Marshal(greeting())
 	must(e.t, err)
 	e.count++
 	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(e.count),

@@ -10,6 +10,10 @@ type AuditRead struct {
 	Corrupt  int64
 	// Incomplete means a current segment could not be read to its end.
 	Incomplete bool
+	// Undamaged names, where lines cannot be read, the entries written after
+	// the last of them: nothing written later about one of these is in such a
+	// line.
+	Undamaged map[string]bool
 }
 
 // Audit is the one writer of the operations directory. A failed write may have

@@ -40,7 +40,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 			case original != nil && current == original && original.cancelling:
 				waiting, done = true, original.cancelDone
 			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
-				original.cancelUnknown || original.collectionErr != nil || original.service == nil || cmd.Capture == nil:
+				original.cancelUnknown || original.collectionErr != nil || !original.HasService() || cmd.Capture == nil:
 				err = refuse("PROCESS_UNAVAILABLE")
 			case original.capturing || original.publishAttempted:
 				err = refuse("PROCESS_RESULT_ATTEMPT_CONSUMED")
@@ -108,6 +108,9 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 	if err != nil {
 		return nil, err
 	}
+	if c.d.Outputs != nil {
+		go c.release(original, operation, digest, *result)
+	}
 	return &RetainResult{Digest: digest}, nil
 }
 
@@ -116,7 +119,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 // another Wait. The backend lifetime survives a request timeout and connector
 // replacement. No external READ, authority renewal, polling or automatic
 // cancellation occurs.
-func (c *Connector) collect(p *Attempt, operation string) {
+func (c *Connector) collect(p *Attempt, service *Service, operation string) {
 	var err error
 	defer c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
@@ -128,12 +131,13 @@ func (c *Connector) collect(p *Attempt, operation string) {
 		}
 		close(p.collectionDone)
 	})
-	if _, err = p.service.WaitForCompletion(c.d.Lifetime, WaitForCompletionCommand{}); err != nil {
+	// The engine is passed in: a publication by another owner releases it.
+	if _, err = service.WaitForCompletion(c.d.Lifetime, WaitForCompletionCommand{}); err != nil {
 		return
 	}
 	// Claiming capture waits an original in-flight cancel ACK under the same
 	// ledger transition; there is no gap in which a new cancel can slip past it.
-	_, err = c.Retain(c.d.Lifetime, RetainCommand{OperationID: operation, Attempt: p, Capture: p.service.capture})
+	_, err = c.Retain(c.d.Lifetime, RetainCommand{OperationID: operation, Attempt: p, Capture: service.capture})
 }
 
 // capture is CaptureOwnedTerminal behind RetainCommand's Capture port. A

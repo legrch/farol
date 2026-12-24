@@ -1,11 +1,33 @@
 import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
 
+const connect = "Use Connect this Mac in Setup, then choose Full check again.";
+const reopen = "Quit and reopen Farol, then choose Full check again.";
+// What stopped a Full check, and the one thing to do about it.
+const causes: Readonly<Record<string, string>> = {
+  CHATGPT_TASK_RESULT_UNREAD:
+    "the result of an earlier ChatGPT task was never read. Clear it, then choose Full check again.",
+  CHATGPT_TASK_IN_PROGRESS:
+    "another ChatGPT task or check is still running. Try again when it finishes.",
+  CONNECTION_CHECK_RUNTIME_NOT_RUNNING: `the connection to this Mac is not running. ${connect}`,
+  CONNECTION_CHECK_CONNECTOR_NOT_SET_UP: `this Mac is not set up for ChatGPT yet. ${connect}`,
+  CONNECTOR_APP_TARGET_REQUIRED:
+    "no ChatGPT app is chosen yet. Add your app in Setup, then choose Full check again.",
+  CONNECTION_CHECK_SETUP_UNRESOLVED:
+    "a Setup step has an unconfirmed outcome. Resolve it in Setup first.",
+  CHATGPT_ROUTE_UNAVAILABLE:
+    "the ChatGPT page was not on screen. Open the ChatGPT page, then choose Full check again.",
+  CONNECTOR_APP_VERIFICATION_STATE_CHANGED:
+    "the page or the connection changed while it was being prepared. Choose Full check again.",
+  CONNECTOR_APP_VERIFICATION_NOT_READY:
+    "tunnel, runtime or app prerequisites are not ready. Connected alone is not enough if the ChatGPT page or runtime is missing.",
+  CHATGPT_TASK_JOURNAL_FAILED: `Farol could not record it. ${reopen}`,
+  SETTINGS_UNAVAILABLE: `Farol could not read its settings. ${reopen}`,
+};
+
 // A refused Full check sent nothing, so the owner can simply run it again.
 export function fullCheckNotSent(code: string | null | undefined): string {
-  if (code === "CHATGPT_TASK_IN_PROGRESS")
-    return "Full check was not sent: another ChatGPT task or check is still running. Try again when it finishes.";
-  if (code === "CONNECTOR_APP_VERIFICATION_NOT_READY")
-    return "Full check was not sent: tunnel, runtime or app prerequisites are not ready. Connected alone is not enough if the ChatGPT page or runtime is missing.";
+  const cause = code && Object.hasOwn(causes, code) ? causes[code] : undefined;
+  if (cause) return `Full check was not sent: ${cause}`;
   const remedy = chatGptPreSubmitRemedy(code ?? null);
   return remedy
     ? `Full check was not sent. ${remedy}`

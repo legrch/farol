@@ -186,10 +186,10 @@ func (s *Service) uncertain(ctx context.Context, original Transport, epoch conne
 		!s.claim(epoch, original.key()) {
 		return false
 	}
-	recorded := s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
+	recorded := run.note(s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
 		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
-	}, s.deps.Now())
+	}, s.deps.Now()))
 	if recorded.Status != Done {
 		s.lose()
 		return false

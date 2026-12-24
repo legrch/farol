@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { setupStepCheck } from "./setup-gate";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 import { engineDown } from "../../pkg/ipc/runtime";
+import { connectorAppTested } from "../../pkg/product-settings/connector-app-selection";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
@@ -88,6 +89,14 @@ export function SetupNavigation({
 export function Setup({ snapshot, facade, onInputsChanged }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const step = visibleSetupSection(snapshot.destination.setupStep);
+  // A step moved to is read from its title.
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
   const [inputsChanged, setInputsChanged] = useState(false);
   useEffect(() => () => onInputsChanged?.(false), [onInputsChanged]);
   const changed = useRef(false);
@@ -126,6 +135,9 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
       inputsChanged && (step === "connection" || step === "attachment"),
       local,
     ).allowed;
+  const dimmed =
+    !checklist.completed &&
+    (!passed || (step === "attachment" && !checklist.ready));
   return (
     <div ref={root} className="setup-page setup-wizard" data-setup-step={step}>
       <SetupNavigation
@@ -135,7 +147,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
         onNavigate={navigateToStep}
       />
       <header className="setup-wizard-intro">
-        <h1>
+        <h1 ref={title} tabIndex={-1}>
           {step === "overview" && (checklist.completed || completedCount > 0)
             ? "Your setup"
             : context[step].title}
@@ -177,7 +189,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                   type="button"
                   className="setup-overview-step"
                   aria-label={entry.label}
-                  aria-describedby={`setup-overview-${entry.step}-status`}
+                  aria-describedby={`setup-overview-${entry.step}-state setup-overview-${entry.step}-status`}
                   onClick={() => navigateToStep(entry.step)}
                 >
                   <span className="setup-overview-marker" aria-hidden="true">
@@ -194,7 +206,14 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                             signin: "Sign-in completed during setup",
                             folders: "Workspaces selected during setup",
                             connection: "Mac connected during setup",
-                            attachment: "App added and tested in ChatGPT",
+                            attachment:
+                              snapshot.configuration?.status === "ready" &&
+                              connectorAppTested(
+                                snapshot.configuration.settings.connectors
+                                  .secureMcp,
+                              )
+                                ? "App added and tested in ChatGPT"
+                                : "App added in ChatGPT",
                           }[entry.step]
                         : entry.liveState === "verified"
                           ? {
@@ -217,7 +236,10 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                                 }[entry.step]}
                     </span>
                   </span>
-                  <span className="setup-overview-state">
+                  <span
+                    className="setup-overview-state"
+                    id={`setup-overview-${entry.step}-state`}
+                  >
                     {checklist.completed
                       ? "Completed"
                       : entry.liveState === "verified"
@@ -299,9 +321,15 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             <button
               type="button"
               className="primary"
-              disabled={
-                !checklist.completed &&
-                (!passed || (step === "attachment" && !checklist.ready))
+              disabled={dimmed}
+              aria-describedby={
+                !dimmed
+                  ? undefined
+                  : engineDown(snapshot.engine)
+                    ? "engine-notice"
+                    : step === "attachment"
+                      ? "setup-test-blocked"
+                      : "setup-gate-cause"
               }
               onClick={async () => {
                 const latest = facade.getSnapshot();
