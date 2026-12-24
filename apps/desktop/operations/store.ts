@@ -243,25 +243,26 @@ export class OperationsStore implements OperationsRecorder {
     )?.label;
   }
   /** The owner index as the log holds it, for a process that does not tell it.
-   * Unanswered leaves all workspace names unresolved. */
+   * Unanswered keeps the names known, so none before the first answer. */
   async loadWorkspaceLabels(deadlineMs = 100, refresh = false): Promise<void> {
     const sequence = refresh ? ++this.labelRefreshSequence : 0;
-    const labels = await this.within(this.readLabels(), deadlineMs, []);
+    const labels = await this.within(this.readLabels(), deadlineMs, undefined);
     if (refresh) {
-      if (sequence === this.labelRefreshSequence && !this.closed)
+      if (labels && sequence === this.labelRefreshSequence && !this.closed)
         this.currentLabels = labels;
     } else this.currentLabels ??= labels;
   }
-  private async readLabels(): Promise<Labels> {
+  /** Undefined where the log did not answer: not the same as no workspaces. */
+  private async readLabels(): Promise<Labels | undefined> {
     try {
       const outcome = await this.call("operation.log.labels", {});
-      if (outcome.status !== "ok") return [];
+      if (outcome.status !== "ok") return undefined;
       const { workspaces } = outcome.data as unknown as {
         workspaces: readonly { id: string; label: string }[];
       };
       return workspaces.map(({ id, label }) => ({ workspaceId: id, label }));
     } catch {
-      return [];
+      return undefined;
     }
   }
   private async within<T>(

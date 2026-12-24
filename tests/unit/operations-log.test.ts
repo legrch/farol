@@ -1831,6 +1831,22 @@ it("bounds label loading when the log stalls", async () => {
     release.resolve();
   }
 });
+it.each(["late", "refused"])(
+  "keeps the names it knows when a refresh is %s",
+  async (mode) => {
+    const { store, log } = setup();
+    store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
+    expect(await store.flush(5000)).toBe(true);
+    log.intercept = (method) =>
+      method !== "operation.log.labels"
+        ? undefined
+        : mode === "late"
+          ? new Promise(() => {})
+          : Promise.reject(new Error("no log"));
+    await store.loadWorkspaceLabels(10, true);
+    expect(store.workspaceLabel("w")).toBe("Docs");
+  },
+);
 it("does not let an older MCP label refresh replace a newer owner update", async () => {
   const { store } = setup();
   let finish!: (labels: OperationWorkspaceLabels) => void;
