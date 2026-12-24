@@ -241,20 +241,6 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 	}
 }
 
-// quits ends the engine as the desktop quits.
-func (e *engine) quits(client tunnel) {
-	t := e.t
-	t.Helper()
-	e.push(client, true)
-	until := deadline()
-	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
-	if stopped.Status != "done" {
-		t.Fatalf("Quit's stop: %s %s", stopped.Status, value(stopped.Code))
-	}
-	e.stop(t)
-}
-
 // The launch never connects over folders that a Stop nobody finished was taking
 // away, however cleanly the runs before it ended. The owner's own Start does,
 // and the launch after it resumes as before.

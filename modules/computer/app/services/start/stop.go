@@ -174,12 +174,6 @@ func (s *Service) stopClear(ctx context.Context) bool {
 	return err == nil && !ledger.Pending()
 }
 
-// stopFinished reports that no original stop was left without an end.
-func (s *Service) stopFinished(ctx context.Context) bool {
-	ledger, err := s.deps.Stops.Status(ctx)
-	return err == nil && !ledger.Unfinished()
-}
-
 // confirmed reports that no Stop awaits its confirmation: none of this process,
 // and none the lifecycle marks. One that cannot be read does.
 func (s *Service) confirmed(ctx context.Context) bool {

@@ -26,7 +26,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge", "forget-stop"}
+		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -43,7 +43,7 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 		w.answers["original-stop"] = "released"
 		outcome := run(t, s, command)
 		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
-			!slices.Equal(w.calls(), []string{"original-stop", "original-stop"}) {
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}
@@ -57,6 +57,10 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 	w.answers["original-stop"] = "released"
 	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || !w.called("forget-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || w.called("forget-stop") {
+		t.Fatal("nothing was left, and something was given up", w.calls())
 	}
 	w, s = newWorld(t, "stopped")
 	w.answers["original-stop"], w.answers["verify"] = "released", "fail"

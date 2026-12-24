@@ -190,13 +190,15 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	// An original stop can be pending before any record of a change: no start
 	// crosses it.
-	if !s.stopClear(a.kept) {
+	stops, err := deps.Stops.Status(a.kept)
+	if err != nil || stops.Pending() {
 		return a.end(connector.RefusedAuthority)
 	}
-	// A released Stop binds no owner. The change it cut short was his: whether
-	// the connector runs over what it left, nothing but his own start decides.
-	owner := !resume && a.from == nil
-	if !owner && !s.stopFinished(a.kept) {
+	// Unfinished and not pending is released: it binds no owner. The change it
+	// cut short was his, and whether the connector runs over what it left,
+	// nothing but his own start decides.
+	released := stops.Unfinished()
+	if released && (resume || a.from != nil) {
 		return a.end(connector.RefusedStopUnconfirmed)
 	}
 	if !a.permitted() {
@@ -279,7 +281,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		return a.end(connector.RefusedConfigure)
 	}
 	outcome := a.launch(held, resume)
-	if owner && outcome.Status == Done {
+	if released && outcome.Status == Done {
 		// A write that fails closes the store; the entry then stays.
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
 	}
