@@ -388,6 +388,9 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 // Reread answers the file, which here is what is held.
 func (d *desktop) Reread(ctx context.Context) *document.Object { return d.Current(ctx) }
 
+// Owed: no write of this script left an approval unpublished.
+func (d *desktop) Owed(context.Context) bool { return false }
+
 func (d *desktop) RecordDrained(context.Context) capability.Recorded {
 	_, reply := d.answer("record", d.script.Record, "ok")
 	d.note("record-drained")

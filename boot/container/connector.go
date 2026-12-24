@@ -106,7 +106,8 @@ func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
 		return err
 	}
-	if err := desktop.Owned(r.connection, closeConnection)(); err != nil {
+	err := desktop.Owned(r.connection, closeConnection)()
+	if err != nil {
 		return err
 	}
 	return desktop.Owned(r.document, (*policydesktop.Document).StopRestores)()
