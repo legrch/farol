@@ -43,8 +43,11 @@ type filesystemOperation struct {
 func filesystemStored(op repo.Operation) filesystemOperation {
 	return filesystemOperation{Reservation: op.Reservation, Events: op.Events, Intent: op.Intent, Lineage: op.Lineage, Receipt: op.Receipt, Settled: op.Settled}
 }
+
+// operation is the only way of a stored receipt out of the journal, so no reader
+// can take one that is never known for a refusal.
 func (o filesystemOperation) operation() repo.Operation {
-	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt, Settled: o.Settled}
+	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
 }
 
 type filesystemEnvelope struct {

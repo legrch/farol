@@ -1,9 +1,53 @@
 # Task handoff
 
 The `handoff` application service lets the participant of a granted connector see
-the owner's coding tasks that no Chat turn started, and start one. It adds no
-store and no provider engine: tasks, operations and receipts are those of the
-Task journal. No composition builds it yet, so no released method reaches it.
+the owner's coding tasks that no Chat turn started, start one, steer it, follow
+it up and stop it. It adds no store and no provider engine: tasks, operations and
+receipts are those of the Task journal. Composition builds it only where a launch
+turns it on, and no launch can yet: there is no flag and no setting for it.
+
+## Where it is composed
+
+A launch with the selected Codex read carries the two rights of the handoff,
+`see` and `control`. Both are off. Without `see` no connector method is
+registered; a call answers `capability_unavailable`. The owner's own methods are
+registered on the host pipe with every such launch, and are told under
+[The owner](#the-owner).
+
+- The connector's methods are registered on a connector slot only, never on the
+  host pipe.
+  `see` registers catalogue, list, status, result and operation; `control` adds
+  create, message, continue and stop.
+- Every call takes a lease of its slot and asks that the slot still has a
+  publication, before the operation, inside it and again before the answer. A
+  change asks the publication before it reads the grant, and takes a write lease
+  unless the granted sandbox is known to be `read-only`.
+- The grant is read from the live publication on each call. An approval policy
+  other than `untrusted` or `on-request` gives no grant.
+- What the grant offers follows what the publication proves. Create needs the
+  proof that Codex gives back the message ID it was sent
+  (`codex-message-schema/v1`), continue needs that and the follow-up proof, stop
+  needs the interrupt proof, and a message needs nothing beyond the grant. No
+  publication carries the message ID proof or the interrupt proof today, so as
+  composed now create, continue and stop are unavailable.
+- Codex gets the lease less two seconds: a change that would be sent later is
+  refused, and a look that takes longer leaves the answer to the journal.
+- The selected read and the handoff share one Task lifetime and one scratch
+  directory, so the journal is opened once. It opens on the first call of either.
+- At the end of a run and before retirement the selected read takes no more
+  reads, then the handoff takes no more calls. It waits up to five seconds for a
+  change under way, ends the lifetime, which cuts the reads, and joins every
+  call, all within nine seconds. Then the selected read ends and lets go of the
+  scratch, and only then the publication is withdrawn and the connector shut
+  down.
+- What did not end or return in time leaves the end unknown, and so does an
+  opening that was not plainly refused. The scratch is then not released. A call
+  that meets such an opening answers `TASK_OUTCOME_UNKNOWN`.
+
+The answer to a change follows its receipt: `outcome_unknown` answers `unknown`
+and a refused receipt `refused`, both with the data. A caller that lost its lease
+or publication during a call gets no data; a change that ran answers
+`TASK_OUTCOME_UNKNOWN`, whatever it met, or `TASK_OPERATION_IN_PROGRESS`.
 
 ## Words
 
@@ -15,6 +59,7 @@ Task journal. No composition builds it yet, so no released method reaches it.
   current turn.
 - **Accepted:** the intent is in the journal. **Started:** Codex answered with a
   turn. The two are never the same field.
+- **Pending:** the action whose outcome is not known. A task has one at most.
 
 ## Who sees what
 
@@ -35,8 +80,9 @@ under the grant alone.
 
 One thing is told across grants. A create is refused with `TASK_PROJECT_BUSY`
 while a task writes to the same folder, or may, whoever started it. The journal
-checks that in the update that stores the create. The refusal names no task. A
-Chat does not ask the same: it can start a task in a folder that is busy.
+checks that in the update that stores the create, and the same for a continue.
+The refusal names no task. A Chat does not ask the same: it can start a task in a
+folder that is busy.
 
 ## What is seen now
 
@@ -45,26 +91,152 @@ was stored last: Codex did not answer, or another call was observing or changing
 a task at that moment. A list always comes from the journal. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 
+## What an ended turn reported
+
+A status that asks for evidence also reads what Codex stored of the turn that its
+`reference` names, once that turn is seen to have ended and no outcome is
+pending. It carries the exit codes of command items, the names of changed files
+under the project folder, counts, and the gaps.
+
+All of it is **as Codex reported it**, which is what `reportedCommands`,
+`reportedExitCode` and `reportedPaths` say. Farol has seen no process exit and
+looks at no file. Paths are never all that changed: a command writes files too,
+and `failedFileChangeCount` counts file changes marked failed, some of whose
+files may have been written and none of whose names are given.
+
+The read is slow and opens a connection to Codex of its own, so a status does it
+only when asked, and then says in `evidenceState` what became of it:
+
+- `read`: `evidence` is there.
+- `unreadable`: the turn ended and what it reported could not be read now. This
+  is never that the turn did nothing.
+- `turn_not_seen_ended`: nothing was read, for no end of the turn is seen.
+
+One evidence read runs at a time, and another is told `unreadable` at once. The
+read takes at most three quarters of the call's time that the close of its
+connection leaves, and is not started with less than a second, so that the status
+itself is still answered. A connection that does not close ends evidence reads
+until Farol restarts. It needs the Codex message witness. The rules of what is
+given and dropped are those of
+[the Codex client](infra/clients/codex.md).
+
 ## Lost answers
 
 An operation is claimed for one call at a time; a second call meanwhile gets
 `TASK_OPERATION_IN_PROGRESS`. A stored operation answers with its receipt, in
 this engine run or a later one, and is never sent again. The same ID with another
-project or message is `TASK_OPERATION_CONFLICT`. A journal that cannot be read answers
-`TASK_OUTCOME_UNKNOWN`.
+project, task or message is `TASK_OPERATION_CONFLICT`. A journal that cannot be
+read answers `TASK_OUTCOME_UNKNOWN`, and so does the repeat of a stored operation
+that cannot be checked or shown because the grant or Codex has changed.
 
-A create whose answer was lost stays pending, and keeps its folder busy. Look in
-Codex to see what became of it. Nothing here settles it yet.
+Farol asks the caller and the grant once more right before it writes to Codex. A
+create or a continue that it keeps back there is refused with `TASK_NOT_SENT`: no
+byte of the turn left, so the folder and the task are free again. A create may
+leave an empty Codex thread, which nothing names any more. From the first byte on
+an answer that does not come is unknown. A message or a stop that is kept back
+there is unknown too.
+
+A pending operation is settled by reading Codex. Status, result and every new
+change do that first; a list and an operation read do not. The reading ends with
+the call that asked. A connection that was lost is replaced and asked once more.
+Only what is certain is stored:
+
+| Lost answer      | What is read                        | Outcome                          |
+| ---------------- | ----------------------------------- | -------------------------------- |
+| create           | no thread was recorded              | refused, `TASK_TURN_NOT_STARTED` |
+| create, continue | its recorded turn                   | known                            |
+| create, continue | exactly one newer turn, with its ID | known                            |
+| create, continue | anything else                       | stays pending                    |
+| message, stop    | the acknowledgement was recorded    | known                            |
+| message, stop    | the turn runs                       | stays pending                    |
+| message          | the turn has ended                  | never known                      |
+| stop             | the turn was interrupted            | known                            |
+| stop             | the turn ended otherwise            | never known                      |
+
+A thread is recorded before a turn is asked for in it, so no thread means no
+turn. A send names its message with its operation ID, and Codex gives that ID
+back with the turn. A turn without it may be the owner's. A next continue has
+another operation ID, so no ID names two messages.
+
+A thread that shows no newer turn proves nothing: Codex may still run what it
+took. Such a create or continue stays pending, is never sent again and keeps its
+folder. Status says so with three fields: `Pending` names it, the task is not
+`Observed`, and no action is offered. It is settled by the first status that
+finds the turn. If the request was lost on its way to Codex, nothing ends the
+wait today: the journal does not store when an intent was written, so a restart
+of the machine proves nothing either.
+
+**Never known** is told as an unknown outcome with the code
+`TASK_OUTCOME_NEVER_KNOWN`. A turn that completed says nothing of its lost stop:
+Codex may have taken it. Whether the turn has ended is told apart. Asking again
+brings no other answer, and nothing is sent again. The journal stores it as a
+refusal, and `Receipt.Told` in the domain is the one place that translates it.
 
 A create also names the Git revision the caller saw. Another one is refused with
 `TASK_REVISION_CHANGED`. This is a check at one moment, not a lock. The revision
 is not stored, so a repeat is answered whatever revision it names.
 
-## Not built yet
+## Message, continue and stop
 
-Message, continue, stop, and settling a lost answer by reading Codex. The
-lifetime already accepts these actions at its write boundary.
+Each names the dispatch the caller saw; another one is `TASK_DISPATCH_CHANGED`.
+What the status does not offer is `TASK_STATE_REFUSED`. A message steers the
+running turn, in the engine run that started it and while no outcome of the task
+was lost in that run. A message or a stop that is refused before it is stored
+costs the turn nothing. A continue starts the next turn after one that completed,
+failed or was interrupted, in any run.
+
+A stop is three facts:
+
+- **Requested:** the stop is in the journal. The turn takes no message any more,
+  also when Codex refuses the stop.
+- **Acknowledged:** the receipt is known. Codex took the stop; the turn may still
+  run.
+- **Ended:** the turn was seen to have ended. It may have completed before the
+  stop reached it.
+
+A turn that is seen to run can be stopped after a restart, without the client
+that started it, and while the outcome of a message or an earlier stop is not
+known. That one is never known then. An acknowledged stop is not sent a second
+time. A turn that is not known cannot be stopped here. A journal that cannot tell
+whether its last write arrived takes no stop until the engine is started again.
+
+## The owner
+
+The owner of the tasks has two methods on the host pipe, `task.owner.list` and
+`task.owner.stop`. They ask no right, lease or publication of a slot, and the
+connector cannot be configured with either.
+
+- **List** reads the journal and asks no provider. It has every task of the owner
+  that has no Chat parent, whatever folder or model is granted now, at most 50:
+  those that may be at work first, then the last heard of. A row has the folder
+  the task writes to, `startedAt`, `seenAt` and `canStop`.
+- **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
+  new operation ID for every press. It is the stop described above, with the same
+  proofs of the task and the same rules for a lost answer. A stop that is stored
+  is never told as refused and never sent again.
+
+`startedAt` and `seenAt` are the first and last reports of Codex that the journal
+retains. It stores no other time, so either may be missing, and rows without one
+come last in the order of their IDs.
+
+A stop still needs a way to Codex, which `HandoffOwners` gives. It is no
+permission. As composed, it is the live publication under both rights, so there
+is one only while a current route names the folder, model and policy of the task
+and carries the interrupt proof. After the route expires or is withdrawn
+`canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 
 The desktop window has a switch for each approved folder and a list of started
-tasks behind a typed port, `apps/desktop/window/handoff.ts`. No build lends that
-port, so the window shows none of it.
+tasks behind a typed port, `apps/desktop/window/handoff.ts`. Its list and stop
+are those two methods; the switch has no method yet. No build lends the port, so
+the window shows none of it.
+
+## Not built yet
+
+- A way to Codex for the owner's stop that outlives the route: a verified
+  selection of the task's binding and the interrupt proof for it, without a
+  publication.
+- A stored time of a task, so that the list is in the order of creation.
+- An end for a create or a continue that was lost on its way to Codex, as told
+  under Lost answers.
+- A way for the proofs of the message ID and of the interrupt to reach a
+  publication. Until then the grant offers neither a start nor a stop.

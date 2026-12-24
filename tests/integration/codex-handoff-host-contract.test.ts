@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  inspectCodexMessageHostContract,
   inspectCodexTaskTitleHostContract,
   inspectCodexProjectTasksHostContract,
 } from "../../apps/desktop/provider/contract";
@@ -1089,4 +1090,84 @@ describe("independent completed-parent follow-up schema witness", () => {
     );
     expect(version.schemaSha256).not.toBe(after.schemaSha256);
   });
+});
+
+const noClientMessageId = async (root: string) => {
+  await changeSchema(root, "v2/TurnStartParams.json", (schema) => {
+    delete schema.properties.clientUserMessageId;
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    delete schema.definitions.TurnStartParams.properties.clientUserMessageId;
+  });
+};
+const noClientId = (root: string) =>
+  changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
+    for (const variant of schema.definitions.ThreadItem.oneOf)
+      delete variant.properties.clientId;
+  });
+
+/** A follow-up host that also takes a client message ID and gives it back. */
+async function messageSchemaRoot(): Promise<string> {
+  const root = await followupSchemaRoot();
+  await changeSchema(root, "v2/TurnStartParams.json", (schema) => {
+    schema.properties.clientUserMessageId = optional("string");
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    schema.definitions.TurnStartParams.properties.clientUserMessageId =
+      optional("string");
+  });
+  await changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
+    schema.definitions.ThreadItem.oneOf.push({
+      type: "object",
+      required: ["id", "type"],
+      properties: {
+        id: typed("string"),
+        type: { type: "string", enum: ["userMessage"] },
+        clientId: optional("string"),
+      },
+    });
+  });
+  return root;
+}
+
+describe("independent lost-start message schema witness", () => {
+  it("names a separate digest bound to the baseline snapshot", async () => {
+    const root = await messageSchemaRoot();
+    const base = await inspectCodexHandoffHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    const witness = await inspectCodexMessageHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    expect(witness).toEqual({
+      kind: "codex-message-schema/v1",
+      protocol: "codex-app-server/v2",
+      baseSchemaSha256: base.schemaSha256,
+      schemaSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    });
+    expect(witness.schemaSha256).not.toBe(base.schemaSha256);
+  });
+
+  it.each([
+    ["neither field", [noClientMessageId, noClientId]],
+    ["a turn start that takes no client message ID", [noClientMessageId]],
+    ["a user message that gives none back", [noClientId]],
+  ])(
+    "keeps handoff and follow-up and refuses only itself for %s",
+    async (_name, without) => {
+      const root = await messageSchemaRoot();
+      for (const drop of without) await drop(root);
+      await expect(
+        inspectCodexHandoffHostContract(root, "codex-cli 0.200.0"),
+      ).resolves.toMatchObject({ projectBoundCreateStatus: true });
+      await expect(
+        inspectCodexFollowupHostContract(root, "codex-cli 0.200.0"),
+      ).resolves.toMatchObject({ kind: "codex-followup-schema/v1" });
+      await expect(
+        inspectCodexMessageHostContract(root, "codex-cli 0.200.0"),
+      ).rejects.toThrow("CODEX_HOST_MESSAGE_UNAVAILABLE");
+    },
+  );
 });

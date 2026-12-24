@@ -129,6 +129,7 @@ function reply(method: string, body: Body, sent: string | undefined): object {
         reference: receipt.reference,
         capabilities,
         mayNeedApproval: true,
+        observed: true,
       };
     case "task.handoff.result":
       return {
@@ -136,6 +137,7 @@ function reply(method: string, body: Body, sent: string | undefined): object {
         dispatchId: body.dispatchId,
         lifecycle: "completed",
         retained: true,
+        observed: true,
         text: "PRIVATE result",
       };
     case "task.handoff.operation":
@@ -475,6 +477,48 @@ it.each([
       selected.coding.find((tool) => tool.name === "coding_task_status")!
         .description,
     ).toContain("resultUnavailable");
+  },
+);
+
+const evidence = {
+  reportedCommands: [{ reportedExitCode: 0 }, {}],
+  commandCount: 2,
+  reportedPaths: [{ path: "src/a.ts" }],
+  unnamedPathCount: 0,
+  fileChangeCount: 1,
+  failedFileChangeCount: 0,
+  otherCount: 0,
+  gaps: [{ kind: "history_completeness" }],
+};
+
+it.each([
+  { evidenceState: "read", evidence },
+  { evidenceState: "unreadable" },
+  { evidenceState: "turn_not_seen_ended" },
+])(
+  "asks for evidence only when asked and passes on that it was $evidenceState",
+  async (told) => {
+    const selected = await mcp(every, (out, sent) => {
+      if (sent.body.includeEvidence)
+        Object.assign(out.data as Body, structuredClone(told));
+      return out;
+    });
+    const out = await selected.call("coding_task_status", {
+      taskId,
+      includeEvidence: true,
+    });
+    expect(out.content).toMatchObject({ status: "ok", data: told });
+    await selected.call("coding_task_status", {
+      taskId,
+      includeEvidence: false,
+    });
+    expect(selected.sent.map((sent) => sent.body)).toEqual([
+      { taskId, includeEvidence: true },
+      { taskId },
+    ]);
+    expect(JSON.stringify(selected.record.mock.calls)).not.toContain(
+      "src/a.ts",
+    );
   },
 );
 

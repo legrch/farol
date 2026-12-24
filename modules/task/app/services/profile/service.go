@@ -54,7 +54,9 @@ type Service struct {
 	// one of their changes in at a time, and observer is their one reading client.
 	callers   map[string]capability.HandoffCaller
 	turnstile chan struct{}
-	observer  observer
+	// evidence holds the one read of a turn's evidence in flight.
+	evidence chan struct{}
+	observer observer
 }
 
 type owned struct {
@@ -77,7 +79,7 @@ type turn struct {
 // New is inert: it opens no journal, client or Chat turn.
 func New(d Dependencies) *Service {
 	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]string), closeDone: make(chan struct{}),
-		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1)}
+		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1), evidence: make(chan struct{}, 1)}
 }
 
 // own reports that a publication of this origin belongs to this lifetime.

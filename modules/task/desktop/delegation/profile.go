@@ -51,7 +51,13 @@ func OpenChild[J interface{ Close() error }](bound bool, profileID string, child
 	}
 	current, err := child.TaskRoot()
 	if err != nil || current != root {
-		return none, errors.Join(&Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}, journal.Close())
+		refused := &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		// Joined with a failed release it no longer answers Refused, and reads as
+		// unknown; a released journal leaves the plain refusal.
+		if unreleased := journal.Close(); unreleased != nil {
+			return none, errors.Join(refused, unreleased)
+		}
+		return none, refused
 	}
 	return journal, nil
 }

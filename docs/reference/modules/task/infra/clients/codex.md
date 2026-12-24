@@ -22,7 +22,10 @@ available for source-compatible reads, advertises no effects through Supports,
 and makes attempted mutations sticky unknown without launching qualification.
 Hook failure/cancellation after a durable intent remains unknown without Send
 or retry; if thread creation already happened, its partial lineage is retained
-and the later turn start is prevented. Reads do not invoke this mutation hook.
+and the later turn start is prevented. A handed off task, which has an admission
+and no Chat parent, is told more: its create or follow-up whose `thread/start` or
+`turn/start` was kept back before the first byte is refused with `TASK_NOT_SENT`,
+also when the connection was lost by then. Reads do not invoke this mutation hook.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`
@@ -62,6 +65,78 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
+`Evidence` reads what the same stored items show of the work of one exact ended
+turn, under the checks of Observe; a running turn is refused. The result is the
+port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
+items, the names of changed files, counts of command, file change, failed file
+change and other items, and a list of gaps. [The handoff status](../../handoff.md)
+is its one caller, and no composition builds that yet.
+
+It needs the message witness, which covers the `asc` order it asks
+`thread/items/list` in, and is unknown without it. A stored item carries diffs
+and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
+paging while a quarter of its time is left, which `truncated` tells. Where the
+caller has a deadline, the read takes three quarters of what the client's own
+close of at most 2 seconds leaves of it, and with less than 1 second starts
+nothing and is unknown, so that a read that hangs still leaves its caller time to
+close the client and to answer. One reply
+over the transport's 8 MiB still ends the connection it came on. So the profile
+lifetime opens a client for each such read, with no dispatch check, and closes it
+after: the client that controls live work is not the one at risk. A turn with so
+large a page has no answer, and asking again gives the same.
+
+**What it gives is what Codex reported, not what Farol saw.** Farol has seen no
+process exit and looks at no file, which is why the fields are called
+`ReportedCommands`, `ReportedExitCode` and `ReportedPaths`. A caller that shows
+them says so.
+
+- An exit code is an integer 0 to 255 of a command marked `completed` or
+  `failed`. A `declined` or `inProgress` one has none, and neither has a command
+  that could not be started, for which Codex stores -1.
+- A name is the `path`, and for a move also the `move_path`, of a file change
+  item marked `completed`; the diff is never decoded. It is given relative to the
+  writer root, and only when the stored path is absolute and clean, lies under
+  that root by name, and is at most 1024 bytes of valid text without control,
+  format or line-separating characters, variation selectors or characters drawn
+  as nothing. U+FE0F alone of those stays, as part of an emoji in a name. Every
+  other mention is counted in `UnnamedPathCount`, so a name with a joined emoji
+  is counted and not given. The first 64 distinct names are given. A name may be
+  of a file that a move or a delete took away.
+- A command or file change item whose status is missing or is none of
+  `completed`, `failed`, `declined` and `inProgress`, and a completed change that
+  cannot be read, make the whole answer unknown.
+- Names are the owner's project data. They are only in the returned value; the
+  client logs and stores none, and the answer holds no command line, output, file
+  content or other vendor text.
+
+No path, command or file change field is part of the host schema selection in
+`apps/desktop/hostschema`, which covers only `thread/items/list`, its entries
+(`turnId`, `item`) and the `agentMessage` item. The shapes above are those of the
+schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
+exit code field gives no code, and a changed file change shape gives no answer.
+
+CLI 0.177.4 was run once on macOS with a temporary `CODEX_HOME`, no account and a
+scripted model on the loopback interface. It stored:
+
+| What happened                             | Stored                               |
+| ----------------------------------------- | ------------------------------------ |
+| `false`, `exit 3`, a missing program      | `failed` with 1, 3 and 127           |
+| a shell that killed itself                | `failed` with 137                    |
+| a working directory that does not exist   | `failed` with -1                     |
+| a patch with relative and `..` paths      | `completed`, absolute clean paths    |
+| a move                                    | old `path`, new `kind.move_path`     |
+| a patch that could not write one file     | `failed`, and another file written   |
+| a patch that did not match                | no item at all                       |
+| a command still running at the turn's end | no item until the command has exited |
+
+That is one version with one permission setting, and no refused approval: it is
+not a qualification of any host. So every answer carries `changed_paths` (commands
+write files, and a failed change may have written), `command_lines` (what ran is
+not read) and `history_completeness` (a late command is added afterwards, and
+nothing proves that history keeps everything). `exit_codes` means some command
+has none; `other_items` means an item that is no command, file change or message
+may have done work; `truncated` means a bound was reached.
+
 Task's profile lifetime claims this same lazy client for one read over the exact
 thread and turn of the existing Computer authority publication, which Root names
 to it. It
@@ -94,9 +169,11 @@ and the start itself is not detected.
 
 A changed executable can act only by being started: bytes swapped in between
 their measurement and the start would run as the proxy and carry every later
-request and effect. After the start a change on disk does not reach the running
-proxy and only means that the selected Codex is no longer the one the grant
-names, so no further effect may be sent once it is seen. The native boundary
+request and effect. After the start a change on disk only means that the selected
+Codex is no longer the one the grant names, so no further effect may be sent once
+it is seen. That a new file at the name, or a write into the running image, does
+not reach the proxy already started rests on the operating system and is not
+checked here. The native boundary
 therefore hashes the executable in full before every start. Any other
 verification hashes it only when the boundary has no full measurement to rest
 on: none yet, or the name no longer leads to the measured file with the same
@@ -109,9 +186,9 @@ Those times show a write, a rename, a change of mode and new times set with
 `utimes`, since a user cannot set the change time back. They do not show at once
 a store through a writable shared mapping that already existed when the file was
 read: on macOS they move only when the mapping goes away, so such a change stays
-unseen until then or until the next start. Nothing runs from it, because the
-running proxy was started from bytes read in full and the next start reads them
-in full again.
+unseen until then or until the next start. It starts nothing: the running proxy
+was started before, from bytes read in full, and the next start reads them in
+full again.
 
 One composition takes its grant check and its clients from the same
 `NewNative`. Their boundaries share the latest measurement and nothing else: each
@@ -119,6 +196,22 @@ keeps its own account of the socket, scratch and executable it has seen. So the
 first operation of a client reads an unchanged executable twice, once for the
 grant and once before the start. The measurement lives in memory only and is
 never stored or restored.
+
+`Revisions.Head` names the commit a worktree is at, for a handoff that expects
+one. It reads Git metadata through the reader the boundary uses and starts no
+process, so no hook, configuration or environment of the repository takes part.
+It follows at most four symbolic refs, `HEAD` among them, as Git does, reads a
+ref from its own file or else from `packed-refs` (at most 8 MiB), takes a
+worktree's own refs from its Git directory and every other from the common one,
+and accepts SHA-1 and SHA-256 names. A ref that is missing or odd, a name with
+characters outside letters, digits, `.`, `_` and `-`, and a reftable repository
+are unavailable, never guessed; the boundary accepts no reftable repository
+either. A read that a change crossed is made once more; one whose context ended
+is not, and keeps that error. The object itself is not read, and nothing keeps
+the folder at the answer. The length of a name is not checked against the
+repository's object format, which would mean reading its configuration. The
+answer is only shown, or compared with a revision a caller names: a corrupt ref
+equals no name that Git gave, and nothing is opened, run or stored by it.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`
@@ -194,6 +287,54 @@ evidence: completion after the ACK does not invent cancellation, rollback or
 retry. Steering preserves the original execution dispatch's event sink, including
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
+
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A lookup needs the message witness below, and a
+known turn also the follow-up witness, which covers the newest-first order.
+
+Not found is a complete, valid read without exactly one such turn. A lookup that
+could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+found": an unavailable client, a lost connection or an elapsed budget, another
+thread, a missing message witness, a page without rows or cursor, a malformed or
+repeated row, a thread that ends without its known turn, a page that holds no
+known turn although it had room for it, a page with a cursor and no turn at all,
+a newer turn after one that still runs, a `clientId` that is neither null nor a
+string, and a first user message that may be on a page that was not read.
+
+Not found never says that there will be no turn. A server that accepted a start
+may run it later, after the sending client and its connection are gone, and no
+method read here names a queued request or bounds that delay.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is not found, never a guess.
+
+That the schema has `TurnStartParams.clientUserMessageId`, the user message's
+`clientId` and the `asc` order of `thread/items/list`, which makes the first
+message read the first one sent, is a fact of its own: a
+`codex-message-schema/v1` witness from
+`inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
+whole selection like the follow-up one. The handoff witness does not ask for the
+any of them, so a Codex without them keeps everything else. Without the witness
+this client refuses create and follow-up of a handed off task with
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
+an error before it reads anything.
+
+The host probe computes the schema fact beside the handoff witness and keeps it
+in memory; no saved form has a place for it, and nothing carries it to the
+publication yet, so `Published` never sets `Message`. That an installed Codex
+gives the ID back is established by its schema only, not by a recorded run.
 
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
@@ -326,6 +467,7 @@ Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
+`evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,
 `proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
 parser and field accessors. Each file has its co-located unit test; exported

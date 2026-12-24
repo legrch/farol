@@ -36,6 +36,9 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		!task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
+	if !c.sendable(i) {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
+	}
 	raw, err := json.Marshal(d)
 	if err != nil {
 		return refused("CODEX_TASK_INVALID"), nil
@@ -98,14 +101,15 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if i.Binding.Effort != "" {
 		params["effort"] = i.Binding.Effort
 	}
+	nameMessage(params, i)
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
-	// changed parent conservatively; any failure from this point is uncertain.
+	// changed parent conservatively; any failure from the first byte is uncertain.
 	if prepare != nil {
 		prepare(qualified.epoch)
 	}
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	turn, ok := object(m, "turn")
 	id, haveID := str(turn, "id")

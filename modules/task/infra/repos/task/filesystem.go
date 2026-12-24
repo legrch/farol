@@ -192,6 +192,21 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error
 	}
 	return &snapshot, nil
 }
+
+// filesystemFolderBusy refuses a second worker in a folder. No Chat turn waits
+// for a task without a parent, and nobody else sees what a Chat started
+// meanwhile: the folder is looked at in the same update that stores the intent.
+func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
+	if i.Parent != (task.Parent{}) || i.Admission == (task.AdmissionBinding{}) {
+		return false
+	}
+	for id, other := range image.Tasks {
+		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending) {
+			return true
+		}
+	}
+	return false
+}
 func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -231,15 +246,8 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			if found {
 				return false, task.ErrConflict
 			}
-			// No Chat turn waits for a task without a parent, and nobody else sees
-			// what a Chat started meanwhile: the folder is looked at in the same
-			// update that stores the intent.
-			if i.Parent == (task.Parent{}) && i.Admission != (task.AdmissionBinding{}) {
-				for _, other := range image.Tasks {
-					if other.Task.Occupies(i.Binding.Writer, other.Pending) {
-						return false, task.ErrBusy
-					}
-				}
+			if filesystemFolderBusy(image, i) {
+				return false, task.ErrBusy
 			}
 			if len(image.Tasks) >= filesystemMaxTasks || revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
 				return false, task.ErrInvalid
@@ -247,6 +255,9 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		} else {
 			if !found {
 				return false, task.ErrNotFound
+			}
+			if i.Action == task.Continue && filesystemFolderBusy(image, i) {
+				return false, task.ErrBusy
 			}
 			if err := filesystemPrepare(image, before.Task, prepared, i); err != nil {
 				return false, err
@@ -297,8 +308,13 @@ func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt
 		if err != nil {
 			return false, err
 		}
-		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && op.Lineage != (task.Reference{})) {
+		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && !receipt.RefusesAfter(op.Intent.Action, op.Lineage)) {
 			return false, task.ErrUnknown
+		}
+		if receipt.State == task.Rejected {
+			// The empty thread goes: a stored refusal has no lineage, and an engine
+			// of before takes a journal with one for a damaged one.
+			op.Lineage = task.Reference{}
 		}
 		if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
 			return false, task.ErrIdentity

@@ -39,7 +39,58 @@
       }
     ]
   },
-  "TaskHandoffStatusRequest": { "taskId": "t-0123456789abcdef01234567" },
+  "TaskHandoffOwnedRow": {
+    "taskId": "t-000000000000000000000002",
+    "lifecycle": "outcome_unknown",
+    "pending": "create",
+    "cancelRequested": false,
+    "folder": "/fixture/other",
+    "canStop": false
+  },
+  "TaskHandoffOwnedList": {
+    "rows": [
+      {
+        "taskId": "t-000000000000000000000001",
+        "dispatchId": "dispatch-1",
+        "lifecycle": "running",
+        "cancelRequested": false,
+        "folder": "/fixture/project",
+        "startedAt": "2026-12-24T01:00:00.000Z",
+        "seenAt": "2026-12-24T01:05:00.000Z",
+        "canStop": true
+      },
+      {
+        "taskId": "t-000000000000000000000002",
+        "lifecycle": "outcome_unknown",
+        "pending": "create",
+        "cancelRequested": false,
+        "folder": "/fixture/other",
+        "canStop": false
+      }
+    ]
+  },
+  "TaskHandoffStatusRequest": {
+    "taskId": "t-0123456789abcdef01234567",
+    "includeEvidence": true
+  },
+  "TaskHandoffReportedCommand": { "reportedExitCode": 3 },
+  "TaskHandoffGap": { "kind": "changed_paths" },
+  "TaskHandoffReportedPath": { "path": "src/main.go" },
+  "TaskHandoffEvidence": {
+    "reportedCommands": [{ "reportedExitCode": 0 }, {}],
+    "commandCount": 2,
+    "reportedPaths": [{ "path": "src/main.go" }],
+    "unnamedPathCount": 1,
+    "fileChangeCount": 2,
+    "failedFileChangeCount": 1,
+    "otherCount": 0,
+    "gaps": [
+      { "kind": "changed_paths" },
+      { "kind": "command_lines" },
+      { "kind": "history_completeness" },
+      { "kind": "exit_codes" }
+    ]
+  },
   "TaskHandoffStatus": {
     "row": {
       "taskId": "t-0123456789abcdef01234567",
@@ -56,7 +107,8 @@
       "message": true,
       "cancel": false
     },
-    "mayNeedApproval": true
+    "mayNeedApproval": true,
+    "observed": true
   },
   "TaskHandoffResultRequest": {
     "taskId": "t-0123456789abcdef01234567",
@@ -67,6 +119,7 @@
     "dispatchId": "operation-create",
     "lifecycle": "completed",
     "retained": true,
+    "observed": true,
     "text": "done"
   },
   "TaskHandoffOperationRequest": { "operationId": "operation-create" },

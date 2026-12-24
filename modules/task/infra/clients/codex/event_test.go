@@ -160,6 +160,39 @@ func itemParams(id, kind string) map[string]any {
 	return map[string]any{"threadId": "thread-exact", "turnId": "turn-exact", "item": map[string]any{"id": id, "type": kind, "status": "completed", "exitCode": 0, "command": "PRIVATE_COMMAND", "text": strings.Repeat("PRIVATE_BODY", 7000), "output": "PRIVATE_OUTPUT"}}
 }
 
+// The code of a failed command reaches the journal, and the -1 of one that could
+// not start is no code and does not end the connection.
+func TestObservedFailedCommandsKeepTheirCodeAndTheConnection(t *testing.T) {
+	c, f := newFixture(t)
+	s, j, _, req := eventService(t, c)
+	failed := func(id string, code int) map[string]any {
+		params := itemParams(id, "commandExecution")
+		item := params["item"].(map[string]any)
+		item["status"], item["exitCode"] = "failed", code
+		return params
+	}
+	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+		if q.method != "turn/start" {
+			return nil
+		}
+		for _, params := range []map[string]any{failed("unstarted", -1), failed("false", 1)} {
+			if err := sendEvent(conn, "item/completed", params); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	created, err := s.Create(context.Background(), req)
+	if err != nil || created.Receipt.State != task.Known {
+		t.Fatal(created, err)
+	}
+	op, _ := j.Lookup(context.Background(), req.OperationID)
+	events := op.Events.Events
+	if len(events) != 2 || events[0].HasExitCode || events[0].Source != task.RuntimeEvidence || !events[1].HasExitCode || events[1].ExitCode != 1 || events[1].Source != task.ToolReceiptEvidence {
+		t.Fatal(events)
+	}
+}
+
 func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	c, f := newFixture(t)
 	s, j, a, req := eventService(t, c)

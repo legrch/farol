@@ -431,6 +431,9 @@ export const unknownCodes = [
   "STARTUP_PROMOTION_LEASE_LOST",
   "STARTUP_RECOVERY_HOST_UNCONFIRMED",
   "TASK_OBSERVATION_UNKNOWN",
+  // A message or a stop that may have been taken; asking again brings no other
+  // answer.
+  "TASK_OUTCOME_NEVER_KNOWN",
   "TASK_OUTCOME_UNKNOWN",
   "TASK_READ_SCRATCH_CHANGED",
   "TASK_READ_SCRATCH_CLOSE_UNKNOWN",

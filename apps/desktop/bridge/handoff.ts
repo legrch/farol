@@ -212,13 +212,17 @@ export class HandoffBridge {
 
   // The status, with the text of its current turn where the caller asked for it.
   // A text that cannot be read is named beside the status, which still holds.
+  // What became of asked evidence is the Go owner's to say, in the status itself.
   async status(
     input: TaskHandoffStatusRequest & { includeResult?: boolean },
     call: ComputerCall,
   ): Promise<HandoffResult> {
     const status = await this.read(
       "task.handoff.status",
-      { taskId: input.taskId },
+      {
+        taskId: input.taskId,
+        ...(input.includeEvidence ? { includeEvidence: true } : {}),
+      },
       call,
     );
     const dispatchId = (status.data as TaskHandoffStatus | undefined)?.row

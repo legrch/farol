@@ -69,7 +69,10 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 			for _, asked := range []string{id, "t-000000000000000000000000"} {
 				_, status := e.Status(context.Background(), StatusQuery{Caller: allowed, TaskID: asked})
 				_, result := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: asked, DispatchID: "op"})
-				for _, err := range []error{status, result} {
+				_, message := e.Message(context.Background(), following(asked, "op", "steer"))
+				_, next := e.Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
+				_, stop := e.Stop(context.Background(), stopping(asked, "op", "stop"))
+				for _, err := range []error{status, result, message, next, stop} {
 					if err != task.ErrNotFound {
 						t.Fatal(asked, "told apart", err)
 					}
@@ -120,6 +123,9 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	}
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
+	}
+	if _, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.codex.sent() != 1 {
+		t.Fatal("changed under another binding than it was started with", err)
 	}
 	e.codex.end("op", task.Completed, "done")
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {

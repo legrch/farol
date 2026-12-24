@@ -47,8 +47,8 @@ import (
 	updatedesktop "github.com/legrch/farol/modules/release/desktop/update"
 	"github.com/legrch/farol/modules/task/app/services/registry"
 	"github.com/legrch/farol/modules/task/app/services/selection"
-	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/modules/task/desktop/handoff"
 	taskregistry "github.com/legrch/farol/modules/task/desktop/registry"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
@@ -94,6 +94,7 @@ type owners struct {
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
+	handoff                  *handoffdesktop.Ingress
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
 	support                  func() map[string]desktop.Method // the support report over the connector's log
@@ -239,9 +240,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		// wire and connect: the selected Codex read and its offer to the connector,
 		// when the launch selected one.
 		launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
-			tasks.read = read
-			r.codexRead = tasks.codexRead()
-			r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+			tasks.compose(r, read)
 		})
 		// wire: the owner of the live tasks. Nothing is opened until the host asks.
 		// wire: with the Route B turns, which write nothing before an admission.
@@ -382,7 +381,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(append(r.oneShots(),
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }), desktop.When(r.document != nil && r.support != nil, r.support),

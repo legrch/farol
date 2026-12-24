@@ -1,0 +1,339 @@
+package handoff
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"testing"
+
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
+	"github.com/legrch/farol/modules/task/domain/task"
+	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/modules/task/infra/intent"
+	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+)
+
+// A turn that was recorded is settled by reading alone, in the same run too: the
+// route its lost answer fenced still stores what is known.
+func TestALostCreateIsSettledFromItsRecordedTurn(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		e := start(t)
+		e.codex.lost = "recorded"
+		out, err := e.Create(context.Background(), creating("op"))
+		if err != nil || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		if restarted {
+			e = e.restart()
+		}
+		e.codex.lost, e.codex.down = "", true
+		if s := e.status(out.TaskID); s.Row.Pending != task.Create {
+			t.Fatal("settled without an observation", s)
+		}
+		e.codex.down = false
+		if s := e.status(out.TaskID); s.Row.Pending != "" || s.Row.Lifecycle != task.Running || s.Row.DispatchID != "op" || s.Capabilities != (task.Capabilities{Cancel: true}) {
+			t.Fatal(s)
+		}
+		if again := e.created("op"); again != out.TaskID || e.codex.sent() != 1 {
+			t.Fatal("sent again", e.codex.sent())
+		}
+		if stop, err := e.Stop(context.Background(), stopping(out.TaskID, "op", "stop")); err != nil || !stop.Receipt.CancelRequested {
+			t.Fatal("a settled task cannot be stopped", stop, err)
+		}
+	}
+}
+
+// The thread is recorded before a turn is asked for in it, so no thread means
+// that there is no worker, and the folder is free.
+func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		e := start(t)
+		e.codex.lost = "start"
+		out, err := e.Create(context.Background(), creating("op"))
+		if err != nil || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		if restarted {
+			e = e.restart()
+		}
+		e.codex.lost = ""
+		e.created("second")
+		if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused || s.Row.Pending != "" {
+			t.Fatal(s)
+		}
+		if again, err := e.Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: notStarted}) || e.codex.sent() != 2 {
+			t.Fatal("the refused create ran", again, err)
+		}
+	}
+}
+
+// The answer to a turn/start was lost, so the thread is read for the turn. Only
+// one that carries the ID of the send is taken. That none is there yet is no
+// answer: the operation stays unknown, is never sent again and keeps the folder.
+func TestALostTurnIsLookedForInItsThread(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		for name, found := range map[string]bool{"turn": true, "thread": false, "a turn of the owner": false} {
+			for _, restarted := range []bool{false, true} {
+				e := start(t)
+				dispatch, unsettled, id := "", task.Unknown, e.taskID("op")
+				if action == task.Continue {
+					dispatch, unsettled, id = "before", task.Completed, e.created("before")
+					e.codex.end("before", task.Completed, "")
+				}
+				if e.codex.lost = name; !found {
+					e.codex.lost = "thread"
+				}
+				send := func() (task.Receipt, error) {
+					if action == task.Create {
+						out, err := e.Create(context.Background(), creating("op"))
+						if err != nil {
+							return task.Receipt{}, err
+						}
+						return out.Receipt, nil
+					}
+					out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "op")))
+					if err != nil {
+						return task.Receipt{}, err
+					}
+					return out.Receipt, nil
+				}
+				if receipt, err := send(); err != nil || receipt.State != task.Uncertain {
+					t.Fatal(action, name, receipt, err)
+				}
+				e.codex.lost = ""
+				if name == "a turn of the owner" {
+					e.codex.starts(task.Reference{ThreadID: "thread-" + id, TurnID: "another"}, "")
+				}
+				if restarted {
+					e = e.restart()
+				}
+				sent := e.codex.sent()
+				for range 2 {
+					s := e.status(id)
+					if found && (s.Row.Lifecycle != task.Running || s.Row.Pending != "" || s.Row.DispatchID != "op" || !s.Observed) ||
+						!found && (s.Row.Lifecycle != unsettled || s.Row.Pending != action || s.Row.DispatchID != dispatch || s.Observed || s.Capabilities != (task.Capabilities{})) {
+						t.Fatal(action, name, restarted, s)
+					}
+				}
+				if receipt, err := send(); err != nil || (receipt.State == task.Known) != found || !found && receipt.State != task.Uncertain {
+					t.Fatal(action, name, restarted, receipt, err)
+				}
+				if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != sent {
+					t.Fatal(action, name, restarted, "sent again, or the folder was given away", err)
+				}
+			}
+		}
+	}
+}
+
+// A client connects once. One that lost its connection answers no read any more,
+// so it is replaced, also while a lost turn is looked for: the turn runs, and must
+// be seen and stopped.
+func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		for _, restarted := range []bool{false, true} {
+			e := start(t)
+			id := e.created("before")
+			e.codex.end("before", task.Completed, "")
+			e.status(id) // The reading client is connected.
+			e.codex.lost = "turn"
+			if action == task.Create {
+				id = e.taskID("op")
+				if out, err := e.Create(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
+					t.Fatal(out, err)
+				}
+			} else if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err)
+			}
+			e.codex.lost = ""
+			for _, client := range e.clients {
+				client.severed.Store(true)
+			}
+			if restarted {
+				e = e.restart()
+				e.codex.down = true
+				if s := e.status(id); s.Row.Pending != action || s.Observed {
+					t.Fatal("settled without a reading", s)
+				}
+				e.codex.down = false
+			}
+			if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Running || !s.Observed {
+				t.Fatal(action, restarted, "the turn is not found", s)
+			}
+			if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+				t.Fatal(action, restarted, out, err)
+			}
+		}
+	}
+}
+
+func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
+	// A turn that ended otherwise says nothing of the stop: Codex may have taken it.
+	for end, want := range map[task.Lifecycle]task.ReceiptState{task.Interrupted: task.Known, task.Completed: task.Uncertain, task.Failed: task.Uncertain} {
+		e := start(t)
+		id := e.created("op")
+		e.codex.lost = "turn"
+		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		if s := e.status(id); s.Row.Pending != task.Cancel || s.Row.Lifecycle != task.Running {
+			t.Fatal("a running turn settled its stop", s)
+		}
+		e.codex.end("op", end, "")
+		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != end || s.Row.CancelRequested != (want == task.Known) {
+			t.Fatal(end, s)
+		}
+		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "stop"})
+		if err != nil || op.Receipt.State != want || want == task.Uncertain && op.Receipt != neverKnown || op.Action != task.Cancel || e.codex.sent() != 2 {
+			t.Fatal(end, op, err)
+		}
+		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.codex.sent() != 2 {
+			t.Fatal(end, "the end is not told", out, err)
+		}
+	}
+}
+
+func TestARecordedAcknowledgementSettlesAControl(t *testing.T) {
+	for _, action := range []task.Action{task.Message, task.Cancel} {
+		e := start(t)
+		id := e.created("op")
+		e.codex.lost = "recorded"
+		if action == task.Message {
+			if out, err := e.Message(context.Background(), following(id, "op", "control")); err != nil || out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err)
+			}
+		} else if out, err := e.Stop(context.Background(), stopping(id, "op", "control")); err != nil || !out.Receipt.CancelRequested {
+			t.Fatal("the look after the stop was not told", out, err)
+		}
+		s := e.status(id)
+		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "control"})
+		if err != nil || op.Receipt.State != task.Known || s.Row.Pending != "" || s.Row.CancelRequested != (action == task.Cancel) {
+			t.Fatal(action, s, op, err)
+		}
+	}
+}
+
+// Whether a message arrived is never known then, but its turn is over: it holds
+// neither the task nor the folder.
+func TestALostMessageEndsWithItsTurn(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.lost = "turn"
+	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		t.Fatal(out, err)
+	}
+	e.codex.lost = ""
+	e.codex.end("op", task.Completed, "done")
+	e.created("second")
+	if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
+		t.Fatal(s)
+	}
+	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt != neverKnown || e.codex.sent() != 3 {
+		t.Fatal("an unknown message was told as known, or sent again", out, err)
+	}
+}
+
+// It is stored as a refusal, for the journal knows no other settled form without
+// evidence. Whoever reads it, by whatever way, is told that it is unknown.
+func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.lost = "turn"
+	if _, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil {
+		t.Fatal(err)
+	}
+	e.codex.lost = ""
+	e.codex.end("op", task.Completed, "")
+	if s := e.status(id); s.Row.Pending != "" {
+		t.Fatal(s)
+	}
+	if !bytes.Contains(e.bytes(), []byte(`"State":"refused","Code":"TASK_OUTCOME_NEVER_KNOWN"`)) {
+		t.Fatal("the stored form changed")
+	}
+	for _, restarted := range []bool{false, true} {
+		if restarted {
+			e = e.restart()
+		}
+		told := map[string]task.Receipt{}
+		stored, err := e.store.Lookup(context.Background(), "steer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		told["journal"] = stored.Receipt
+		now, err := e.store.Read(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := e.store.Admit(context.Background(), stored.Intent, now.Revision, now.Task)
+		if err != nil || again.Claimed {
+			t.Fatal(again, err)
+		}
+		told["journal, asked to store it again"] = again.Operation.Receipt
+		rows, err := e.store.List(context.Background())
+		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
+			t.Fatal("the list still waits for it", rows, err)
+		}
+		owner, err := taskrepo.New(e.store, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := stored.Intent.Admission
+		route, err := owner.Select(task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, read := range map[string]func(context.Context, string) (*repo.Operation, error){"route": route.Lookup, "route, retained": route.LookupRetained} {
+			op, err := read(context.Background(), "steer")
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			told[name] = op.Receipt
+		}
+		grant, err := e.Current(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tasks, err := tasksvc.New(e.store, chatless{grant.Authority}, nil, nil, intent.Fingerprint, providerclient.NewProgress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := tasks.Operation(context.Background(), tasksvc.OperationQuery{OperationID: "steer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		told["Task service"] = read.Receipt
+		repeat, err := tasks.MessageExact(context.Background(), tasksvc.MessageExactCommand{OperationID: "steer", TaskID: id, Message: "and this", ExpectedDispatchID: "op"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		told["Task service, repeated"] = repeat.Receipt
+		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "steer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		told["operation"] = op.Receipt
+		message, err := e.Message(context.Background(), following(id, "op", "steer"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		told["message, repeated"] = message.Receipt
+		for reader, receipt := range told {
+			if receipt != neverKnown {
+				t.Error(restarted, reader, receipt)
+			}
+		}
+		if e.codex.sent() != 2 {
+			t.Fatal("sent again")
+		}
+	}
+}
+
+// chatless is the authority of a grant for a task without a Chat.
+type chatless struct{ clientport.ProfileAuthority }
+
+func (chatless) RecheckParent(context.Context, task.Parent) error { return nil }
+
+var _ peer.Authority = chatless{}

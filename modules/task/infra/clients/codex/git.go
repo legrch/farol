@@ -65,6 +65,8 @@ type gitMetadataReader struct {
 	held   []*gitMetadataHeld
 	absent []gitMetadataAbsent
 	closed bool
+	// gitDirectory is where resolve found the worktree's own HEAD.
+	gitDirectory string
 }
 
 func newGitMetadataReader(ctx context.Context) *gitMetadataReader {
@@ -85,7 +87,8 @@ func (r *gitMetadataReader) close() {
 	r.closed = true
 }
 
-func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, directory bool) (*gitMetadataHeld, error) {
+// hold keeps one descriptor; limit is the most a file may hold.
+func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, directory bool, limit int64) (*gitMetadataHeld, error) {
 	f := os.NewFile(uintptr(fd), name)
 	if f == nil {
 		_ = unix.Close(fd)
@@ -93,7 +96,7 @@ func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, d
 	}
 	var s unix.Stat_t
 	if unix.Fstat(fd, &s) != nil || (directory && s.Mode&unix.S_IFMT != unix.S_IFDIR) ||
-		(!directory && (s.Mode&unix.S_IFMT != unix.S_IFREG || s.Nlink != 1 || s.Size <= 0 || s.Size > gitMetadataMaxBytes)) {
+		(!directory && (s.Mode&unix.S_IFMT != unix.S_IFREG || s.Nlink != 1 || s.Size <= 0 || s.Size > limit)) {
 		_ = f.Close()
 		return nil, task.ErrIdentity
 	}
@@ -121,7 +124,7 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 		if err != nil {
 			return nil, task.ErrIdentity
 		}
-		h, err := r.hold(fd, nil, "/", true)
+		h, err := r.hold(fd, nil, "/", true, 0)
 		if err == nil {
 			r.dirs[path] = h
 		}
@@ -138,7 +141,7 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 	if err != nil {
 		return nil, task.ErrIdentity
 	}
-	h, err := r.hold(fd, parent, filepath.Base(path), true)
+	h, err := r.hold(fd, parent, filepath.Base(path), true, 0)
 	if err == nil {
 		r.dirs[path] = h
 	}
@@ -146,6 +149,10 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 }
 
 func (r *gitMetadataReader) read(path string) ([]byte, error) {
+	return r.upTo(path, gitMetadataMaxBytes)
+}
+
+func (r *gitMetadataReader) upTo(path string, limit int64) ([]byte, error) {
 	parent, err := r.directory(filepath.Dir(path))
 	if err != nil {
 		return nil, err
@@ -160,7 +167,7 @@ func (r *gitMetadataReader) read(path string) ([]byte, error) {
 	if err != nil {
 		return nil, task.ErrIdentity
 	}
-	h, err := r.hold(fd, parent, filepath.Base(path), false)
+	h, err := r.hold(fd, parent, filepath.Base(path), false, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -257,28 +264,44 @@ func (r *gitMetadataReader) head(directory string) error {
 		return err
 	}
 	if strings.HasPrefix(line, "ref: refs/") {
-		name := strings.TrimPrefix(line, "ref: ")
-		for _, part := range strings.Split(name, "/") {
-			if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") || strings.Contains(part, "..") {
-				return task.ErrIdentity
-			}
-			for _, c := range part {
-				if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c)) {
-					return task.ErrIdentity
-				}
-			}
+		if !gitRefName(strings.TrimPrefix(line, "ref: ")) {
+			return task.ErrIdentity
 		}
 		return nil
 	}
-	if len(line) != 40 && len(line) != 64 {
+	if !gitObjectID(line) {
 		return task.ErrIdentity
+	}
+	return nil
+}
+
+// gitRefName admits the names a ref is followed by. Git allows more characters;
+// a ref outside these is not followed.
+func gitRefName(name string) bool {
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") || strings.Contains(part, "..") {
+			return false
+		}
+		for _, c := range part {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// gitObjectID is a whole SHA-1 or SHA-256 name in lowercase hexadecimal.
+func gitObjectID(line string) bool {
+	if len(line) != 40 && len(line) != 64 {
+		return false
 	}
 	for _, c := range line {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return task.ErrIdentity
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
@@ -301,6 +324,7 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		return "", task.ErrIdentity
 	}
 	common := root.GitCommonDirectory
+	r.gitDirectory = common
 	switch s.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
 		if dot != common {
@@ -336,6 +360,7 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		if err := r.head(admin); err != nil {
 			return "", err
 		}
+		r.gitDirectory = admin
 	default:
 		return "", task.ErrIdentity
 	}
