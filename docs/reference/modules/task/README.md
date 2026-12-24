@@ -2,6 +2,7 @@
 
 ## Reference documents
 
+- [Task handoff](handoff.md)
 - [Control contract](contracts/control.md)
 - [Observation contract](contracts/observation.md)
 - [Selected thread contract](contracts/selectedthread.md)
