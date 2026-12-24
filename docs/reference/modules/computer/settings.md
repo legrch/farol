@@ -220,8 +220,9 @@ once more first and is refused while it cannot. The change itself is never sent
 again.
 
 A write that withdrew the approval and published none, whether it was not read
-back, the file refused it or a check stopped it before it was sent, leaves the
-approval owed. It is published again from the first reading of the file that
+back, the file refused it, a check stopped it before it was sent or a pending
+original Stop refused the withdrawal or the publication, leaves the approval
+owed. It is published again from the first reading of the file that
 succeeds and says what that file says, unless the file would give back a right
 that a refused write was to take away: what each such write asked for must give
 at least as much as the file (`domain/settings.Covers`). A folder removed or
@@ -250,7 +251,8 @@ close stop the restores and join the one under way before the publication is
 closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
-and where a withdrawal or publication itself failed, which is not made again. A
+and where a withdrawal or publication itself failed, which is not made again; one
+that a pending original Stop refused is no such failure. A
 Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
