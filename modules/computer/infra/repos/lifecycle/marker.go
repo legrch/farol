@@ -2,13 +2,13 @@ package lifecycle
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
 
 	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
 )
 
@@ -103,14 +103,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 // write gives a new file the whole content of a marker, durably, and closes it.
 func (r *Repo) write(fd int, name string) error {
 	file := os.NewFile(uintptr(fd), name)
-	n, err := file.WriteString(domain.Content)
-	if err == nil && n != len(domain.Content) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = r.sync(fd)
-	}
-	return errors.Join(err, file.Close())
+	return durable.Write(file, []byte(domain.Content), func() error { return r.sync(fd) })
 }
 
 func (r *Repo) Unmark(name string) error {

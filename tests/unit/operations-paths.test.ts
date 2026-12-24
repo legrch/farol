@@ -14,7 +14,7 @@ import {
   protocolMinor,
   maxFrameBytes,
 } from "../../apps/desktop/bridge/wire";
-import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/entry";
+import { runGoComputerMcp } from "../../apps/desktop/mcp/entry";
 import { answered, fakeOperationsLog } from "../support/operations-log";
 
 // Real composition/store and SDK tool dispatch over an in-memory operations log.

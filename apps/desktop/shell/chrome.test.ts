@@ -10,7 +10,7 @@ const panels = vi.hoisted(() => ({
   about: [] as { open: ReturnType<typeof vi.fn> }[],
   updates: [] as { admitted: () => boolean }[],
 }));
-vi.mock("../about-panel", () => ({
+vi.mock("./about", () => ({
   ABOUT_PANEL_SIZE: { width: 340, height: 330 },
   DesktopAboutPanel: class {
     open = vi.fn(async () => undefined);

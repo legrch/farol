@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   desktopCoreArtifactRoot,
   desktopDevShellImageMatches,
-} from "../../apps/desktop/dev-core-layout.ts";
+} from "../../apps/desktop/core/layout.ts";
 import {
   prepareDevCoreResources,
   readPreparedDevCore,

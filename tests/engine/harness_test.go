@@ -45,6 +45,10 @@ const (
 // binary is the engine under test, built once for the package.
 var binary string
 
+// engineFlags are what a run adds to that build, and engineEnvironment to the
+// environment the engine starts with.
+var engineFlags, engineEnvironment []string
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -62,7 +66,8 @@ func run(m *testing.M) int {
 	}
 	defer os.RemoveAll(directory)
 	binary = filepath.Join(directory, "farol")
-	build := exec.Command("go", "build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID="+buildID, "-o", binary, "./cmd/farol")
+	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
+	build := exec.Command("go", append(arguments, "./cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build the engine: %v\n%s", err, out)
@@ -322,7 +327,7 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 		"--host-lifetime", lifetime, "--child-launch", lifetime + "-1", "--settings-mutations",
 		"--state-directory", fx.state}
 	command := exec.Command(binary, append(arguments, flags...)...)
-	command.Env = []string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}
+	command.Env = append([]string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}, engineEnvironment...)
 	command.Dir = fx.home
 	return command
 }

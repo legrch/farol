@@ -1,4 +1,5 @@
-// The hidden Electron lanes of the Mac job, on a Linux virtual display:
+// The hidden Electron lanes of the Mac job, and the other journeys that need no
+// macOS, on a Linux virtual display:
 //
 //   xvfb-run -a node tooling/linux-electron.mjs
 //
@@ -39,6 +40,20 @@ export const LANES = Object.freeze([
   {
     id: "deep-test-ipc-order",
     args: ["tests/e2e/deep-test-ipc-order.e2e.mjs"],
+  },
+  // No Mac job runs the lanes below.
+  { id: "shell-rail", args: ["tests/e2e/shell-rail.e2e.mjs"] },
+  {
+    id: "chatgpt-public-source",
+    args: ["tests/e2e/chatgpt-public-source.e2e.mjs", "--run-native"],
+  },
+  {
+    id: "chatgpt-clipboard",
+    args: ["tests/e2e/chatgpt-clipboard.e2e.mjs", "--run-native"],
+  },
+  {
+    id: "chatgpt-update-idle",
+    args: ["tests/e2e/chatgpt-update-idle.e2e.mjs"],
   },
 ]);
 
