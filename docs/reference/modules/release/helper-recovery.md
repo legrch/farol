@@ -278,7 +278,14 @@ until 180 s before the original bound, which leaves room for the lease, the
 digest and the open); the promotion lease and the Quit observation succeed; the
 custody check passes; and the slot's tree digest is the expected build's. It
 reads and writes no journal, so startup settles the operation as after any
-interrupted helper, and it leaves the terminal outcome unchanged. A frame that
+interrupted helper, and it leaves the terminal outcome unchanged.
+
+This one launch is `/usr/bin/open -n`. The LaunchServices root of the desktop
+still runs at that moment, from the bundle in the slot, because it waits for this
+helper; without `-n` `open` may count it as the running app, only activate it,
+drop the arguments and return zero. A second start of the root from the same slot
+neither refuses nor hands over: it holds no lock and starts its own Electron, and
+Electron's single-instance lock and the promotion lease keep a second app out. A frame that
 could not be sent, a failed Quit or custody check, a panic, a recover request,
 a launch that was asked for and an exchange that happened or may have happened
 open nothing.
@@ -327,7 +334,10 @@ tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/u
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
-run. The former private capture witness no longer covers this path.
+run. The former private capture witness no longer covers this path. Also not
+covered: that the `open -n` of a reopening starts a new process with the hint
+while the root of the same bundle runs. The case is in the opt-in
+`TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then

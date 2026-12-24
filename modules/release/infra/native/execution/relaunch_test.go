@@ -103,6 +103,9 @@ func TestLaunchArgumentsMustNameTheVerifiedImage(t *testing.T) {
 			}
 		})
 	}
+	if launchBound(release.HelperRequest{Home: "/Users/owner"}, false, []string{"/usr/bin/open", "-n", "-a", "/Users/owner/Applications/Farol.app", "--args", hint}) {
+		t.Fatal("an ordinary relaunch asked for a second instance")
+	}
 	if launchBound(request, false, []string{"/usr/bin/open", "-a"}) {
 		t.Fatal("short argument list accepted")
 	}
@@ -290,7 +293,8 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				t.Fatal(err, opened)
 			}
 			hint := opened[0][len(opened[0])-1]
-			if opened[0][2] != f.root+"/Applications/Farol.app" || !strings.Contains(hint, `"phase":"`+c.phase+`"`) {
+			// -n: the launcher waiting for this helper runs from this same bundle.
+			if opened[0][1] != "-n" || opened[0][3] != f.root+"/Applications/Farol.app" || !strings.Contains(hint, `"phase":"`+c.phase+`"`) {
 				t.Fatal(opened)
 			}
 			if c.action == "apply" && !strings.Contains(hint, `"buildId":"`+installed.BuildID+`"`) {

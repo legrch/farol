@@ -7,6 +7,7 @@ import (
 	helperprocess "github.com/legrch/farol/modules/release/infra/native/process"
 	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
+	"slices"
 )
 
 var _ client.HelperRelaunchEffects = (*runtime)(nil)
@@ -244,6 +245,10 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 			if !launchBound(r.config.Request, r.config.Files.SharedParent, arguments) {
 				return fail("launch_image_unconfirmed", false, false, nil)
 			}
+			// The launcher waiting for this helper still runs from this very
+			// bundle: without -n LaunchServices may only activate it, drop the
+			// arguments and report success.
+			arguments = slices.Insert(slices.Clone(arguments), 1, "-n")
 			open := r.config.open
 			if open == nil {
 				open = helperprocess.Open
