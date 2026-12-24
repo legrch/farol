@@ -16,12 +16,8 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-var (
-	// ErrRevision refuses a create for another revision than the folder is at.
-	ErrRevision = errors.New("TASK_REVISION_CHANGED")
-	// ErrBusy refuses a second worker in a folder whose task is running, or may be.
-	ErrBusy = errors.New("TASK_PROJECT_BUSY")
-)
+// ErrRevision refuses a create for another revision than the folder is at.
+var ErrRevision = errors.New("TASK_REVISION_CHANGED")
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
@@ -72,9 +68,9 @@ func (s *Service) disclose(ctx context.Context, caller capability.HandoffCaller,
 }
 
 // visible is the one rule of what a grant shows: a task of this owner, started
-// by no Chat turn, under exactly the granted project, folder, model and policy.
+// by no Chat turn, under the granted project, folder, model and policy.
 func (s *Service) visible(grant *capability.HandoffGrant, binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
-	return parent == (task.Parent{}) && admission.OwnerID == s.d.Origin.OwnerID && binding == grant.Selection.Binding()
+	return parent == (task.Parent{}) && admission.OwnerID == s.d.Origin.OwnerID && grant.Selection.Binding().Same(binding)
 }
 
 // find reads a visible task. A hidden one answers as one that never was.
@@ -112,32 +108,50 @@ func scope(grant *capability.HandoffGrant, a task.AdmissionBinding) capability.H
 	return capability.HandoffScope{Grant: grant, Turn: task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}}
 }
 
-// observe asks Codex about a running turn and stores what it saw. A pending
-// operation is left as it is: its outcome is not known. The caller holds the
-// lifetime's turnstile.
-func (s *Service) observe(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (*repo.Snapshot, error) {
+// refresh asks Codex about a running turn and stores what it saw. Observed says
+// that the task is as it is now: it has ended, or its turn was just seen. A
+// pending operation is left as it is, its outcome is not known. The caller holds
+// the lifetime's turnstile.
+func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error) {
 	if before.Pending != "" || before.Task.Lifecycle != task.Running {
-		return before, nil
+		return before, before.Pending == "", nil
 	}
-	err := s.d.Lifetime.Read(ctx, scope(grant, before.Task.Admission.Binding), func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
-		return turn.Status(ctx, before.Task.ID)
+	failed := s.d.Lifetime.Read(ctx, scope(grant, before.Task.Admission.Binding), func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+		// Under the binding of today: the volume may have been renumbered since.
+		seen, err := turn.Observe(ctx, grant.Selection.Binding(), before.Task.Reference)
+		if err != nil {
+			return err
+		}
+		if seen.Reference != before.Task.Reference || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal() {
+			return task.ErrIdentity
+		}
+		next := before.Task
+		next.Lifecycle, next.Result = seen.Lifecycle, seen.Result
+		if next.Lifecycle.Terminal() && next.Admission.State == task.AdmissionActive {
+			next.Admission.State = task.AdmissionClosed
+		}
+		return route.Observe(ctx, *before, next)
 	})
-	if err != nil {
-		return nil, task.ErrUnknown
+	if failed != nil {
+		return before, false, nil
 	}
-	return s.find(ctx, grant, before.Task.ID)
+	now, err = s.find(ctx, grant, before.Task.ID)
+	return now, err == nil, err
 }
 
-// latest is find with an observation, unless a change is being made right now:
-// then the journal is as new as an answer can be.
-func (s *Service) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, error) {
-	if release := s.d.Lifetime.TryHold(ctx); release != nil {
+// latest is find with a refresh, unless another call changes or observes a task
+// right now. Then the journal answers, and a running turn is not observed.
+func (s *Service) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, bool, error) {
+	release := s.d.Lifetime.TryHold(ctx)
+	if release != nil {
 		defer release()
-		found, err := s.find(ctx, grant, taskID)
-		if err != nil {
-			return nil, err
-		}
-		return s.observe(ctx, grant, found)
 	}
-	return s.find(ctx, grant, taskID)
+	found, err := s.find(ctx, grant, taskID)
+	if err != nil {
+		return nil, false, err
+	}
+	if release == nil {
+		return found, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
+	}
+	return s.refresh(ctx, grant, found)
 }

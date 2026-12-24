@@ -264,6 +264,62 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 	}
 }
 
+func TestAClientThatDoesNotCloseHoldsBackOnlyItsOwnTask(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	f.opened[0].err = errors.New("does not close")
+	renewed := f.scope("task")
+	renewed.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+	if _, err := f.run(t, renewed, task.Message); err != task.ErrUnavailable || len(f.opened) != 1 {
+		t.Fatal("one task got two clients", err)
+	}
+	for _, id := range []string{"next", "last"} {
+		if _, err := f.run(t, f.scope(id), task.Create); err != nil {
+			t.Fatal("a finished task holds back another", err)
+		}
+	}
+	if _, kept := f.retained(t).Clients[f.opened[0]]; !kept {
+		t.Fatal("Close would not hear of the client")
+	}
+}
+
+// The turn reports events after its effect has ended. They ask the grant, and
+// nobody who is gone.
+func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
+	f := newHandoffFixture(t)
+	var given peer.Authority
+	handoff, err := NewHandoff(f.service, func(_ repo.SelectedJournal, _ clientport.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
+		given = authority
+		return handoffTurn{f: f}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.handoff = handoff
+	f.apply = func(ctx context.Context, _ capability.HandoffEffect) (task.Receipt, error) {
+		f.caller = task.ErrState
+		if err := given.Recheck(ctx, fixtureBinding()); err != task.ErrState {
+			t.Error("the caller of a running effect is not asked", err)
+		}
+		return task.Receipt{State: task.Known}, nil
+	}
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	if err := given.Recheck(context.Background(), fixtureBinding()); err != nil {
+		t.Fatal("an ended effect still asks its caller", err)
+	}
+	if err := given.RecheckParent(context.Background(), task.Parent{}); err != task.ErrUnavailable {
+		t.Fatal("the write boundary takes an ended effect", err)
+	}
+	f.authority.recheck = task.ErrIdentity
+	if err := given.Recheck(context.Background(), fixtureBinding()); err != task.ErrIdentity {
+		t.Fatal("a withdrawn grant holds", err)
+	}
+}
+
 func TestDispatchNeverReplacesAClientAfterAnUnknownOutcome(t *testing.T) {
 	for name, uncertain := range map[string]func(*handoffFixture){
 		"pending":    func(f *handoffFixture) { f.found = &repo.Operation{} },

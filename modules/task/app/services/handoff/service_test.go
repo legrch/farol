@@ -42,24 +42,6 @@ func TestATaskOfAChatIsNotShown(t *testing.T) {
 	}
 }
 
-func TestAReadDuringAChangeAnswersFromTheJournal(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	e.codex.end("op", task.Completed, "done")
-	release, err := e.d.Lifetime.Hold(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	stored := e.bytes()
-	if s := e.status(id); s.Row.Lifecycle != task.Running || !bytes.Equal(stored, e.bytes()) {
-		t.Fatal("observed beside a change", s)
-	}
-	release()
-	if s := e.status(id); s.Row.Lifecycle != task.Completed {
-		t.Fatal(s)
-	}
-}
-
 func TestACallThatIsGoneStoresNothing(t *testing.T) {
 	e := start(t)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -6,17 +6,21 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // List copies every retained task in the order of the IDs. It reads the image
-// once and publishes nothing. While writes are fenced the image may be older
-// than the last publication, as for Lookup and Read.
+// once and publishes nothing. While writes are fenced the image may lack the last
+// create, so the list is unknown, as a missing ID is to Lookup and Read.
 func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if j.fenced.Load() {
+		return nil, task.ErrUnknown
 	}
 	rows := make([]repo.ProfileTask, 0, len(image.Tasks))
 	for _, id := range slices.Sorted(maps.Keys(image.Tasks)) {

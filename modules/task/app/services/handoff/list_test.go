@@ -54,7 +54,7 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 		"owner":  func(g *capability.HandoffGrant) { g.Origin.OwnerID = "other" },
 		"policy": binding(func(b *task.Binding) { b.ConfigDigest = strings.Repeat("b", 64) }),
 		"model":  binding(func(b *task.Binding) { b.Model = "other" }),
-		"root":   binding(func(b *task.Binding) { b.Project.Inode, b.Writer.Inode = "9", "9" }),
+		"root":   binding(func(b *task.Binding) { b.Project.Path, b.Writer.Path = "/fixture/other", "/fixture/other" }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
@@ -92,4 +92,41 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	if _, err := e.List(context.Background(), ListQuery{Caller: allowed}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
+}
+
+// renumbered is the same grant after a reboot gave the volume another number.
+func renumbered(g capability.HandoffGrant) capability.HandoffGrant {
+	chosen := g.Selection.(selection)
+	chosen.binding.Project.Device, chosen.binding.Writer.Device = "9", "9"
+	g.Selection = chosen
+	return g
+}
+
+// A folder is bound by its path. The tasks in it are the owner's as before; only
+// a change needs the binding they were started with.
+func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.stop()
+	e = e.run(renumbered(e.grant))
+	if rows := e.rows(); len(rows) != 1 || rows[0].TaskID != id {
+		t.Fatal("the reboot hid the task", rows)
+	}
+	if again := e.created("op"); again != id || e.codex.sent() != 1 {
+		t.Fatal("a repeat did not answer")
+	}
+	if _, err := e.Create(context.Background(), creating("second")); err != task.ErrBusy || e.codex.sent() != 1 {
+		t.Fatal("the reboot freed the folder of a running task", err)
+	}
+	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
+		t.Fatal(s)
+	}
+	e.codex.end("op", task.Completed, "done")
+	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {
+		t.Fatal(s)
+	}
+	if out, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
+		t.Fatal(out, err)
+	}
+	e.created("second")
 }

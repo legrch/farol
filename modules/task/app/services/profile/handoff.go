@@ -30,7 +30,7 @@ type served struct {
 	operation string
 	// grant is the latest read of the live publication: a publication can move
 	// on while its selection stays equal.
-	grant clientport.ProfileAuthority
+	grant *capability.HandoffGrant
 	// uncertain is set by an unknown outcome and never cleared: the client that
 	// had it is not replaced, and no other effect of the task is sent.
 	uncertain bool
@@ -40,7 +40,7 @@ type served struct {
 type observer struct {
 	client    clientport.ProfileClient
 	selection clientport.ProfileSelection
-	grant     clientport.ProfileAuthority
+	grant     *capability.HandoffGrant
 }
 
 func NewHandoff(s *Service, build capability.HandoffBuild) (*Handoff, error) {
@@ -139,7 +139,7 @@ func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record
 		return task.Receipt{}, task.ErrUnavailable
 	}
 	if record.client == nil {
-		client, err := s.open(ctx, in.Grant.Selection, func() clientport.ProfileAuthority { return record.served.grant }, s.recheckDispatch, in.Turn.TaskID)
+		client, err := s.open(ctx, in.Grant.Selection, func() *capability.HandoffGrant { return record.served.grant }, s.recheckDispatch, in.Turn.TaskID)
 		if err != nil {
 			s.d.Gate.Unlock()
 			return task.Receipt{}, err
@@ -172,9 +172,9 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	if s.observer.client != nil && s.observer.selection != in.Grant.Selection {
 		stale, s.observer = s.observer.client, observer{}
 	}
-	s.observer.grant = in.Grant.Authority
+	s.observer.grant = in.Grant
 	if s.observer.client == nil {
-		s.observer.client, err = s.open(ctx, in.Grant.Selection, func() clientport.ProfileAuthority { return s.observer.grant }, func(context.Context, task.Intent) error {
+		s.observer.client, err = s.open(ctx, in.Grant.Selection, func() *capability.HandoffGrant { return s.observer.grant }, func(context.Context, task.Intent) error {
 			return task.ErrUnsupported // Permanently read-only; no Task dispatch authority.
 		}, handoffRead)
 		s.observer.selection = in.Grant.Selection
@@ -187,7 +187,7 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	if err != nil {
 		return err
 	}
-	turn, err := h.build(route, client, s.asking(in.Grant.Authority, ""), false)
+	turn, err := h.build(route, client, s.asking(in.Grant, in.Turn.TaskID, ""), false)
 	if err == nil {
 		err = read(ctx, turn, route)
 	}
@@ -293,9 +293,9 @@ func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, b
 	if record.served.operation != "" || record.served.uncertain {
 		return nil, false, task.ErrUnavailable
 	}
-	record.served.operation, record.served.grant = operation, in.Grant.Authority
+	record.served.operation, record.served.grant = operation, in.Grant
 	selected := record.turns[in.Turn]
-	selected.authority = s.asking(in.Grant.Authority, operation)
+	selected.authority = s.asking(in.Grant, in.Turn.TaskID, operation)
 	record.turns[in.Turn] = selected
 	return record, fresh, nil
 }
@@ -351,8 +351,8 @@ func (s *Service) leave(ctx context.Context, record *owned, scope task.CurrentBi
 
 // retire closes, before an effect, this task's client when the grant was renewed
 // since, and the idle ones of other tasks. A client with an effect in flight or
-// an unknown outcome stays. A task never has two clients: when the old one does
-// not close, the effect is refused.
+// an unknown outcome stays. A task never has two clients: when its own old one
+// does not close, the effect is refused. That of another task is left to Close.
 func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record *owned) error {
 	s.d.Gate.Lock()
 	var others []*owned
@@ -371,7 +371,7 @@ func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record
 	s.d.Gate.Unlock()
 	var failed error
 	for i, client := range idle {
-		if s.release(ctx, client) == nil {
+		if s.release(ctx, client) == nil || others[i] != record {
 			continue
 		}
 		failed = task.ErrUnavailable
@@ -399,7 +399,7 @@ func (s *Service) release(ctx context.Context, client clientport.ProfileClient) 
 
 // open constructs and registers an inert client under the gate, so Close cannot
 // miss it. Its grant is read when asked, not when opened.
-func (s *Service) open(ctx context.Context, selection clientport.ProfileSelection, granted func() clientport.ProfileAuthority, dispatch func(context.Context, task.Intent) error, purpose string) (clientport.ProfileClient, error) {
+func (s *Service) open(ctx context.Context, selection clientport.ProfileSelection, granted func() *capability.HandoffGrant, dispatch func(context.Context, task.Intent) error, purpose string) (clientport.ProfileClient, error) {
 	client, err := s.d.Clients.Open(selection, func(ctx context.Context, binding task.Binding) error {
 		s.d.Gate.Lock()
 		grant := granted()
@@ -407,7 +407,7 @@ func (s *Service) open(ctx context.Context, selection clientport.ProfileSelectio
 		if grant == nil {
 			return task.ErrUnavailable
 		}
-		return s.asking(grant, "").Recheck(ctx, binding)
+		return s.asking(grant, "", "").Recheck(ctx, binding)
 	}, dispatch)
 	if client != nil && s.clients[client] != "" {
 		return nil, task.ErrUnavailable
@@ -428,25 +428,34 @@ func (s *Service) open(ctx context.Context, selection clientport.ProfileSelectio
 // asking joins the grant to the caller of an operation: both are asked where a
 // Chat task asks its authority, the caller alone where it asks its parent. A
 // read names no operation; whoever asks for it checks the caller around it.
-func (s *Service) asking(grant clientport.ProfileAuthority, operation string) authority {
-	return authority{profile: s, delegate: granted{s, grant, operation}, parent: participant{s, operation}}
+func (s *Service) asking(grant *capability.HandoffGrant, taskID, operation string) authority {
+	return authority{profile: s, delegate: granted{s, grant, taskID, operation}, parent: participant{s, operation}}
 }
 
 type granted struct {
-	profile   *Service
-	authority clientport.ProfileAuthority
-	operation string
+	profile           *Service
+	grant             *capability.HandoffGrant
+	taskID, operation string
 }
 
 var _ peer.Authority = granted{}
 
 func (g granted) Resolve(ctx context.Context, selection task.Selection) (task.Binding, error) {
-	return g.authority.Resolve(ctx, selection)
+	return g.grant.Authority.Resolve(ctx, selection)
 }
 
+// Recheck asks the caller too while the operation is in flight. The turn it
+// started reports events long after, and they need only the grant: there is
+// nobody left to ask, and the write boundary refuses an operation that ended.
 func (g granted) Recheck(ctx context.Context, binding task.Binding) error {
-	if err := g.authority.Recheck(ctx, binding); err != nil {
+	if current := g.grant.Selection.Binding(); g.operation == "" && current.Same(binding) {
+		binding = current // A read of a task from before the volume was renumbered.
+	}
+	if err := g.grant.Authority.Recheck(ctx, binding); err != nil {
 		return err
+	}
+	if !g.profile.running(g.taskID, g.operation) {
+		return nil
 	}
 	return g.profile.asked(ctx, g.operation)
 }
@@ -465,6 +474,13 @@ type participant struct {
 
 func (p participant) RecheckParent(ctx context.Context, _ task.Parent) error {
 	return p.profile.asked(ctx, p.operation)
+}
+
+func (s *Service) running(taskID, operation string) bool {
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	record := s.tasks[taskID]
+	return operation != "" && record != nil && record.served != nil && record.served.operation == operation
 }
 
 // asked asks the caller of an operation. One that is no longer claimed has

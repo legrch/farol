@@ -31,7 +31,8 @@ import (
 const head = "0123456789012345678901234567890123456789"
 
 type selection struct {
-	binding task.Binding
+	binding  task.Binding
+	approval string
 }
 
 func (s selection) Binding() task.Binding { return s.binding }
@@ -42,12 +43,15 @@ type codex struct {
 	mu         sync.Mutex
 	dispatched []task.Intent
 	turns      map[string]clientport.Observation
+	// sinks take what a running turn reports after its dispatch has answered.
+	sinks map[string]func() error
 	// lost starts the turn and loses the answer; down answers no observation.
 	lost, down bool
 }
 
 type codexClient struct {
 	*codex
+	binding  task.Binding
 	dispatch func(context.Context, task.Intent) error
 	closed   atomic.Bool
 }
@@ -71,15 +75,55 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 	}
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}, record(at)
 }
-func (c *codexClient) Observe(_ context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+
+// DispatchObserved is what the Task service calls on the real client too. A turn
+// that cannot deliver its events costs the client its connection.
+func (c *codexClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	receipt, err := c.Dispatch(ctx, d, record)
+	if err == nil && receipt.State == task.Known {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.sinks[d.Intent.OperationID] = func() error {
+			if c.closed.Load() {
+				return nil
+			}
+			err := event(context.Background(), task.ExecutionEvent{RunID: d.Intent.TaskID, DispatchID: d.Intent.OperationID, EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1,
+				TimestampMillis: 1, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: receipt.Reference, ItemID: "item"})
+			if err != nil {
+				c.closed.Store(true)
+			}
+			return err
+		}
+	}
+	return receipt, err
+}
+func (c *codexClient) Observe(_ context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if binding != c.binding || !at.Complete(task.Codex) {
+		return clientport.Observation{}, task.ErrIdentity
+	}
 	if c.down || c.closed.Load() {
 		return clientport.Observation{}, task.ErrUnknown
 	}
 	return c.turns[at.TurnID], nil
 }
 func (c *codex) sent() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.dispatched) }
+
+// report delivers the first event of a running turn, once.
+func (c *codex) report(t *testing.T, operation string) {
+	t.Helper()
+	c.mu.Lock()
+	sink := c.sinks[operation]
+	delete(c.sinks, operation)
+	c.mu.Unlock()
+	if sink == nil {
+		return
+	}
+	if err := sink(); err != nil {
+		t.Fatal("the running turn lost its connection", err)
+	}
+}
 func (c *codex) end(operation string, as task.Lifecycle, text string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -100,7 +144,9 @@ type engine struct {
 	published error
 	recheck   error
 	head      string
-	clients   []*codexClient
+	// onHead runs while a create reads the revision, after it found the folder idle.
+	onHead  func()
+	clients []*codexClient
 }
 
 func (e *engine) Current(context.Context) (*capability.HandoffGrant, error) {
@@ -108,18 +154,37 @@ func (e *engine) Current(context.Context) (*capability.HandoffGrant, error) {
 		return nil, e.published
 	}
 	grant := e.grant
+	grant.Authority = approval{e, grant.Selection}
 	return &grant, nil
 }
-func (e *engine) Head(context.Context, task.Root) (string, error) { return e.head, nil }
-func (e *engine) Now() time.Time                                  { return time.Unix(1000, 0) }
-func (e *engine) Resolve(context.Context, task.Selection) (task.Binding, error) {
-	return e.grant.Selection.Binding(), nil
+func (e *engine) Head(context.Context, task.Root) (string, error) {
+	if e.onHead != nil {
+		e.onHead()
+	}
+	return e.head, nil
 }
-func (e *engine) Recheck(context.Context, task.Binding) error { return e.recheck }
-func (e *engine) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client := &codexClient{codex: e.codex, dispatch: dispatch}
+func (e *engine) Now() time.Time { return time.Unix(1000, 0) }
+func (e *engine) Open(selected clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+	client := &codexClient{codex: e.codex, binding: selected.Binding(), dispatch: dispatch}
 	e.clients = append(e.clients, client)
 	return client, nil
+}
+
+// approval is the authority of one read of the publication. It holds while that
+// is still the one published, and for its exact binding.
+type approval struct {
+	e        *engine
+	selected clientport.ProfileSelection
+}
+
+func (a approval) Resolve(context.Context, task.Selection) (task.Binding, error) {
+	return a.selected.Binding(), nil
+}
+func (a approval) Recheck(_ context.Context, binding task.Binding) error {
+	if a.selected != a.e.grant.Selection || binding != a.selected.Binding() {
+		return task.ErrIdentity
+	}
+	return a.e.recheck
 }
 
 // adapter is what composition builds over the Task service.
@@ -128,10 +193,6 @@ type adapter struct {
 	client *codexClient
 }
 
-func (a adapter) Status(ctx context.Context, taskID string) error {
-	_, err := a.Service.Status(ctx, tasksvc.StatusQuery{TaskID: taskID})
-	return err
-}
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
 }
@@ -181,7 +242,7 @@ func start(t *testing.T) *engine {
 	if err := unix.Lstat(path, &st); err != nil {
 		t.Fatal(err)
 	}
-	e := &engine{t: t, root: taskrepo.FilesystemRoot{ProfileID: "profile", Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, codex: &codex{turns: map[string]clientport.Observation{}}}
+	e := &engine{t: t, root: taskrepo.FilesystemRoot{ProfileID: "profile", Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, codex: &codex{turns: map[string]clientport.Observation{}, sinks: map[string]func() error{}}}
 	return e.run(grant())
 }
 
@@ -193,7 +254,6 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 		e.t.Fatal(err)
 	}
 	next := &engine{t: e.t, root: e.root, store: store, codex: e.codex, grant: g, head: head}
-	next.grant.Authority = next
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
 	next.lifetime = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Missing: func(v any) bool { return v == nil }})
@@ -234,6 +294,7 @@ func (e *engine) created(operation string) string {
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.t.Fatal("create", out, err)
 	}
+	e.codex.report(e.t, operation)
 	return out.TaskID
 }
 func (e *engine) status(taskID string) *StatusResult {

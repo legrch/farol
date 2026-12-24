@@ -63,7 +63,7 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Pending != task.Create || s.Row.Lifecycle != task.Unknown || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal("an unknown outcome was settled", s)
 		}
-		if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, ErrBusy) || e.codex.sent() != 1 {
+		if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
 			t.Fatal("a second worker beside an unknown one", err)
 		}
 		e = e.restart()
@@ -131,7 +131,7 @@ func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
 	e.created("first")
-	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, ErrBusy) || e.codex.sent() != 1 {
+	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
 		t.Fatal("a second active task", err)
 	}
 	e.codex.end("first", task.Completed, "done")
@@ -145,7 +145,80 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	chosen := e.grant.Selection.(selection)
 	chosen.binding.ConfigDigest = strings.Repeat("b", 64)
 	e.grant.Selection = chosen
-	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, ErrBusy) || e.codex.sent() != 1 || len(e.rows()) != 0 {
+	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
 	}
+}
+
+// A lost create keeps the folder, whatever number its volume has now.
+func TestALostCreateKeepsARenumberedFolder(t *testing.T) {
+	e := start(t)
+	e.codex.lost = true
+	if _, err := e.Create(context.Background(), creating("op")); err != nil {
+		t.Fatal(err)
+	}
+	e.stop()
+	e = e.run(renumbered(e.grant))
+	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
+		t.Fatal(err)
+	}
+}
+
+// The turnstile does not hold back a Chat. One that starts a task in the folder
+// after it was found idle is seen by the journal, where the create is stored.
+func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
+	e := start(t)
+	e.onHead = func() {
+		i := task.Intent{OperationID: "chat", TaskID: "chat-task", Action: task.Create, Binding: e.grant.Selection.Binding(), Parent: task.Parent{ThreadID: "thread", TurnID: "turn"}, Digest: strings.Repeat("a", 64),
+			Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}}
+		if _, err := e.store.Admit(context.Background(), i, 0, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Lifecycle: task.Unknown, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}}); err != nil {
+			t.Error(err)
+		}
+	}
+	out, err := e.Create(context.Background(), creating("op"))
+	if !errors.Is(err, task.ErrBusy) || e.codex.sent() != 0 {
+		t.Fatal("two workers in one folder", out, err)
+	}
+	if op, err := e.store.Lookup(context.Background(), "op"); op != nil || err != nil {
+		t.Fatal("the refused create was stored", op, err)
+	}
+}
+
+// The approval is renewed while the create waits. It is started under the new
+// one, and told under it.
+func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
+	e := start(t)
+	release, err := e.d.Lifetime.Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	lifetime := &waiting{HandoffLifetime: e.d.Lifetime, waits: make(chan struct{})}
+	e.d.Lifetime = lifetime
+	go func() {
+		out, err := e.Create(context.Background(), creating("op"))
+		if err == nil && out.Receipt.State != task.Known {
+			err = task.ErrState
+		}
+		done <- err
+	}()
+	<-lifetime.waits
+	renewed := e.grant.Selection.(selection)
+	renewed.approval = "renewed"
+	e.grant.Selection = renewed
+	release()
+	if err := <-done; err != nil || e.codex.sent() != 1 {
+		t.Fatal("a known start was not told", err)
+	}
+}
+
+// waiting says when a change begins to wait for the turnstile.
+type waiting struct {
+	capability.HandoffLifetime
+	waits chan struct{}
+}
+
+func (w *waiting) Hold(ctx context.Context) (func(), error) {
+	close(w.waits)
+	return w.HandoffLifetime.Hold(ctx)
 }

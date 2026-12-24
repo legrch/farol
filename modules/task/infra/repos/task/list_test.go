@@ -16,6 +16,8 @@ func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 	running := filesystemLaunch(t, j, task.Codex)
 	i, prepared := filesystemCreate(task.Codex)
 	i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "another", "a-task", "a-task", task.Parent{}
+	i.Binding.Writer.Path = "/fixture/another"
+	prepared.Binding = i.Binding
 	prepared.ID, prepared.Admission.Binding, prepared.Parent = i.TaskID, i.Admission, i.Parent
 	if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
 		t.Fatal(err)
@@ -41,5 +43,37 @@ func TestListOfAnUnreadableJournalIsUnknown(t *testing.T) {
 	m.unreadable = true
 	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(rows, err)
+	}
+}
+
+// The publication failed, so nobody knows whether the image has the last task.
+func TestListOfAFencedJournalIsUnknown(t *testing.T) {
+	j, m := filesystemFixture(t)
+	filesystemLaunch(t, j, task.Codex)
+	m.failBefore = true
+	i, prepared := filesystemCreate(task.Codex)
+	i.OperationID, i.TaskID, i.Admission.TaskID = "second", "second", "second"
+	prepared.ID, prepared.Admission.Binding = i.TaskID, i.Admission
+	if _, err := j.Admit(filesystemCtx, i, 0, prepared); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("a list without the task that may be missing", rows, err)
+	}
+}
+
+// A task of a Chat starts beside another as before.
+func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	filesystemLaunch(t, j, task.Codex)
+	for _, parent := range []task.Parent{{}, {ThreadID: "parent", TurnID: "parent-turn"}} {
+		i, prepared := filesystemCreate(task.Codex)
+		i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", parent
+		i.Binding.Writer.Device = "9"
+		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, parent, i.Binding
+		_, err := j.Admit(filesystemCtx, i, 0, prepared)
+		if parent == (task.Parent{}) && !errors.Is(err, task.ErrBusy) || parent != (task.Parent{}) && err != nil {
+			t.Fatal(parent, err)
+		}
 	}
 }

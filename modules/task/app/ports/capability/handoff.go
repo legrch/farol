@@ -55,8 +55,6 @@ type HandoffEffect struct {
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Status observes a running turn and stores what it saw.
-	Status(ctx context.Context, taskID string) error
 	// Observe reads one exact turn. A reference without a turn names the only
 	// turn of its thread: with none or several the answer is an error.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)

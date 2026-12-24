@@ -2,7 +2,6 @@ package handoff
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -26,16 +25,49 @@ func TestStatusTellsWhatTheTaskCanDoNow(t *testing.T) {
 	}
 }
 
-func TestARunningTurnThatCannotBeObservedIsUnknown(t *testing.T) {
+// What is stored is not told as seen now.
+func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.down = true
-	if out, err := e.Status(context.Background(), StatusQuery{Caller: allowed, TaskID: id}); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal(out, err)
+	if s := e.status(id); !s.Observed {
+		t.Fatal(s)
 	}
+	unseen := func(when string) {
+		t.Helper()
+		s := e.status(id)
+		out, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"})
+		if err != nil || s.Observed || out.Observed || s.Row.Lifecycle != task.Running || out.Lifecycle != task.Running {
+			t.Fatal(when, s, out, err)
+		}
+	}
+	e.codex.down = true
+	unseen("Codex does not answer")
 	e.codex.down = false
-	if s := e.status(id); !s.Capabilities.Message {
+	if s := e.status(id); !s.Observed || !s.Capabilities.Message {
 		t.Fatal("a failed observation cost the steering", s)
+	}
+	e.codex.end("op", task.Completed, "done")
+	release, err := e.d.Lifetime.Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unseen("another call observes")
+	release()
+	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed {
+		t.Fatal(s)
+	}
+}
+
+// The turn goes on after its create has answered, and so does what it reports.
+func TestTheEventsOfARunningTurnDoNotCostItsControl(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	op, err := e.store.Lookup(context.Background(), "op")
+	if err != nil || len(op.Events.Events) != 1 {
+		t.Fatal("the event is not stored", op, err)
+	}
+	if s := e.status(id); !s.Capabilities.Message || e.clients[0].closed.Load() {
+		t.Fatal("an event ended the control of its turn", s)
 	}
 }
 

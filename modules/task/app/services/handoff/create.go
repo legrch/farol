@@ -52,7 +52,7 @@ func (s *Service) Create(ctx context.Context, c CreateCommand) (*CreateResult, e
 	if stored != nil {
 		receipt, err = s.replay(ctx, grant, stored, c.ProjectID, effect)
 	} else {
-		receipt, err = s.launch(ctx, c, effect)
+		receipt, grant, err = s.launch(ctx, c, effect)
 	}
 	if err != nil {
 		return nil, err
@@ -105,69 +105,69 @@ func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, st
 }
 
 // launch checks and stores behind the turnstile, so what was checked still holds
-// when the intent is stored. The grant is read again after the wait.
-func (s *Service) launch(ctx context.Context, c CreateCommand, effect capability.HandoffEffect) (task.Receipt, error) {
+// when the intent is stored. The grant is read again after the wait, and it is the
+// one the answer is told under.
+func (s *Service) launch(ctx context.Context, c CreateCommand, effect capability.HandoffEffect) (none task.Receipt, grant *capability.HandoffGrant, err error) {
 	release, err := s.d.Lifetime.Hold(ctx)
 	if err != nil {
-		return task.Receipt{}, err
+		return none, nil, err
 	}
 	defer release()
-	grant, err := s.control(ctx, c.Caller)
+	grant, err = s.control(ctx, c.Caller)
 	if err != nil {
-		return task.Receipt{}, err
+		return none, nil, err
 	}
 	binding := grant.Selection.Binding()
 	if c.ProjectID != binding.ProjectID {
-		return task.Receipt{}, task.ErrNotFound
+		return none, nil, task.ErrNotFound
 	}
 	if !grant.Capabilities.Create {
-		return task.Receipt{}, task.ErrUnsupported
+		return none, nil, task.ErrUnsupported
 	}
 	if err := s.idle(ctx, grant); err != nil {
-		return task.Receipt{}, err
+		return none, nil, err
 	}
 	// True for this moment only: nothing keeps the folder at the revision.
 	if head, err := s.d.Revisions.Head(ctx, binding.Writer); err != nil {
-		return task.Receipt{}, task.ErrUnavailable
+		return none, nil, task.ErrUnavailable
 	} else if head != c.ExpectedRevision {
-		return task.Receipt{}, ErrRevision
+		return none, nil, ErrRevision
 	}
 	admission := task.AdmissionBinding{OwnerID: s.d.Origin.OwnerID, TaskID: effect.TaskID, TaskEpoch: 1}
 	for _, minted := range []*string{&admission.SessionID, &admission.ParticipantID, &admission.TurnID} {
 		if *minted, err = s.d.IDs.New(); err != nil {
-			return task.Receipt{}, task.ErrUnavailable
+			return none, nil, task.ErrUnavailable
 		}
 	}
 	effect.Selection = selected(binding)
-	return s.d.Lifetime.Dispatch(ctx, scope(grant, admission), effect)
+	receipt, err := s.d.Lifetime.Dispatch(ctx, scope(grant, admission), effect)
+	return receipt, grant, err
 }
 
 // idle refuses while any task writes to the granted folder, or may. It counts
 // tasks the grant does not show, of a Chat or another policy, too: two workers
 // in one folder are worse than telling that there is one. Nothing else is told.
+// The journal asks again when it stores the intent, for a Chat does not wait here.
 func (s *Service) idle(ctx context.Context, grant *capability.HandoffGrant) error {
 	stored, err := s.d.Journal.List(ctx)
 	if err != nil {
 		return task.ErrUnknown
 	}
+	folder := grant.Selection.Binding().Writer
 	for _, found := range stored {
 		t := found.Snapshot.Task
-		if t.Binding.Writer != grant.Selection.Binding().Writer || !active(found.Snapshot) {
+		if !t.Occupies(folder, found.Snapshot.Pending) {
 			continue
 		}
 		if !s.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
-			return ErrBusy
+			return task.ErrBusy
 		}
 		// It may have ended since anybody looked.
-		if now, err := s.observe(ctx, grant, &found.Snapshot); err != nil || active(*now) {
-			return ErrBusy
+		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending) {
+			return task.ErrBusy
 		}
 	}
 	return nil
-}
-
-func active(s repo.Snapshot) bool {
-	return s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown
 }
 
 func selected(b task.Binding) task.Selection {
