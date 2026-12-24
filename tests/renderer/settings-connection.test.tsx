@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { deferred, settings } from "./fixture";
-import { change, mount, readySettings } from "./setup-fixture";
+import { change, mount, readySettings, workspaceId } from "./setup-fixture";
 
 // Pins the Setup "Connect this Mac" page (ConnectMac) and "Sign in" page
 // (SignInStep) through the real renderer and controller with scripted
@@ -560,6 +560,65 @@ describe("Setup Connect this Mac page", () => {
       { kind: "connector.stop" },
       { kind: "connector.stop" },
     ]);
+  });
+});
+
+describe("the refused Disconnect that only a restart ends", () => {
+  const refuse = (h: Awaited<ReturnType<typeof connection>>, error: string) =>
+    h.reply(async () => ({ ok: false, error, snapshot: h.configuration() }));
+  const lose = (h: Awaited<ReturnType<typeof connection>>) =>
+    h.reply(async () => {
+      throw Error("scripted lost reply");
+    });
+  it.each([
+    ["a confirmed connection", async () => {}],
+    [
+      "another refusal before it",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        refuse(h, "CONNECTOR_RUNTIME_UNREACHABLE");
+        await act(async () => {
+          await h.c.configure(
+            { kind: "connector.check-health" },
+            "settings:connector.check-health:",
+          );
+        });
+      },
+    ],
+    [
+      "a folder change of unknown outcome",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        lose(h);
+        await act(async () => {
+          await h.c.configure(
+            {
+              kind: "computer.update-access",
+              workspaceId,
+              access: "write",
+            },
+            `settings:computer.update-access:${workspaceId}`,
+          );
+        });
+        expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
+      },
+    ],
+    [
+      "an unconfirmed Stop before it",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        lose(h);
+        await h.click("Disconnect");
+        expect(h.gate().textContent).toContain("press Disconnect again");
+      },
+    ],
+  ])("says so on the page over %s", async (_name, before) => {
+    const h = await connection({ value: readySettings() });
+    await before(h);
+    refuse(h, "AUTHORITY_STOP_UNFINISHED");
+    await h.click("Disconnect");
+    expect(h.sent().at(-1)).toEqual({ kind: "connector.stop" });
+    expect(h.host.textContent).toContain(
+      "Not disconnected: an earlier change did not finish. Quit Farol and open it again.",
+    );
+    expect(h.host.textContent).not.toContain("press Disconnect again");
   });
 });
 

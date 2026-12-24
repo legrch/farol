@@ -12,6 +12,7 @@ import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
@@ -145,6 +146,30 @@ const refusals: Record<string, string> = {
   AUTHORITY_STOP_UNFINISHED:
     "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
 };
+// The sentences a page must show whatever step is open: each alone says what to
+// do, so it comes before older and general refusals. One with an id is said of
+// that command only.
+const SAID_ON_EVERY_STEP: readonly {
+  code: string;
+  id?: string;
+  said: string;
+}[] = [
+  {
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id: STOP_INTENT,
+    said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  },
+];
+export function everyStepRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused") return null;
+  return (
+    SAID_ON_EVERY_STEP.find(
+      (row) => row.code === result.code && (row.id ?? result.id) === result.id,
+    )?.said ?? null
+  );
+}
 // Why a folder change was not made, where the window knows.
 export function folderRefusal(
   result: Intent | null | undefined,
@@ -339,7 +364,10 @@ export function setupStepCheck(
       : null;
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
+  // Before other refusals of this step and over a result that is still unknown.
+  const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
   const refusalCause =
+    always ??
     folderRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
@@ -390,7 +418,7 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
-  const cause = marked
+  const said = marked
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
@@ -411,6 +439,7 @@ export function setupStepCheck(
               : step === "signin" && observation?.state === "unknown"
                 ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                 : `${label} has no current confirmed check. Complete this step before continuing.`;
+  const cause = state === "success" ? said : (always ?? said);
   return {
     state,
     allowed: state === "success",

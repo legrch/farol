@@ -67,11 +67,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
-	if ledger, err := s.deps.Stops.Status(kept); err != nil || ledger.Pending() {
-		if err == nil && command.Owner && !s.deps.Reservation.Held(kept) {
-			return s.refused(kept, codeStopUnfinished)
-		}
-		return s.refused(kept, connector.RefusedStopUnconfirmed)
+	if code := s.barred(kept, command.Owner); code != "" {
+		return s.refused(kept, code)
 	}
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
@@ -98,6 +95,26 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 		}
 	}
 	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+}
+
+// barred is why an original stop refuses this Stop, empty where none does. What
+// the journal last knew words the owner's refusal, also where it cannot be read.
+func (s *Service) barred(ctx context.Context, owner bool) connector.Refusal {
+	if s.stopClear(ctx) {
+		return ""
+	}
+	if !owner || s.deps.Reservation.Held(ctx) {
+		return connector.RefusedStopUnconfirmed
+	}
+	// No change is under way now. One may have ended between the two looks, so
+	// the journal is read again.
+	switch ledger, err := s.deps.Stops.Status(ctx); {
+	case ledger.Pending():
+		return codeStopUnfinished
+	case err != nil:
+		return connector.RefusedStopUnconfirmed
+	}
+	return ""
 }
 
 // HaltCommand stops the running connector for a change of the authority. With

@@ -101,6 +101,21 @@ describe("pending latch", () => {
     ])
       expect(keepsUnconfirmedCancel(other, refused)).toBe(refused);
   });
+  it("shows the Stop's refusal that only a restart ends over an unconfirmed Stop", () => {
+    const earlier: Intent = {
+      id: "settings:connector.stop:",
+      state: "unknown",
+      code: "CONNECTOR_STOP_UNCONFIRMED",
+    };
+    const refused: Intent = {
+      id: earlier.id,
+      state: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+    };
+    expect(keepsUnconfirmedCancel(earlier, refused)).toEqual(earlier);
+    const told: Intent = { ...refused, code: "AUTHORITY_STOP_UNFINISHED" };
+    expect(keepsUnconfirmedCancel(earlier, told)).toBe(told);
+  });
   it("releases the latch of an unconfirmed Cancel, and of no other unknown outcome", () => {
     const unknown = (code: string): Intent => ({ ...result("unknown"), code });
     expect(releasesLatch(unknown("TASK_CANCEL_FAILED"), false)).toBe(true);
