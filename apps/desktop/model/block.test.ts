@@ -562,7 +562,7 @@ describe("Farol Model managed provider block", () => {
     ).toBe("applied");
     expect(await exists(written)).toBe(true);
     await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
-      "FAROL_MODEL_TEMPORARY_IN_USE",
+      "may still be in use",
     );
     expect(await exists(written)).toBe(true);
     expect(await fs.readFile(configPath, "utf8")).not.toContain("s3cr3t-token");
@@ -596,7 +596,7 @@ describe("Farol Model managed provider block", () => {
     await fs.writeFile(backup, held, { mode: 0o600 });
 
     await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
-      "FAROL_MODEL_TEMPORARY_IN_USE",
+      "may still be in use",
     );
     expect(await exists(later)).toBe(false);
     expect(await fs.readFile(backup, "utf8")).not.toContain("s3cr3t-token");

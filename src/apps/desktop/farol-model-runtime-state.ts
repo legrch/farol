@@ -109,7 +109,7 @@ async function sweepTemporary(temporary: string): Promise<void> {
   if (!info?.isFile() || info.uid !== (process.geteuid?.() ?? info.uid)) return;
   const age = Date.now() - info.mtimeMs;
   if (age >= 0 && age < IN_USE_MILLISECONDS)
-    stateError("FAROL_MODEL_TEMPORARY_IN_USE");
+    throw new Error("A temporary file here may still be in use.");
   await fs.rm(temporary, { force: true });
 }
 
