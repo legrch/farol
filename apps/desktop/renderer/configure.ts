@@ -507,9 +507,10 @@ export function configurationIntent(
     id: intention,
     state: configurationEffectOutcome(outcome),
     code: result.ok
-      ? result.evidence?.kind === "chatgpt.deep-test-result"
-        ? result.evidence.code
-        : null
+      ? (result.caveat ??
+        (result.evidence?.kind === "chatgpt.deep-test-result"
+          ? result.evidence.code
+          : null))
       : result.error,
     ...(!result.ok && dismissedDialogs.has(result.error)
       ? { cancelled: true as const }
@@ -551,6 +552,9 @@ export function configurationIntent(
       : {}),
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
+      : {}),
+    ...(!result.ok && result.retryAtMillis
+      ? { retryAtMillis: result.retryAtMillis }
       : {}),
   };
 }

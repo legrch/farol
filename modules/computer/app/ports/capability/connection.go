@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"time"
 
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -27,10 +28,15 @@ type ConnectionEvidence struct {
 // ConnectionAnswer is what became of one start or stop. A refused one provably
 // did nothing.
 type ConnectionAnswer struct {
-	Status   RecordStatus
-	Code     string
+	Status RecordStatus
+	Code   string
+	// RetryAt is set where a start was refused for the number made lately: when
+	// one is admitted again.
+	RetryAt  time.Time
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
 	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
 	// takes it.
 	Begun uint64
@@ -39,11 +45,15 @@ type ConnectionAnswer struct {
 // ConnectionState is the connector process as this process holds it.
 type ConnectionState struct {
 	Running, Unresolved, Starting bool
+	// Recovering: what starts is the recovery of a lost connector.
+	Recovering bool
 	// Runtime names the running tunnel, empty where none runs.
 	Runtime string
 	// Session is that of the running or starting connector, or the last one of
 	// this run.
 	Session connector.Session
+	// KeepsStopping: the lost connector is no longer started again by itself.
+	KeepsStopping bool
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
@@ -90,8 +100,8 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
-	// Waited takes the Begun of a start of Farol's own that only waited for an
-	// earlier client, 0 where there was none since the last call.
+	// Waited takes the Begun of a resume's start or a recovery that only waited
+	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
@@ -128,8 +138,9 @@ type ConnectionResume interface {
 	Stopped()
 	Suspend()
 	Wake()
-	// View is what the window says about an unknown file mark.
-	View(context.Context) connector.FolderCheck
+	// View is what the window says about an unknown file mark, and whether Farol
+	// is giving the saved connection back by itself.
+	View(context.Context) (check connector.FolderCheck, restoring bool)
 	Close(context.Context) error
 }
 

@@ -331,8 +331,11 @@ without a relative path or retained identity. Ambiguous duplicate configured IDs
 also fail closed. Caller-supplied identity fields cannot override exact adapter-ID
 resolution, including at settlement.
 
-The core's reads, and Desktop's returned snapshots including cached deadline
-fallbacks, reapply identity resolution (`apps/desktop/operations/target.ts`). Legacy label-only records cannot establish identity: their
+The core reapplies identity resolution to every read and says with every answer
+under which names it did, as a digest of them. Desktop applies it itself
+(`apps/desktop/operations/target.ts`) only to rows answered under other names
+than the owner holds now, as when a read stalls after a rename. Names the core
+could not save are still the ones it resolves under while it runs. Legacy label-only records cannot establish identity: their
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 
@@ -466,16 +469,18 @@ something did or a row or count ages out of the window. A log that did not read
 whole, with a file that did not open or an append that may be in flight, is read
 every time.
 
-Nor does an unchanged log cross into the window again. The desktop checks a row
-and resolves its workspace name once for one set of names, and hashes each name's
-identity once. The window names the revision of what it holds: while the rows and
-what surrounds them are the same, the answer is that name alone. After a change,
-a window that holds the revision told last is answered with a delta: in the order
-of the log, the stretches of its rows that stand as they were and the rows that
-are new or changed. It is answered in full when it names none, an older one or
-one of an earlier run of the desktop, and when a delta would be no shorter than
-the log. The window reads every 1.5 seconds while it can be seen and when it is
-shown again, and never while a read is still out.
+Nor do rows that have not changed cross again, from the core to the desktop or
+from the desktop to the window. The core names the revision of the rows it
+answers. A reader that names the revision answered last is told only that the
+rows stand or, after a change, a delta: in the order of the log, the stretches of
+its rows that stand as they were and the rows that are new or changed, in pages
+within the frame limit. It is answered in full when it names none, an older one
+or one of another run of the core, and when a delta would be no shorter than the
+rows. The desktop checks only the rows that crossed, puts the delta on the rows
+it holds and passes the same delta to a window that holds the same revision; any
+other window is told every row. Counts, diagnostics and what runs are told with
+every answer. The window reads every 1.5 seconds while it can be seen and when it
+is shown again, and never while a read is still out.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100

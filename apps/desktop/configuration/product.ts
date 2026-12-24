@@ -18,6 +18,7 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/settings";
+import type { SettingsDocumentState } from "../bridge/wire";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
@@ -131,6 +132,8 @@ export class ProductConfigurationService {
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
   private fault: ProductConfigurationSnapshot = settingsError(null);
+  // What this core says of a reduction it saved over a withdrawal that failed.
+  private accessHeld: SettingsDocumentState["held"];
   // One request at a time, in the order the callers made them. Re-entrant, so
   // a method that checks and then asks holds one turn, not two.
   private readonly turn = new AsyncLocalStorage<true>();
@@ -197,7 +200,11 @@ export class ProductConfigurationService {
     return ProductConfigurationSnapshotSchema.parse(
       this.held === null
         ? this.fault
-        : { status: "ready", settings: structuredClone(this.held) },
+        : {
+            status: "ready",
+            settings: structuredClone(this.held),
+            ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
+          },
     );
   }
 
@@ -345,7 +352,10 @@ export class ProductConfigurationService {
   }
 
   // Go's state, parsed once at this boundary.
-  private show(state: { document?: string; error?: string }): void {
+  private show(
+    state: Pick<SettingsDocumentState, "document" | "error" | "held">,
+  ): void {
+    this.accessHeld = state.held;
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));

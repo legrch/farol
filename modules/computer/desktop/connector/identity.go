@@ -136,6 +136,9 @@ func (l Listener) Endpoint() domain.Endpoint {
 
 func (l Listener) Close(ctx context.Context) error { return l.listener.Close(ctx) }
 
+// Retire removes a closed listener's private files.
+func (l Listener) Retire() { l.listener.Retire() }
+
 // PublishLaunch hands the one original launch publication to the wrapped
 // listener. A failed start has no listener and refuses it.
 func (l Listener) PublishLaunch(ctx context.Context, data []byte) (string, string, error) {

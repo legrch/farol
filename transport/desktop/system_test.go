@@ -362,6 +362,108 @@ func nativeConnectorRetainedInert(t *testing.T, f *nativeConnectorFixture, path 
 	}
 }
 
+// Retire is the step after Close for when no reader of the endpoint is left: it
+// takes what this listener made and nothing else.
+func TestNativeConnectorRetire(t *testing.T) {
+	ctx := context.Background()
+	open := newNativeConnector(t, nil)
+	path, digest, err := open.listener.PublishLaunch(ctx, []byte(`{}`))
+	if err != nil || digest == "" {
+		t.Fatal(err)
+	}
+	root := filepath.Dir(path)
+	open.listener.Retire()
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatal("a listener which has not closed lost its files", err)
+	}
+	if err := open.listener.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	open.listener.Retire()
+	open.listener.Retire()
+	clear(open.owned) // Nothing is left for the fixture to remove.
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the private directory stayed", err)
+	}
+
+	// Another's file keeps the directory, and only that file.
+	shared := newNativeConnector(t, nil)
+	root = filepath.Dir(shared.listener.Endpoint().SocketPath)
+	other := filepath.Join(root, "other")
+	if err := os.WriteFile(other, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	clear(shared.owned)
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	if err := shared.listener.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	shared.listener.Retire()
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != "other" {
+		t.Fatal("not only the other file is left", entries, err)
+	}
+
+	// A directory put in the listener's place is not its own.
+	replaced := newNativeConnector(t, nil)
+	root = filepath.Dir(replaced.listener.Endpoint().SocketPath)
+	if err := replaced.listener.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	moved := root + "-moved"
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root); _ = os.RemoveAll(moved) })
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	clear(replaced.owned)
+	replaced.listener.Retire()
+	for _, kept := range []string{root, filepath.Join(moved, "computer.sock")} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Fatal("removed what was not its own", err)
+		}
+	}
+	// A file of the same kind put where the listener's own was is not its own.
+	for _, name := range []string{"computer.sock", connectorLaunchName} {
+		swapped := newNativeConnector(t, nil)
+		path, _, err := swapped.listener.PublishLaunch(ctx, []byte(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Dir(path)
+		clear(swapped.owned)
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
+		if err := swapped.listener.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// Made while the original still stands, so that it has an inode of its own.
+		other := filepath.Join(root, "replacement")
+		if name == connectorLaunchName {
+			if err := os.WriteFile(other, []byte(`{}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			replacement, err := net.ListenUnix("unix", &net.UnixAddr{Name: other, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			replacement.SetUnlinkOnClose(false)
+			t.Cleanup(func() { _ = replacement.Close() })
+		}
+		if err := os.Rename(other, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+		swapped.listener.Retire()
+		if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != name {
+			t.Fatal("not only the replacement is left", name, entries, err)
+		}
+	}
+
+	var none *ConnectorListener
+	none.Retire()
+}
+
 func TestNativeConnectorSocketPrivateRootAndIdentity(t *testing.T) {
 	f := newNativeConnector(t, nil)
 	other := newNativeConnector(t, nil)

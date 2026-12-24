@@ -24,6 +24,9 @@ const (
 	publishBound = 5 * time.Second
 	openBound    = 5 * time.Second
 	closeBound   = 6 * time.Second
+	// limitBound is how long a start waits to ask whether the session admits
+	// another Open: a repair asks before its halt, and a Stop waits for it.
+	limitBound = time.Second
 )
 
 // The codes of what was refused before the session was asked, as the desktop's
@@ -63,11 +66,10 @@ type StartSession struct {
 	closes sync.Mutex
 
 	mutex sync.Mutex
-	// pending: an open is being asked. blocked: an open or a close ended unknown.
-	// refused: an open was refused before any publication, which ends the opens
-	// of this backend.
-	pending, blocked, refused bool
-	current                   *wire.ComputerConnectorBinding
+	// pending: an open is being asked. blocked: an open or a close ended unknown,
+	// which the owner's Stop alone can settle.
+	pending, blocked bool
+	current          *wire.ComputerConnectorBinding
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *wire.ComputerConnectorClosed
 	consumed bool
@@ -93,21 +95,14 @@ func Acknowledged(root *publication.Service) func(context.Context, uint64) (doma
 // there is no attempt to name.
 func unsent(code string) error { return &domain.OpenError{Code: code} }
 
-// Open asks the session once. Only the session's refusal before publication is
-// classified; every other failure of an asked open is unknown, whatever class it
-// carries, since a slot may be left behind it.
+// Open asks the session once. What the session says published nothing is
+// refused as if it was never sent; every other failure of an asked open is
+// unknown, whatever class it carries, since a slot may be left behind it.
 func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (capability.Opened, error) {
 	s.mutex.Lock()
-	code := ""
-	switch {
-	case s.refused:
-		code = codeRefused
-	case s.pending || s.blocked || s.current != nil:
-		code = codeBusy
-	}
-	if code != "" {
+	if s.pending || s.blocked || s.current != nil {
 		s.mutex.Unlock()
-		return capability.Opened{}, unsent(code)
+		return capability.Opened{}, unsent(codeBusy)
 	}
 	s.pending = true
 	s.mutex.Unlock()
@@ -127,11 +122,14 @@ func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (cap
 
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	var before *session.BeforePublication
+	var unpublished *session.Unpublished
 	switch {
-	case errors.As(err, &before):
-		s.refused = true
-		return capability.Opened{}, &domain.OpenError{Code: codeRefused, Classified: true}
+	case errors.As(err, &unpublished):
+		var classified interface{ Code() string }
+		if errors.As(unpublished, &classified) {
+			return capability.Opened{}, unsent(classified.Code())
+		}
+		return capability.Opened{}, unsent(codeRefused)
 	case err != nil:
 		s.blocked = true
 		return capability.Opened{}, &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
@@ -141,6 +139,19 @@ func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (cap
 	}
 	s.current = &opened.Endpoint.Binding
 	return capability.Opened{LaunchFile: *opened.LaunchFile, LaunchSHA256: *opened.LaunchSha256}, nil
+}
+
+// LimitReached reports that the session has opened as often as its window
+// admits, and when it opens again. Where it cannot be asked, or not within
+// limitBound, the Open itself decides.
+func (s *StartSession) LimitReached(ctx context.Context) (time.Time, bool) {
+	bounded, cancel := context.WithTimeout(ctx, limitBound)
+	defer cancel()
+	out, err := s.Host.Sessions.OpenLimit(bounded, session.OpenLimitQuery{})
+	if err != nil || !out.Reached {
+		return time.Time{}, false
+	}
+	return out.Until, true
 }
 
 // request is the open as the session takes it, or the refusal that sends
@@ -209,7 +220,8 @@ func (s *StartSession) Last() domain.Session {
 
 // Close closes the session within its own bound, so that a second close does not
 // wait for this one without a limit. Under an original stop nothing is asked
-// unless a session is open.
+// unless a session is open. The owner's Stop over an open or a close that ended
+// unknown settles the session instead.
 func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.closes.Lock()
 	defer s.closes.Unlock()
@@ -223,8 +235,30 @@ func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (
 		case !open:
 			return capability.SessionClosure{}, errStopAbsent
 		}
+	} else if order.Ended == domain.EndedByOwner {
+		s.mutex.Lock()
+		unknown := s.blocked && !s.pending
+		s.mutex.Unlock()
+		if unknown {
+			return capability.SessionClosure{}, s.settle(ctx, order.ClientGone)
+		}
 	}
 	return s.close(ctx, order)
+}
+
+// settle lets go of what an open or a close left unknown, where the session can
+// prove that nothing of it is live. No session is named afterwards, and no
+// recovery starts from it.
+func (s *StartSession) settle(ctx context.Context, clientGone bool) error {
+	bounded, cancel := context.WithTimeout(ctx, closeBound)
+	defer cancel()
+	if _, err := s.Host.Sessions.Settle(bounded, session.SettleCommand{ClientGone: clientGone}); err != nil {
+		return errCloseUnconfirmed
+	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.blocked, s.current, s.closure, s.consumed, s.ended = false, nil, nil, false, ""
+	return nil
 }
 
 // close asks the session for one close of what was opened here.
@@ -252,7 +286,7 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 	digest, operation := "", s.NewID()
 	bounded, cancel := context.WithTimeout(ctx, closeBound)
 	defer cancel()
-	closed, err := s.Host.Close(bounded, operation, request)
+	closed, err := s.Host.close(bounded, operation, request, order.ClientGone)
 	if err == nil {
 		digest, err = closedDigest(closed)
 	}

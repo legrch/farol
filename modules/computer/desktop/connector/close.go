@@ -16,6 +16,12 @@ import (
 // request and hands the slot's Close to the session service. The acknowledgement
 // digest is taken over the exact reply bytes.
 func (h Host) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
+	return h.close(ctx, operation, in, false)
+}
+
+// close is Close where clientGone may say that nothing reads the endpoint's
+// files again.
+func (h Host) close(ctx context.Context, operation string, in wire.ComputerConnectorClose, clientGone bool) (*wire.ComputerConnectorClosed, error) {
 	if desktop.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -27,7 +33,8 @@ func (h Host) Close(ctx context.Context, operation string, in wire.ComputerConne
 	var result *wire.ComputerConnectorClosed
 	_, err := h.Sessions.Close(ctx, session.CloseCommand{OperationID: operation, Binding: BindingFromWire(in.Binding),
 		OriginalStopParent: parent, Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: h.Home.Ledger(),
+		ClientGone: clientGone,
+		OwnerID:    id.OwnerID, ComputerID: id.ComputerID, Ledger: h.Home.Ledger(),
 		Acknowledge: func(recovery string) (string, error) {
 			result = &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true, Recovery: &recovery}
 			return closedDigest(result)

@@ -389,6 +389,9 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
 			t.Fatalf("launch %d connected or was not refused: %s", i, outcome)
 		}
+		if i == 0 {
+			next.linked("refused")
+		}
 		next.quitsFresh(client)
 	}
 	owner, _ := launch(true, false)
