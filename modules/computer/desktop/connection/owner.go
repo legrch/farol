@@ -65,7 +65,13 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 }
 
 // Waited takes what a resume's start left to settle.
-func (s Starts) Waited() uint64 { return s.Owner.Waited() }
+func (s Starts) Waited() uint64 {
+	result, err := s.Owner.Waited(context.Background(), start.WaitedCommand{})
+	if err != nil {
+		return 0
+	}
+	return result.Begun
+}
 
 // Observe checks the transport once.
 func (s Starts) Observe(ctx context.Context) []capability.ConnectionReport {

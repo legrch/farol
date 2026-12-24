@@ -44,15 +44,21 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	return &StartResult{ended(outcome, run.left)}, nil
 }
 
-// Waited takes the Begun of a start of Farol's own that only waited for an
-// earlier client, 0 where there was none since the last call. Such a start
-// answers its resume alone, and the Stop it is owed is another's.
-func (s *Service) Waited() uint64 {
+// WaitedCommand takes what a start of Farol's own left to settle.
+type WaitedCommand struct{}
+
+// WaitedResult is the Begun of such a start that only waited for an earlier
+// client, 0 where there was none since the last command.
+type WaitedResult struct{ Begun uint64 }
+
+// Waited hands it over once. That start answered its resume alone, and the Stop
+// it is owed is another's.
+func (s *Service) Waited(context.Context, WaitedCommand) (*WaitedResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	begun := s.waited
 	s.waited = 0
-	return begun
+	return &WaitedResult{Begun: begun}, nil
 }
 
 // admitted takes the reservation and the slot, unless the caller holds them,
