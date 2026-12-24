@@ -103,6 +103,7 @@ import {
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
   type EngineAction,
+  PageNoticeSchema,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -431,6 +432,8 @@ export class WindowController implements RendererFacade {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
         if (parsed.success && parsed.data.state === "failed") this.stale();
       }),
+      this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
+        (() => {}),
       this.api.onLayout((value) => this.hostLayout(value)),
       this.api.onShellAction((value) => this.shellAction(value)),
       this.api.onWindowState((value) => {
@@ -441,11 +444,23 @@ export class WindowController implements RendererFacade {
     const browserRouteAtStart = this.browserRouteRevision;
     const browserHistoryAtStart = this.browserHistoryRevision;
     const windowAtStart = this.state.window;
+    void this.api
+      .pageNotice?.({ action: "read" })
+      .then((value) => this.adoptPageNotice(value))
+      .catch(() => {});
     const order = this.configOrder.begin();
     if (this.api.operations) {
       void this.readOperations();
-      const timer = setInterval(() => void this.readOperations(), 1500);
-      this.disposers.push(() => clearInterval(timer));
+      // A window nobody can see needs no refresh; it reads again once shown.
+      const seen = () => {
+        if (document.visibilityState !== "hidden") void this.readOperations();
+      };
+      const timer = setInterval(seen, 1500);
+      document.addEventListener("visibilitychange", seen);
+      this.disposers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", seen);
+      });
     }
     this.startPromise = (async () => {
       try {
@@ -620,6 +635,11 @@ export class WindowController implements RendererFacade {
       this.operationsReading = false;
     }
   }
+  private adoptPageNotice(value: unknown): void {
+    const parsed = PageNoticeSchema.nullable().safeParse(value);
+    if (parsed.success && !this.disposed)
+      this.patch({ pageNotice: parsed.data });
+  }
   private record(value: unknown): void {
     if (this.api.operations) return;
     const parsed = ClientEventSchema.safeParse(value);
@@ -662,6 +682,9 @@ export class WindowController implements RendererFacade {
   async engine(action: EngineAction): Promise<void> {
     // What came of it is what the next bootstrap says.
     await this.api.engine?.(action)?.catch(() => undefined);
+  }
+  answerPageNotice(action: "open" | "again" | "dismiss", id: number): void {
+    void this.api.pageNotice?.({ action, id }).catch(() => {});
   }
   refreshSignInStatus(): void {
     if (

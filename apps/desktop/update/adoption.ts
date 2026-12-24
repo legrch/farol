@@ -1,4 +1,6 @@
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 import {
   findGithubReleaseManifest,
@@ -6,6 +8,7 @@ import {
 } from "../../../src/modules/release/app/github-release.ts";
 import type { ReleaseManifest } from "../../../src/modules/release/domain/github";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import { openLock } from "../../../src/pkg/lock/open.ts";
 
 // First-launch adoption of a copy that was dragged into a slot rather than
 // installed by the owner tool. The pure pieces live here so the ordinary
@@ -36,7 +39,8 @@ export type AdoptedExpectation = Readonly<{
 }>;
 export type AdoptionChannel = "stable" | "owner-beta";
 export type AdoptionOutcome<T> =
-  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; code: string }>;
+  | Readonly<{ ok: true; value: T }>
+  | Readonly<{ ok: false; code: string; retryAt?: number }>;
 
 export function adoptionChannel(
   build: Pick<BuildIdentity, "updateChannel">,
@@ -177,6 +181,7 @@ export async function resolveAdoptionManifest(input: {
         found.code === "release_format_newer"
           ? "UPDATE_ADOPTION_RELEASE_MISMATCH"
           : `UPDATE_ADOPTION_${found.code.toUpperCase()}`,
+      ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
     };
   if (!manifestDescribesRunningBuild(found.value, input.build))
     return { ok: false, code: "UPDATE_ADOPTION_RELEASE_MISMATCH" };
@@ -200,6 +205,8 @@ export function adoptedRecordFor(input: {
 // The native installer durably closes placement before the shell launches the
 // app. Its verified manifest can anchor that first startup when GitHub is
 // unavailable; the ordinary captured baseline is still published afterwards.
+export const INSTALLER_RECORD_BYTES = 4096;
+
 const InstallerRecord = z.strictObject({
   schema: z.literal("farol.bootstrap-install/2"),
   id: z.string().regex(/^[0-9a-f]{32}$/u),
@@ -235,21 +242,96 @@ export function installerManifestForAdoption(
   const record = parsed.data;
   if (record.phase === "pending")
     throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-  const manifest = parseGithubReleaseManifest(record.manifest);
-  if (
-    !manifest.ok ||
-    manifest.value.version !== record.version ||
-    manifest.value.buildId !== record.buildId ||
-    manifest.value.artifactSha256 !== record.digest
-  )
-    throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
+  const manifest = recordedManifest(record);
+  if (!manifest) throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
   // Native writes refused only after proving the namespace effect did not
   // occur. It cannot anchor adoption, but it cannot veto another accepted app.
   if (record.phase === "refused") return null;
   if (record.buildId !== build.buildId) return null;
-  if (!manifestDescribesRunningBuild(manifest.value, build))
+  if (!manifestDescribesRunningBuild(manifest, build))
     throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-  return manifest.value;
+  return manifest;
+}
+
+/** The record's own manifest, when it says what the record says. */
+function recordedManifest(
+  record: z.infer<typeof InstallerRecord>,
+): ReleaseManifest | null {
+  const manifest = parseGithubReleaseManifest(record.manifest);
+  return manifest.ok &&
+    manifest.value.version === record.version &&
+    manifest.value.buildId === record.buildId &&
+    manifest.value.artifactSha256 === record.digest
+    ? manifest.value
+    : null;
+}
+
+// The installer holds this lock for as long as it works, and the kernel drops
+// it when the installer ends in any way. Holding it proves no installer runs.
+export async function holdInstallerCustody(
+  custody: string,
+): Promise<(() => Promise<void>) | null> {
+  try {
+    const lock = await openLock(
+      path.join(custody, "lock"),
+      constants.O_RDWR,
+      "exclusive",
+    );
+    return () => lock.close();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An installer stopped between placing the app and recording that it had (a
+ * kill, a power loss, a failed last write) leaves its record pending, which
+ * refuses every startup. With no installer running and the slot holding exactly
+ * the recorded tree of the running build, the placement certainly happened, and
+ * the record is completed as the installer would have. Anything less leaves it
+ * pending. Returns the record as it then stands.
+ */
+export async function completeInstallerPlacement(
+  input: Readonly<{
+    record: unknown;
+    profile: string;
+    build: BuildIdentity;
+    read: () => Promise<unknown>;
+    hold: () => Promise<(() => Promise<void>) | null>;
+    installedDigest: () => Promise<string>;
+    write: (record: unknown) => Promise<void>;
+  }>,
+): Promise<unknown> {
+  const unfinished = (raw: unknown) => {
+    const parsed = InstallerRecord.safeParse(raw);
+    if (!parsed.success) return null;
+    const record = parsed.data;
+    const manifest = recordedManifest(record);
+    return record.phase === "pending" &&
+      record.profile === input.profile &&
+      record.buildId === input.build.buildId &&
+      manifest &&
+      manifestDescribesRunningBuild(manifest, input.build)
+      ? record
+      : null;
+  };
+  if (!unfinished(input.record)) return input.record;
+  const release = await input.hold();
+  if (!release) return input.record;
+  try {
+    // Read again: the installer may have written before it let go.
+    const record = unfinished(await input.read());
+    if (record && (await input.installedDigest()) === record.digest) {
+      const completed = { ...record, phase: "completed" };
+      // Both readers stop at this size, and "completed" is the longer word: a
+      // record past it would refuse every later start and installation.
+      const bytes = Buffer.byteLength(`${JSON.stringify(completed)}\n`);
+      if (bytes <= INSTALLER_RECORD_BYTES) await input.write(completed);
+    }
+    return await input.read();
+  } finally {
+    await release();
+  }
 }
 
 /**

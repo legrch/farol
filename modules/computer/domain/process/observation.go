@@ -6,6 +6,19 @@ const MaximumOutput = 4 * 1024 * 1024
 // WindowBytes bounds the bytes of one stream that one read answers.
 const WindowBytes = 64 * 1024
 
+// OutputChunkBytes is the size of the pieces a published stream is stored in;
+// the last one of a stream may be shorter.
+const OutputChunkBytes = 32 * 1024
+
+// OutputChunk names one stored piece of a published stream, "stdout" or
+// "stderr", by the digest of its bytes.
+type OutputChunk struct {
+	Stream string
+	Offset uint64
+	Bytes  uint32
+	SHA256 [32]byte
+}
+
 type State string
 
 const (

@@ -20,7 +20,7 @@ export const CONTEXT_CORE_MS = 600_000;
 
 let built: Promise<string> | undefined;
 
-function executable(): Promise<string> {
+export function contextExecutable(): Promise<string> {
   return (built ??= (async () => {
     const directory = await fs.mkdtemp(
       path.join(await fs.realpath(os.tmpdir()), "farol-context-core-"),
@@ -51,7 +51,7 @@ export async function openContextOwner(
   root: string,
   options: ContextOwnerOptions,
 ): Promise<ContextOwner> {
-  const core = await startContextCore(await executable(), root);
+  const core = await startContextCore(await contextExecutable(), root);
   let session: ContextSessionBridge | null = null;
   const controller = await createCodexContextController({
     ownerId: "owner-desktop",

@@ -506,7 +506,7 @@ describe("linear Setup", () => {
       expect(alert.querySelectorAll("button")).toHaveLength(1);
       expect(alert.textContent).toContain(
         step === "attachment"
-          ? "An earlier action is not confirmed"
+          ? "Open Connect this Mac"
           : "could not be confirmed",
       );
       expect(

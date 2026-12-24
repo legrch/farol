@@ -192,3 +192,53 @@ func TestOutcomeClassification(t *testing.T) {
 		t.Fatal("no error has outcome facts")
 	}
 }
+
+// The staged files were written moments ago and nothing has flushed them. A
+// power loss after the rename must not leave the slot with an app of empty
+// files, so every one of them reaches the disk before the move is prepared.
+func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
+	files, evidence, staged, _ := placementFixture(t)
+	deep := filepath.Join(staged, "Contents", "MacOS")
+	if err := os.MkdirAll(deep, 0700); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(deep, "Farol")
+	if err := os.WriteFile(binary, []byte("bytes"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("Farol", filepath.Join(deep, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	flushed := map[string]bool{}
+	var broken error
+	files.flush = func(file *os.File) error {
+		flushed[file.Name()] = true
+		return broken
+	}
+	prepare := func() error {
+		opened, err := files.OpenPlacement(evidence, staged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer opened.Close()
+		parent, _ := opened.ParentIdentity()
+		stage, _ := opened.StageIdentity()
+		apps, _ := opened.ApplicationsIdentity()
+		_, err = opened.Prepare(parent, stage, apps, time.Now().Add(time.Minute), func(context.Context) error { return nil })
+		return err
+	}
+	// Outside darwin there is no rename to prepare; the flush still precedes it.
+	_ = prepare()
+	for _, path := range []string{evidence, staged, filepath.Join(staged, "Contents"), deep, binary} {
+		if !flushed[path] {
+			t.Errorf("%s was not flushed: %v", path, flushed)
+		}
+	}
+	if flushed[filepath.Join(deep, "alias")] {
+		t.Error("a link was opened through")
+	}
+	broken = errors.New("disk")
+	if err := prepare(); !errors.Is(err, broken) {
+		t.Fatalf("move prepared over an unflushed stage: %v", err)
+	}
+}

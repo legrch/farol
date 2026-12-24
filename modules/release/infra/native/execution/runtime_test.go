@@ -1724,10 +1724,10 @@ func TestMilestoneRecoverRelaunchCompletesAfterReconcilingToVerified(t *testing.
 		}
 	}
 	arguments := f.fake.arguments[0]
-	if len(arguments) != 5 || arguments[0] != "/usr/bin/open" || arguments[2] != f.app {
+	if len(arguments) != 6 || arguments[0] != "/usr/bin/open" || arguments[1] != "-n" || arguments[3] != f.app {
 		t.Fatalf("argv %q (image %s)", arguments, f.app)
 	}
-	hint := relaunchHintOf(t, arguments[4])
+	hint := relaunchHintOf(t, arguments[5])
 	if hint.OperationID != f.config.Request.OperationID || hint.Action != "recover" || hint.Phase != "completed" ||
 		hint.BuildID != f.config.Request.Target.BuildID || hint.Helper.ProcessStart != relaunchSelfStart {
 		t.Fatalf("hint %+v", hint)
@@ -2166,10 +2166,10 @@ func TestMilestoneRelaunchApplyCompletes(t *testing.T) {
 	// The one open names the owner's slot and carries the protocol hint built
 	// with phase "completed" and this helper's own identity.
 	arguments := f.fake.arguments[0]
-	if len(arguments) != 5 || arguments[0] != "/usr/bin/open" || arguments[1] != "-a" || arguments[2] != f.app || arguments[3] != "--args" {
+	if len(arguments) != 6 || arguments[0] != "/usr/bin/open" || arguments[1] != "-n" || arguments[2] != "-a" || arguments[3] != f.app || arguments[4] != "--args" {
 		t.Fatalf("argv %q (image %s)", arguments, f.app)
 	}
-	hint := relaunchHintOf(t, arguments[4])
+	hint := relaunchHintOf(t, arguments[5])
 	if hint.OperationID != f.config.Request.OperationID || hint.Action != "apply" || hint.Phase != "completed" ||
 		hint.BuildID != f.config.Request.Target.BuildID || hint.Helper.PID != int64(os.Getpid()) || hint.Helper.ProcessStart != relaunchSelfStart {
 		t.Fatalf("hint %+v", hint)

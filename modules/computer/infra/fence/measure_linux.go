@@ -48,7 +48,11 @@ func Survey(ctx context.Context) (System, error) {
 	return s, nil
 }
 
-// Tools measures the shell and the tools again.
+// Tools measures the shell and the tools again. Every start reads each of them
+// whole, although their files seldom change: nothing cheaper proves as much.
+// Size and times can repeat after a write within one tick of the file system's
+// clock, stay behind a write through a mapping and follow a clock that was set
+// back. The kernel's own proof, fs-verity, is not on a distribution's files.
 func Tools(ctx context.Context) ([]Pin, error) {
 	var out []Pin
 	for index, path := range append([]string{Shell}, optionalTools...) {
