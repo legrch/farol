@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // wholeStop is the ordinary Stop: the journal is read before anything is
@@ -832,5 +833,18 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 	w.shared = true
 	if outcome := run(t, s, StartCommand{}); outcome.Status != Refused || outcome.Code != string(connector.RefusedRunning) || !w.shared {
 		t.Fatal("a start", outcome.Status, outcome.Code, w.shared)
+	}
+}
+
+// The owner's Stop that an earlier client holds saves the runtime as unknown, so
+// that nothing later gives it back. Quit's and an update's leave it.
+func TestAnOwnersStopThatAnEarlierClientHoldsSavesTheRuntimeAsUnknown(t *testing.T) {
+	for name, command := range map[string]StopCommand{"the owner's": {Owner: true}, "Quit's": {}, "an update's": {Update: true}} {
+		w, s := newWorld(t, "ready")
+		w.running, w.answers["tunnel-stop"] = true, "held"
+		outcome := stop(t, s, context.Background(), command)
+		if outcome.Code != client.TunnelEarlierClient || settings.Unsettled(w.document) != command.Owner || outcome.Document != w.document {
+			t.Fatal(name, outcome.Code, w.calls())
+		}
 	}
 }

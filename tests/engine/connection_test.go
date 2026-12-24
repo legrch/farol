@@ -776,3 +776,116 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	e.session("owner")
 	e.end(t)
 }
+
+// outlives takes the tunnel's lock the moment the running client lets it go, as
+// a process that got out of the client's group keeps it. The answered function
+// waits for that.
+func (fx *fixture) outlives(t *testing.T) func() *os.File {
+	t.Helper()
+	held, err := os.OpenFile(filepath.Join(fx.state, "secure-mcp-connector", "client.lock"), os.O_RDWR, 0)
+	must(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+	taken := make(chan error, 1)
+	go func() { taken <- syscall.Flock(int(held.Fd()), syscall.LOCK_EX) }()
+	time.Sleep(200 * time.Millisecond)
+	return func() *os.File {
+		t.Helper()
+		select {
+		case err := <-taken:
+			must(t, err)
+		case <-time.After(answerBound):
+			t.Fatal("the client kept its lock")
+		}
+		return held
+	}
+}
+
+// A recovery that meets a client which was left is settled like a start: Farol
+// asks by itself, and the owner's start then works.
+func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	taken := fx.outlives(t)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	held := taken()
+	for end, number := time.Now().Add(answerBound), 0; value(e.connection().EarlierClient) != "closing"; number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			t.Fatalf("the recovery: %+v", e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(45 * time.Second); value(e.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not settle it:", value(e.connection().EarlierClient))
+		}
+	}
+	if _, document := e.publish("publish-settled"); strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 1 {
+		t.Fatalf("after the settling: %d runs", len(fx.runs(t)))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	e.end(t)
+}
+
+// An owner's Stop that a left client held is never given back, also after the
+// app ended cleanly since. Quit records it where the client is gone by then;
+// where it is not, the runtime stays saved as unknown until the next Stop.
+func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
+	t.Parallel()
+	for name, released := range map[string]bool{"closed by Quit": true, "open at Quit": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "write")
+			// Only a verified folder is given back without the owner.
+			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+			e.push(client, false)
+			e.choose(client)
+			e.connects("connect")
+			taken := fx.outlives(t)
+			if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			held := taken()
+			if released {
+				must(t, held.Close())
+			}
+			until := soon(30 * time.Second)
+			quit := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+				e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+			if (quit.Status == "done") != released {
+				t.Fatalf("the quit: %s %s", quit.Status, value(quit.Code))
+			}
+			e.end(t)
+
+			next := fx.start(t)
+			next.publish("publish-next")
+			next.push(client, false)
+			if got := next.resumes("launch", true); value(got.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
+				t.Fatalf("the launch after it: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			if _, document := next.publish("publish-after"); strings.Contains(string(document), "outcome_unknown") == released {
+				t.Fatal("the saved runtime:", released)
+			}
+			if !released {
+				must(t, held.Close())
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "again"); got != "done" {
+				t.Fatal("the owner's start:", got)
+			}
+			next.end(t)
+		})
+	}
+}
