@@ -61,8 +61,20 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	return &capability.HandoffGrant{
 		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
-		See: g.See, Control: g.Control,
-		// What the handoff service can do for this host today.
-		Capabilities: task.Capabilities{Create: true},
+		See: g.See, Control: g.Control, Capabilities: proven(snapshot),
 	}, nil
+}
+
+// proven is what a handed off task can be asked under this read. A start needs
+// the proof that Codex gives back the ID it was sent with, or a lost answer could
+// not be found again; a follow-up needs its own proof beside that one, and a stop
+// its own. Steering is covered by what the grant already requires.
+func proven(s codexclient.AuthoritySnapshot) task.Capabilities {
+	start := s.Message != codexclient.MessageQualification{}
+	return task.Capabilities{
+		Create:   start,
+		Continue: start && s.Followup != codexclient.FollowupQualification{},
+		Message:  true,
+		Cancel:   s.Interrupt != codexclient.InterruptQualification{},
+	}
 }

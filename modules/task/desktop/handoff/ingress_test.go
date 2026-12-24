@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -55,7 +56,7 @@ type scripted struct {
 	err     error
 	called  int
 	message string
-	// receipt is that of a create; zero is a turn Codex named.
+	// receipt is that of a change; zero is one Codex took.
 	receipt task.Receipt
 }
 
@@ -81,13 +82,28 @@ func (s *scripted) Result(_ context.Context, q handoffsvc.ResultQuery) (*handoff
 func (s *scripted) Operation(_ context.Context, q handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error) {
 	return &handoffsvc.OperationResult{}, s.ask(q.Caller)
 }
-func (s *scripted) Create(_ context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
-	s.message = c.Message
+func (s *scripted) told() task.Receipt {
 	receipt := s.receipt
 	if receipt.State == "" {
 		receipt.State = task.Known
 	}
-	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: receipt}, s.ask(c.Caller)
+	return receipt
+}
+func (s *scripted) Create(_ context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
+	s.message = c.Message
+	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: s.told()}, s.ask(c.Caller)
+}
+func (s *scripted) Message(_ context.Context, c handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error) {
+	s.message = strings.Join([]string{"message", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
+	return &handoffsvc.MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: s.told()}, s.ask(c.Caller)
+}
+func (s *scripted) Continue(_ context.Context, c handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error) {
+	s.message = strings.Join([]string{"continue", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
+	return &handoffsvc.ContinueResult{TaskID: c.TaskID, DispatchID: c.OperationID, Accepted: true, Receipt: s.told()}, s.ask(c.Caller)
+}
+func (s *scripted) Stop(_ context.Context, c handoffsvc.StopCommand) (*handoffsvc.StopResult, error) {
+	s.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
+	return &handoffsvc.StopResult{TaskID: c.TaskID, Requested: true, Receipt: s.told()}, s.ask(c.Caller)
 }
 
 type granting struct {
@@ -161,6 +177,20 @@ func creation() map[string]string {
 	return map[string]string{"deadlineMillis": deadline(), "projectId": "project", "expectedRevision": head, "message": "do the work"}
 }
 
+// change is the body of one change of a task, and the operations that make one.
+func change(name string) map[string]string {
+	body := map[string]string{"deadlineMillis": deadline(), "taskId": "t-0123456789abcdef01234567", "dispatchId": "dispatch"}
+	switch name {
+	case "task.handoff.create":
+		return creation()
+	case "task.handoff.message", "task.handoff.continue":
+		body["message"] = "go on"
+	}
+	return body
+}
+
+var changes = []string{"task.handoff.continue", "task.handoff.create", "task.handoff.message", "task.handoff.stop"}
+
 func said(t *testing.T, out *desktop.Outcome, status, code string) {
 	t.Helper()
 	if out.Status != status || out.Code != code || status != "ok" && out.Data != nil {
@@ -197,7 +227,7 @@ func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 	}
 }
 
-func TestSightGivesOnlyReadsAndControlAddsCreate(t *testing.T) {
+func TestSightGivesOnlyReadsAndControlAddsTheChanges(t *testing.T) {
 	base := map[string]desktop.Method{"task.codex.selected.read": {}}
 	named := func(r *run) []string { return slices.Sorted(maps.Keys(r.ingress.Methods(base, r.slot.slot()))) }
 	seen := composed(Rights{See: true})
@@ -205,7 +235,7 @@ func TestSightGivesOnlyReadsAndControlAddsCreate(t *testing.T) {
 		t.Fatal(got)
 	}
 	controlled := composed(Rights{See: true, Control: true})
-	want := slices.Sorted(slices.Values(append([]string{"task.codex.selected.read", "task.handoff.create"}, reads...)))
+	want := slices.Sorted(slices.Values(slices.Concat([]string{"task.codex.selected.read"}, changes, reads)))
 	if got := named(controlled); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
@@ -213,7 +243,7 @@ func TestSightGivesOnlyReadsAndControlAddsCreate(t *testing.T) {
 		t.Fatal("registration changed the base or opened the lifetime")
 	}
 	for name, method := range controlled.methods() {
-		if method.Shared != (name != "task.handoff.create") || method.Concurrent {
+		if method.Shared == slices.Contains(changes, name) || method.Concurrent {
 			t.Fatal(name, "runs beside other calls", method.Shared, method.Concurrent)
 		}
 	}
@@ -353,6 +383,40 @@ func TestAcceptedIsNotStarted(t *testing.T) {
 		}
 		if out.Status != c.status || out.Code != c.code || json.Unmarshal(out.Data, &made) != nil || !made.Accepted {
 			t.Fatal(name, out.Status, out.Code, string(out.Data))
+		}
+	}
+}
+
+func TestEveryChangeCarriesItsNamesAndTheCertaintyOfItsReceipt(t *testing.T) {
+	for name, told := range map[string]string{
+		"task.handoff.message":  "message operation t-0123456789abcdef01234567 dispatch go on",
+		"task.handoff.continue": "continue operation t-0123456789abcdef01234567 dispatch go on",
+		"task.handoff.stop":     "stop operation t-0123456789abcdef01234567 dispatch",
+	} {
+		for how, c := range map[string]struct {
+			receipt      task.Receipt
+			status, code string
+		}{
+			"taken":       {task.Receipt{State: task.Known}, "ok", ""},
+			"not known":   {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
+			"never known": {task.Receipt{State: task.Uncertain, Code: task.NeverKnown}, "unknown", "TASK_OUTCOME_NEVER_KNOWN"},
+			"not sent":    {task.Receipt{State: task.Rejected, Code: task.NotSent}, "refused", "TASK_NOT_SENT"},
+		} {
+			r := composed(Rights{See: true, Control: true})
+			r.tasks.receipt = c.receipt
+			out := call(t, r.methods(), name, "operation", change(name), nil)
+			if out.Status != c.status || out.Code != c.code || len(out.Data) == 0 || r.tasks.message != told {
+				t.Fatal(name, how, out.Status, out.Code, string(out.Data), r.tasks.message)
+			}
+		}
+		// A change with nothing to name its turn is not a request.
+		r := composed(Rights{See: true, Control: true})
+		body := change(name)
+		delete(body, "dispatchId")
+		said(t, call(t, r.methods(), name, "operation", body, nil), "refused", "invalid_ingress_request")
+		said(t, call(t, r.methods(), name, "", change(name), nil), "refused", "invalid_ingress_request")
+		if r.opened != 0 {
+			t.Fatal(name, "something ran")
 		}
 	}
 }

@@ -24,10 +24,16 @@ func TestEveryAnswerFitsItsShape(t *testing.T) {
 		"TaskHandoffResult":    wireResult(&handoffsvc.ResultResult{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Completed, Retained: true, Text: strings.Repeat("x", 65536)}),
 		"TaskHandoffOperation": wireOperation(&handoffsvc.OperationResult{OperationID: "operation", TaskID: id24, Action: task.Create, Accepted: true, Receipt: receipt}),
 		"TaskHandoffMutation":  wireMutation(&handoffsvc.CreateResult{TaskID: id24, Accepted: true, Receipt: task.Receipt{State: task.Uncertain}}),
+		"TaskHandoffStopped":   wireStopped(&handoffsvc.StopResult{TaskID: id24, Requested: true, Ended: true, Receipt: receipt}),
 	} {
 		if out, ok := answer(name, value); !ok || out.Status != "ok" || out.Code != "" || len(out.Data) == 0 {
 			t.Fatal(name, out, ok)
 		}
+	}
+	// What was not looked at just now is never told as observed.
+	if wireStatus(&handoffsvc.StatusResult{}).Observed || !wireStatus(&handoffsvc.StatusResult{Observed: true}).Observed ||
+		wireResult(&handoffsvc.ResultResult{}).Observed || !wireResult(&handoffsvc.ResultResult{Observed: true}).Observed {
+		t.Fatal("observed is not carried")
 	}
 	// An empty catalogue and an empty list name their lists, never null.
 	for name, value := range map[string]any{

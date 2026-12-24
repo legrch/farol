@@ -1109,6 +1109,13 @@ export const refusedCodes = [
   // A coding task that was not started: nothing was stored or sent.
   "TASK_PROJECT_BUSY",
   "TASK_REVISION_CHANGED",
+  // A change of another turn than the task is at: nothing was stored or sent.
+  "TASK_DISPATCH_CHANGED",
+  // Farol kept the start back before its first byte: Codex was never asked for
+  // the turn.
+  "TASK_NOT_SENT",
+  // A lost create that recorded no thread, so no turn was asked for.
+  "TASK_TURN_NOT_STARTED",
   "TASK_STATE_UNAVAILABLE",
   "TASK_TURN_STALE",
   "TASK_UNAVAILABLE",

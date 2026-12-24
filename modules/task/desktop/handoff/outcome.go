@@ -18,6 +18,7 @@ var failures = []struct {
 	// Another call is running the operation: never a refusal.
 	{capability.ErrHandoffHeld, "unknown"},
 	{handoffsvc.ErrRevision, "refused"},
+	{handoffsvc.ErrDispatch, "refused"},
 	{task.ErrInvalid, "refused"},
 	{task.ErrIdentity, "refused"},
 	{task.ErrNotFound, "refused"},

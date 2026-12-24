@@ -14,13 +14,21 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
 
 - The methods are registered on a connector slot only, never on the host pipe.
   `see` registers catalogue, list, status, result and operation; `control` adds
-  create. Message, continue and stop are not registered.
+  create, message, continue and stop.
 - Every call takes a lease of its slot and asks that the slot still has a
   publication, before the operation, inside it and again before the answer. A
   change asks the publication before it reads the grant, and takes a write lease
   unless the granted sandbox is known to be `read-only`.
 - The grant is read from the live publication on each call. An approval policy
   other than `untrusted` or `on-request` gives no grant.
+- What the grant offers follows what the publication proves. Create needs the
+  proof that Codex gives back the message ID it was sent
+  (`codex-message-schema/v1`), continue needs that and the follow-up proof, stop
+  needs the interrupt proof, and a message needs nothing beyond the grant. No
+  publication carries the message ID proof or the interrupt proof today, so as
+  composed now create, continue and stop are unavailable.
+- Codex gets the lease less two seconds: a change that would be sent later is
+  refused, and a look that takes longer leaves the answer to the journal.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
@@ -33,7 +41,7 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
   opening that was not plainly refused. The scratch is then not released. A call
   that meets such an opening answers `TASK_OUTCOME_UNKNOWN`.
 
-The answer to a create follows its receipt: `outcome_unknown` answers `unknown`
+The answer to a change follows its receipt: `outcome_unknown` answers `unknown`
 and a refused receipt `refused`, both with the data. A caller that lost its lease
 or publication during a call gets no data; a change that ran answers
 `TASK_OUTCOME_UNKNOWN`, whatever it met, or `TASK_OPERATION_IN_PROGRESS`.
@@ -164,6 +172,5 @@ whether its last write arrived takes no stop until the engine is started again.
 
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
-- The Codex client does not send the operation ID with a turn yet, and no real
-  client looks for a lost turn by it (`NewTurn`). Until both are there, a create
-  or a continue whose turn was not recorded stays pending.
+- A way for the proofs of the message ID and of the interrupt to reach a
+  publication. Until then the grant offers neither a start nor a stop.

@@ -14,10 +14,11 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// Client is the original provider client a turn runs over: what dispatches, and
-// what reads one exact turn.
+// Client is the original provider client a turn runs over: what dispatches, what
+// reads one exact turn, and what looks for the turn of a lost start.
 type Client interface {
 	clientport.Provider
+	clientport.TurnFinder
 	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
 }
 
@@ -49,29 +50,59 @@ func (t Turns) Build(route repo.SelectedJournal, over clientport.ProfileClient, 
 	if err != nil {
 		return nil, err
 	}
-	return turn{service: service, client: client}, nil
+	return turn{service: service, client: client, budget: t.Budget}, nil
 }
 
 type turn struct {
 	service *tasksvc.Service
 	client  Client
+	budget  *budget.Budget
 }
 
-// Apply creates, or answers a stored create with its receipt. No other change is
-// served yet.
-func (t turn) Apply(ctx context.Context, effect capability.HandoffEffect) (task.Receipt, error) {
-	if effect.Action != task.Create {
-		return task.Receipt{}, task.ErrUnsupported
+// Apply runs a change on the turn the caller named, or answers a stored one with
+// its receipt. A task of Codex is never resumed.
+func (t turn) Apply(ctx context.Context, e capability.HandoffEffect) (none task.Receipt, err error) {
+	switch e.Action {
+	case task.Create:
+		out, err := t.service.Create(ctx, tasksvc.CreateCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, Selection: e.Selection})
+		if err != nil {
+			return none, err
+		}
+		return out.Receipt, nil
+	case task.Continue:
+		out, err := t.service.ContinueExact(ctx, tasksvc.ContinueExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
+		if err != nil {
+			return none, err
+		}
+		return out.Receipt, nil
+	case task.Message:
+		out, err := t.service.MessageExact(ctx, tasksvc.MessageExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
+		if err != nil {
+			return none, err
+		}
+		return out.Receipt, nil
+	case task.Cancel:
+		out, err := t.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected})
+		if err != nil {
+			return none, err
+		}
+		return out.Receipt, nil
 	}
-	out, err := t.service.Create(ctx, tasksvc.CreateCommand{OperationID: effect.OperationID, TaskID: effect.TaskID, Message: effect.Message, Selection: effect.Selection})
-	if err != nil {
-		return task.Receipt{}, err
-	}
-	return out.Receipt, nil
+	return none, task.ErrUnsupported
 }
 
+// Observe and NewTurn take only the execution part of the call: a look that used
+// all of it would leave no time to tell what is already known.
 func (t turn) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
-	return t.client.Observe(ctx, binding, at)
+	execution, cancel := t.budget.Execution(ctx)
+	defer cancel()
+	return t.client.Observe(execution, binding, at)
+}
+
+func (t turn) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
+	execution, cancel := t.budget.Execution(ctx)
+	defer cancel()
+	return t.client.NewTurn(execution, binding, known, messageID)
 }
 
 // Served joins the handoff operations to the lifetime that runs their tasks.

@@ -16,6 +16,7 @@ func TestFailuresKeepTheirCertainty(t *testing.T) {
 	}{
 		{capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS"},
 		{handoffsvc.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
+		{handoffsvc.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
 		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
 		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
 		{task.ErrNotFound, "refused", "TASK_NOT_FOUND"},

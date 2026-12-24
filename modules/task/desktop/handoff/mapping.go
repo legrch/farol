@@ -26,16 +26,21 @@ func answer(shape string, value any) (*desktop.Outcome, bool) {
 // certain makes the certainty of a change's receipt explicit at the transport
 // boundary: accepted is not started.
 func certain(out *desktop.Outcome, value any) *desktop.Outcome {
-	made, ok := value.(wire.TaskHandoffMutation)
-	if !ok {
+	var receipt wire.TaskReceipt
+	switch made := value.(type) {
+	case wire.TaskHandoffMutation:
+		receipt = made.Receipt
+	case wire.TaskHandoffStopped:
+		receipt = made.Receipt
+	default:
 		return out
 	}
-	switch made.Receipt.State {
+	switch receipt.State {
 	case string(task.Known):
 	case string(task.Rejected):
-		out.Status, out.Code = "refused", cmp.Or(made.Receipt.Code, task.ErrState.Error())
+		out.Status, out.Code = "refused", cmp.Or(receipt.Code, task.ErrState.Error())
 	default:
-		out.Status, out.Code = "unknown", cmp.Or(made.Receipt.Code, task.ErrUnknown.Error())
+		out.Status, out.Code = "unknown", cmp.Or(receipt.Code, task.ErrUnknown.Error())
 	}
 	return out
 }
@@ -83,11 +88,11 @@ func wireList(r *handoffsvc.ListResult) wire.TaskHandoffList {
 }
 
 func wireStatus(r *handoffsvc.StatusResult) wire.TaskHandoffStatus {
-	return wire.TaskHandoffStatus{Row: wireRow(r.Row), Reference: wireReference(r.Reference), Capabilities: wireCapabilities(r.Capabilities), MayNeedApproval: r.MayNeedApproval}
+	return wire.TaskHandoffStatus{Row: wireRow(r.Row), Reference: wireReference(r.Reference), Capabilities: wireCapabilities(r.Capabilities), MayNeedApproval: r.MayNeedApproval, Observed: r.Observed}
 }
 
 func wireResult(r *handoffsvc.ResultResult) wire.TaskHandoffResult {
-	return wire.TaskHandoffResult{TaskId: r.TaskID, DispatchId: r.DispatchID, Lifecycle: string(r.Lifecycle), Retained: r.Retained, Text: r.Text}
+	return wire.TaskHandoffResult{TaskId: r.TaskID, DispatchId: r.DispatchID, Lifecycle: string(r.Lifecycle), Retained: r.Retained, Observed: r.Observed, Text: r.Text}
 }
 
 func wireOperation(r *handoffsvc.OperationResult) wire.TaskHandoffOperation {
@@ -96,4 +101,13 @@ func wireOperation(r *handoffsvc.OperationResult) wire.TaskHandoffOperation {
 
 func wireMutation(r *handoffsvc.CreateResult) wire.TaskHandoffMutation {
 	return wire.TaskHandoffMutation{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Accepted: r.Accepted, Receipt: wireReceipt(r.Receipt)}
+}
+
+// wireFollow is that of a message and of a continue.
+func wireFollow(r handoffsvc.MessageResult) wire.TaskHandoffMutation {
+	return wire.TaskHandoffMutation{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Accepted: r.Accepted, Receipt: wireReceipt(r.Receipt)}
+}
+
+func wireStopped(r *handoffsvc.StopResult) wire.TaskHandoffStopped {
+	return wire.TaskHandoffStopped{TaskId: r.TaskID, Requested: r.Requested, Ended: r.Ended, Receipt: wireReceipt(r.Receipt)}
 }

@@ -66,7 +66,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	if grant.Origin != (client.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}) ||
 		binding.HostID != "host" || selected.ScratchRoot != "/private/scratch" || selected.ScratchDevice != 3 || selected.ScratchInode != 4 ||
 		grant.Sandbox != "workspace-write" || grant.ApprovalPolicy != "on-request" || !grant.ExpiresAt.Equal(time.Unix(2000, 0)) ||
-		!grant.See || grant.Control || grant.Capabilities != (task.Capabilities{Create: true}) {
+		!grant.See || grant.Control || grant.Capabilities != (task.Capabilities{Message: true}) {
 		t.Fatal(grant, selected)
 	}
 	if err := grant.Authority.Recheck(ctx, binding); err != nil {
@@ -88,6 +88,43 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	}
 	if _, err := g.Current(ctx); err != task.ErrUnavailable {
 		t.Fatal("a withdrawn publication granted", err)
+	}
+}
+
+func TestAStartIsOfferedOnlyWithTheProofThatItCanBeFoundAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		message, followup, interrupt bool
+		want                         task.Capabilities
+	}{
+		"nothing proven":        {want: task.Capabilities{Message: true}},
+		"a follow-up alone":     {followup: true, want: task.Capabilities{Message: true}},
+		"a stop":                {interrupt: true, want: task.Capabilities{Message: true, Cancel: true}},
+		"the message ID":        {message: true, want: task.Capabilities{Create: true, Message: true}},
+		"both proofs of a turn": {message: true, followup: true, want: task.Capabilities{Create: true, Continue: true, Message: true}},
+	} {
+		source, carried := granting("on-request")
+		x := carried.Codex.Selection
+		witness := func(kind string) codexclient.FollowupSchemaWitness {
+			return codexclient.FollowupSchemaWitness{Kind: kind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: strings.Repeat("e", 64)}
+		}
+		if c.message {
+			carried.Codex.Message = codexclient.MessageQualification{Selection: x, Witness: codexclient.MessageSchemaWitness(witness(codexclient.MessageSchemaKind))}
+		}
+		if c.followup {
+			carried.Codex.Followup = codexclient.FollowupQualification{Selection: x, Witness: witness(codexclient.FollowupSchemaKind)}
+		}
+		if c.interrupt {
+			carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: x, Witness: codexclient.InterruptSchemaWitness(witness(codexclient.InterruptSchemaKind))}
+		}
+		g, _, _ := grants(source)
+		grant, err := g.Current(context.Background())
+		if err != nil || grant.Capabilities != c.want {
+			t.Fatal(name, grant, err)
+		}
+		// The clients opened under the grant hold the same proof.
+		if got := codexclient.SelectedProfile(grant.Selection); (got.Message != codexclient.MessageQualification{}) != c.message {
+			t.Fatal(name, "the selection lost the proof")
+		}
 	}
 }
 

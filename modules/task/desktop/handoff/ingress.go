@@ -37,6 +37,9 @@ type Tasks interface {
 	Result(context.Context, handoffsvc.ResultQuery) (*handoffsvc.ResultResult, error)
 	Operation(context.Context, handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error)
 	Create(context.Context, handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error)
+	Message(context.Context, handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error)
+	Continue(context.Context, handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error)
+	Stop(context.Context, handoffsvc.StopCommand) (*handoffsvc.StopResult, error)
 }
 
 // Rights are what the owner turned on. The zero value is off.
@@ -154,7 +157,7 @@ func (g *Ingress) leave(effect bool) {
 type operation func(context.Context, Tasks, capability.HandoffCaller, desktop.Request) (shape string, value any, err error)
 
 // Methods adds the handoff methods of one slot to base. Reads need the right to
-// see; a create needs the right to control as well.
+// see; a change needs the right to control as well.
 func (g *Ingress) Methods(base map[string]desktop.Method, slot Slot) map[string]desktop.Method {
 	if g == nil || slot.Read == nil || slot.Write == nil || slot.Published == nil {
 		return base
@@ -171,6 +174,9 @@ func (g *Ingress) Methods(base map[string]desktop.Method, slot Slot) map[string]
 	add("task.handoff.operation", "TaskHandoffOperationRequest", false, stored)
 	if g.rights.Control {
 		add("task.handoff.create", "TaskHandoffCreate", true, create)
+		add("task.handoff.message", "TaskHandoffFollow", true, message)
+		add("task.handoff.continue", "TaskHandoffFollow", true, proceed)
+		add("task.handoff.stop", "TaskHandoffStop", true, stop)
 	}
 	return methods
 }
@@ -216,7 +222,8 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 		if err != nil {
 			return failure(task.ErrUnavailable)
 		}
-		leased, release := context.WithDeadline(ctx, deadline)
+		// Codex gets less than the lease, so that what it did can still be told.
+		leased, release := context.WithDeadline(g.budget.Until(ctx, deadline), deadline)
 		defer release()
 		caller := func(ctx context.Context) error {
 			if current(ctx) != nil || slot.Published(ctx) != nil {
@@ -344,4 +351,41 @@ func create(ctx context.Context, tasks Tasks, caller capability.HandoffCaller, r
 		return "", nil, err
 	}
 	return "TaskHandoffMutation", wireMutation(made), nil
+}
+
+func message(ctx context.Context, tasks Tasks, caller capability.HandoffCaller, r desktop.Request) (string, any, error) {
+	var in wire.TaskHandoffFollow
+	if json.Unmarshal(r.Body, &in) != nil {
+		return "", nil, task.ErrInvalid
+	}
+	sent, err := tasks.Message(ctx, handoffsvc.MessageCommand{Caller: caller, OperationID: r.OperationID, TaskID: in.TaskId, DispatchID: in.DispatchId, Message: in.Message})
+	if err != nil {
+		return "", nil, err
+	}
+	return "TaskHandoffMutation", wireFollow(*sent), nil
+}
+
+// proceed starts the next turn of a task.
+func proceed(ctx context.Context, tasks Tasks, caller capability.HandoffCaller, r desktop.Request) (string, any, error) {
+	var in wire.TaskHandoffFollow
+	if json.Unmarshal(r.Body, &in) != nil {
+		return "", nil, task.ErrInvalid
+	}
+	started, err := tasks.Continue(ctx, handoffsvc.ContinueCommand{Caller: caller, OperationID: r.OperationID, TaskID: in.TaskId, DispatchID: in.DispatchId, Message: in.Message})
+	if err != nil {
+		return "", nil, err
+	}
+	return "TaskHandoffMutation", wireFollow(handoffsvc.MessageResult(*started)), nil
+}
+
+func stop(ctx context.Context, tasks Tasks, caller capability.HandoffCaller, r desktop.Request) (string, any, error) {
+	var in wire.TaskHandoffStop
+	if json.Unmarshal(r.Body, &in) != nil {
+		return "", nil, task.ErrInvalid
+	}
+	stopped, err := tasks.Stop(ctx, handoffsvc.StopCommand{Caller: caller, OperationID: r.OperationID, TaskID: in.TaskId, DispatchID: in.DispatchId})
+	if err != nil {
+		return "", nil, err
+	}
+	return "TaskHandoffStopped", wireStopped(stopped), nil
 }
