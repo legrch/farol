@@ -13,8 +13,8 @@ import (
 // A foreign user, a failed read and an unknown layout are substituted at the
 // system call: no other account is created.
 func TestPeerUserReadsTheDarwinCredential(t *testing.T) {
-	if connectorParent != "/private/tmp" {
-		t.Fatal("macOS connector parent changed", connectorParent)
+	if socketParent != "/private/tmp" {
+		t.Fatal("macOS connector parent changed", socketParent)
 	}
 	connection := sameUserPair(t)
 	current := uint32(os.Getuid())

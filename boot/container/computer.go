@@ -136,7 +136,11 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector(a.owned.launch.members()), a.owned.store, a.owned.store)
+		dial, err := dialConnector(a.owned.launch.members())
+		if err != nil {
+			return nil, err
+		}
+		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.store, a.owned.store)
 		if err != nil {
 			return nil, err
 		}

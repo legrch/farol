@@ -16,9 +16,10 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // TerminalName is the exact first argument of the terminal record.
@@ -34,8 +35,8 @@ const receiptDescriptor = 3
 var errUnconfirmed = errors.New("terminal reply not confirmed")
 
 // NewTerminal returns the record-native-terminal command; see RunTerminal.
-func NewTerminal(d Dependencies) cli.Command {
-	return cli.Command{Name: TerminalName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewTerminal(d Dependencies) command.Command {
+	return command.Command{Name: TerminalName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunTerminal(d, args, in, out, diagnostics)
 	}}
 }
@@ -88,7 +89,7 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser
 	ctx, cancel := d.deadline(TerminalTimeout)
 	defer cancel()
 	// Only this command's record is covered.
-	defer cli.BrokenPipeIsAnError()()
+	defer pipe.BrokenPipeIsAnError()()
 	if _, err := d.Record(ctx, inspection.RecordCommand{
 		Profile: recovery.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
 		Observation: capability.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
@@ -112,7 +113,7 @@ func confirmed(ctx context.Context, out io.WriteCloser, confirmation Confirmatio
 	if err != nil {
 		return err
 	}
-	if err := cli.RawLine(out, encoded); err != nil {
+	if err := pipe.RawLine(out, encoded); err != nil {
 		return err
 	}
 	if err := out.Close(); err != nil {

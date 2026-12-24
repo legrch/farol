@@ -2,20 +2,16 @@
 
 package desktop
 
-import (
-	"context"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-)
+import "context"
 
-type ConnectorListener struct{}
+type Listener struct{}
 
-func StartConnector(context.Context, wire.ComputerConnectorBinding, map[string]Method, Sessions) (*ConnectorListener, error) {
-	return nil, ErrConnectorUnavailable
+func Listen(_ context.Context, endpoint Endpoint, _ Published, _ map[string]Method, _ Sessions) (*Listener, error) {
+	return nil, endpoint.refusal()
 }
-func (*ConnectorListener) Endpoint() wire.ComputerConnectorEndpoint {
-	return wire.ComputerConnectorEndpoint{}
-}
-func (*ConnectorListener) Close(context.Context) error { return ErrConnectorUnavailable }
-func (*ConnectorListener) PublishLaunch(context.Context, []byte) (string, string, error) {
-	return "", "", ErrConnectorUnavailable
+func (*Listener) Address() (path, token string) { return "", "" }
+func (*Listener) Close(context.Context) error   { return errNoOwner }
+func (*Listener) Retire()                       {}
+func (*Listener) PublishLaunch(context.Context, []byte) (string, string, error) {
+	return "", "", errNoOwner
 }

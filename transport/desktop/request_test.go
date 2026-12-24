@@ -5,12 +5,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
+// cursorBody is the body of the one-field shape these tests decode.
+type cursorBody struct {
+	After string `json:"after"`
+}
+
 func TestDecodeReadAdmitsOnlyStrictClosedReads(t *testing.T) {
-	var ok wire.ChatArchiveListRequest
+	var ok cursorBody
 	if !DecodeRead(Request{Body: json.RawMessage(`{"after":""}`)}, "ChatArchiveListRequest", &ok) || ok.After != "" {
 		t.Fatal("valid read refused")
 	}
@@ -35,7 +38,7 @@ func TestDecodeReadAdmitsOnlyStrictClosedReads(t *testing.T) {
 		"unknown shape":  {`{"after":""}`, "", "NoSuchShape"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var value wire.ChatArchiveListRequest
+			var value cursorBody
 			value.After = "untouched"
 			if DecodeRead(Request{Body: json.RawMessage(tc.body), OperationID: tc.operation}, tc.shape, &value) {
 				t.Fatal("refused read admitted")
@@ -74,7 +77,7 @@ func TestDecodeBodyAdmitsOnlyStrictClosedBodies(t *testing.T) {
 		"empty body":     {``, "ChatArchiveListRequest", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var value wire.ChatArchiveListRequest
+			var value cursorBody
 			value.After = "untouched"
 			err := DecodeBody(Request{Body: json.RawMessage(tc.body)}, tc.shape, &value)
 			if (err == nil) != tc.ok {
@@ -91,7 +94,7 @@ func TestDecodeBodyAdmitsOnlyStrictClosedBodies(t *testing.T) {
 }
 
 func TestDecodeBodyIgnoresOperationIdentity(t *testing.T) {
-	var value wire.ChatArchiveListRequest
+	var value cursorBody
 	if err := DecodeBody(Request{OperationID: "effect", Body: json.RawMessage(`{"after":""}`)}, "ChatArchiveListRequest", &value); err != nil {
 		t.Fatal("operation identity must stay the caller's concern", err)
 	}

@@ -5,7 +5,7 @@ package recovery
 import (
 	"io"
 
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 )
 
 // InspectPreparedName is the exact first argument of the prepared inspection.
@@ -13,8 +13,8 @@ const InspectPreparedName = "inspect-prepared-empty-recovery"
 
 // NewInspectPrepared returns the prepared inspection, which off Darwin and Linux exits 2
 // without IO.
-func NewInspectPrepared(d Dependencies) cli.Command {
-	return cli.Command{Name: InspectPreparedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewInspectPrepared(d Dependencies) command.Command {
+	return command.Command{Name: InspectPreparedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunInspectPrepared(d, args, in, out, diagnostics)
 	}}
 }

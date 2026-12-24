@@ -305,9 +305,11 @@ func (d Document) Methods() map[string]desktop.Method {
 			return handle(ctx, request)
 		})
 	}
+	next := method(d.next)
+	next.Lane = desktop.Lane{Name: "settings", Body: "SettingsDocumentNext"}
 	return map[string]desktop.Method{
 		"computer.settings.document.change":  effect(d.change),
 		"computer.settings.document.publish": effect(d.publish),
-		"computer.settings.document.next":    method(d.next),
+		"computer.settings.document.next":    next,
 	}
 }

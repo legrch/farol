@@ -10,9 +10,11 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // TerminatedName is the exact first argument of the terminated-profile
@@ -24,8 +26,8 @@ const TerminatedTimeout = 5 * time.Second
 
 // NewTerminated returns the inspect-terminated-profile command; see
 // RunTerminated.
-func NewTerminated(d Dependencies) cli.Command {
-	return cli.Command{Name: TerminatedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewTerminated(d Dependencies) command.Command {
+	return command.Command{Name: TerminatedName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunTerminated(d, args, in, out, diagnostics)
 	}}
 }
@@ -82,7 +84,7 @@ func projectTerminated(buildID string, binding recovery.RecoveryProfile, v store
 // silently; a failed or short write, or one that returns at or after the
 // deadline, exits 1 with TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED.
 func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, diagnostics io.Writer) int {
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok || in == nil || out == nil || d.Terminated == nil || d.Admissible == nil {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
@@ -120,7 +122,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	if err != nil {
 		return 1
 	}
-	if cli.RawLine(out, encoded) != nil || late(ctx, d.Now) {
+	if pipe.RawLine(out, encoded) != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}

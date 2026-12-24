@@ -9,16 +9,17 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/limit"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // InspectName is the exact first argument of the read-only inspection.
 const InspectName = "inspect-empty-recovery"
 
 // NewInspect returns the inspect-empty-recovery command; see RunInspect.
-func NewInspect(d Dependencies) cli.Command {
-	return cli.Command{Name: InspectName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewInspect(d Dependencies) command.Command {
+	return command.Command{Name: InspectName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunInspect(d, args, in, out, diagnostics)
 	}}
 }
@@ -73,7 +74,7 @@ func project(buildID, profileID string, v store.EmptyRecoveryInspection) summary
 // EMPTY_RECOVERY_INSPECTION_REFUSED. Standard input is read to its end with no
 // deadline, and the deadline starts after parsing.
 func RunInspect(d Dependencies, args []string, in io.Reader, out, diagnostics io.Writer) int {
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok {
 		fmt.Fprintln(diagnostics, "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID")
 		return 2

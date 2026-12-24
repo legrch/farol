@@ -11,8 +11,9 @@ import (
 	emptyrecovery "github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // PrepareName and PrepareInstalledName are the exact first arguments of the
@@ -23,16 +24,16 @@ const (
 )
 
 // NewPrepare returns the prepare-empty-recovery command; see RunPrepare.
-func NewPrepare(d Dependencies) cli.Command {
-	return cli.Command{Name: PrepareName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewPrepare(d Dependencies) command.Command {
+	return command.Command{Name: PrepareName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunPrepare(d, args, in, out, diagnostics, false)
 	}}
 }
 
 // NewPrepareInstalled returns the prepare-installed-empty-recovery command;
 // see RunPrepare.
-func NewPrepareInstalled(d Dependencies) cli.Command {
-	return cli.Command{Name: PrepareInstalledName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewPrepareInstalled(d Dependencies) command.Command {
+	return command.Command{Name: PrepareInstalledName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunPrepare(d, args, in, out, diagnostics, true)
 	}}
 }
@@ -53,7 +54,7 @@ func NewPrepareInstalled(d Dependencies) cli.Command {
 // failed final acknowledgement line exits 1 with no diagnostic.
 func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io.Writer, installed bool) (code int) {
 	deadline := d.Now().Add(Timeout)
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	allowedRoot := profile.ValidPath(binding.Root) && recovery.DevRoot(binding.Root)
 	if installed {
 		allowedRoot = profile.ValidPath(binding.Root) && recovery.InstalledRoot(binding.Root)
@@ -61,7 +62,7 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 	if !ok || !allowedRoot {
 		return 2
 	}
-	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
+	input, output, closeStreams, err := pipe.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}

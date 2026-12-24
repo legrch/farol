@@ -12,8 +12,9 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // PreserveName is the exact first argument of the preserved-profile
@@ -21,8 +22,8 @@ import (
 const PreserveName = "prepare-preserved-recovery"
 
 // NewPreserve returns the prepare-preserved-recovery command; see RunPreserve.
-func NewPreserve(d Dependencies) cli.Command {
-	return cli.Command{Name: PreserveName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewPreserve(d Dependencies) command.Command {
+	return command.Command{Name: PreserveName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunPreserve(d, args, in, out, diagnostics)
 	}}
 }
@@ -50,7 +51,7 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 			fmt.Fprintln(diagnostics, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN")
 		}
 	}()
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok || !(profile.ValidPath(binding.Root) && recovery.DevRoot(binding.Root)) {
 		return 2
 	}
@@ -60,7 +61,7 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 	if err != nil {
 		return 1
 	}
-	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
+	input, output, closeStreams, err := pipe.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}
