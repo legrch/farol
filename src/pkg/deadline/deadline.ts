@@ -1,14 +1,27 @@
-// One timer for an absolute monotonic deadline. A timer armed for the whole
+// One timer for an absolute deadline of a clock. A timer armed for the whole
 // milliseconds left can still fire before the deadline: libuv floors its own
-// clock, so a delay rounded up from a fractional reading may be eligible up to
-// a millisecond early. No caller may conclude "the deadline passed" from a
-// timer alone, so this re-reads the clock when the timer fires and re-arms for
-// what is left until the clock itself has reached the deadline.
+// clock, which is not the clock the deadline is read from, so it may be eligible
+// up to a millisecond early. A caller that later compares the clock with the
+// deadline would then be told it has not passed. So this re-reads the clock
+// when the timer fires and re-arms for what is left until the clock itself has
+// reached the deadline.
 export type DeadlineClock = Readonly<{
   now: () => number;
   // Arms one timer; the returned function cancels it.
   after: (callback: () => void, ms: number) => () => void;
 }>;
+
+// The wall clock, for a deadline that is a reading of Date.now().
+export const wallClock: DeadlineClock = {
+  now: () => Date.now(),
+  after: (callback, ms) => {
+    const timer = setTimeout(callback, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+// A longer delay makes a timer fire at once.
+const LONGEST_TIMER_MS = 2_147_483_647;
 
 // Calls `callback` once, only when `clock.now() >= deadline`, unless cancelled
 // first. The returned function cancels the pending timer and any re-arm.
@@ -20,7 +33,7 @@ export function atDeadline(
   let cancelled = false;
   let cancelTimer: (() => void) | undefined;
   const arm = (ms: number): void => {
-    cancelTimer = clock.after(fired, ms);
+    cancelTimer = clock.after(fired, Math.min(LONGEST_TIMER_MS, ms));
   };
   const fired = (): void => {
     if (cancelled) return;

@@ -66,6 +66,12 @@ describe("atDeadline", () => {
     expect(callback).toHaveBeenCalledOnce();
   });
 
+  it("arms no longer than a timer can hold", () => {
+    const { clock, state } = earlyClock(0);
+    atDeadline(3_000_000_000, clock, vi.fn());
+    expect(state.delays).toEqual([2_147_483_647]);
+  });
+
   it("never calls back after it is cancelled, including between re-arms", () => {
     const callback = vi.fn();
     const { clock, state, fire } = earlyClock(0);

@@ -5,6 +5,7 @@ import os from "node:os";
 import type { Readable, Writable } from "node:stream";
 import path from "node:path";
 import { promisify } from "node:util";
+import { atDeadline, wallClock } from "../../../../pkg/deadline/deadline";
 import {
   CONTINUE_SCHEMA,
   MAX_CHANNEL_BYTES,
@@ -206,10 +207,12 @@ export async function startInstalledUpdateHelper(
       : Math.min(deadlineAt, Date.now() + readinessTimeoutMs);
   const lifetimeDeadlineAt =
     readinessDeadlineAt ?? Date.now() + readinessTimeoutMs;
-  const waitBudgetMs = (): number =>
+  // A wait bounded by the Quit's deadline ends once the clock is there, not
+  // when a timer says so: what then asks the clock gets the same answer.
+  const afterWaitBudget = (end: () => void): (() => void) =>
     readinessDeadlineAt === undefined
-      ? readinessTimeoutMs
-      : Math.max(0, readinessDeadlineAt - Date.now());
+      ? wallClock.after(end, readinessTimeoutMs)
+      : atDeadline(readinessDeadlineAt, wallClock, end);
   const effectRefusal = (): QuitEffectRefusal | null => {
     if (deadlineAt === undefined || !canStartEffect) return null;
     if (Date.now() >= deadlineAt) return "quit_deadline_expired";
@@ -326,12 +329,12 @@ export async function startInstalledUpdateHelper(
     return beforeSpawn("spawn_record_required");
   if (lease) {
     // This read-only preflight may itself lose its reply. No child exists yet.
-    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let cancelBudget: (() => void) | undefined;
     try {
       const verified = await Promise.race([
         lease.verify(),
         new Promise<false>((resolve) => {
-          deadline = setTimeout(() => resolve(false), waitBudgetMs());
+          cancelBudget = afterWaitBudget(() => resolve(false));
         }),
       ]);
       checkPreflight();
@@ -339,7 +342,7 @@ export async function startInstalledUpdateHelper(
     } catch {
       return beforeSpawn(preflightRefusal ?? "promotion_lease_unconfirmed");
     } finally {
-      clearTimeout(deadline);
+      cancelBudget?.();
     }
   }
   let executable: string;
@@ -435,7 +438,7 @@ export async function startInstalledUpdateHelper(
     }
     if (lease && result.status !== "continued" && result.status !== "terminal")
       continuePipe?.destroy();
-    clearTimeout(timer);
+    cancelBudget();
     detach();
     resolveLaunch(result);
   };
@@ -535,9 +538,8 @@ export async function startInstalledUpdateHelper(
       unknown("continue_write_unknown");
     }
   };
-  const timer = setTimeout(
-    () => unknown(effectRefusal() ?? "readiness_timeout"),
-    waitBudgetMs(),
+  const cancelBudget = afterWaitBudget(() =>
+    unknown(effectRefusal() ?? "readiness_timeout"),
   );
   const ack = child.stdio[4] as Readable | null;
   const ackChunks: Buffer[] = [];

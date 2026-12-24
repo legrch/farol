@@ -1,3 +1,5 @@
+import { atDeadline, wallClock } from "../../../src/pkg/deadline/deadline";
+
 // The receipt's on-disk contract (schema, serializer, parser) is owned by
 // `quit/receipt.ts` and shared with the promotion reader; the desktop's
 // `recordQuitReceipt` writes exactly `serializeQuitReceipt(receipt, at)`.
@@ -17,14 +19,15 @@ export async function withinQuitDeadline<T>(
   code: string,
 ): Promise<T> {
   if (deadlineAt === undefined) return original;
-  let timer: NodeJS.Timeout | undefined;
+  let cancel: (() => void) | undefined;
   try {
+    // The wait ends once the clock is at the deadline, so that whoever asks the
+    // clock after it gets the same answer.
     const result = await Promise.race([
       original,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(code)),
-          Math.max(0, deadlineAt - Date.now()),
+        cancel = atDeadline(deadlineAt, wallClock, () =>
+          reject(new Error(code)),
         );
       }),
     ]);
@@ -33,7 +36,7 @@ export async function withinQuitDeadline<T>(
     if (Date.now() >= deadlineAt) throw new Error(code);
     return result;
   } finally {
-    clearTimeout(timer);
+    cancel?.();
   }
 }
 

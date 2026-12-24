@@ -117,10 +117,7 @@ import {
   boundedProbe,
   type BoundedProbe,
 } from "../../../../apps/desktop/chat/bounded";
-import {
-  atDeadline,
-  raceDeadline,
-} from "../../../../apps/desktop/chat/deadline";
+import { atDeadline, raceDeadline } from "../../../pkg/deadline/deadline";
 import {
   createReadinessObserver,
   createTaskScriptRunner,
