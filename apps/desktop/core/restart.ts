@@ -36,7 +36,11 @@ export type RestartConditions = Readonly<{
 }>;
 
 export type RestartPolicy = Readonly<{
-  /** The first startup finished; a core lost before this is not started again. */
+  /**
+   * The first startup finished. Until then nothing is started, and a startup
+   * that fails never says so; a core lost before it is ruled on like any other
+   * by the next `look`.
+   */
   startupFinished(): void;
   /**
    * The client of the current core ended; was its child's exit observed? Told
@@ -80,6 +84,8 @@ const DIED = new Set([
   "computer_publication_failed",
   "backend_cleanup_unconfirmed",
   "backend_terminal_unobserved",
+  // The exit of a fresh session's child was observed, and was not a clean one.
+  "fresh_session_terminal_unconfirmed",
 ]);
 const UNOBSERVED = new Set([
   "backend_cleanup_unconfirmed",
@@ -106,8 +112,10 @@ export function createRestartPolicy(
   let gone = true;
   let since = 0;
   let asked = false;
-  // A core lost while its start was still being finished.
-  let lostAgain: Readonly<{ observed: boolean }> | null = null;
+  // Of the start under way: whether its core was lost, and whether the exit of
+  // its child was seen. Either may be all that is told.
+  let lostAgain = false;
+  let exitSeen = false;
   let starts: readonly number[] = [];
 
   function down(observed: boolean): void {
@@ -127,7 +135,7 @@ export function createRestartPolicy(
   const held = () => updating() || leaseHeld();
 
   function look(): RestartDecision {
-    if (quitting()) return { kind: "wait" };
+    if (!finished || quitting()) return { kind: "wait" };
     if (phase === "stopped") return { kind: "stop", cause };
     if (phase !== "down" || !gone) return { kind: "wait" };
     const at = now();
@@ -141,7 +149,8 @@ export function createRestartPolicy(
     if (at < since + delay) return { kind: "after", ms: since + delay - at };
     if (held()) return { kind: "after", ms: RECHECK_MS };
     phase = "starting";
-    lostAgain = null;
+    lostAgain = false;
+    exitSeen = false;
     starts = [...starts, at];
     return { kind: "start" };
   }
@@ -151,13 +160,15 @@ export function createRestartPolicy(
       finished = true;
     },
     lost: (observed) => {
-      if (finished && phase === "running") down(observed);
-      else if (phase === "starting") lostAgain = { observed };
-      else if (observed) seen();
+      if (phase === "running") down(observed);
+      else if (phase === "starting") {
+        lostAgain = true;
+        exitSeen ||= observed;
+      } else if (observed) seen();
       return look();
     },
     observed: () => {
-      if (phase === "starting" && lostAgain) lostAgain = { observed: true };
+      if (phase === "starting") exitSeen = true;
       else seen();
       return look();
     },
@@ -170,16 +181,16 @@ export function createRestartPolicy(
     },
     started: () => {
       if (phase === "starting") {
-        if (lostAgain) down(lostAgain.observed);
+        if (lostAgain || exitSeen) down(exitSeen);
         else phase = "running";
       }
       return look();
     },
     startFailed: (error) => {
       if (phase !== "starting") return look();
-      const observed = !(
-        error instanceof BridgeError && UNOBSERVED.has(error.code)
-      );
+      const observed =
+        exitSeen ||
+        !(error instanceof BridgeError && UNOBSERVED.has(error.code));
       if (died(error)) down(observed);
       else {
         phase = "stopped";
@@ -189,7 +200,7 @@ export function createRestartPolicy(
       return look();
     },
     stepFailed: (observed) => {
-      if (phase === "starting") down(observed);
+      if (phase === "starting") down(observed || exitSeen);
       return look();
     },
     again: () => {

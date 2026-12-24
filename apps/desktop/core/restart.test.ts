@@ -74,7 +74,6 @@ describe("restart budget", () => {
     const { policy } = setup();
     expect(policy.lost(true)).toEqual(start);
     expect(policy.look()).toEqual(wait);
-    expect(policy.observed()).toEqual(wait);
     expect(policy.started()).toEqual(wait);
     expect(policy.look()).toEqual(wait);
   });
@@ -123,6 +122,8 @@ describe("restart refusals and failures", () => {
     new BridgeError("unknown", "response_timeout"),
     new BridgeError("unavailable", "shell_metadata_startup_timeout"),
     new BridgeError("unknown", "computer_publication_failed"),
+    // The exit of a fresh session's child was observed, and was not clean.
+    new BridgeError("unknown", "fresh_session_terminal_unconfirmed"),
   ])("counts a died or silent child against the budget: $code", (error) => {
     const { policy, follow } = setup();
     expect(policy.lost(true)).toEqual(start);
@@ -148,6 +149,60 @@ describe("restart refusals and failures", () => {
     expect(follow(policy.observed())).toEqual({ ...start, waited: 10_000 });
     expect(policy.stepFailed(true)).toEqual(budget);
   });
+
+  // The ways the exit of the new child can be told before its start ends.
+  const told: [string, (policy: ReturnType<typeof setup>["policy"]) => void][] =
+    [
+      ["at once", (policy) => policy.lost(true)],
+      [
+        "as a second report",
+        (policy) => {
+          policy.lost(false);
+          policy.lost(true);
+        },
+      ],
+      [
+        "after the loss",
+        (policy) => {
+          policy.lost(false);
+          policy.observed();
+        },
+      ],
+      ["alone", (policy) => policy.observed()],
+    ];
+
+  it.each(told)("keeps an exit seen %s when the start fails", (_name, tell) => {
+    for (const code of [
+      "backend_cleanup_unconfirmed",
+      "backend_terminal_unobserved",
+    ]) {
+      const { policy, follow } = setup();
+      expect(policy.lost(true)).toEqual(start);
+      tell(policy);
+      const failed = policy.startFailed(new BridgeError("unknown", code));
+      expect(follow(failed)).toEqual({ ...start, waited: 2_000 });
+    }
+  });
+
+  it.each(told)("keeps an exit seen %s when a step fails", (_name, tell) => {
+    const { policy, follow } = setup();
+    expect(policy.lost(true)).toEqual(start);
+    tell(policy);
+    expect(follow(policy.stepFailed(false))).toEqual({
+      ...start,
+      waited: 2_000,
+    });
+  });
+
+  it.each(told)(
+    "takes an exit seen %s as a loss once started",
+    (_name, tell) => {
+      const { policy, follow } = setup();
+      expect(policy.lost(true)).toEqual(start);
+      tell(policy);
+      expect(follow(policy.started())).toEqual({ ...start, waited: 2_000 });
+    },
+  );
 
   it("does not forget a core lost before its start was finished", () => {
     const { policy, follow } = setup();
@@ -269,10 +324,30 @@ describe("restart waits", () => {
     expect(policy.look()).toEqual(start);
   });
 
-  it("leaves a core lost before startup finished to the startup", () => {
-    const { policy } = setup({ finished: false });
+  it("starts nothing while startup has not finished", () => {
+    const { policy, state } = setup({ finished: false });
     expect(policy.lost(true)).toEqual(wait);
-    policy.startupFinished();
+    state.now += 3_600_000;
     expect(policy.look()).toEqual(wait);
+    expect(policy.again()).toEqual(wait);
+  });
+
+  it("rules on an earlier loss once startup has finished", () => {
+    const early = setup({ finished: false }).policy;
+    early.lost(true);
+    early.startupFinished();
+    expect(early.look()).toEqual(start);
+
+    const both = setup({ finished: false }).policy;
+    both.lost(false);
+    both.lost(true);
+    both.startupFinished();
+    expect(both.look()).toEqual(start);
+
+    const late = setup({ finished: false }).policy;
+    late.lost(false);
+    late.startupFinished();
+    expect(late.look()).toEqual(wait);
+    expect(late.lost(true)).toEqual(start);
   });
 });
