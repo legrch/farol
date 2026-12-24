@@ -320,7 +320,7 @@ export function setupStepCheck(
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
-                  ? "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel."
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
                   : `${label} could not be checked. Review this step before continuing.`);
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =

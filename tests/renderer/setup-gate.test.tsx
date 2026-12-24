@@ -1110,4 +1110,13 @@ describe("a refused ChatGPT check on the last step", () => {
       "Open ChatGPT",
     );
   });
+  it("says a general sentence for a code without its own text", async () => {
+    const result = await refusedWith(
+      "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    );
+    const cause = result.actionError?.cause ?? result.cause;
+    expect(cause).toBe(
+      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
+    );
+  });
 });

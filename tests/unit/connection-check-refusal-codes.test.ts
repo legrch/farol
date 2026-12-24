@@ -5,7 +5,9 @@ import {
 } from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
-import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+import { readFileSync } from "node:fs";
+import { configurationEffectOutcome } from "../../src/ui/outcome";
+import { chatGptPreSubmitRemedy, generalCheckCodes } from "../../src/ui/remedy";
 
 const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
   appSelected: true,
@@ -113,4 +115,34 @@ describe("Ping refusal codes", () => {
     expect(messages[1]).toContain("Try again in a moment");
     expect(messages[1]).toContain("open Setup");
   });
+});
+
+// Every refusal a check can answer is either told in its own words or listed
+// as one the general sentence serves.
+it("has a sentence for every code of the checks", () => {
+  const codes = new Set(
+    [
+      "apps/desktop/connector/check.ts",
+      "apps/desktop/connector/verify.ts",
+      "apps/desktop/connector/connection.ts",
+      "apps/desktop/configuration/deep.ts",
+    ].flatMap(
+      (file) =>
+        readFileSync(file, "utf8").match(
+          /(?<=")(?:CONNECTION_CHECK|CONNECTOR|CHATGPT|SETTINGS)_[A-Z_]+(?=")/gu,
+        ) ?? [],
+    ),
+  );
+  const untold = [...codes].filter(
+    (code) =>
+      // An unknown outcome is shown as unknown, never as a refusal.
+      configurationEffectOutcome({
+        kind: "refused",
+        result: { ok: false, error: code },
+      } as never) !== "unknown" &&
+      !code.endsWith("_OUTCOME_UNKNOWN") &&
+      chatGptPreSubmitRemedy(code) === null &&
+      !generalCheckCodes.includes(code),
+  );
+  expect(untold).toEqual([]);
 });

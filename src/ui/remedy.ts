@@ -1,3 +1,26 @@
+// Codes of the checks that have no text of their own here: each surface tells
+// them with its general sentence, or with its own wording before this is asked.
+export const generalCheckCodes: readonly string[] = [
+  "CHATGPT_CONVERSATION_UNCONFIRMED",
+  "CHATGPT_TASK_JOURNAL_FAILED",
+  "CHATGPT_TASK_RESULT_NOT_FOUND",
+  "CHATGPT_TASK_RESULT_UNREAD",
+  "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+  "CONNECTION_CHECK_BLOCKED",
+  "CONNECTION_CHECK_OWNER_CHANGED",
+  "CONNECTION_CHECK_SETUP_UNRESOLVED",
+  "CONNECTOR_ALREADY_RUNNING",
+  "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
+  "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+  "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+  "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+  "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+  "CONNECTOR_APP_VERIFICATION_UNAVAILABLE",
+  "CONNECTOR_ATTACHMENT_INVALID",
+  "SETTINGS_INPUT_INVALID",
+  "SETTINGS_UNAVAILABLE",
+];
+
 export function chatGptPreSubmitRemedy(code: string | null): string | null {
   if (code === "CONNECTION_CHECK_PREREQUISITES_REQUIRED") {
     return "Ping was not sent: open the ChatGPT page in Farol (composer ready), then try Ping again. A Connected tunnel alone is not enough if the page is not ready. Folder access problems do not block Ping.";

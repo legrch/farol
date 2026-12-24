@@ -400,7 +400,7 @@ describe("Setup Add to ChatGPT page", () => {
   it.each([
     [
       "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
-      "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel.",
+      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
     ],
     [
       "CHATGPT_COMPOSER_DRAFT_PRESENT",
