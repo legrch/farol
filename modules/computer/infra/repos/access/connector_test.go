@@ -95,25 +95,14 @@ func hasFailureCode(err error, code string) bool {
 func TestNativeConnectorJournalCleanAdmitRefusalStaysRefused(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
-	if err := f.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	laterReleaseSnapshot(t, f, maxParticipants)
-	store, err := Open(f.root, testBinding, f.clock)
+	fill(t, f)
+	r, err := NewConnectorJournal(f.store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
-	if err = store.RevokeParticipant(context.Background(), status(t, store).Revision, "participant-1"); err != nil {
-		t.Fatal(err)
-	}
-	r, err := NewConnectorJournal(store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := status(t, store).Revision
+	before := status(t, f.store).Revision
 	out, err := r.PublishConnector(context.Background(), connectorInput(f))
-	if err == nil || out.OriginalPublished || status(t, store).Revision != before {
+	if err == nil || out.OriginalPublished || status(t, f.store).Revision != before {
 		t.Fatal("full store published", out, err)
 	}
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
@@ -280,12 +269,25 @@ func laterReleaseSnapshot(t *testing.T, f stateFixture, participants int) []byte
 	return raw
 }
 
+// fill admits participants until the store holds its write bound of them, all
+// by this holder and none revoked: nothing of it is provably gone.
+func fill(t *testing.T, f stateFixture) {
+	t.Helper()
+	for i := range maxParticipants {
+		admission, member := f.admission, f.participant
+		admission.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
+		if _, err := f.store.Admit(context.Background(), status(t, f.store).Revision, admission, member); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+}
+
 // Step one of the two-step bound release: this build READS a snapshot with
 // more than 256 participants, as the release after it may write. After such a
 // rollback, revocation and other writes that do not grow the count keep
-// working and stay canonical; an admission that would grow it is refused with
-// the existing classified refusal and leaves the bytes untouched.
-func TestNativeStoreAboveTheWriteBoundRevokesButNeverGrows(t *testing.T) {
+// working and stay canonical; an admission removes what the later release left
+// behind and brings the snapshot back within the write bounds.
+func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
 	if err := f.store.Close(); err != nil {
@@ -300,11 +302,6 @@ func TestNativeStoreAboveTheWriteBoundRevokesButNeverGrows(t *testing.T) {
 	}
 	if len(store.current.Participants) != participants || snapshot(t, store, "participant-299").Participant == nil || snapshot(t, store, "participant-298").Participant != nil {
 		t.Fatal("larger snapshot misread")
-	}
-	_, err = store.Admit(context.Background(), status(t, store).Revision, f.admission, f.participant)
-	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(after, raw) || status(t, store).Revision != 9 {
-		t.Fatal("refused admission changed the snapshot", err)
 	}
 	if err = store.RevokeParticipant(context.Background(), status(t, store).Revision, "participant-299"); err != nil {
 		t.Fatal("revocation blocked above the write bound", err)
@@ -331,39 +328,162 @@ func TestNativeStoreAboveTheWriteBoundRevokesButNeverGrows(t *testing.T) {
 	if err != nil || !bytes.Equal(canonical, written) || len(store.current.Participants) != participants || !store.current.Participants["participant-299"].Revoked || store.current.Approval != nil || status(t, store).Revision != 12 {
 		t.Fatal("non-growing rewrite not durable or not canonical", err)
 	}
+	// The revocation of the approval keeps its generation, so a later one admits.
+	later := f.approval
+	later.Generation++
+	if err = store.UpdateApproval(context.Background(), status(t, store).Revision, later); err != nil {
+		t.Fatal(err)
+	}
+	admission := f.admission
+	admission.ComputerGeneration = later.Generation
+	if _, err = store.Admit(context.Background(), status(t, store).Revision, admission, f.participant); err != nil {
+		t.Fatal("admission refused for members that are gone", err)
+	}
+	if len(store.current.Participants) != 1 {
+		t.Fatal("gone members stayed", len(store.current.Participants))
+	}
+	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
+		t.Fatal("predecessor refused", err)
+	}
 }
 
-// At the write bound, this build's own writes stay readable by 0.5.24 and the
-// 257th participant is refused before publication.
+// At the write bound, this build's own writes stay readable by 0.5.24, and the
+// 257th participant is refused before publication while all 256 may be in use.
+// A revoked one is removed to make room, and keeps answering as it did.
 func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
-	if err := f.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	laterReleaseSnapshot(t, f, maxParticipants)
-	store, err := Open(f.root, testBinding, f.clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	if err = store.RevokeParticipant(context.Background(), status(t, store).Revision, "participant-1"); err != nil {
-		t.Fatal("write at the bound", err)
-	}
-	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
+	fill(t, f)
+	ctx, store := context.Background(), f.store
+	if err := predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused this build's write", err)
 	}
 	written, err := os.ReadFile(filepath.Join(f.root, stateName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.Admit(context.Background(), status(t, store).Revision, f.admission, f.participant)
+	_, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant)
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(after, written) {
 		t.Fatal("257th participant written", err)
 	}
+
+	if err = store.RevokeParticipant(ctx, status(t, store).Revision, "participant-1"); err != nil {
+		t.Fatal("write at the bound", err)
+	}
+	if _, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant); err != nil {
+		t.Fatal("refused while a revoked member holds the place", err)
+	}
+	if _, saved := store.current.Participants["participant-1"]; saved || len(store.current.Participants) != maxParticipants {
+		t.Fatal("the revoked member stayed", len(store.current.Participants))
+	}
+	if snapshot(t, store, "participant-1").Participant != nil {
+		t.Fatal("a removed member reads as live")
+	}
+	admission, member := f.admission, f.participant
+	admission.AuthorityID, member.ParticipantID = "authority-1", "participant-1"
+	_, err = store.Admit(ctx, status(t, store).Revision, admission, member)
+	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
+	before := status(t, store).Revision
+	if err = store.RevokeParticipant(ctx, before, "participant-1"); err != nil || status(t, store).Revision != before+1 {
+		t.Fatal("a removed member is not revoked as it was", err)
+	}
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused", err)
+	}
+}
+
+// reopen ends the store's holder and opens the store for the next one.
+func reopen(t *testing.T, f *stateFixture) {
+	t.Helper()
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store = store
+	t.Cleanup(func() { store.Close() })
+}
+
+// The owner's ChatGPT connects every day, far longer than the store has places:
+// after a clean quit, which revokes, and after a force quit, which leaves the
+// participant saved as live with no holder.
+func TestNativeConnectorConnectsForMoreSessionsThanTheStoreHolds(t *testing.T) {
+	for name, quits := range map[string]func(day int) bool{
+		"clean quits":     func(int) bool { return true },
+		"force quits":     func(int) bool { return false },
+		"both":            func(day int) bool { return day%3 == 0 },
+		"one holder only": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixtureState(t)
+			f.approval.ExpiresAt = f.clock.Now().Add(1000 * 24 * time.Hour)
+			approve(t, f)
+			ctx := context.Background()
+			for day := range maxParticipants + 40 {
+				if quits != nil {
+					reopen(t, &f)
+					f.clock.ms.Add((24 * time.Hour).Milliseconds())
+				}
+				r, err := NewConnectorJournal(f.store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				input := connectorInput(f)
+				input.Participant.ParticipantID = fmt.Sprintf("connector-%d", day)
+				input.Admission.AuthorityID = fmt.Sprintf("authority-%d", day)
+				input.Admission.Policy.ExpiresAt = f.clock.Now().Add(time.Minute)
+				if _, err = r.PublishConnector(ctx, input); err != nil {
+					t.Fatal("refused on day", day, err)
+				}
+				if quits == nil || quits(day) {
+					if err = r.WithdrawConnector(ctx, input.Participant.ParticipantID); err != nil {
+						t.Fatal(day, err)
+					}
+				}
+			}
+			if len(f.store.current.Participants) > maxParticipants {
+				t.Fatal(len(f.store.current.Participants))
+			}
+			if err := predecessorAcceptsState(f.root, testBinding); err != nil {
+				t.Fatal("predecessor refused", err)
+			}
+			reopen(t, &f)
+		})
+	}
+}
+
+// Making room keeps what this holder works with: what it admitted, and the
+// earlier participant it delegated from or answered for again.
+func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	fill(t, f)
+	reopen(t, &f)
+	ctx, store := context.Background(), f.store
+	admission, member := f.admission, f.participant
+	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
+	if _, err := store.Admit(ctx, status(t, store).Revision, admission, member); err != nil {
+		t.Fatal("an identical admission is observed", err)
+	}
+	// This one passes the bound: the earlier holder's participants go.
+	child := authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}}
+	if _, err := store.Delegate(ctx, status(t, store).Revision, "participant-3", child); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"participant-3", "participant-7", "child"} {
+		if snapshot(t, store, id).Participant == nil {
+			t.Fatal("removed a participant in use:", id)
+		}
+	}
+	if len(store.current.Participants) != 3 {
+		t.Fatal("participants left", len(store.current.Participants))
+	}
+	reopen(t, &f)
+	if snapshot(t, f.store, "child").Participant == nil {
+		t.Fatal("the saved lineage does not open")
 	}
 }
 

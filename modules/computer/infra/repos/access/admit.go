@@ -110,18 +110,55 @@ func (s *Store) Admit(ctx context.Context, revision uint64, input authority.Admi
 		if existing.Revoked || !reflect.DeepEqual(encodeParticipant(existing.Value, false), encodeParticipant(*p, false)) {
 			return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 		}
+		// This holder answered for it, so it is no longer only an earlier one's.
+		delete(s.earlier, p.ParticipantID)
 		out := participant(existing.Value)
 		return &out, nil
 	}
-	if len(n.Participants) >= maxParticipants {
-		return nil, unavailable()
+	if s.removed[p.ParticipantID] {
+		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	n.Participants[p.ParticipantID] = retainedParticipant{Value: participant(*p)}
+	if err = s.insert(&n, participant(*p)); err != nil {
+		return nil, err
+	}
 	if err = s.commit(ctx, n); err != nil {
 		return nil, err
 	}
 	out := participant(*p)
 	return &out, nil
+}
+
+// insert adds a new participant to the next snapshot. Only when that would pass
+// the write bounds, it first removes every participant that is provably gone: a
+// revoked one, and one that an earlier holder of this store admitted. A holder
+// keeps the participants it works with in memory only, so none of the latter
+// can be used again, and an unfinished effect carries its own binding in its
+// journal. The parents of a participant that stays, stay with it. What this
+// holder admitted and did not revoke is never removed: at that bound it refuses.
+func (s *Store) insert(n *state, value authority.Participant) error {
+	n.Participants[value.ParticipantID] = retainedParticipant{Value: value}
+	if _, err := encodeState(s.binding, *n); err == nil {
+		return nil
+	}
+	stays := map[string]bool{}
+	for id, p := range n.Participants {
+		if p.Revoked || s.earlier[id] {
+			continue
+		}
+		for at := id; at != "" && !stays[at]; at = n.Participants[at].Value.ParentParticipantID {
+			stays[at] = true
+		}
+	}
+	for id := range n.Participants {
+		if !stays[id] {
+			delete(n.Participants, id)
+			s.removed[id] = true
+		}
+	}
+	if len(n.Participants) > maxParticipants {
+		return unavailable()
+	}
+	return nil
 }
 func (s *Store) Delegate(ctx context.Context, revision uint64, parentID string, input authority.Delegation) (*authority.Participant, error) {
 	s.mutex.Lock()
@@ -158,13 +195,17 @@ func (s *Store) Delegate(ctx context.Context, revision uint64, parentID string, 
 		if existing.Revoked || !reflect.DeepEqual(encodeParticipant(existing.Value, false), encodeParticipant(*p, false)) {
 			return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 		}
+		// This holder answered for it, so it is no longer only an earlier one's.
+		delete(s.earlier, p.ParticipantID)
 		out := participant(existing.Value)
 		return &out, nil
 	}
-	if len(n.Participants) >= maxParticipants {
-		return nil, unavailable()
+	if s.removed[p.ParticipantID] {
+		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	n.Participants[p.ParticipantID] = retainedParticipant{Value: participant(*p)}
+	if err = s.insert(&n, participant(*p)); err != nil {
+		return nil, err
+	}
 	if err = s.commit(ctx, n); err != nil {
 		return nil, err
 	}
@@ -179,6 +220,10 @@ func (s *Store) RevokeParticipant(ctx context.Context, revision uint64, id strin
 		return err
 	}
 	if _, ok := n.Participants[id]; !ok {
+		// One removed to make room had ended: revoking it again changes nothing.
+		if s.removed[id] {
+			return s.commit(ctx, n)
+		}
 		return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
 	}
 	revoked := map[string]bool{id: true}

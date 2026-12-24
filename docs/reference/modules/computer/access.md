@@ -53,7 +53,7 @@ The Go methods below are privileged composition methods, not wire methods:
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
 | `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
 | `RevokeApproval(ctx, revision)`                   | Remove approval and retain its last generation. Cached approval at that generation cannot restore it.                                                                              |
-| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage and retain its identities across restart.                                                                                                                      |
+| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until an admission needs their room.                                                                                                |
 
 Revisions are optimistic concurrency checks inside native serialization. A stale
 revision cannot overwrite a newer revocation. They are not stable operation IDs
@@ -86,16 +86,29 @@ Writes are bounded to 1 MiB and 256 retained participant identities, the
 bounds of the 0.5.24 reader, so the retained predecessor opens every snapshot
 this build writes from one within them. After a rollback from a later release,
 a snapshot already above 256 may still be rewritten without growing, so
-revocation and approval renewal are never blocked; admission is refused while
-it is above. Reads have no participant count limit, only a 16 MiB
-corruption guard, so a later release's larger snapshot opens here. The write
-bound is lifted in the release after next, once the rollback predecessor reads
-larger snapshots. Revoked participants are kept. Connector reconnects within
+revocation and approval renewal are never blocked; an admission first makes room
+as below, which brings the snapshot within the bounds. Reads have no
+participant count limit, only a 16 MiB corruption guard, so a later release's
+larger snapshot opens here. The write bound is lifted in the release after next,
+once the rollback predecessor reads larger snapshots. Connector reconnects within
 one backend lifetime and connector generation resume one participant, so the
 bound counts generations, backend lifetimes and other admissions, not
-reconnects. Workspace,
-exclusion and exact-path bounds retain the existing admission limits. Saturation
-fails closed before publication; identities or exclusions are never dropped.
+reconnects. Workspace, exclusion and exact-path bounds retain the existing
+admission limits.
+
+Participants are kept until an admission or a delegation would pass a write
+bound. Only then are the ones that are provably gone removed, in the same
+commit: a revoked participant, and one that was already saved when this backend
+opened the Store. The Store's lock is held for the backend lifetime, and a
+backend keeps the participants it works with in memory only, so none saved by an
+earlier one can be used again. An unfinished effect loses nothing: its journal
+carries its whole binding, and every access check reads the current caller's
+participant, not the recorded one. The parents of a participant that stays, stay
+with it. Within the backend lifetime a removed participant answers as a revoked
+one: it reads as absent, its identity is not admitted again and a revocation of
+it succeeds. What the running backend admitted and did not revoke is never
+removed; with 256 of those, admission fails closed before publication.
+Exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
 
