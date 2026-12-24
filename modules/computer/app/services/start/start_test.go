@@ -648,7 +648,7 @@ func TestAPendingOriginalStopRefusesEveryStart(t *testing.T) {
 		"of a launch": {StartCommand{Resume: true}, string(connector.RefusedAuthority)},
 	} {
 		w, s := newWorld(t, "stopped")
-		w.foreign()
+		w.answers["original-stop"] = "restricted"
 		outcome := run(t, s, row.command)
 		if outcome.Status != Refused || outcome.Code != row.code || len(w.opened) != 0 {
 			t.Error(name, outcome.Status, outcome.Code, w.calls())

@@ -245,7 +245,7 @@ const refusals: Record<string, string> = {
 };
 // The sentences a page must show whatever step is open: each alone says what to
 // do, so it comes before older and general refusals. One with an id is said of
-// that command only.
+// that command only; the id of a key change goes on with its operation.
 const SAID_ON_EVERY_STEP: readonly {
   code: string;
   id?: string;
@@ -339,7 +339,7 @@ export function everyStepRefusal(
   if (refusedOverChange(result)) return HELD_CHANGE;
   return (
     SAID_ON_EVERY_STEP.find(
-      (row) => row.code === result.code && (row.id ?? result.id) === result.id,
+      (row) => row.code === result.code && result.id.startsWith(row.id ?? ""),
     )?.said ?? null
   );
 }

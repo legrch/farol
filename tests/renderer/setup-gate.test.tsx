@@ -149,7 +149,7 @@ it("says when a start refused for the number made lately can be tried again", as
 // Whichever of the two the window holds first.
 it.each([
   [
-    "settings:connector.save-and-connect:",
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01",
     "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
   ],
   [
@@ -158,7 +158,8 @@ it.each([
   ],
 ])("says the newest of two refusals (%s)", async (newest, cause) => {
   const h = await mount({ step: "connection" });
-  const keyed = "settings:connector.save-and-connect:";
+  const keyed =
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01";
   const started = "settings:connector.start:";
   const snapshot = syntheticSnapshot(
     h.c.getSnapshot(),
@@ -186,7 +187,10 @@ it.each([
   expect(result.actionError?.cause ?? result.cause).toBe(cause);
 });
 it.each([
-  ["settings:connector.save-and-connect:", "enter the key again"],
+  [
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01",
+    "enter the key again",
+  ],
   ["settings:connector.start:", "connect again"],
   ["settings:connector.repair:", "connect again"],
 ])("says what ends an unfinished stop to %s", async (id, next) => {
