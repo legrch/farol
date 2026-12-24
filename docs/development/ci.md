@@ -213,9 +213,20 @@ Dock are asserted on macOS only; on every platform the windows must stay hidden
 and unfocused. A lane that uses Playwright passes `chromiumSandbox: true`,
 without which Playwright starts Electron on Linux with `--no-sandbox`.
 
-The journeys that start the built application are not lanes. `tooling/build.mjs`
-and `tooling/go-backend-build.mjs` compile the Go core and its native resources
-for macOS only, so a Linux runner has no `_output/build/app` with a core.
+The journeys that start the application drive a test application on Linux.
+`tooling/build.mjs` compiles the Go core and its native resources for macOS
+only, so before any lane the runner builds `tests/support/linux-app` into
+`_output/linux-app`: the shipping desktop with a Go core built for Linux, no
+macOS Shell and the Linux file lock. It is test input. Packaging reads only
+`_output/build/app`, and the builder fails unless the production build policy
+refuses what it built. Such a lane gets a `/tmp` of its own, because the
+application admits an E2E profile only directly under `/tmp` and only below
+directories that others cannot write.
+
+| Lane              | What it drives                                                     |
+| ----------------- | ------------------------------------------------------------------ |
+| `operations-log`  | the application, its Go core and a real folder, across two starts  |
+| `go-computer-mcp` | the desktop's host, Go and the built MCP adapter, without Electron |
 
 - **Binary.** `setup-ci` with `electron: "true"` downloads the Linux x64 archive
   of the Electron version in `package-lock.json` and checks it against the

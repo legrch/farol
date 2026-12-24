@@ -9,6 +9,7 @@ import {
   KERNEL_ICMPV6,
   laneEnvironment,
   LANES,
+  privateTemporaryCommands,
   livingProcesses,
   PROBES,
   proveFilter,
@@ -158,9 +159,11 @@ describe("Linux Electron lanes", () => {
       "node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native",
       "node tests/e2e/chatgpt-update-idle.e2e.mjs",
       "node tests/e2e/operations-log.e2e.mjs",
+      "node tests/e2e/go-computer-mcp.e2e.mjs --run-native --tested-app",
     ]);
     expect(LANES.filter(({ app }) => app).map(({ id }) => id)).toEqual([
       "operations-log",
+      "go-computer-mcp",
     ]);
     expect(new Set(LANES.map(({ id }) => id)).size).toBe(LANES.length);
     expect(JSON.stringify(LANES)).not.toContain("sandbox");
@@ -260,6 +263,24 @@ describe("Linux Electron lanes", () => {
       DISPLAY: ":99",
       XAUTHORITY: "/run/auth",
     });
+  });
+
+  it("gives an application lane a /tmp of its own that keeps the display", () => {
+    const commands = privateTemporaryCommands(
+      "1001",
+      "118",
+      "/tmp/xvfb-run.abc/Xauthority",
+    );
+    expect(commands[1]).toBe(
+      "mount -t tmpfs -o mode=0700,uid=1001,gid=118 tmpfs /tmp",
+    );
+    expect(commands).toContain("mount --bind /mnt/.X11-unix /tmp/.X11-unix");
+    expect(commands).toContain(
+      "mount --bind /mnt/xvfb-run.abc /tmp/xvfb-run.abc",
+    );
+    expect(
+      privateTemporaryCommands("1001", "118", "/run/user/auth").join("\n"),
+    ).not.toContain("xvfb");
   });
 
   it("enters new network and process namespaces that end with the lane", () => {

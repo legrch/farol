@@ -55,8 +55,11 @@ export async function run(input: {
   shell?: { support: unknown; watchdogSource: Uint8Array; resources: unknown };
   commandsDisabled?: true;
 }) {
-  assert.equal(process.platform, "darwin");
-  assert.equal(process.arch, "arm64");
+  // The Shell journeys need macOS; the file journey runs on Linux too.
+  if (input.shell || process.platform !== "linux") {
+    assert.equal(process.platform, "darwin");
+    assert.equal(process.arch, "arm64");
+  }
   const diagnostics = new WitnessDiagnostics(
     input.report,
     async (serialized) => {

@@ -64,6 +64,11 @@ export const LANES = Object.freeze([
     args: ["tests/e2e/operations-log.e2e.mjs"],
     app: true,
   },
+  {
+    id: "go-computer-mcp",
+    args: ["tests/e2e/go-computer-mcp.e2e.mjs", "--run-native", "--tested-app"],
+    app: true,
+  },
 ]);
 
 // The dummy interface holds the default routes, so that a packet for the
@@ -150,6 +155,27 @@ export function namespaceArguments(node, lane, directory, environment) {
     "--inside",
     lane,
     directory,
+  ];
+}
+
+// The application admits an E2E profile directly under /tmp and nowhere else on
+// Linux, and it refuses a profile below a directory that others may write. A
+// lane that starts it therefore gets a /tmp of its own inside its mount
+// namespace: the caller's alone, holding only the way to the virtual display.
+export function privateTemporaryCommands(uid, gid, authority) {
+  const carried = [".X11-unix"];
+  const directory = authority ? path.posix.dirname(authority) : "";
+  if (directory.startsWith("/tmp/"))
+    carried.push(directory.slice("/tmp/".length));
+  return [
+    "mount --bind /tmp /mnt",
+    `mount -t tmpfs -o mode=0700,uid=${uid},gid=${gid} tmpfs /tmp`,
+    ...carried.flatMap((name) => [
+      `mkdir -p /tmp/${name}`,
+      `mount --bind /mnt/${name} /tmp/${name}`,
+    ]),
+    "umount --lazy /mnt",
+    `install -d -m 0700 -o ${uid} -g ${gid} /tmp/home`,
   ];
 }
 
@@ -289,6 +315,19 @@ async function inside(id, directory) {
     throw Error("LINUX_ELECTRON_LANE_INVALID");
   for (const line of [...NETWORK, ...filterCommands()]) run(line);
   await proveFilter({ zero, listings });
+  let environment = laneEnvironment(process.env, directory);
+  if (lane.app) {
+    for (const line of privateTemporaryCommands(
+      uid,
+      gid,
+      process.env.XAUTHORITY,
+    ))
+      run(line);
+    environment = {
+      ...laneEnvironment(process.env, "/tmp"),
+      TMPDIR: "/tmp",
+    };
+  }
   const child = spawn(
     "setpriv",
     [
@@ -301,7 +340,7 @@ async function inside(id, directory) {
     ],
     {
       cwd: repository,
-      env: laneEnvironment(process.env, directory),
+      env: environment,
       stdio: ["ignore", "inherit", "inherit"],
     },
   );

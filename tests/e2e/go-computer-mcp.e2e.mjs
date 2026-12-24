@@ -1,4 +1,10 @@
-/** Explicit native adapter witness. No Electron, tunnel, live client or provider. */
+/**
+ * Explicit native adapter witness. No Electron, tunnel, live client or provider.
+ *
+ * The candidate is named by --candidate-root, --source-sha and --build-id. On
+ * Linux --tested-app names the test application of this checkout instead
+ * (tests/support/linux-app); it is no candidate and qualifies none.
+ */
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -23,6 +29,8 @@ import {
   packageRootOf,
 } from "../../tooling/dependency-digests.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
+import { notRunLine } from "../support/electron.mjs";
+import { linuxLock } from "../support/linux-app/layout.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -38,6 +46,8 @@ assert.ok(["--check", "--run-native"].includes(mode));
 const devShell = args[0] === "--dev-shell";
 const shellGit = devShell || args[0] === "--shell-git";
 if (shellGit) args.shift();
+const testedApplication = args[0] === "--tested-app";
+if (testedApplication) args.shift();
 const pins = {};
 while (args.length) {
   const key = args.shift(),
@@ -48,6 +58,27 @@ while (args.length) {
       !Object.hasOwn(pins, key),
   );
   pins[key] = value;
+}
+// The Shell is macOS only, and a test application is not a candidate that a
+// macOS run could accept.
+const linux = process.platform === "linux";
+assert.ok(!testedApplication || (linux && !shellGit), "TESTED_APP_IS_LINUX");
+if (testedApplication) {
+  assert.deepEqual(Object.keys(pins), [], "TESTED_APP_NAMES_ITS_OWN_PINS");
+  const { sourceIdentity } = await import("../../tooling/source-identity.mjs");
+  const { testedApp } = await import("../support/linux-app/layout.mjs");
+  const tested = await testedApp(root, sourceIdentity(root));
+  pins["--candidate-root"] = tested.buildRoot;
+  pins["--source-sha"] = tested.identity.sourceCommit;
+  pins["--build-id"] = tested.identity.buildId;
+  process.stdout.write(
+    notRunLine(
+      ["--shell-git", "--dev-shell"].map((name) => ({
+        name,
+        reason: "MACOS_SHELL_REQUIRED",
+      })),
+    ),
+  );
 }
 const artifactRoot = pins["--candidate-root"];
 assert.ok(path.isAbsolute(artifactRoot ?? ""));
@@ -106,17 +137,21 @@ try {
   assert.equal(manifest.sourceCommit, identity.sourceCommit);
   assert.equal(manifest.sourceTreeDigest, identity.sourceTreeDigest);
   assert.equal(manifest.buildId, identity.buildId);
-  assert.deepEqual(
-    manifest.entries,
-    [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort(),
-  );
-  await verifyBuildEntries(
-    artifactRoot,
-    manifest.entrySha256,
-    manifest.entries,
-  );
-  await verifyInputManifest(artifactRoot, manifest);
-  await verifyGoCoreArtifact(artifactRoot, manifest.core, identity);
+  // The production entry set and Mach-O core; testedApp has admitted a test
+  // application against its own.
+  if (!testedApplication) {
+    assert.deepEqual(
+      manifest.entries,
+      [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort(),
+    );
+    await verifyBuildEntries(
+      artifactRoot,
+      manifest.entrySha256,
+      manifest.entries,
+    );
+    await verifyInputManifest(artifactRoot, manifest);
+    await verifyGoCoreArtifact(artifactRoot, manifest.core, identity);
+  }
   // A later test harness can consume a preserved candidate only when every
   // production input it joins is byte-exact to that candidate's sealed ledger.
   const ledger = new Map(
@@ -126,7 +161,9 @@ try {
       )
       .map((v) => [v.path, v.sha256]),
   );
-  assert.deepEqual(compilerProblems(root), []);
+  // The reviewed compiler bytes are macOS's; Linux has no approved digest.
+  if (!linux) assert.deepEqual(compilerProblems(root), []);
+  else report.limits.push("The Linux compiler binary is not attested");
   const packages = new Set(toolchainPackageRoots()),
     inputs = [];
   const { build } = await import("esbuild");
@@ -140,6 +177,7 @@ try {
     write: false,
     logLevel: "silent",
     plugins: [
+      ...(testedApplication ? [linuxLock(root)] : []),
       {
         name: "candidate-production-inputs",
         setup(context) {
@@ -186,8 +224,12 @@ try {
       },
     ],
   });
+  // On Linux `esbuild/install.js` rewrites the compiler's own packages.
+  const drifting = linux
+    ? [...packages].filter((name) => !toolchainPackageRoots().includes(name))
+    : [...packages];
   assert.deepEqual(
-    dependencyDrift(root, [...packages], readDependencyDigests(root)),
+    dependencyDrift(root, drifting, readDependencyDigests(root)),
     [],
   );
   assert.equal(compiled.outputFiles.length, 1);
@@ -325,6 +367,9 @@ try {
   // classified entry failure; raw exception content never enters diagnostics.
   report.error = report.journeyError ?? "WITNESS_HARNESS_FAILED";
   process.exitCode = 1;
+  // A hosted log keeps only the output; the classified report says where.
+  if (testedApplication)
+    process.stderr.write(`${JSON.stringify(report.journey ?? {})}\n`);
 } finally {
   await fs.writeFile(
     path.join(output, "report.json"),

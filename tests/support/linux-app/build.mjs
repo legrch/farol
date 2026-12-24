@@ -23,7 +23,7 @@ import { createBuildIdentity } from "../../../tooling/build-identity-contract.mj
 import { GEIST_RESOURCES } from "../../../tooling/font-contract.mjs";
 import { NATIVE_SAFE_OPEN_HELPER } from "../../../tooling/native-helper-contract.mjs";
 import { sourceIdentity } from "../../../tooling/source-identity.mjs";
-import { LINUX_APP } from "./layout.mjs";
+import { LINUX_APP, linuxLock } from "./layout.mjs";
 
 const repository = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -49,22 +49,6 @@ export async function buildLinuxApp(root = repository) {
     fs.writeFile(at(name), bytes, { flag: "wx", mode });
   const read = (file) => fs.readFile(path.join(root, file));
 
-  // The one substitution: the macOS lock flags do not exist on Linux.
-  const seam = path.join(root, "src/pkg/lock/open.ts");
-  const linuxLock = {
-    name: "farol-linux-lock",
-    setup(context) {
-      context.onLoad({ filter: /\/pkg\/lock\/open\.ts$/ }, ({ path: file }) =>
-        file === seam
-          ? {
-              contents: 'export * from "./linux.ts";\n',
-              loader: "ts",
-              resolveDir: path.dirname(file),
-            }
-          : undefined,
-      );
-    },
-  };
   const inputs = new Set();
   const common = {
     absWorkingDir: root,
@@ -82,7 +66,7 @@ export async function buildLinuxApp(root = repository) {
     },
     format: "cjs",
     platform: "node",
-    plugins: [linuxLock],
+    plugins: [linuxLock(root)],
     target: "node24",
   };
   const bundle = async (options) => {

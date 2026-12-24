@@ -13,6 +13,28 @@ import { qualifyGoBuild } from "../../e2e/qualified-go-build.mjs";
 
 export const LINUX_APP = "_output/linux-app";
 
+/**
+ * The one substitution in what is compiled for Linux, as an esbuild plugin: the
+ * macOS lock flags do not exist there.
+ */
+export function linuxLock(root) {
+  const seam = path.join(root, "src/pkg/lock/open.ts");
+  return {
+    name: "farol-linux-lock",
+    setup(context) {
+      context.onLoad({ filter: /\/pkg\/lock\/open\.ts$/ }, ({ path: file }) =>
+        file === seam
+          ? {
+              contents: 'export * from "./linux.ts";\n',
+              loader: "ts",
+              resolveDir: path.dirname(file),
+            }
+          : undefined,
+      );
+    },
+  };
+}
+
 async function qualifyLinuxApp(buildRoot, source) {
   assert.equal(source.dirty, false, "E2E_SOURCE_NOT_EXACT");
   const bytes = await fs.readFile(path.join(buildRoot, "build-manifest.json"));
