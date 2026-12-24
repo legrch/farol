@@ -49,7 +49,7 @@ export function ChatBrowser({
               ? `Sign-in is already open in ChatGPT. Finish there${setupDone ? "" : ", then check it in Setup"}.`
               : failed
                 ? snapshot.route === "failed"
-                  ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check sign-in in Connection."
+                  ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check Connection in Setup."
                   : "ChatGPT could not be opened. Check Connection in Setup for details."
                 : "ChatGPT page status has not been confirmed. Check Connection for details."}
       </p>

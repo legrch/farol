@@ -21,17 +21,20 @@ describe("desktop lifecycle policy", () => {
 
   it("contains a failed activation reopen without leaking a rejection", async () => {
     let recovered = 0;
+    const causes: unknown[] = [];
     await expect(
       containWindowOpenFailure(
         async () => {
           throw new Error("synthetic reopen failure");
         },
-        () => {
+        (error) => {
           recovered += 1;
+          causes.push(error);
         },
       ),
     ).resolves.toBe("failed");
     expect(recovered).toBe(1);
+    expect(causes).toEqual([new Error("synthetic reopen failure")]);
   });
 
   it("contains a recovery callback failure too", async () => {
