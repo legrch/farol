@@ -68,6 +68,15 @@ it("keeps the shell API in the shell only", async () => {
   expect(shell.worlds.farol!.openUpdates).toBeTypeOf("function");
 });
 
+it("passes the held revision to the operations channel", async () => {
+  const shell = await exposed([]);
+  const operations = shell.worlds.farol!.operations as (
+    known?: string,
+  ) => unknown;
+  operations("run:7");
+  expect(shell.ipc.invoke).toHaveBeenCalledWith(channels.operations, "run:7");
+});
+
 it("wires the actual host handlers with shell-only opening and panel-only observation", async () => {
   const handlers = new Map<string, (...args: any[]) => any>();
   const frame = { url: "file:///app/shell.html" };
