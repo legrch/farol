@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   SIGN_IN_RETURN_SENTINEL,
   collapseChatGptSidebarScript,
@@ -866,6 +866,7 @@ function popupHarness(
         log.push(`contents.on:${event}`);
         record(contentsListeners, event, listener);
       }) as AdoptedPopup["webContents"]["on"],
+      getURL: () => "",
     },
     isDestroyed: () => state.destroyed,
     hide: () => log.push("popup.hide"),
@@ -1296,5 +1297,71 @@ describe("did-stop-loading", () => {
       false,
     ]);
     expect(h.log.at(-1)).toBe(`state:${load}`);
+  });
+});
+
+describe("a sign-in popup that cannot be used", () => {
+  function popup() {
+    const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+    const on = (event: string, listener: (...args: unknown[]) => void) =>
+      listeners.set(event, [...(listeners.get(event) ?? []), listener]);
+    const state = { destroyed: false, url: "https://accounts.google.com/a" };
+    const failed = vi.fn();
+    const noop = () => {};
+    adoptPopupWindow(
+      {
+        webContents: { on, getURL: () => state.url },
+        isDestroyed: () => state.destroyed,
+        hide: noop,
+        destroy: () => {
+          state.destroyed = true;
+        },
+        on,
+        once: on,
+      } as unknown as AdoptedPopup,
+      {
+        books: new Proxy({}, { get: () => noop }),
+        harden: noop,
+        hiddenFirst: () => false,
+        requireApp: () => false,
+        reconcile: noop,
+        installGate: async () => "installed",
+        failed,
+      } as unknown as PopupAdoptionPorts<AdoptedPopup>,
+    );
+    const emit = (event: string, ...args: unknown[]) => {
+      for (const listener of listeners.get(event) ?? []) listener(...args);
+    };
+    return { state, failed, emit };
+  }
+
+  it.each([
+    ["does not load", "did-fail-load", [{}, -106, "", "u", true], undefined],
+    ["crashes", "render-process-gone", [], undefined],
+    ["stays blank", "did-stop-loading", [], ""],
+  ])("is closed and named when it %s", (_name, event, args, url) => {
+    const h = popup();
+    if (url !== undefined) h.state.url = url;
+    h.emit(event, ...args);
+    h.emit(event, ...args);
+    expect([h.state.destroyed, h.failed.mock.calls.length]).toEqual([true, 1]);
+  });
+
+  it.each([
+    ["a cancelled load", "did-fail-load", [{}, -3, "", "u", true]],
+    ["a failed frame", "did-fail-load", [{}, -106, "", "u", false]],
+    ["a loaded page", "did-stop-loading", []],
+  ])("is left alone after %s", (_name, event, args) => {
+    const h = popup();
+    h.emit(event, ...args);
+    expect([h.state.destroyed, h.failed.mock.calls.length]).toEqual([false, 0]);
+  });
+
+  it("says nothing once the owner is closing it", () => {
+    const h = popup();
+    h.emit("close");
+    h.state.url = "";
+    h.emit("did-stop-loading");
+    expect(h.failed).not.toHaveBeenCalled();
   });
 });

@@ -430,9 +430,10 @@ export type PopupContents = Readonly<{
     ) => void,
   ): unknown;
   on(
-    event: "did-finish-load" | "render-process-gone",
+    event: "did-finish-load" | "render-process-gone" | "did-stop-loading",
     listener: () => void,
   ): unknown;
+  getURL(): string;
   on(
     event: "did-fail-load",
     listener: (
@@ -455,7 +456,7 @@ export type AdoptedPopup = Readonly<{
   isDestroyed: () => boolean;
   hide: () => void;
   destroy: () => void;
-  on(event: "closed", listener: () => void): unknown;
+  on(event: "closed" | "close", listener: () => void): unknown;
   once(event: "ready-to-show", listener: () => void): unknown;
 }>;
 
@@ -480,7 +481,33 @@ export type PopupAdoptionPorts<Popup> = Readonly<{
   requireApp: () => boolean;
   reconcile: (popup: Popup) => void;
   installGate: (popup: Popup) => Promise<"installed" | "failed" | "stale">;
+  // The popup could not be used and was closed.
+  failed?: () => void;
 }>;
+
+// Closes a popup that failed to load, lost its process or stayed blank, and
+// says so. One the owner or the page is closing says nothing.
+function closeUnusable(popup: AdoptedPopup, failed: () => void): void {
+  let closing = false;
+  popup.on("close", () => {
+    closing = true;
+  });
+  const fail = () => {
+    if (closing || popup.isDestroyed()) return;
+    popup.destroy();
+    failed();
+  };
+  popup.webContents.on(
+    "did-fail-load",
+    (_event, code, _description, _url, isMainFrame) => {
+      if (isMainFrame && code !== -3) fail();
+    },
+  );
+  popup.webContents.on("render-process-gone", fail);
+  popup.webContents.on("did-stop-loading", () => {
+    if (!popup.isDestroyed() && popup.webContents.getURL() === "") fail();
+  });
+}
 
 /**
  * Takes a popup the page opened into the route's books and hardens it. With a
@@ -496,6 +523,8 @@ export function adoptPopupWindow<Popup extends AdoptedPopup>(
   books.add(popup);
   books.resetGeneration(popup);
   ports.harden(popup);
+  // A protected surface has its own rule for a popup that fails.
+  if (ports.failed && !ports.requireApp()) closeUnusable(popup, ports.failed);
   popup.on("closed", () => {
     books.release(popup);
   });
