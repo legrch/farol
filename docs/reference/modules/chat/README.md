@@ -600,6 +600,9 @@ Cancel name and the codes the wire takes.
 - Once the channel is lost no turn or summary is taken, a running page gets no
   grant, also not one Go answers afterwards, its response ends unknown and its
   thread stays held.
+  `tests/contract/engine-restart.test.ts` ends a real engine with work under way,
+  starts a second one over the same files, and reads from what each received that
+  nothing was sent twice.
 - Go's `Settle` takes only a started turn. One that no page was asked for ends
   with `lost`, one claimed and never started with `refuse`; both release the
   record.

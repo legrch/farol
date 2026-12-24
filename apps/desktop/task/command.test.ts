@@ -24,6 +24,7 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import type { RouteCancellation } from "../provider/remote";
 import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { scriptedLink } from "../../../tests/support/link";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
@@ -31,6 +32,7 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
+import { createRouteTurns } from "./turns";
 import { BridgeError } from "../bridge/client";
 import { TaskRegistryBridge } from "../bridge/registry";
 import type { Context, Outcome } from "../bridge/wire";
@@ -1222,6 +1224,60 @@ describe("task.cancel", () => {
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
     },
   );
+
+  // The route ends only a turn its thread's admission began, never a summary.
+  it("does not end a summary that a Go core that is gone left on a thread's page", async () => {
+    const only = task(1, { lifecycle: "outcome_unknown" });
+    const { route, page } = sendingRoute();
+    let running = true;
+    const go = scriptedLink();
+    const turns = createRouteTurns({
+      connect: () => go.link,
+      closeUnderWay: () => null,
+      leftSummary: () => running,
+      desktop: {
+        stop: async () => "outcome_unknown",
+        tasksChanged: () => undefined,
+      },
+    });
+    const h = await build({
+      tasks: [only],
+      overrides: {
+        turnEpoch: () => route.pageTurnEpoch(),
+        routeTurns: turns,
+      },
+    });
+    h.routes.set(only.taskId, route);
+    // The thread had a turn on this page before.
+    route.admitRouteBTurn(1);
+    route.endRouteBAdmission();
+    const intent = deferred();
+    const reached = deferred();
+    const summary = route
+      .runReadonlyTask("summary", [], {
+        onDispatchIntent: () => {
+          reached.resolve();
+          return intent.promise;
+        },
+      })
+      .finally(() => (running = false));
+    await reached.promise;
+
+    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+      h.failure("TASK_CANCEL_PAGE_CHANGED"),
+    );
+    expect(go.sent).toEqual([]);
+    expect(page.sends).toBe(0);
+    expect(h.events).toEqual(["admission"]);
+    expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
+    expect(turns.owner().held(only.taskId)).toBe(true);
+
+    // The summary was not stopped: it goes on to its Send.
+    intent.resolve();
+    await summary;
+    expect(page.sends).toBe(1);
+    expect(turns.owner().held(only.taskId)).toBe(false);
+  });
 
   it("refuses a second Cancel of the same task at once, cancelling once", async () => {
     const only = task(1, { lifecycle: "running" });
