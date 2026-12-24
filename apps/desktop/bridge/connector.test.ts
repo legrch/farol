@@ -13,6 +13,7 @@ import {
 import { ComputerBridge } from "./computer.ts";
 import { ConnectorProcessBridge, connectorProcessMethods } from "./process.ts";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
+import { ConnectorVerificationBridge } from "./verification.ts";
 import { Decoder, frame, parseJSON } from "./frame.ts";
 import {
   maxFrameBytes,
@@ -1000,6 +1001,95 @@ it("waits for Go's whole execution lease before it gives a search up", async () 
     }),
   );
   await expect(pending).resolves.toMatchObject({ status: "ok" });
+});
+
+// Sends one effect with no deadline of its own, as the change bridge does.
+function queuedEffect(
+  f: Awaited<ReturnType<typeof ready>>,
+  operationId: string,
+) {
+  const pending = f.client.request(effectMethods[0]!, {}, { operationId });
+  return { pending, id: requestAt(f.socket).id };
+}
+
+it("lets a status observation wait behind a 12 s catalogue", async () => {
+  // The core serves the observation after the catalogue, not beside it.
+  const f = await ready();
+  const catalogue = f.client.request("computer.workspace.catalogue", {});
+  const first = requestAt(f.socket);
+  const { binding } = endpoint();
+  const status = new ConnectorVerificationBridge(f.client, {
+    binding,
+  }).observe();
+  const second = requestAt(f.socket);
+  await vi.advanceTimersByTimeAsync(12_000);
+  f.socket.receive(response(first.id));
+  f.socket.receive(response(second.id, { binding } as unknown as Json));
+  await expect(catalogue).resolves.toMatchObject({ status: "ok" });
+  await expect(status).resolves.toEqual({ binding });
+  expect(f.socket.destroyed).toBe(false);
+});
+
+it("counts the engine's silence, not the age of a queued call", async () => {
+  const f = await ready();
+  const first = queuedEffect(f, "first");
+  const second = queuedEffect(f, "second");
+  await vi.advanceTimersByTimeAsync(15_000);
+  f.socket.receive(effectResponse(first.id, "first"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  f.socket.receive(effectResponse(second.id, "second"));
+  await expect(first.pending).resolves.toMatchObject({ status: "ok" });
+  await expect(second.pending).resolves.toMatchObject({ status: "ok" });
+  expect(f.socket.destroyed).toBe(false);
+});
+
+it("gives a queued call up after 30 s however busy the engine stays", async () => {
+  const f = await ready();
+  const ahead = ["a", "b", "c"].map((name) => queuedEffect(f, name));
+  const last = queuedEffect(f, "last");
+  const unknown = expect(last.pending).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  for (const [index, name] of ["a", "b", "c"].entries()) {
+    await vi.advanceTimersByTimeAsync(9_000);
+    f.socket.receive(effectResponse(ahead[index]!.id, name));
+    await ahead[index]!.pending;
+  }
+  await vi.advanceTimersByTimeAsync(2_999);
+  expect(f.socket.destroyed).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
+});
+
+it("does not let the answer of a later call extend an earlier one", async () => {
+  const f = await ready();
+  const hung = queuedEffect(f, "hung");
+  const later = queuedEffect(f, "later");
+  const unknown = expect(hung.pending).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+  f.socket.receive(effectResponse(later.id, "later"));
+  await later.pending;
+  await vi.advanceTimersByTimeAsync(8_000);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
+});
+
+it("keeps a deadline its caller named, whatever was answered before it", async () => {
+  const f = await ready();
+  const first = queuedEffect(f, "first");
+  const named = f.client.request(methods[0]!, {}, { timeoutMs: 18_000 });
+  const unknown = expect(named).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  await vi.advanceTimersByTimeAsync(15_000);
+  f.socket.receive(effectResponse(first.id, "first"));
+  await first.pending;
+  await vi.advanceTimersByTimeAsync(3_000);
+  await unknown;
+  expect(f.socket.destroyed).toBe(true);
 });
 
 it("rejects operation IDs, invalid IDs/deadlines/body and oversized frames before writing", async () => {

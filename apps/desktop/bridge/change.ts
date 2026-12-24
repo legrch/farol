@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
-import { leaseAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   validate,
@@ -390,7 +389,9 @@ export class ConnectorMutationBridge {
           body as unknown as Json,
           {
             id: current.requestId,
-            timeoutMs: current.timeoutMs ?? leaseAnswerMillis,
+            ...(current.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: current.timeoutMs }),
             ...(kind === "read" ? {} : { operationId }),
           },
         ),
