@@ -1,5 +1,5 @@
 {
-  "api/proto/computer/v1/workspace.proto": "3a39bb73fa3368f336efe82268842c15d12eb020ad80aa1e546852cae7775b1e",
-  "gen/computer/v1/computerv1connect/workspace.connect.go": "b17860778a04c7c4d11dd19fe589867189214edca1f5c4fb24bc809fa0774820",
-  "gen/computer/v1/workspace.pb.go": "e43322e962375c10686b107c8c74e41d5013f8f9660447ee76df2021af6cc67b"
+  "api/proto/computer/v1/workspace.proto": "7bb757eafc014bfdc43e5e3e36d86cf476c4fc29b91f8678a081eabd9f26d7b0",
+  "gen/computer/v1/computerv1connect/workspace.connect.go": "90c6369f3e52eb7faf1dac18113acdf9992a605ca6839761b44d228cd1736651",
+  "gen/computer/v1/workspace.pb.go": "75ca2947c9fe5222fdf73fd7d6e5e88a99c190f7e272a0d5cbea7b850d777d50"
 }

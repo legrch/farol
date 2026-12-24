@@ -1126,6 +1126,438 @@ func (x *SearchMatch) GetTruncated() bool {
 	return false
 }
 
+type CatalogueRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CatalogueRequest) Reset() {
+	*x = CatalogueRequest{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CatalogueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CatalogueRequest) ProtoMessage() {}
+
+func (x *CatalogueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CatalogueRequest.ProtoReflect.Descriptor instead.
+func (*CatalogueRequest) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *CatalogueRequest) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *CatalogueRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *CatalogueRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *CatalogueRequest) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *CatalogueRequest) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *CatalogueRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *CatalogueRequest) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *CatalogueRequest) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+type CatalogueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// At most 32.
+	Workspaces    []*CatalogueEntry `protobuf:"bytes,9,rep,name=workspaces,proto3" json:"workspaces,omitempty"`
+	Consistency   string            `protobuf:"bytes,10,opt,name=consistency,proto3" json:"consistency,omitempty"`
+	Next          string            `protobuf:"bytes,11,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CatalogueResponse) Reset() {
+	*x = CatalogueResponse{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CatalogueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CatalogueResponse) ProtoMessage() {}
+
+func (x *CatalogueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CatalogueResponse.ProtoReflect.Descriptor instead.
+func (*CatalogueResponse) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CatalogueResponse) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *CatalogueResponse) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *CatalogueResponse) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetWorkspaces() []*CatalogueEntry {
+	if x != nil {
+		return x.Workspaces
+	}
+	return nil
+}
+
+func (x *CatalogueResponse) GetConsistency() string {
+	if x != nil {
+		return x.Consistency
+	}
+	return ""
+}
+
+func (x *CatalogueResponse) GetNext() string {
+	if x != nil {
+		return x.Next
+	}
+	return ""
+}
+
+// A workspace with its verified root, or with the refusal of its folder.
+type CatalogueEntry struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	// Absent in a refused entry: no root was verified.
+	Root         *string       `protobuf:"bytes,2,opt,name=root,proto3,oneof" json:"root,omitempty"`
+	ApprovedRoot *ApprovedRoot `protobuf:"bytes,3,opt,name=approved_root,json=approvedRoot,proto3" json:"approved_root,omitempty"`
+	// Present, and true, when other users of the computer can write to the root.
+	WritableByOthers *bool                  `protobuf:"varint,4,opt,name=writable_by_others,json=writableByOthers,proto3,oneof" json:"writable_by_others,omitempty"`
+	Refusal          *CatalogueEntryRefusal `protobuf:"bytes,5,opt,name=refusal,proto3" json:"refusal,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *CatalogueEntry) Reset() {
+	*x = CatalogueEntry{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CatalogueEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CatalogueEntry) ProtoMessage() {}
+
+func (x *CatalogueEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CatalogueEntry.ProtoReflect.Descriptor instead.
+func (*CatalogueEntry) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CatalogueEntry) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *CatalogueEntry) GetRoot() string {
+	if x != nil && x.Root != nil {
+		return *x.Root
+	}
+	return ""
+}
+
+func (x *CatalogueEntry) GetApprovedRoot() *ApprovedRoot {
+	if x != nil {
+		return x.ApprovedRoot
+	}
+	return nil
+}
+
+func (x *CatalogueEntry) GetWritableByOthers() bool {
+	if x != nil && x.WritableByOthers != nil {
+		return *x.WritableByOthers
+	}
+	return false
+}
+
+func (x *CatalogueEntry) GetRefusal() *CatalogueEntryRefusal {
+	if x != nil {
+		return x.Refusal
+	}
+	return nil
+}
+
+type CatalogueEntryRefusal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Source        string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Stage         *string                `protobuf:"bytes,3,opt,name=stage,proto3,oneof" json:"stage,omitempty"`
+	Reason        *string                `protobuf:"bytes,4,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CatalogueEntryRefusal) Reset() {
+	*x = CatalogueEntryRefusal{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CatalogueEntryRefusal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CatalogueEntryRefusal) ProtoMessage() {}
+
+func (x *CatalogueEntryRefusal) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CatalogueEntryRefusal.ProtoReflect.Descriptor instead.
+func (*CatalogueEntryRefusal) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *CatalogueEntryRefusal) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *CatalogueEntryRefusal) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *CatalogueEntryRefusal) GetStage() string {
+	if x != nil && x.Stage != nil {
+		return *x.Stage
+	}
+	return ""
+}
+
+func (x *CatalogueEntryRefusal) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
+}
+
+type ApprovedRoot struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Device        uint64                 `protobuf:"varint,2,opt,name=device,proto3" json:"device,omitempty"`
+	Inode         uint64                 `protobuf:"varint,3,opt,name=inode,proto3" json:"inode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovedRoot) Reset() {
+	*x = ApprovedRoot{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovedRoot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovedRoot) ProtoMessage() {}
+
+func (x *ApprovedRoot) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovedRoot.ProtoReflect.Descriptor instead.
+func (*ApprovedRoot) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ApprovedRoot) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ApprovedRoot) GetDevice() uint64 {
+	if x != nil {
+		return x.Device
+	}
+	return 0
+}
+
+func (x *ApprovedRoot) GetInode() uint64 {
+	if x != nil {
+		return x.Inode
+	}
+	return 0
+}
+
 var file_computer_v1_workspace_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -1286,11 +1718,63 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04line\x18\x02 \x01(\x04R\x04line\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1c\n" +
-	"\ttruncated\x18\x04 \x01(\bR\ttruncated2\xcc\x02\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"\xfd\x01\n" +
+	"\x10CatalogueRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\"\xf7\x02\n" +
+	"\x11CatalogueResponse\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12A\n" +
+	"\n" +
+	"workspaces\x18\t \x03(\v2!.farol.computer.v1.CatalogueEntryR\n" +
+	"workspaces\x12 \n" +
+	"\vconsistency\x18\n" +
+	" \x01(\tR\vconsistency\x12\x12\n" +
+	"\x04next\x18\v \x01(\tR\x04next\"\xa9\x02\n" +
+	"\x0eCatalogueEntry\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\x04root\x18\x02 \x01(\tH\x00R\x04root\x88\x01\x01\x12D\n" +
+	"\rapproved_root\x18\x03 \x01(\v2\x1f.farol.computer.v1.ApprovedRootR\fapprovedRoot\x121\n" +
+	"\x12writable_by_others\x18\x04 \x01(\bH\x01R\x10writableByOthers\x88\x01\x01\x12B\n" +
+	"\arefusal\x18\x05 \x01(\v2(.farol.computer.v1.CatalogueEntryRefusalR\arefusalB\a\n" +
+	"\x05_rootB\x15\n" +
+	"\x13_writable_by_others\"\x90\x01\n" +
+	"\x15CatalogueEntryRefusal\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x19\n" +
+	"\x05stage\x18\x03 \x01(\tH\x00R\x05stage\x88\x01\x01\x12\x1b\n" +
+	"\x06reason\x18\x04 \x01(\tH\x01R\x06reason\x88\x01\x01B\b\n" +
+	"\x06_stageB\t\n" +
+	"\a_reason\"P\n" +
+	"\fApprovedRoot\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
+	"\x06device\x18\x02 \x01(\x04R\x06device\x12\x14\n" +
+	"\x05inode\x18\x03 \x01(\x04R\x05inode2\xc6\x03\n" +
 	"\x10WorkspaceService\x12d\n" +
 	"\x04Read\x12\x1e.farol.computer.v1.ReadRequest\x1a\x1f.farol.computer.v1.ReadResponse\"\x1b\xca\xf3\x18\x17computer.workspace.read\x12d\n" +
 	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list\x12l\n" +
-	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search:?\n" +
+	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search\x12x\n" +
+	"\tCatalogue\x12#.farol.computer.v1.CatalogueRequest\x1a$.farol.computer.v1.CatalogueResponse\" \xca\xf3\x18\x1ccomputer.workspace.catalogue:?\n" +
 	"\n" +
 	"outer_name\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\tR\touterNameB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
@@ -1306,7 +1790,7 @@ func file_computer_v1_workspace_proto_rawDescGZIP() []byte {
 	return file_computer_v1_workspace_proto_rawDescData
 }
 
-var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_computer_v1_workspace_proto_goTypes = []any{
 	(*ReadRequest)(nil),                // 0: farol.computer.v1.ReadRequest
 	(*ReadRange)(nil),                  // 1: farol.computer.v1.ReadRange
@@ -1318,7 +1802,12 @@ var file_computer_v1_workspace_proto_goTypes = []any{
 	(*SearchRequest)(nil),              // 7: farol.computer.v1.SearchRequest
 	(*SearchResponse)(nil),             // 8: farol.computer.v1.SearchResponse
 	(*SearchMatch)(nil),                // 9: farol.computer.v1.SearchMatch
-	(*descriptorpb.MethodOptions)(nil), // 10: google.protobuf.MethodOptions
+	(*CatalogueRequest)(nil),           // 10: farol.computer.v1.CatalogueRequest
+	(*CatalogueResponse)(nil),          // 11: farol.computer.v1.CatalogueResponse
+	(*CatalogueEntry)(nil),             // 12: farol.computer.v1.CatalogueEntry
+	(*CatalogueEntryRefusal)(nil),      // 13: farol.computer.v1.CatalogueEntryRefusal
+	(*ApprovedRoot)(nil),               // 14: farol.computer.v1.ApprovedRoot
+	(*descriptorpb.MethodOptions)(nil), // 15: google.protobuf.MethodOptions
 }
 var file_computer_v1_workspace_proto_depIdxs = []int32{
 	1,  // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
@@ -1326,18 +1815,23 @@ var file_computer_v1_workspace_proto_depIdxs = []int32{
 	6,  // 2: farol.computer.v1.ListResponse.unshown:type_name -> farol.computer.v1.Unshown
 	9,  // 3: farol.computer.v1.SearchResponse.matches:type_name -> farol.computer.v1.SearchMatch
 	6,  // 4: farol.computer.v1.SearchResponse.unshown:type_name -> farol.computer.v1.Unshown
-	10, // 5: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
-	0,  // 6: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
-	4,  // 7: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
-	7,  // 8: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
-	2,  // 9: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
-	5,  // 10: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
-	8,  // 11: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
-	9,  // [9:12] is the sub-list for method output_type
-	6,  // [6:9] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	5,  // [5:6] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	12, // 5: farol.computer.v1.CatalogueResponse.workspaces:type_name -> farol.computer.v1.CatalogueEntry
+	14, // 6: farol.computer.v1.CatalogueEntry.approved_root:type_name -> farol.computer.v1.ApprovedRoot
+	13, // 7: farol.computer.v1.CatalogueEntry.refusal:type_name -> farol.computer.v1.CatalogueEntryRefusal
+	15, // 8: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
+	0,  // 9: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
+	4,  // 10: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
+	7,  // 11: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
+	10, // 12: farol.computer.v1.WorkspaceService.Catalogue:input_type -> farol.computer.v1.CatalogueRequest
+	2,  // 13: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
+	5,  // 14: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
+	8,  // 15: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
+	11, // 16: farol.computer.v1.WorkspaceService.Catalogue:output_type -> farol.computer.v1.CatalogueResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	8,  // [8:9] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_workspace_proto_init() }
@@ -1347,13 +1841,15 @@ func file_computer_v1_workspace_proto_init() {
 	}
 	file_computer_v1_workspace_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_workspace_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_workspace_proto_msgTypes[12].OneofWrappers = []any{}
+	file_computer_v1_workspace_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_workspace_proto_rawDesc), len(file_computer_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   15,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

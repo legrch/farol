@@ -16,54 +16,7 @@ import (
 // canonical parsing. They must supply an already trusted Contract whose service
 // holds one immutable execution lease for every phase. Correlation is not proof
 // of admission. This adapter neither creates, renews nor caches that lease.
-type CatalogueFactory func(context.Context, workspacect.CatalogueRequest) (*workspacect.Contract, error)
 type BootstrapFactory func(context.Context, workspacect.BootstrapRequest) (*workspacect.Contract, error)
-
-// CatalogueMethod is inert until explicitly registered by trusted composition.
-// peer must equal the owning Server's trusted incarnation.
-func CatalogueMethod(factory CatalogueFactory, peer wire.Context) Method {
-	return Method{Handle: func(ctx context.Context, request Request) (*Outcome, error) {
-		if ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerCatalogueRequest", request.Body) != nil {
-			return catalogueRefusal(nil, "invalid_catalogue_request", "transport"), nil
-		}
-		var body wire.ComputerCatalogueRequest
-		if err := json.Unmarshal(request.Body, &body); err != nil {
-			return nil, err
-		}
-		if err := discoveryEnvelope(request, peer); err != nil {
-			return nil, err
-		}
-		refuse := func(code, source string) *Outcome { return catalogueRefusal(&body, code, source) }
-		if ctx.Err() != nil {
-			return refuse("WORKSPACE_REQUEST_CANCELLED", "transport"), nil
-		}
-		if factory == nil {
-			return &Outcome{Status: "unavailable", Code: "capability_unavailable"}, nil
-		}
-		epoch, _ := strconv.ParseUint(body.TaskEpoch, 10, 64)
-		generation, _ := strconv.ParseUint(body.Generation, 10, 64)
-		input := workspacect.CatalogueRequest{OwnerID: body.OwnerId, SessionID: body.SessionId, TaskID: body.TaskId, TaskEpoch: epoch, ParticipantID: body.ParticipantId, TurnID: body.TurnId, Generation: generation, CallID: body.CallId}
-		contract, err := factory(ctx, input)
-		if err != nil {
-			return discoveryFailure(err, "ComputerCatalogueRefusal", refuse)
-		}
-		if ctx.Err() != nil {
-			return refuse("WORKSPACE_REQUEST_CANCELLED", "transport"), nil
-		}
-		if contract == nil {
-			return &Outcome{Status: "unavailable", Code: "capability_unavailable"}, nil
-		}
-		output, err := contract.Catalogue(ctx, input)
-		if err != nil {
-			return discoveryFailure(err, "ComputerCatalogueRefusal", refuse)
-		}
-		result, err := catalogueResult(input, output)
-		if err != nil {
-			return nil, err
-		}
-		return discoveryResult("ComputerCatalogueResponse", result, request, peer, refuse)
-	}}
-}
 
 // BootstrapMethod selects the same trusted Contract once for the entire
 // composite operation. Instruction text cannot select a contract or grant access.
@@ -132,57 +85,9 @@ func discoveryFailure(err error, name string, refuse func(string, string) *Outco
 	return nil, err
 }
 
-func catalogueRefusal(request *wire.ComputerCatalogueRequest, code, source string) *Outcome {
-	data, _ := json.Marshal(wire.ComputerCatalogueRefusal{Request: request, Code: code, Source: source, Retry: "never"})
-	return &Outcome{Status: "refused", Code: code, Data: data}
-}
 func bootstrapRefusal(request *wire.ComputerBootstrapRequest, code, source string) *Outcome {
 	data, _ := json.Marshal(wire.ComputerBootstrapRefusal{Request: request, Code: code, Source: source, Retry: "never"})
 	return &Outcome{Status: "refused", Code: code, Data: data}
-}
-
-func catalogueResult(input workspacect.CatalogueRequest, output *workspacect.CatalogueResponse) (*wire.ComputerCatalogueResponse, error) {
-	if output == nil || output.OwnerID != input.OwnerID || output.SessionID != input.SessionID || output.TaskID != input.TaskID || output.TaskEpoch != input.TaskEpoch || output.ParticipantID != input.ParticipantID || output.TurnID != input.TurnID || output.Generation != input.Generation || output.CallID != input.CallID || len(output.Workspaces) > 32 || !discoveryStrings(output.Consistency, output.Next) {
-		return nil, errors.New("invalid Computer catalogue correlation or collection")
-	}
-	entries := make([]wire.ComputerCatalogueEntry, 0, len(output.Workspaces))
-	for _, entry := range output.Workspaces {
-		mapped := wire.ComputerCatalogueEntry{WorkspaceId: entry.WorkspaceID}
-		// A refused entry has no verified root, and none is published.
-		if entry.Refusal == nil {
-			if !discoveryStrings(entry.Root, entry.ApprovedRoot.Path, entry.ApprovedRoot.Device, entry.ApprovedRoot.Inode) {
-				return nil, errors.New("invalid Computer catalogue strings")
-			}
-			approved := discoveryRoot(entry.ApprovedRoot)
-			mapped.Root, mapped.ApprovedRoot = &entry.Root, &approved
-		}
-		// Absent means "no warning": the flag is emitted only when it is true.
-		if entry.WritableByOthers {
-			writable := true
-			mapped.WritableByOthers = &writable
-		}
-		if refusal := entry.Refusal; refusal != nil {
-			if entry.WritableByOthers || !discoveryStrings(refusal.Code, refusal.Source, refusal.Stage, refusal.Reason) {
-				return nil, errors.New("invalid Computer catalogue refusal")
-			}
-			mapped.Refusal = &wire.ComputerCatalogueEntryRefusal{Code: refusal.Code, Source: refusal.Source}
-			if refusal.Stage != "" {
-				mapped.Refusal.Stage = &refusal.Stage
-			}
-			if refusal.Reason != "" {
-				mapped.Refusal.Reason = &refusal.Reason
-			}
-		}
-		if validate("ComputerCatalogueEntry", mapped) != nil {
-			return nil, errors.New("invalid Computer catalogue entry")
-		}
-		entries = append(entries, mapped)
-	}
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return nil, err
-	}
-	return &wire.ComputerCatalogueResponse{OwnerId: output.OwnerID, SessionId: output.SessionID, TaskId: output.TaskID, TaskEpoch: strconv.FormatUint(output.TaskEpoch, 10), ParticipantId: output.ParticipantID, TurnId: output.TurnID, Generation: strconv.FormatUint(output.Generation, 10), CallId: output.CallID, Workspaces: data, Consistency: output.Consistency, Next: output.Next}, nil
 }
 
 func bootstrapResult(input workspacect.BootstrapRequest, output *workspacect.BootstrapResponse) (*wire.ComputerBootstrapResponse, error) {

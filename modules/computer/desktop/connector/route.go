@@ -210,12 +210,18 @@ func (r *Route) searchContract(ctx context.Context, in workspacect.SearchRequest
 	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
 }
 
+// catalogueContract takes the lease of one catalogue.
+func (r *Route) catalogueContract(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
+	return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
+}
+
 // Typed are the calls composition opened on the module's typed contract. One it
 // did not open is nil and is not offered.
 type Typed struct {
-	Read   func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method
-	List   func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
-	Search func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
+	Read      func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method
+	List      func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
+	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
+	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
@@ -224,9 +230,6 @@ type Typed struct {
 // other; Selected, the host pipe's, serves them one at a time.
 func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Method {
 	methods := map[string]desktop.Method{
-		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
-			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
-		}, peer),
 		"computer.workspace.bootstrap": desktop.BootstrapMethod(func(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 		}, peer),
@@ -239,6 +242,9 @@ func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Metho
 	}
 	if typed.Search != nil {
 		methods["computer.workspace.search"] = typed.Search(r.searchContract, peer)
+	}
+	if typed.Catalogue != nil {
+		methods["computer.workspace.catalogue"] = typed.Catalogue(r.catalogueContract, peer)
 	}
 	for name, method := range methods {
 		method.Shared = true

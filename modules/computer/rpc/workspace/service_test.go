@@ -38,7 +38,7 @@ func workspaceMethods() protoreflect.MethodDescriptors {
 
 // typed is what boot gives a connector of the opened methods.
 func typed(opened map[string]rpc.Method) connector.Typed {
-	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened)}
+	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened)}
 }
 
 // A registered method that is not listed is opened nowhere: it has no desktop
@@ -54,7 +54,7 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 	if err != nil || len(unopened) != 0 {
 		t.Fatal("an unlisted method was opened", unopened, err)
 	}
-	const others = 2 // served beside the contract
+	const others = 1 // served beside the contract
 	offered := func(opened map[string]rpc.Method) map[string][]string {
 		return map[string][]string{
 			"socket": slices.Collect(maps.Keys((&connector.Route{}).Methods(testPeer, typed(opened)))),
@@ -126,8 +126,9 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 		of   string
 		list bool
 	}{
-		"ListResponse.entries":   {"string", true},
-		"SearchResponse.matches": {"ComputerSearchMatch", true},
+		"ListResponse.entries":         {"string", true},
+		"SearchResponse.matches":       {"ComputerSearchMatch", true},
+		"CatalogueResponse.workspaces": {"ComputerCatalogueEntry", true},
 	}
 	messages := computerv1.File_computer_v1_workspace_proto.Messages()
 	for i := range messages.Len() {

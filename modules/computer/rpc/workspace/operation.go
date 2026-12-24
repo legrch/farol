@@ -34,6 +34,8 @@ type operation[Body any, Out proto.Message] struct {
 	invalid string
 	// departed is who refuses a caller that left before the use case was asked.
 	departed string
+	// staying asks for the caller again once the lease was taken.
+	staying bool
 	// envelope checks what came around an admitted body. errUnadmitted refuses
 	// the request as the body itself would be. Nil checks nothing.
 	envelope func(desktop.Request, wire.Context) error
@@ -49,6 +51,9 @@ type call[Request any] struct {
 	resolve    workspacect.Factory[Request]
 	refuse     func(code, source string) *refusal
 	classified func(error) *refusal
+	// left is the refusal of a caller that left while the lease was taken. Nil
+	// asks the use case all the same.
+	left func() *refusal
 }
 
 type callKey struct{}
@@ -92,11 +97,15 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if err != nil {
 		return nil, err
 	}
-	ctx = context.WithValue(ctx, callKey{}, call[Request]{
+	carried := call[Request]{
 		resolve:    resolve,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
 		classified: func(err error) *refusal { return o.classified(body, err) },
-	})
+	}
+	if o.staying {
+		carried.left = func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
+	}
+	ctx = context.WithValue(ctx, callKey{}, carried)
 	message, err := method.Call(ctx, nil, func(in proto.Message) error { return protojson.Unmarshal(admitted, in) })
 	if err != nil {
 		return nil, err
@@ -168,6 +177,9 @@ func lease[Request any](ctx context.Context, request Request) (*workspacect.Cont
 	contract, err := asked.resolve(ctx, request)
 	if err != nil {
 		return nil, asked, asked.failed(err)
+	}
+	if asked.left != nil && ctx.Err() != nil {
+		return nil, asked, asked.left()
 	}
 	if contract == nil {
 		return nil, asked, errUnavailable

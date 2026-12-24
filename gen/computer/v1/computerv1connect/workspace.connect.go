@@ -30,6 +30,8 @@ const (
 	WorkspaceServiceListProcedure = "/farol.computer.v1.WorkspaceService/List"
 	// WorkspaceServiceSearchProcedure is the procedure name of the WorkspaceService's Search RPC.
 	WorkspaceServiceSearchProcedure = "/farol.computer.v1.WorkspaceService/Search"
+	// WorkspaceServiceCatalogueProcedure is the procedure name of the WorkspaceService's Catalogue RPC.
+	WorkspaceServiceCatalogueProcedure = "/farol.computer.v1.WorkspaceService/Catalogue"
 )
 
 var (
@@ -54,6 +56,13 @@ var (
 			Procedure:  WorkspaceServiceSearchProcedure,
 		}
 	})
+	workspaceServiceCatalogueSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("Catalogue"),
+			Procedure:  WorkspaceServiceCatalogueProcedure,
+		}
+	})
 )
 
 // WorkspaceServiceClient is a client for the farol.computer.v1.WorkspaceService service.
@@ -64,6 +73,8 @@ type WorkspaceServiceClient interface {
 	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
 	// Finds a text in the files of one folder and the folders below it.
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
+	// Names the workspaces the caller may use, and those whose folder is refused.
+	Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the farol.computer.v1.WorkspaceService service.
@@ -80,6 +91,8 @@ type WorkspaceServiceHandler interface {
 	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
 	// Finds a text in the files of one folder and the folders below it.
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
+	// Names the workspaces the caller may use, and those whose folder is refused.
+	Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error)
 }
 
 // RegisterWorkspaceServiceHandler registers svc as the farol.computer.v1.WorkspaceService
@@ -90,6 +103,7 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 		connect.Method{Spec: workspaceServiceReadSpec(), Handler: adapter.read},
 		connect.Method{Spec: workspaceServiceListSpec(), Handler: adapter.list},
 		connect.Method{Spec: workspaceServiceSearchSpec(), Handler: adapter.search},
+		connect.Method{Spec: workspaceServiceCatalogueSpec(), Handler: adapter.catalogue},
 	)
 }
 
@@ -106,6 +120,10 @@ func (UnimplementedWorkspaceServiceHandler) List(context.Context, *v1.ListReques
 
 func (UnimplementedWorkspaceServiceHandler) Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Search is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Catalogue is not implemented")
 }
 
 type workspaceServiceClient struct {
@@ -131,6 +149,14 @@ func (c *workspaceServiceClient) List(ctx context.Context, req *v1.ListRequest) 
 func (c *workspaceServiceClient) Search(ctx context.Context, req *v1.SearchRequest) (*v1.SearchResponse, error) {
 	var res v1.SearchResponse
 	if err := c.client.CallUnary(ctx, workspaceServiceSearchSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) Catalogue(ctx context.Context, req *v1.CatalogueRequest) (*v1.CatalogueResponse, error) {
+	var res v1.CatalogueResponse
+	if err := c.client.CallUnary(ctx, workspaceServiceCatalogueSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -168,6 +194,18 @@ func (h workspaceServiceHandler) search(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.Search(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) catalogue(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CatalogueRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Catalogue(ctx, &req)
 	if err != nil {
 		return err
 	}

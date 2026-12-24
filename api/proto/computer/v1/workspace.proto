@@ -12,7 +12,7 @@ extend google.protobuf.MethodOptions {
   string outer_name = 51001;
 }
 
-// The calls of one approved workspace. IDs name the binding a call expects and
+// The calls on approved workspaces. IDs name the binding a call expects and
 // grant nothing. There is no listener: boot opens the methods on its own pipe.
 //
 // api/desktop/v1/schema.json still decides which bodies are admitted. It runs
@@ -30,6 +30,10 @@ service WorkspaceService {
   // Finds a text in the files of one folder and the folders below it.
   rpc Search(SearchRequest) returns (SearchResponse) {
     option (outer_name) = "computer.workspace.search";
+  }
+  // Names the workspaces the caller may use, and those whose folder is refused.
+  rpc Catalogue(CatalogueRequest) returns (CatalogueResponse) {
+    option (outer_name) = "computer.workspace.catalogue";
   }
 }
 
@@ -168,4 +172,54 @@ message SearchMatch {
   string text = 3;
   // The line is longer than the text.
   bool truncated = 4;
+}
+
+message CatalogueRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+}
+
+message CatalogueResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  // At most 32.
+  repeated CatalogueEntry workspaces = 9;
+  string consistency = 10;
+  string next = 11;
+}
+
+// A workspace with its verified root, or with the refusal of its folder.
+message CatalogueEntry {
+  string workspace_id = 1;
+  // Absent in a refused entry: no root was verified.
+  optional string root = 2;
+  ApprovedRoot approved_root = 3;
+  // Present, and true, when other users of the computer can write to the root.
+  optional bool writable_by_others = 4;
+  CatalogueEntryRefusal refusal = 5;
+}
+
+message CatalogueEntryRefusal {
+  string code = 1;
+  string source = 2;
+  optional string stage = 3;
+  optional string reason = 4;
+}
+
+message ApprovedRoot {
+  string path = 1;
+  uint64 device = 2;
+  uint64 inode = 3;
 }

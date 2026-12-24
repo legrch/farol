@@ -84,7 +84,8 @@ func asking[Request any](resolve workspacect.Factory[Request], _ wire.Context) d
 
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()
-	typed := Typed{Read: asking[workspacect.ReadRequest], List: asking[workspacect.ListRequest], Search: asking[workspacect.SearchRequest]}
+	typed := Typed{Read: asking[workspacect.ReadRequest], List: asking[workspacect.ListRequest], Search: asking[workspacect.SearchRequest],
+		Catalogue: asking[workspacect.CatalogueRequest]}
 	methods := Selected(wire.Context{}, typed, func() (*Route, error) { return nil, refusal })
 	socket := (&Route{}).Methods(wire.Context{}, typed)
 	if len(methods) != 5 || len(socket) != 5 {
@@ -109,7 +110,7 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	}
 	refusal = nil
 	methods = Selected(wire.Context{}, typed, func() (*Route, error) { return &Route{}, nil })
-	for _, name := range []string{"read", "list", "search"} {
+	for _, name := range []string{"read", "list", "search", "catalogue"} {
 		var unavailable *workspacect.Failure
 		if out, err := methods["computer.workspace."+name].Handle(context.Background(), desktop.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
 			t.Fatal("the call did not ask the selected route", name, out, err)
