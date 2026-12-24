@@ -120,7 +120,9 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 	}
 	receipt, err := h.effect(ctx, in, record, effect)
 	receipt, kept, err := s.outcome(ctx, effect.OperationID, receipt, err)
-	s.leave(ctx, record, in.Turn, kept, fresh && kept == nothing)
+	// Only a task that was never created is forgotten with its owner. One the
+	// journal has may be read right now over a route of the same owner.
+	s.leave(ctx, record, in.Turn, kept, fresh && kept == nothing && effect.Action == task.Create)
 	return receipt, err
 }
 

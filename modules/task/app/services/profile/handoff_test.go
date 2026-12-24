@@ -79,7 +79,7 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 	t.Helper()
 	scope := f.scope("task")
 	b := scope.Turn
-	intent := task.Intent{OperationID: "operation", TaskID: b.TaskID, Action: action, Binding: fixtureBinding(), Admission: admission(b)}
+	intent := task.Intent{OperationID: "operation", TaskID: b.TaskID, Action: action, Binding: fixtureBinding(), Admission: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}
 	if action != task.Create {
 		intent.Expected = task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
 	}
@@ -192,11 +192,18 @@ func TestHoldLetsOneInAndGivesUpWithItsCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	if f.handoff.TryHold(ctx) != nil {
+		t.Fatal("entered beside another without a wait")
+	}
 	waited := make(chan error, 1)
 	go func() { _, err := f.handoff.Hold(ctx); waited <- err }()
 	cancel()
 	if err := <-waited; err != task.ErrUnavailable {
 		t.Fatal("entered beside another", err)
+	}
+	release()
+	if release = f.handoff.TryHold(context.Background()); release == nil {
+		t.Fatal("still held after the release")
 	}
 	release()
 	if release, err = f.handoff.Hold(context.Background()); err != nil {
