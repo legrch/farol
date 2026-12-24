@@ -172,6 +172,10 @@ const causes = table([
     "The owner is changing access: wait a moment before the next call.",
   ],
   [
+    "AUTHORITY_STOP_UNFINISHED",
+    "An earlier change of access did not finish: ask the owner to quit Farol and open it again.",
+  ],
+  [
     "COMPUTER_AUTHORITY_STORE_UNAVAILABLE COMPUTER_APPROVAL_STORE_UNAVAILABLE COMPUTER_MUTATION_STORE_UNAVAILABLE COMPUTER_MUTATION_FINGERPRINT_FAILED SETTINGS_UNAVAILABLE",
     "Farol could not read its own records. If it happens again, ask the owner to restart Farol.",
   ],
