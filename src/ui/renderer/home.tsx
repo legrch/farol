@@ -18,6 +18,7 @@ import {
   setupProves,
   unknownOwner,
 } from "./setup-gate";
+import { signInPresentation } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -251,6 +252,10 @@ export function Home({ snapshot, facade }: Props) {
               "",
             )
           : undefined;
+  // A page seen signed out. Setup stays finished; the owner is told.
+  const signedOut =
+    checklist.completed &&
+    signInPresentation(snapshot, local).label === "Signed out";
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const unresolved = unresolvedActions(snapshot, local).filter(
@@ -620,7 +625,10 @@ export function Home({ snapshot, facade }: Props) {
       {!progress &&
         !snapshot.independentSession &&
         (checklist.completed || working || down) &&
-        (actionable.length > 0 || tasks.length > 0 || refused.length > 0) && (
+        (signedOut ||
+          actionable.length > 0 ||
+          tasks.length > 0 ||
+          refused.length > 0) && (
           <section
             className="home-attention"
             aria-labelledby="home-attention-title"
@@ -646,6 +654,20 @@ export function Home({ snapshot, facade }: Props) {
                 <span className="home-link">Review</span>
               </button>
             ))}
+            {signedOut && (
+              <button
+                className="home-row"
+                onClick={() =>
+                  facade.navigate({ area: "setup", setupStep: "signin" })
+                }
+              >
+                <span className="home-row-label">
+                  ChatGPT is signed out
+                  <small>Farol needs it for its tasks and checks.</small>
+                </span>
+                <span className="home-link">Sign in</span>
+              </button>
+            )}
             {tasks.map((task) => (
               <button
                 className="home-row"
@@ -713,7 +735,7 @@ export function Home({ snapshot, facade }: Props) {
                         : keySaved
                           ? "The key is saved, but Farol did not connect."
                           : action
-                            ? `${action} did not go through.`
+                            ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
                             : "Review setup before trying again"}
                     </small>
                   </span>

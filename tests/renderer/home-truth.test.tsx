@@ -2,6 +2,7 @@ import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Services } from "../../src/ui/renderer/services";
+import { Setup } from "../../src/ui/renderer/setup";
 import { Shell } from "../../src/ui/renderer/shell";
 import { WindowController } from "../../src/ui/renderer/controller";
 import type {
@@ -233,11 +234,55 @@ const rows: readonly Row[] = [
     rail: "calm",
   },
   {
+    name: "a page signed out after setup",
+    snapshot: () => ({ signInObservation: observed("signed_out") }),
+    title: "Connected",
+    offers: [["ChatGPT is signed out", "setup:signin"]],
+    rail: "calm",
+  },
+  {
     name: "a page not yet read after setup",
     snapshot: () => ({ signInObservation: null, setupSignInCheck: null }),
     title: "Connected",
     never: /signed out/u,
     offers: [],
+    rail: "calm",
+  },
+  {
+    name: "signed out and the server unreachable",
+    snapshot: () => ({
+      signInObservation: observed("signed_out"),
+      connectionStatus: transport("unavailable", "A transport request failed."),
+    }),
+    title: "Connection needs attention",
+    offers: [
+      ["Review connection", "setup:connection"],
+      ["ChatGPT is signed out", "setup:signin"],
+    ],
+    rail: "attention",
+  },
+  {
+    name: "signed out and a workspace unchecked",
+    settings: uncheck,
+    snapshot: () => ({ signInObservation: observed("signed_out") }),
+    title: "Connected · workspace needs attention",
+    offers: [
+      ["Review workspaces", "setup:folders"],
+      ["ChatGPT is signed out", "setup:signin"],
+    ],
+    rail: "calm",
+  },
+  {
+    name: "signed out and a failed task",
+    snapshot: () => ({
+      signInObservation: observed("signed_out"),
+      tasks: failedTask(),
+    }),
+    title: "Connected",
+    offers: [
+      ["ChatGPT is signed out", "setup:signin"],
+      ["Task 1", "chatgpt"],
+    ],
     rail: "calm",
   },
   {
@@ -528,4 +573,34 @@ describe("Home says what is so and leads on", () => {
     if (row.says) expect(said).toMatch(row.says);
     if (row.never) expect(said).not.toMatch(row.never);
   });
+});
+
+describe("a page signed out after setup", () => {
+  it.each(["signed_out", "authenticated"] as const)(
+    "is what the Setup overview says when the page is %s",
+    async (state) => {
+      const h = await start();
+      h.c.navigate({ area: "setup", setupStep: "overview" });
+      const snapshot = scene(h.c.getSnapshot(), {
+        name: state,
+        snapshot: () => ({ signInObservation: observed(state) }),
+        title: null,
+        offers: [],
+        rail: "calm",
+      });
+      await act(async () =>
+        h.root.render(
+          <Setup snapshot={snapshot} facade={fixed(h.c, snapshot)} />,
+        ),
+      );
+      const step = h.host.querySelector(".setup-overview-step")!.parentElement!;
+      expect(h.host.textContent).toContain("Setup complete");
+      if (state === "signed_out") {
+        expect(step.textContent).toContain("ChatGPT is signed out");
+        expect(step.textContent).not.toContain("Sign-in completed");
+        expect(step.textContent).not.toContain("Completed");
+      } else
+        expect(step.textContent).toContain("Sign-in completed during setup");
+    },
+  );
 });
