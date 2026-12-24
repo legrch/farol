@@ -4,6 +4,11 @@
 package engine
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -203,5 +208,69 @@ func TestAnUpdateDrainsPastSearches(t *testing.T) {
 	// The connector goes on once the update lets the fence go.
 	if got := c.read("status.txt"); got.Text != before {
 		t.Errorf("read after the drain: %q", got.Text)
+	}
+}
+
+// The read goes through the typed contract, and its caller sees the wire it
+// always had: the whole file, a part of it, a refusal with what refused it, and
+// a body that is not the wire's told so without its contents.
+func TestAReadOverTheWireKeepsItsAnswers(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	const text = "<a> & 🌊\n"
+	target := fx.write(t, "workspace/status.txt", text)
+	must(t, os.Symlink(target, filepath.Join(fx.workspace, "link.txt")))
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	c := e.connect()
+	c.discover()
+	if !slices.Contains(c.identity.Capabilities, "computer.workspace.read") {
+		t.Fatalf("the connector offers %q", c.identity.Capabilities)
+	}
+	ask := func(extra map[string]any) map[string]any {
+		body := map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}
+		maps.Copy(body, extra)
+		return c.target(body)
+	}
+
+	whole := c.read("status.txt")
+	if whole.Text != text || whole.Bytes != strconv.Itoa(len(text)) || whole.Sha256 != digest(text) || whole.Page != nil {
+		t.Errorf("the whole file: %+v", whole)
+	}
+	part := data[wire.ComputerReadResponse](t, "ComputerReadResponse", c.ok("computer.workspace.read", ask(map[string]any{"range": map[string]any{"offset": "0", "length": 4}}), ""))
+	if part.Text != "<a> " || part.Bytes != "4" || part.Page == nil || part.Page.Offset != "0" || part.Page.Size != strconv.Itoa(len(text)) || value(part.Page.NextOffset) != "4" {
+		t.Errorf("a part: %+v", part)
+	}
+
+	body := ask(map[string]any{"relativePath": "link.txt"})
+	outcome := c.call("computer.workspace.read", body, "")
+	refusal := data[wire.ComputerReadRefusal](t, "ComputerReadRefusal", outcome)
+	if outcome.Status != "refused" || value(outcome.Code) != "WORKSPACE_PATH_REFUSED" || refusal.Code != "WORKSPACE_PATH_REFUSED" || refusal.Source != "native-workspace" ||
+		value(refusal.Stage) != "target" || value(refusal.Reason) != "link_not_supported" || len(value(refusal.DiagnosticBinding)) != 64 ||
+		refusal.Request == nil || refusal.Request.CallId != body["callId"] || refusal.Request.RelativePath != "link.txt" {
+		t.Errorf("a link: %s %s %s", outcome.Status, value(outcome.Code), outcome.Data)
+	}
+
+	for name, body := range map[string]map[string]any{
+		"unknown field":       ask(map[string]any{"root": fx.workspace}),
+		"null":                ask(map[string]any{"range": nil}),
+		"name in snake case":  ask(map[string]any{"owner_id": "owner"}),
+		"number for a string": ask(map[string]any{"generation": 1}),
+	} {
+		outcome := c.call("computer.workspace.read", body, "")
+		if outcome.Status != "refused" || value(outcome.Code) != "invalid_read_request" || string(outcome.Data) != `{"code":"invalid_read_request","source":"transport","retry":"never"}` {
+			t.Errorf("%s: %s %s %s", name, outcome.Status, value(outcome.Code), outcome.Data)
+		}
+	}
+
+	// A caller of an earlier engine is refused by the wire before any method.
+	current := *c.context
+	c.context = &wire.Context{ProfileId: current.ProfileId, BackendGeneration: "an-earlier-engine"}
+	if got := c.refused("computer.workspace.read", ask(nil), ""); got != "stale backend context" {
+		t.Errorf("an old generation: %q", got)
+	}
+	c.context = &current
+	if got := c.read("status.txt"); got.Text != text {
+		t.Errorf("after the refusals: %q", got.Text)
 	}
 }

@@ -16,10 +16,11 @@ func landlockVersion() int {
 }
 
 func createRuleset(r ruleset) (int, error) {
-	attributes := unix.LandlockRulesetAttr{Access_fs: r.files, Access_net: r.network, Scoped: r.scoped}
-	size := unsafe.Sizeof(attributes)
+	attributes := unix.LandlockRulesetAttr{Handled_access_fs: r.files, Handled_access_net: r.network, Scoped: r.scoped}
+	// The fields after Scoped are of later kernels and are never set here.
+	size := unsafe.Offsetof(attributes.Quiet_access_fs)
 	if r.scoped == 0 {
-		// A kernel before version 6 does not know the last field.
+		// A kernel before version 6 does not know Scoped.
 		size = unsafe.Offsetof(attributes.Scoped)
 	}
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attributes)), size, 0)
