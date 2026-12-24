@@ -298,7 +298,10 @@ renamed, and its folder is synced, as the settings are. Its text is
 entry is one change of the owner, as the settings document it was asked over and
 that document as he lowered it, and `unknown` says that something is held and
 nobody can say what. Only the difference counts (`domain/settings.Reduction`):
-what the saved settings gained since stands.
+what the saved settings gained since stands. The chosen Codex is the one at that
+path, whatever a check finds there, and a Task route is the one he approved,
+whatever host generation a check wrote into it. Compared is what the file has: a
+route or Task source that the core only withdrew in memory is still in it.
 
 - The mark is raised before anything else of a change that takes access away:
   before the connector is stopped for it (`Announce`), before the withdrawal and
@@ -332,8 +335,11 @@ what the saved settings gained since stands.
   removed is replaced by one that holds nothing, which reads as none. Where that
   fails too, the word is refused as a change that was not saved and the hold
   stays: it would come back after a restart.
-- A mark beside a `config.json` that was deleted holds too, until the owner uses
-  the settings that take its place.
+- A mark beside a `config.json` that was deleted stays where an approval was ever
+  published: the core starts without settings and serves nothing. Otherwise the
+  first settings are written, which hold no folder, no commands and no Codex. A
+  mark that names what was taken finds nothing left there and goes; an `unknown`
+  one holds until the owner uses those settings.
 - A mark that cannot be removed or written is tried again with the next change,
   with the restore of an owed approval, and beside the window's `next` after 30
   seconds. That is no failure of the
