@@ -39,6 +39,7 @@ function harness(
     startupConnectionChecking: boolean;
     connectionAdmission: boolean;
     controlData: unknown;
+    engine: "running" | "restarting" | "restarted" | "stopped";
   }> = {},
 ) {
   const registered: Registration[] = [];
@@ -94,6 +95,8 @@ function harness(
       async (_core: () => unknown, _value: unknown) => "retired",
     ),
     bootstrap: vi.fn(() => "bootstrap"),
+    retry: vi.fn(),
+    quit: vi.fn(),
     configureProduct: vi.fn((_value: unknown) => "configured"),
     configurationFailure: vi.fn((code: string) => ({ failure: code })),
     runProductTaskCommand: vi.fn((_value: unknown) => "task-run"),
@@ -160,6 +163,11 @@ function harness(
           : { success: false },
     },
     bootstrap: calls.bootstrap,
+    engine: {
+      state: () => overrides.engine ?? "stopped",
+      retry: calls.retry,
+    },
+    quit: calls.quit,
     configureProduct: calls.configureProduct,
     configurationFailure: calls.configurationFailure,
     readChatHistoryView: calls.readChatHistoryView,
@@ -230,6 +238,7 @@ describe("IPC table registration", () => {
       `handle:${channels.selfTest}`,
       `handle:${channels.installedUpdate}`,
       `handle:${channels.bootstrap}`,
+      `handle:${channels.engine}`,
       `handle:${channels.configuration}`,
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
@@ -308,6 +317,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.bootstrap,
     },
     {
+      channel: channels.engine,
+      args: ["quit"],
+      answer: { ok: false },
+      untouched: (h) => h.calls.quit,
+    },
+    {
       channel: channels.configuration,
       args: [{}],
       answer: { failure: "SETTINGS_UNAVAILABLE" },
@@ -357,7 +372,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the twelve product channels the contract names", () => {
+  it("covers exactly the thirteen product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)
@@ -838,4 +853,42 @@ describe("layout channel", () => {
     h.invoke(channels.layout, h.trusted(), {});
     expect(h.calls.applyRendererLayout).not.toHaveBeenCalled();
   });
+});
+
+describe("the engine's two actions", () => {
+  it.each([
+    ["retry", "retry"],
+    ["quit", "quit"],
+  ] as const)("asks the %s port once", async (action, port) => {
+    const h = harness();
+    expect(await h.invoke(channels.engine, h.trusted(), action)).toEqual({
+      ok: true,
+    });
+    expect(h.calls[port]).toHaveBeenCalledTimes(1);
+    expect(h.calls.retry.mock.calls.length).toBe(port === "retry" ? 1 : 0);
+    expect(h.calls.quit.mock.calls.length).toBe(port === "quit" ? 1 : 0);
+  });
+
+  it.each(["running", "restarting", "restarted"] as const)(
+    "asks for no start of an engine that is %s",
+    async (engine) => {
+      const h = harness({ engine });
+      expect(await h.invoke(channels.engine, h.trusted(), "retry")).toEqual({
+        ok: false,
+      });
+      expect(h.calls.retry).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, "start", { action: "retry" }])(
+    "does nothing for %o",
+    async (value) => {
+      const h = harness();
+      expect(await h.invoke(channels.engine, h.trusted(), value)).toEqual({
+        ok: false,
+      });
+      expect(h.calls.retry).not.toHaveBeenCalled();
+      expect(h.calls.quit).not.toHaveBeenCalled();
+    },
+  );
 });

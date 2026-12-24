@@ -124,6 +124,8 @@ function table(): ReadonlyArray<Registered> {
     desktopGoCore: () => null,
     installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
+    engine: { state: unused, retry: unused },
+    quit: unused,
     configureProduct: unused,
     configurationFailure: (error) => ({ failure: error }),
     readChatHistoryView: unused,
@@ -154,6 +156,7 @@ function table(): ReadonlyArray<Registered> {
 // A request that carries each channel past its own validation to its sender
 // check, and, were that check ignored, on to a port that throws.
 const requests: Readonly<Record<string, readonly unknown[]>> = {
+  [channels.engine]: ["quit"],
   [channels.installedUpdate]: [{ kind: "check" }, "operation"],
   [channels.navigationShortcuts]: [defaultNavigationShortcuts],
   [channels.browserHistory]: [{ taskId: "task-1", direction: 1 }],
@@ -195,6 +198,7 @@ describe("privileged IPC registration contract", () => {
       channels.selfTest,
       channels.installedUpdate,
       channels.bootstrap,
+      channels.engine,
       channels.configuration,
       channels.chatHistory,
       channels.retiredReplies,
@@ -207,7 +211,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(11).fill("handle"),
+      ...Array<Kind>(12).fill("handle"),
       "on",
     ]);
 

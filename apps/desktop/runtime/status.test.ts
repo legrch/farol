@@ -19,6 +19,7 @@ type State = {
       "farol-runtime" | "farol-dev-runtime" | "farol-owner-preview-runtime";
   } | null;
   runtimeState: "starting" | "ready";
+  engine: "running" | "restarting" | "restarted" | "stopped";
   desktopGoCore: { historyContext: unknown; limitedSession: boolean } | null;
   configuration: { snapshot: () => unknown } | null;
   selectedTaskId: string;
@@ -53,6 +54,7 @@ function build(options: Build = {}) {
   const state: State = {
     runtime: readyRuntime,
     runtimeState: "ready",
+    engine: "running",
     desktopGoCore: null,
     configuration: null,
     selectedTaskId: "",
@@ -75,6 +77,7 @@ function build(options: Build = {}) {
   const ports = {
     runtime: () => state.runtime,
     runtimeState: () => state.runtimeState,
+    engine: { state: () => state.engine, retry: () => {} },
     desktopGoCore: () =>
       fake<ReturnType<RuntimeStatusPorts["desktopGoCore"]>>(
         state.desktopGoCore,
@@ -181,6 +184,7 @@ const payloadKeys = [
   "legacySetupTestMode",
   "configuration",
   "runtimeState",
+  "engine",
   "independentSession",
   "browserRouteState",
   "browserHistoryState",
@@ -244,6 +248,7 @@ describe("bootstrap payload", () => {
       legacySetupTestMode: false,
       configuration: snapshot,
       runtimeState: "ready",
+      engine: "running",
       independentSession: true,
       browserRouteState: { state: "loaded" },
       browserHistoryState: { taskId: "", back: true, forward: false },
@@ -286,6 +291,15 @@ describe("bootstrap payload", () => {
     expect(next.selectedTaskId).toBe("task-9");
     expect(next.chatgptRecoveryPending).toBe(false);
   });
+
+  it.each(["running", "restarting", "restarted", "stopped"] as const)(
+    "tells a window that reads it that the engine is %s",
+    (engine) => {
+      const { status, state } = build();
+      state.engine = engine;
+      expect(status.bootstrap().engine).toBe(engine);
+    },
+  );
 
   it("carries the retained credential recovery the owner holds, afresh at every call", () => {
     const { status, state } = build();

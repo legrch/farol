@@ -11,7 +11,7 @@ import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";
 import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { RuntimeState } from "../../../src/pkg/ipc/runtime";
+import type { EngineState, RuntimeState } from "../../../src/pkg/ipc/runtime";
 import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
@@ -25,9 +25,21 @@ import type { RuntimeReady } from "./start";
 // the runtime is this process, so the embedded versions are this process's, and
 // it has no error to report.
 
+/**
+ * The engine as the owner of its restart knows it. Whoever changes the state
+ * also sends the window the configuration notice, so that it reads the
+ * bootstrap again.
+ */
+export type EnginePort = Readonly<{
+  state(): EngineState;
+  /** One more start of an engine that was given up on; asked only then. */
+  retry(): void;
+}>;
+
 export type RuntimeStatusPorts = Readonly<{
   runtime: () => RuntimeReady | null;
   runtimeState: () => RuntimeState;
+  engine: EnginePort;
   desktopGoCore: () => Pick<
     DesktopGoCore,
     "historyContext" | "limitedSession"
@@ -69,6 +81,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
   const {
     runtime,
     runtimeState,
+    engine,
     desktopGoCore,
     configuration,
     selectedTaskId,
@@ -118,6 +131,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
         error: "SETTINGS_READ_FAILED",
       },
       runtimeState: runtimeState(),
+      engine: engine.state(),
       independentSession: desktopGoCore()?.limitedSession === true,
       browserRouteState:
         selectedTaskId() === ""
