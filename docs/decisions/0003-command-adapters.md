@@ -4,8 +4,7 @@ Status: Accepted. The owner chose option A on 2026-12-15. This record lands
 with the command table, the checker rules and the characterization tests; each
 command family then moves out of `boot` in its own pull request.
 Date: 2026-12-15
-Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for
-the command kits; see [Relation to ADR-0002](#relation-to-adr-0002)).
+Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for the command table and the command kit; see [Relation to ADR-0002](#relation-to-adr-0002)).
 
 ## Context
 
