@@ -13,6 +13,8 @@ import {
   folderCheck,
   onlyFileMark,
   recoverableKeyFence,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
@@ -67,6 +69,37 @@ const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
     "connector.check-attachment",
   ],
 };
+
+// The actions whose goal a passing step proves. A change the owner asked for
+// is not one: the step also passes when the change did not happen.
+const provenBySetup = {
+  folders: ["computer.check-folder", "computer.verify-workspace"],
+  connection: [
+    "connector.discover-client",
+    "connector.start",
+    "connector.repair",
+    "connector.check-health",
+  ],
+  attachment: [
+    "connector.verify-app",
+    "connector.verify-separate-app",
+    "connector.check-attachment",
+  ],
+} as const;
+
+/** Whether a passing setup step proves what this action was for. */
+export function setupProves(
+  intent: Intent,
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): boolean {
+  return (["folders", "connection", "attachment"] as const).some(
+    (step) =>
+      provenBySetup[step].some((command) =>
+        intent.id.startsWith(`settings:${command}:`),
+      ) && setupStepCheck(snapshot, step, false, local).state === "success",
+  );
+}
 
 export function connectorVerificationInFlight(
   snapshot: WindowSnapshot,
@@ -338,7 +371,9 @@ export function setupStepCheck(
           ? "Enter the key again to connect this Mac."
           : "The last key change did not finish. Enter the key again in the Connection step."
         : state === "unknown"
-          ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+          ? intents.some(unconfirmedStop)
+            ? STOP_UNCONFIRMED
+            : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
           : state === "pending"
             ? browserCheckRunning
               ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."

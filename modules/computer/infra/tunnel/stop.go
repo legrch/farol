@@ -5,6 +5,8 @@ package tunnel
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
 	"syscall"
 	"time"
 
@@ -23,7 +25,7 @@ var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
 // configuration refuses: there is no group whose end would settle it. A Stop
 // that ended unknown is final: every later one answers the same and signals
 // nothing. A client this supervisor does not own is another matter: while one
-// holds the lock the answer is unknown, and a later Stop asks again.
+// holds the client's lock the answer is unknown, and a later Stop asks again.
 func (s *Supervisor) Stop() error {
 	s.stopping.Lock()
 	defer s.stopping.Unlock()
@@ -40,19 +42,18 @@ func (s *Supervisor) Stop() error {
 		s.mutex.Unlock()
 		return err
 	}
-	return s.awaitHeld()
+	return s.awaitLeft(context.Background())
 }
 
-// awaitHeld answers for a client a start found holding the lock. Its end is
+// awaitLeft answers for a client this supervisor does not own: one an earlier
+// backend left, or one that got out of its group. It holds the lock. Its end is
 // waited for as a start waits, it is never signalled, and nothing becomes final.
-func (s *Supervisor) awaitHeld() error {
-	s.mutex.Lock()
-	held := s.held
-	s.mutex.Unlock()
-	if !held {
+// Where no start ever made the lock there is nothing to ask.
+func (s *Supervisor) awaitLeft(ctx context.Context) error {
+	if _, err := os.Lstat(lockFile(s.config.Root)); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	lock, err := s.awaitLock(context.Background(), nil, nil)
+	lock, err := s.awaitLock(ctx, nil, nil)
 	if err != nil {
 		return errStopUnconfirmed
 	}
@@ -60,16 +61,13 @@ func (s *Supervisor) awaitHeld() error {
 	return nil
 }
 
-// Left proves that no client of an earlier owner runs in this root.
-func (s *Supervisor) Left(ctx context.Context) error {
-	if err := ensureRoots(s.config.Root); err != nil {
-		return err
-	}
-	lock, err := s.awaitLock(ctx, nil, nil)
-	if err != nil {
-		return err
-	}
-	return lock.Close()
+// Left asks that question alone and stops nothing.
+func (s *Supervisor) Left(ctx context.Context) error { return s.awaitLeft(ctx) }
+
+// Unowned is the Stop of a backend that has built no supervisor yet: it asks the
+// lock under root as every Stop does.
+func Unowned(root string) error {
+	return supervisor(Config{Root: root}).Stop()
 }
 
 // Shutdown is the owner's own close: it tries the end however an earlier Stop

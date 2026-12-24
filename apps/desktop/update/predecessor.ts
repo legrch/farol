@@ -172,9 +172,14 @@ export async function captureInstalledPredecessor(): Promise<InstalledPredecesso
     verifyLifetime();
   }
   await verifyLive();
+  // As ps reads it now: the marker's text is in the zone it was written in.
+  const processStart = readProcessStart(marker.pid);
+  if (!processStart) {
+    throw new Error("UPDATE_PREDECESSOR_LIFETIME_UNCONFIRMED");
+  }
   const original = Object.freeze({
     pid: marker.pid,
-    processStart: marker.processStart!,
+    processStart,
     startedAt: marker.startedAt,
   });
   const state = identities.at(-1)!;

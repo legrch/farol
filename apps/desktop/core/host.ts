@@ -122,6 +122,12 @@ export type DesktopCoreSelection = Readonly<{
   onQualificationObservation?: QualificationObserver;
 }>;
 
+// The rejection a cleanup gives for an engine whose exit was observed and was
+// not a clean one.
+const uncleanExit = (error: unknown): boolean =>
+  error instanceof BridgeError &&
+  error.code === "fresh_session_terminal_unconfirmed";
+
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
 
@@ -830,7 +836,16 @@ export async function startDesktopGoCore(
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {
-    await host.abortStartup();
+    // A refusal an engine that is still there gave stays one, also where the
+    // cleanup then had to kill it. Of an engine already gone the refusal only
+    // says that nothing was sent, and the cleanup says how it ended.
+    const refused =
+      host.backendAvailable &&
+      error instanceof BridgeError &&
+      error.state === "refused";
+    await host.abortStartup().catch((cleanup: unknown) => {
+      if (!refused || !uncleanExit(cleanup)) throw cleanup;
+    });
     throw error;
   }
 }

@@ -42,6 +42,20 @@ const causeOf = (snapshot: WindowSnapshot) =>
   unresolvedActions(snapshot).map((row) => row.cause);
 
 describe("unresolved actions", () => {
+  it("says that an unconfirmed Stop may be pressed again, and only that one", () => {
+    const stop = "settings:connector.stop:";
+    expect(causeOf(snapshotOf(unknown(stop, "SETTINGS_WRITE_FAILED")))).toEqual(
+      [
+        "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
+      ],
+    );
+    expect(
+      causeOf(
+        snapshotOf(unknown("settings:connector.start:", "CONNECTOR_UNKNOWN")),
+      ),
+    ).toEqual([DEFAULT]);
+  });
+
   it("reports Farol's check of an unknown file outcome, then the folder's failure, without asking the owner to look", () => {
     // The window takes the owner's word, whatever the folders hold.
     const marked = (folderCheck?: string) =>

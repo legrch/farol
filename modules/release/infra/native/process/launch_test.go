@@ -126,6 +126,25 @@ func TestClosedSidecarArgumentsReachTheOriginalFence(t *testing.T) {
 	}
 }
 
+// A reopening asks for a new instance; -n is admitted in that one place.
+func TestNewInstanceArgumentsAreClosed(t *testing.T) {
+	ordinary := []string{"/usr/bin/open", "-n", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
+	sidecar := append(append([]string(nil), ordinary...), "--preview-window-mode=secondary-visible", "--sidecar-display-only")
+	if !ValidOpenArguments(ordinary) || !ValidOpenArguments(sidecar) || ordinary[1] != "-n" || ordinary[2] != "-a" {
+		t.Fatal("the reopening shape was refused or changed", ordinary)
+	}
+	for _, args := range [][]string{
+		{"/usr/bin/open", "-n", "-n", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"},
+		{"/usr/bin/open", "-a", "-n", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"},
+		{"/usr/bin/open", "-g", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"},
+		{"/usr/bin/open", "-n"},
+	} {
+		if ValidOpenArguments(args) {
+			t.Fatal("open prefix escaped its closed grammar", args)
+		}
+	}
+}
+
 // One real fixed Open child against an absent bundle in a fresh private namespace.
 // Its terminal error and joined EOF do not prove successful application relaunch.
 func TestOpenNativeMissingBundle(t *testing.T) {

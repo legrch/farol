@@ -524,6 +524,13 @@ export class ConnectorMutationBridge {
           : {}),
       });
     } catch (error) {
+      // The connector refuses a repeat of a request it still waits for: that
+      // one may be running, so the repeat is no refusal of the operation.
+      if (
+        error instanceof BridgeError &&
+        error.code === "duplicate_operation_id"
+      )
+        return failure("unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN");
       return failure(
         error instanceof BridgeError ? error.state : "unknown",
         error instanceof BridgeError && safeCode(error.code)

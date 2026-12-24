@@ -32,6 +32,9 @@ type TunnelStart struct {
 	// that the start's own withdrawal ends the wait: Confirm is asked once.
 	// Nil asks nothing.
 	Wait func(context.Context) error
+	// Recheck confirms again what the client runs from. It is asked after that
+	// wait, right before the spawn: an error spawns nothing. Nil asks nothing.
+	Recheck func(context.Context) error
 	// Confirm is asked once, after everything else, right before the spawn. It
 	// may wait for the caller's yes. Nil asks nothing.
 	Confirm func(context.Context) error
@@ -104,11 +107,8 @@ type TunnelExit struct {
 // that an unknown effect now forbids Configure, Start and Stop.
 type TunnelState struct {
 	Running, Unresolved bool
-	// Held: a start found the lock held by a client this process does not own,
-	// which has not been seen to let it go. A Stop asks again.
-	Held              bool
-	RuntimeGeneration string
-	Exit              *TunnelExit
+	RuntimeGeneration   string
+	Exit                *TunnelExit
 }
 
 // TunnelSelection names a file the owner picked. Expected, when set, is the
@@ -172,11 +172,11 @@ type Tunnel interface {
 	// tunnel running until Stop.
 	Start(context.Context, TunnelStart) (*TunnelStarted, error)
 	// Stop ends the owned process group and reports success only when the
-	// group is proven gone and, where a start found the lock held by a client
-	// this owner does not own, the lock is free. It is bounded and takes no
-	// cancellation: an end once begun is finished. It does not wait for a
-	// preparation: a start that has spawned nothing is withdrawn and never
-	// spawns.
+	// group is proven gone and the client's lock is free: a client this owner
+	// does not own may hold it, which is waited for and never ended. It is
+	// bounded and takes no cancellation: an end once begun is finished. It does
+	// not wait for a preparation: a start that has spawned nothing is withdrawn
+	// and never spawns.
 	Stop() error
 	// Left proves that no client of an earlier owner runs: it takes the lock each
 	// client holds and lets it go. It waits for that lock as Start does and

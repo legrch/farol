@@ -78,6 +78,9 @@ type UpdaterLiveAdmission interface {
 	Wait(context.Context, time.Time) error
 	// Quit acquires the promotion lease after the observed exit.
 	Quit(context.Context) error
+	// Gone establishes, by the bound, that the original process is no more
+	// when Wait did not. After it succeeds Quit is allowed.
+	Gone(context.Context, time.Time) error
 }
 
 // UpdaterCustody is the updater's native custody. The take methods wrap the

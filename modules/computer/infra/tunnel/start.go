@@ -137,7 +137,11 @@ func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.Tunn
 	}
 	// What the client runs from is checked after that wait, right before the
 	// spawn.
-	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
+	if !admitted(ctx, start.Recheck) {
+		// A read that the start's withdrawal ended says nothing of the resources.
+		if !admitted(ctx, start.Wait) {
+			return nil, nil, errWithdrawn
+		}
 		return attempt, nil, nil
 	}
 	if err := verifyExecutable(start.Executable); err != nil {
@@ -156,20 +160,13 @@ func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.Tunn
 // awaitLock takes the lock the next client inherits. A backend that was killed
 // loses its own locks before its anchor has ended the group, so an earlier
 // client may still be at work: its end is waited for, a bounded time. Both
-// questions are asked after every wait. That the lock was found held is
-// remembered until it is taken.
+// questions are asked after every wait.
 func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
 	deadline := s.system.now().Add(s.limits.held)
 	for {
 		lock, err := tryLock(lockFile(s.config.Root))
-		if err != nil {
-			return nil, err
-		}
-		s.mutex.Lock()
-		s.held = lock == nil
-		s.mutex.Unlock()
-		if lock != nil {
-			return lock, nil
+		if lock != nil || err != nil {
+			return lock, err
 		}
 		if !s.system.now().Before(deadline) {
 			return nil, errClientHeld

@@ -1,0 +1,204 @@
+import { expect, it } from "vitest";
+import { explainAnswer } from "./partial.ts";
+
+// The edges of a command's window and the words after a refusal; the tools over
+// stdio are in tests/integration/computer/tool-faults.test.ts.
+function read(
+  bytes: readonly number[],
+  at: {
+    offset?: number;
+    total?: number;
+    state?: string;
+    rootState?: string;
+  } = {},
+) {
+  const { offset = 0, state = "terminal", rootState = "exited" } = at;
+  const total = at.total ?? offset + bytes.length;
+  const data = {
+    state,
+    rootState,
+    stdoutBase64: Buffer.from(bytes).toString("base64"),
+    stdoutOffset: String(offset),
+    stdoutNext: String(offset + bytes.length),
+    stdoutBytes: String(total),
+    stderrBase64: "",
+    stderrOffset: "0",
+    stderrNext: "0",
+    stderrBytes: "0",
+  };
+  const answer: { status: string; data: object; message?: string } = {
+    status: "ok",
+    data,
+  };
+  return explainAnswer("computer_shell_read", answer);
+}
+const shown = (...args: Parameters<typeof read>) => read(...args).data;
+const face = [...Buffer.from("🙂")];
+
+it.each([1, 2, 3])(
+  "keeps %s bytes of a cut character for the next read",
+  (held) => {
+    expect(shown([97, ...face.slice(0, held)], { total: 100 })).toMatchObject({
+      stdout: "a",
+      stdoutNext: "1",
+    });
+  },
+);
+
+it("gives nothing yet where a running command has written part of one character", () => {
+  expect(
+    shown(face.slice(0, 2), { offset: 5, state: "running" }),
+  ).toMatchObject({ stdout: "", stdoutNext: "5" });
+});
+
+it("takes a stream that starts inside a character for bytes, not text", () => {
+  expect(shown(face.slice(1))).toHaveProperty("stdoutBase64");
+});
+
+it("cuts a window of bytes at a character's edge too", () => {
+  expect(shown([0, 97, ...face.slice(0, 2)], { total: 100 })).toMatchObject({
+    stdoutBase64: Buffer.from([0, 97]).toString("base64"),
+    stdoutNext: "2",
+  });
+});
+
+it("counts what an offset starts with that only continues a character", () => {
+  const answer = read([...face.slice(2), 97], { offset: 4 });
+  expect(answer.data).toMatchObject({ stdout: "a", stdoutNext: "7" });
+  expect(answer.message).toContain("stdout starts with 2 bytes (0x80 to 0xBF)");
+});
+
+it("says that a command whose cleanup is unconfirmed has ended", () => {
+  const said = read([], { state: "unknown" }).message;
+  expect(said).toContain("The command ended");
+  expect(said).not.toContain("may still be running");
+});
+
+it("takes an unconfirmed command whose root still runs as unfinished", () => {
+  const answer = read([97, ...face.slice(0, 2)], {
+    state: "unknown",
+    rootState: "running",
+  });
+  expect(answer.data).toMatchObject({ stdout: "a", stdoutNext: "1" });
+  expect(answer.message).toContain("it may still be running");
+});
+
+it("leaves an answer that already says what happened", () => {
+  const answer = { status: "refused", code: "X", message: "said" };
+  expect(explainAnswer("computer_workspace_edit", answer)).toBe(answer);
+});
+
+const said = (
+  tool: string,
+  code: string,
+  { write = false, data }: { write?: boolean; data?: object } = {},
+) => {
+  const answer: {
+    status: string;
+    code: string;
+    data?: object;
+    message?: string;
+  } = { status: "refused", code, ...(data ? { data } : {}) };
+  return explainAnswer(tool, answer, write).message;
+};
+const changes = ["write", "edit", "remove"].map(
+  (kind) => `computer_workspace_${kind}`,
+);
+// A repeat of an operation that ran before can be refused too, at a Stop's
+// fence or ahead of the check that knows it: a refusal speaks of its own call.
+const unchanged =
+  "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.";
+const unstarted =
+  "This call started nothing; if this operationId was sent before, that command may have run: read it with computer_shell_read by its handle.";
+const another = "A corrected call needs a new operationId.";
+
+it.each([false, true])(
+  "says of a refused start with write=%s only what this call did",
+  (write) => {
+    const text = said("computer_shell_start", "PROCESS_UNAVAILABLE", { write });
+    expect(text).toContain(unstarted);
+    expect(text).toContain(another);
+  },
+);
+
+it.each(changes)(
+  "says of a refused %s only what this call did, and asks a new operationId",
+  (tool) => {
+    for (const code of [
+      "WORKSPACE_EDIT_NO_MATCH",
+      "WORKSPACE_EDIT_NOT_UNIQUE",
+      "WORKSPACE_EDIT_OVERLAP",
+      "WORKSPACE_MUTATION_CONFLICT",
+      "WORKSPACE_NOT_FOUND",
+      "AUTHORITY_EXPIRED",
+    ]) {
+      const text = said(tool, code);
+      expect(text).toContain(unchanged);
+      expect(text).toContain(another);
+    }
+    expect(said(tool, "WORKSPACE_MUTATION_CONFLICT")).toContain(
+      "The file already exists or is not what expectedSha256 says.",
+    );
+  },
+);
+
+it.each(["write", "edit", "remove"])(
+  "points a %s refused for a used operationId at its record",
+  (kind) => {
+    expect(
+      said(
+        `computer_workspace_${kind}`,
+        "COMPUTER_MUTATION_OPERATION_CONFLICT",
+      ),
+    ).toBe(
+      "This operationId was used before. Read what that did with computer_mutation_read before you change anything.",
+    );
+  },
+);
+
+it.each([...changes, "computer_shell_start"])(
+  "says that Farol is stopping where a Stop refused %s",
+  (tool) => {
+    const text = said(tool, "COMPUTER_MCP_STOPPING", { write: true });
+    expect(text).toBe(
+      `Farol is stopping. ${tool === "computer_shell_start" ? unstarted : unchanged}`,
+    );
+  },
+);
+
+it("says only that Farol is stopping where a Stop refused a read", () => {
+  expect(said("computer_workspace_search", "COMPUTER_MCP_STOPPING")).toBe(
+    "Farol is stopping.",
+  );
+});
+
+// What Go answers to write=true in a Read only workspace.
+it.each(["AUTHORITY_PATH_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED"])(
+  "gives the Read only advice for a write=true start refused with %s",
+  (code) => {
+    expect(said("computer_shell_start", code, { write: true })).toContain(
+      "If the workspace is Read only, use write=false, or ask the owner to allow writing.",
+    );
+    expect(said("computer_shell_start", code)).not.toContain("Read only");
+  },
+);
+
+it.each([
+  "PROCESS_NATIVE_REFUSED",
+  "PROCESS_UNAVAILABLE",
+  "AUTHORITY_EXPIRED",
+  "AUTHORITY_CAPABILITY_DENIED",
+])("gives no Read only advice for a start refused with %s", (code) => {
+  expect(said("computer_shell_start", code, { write: true })).not.toMatch(
+    /Read only|write=false/,
+  );
+});
+
+it("says that a change read back as refused was not made", () => {
+  const code = "WORKSPACE_EDIT_NO_MATCH";
+  expect(said("computer_mutation_read", code, { data: {} })).toMatch(
+    /^That change was not made\. An oldText .* A corrected call needs a new operationId\.$/,
+  );
+  // Without a record the refusal is of the read itself.
+  expect(said("computer_mutation_read", code)).toBeUndefined();
+});

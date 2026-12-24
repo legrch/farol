@@ -95,6 +95,8 @@ class MemorySocket extends EventEmitter implements ConnectorSocket {
   writableLength = 0;
   reads = 0;
   lost = false;
+  // Replies kept back until a test gives them, in the order asked.
+  held: (() => void)[] | undefined;
   alter:
     ((response: Mutable<TaskSelectedCodexReadResponse>) => void) | undefined;
   constructor(private readonly peer: Identity) {
@@ -132,19 +134,22 @@ class MemorySocket extends EventEmitter implements ConnectorSocket {
         this.alter?.(response);
         data = response;
       }
-      this.emit(
-        "data",
-        frame({
-          jsonrpc: "2.0",
-          id: value.id,
-          result: {
-            status: "ok",
-            requestId: value.id,
-            context: { profileId: "profile", backendGeneration: "backend" },
-            data,
-          },
-        }),
-      );
+      const reply = () =>
+        this.emit(
+          "data",
+          frame({
+            jsonrpc: "2.0",
+            id: value.id,
+            result: {
+              status: "ok",
+              requestId: value.id,
+              context: { profileId: "profile", backendGeneration: "backend" },
+              data,
+            },
+          }),
+        );
+      if (this.held) this.held.push(reply);
+      else reply();
     });
     return true;
   }
@@ -231,6 +236,34 @@ it("omits the tool on old backends and exposes one exact read on selected backen
   }
   expect(selected.stream.reads).toBe(2);
   expect(selected.client.hasUnresolvedEffect).toBe(false);
+});
+
+it("waits for a read that is queued behind a slow catalogue", async () => {
+  vi.useFakeTimers();
+  try {
+    const selected = await socket();
+    selected.stream.held = [];
+    const catalogue = selected.client.request(
+      "computer.workspace.catalogue",
+      {},
+    );
+    const reading = selectedCodexReadBridge(
+      selected.client,
+      opened(),
+      selected.identity,
+    )!.read({});
+    await vi.advanceTimersByTimeAsync(12_000);
+    const [first, second] = selected.stream.held;
+    first!();
+    // Go admits the read under its lease only now that it reaches it.
+    await vi.advanceTimersByTimeAsync(14_000);
+    second!();
+    await expect(catalogue).resolves.toMatchObject({ status: "ok" });
+    await expect(reading).resolves.toMatchObject({ lifecycle: "completed" });
+    expect(selected.stream.destroyed).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([

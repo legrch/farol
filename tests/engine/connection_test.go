@@ -469,9 +469,57 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	}
 }
 
-// A client an earlier core left holds the lock of the tunnel's folder, which the
-// test takes in its place. The owner's Stop wakes the start that waits for it,
-// and is not confirmed until that client has let go.
+// left takes the lock of the tunnel's folder, once it is free, as a client an
+// earlier core left holds it.
+func (fx *fixture) left(t *testing.T) *os.File {
+	t.Helper()
+	root := filepath.Join(fx.state, "secure-mcp-connector")
+	must(t, os.MkdirAll(root, 0o700))
+	held, err := os.OpenFile(filepath.Join(root, "client.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	must(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+	must(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
+	return held
+}
+
+// stops is the owner's Stop, as it came out.
+func (e *engine) stops(operation string) string {
+	e.t.Helper()
+	until := soon(30 * time.Second)
+	halted := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, operation))
+	return strings.TrimSpace(halted.Status + " " + value(halted.Code))
+}
+
+// What the client runs from is read again after a start's wait for a client
+// which was left: an app that has it elsewhere by then spawns nothing.
+func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	held := fx.left(t)
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	// The resources were read and the client configured with them.
+	fx.asks(t, "doctor", 1)
+	kept := true
+	e.pushes++
+	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh,
+		Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &kept},
+		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: fx.root,
+			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-moved")
+	must(t, held.Close())
+	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting))
+	if made.Status == "done" || value(made.Code) != "CONNECTOR_RUNTIME_UNREACHABLE" || len(fx.runs(t)) != 0 {
+		t.Fatalf("the connect: %s %s, %d runs", made.Status, value(made.Code), len(fx.runs(t)))
+	}
+}
+
+// The owner's Stop wakes a start that waits for a client which was left, and is
+// not confirmed until that client has let go.
 func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
@@ -480,24 +528,14 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	e.push(client, false)
 	e.choose(client)
-	root := filepath.Join(fx.state, "secure-mcp-connector")
-	must(t, os.MkdirAll(root, 0o700))
-	held, err := os.OpenFile(filepath.Join(root, "client.lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	must(t, err)
-	defer held.Close()
-	must(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
+	held := fx.left(t)
 	connecting := e.start("computer.connector.connect", saved, "connect")
 	// The start waits for the lock once its doctor answered. Under the race
 	// detector the stand-in ends a second after it answers.
 	fx.asks(t, "doctor", 1)
 	time.Sleep(3 * time.Second)
-	stop := func(operation string) wire.ComputerConnectorStopped {
-		until := soon(30 * time.Second)
-		return data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-			e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, operation))
-	}
-	if got := stop("stop-held"); got.Status != "unknown" || value(got.Code) != "CONNECTOR_STOP_UNCONFIRMED" {
-		t.Fatalf("the stop beside the client: %s %s", got.Status, value(got.Code))
+	if got := e.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+		t.Fatal("the stop beside the client:", got)
 	}
 	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status == "done" {
 		t.Fatal("the withdrawn start is told as done")
@@ -507,13 +545,35 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 		t.Fatalf("the start was not withdrawn: %d runs", len(fx.runs(t)))
 	}
 	must(t, held.Close())
-	if got := stop("stop-after"); got.Status != "done" {
-		t.Fatalf("the stop after the client ended: %s %s", got.Status, value(got.Code))
+	if got := e.stops("stop-after"); got != "done" {
+		t.Fatal("the stop after the client ended:", got)
 	}
 	if got := e.starts("start", "again"); got != "done" {
 		t.Fatal("a start after it:", got)
 	}
 	e.end(t)
+}
+
+// The next engine after a kill owns no tunnel and has tried no start. While a
+// client that was left holds the lock its Stop is unknown, and no restart is
+// needed for the next one to be done.
+func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	held := fx.left(t)
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+		t.Fatal("the stop beside the client:", got)
+	}
+	must(t, held.Close())
+	if got := next.stops("stop-after"); got != "done" {
+		t.Fatal("the stop after the client ended:", got)
+	}
+	next.end(t)
 }
 
 // cutKeyChange leaves the settings as an engine does that ended between the two
@@ -577,10 +637,7 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	if got := enters("unnamed", nil); got != "refused credentials CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal("a key that names no fence:", got)
 	}
-	left, err := os.OpenFile(filepath.Join(fx.state, "secure-mcp-connector", "client.lock"), os.O_RDWR, 0o600)
-	must(t, err)
-	defer left.Close()
-	must(t, syscall.Flock(int(left.Fd()), syscall.LOCK_EX))
+	left := fx.left(t)
 	if got := enters("beside", fence); got != "refused credentials CONNECTOR_ALREADY_RUNNING" {
 		t.Fatal("a key beside a client that was left:", got)
 	}

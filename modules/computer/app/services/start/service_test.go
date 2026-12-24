@@ -1,6 +1,7 @@
 package start
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,13 +62,13 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
-	// held: the owner saw a client it does not own hold the lock.
-	held bool
 	// resourcesEnded is the context of the resources read as it ended, as are
 	// probeEnded of the client's probe and doctorEnded of its doctor.
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// entry is where the app now has what the client runs, /entry where empty.
+	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -438,6 +439,13 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		}
 		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
 	}
+	// The owner reads again what the client runs from, after its wait.
+	if start.Recheck != nil && start.Recheck(ctx) != nil {
+		if start.Wait != nil && start.Wait(ctx) != nil {
+			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+		}
+		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -471,7 +479,7 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
-	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved, Held: c.w.held}, c.w.hooks["tunnel-state"]
+	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
 	c.w.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -512,7 +520,7 @@ func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
+	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {
