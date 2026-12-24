@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type {
   RendererFacade,
   WindowSnapshot,
@@ -110,11 +110,11 @@ export function Update({
                             : update.checkedAt === null
                               ? "Update availability has not been checked."
                               : null;
-  useEffect(() => {
+  // The safe answer takes over from a button the sheet removed or dimmed.
+  useLayoutEffect(() => {
     const active = document.activeElement;
     const target = safeAction.current;
     if (
-      localDismiss &&
       target &&
       (active === document.body ||
         (active instanceof HTMLButtonElement &&
