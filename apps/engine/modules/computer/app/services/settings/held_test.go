@@ -431,6 +431,31 @@ func TestAMarkThatCannotBeWrittenIsSaidUnlessTheChangeIsSaved(t *testing.T) {
 	}
 }
 
+// Where the withdrawal and the engine's own hold both fail, the access may still
+// be served: no answer says that it is not, also where the mark failed too.
+func TestAnAnswerDoesNotSayThatServedAccessIsHeld(t *testing.T) {
+	for name, row := range map[string]struct {
+		fail   func(*Service, *world)
+		status Status
+	}{
+		"during the change": {func(*Service, *world) {}, Unknown},
+		"by a lost writer":  {func(s *Service, _ *world) { answer(t)(s.Cut(t.Context(), CutCommand{})) }, Refused},
+	} {
+		for hold, failed := range map[string]error{"held": nil, "served": errPort} {
+			t.Run(name+", "+hold, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.withdraw, w.hold, w.save, w.mark.write, w.mark.remove = errPort, failed, errPort, errPort, errPort
+				row.fail(s, w)
+				got := owned(t, s, removal)
+				said := got.Code == codeNotSavedHeldHere || got.Code == codeUnconfirmedHeldHere
+				if got.Status == Done || said != (failed == nil) || failed != nil && got.Status != row.status {
+					t.Fatal(got.Status, got.Code)
+				}
+			})
+		}
+	}
+}
+
 // What the disk did not take is written once it does, beside the window's asking
 // and not at once, whether it is the mark or its removal.
 func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {

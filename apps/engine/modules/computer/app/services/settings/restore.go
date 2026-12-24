@@ -68,7 +68,7 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 			s.miss(ctx, change)
 		}
 		s.finish()
-		if outcome.Status != Done && !s.recorded && !s.kept(s.asked).None() {
+		if outcome.Status != Done && !s.recorded && !s.kept(s.asked).None() && !s.mayServe() {
 			outcome.Code = heldHere[outcome.Status]
 		}
 	}

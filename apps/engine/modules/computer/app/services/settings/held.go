@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -264,7 +265,13 @@ func (s *Service) settleMark() {
 // unkept reports a reduction of the owner that this engine alone withholds: the
 // mark could not be written, so the next start of Farol serves the file.
 func (s *Service) unkept(taken *settings.Reduction) bool {
-	return taken != nil && !s.recorded && s.named(*taken)
+	return taken != nil && !s.recorded && s.named(*taken) && !s.mayServe()
+}
+
+// mayServe reports that the withdrawal failed and the engine's own hold did too,
+// so that nobody can say that the access is withheld.
+func (s *Service) mayServe() bool {
+	return errors.Is(s.doubted, errServed) || s.cut != nil && errors.Is(s.cut.err, errServed)
 }
 
 // AnnounceCommand is a change of the owner that is about to be made.
