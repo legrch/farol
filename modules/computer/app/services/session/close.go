@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -87,6 +88,44 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 	}
 	s.closedParentID, s.closedOperationID, s.closedDigest = parent, cmd.OperationID, digest
 	return &CloseResult{Recovery: disposition}, nil
+}
+
+// SettleCommand asks to let go of a slot whose Open or Close ended unknown.
+type SettleCommand struct{}
+
+// SettleResult is empty: an error is the only other answer.
+type SettleResult struct{}
+
+// Settle is the way out of such a slot, for the owner's Stop alone. Nothing is
+// asked twice: a slot whose Close was never asked is closed, and after that only
+// a read decides. The slot is let go where the journal reads back no live
+// participant of it: its guard is closed, so nothing is admitted under it again.
+// Anything else keeps the slot and answers why.
+func (s *Service[A]) Settle(ctx context.Context, _ SettleCommand) (*SettleResult, error) {
+	if err := s.enter(ctx); err != nil {
+		return nil, err
+	}
+	defer s.admission.Leave()
+	if ctx.Err() != nil || s.restriction == nil {
+		return nil, s.unavailable()
+	}
+	if restricted, err := s.restriction.StopRestricted(ctx); err != nil || restricted {
+		return nil, s.unavailable()
+	}
+	slot := s.current
+	if slot == nil || !slot.closing && s.closeSlot(ctx, "", false) == nil {
+		return &SettleResult{}, nil
+	}
+	live := true
+	err := s.journal.WithSnapshot(ctx, slot.participantID, func(v port.AccessSnapshot) error {
+		live = v.Participant != nil
+		return nil
+	})
+	if err != nil || live {
+		return nil, errors.Join(slot.closeErr, err, s.unavailable())
+	}
+	s.current = nil
+	return &SettleResult{}, nil
 }
 
 // closeSlot retires the current slot. Negative authority precedes all

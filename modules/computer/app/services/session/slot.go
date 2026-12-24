@@ -30,6 +30,7 @@ type Slot[A any] struct {
 	closing          bool
 	closeErr         error
 	startupUncertain bool
+	participantID    string // What this slot's publication would have written.
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
@@ -53,6 +54,7 @@ type SlotSpec[A any] struct {
 	Owner           capability.ConnectorOwner
 	ChallengeDigest string
 	Attachment      A
+	ParticipantID   string
 }
 
 // Participant is the known live durable participant of one slot. A clean
@@ -102,7 +104,7 @@ func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
 // Its startup stays uncertain until its Open completes.
 func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
 	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
-		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, startupUncertain: true}
+		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, participantID: spec.ParticipantID, startupUncertain: true}
 	s.current = slot
 	return slot
 }

@@ -446,7 +446,8 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			h.calls.take()
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
-			if out != nil || !errors.Is(err, errUnavailable) {
+			var unpublished *Unpublished
+			if out != nil || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
 			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != before {
@@ -461,8 +462,8 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 
 // Every refusal after the claim and before the participant is written is a
 // plain refusal that consumed the claim and one attempt and published
-// nothing. A guard built before it is closed exactly once; only an owner
-// constructor failure says BeforePublication.
+// nothing. A guard built before it is closed exactly once. Every one says
+// Unpublished, and the failure of the publication itself does not.
 func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 	cause := errors.New("cause")
 	for _, test := range []struct {
@@ -496,9 +497,9 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			if out != nil || err == nil || test.err != nil && !errors.Is(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
-			var before *BeforePublication
-			if errors.As(err, &before) != (test.name == "owner") {
-				t.Fatal("before-publication receipt", err)
+			var unpublished *Unpublished
+			if errors.As(err, &unpublished) != (test.name != "publish") {
+				t.Fatal("what was published", err)
 			}
 			requireCalls(t, h.calls.take(), test.log...)
 			if len(h.service.recentOpens) != test.attempts || len(h.ports.timers.Durations()) != 0 {
@@ -842,12 +843,19 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if out.Reached == out.Until.IsZero() {
+			t.Fatal("the time of the next open", out)
+		}
 		return out.Reached
 	}
 	if !reached() {
 		t.Fatal("a spent window reads as room")
 	}
-	if _, err := h.openWith(h.openCommand("beyond")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+	_, err := h.openWith(h.openCommand("beyond"))
+	var limited *Limited
+	var unpublished *Unpublished
+	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
+		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(OpenWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}
 	start := h.clock.now

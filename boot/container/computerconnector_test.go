@@ -1545,12 +1545,7 @@ func connectorOpening(s *computerConnector) desktop.Method {
 		if r.OperationID == "" || desktop.DecodeBody(r, "ComputerConnectorOpen", &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		opened, err := s.Open(ctx, r.OperationID, in)
-		var before *session.BeforePublication
-		if errors.As(err, &before) {
-			return &desktop.Outcome{Status: "refused", Code: "connector_open_refused_before_publication"}, nil
-		}
-		return desktop.Result(opened, err)
+		return desktop.Result(s.Open(ctx, r.OperationID, in))
 	}}
 }
 

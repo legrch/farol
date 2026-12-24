@@ -157,6 +157,15 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     reply.status === "unknown" &&
     withdrawn.includes(reply.code ?? "");
 
+  // A start refused for the number made lately says when one is admitted again.
+  const reopening = (
+    result: ProductConfigurationResult,
+    retryAtMillis: string | undefined,
+  ): ProductConfigurationResult =>
+    result.ok || retryAtMillis === undefined
+      ? result
+      : { ...result, retryAtMillis };
+
   function start(
     repair: boolean,
     resumeAfterQuit = false,
@@ -182,13 +191,16 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               );
             if (settledBy(by, reply))
               return ports.configurationFailure("CONNECTOR_START_FAILED");
-            return ports.configurationFailure(
-              codeOf(
-                reply,
-                "CONNECTOR_START_FAILED",
-                "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+            return reopening(
+              ports.configurationFailure(
+                codeOf(
+                  reply,
+                  "CONNECTOR_START_FAILED",
+                  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+                ),
+                attemptOf(reply.answer?.attempt),
               ),
-              attemptOf(reply.answer?.attempt),
+              reply.answer?.retryAtMillis,
             );
           }),
         ),
@@ -291,6 +303,9 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             snapshot: result.snapshot,
             ...(receipt.connectorAttempt
               ? { connectorAttempt: receipt.connectorAttempt }
+              : {}),
+            ...(result.retryAtMillis
+              ? { retryAtMillis: result.retryAtMillis }
               : {}),
           }),
       connectorSetup: receipt,
@@ -399,13 +414,16 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
           );
         return receipted(
           identity,
-          ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+          reopening(
+            ports.configurationFailure(
+              codeOf(
+                reply,
+                "CONNECTOR_START_FAILED",
+                "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+              ),
+              attemptOf(answer.attempt),
             ),
-            attemptOf(answer.attempt),
+            answer.retryAtMillis,
           ),
           answer.step,
           reply.status === "unknown",

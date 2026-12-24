@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"time"
 
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -27,8 +28,11 @@ type ConnectionEvidence struct {
 // ConnectionAnswer is what became of one start or stop. A refused one provably
 // did nothing.
 type ConnectionAnswer struct {
-	Status   RecordStatus
-	Code     string
+	Status RecordStatus
+	Code   string
+	// RetryAt is set where a start was refused for the number made lately: when
+	// one is admitted again.
+	RetryAt  time.Time
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
 	// Begun is how many starts had been begun at this answer. ConnectionStop.Since

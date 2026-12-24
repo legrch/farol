@@ -85,8 +85,11 @@ type Evidence struct {
 
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
-	Status   Status
-	Code     string
+	Status Status
+	Code   string
+	// RetryAt is set on a start refused for the number made lately: when one is
+	// admitted again.
+	RetryAt  time.Time
 	Document *document.Object
 	Attempt  *Attempt
 	Evidence *Evidence

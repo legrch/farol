@@ -552,6 +552,9 @@ export function configurationIntent(
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
       : {}),
+    ...(!result.ok && result.retryAtMillis
+      ? { retryAtMillis: result.retryAtMillis }
+      : {}),
   };
 }
 

@@ -356,11 +356,17 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	}
 	return *s.w.binding, true
 }
-func (s sessions) LimitReached(context.Context) bool {
+func (s sessions) LimitReached(context.Context) (time.Time, bool) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
-	return s.w.answers["limit"] != ""
+	if s.w.answers["limit"] == "" {
+		return time.Time{}, false
+	}
+	return reopens, true
 }
+
+// reopens is when the fake session admits an open again.
+var reopens = time.Unix(1900000600, 0)
 
 func (s sessions) Last() connector.Session {
 	s.w.mu.Lock()

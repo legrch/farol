@@ -165,12 +165,20 @@ describe("the owner's connector commands", () => {
       "CONNECTOR_START_LIMIT",
     );
     expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    // The time Go named for the next start reaches the window.
+    const named = { ...limit, retryAtMillis: "1900000600000" };
+    h.link.start.mockResolvedValue({ ...limit, answer: { ...named, state } });
+    expect(await h.commands.start(false)).toMatchObject({
+      error: "CONNECTOR_START_LIMIT",
+      retryAtMillis: "1900000600000",
+    });
     h.link.connect.mockResolvedValue({
       ...limit,
-      answer: { ...limit, step: "connection", state },
+      answer: { ...named, step: "connection", state },
     });
     const saved = await h.commands.saveAndConnect(save, () => {});
     expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    expect(saved).toMatchObject({ retryAtMillis: "1900000600000" });
     // A certain refusal: the key is saved and nothing was started.
     expect(saved.connectorSetup).toMatchObject({
       credentials: "saved",

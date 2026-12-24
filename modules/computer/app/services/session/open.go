@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -44,18 +45,31 @@ type OpenResult struct {
 	Opened connector.Opened
 }
 
-// BeforePublication is the refusal of an Open whose participant owner could
-// not be constructed: only it establishes that no publication was entered.
-// A failure after Publish may have had effects and never uses it.
-type BeforePublication struct{ cause error }
+// Unpublished is the failure of an Open which published nothing: every one
+// before the first possible participant publication, and no other. It says
+// nothing of an earlier Open, whose slot may be what refused this one.
+type Unpublished struct{ cause error }
 
-func (e *BeforePublication) Error() string { return e.cause.Error() }
-func (e *BeforePublication) Unwrap() error { return e.cause }
+func (e *Unpublished) Error() string { return e.cause.Error() }
+func (e *Unpublished) Unwrap() error { return e.cause }
+
+// Limited refuses an Open for the number made within OpenWindow: only time
+// helps, and Until is when the next one is admitted.
+type Limited struct {
+	Until time.Time
+	cause error
+}
+
+func (e *Limited) Error() string { return e.cause.Error() }
+func (e *Limited) Unwrap() error { return e.cause }
+
+// Code is the code of the refusal, which its cause does not have.
+func (e *Limited) Code() string { return capability.CodeStartLimit }
 
 // Open opens the one connector slot of this backend lifetime.
 //
 // Before the first possible participant publication every failure is a
-// refusal and nothing is published: the admitted attempt first retires the
+// refusal, told as Unpublished: the admitted attempt first retires the
 // closed origin's owner stop presentation and consumes a recovery origin,
 // even when it is refused; a refusal before the operation claim consumes
 // neither the claim nor the attempt window, and every later one has consumed
@@ -66,7 +80,14 @@ func (e *BeforePublication) Unwrap() error { return e.cause }
 //
 // The PublicationGate is taken after the approval refresh, which takes it
 // itself, and held to return; a recovery reservation is released inside it.
-func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
+func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (opened *OpenResult, failed error) {
+	// Set right before the first possible publication, and never cleared.
+	published := false
+	defer func() {
+		if failed != nil && !published {
+			failed = &Unpublished{cause: failed}
+		}
+	}()
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -80,8 +101,11 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 	if err != nil {
 		return nil, err
 	}
-	if ctx.Err() != nil || s.lifetime.Err() != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil || !s.openAttemptAvailable() {
+	if ctx.Err() != nil || s.lifetime.Err() != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil {
 		return nil, s.unavailable()
+	}
+	if !s.openAttemptAvailable() {
+		return nil, &Limited{Until: s.reopens(), cause: s.unavailable()}
 	}
 	if s.home.Composition().Foreign {
 		return nil, s.unavailable()
@@ -105,7 +129,7 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 	var result *OpenResult
 	err = s.gate.HoldPublication(func() error {
 		var err error
-		result, err = s.publish(ctx, cmd, origin)
+		result, err = s.publish(ctx, cmd, origin, &published)
 		return err
 	})
 	if err != nil {
@@ -118,8 +142,11 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 type OpenLimitQuery struct{}
 
 // OpenLimitResult is its answer. Reached: an Open asked now would be refused,
-// and the window alone changes that.
-type OpenLimitResult struct{ Reached bool }
+// and the window alone changes that, at Until.
+type OpenLimitResult struct {
+	Reached bool
+	Until   time.Time
+}
 
 // OpenLimit is asked before anything is stopped or written for an Open. Time
 // only frees room, so a false answer still holds for a caller that alone opens.
@@ -128,7 +155,15 @@ func (s *Service[A]) OpenLimit(ctx context.Context, _ OpenLimitQuery) (*OpenLimi
 		return nil, err
 	}
 	defer s.admission.Leave()
-	return &OpenLimitResult{Reached: !s.openAttemptAvailable()}, nil
+	if s.openAttemptAvailable() {
+		return &OpenLimitResult{}, nil
+	}
+	return &OpenLimitResult{Reached: true, Until: s.reopens()}, nil
+}
+
+// reopens is when the oldest attempt of a spent window leaves it.
+func (s *Service[A]) reopens() time.Time {
+	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(OpenWindow)
 }
 
 // openAttemptAvailable forgets claimed attempts older than OpenWindow and
@@ -186,7 +221,7 @@ func (s *Service[A]) currentApproval(ctx context.Context, publication connector.
 // publish runs the rest of Open under the publication gate: current approval,
 // recovery reservation, the launch, the participant publication and the
 // endpoint.
-func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A]) (*OpenResult, error) {
+func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A], published *bool) (*OpenResult, error) {
 	approval, err := s.currentApproval(ctx, cmd.Publication)
 	if err != nil {
 		return nil, err
@@ -239,7 +274,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 	owner, err := s.parts.Owner(attachment, launch)
 	if err != nil {
 		guard.Close()
-		return nil, &BeforePublication{cause: err}
+		return nil, err
 	}
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		guard.Close()
@@ -251,7 +286,9 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		s.closed = nil
 	}
 	// Retain the slot before the first possible publication.
-	slot := s.install(SlotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, ChallengeDigest: challenge, Attachment: attachment})
+	slot := s.install(SlotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, ChallengeDigest: challenge, Attachment: attachment,
+		ParticipantID: launch.Participant.ParticipantID})
+	*published = true
 	if resume {
 		// The identity now belongs to this slot: its own Close settles it.
 		s.retained = nil

@@ -172,6 +172,15 @@ const unconfirmedElsewhere = {
   connection: "A connection action",
 };
 
+// When the start limit opens again, by the clock the owner reads. A minute is
+// rounded up: the time named is one at which a start works.
+function reconnectFrom(retryAtMillis: string | undefined): string {
+  if (retryAtMillis === undefined)
+    return "Wait up to ten minutes, then connect again.";
+  const at = new Date(Math.ceil(Number(retryAtMillis) / 60_000) * 60_000);
+  return `Connect again at ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} or later.`;
+}
+
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -379,7 +388,7 @@ export function setupStepCheck(
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
             : refusal?.code === "CONNECTOR_START_LIMIT"
-              ? "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again."
+              ? `Farol has started the connection too many times in ten minutes, so it did not try again. ${reconnectFrom(refusal.retryAtMillis)}`
               : confirmed && !blockingRefusal
                 ? "The action could not be completed. Check the setup guide before trying again."
                 : step === "folders"

@@ -130,8 +130,9 @@ type StartSession interface {
 	// other error may have published.
 	Open(context.Context, OpenRequest) (Opened, error)
 	// LimitReached reports that an Open would be refused for the number made
-	// already: nothing is stopped or written for a start then.
-	LimitReached(context.Context) bool
+	// already, and when one is admitted again: nothing is stopped or written for
+	// a start then.
+	LimitReached(context.Context) (reopens time.Time, reached bool)
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
 	// Last is the open session or the last one closed, from memory.

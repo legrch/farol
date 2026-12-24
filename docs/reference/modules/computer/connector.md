@@ -404,8 +404,8 @@ the key port over `app/services/custody`, which the tunnel's configuration alrea
 asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
-and close of the backend goes through it, and only the session's own refusal
-before publication is classified. The composer gives it the publication of a
+and close of the backend goes through it, and what the session says
+[published nothing](#an-open-that-failed) is refused. The composer gives it the publication of a
 Computer generation and the launch folder. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
@@ -457,8 +457,29 @@ A start asks the session before it stops or writes anything whether the
 [limit of Opens](#bounded-external-computer-connector-owner) is reached, and then answers
 refused with `CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
 recorded unknown, and the next start after the window moved is a start like any
-other. An automatic resume refused this way is owed and asked again. A recovery
-is refused too, but only after it has stopped and recorded what it lost.
+other. The answer names the time from which one is admitted (`retryAtMillis`),
+and the window says it. An automatic resume refused this way is owed and asked
+again. A recovery is refused too, but only after it has stopped and recorded what
+it lost.
+
+### An open that failed
+
+Every failure of an Open before the first possible participant publication is
+`Unpublished` (`app/services/session`): the settings are not current, the
+approval was not refreshed, the limit is reached, a slot is already there, the
+participant owner was not made. `StartSession` answers each as never sent, with
+the failure's own code or `connector_open_refused_before_publication`, and holds
+nothing back: the next open is asked like any other.
+
+Any other failure may have published: the publication itself or a step after it,
+an answer without its launch contract, a close that was not acknowledged.
+`StartSession` then asks no further open or close of this backend, since neither
+is asked twice. The owner's Stop is the way out. It asks the session to settle
+the slot: a slot whose close was never asked is closed, once, and after that only
+a read decides. The slot is let go where the authority journal reads back no live
+participant of it, its guard being closed already. A live participant, a journal
+that cannot be read or a pending original stop keeps the slot, and the Stop stays
+`CONNECTOR_STOP_UNCONFIRMED`. No recovery starts from a settled slot.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the

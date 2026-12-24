@@ -266,3 +266,56 @@ func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
 		t.Fatal("a later Close kept the earlier origin's identity", second)
 	}
 }
+
+// Settle lets go of a slot whose Open or Close ended unknown only where the
+// journal reads no live participant of it, and asks no Close twice.
+func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
+	lost := errors.New("lost")
+	for name, test := range map[string]struct {
+		break_ func(*harness)
+		settle func(*harness)
+		closed bool
+		holds  bool
+	}{
+		"a lost publication": {func(h *harness) { h.ports.participant.publishErr = lost }, func(*harness) {}, false, false},
+		"a lost close":       {func(h *harness) { h.transport.closeErr = lost }, func(*harness) {}, true, false},
+		"a live participant": {func(h *harness) { h.ports.participant.publishErr = lost },
+			func(h *harness) { h.ports.live = &authority.Participant{} }, false, true},
+		"an unreadable journal": {func(h *harness) { h.ports.participant.publishErr = lost },
+			func(h *harness) { h.ports.snapshotErr = lost }, false, true},
+		"a pending original Stop": {func(h *harness) { h.ports.participant.publishErr = lost },
+			func(h *harness) { h.stop.restricted = true }, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			test.break_(h)
+			if test.closed {
+				h.open("first")
+				if _, err := h.close("close", nil); err == nil {
+					t.Fatal("a lost close was told as closed")
+				}
+			} else if _, err := h.openWith(h.openCommand("open")); err == nil {
+				t.Fatal("a lost publication was told as opened")
+			}
+			h.calls.take()
+			test.settle(h)
+			out, err := h.service.Settle(context.Background(), SettleCommand{})
+			log := h.calls.take()
+			if (err != nil) != test.holds || (out == nil) != test.holds || (h.service.current != nil) != test.holds {
+				t.Fatal(out, err, log)
+			}
+			asked := 1
+			if test.closed || h.stop.restricted {
+				asked = 0
+			}
+			if countOf(log, "owner withdraw") != asked {
+				t.Fatal("asked of the participant", log)
+			}
+			// Another Settle reads again and asks nothing.
+			_, _ = h.service.Settle(context.Background(), SettleCommand{})
+			if again := h.calls.take(); countOf(again, "owner withdraw") != 0 || countOf(again, "transport close") != 0 {
+				t.Fatal("asked again", again)
+			}
+		})
+	}
+}

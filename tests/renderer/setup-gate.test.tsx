@@ -72,6 +72,27 @@ it("says when a start refused for the number made lately can be tried again", as
   );
   expect(result.state).toBe("refused");
   expect(result.cause).toContain("Wait up to ten minutes");
+  // With the time Go named, rounded up to the minute, it says when.
+  const at = Date.UTC(2030, 0, 1, 12, 4, 30);
+  const timed = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: {
+          id,
+          state: "refused",
+          code: "CONNECTOR_START_LIMIT",
+          retryAtMillis: String(at),
+        },
+      },
+    },
+    "connection",
+  );
+  const shown = new Date(at + 30_000).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  expect(timed.cause).toContain(`Connect again at ${shown} or later.`);
 });
 const states = [
   "success-current",

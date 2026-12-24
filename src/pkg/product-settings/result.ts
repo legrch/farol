@@ -225,6 +225,11 @@ export const ProductConfigurationResultSchema = z
       snapshot: ProductConfigurationSnapshotSchema,
       connectorAttempt: ConnectorAttemptSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
+      // When a start refused for the number made lately is admitted again.
+      retryAtMillis: z
+        .string()
+        .regex(/^[0-9]{1,15}$/u)
+        .optional(),
     }),
   ])
   .superRefine((result, context) => {

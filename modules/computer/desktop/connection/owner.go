@@ -29,7 +29,7 @@ func (s Starts) State() capability.ConnectionState {
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
-	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun}
+	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, RetryAt: outcome.RetryAt, Begun: outcome.Begun}
 	if attempt := outcome.Attempt; attempt != nil {
 		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}

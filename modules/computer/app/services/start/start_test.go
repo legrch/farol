@@ -585,7 +585,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["limit"] = "reached"
 		outcome := run(t, s, command)
-		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit ||
+		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
