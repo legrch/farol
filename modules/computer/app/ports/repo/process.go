@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/domain/process"
 )
@@ -17,6 +18,11 @@ type ProcessReceipt struct {
 	Status ReservationStatus
 	Intent process.Intent
 }
+
+// ErrOperationRecorded is in the chain of a refused Reserve when the journal
+// held a record of the operation before this call, which therefore wrote
+// nothing.
+var ErrOperationRecorded = errors.New("process operation already recorded")
 
 // ProcessReservation atomically publishes the exact intent before effects.
 // Existing is observation only, including after restart. Nil/error/mismatched

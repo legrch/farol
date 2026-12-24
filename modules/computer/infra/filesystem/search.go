@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
@@ -170,14 +171,17 @@ type searchScan struct {
 	entries, directories, bytes, output int
 	stop                                bool
 	scratch                             *store.ScratchReadBinding
+	// stores are the repository directories to search last.
+	stores []searchStore
 }
 
 func (s *searchScan) checkpoint() error {
 	if err := cancelled(s.ctx); err != nil {
 		return err
 	}
+	// What was proven by the deadline is answered; the rest is a gap.
 	if !time.Now().Before(s.deadline) {
-		return refusal("WORKSPACE_SEARCH_TIMEOUT")
+		s.result.ScanLimited, s.stop = true, true
 	}
 	return nil
 }
@@ -214,6 +218,8 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 		}
 		n += read
 	}
+	// A read that is then discarded is still charged.
+	s.bytes += len(raw)
 	if s.workspace.afterRead != nil {
 		s.workspace.afterRead()
 	}
@@ -222,7 +228,6 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 	if err != nil || !stable(before, after) || after.Nlink != 1 || unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !stable(before, current) || current.Nlink != 1 || s.scratch != nil && !scratchOpenedMatches(s.root, parent, fd, *s.scratch) {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
-	s.bytes += len(raw)
 	return raw, nil
 }
 
@@ -375,8 +380,12 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			continue
 		}
 		var listed unix.Stat_t
-		if unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
-			return refusal("WORKSPACE_RACE_DETECTED")
+		if err := unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			// A directory that cannot be entered is a gap as a whole.
+			if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) || !s.gap(refusal("WORKSPACE_RACE_DETECTED")) {
+				return traversalError(err, "WORKSPACE_RACE_DETECTED")
+			}
+			continue
 		}
 		kind := listed.Mode & unix.S_IFMT
 		if s.scratch != nil && (kind != unix.S_IFREG || listed.Nlink != 1) {
@@ -387,30 +396,153 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		switch kind {
 		case unix.S_IFDIR:
-			child, err := directory(fd, name)
-			if err != nil {
-				return err
+			if strings.EqualFold(name, ".git") {
+				s.stores = append(s.stores, searchStore{target, rules, depth + 1})
+				continue
 			}
-			opened, statErr := stat(child)
-			if statErr != nil || !stable(listed, opened) {
-				unix.Close(child)
-				return refusal("WORKSPACE_RACE_DETECTED")
+			kept := s.mark()
+			err := s.descend(fd, name, listed, target, rules, depth+1)
+			if s.gap(err) {
+				s.drop(kept)
+				continue
 			}
-			err = s.directory(child, target, rules, depth+1)
-			unix.Close(child)
 			if err != nil {
 				return err
 			}
 		case unix.S_IFREG:
 			if listed.Nlink != 1 {
+				s.result.ScanLimited = true
 				continue
 			}
-			if err := s.file(fd, name, path, false); err != nil {
+			if err := s.file(fd, name, path, false); err != nil && !s.gap(err) {
 				return err
 			}
 		}
 	}
+	if depth == 0 {
+		if err := s.searchStores(); err != nil {
+			return err
+		}
+	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// traversalError is the refusal of code for a failed look into a directory,
+// except where the account may not look: below the selected path gap passes
+// over that.
+func traversalError(err error, code string) error {
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+		return pathRefusal("target", permissionDenied)
+	}
+	return refusal(code)
+}
+
+// searchStore is a repository's own directory met by the walk.
+type searchStore struct {
+	parts []string
+	rules []searchIgnoreRule
+	depth int
+}
+
+// searchStores walks the repository stores after everything else under the
+// selected directory. They sort first by name, and their own text could fill
+// the result before the sources are read.
+func (s *searchScan) searchStores() error {
+	for next := 0; next < len(s.stores); next++ {
+		if err := s.checkpoint(); err != nil {
+			return err
+		}
+		if s.stop {
+			break
+		}
+		kept := s.mark()
+		err := s.reach(s.stores[next])
+		if s.gap(err) {
+			s.drop(kept)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reach walks one store from the root, as it is now.
+func (s *searchScan) reach(target searchStore) error {
+	last := len(target.parts) - 1
+	parent, err := walk(s.root, target.parts[:last])
+	if err != nil {
+		return err
+	}
+	defer unix.Close(parent)
+	var listed unix.Stat_t
+	if unix.Fstatat(parent, target.parts[last], &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
+		return refusal("WORKSPACE_RACE_DETECTED")
+	}
+	return s.descend(parent, target.parts[last], listed, target.parts, target.rules, target.depth)
+}
+
+// descend walks the directory that parent listed under name.
+func (s *searchScan) descend(parent int, name string, listed unix.Stat_t, target []string, rules []searchIgnoreRule, depth int) error {
+	child, err := directory(parent, name)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(child)
+	if opened, err := stat(child); err != nil || !stable(listed, opened) {
+		return refusal("WORKSPACE_RACE_DETECTED")
+	}
+	return s.directory(child, target, rules, depth)
+}
+
+// unreadable reports a file that the account cannot open, a gap in the scan.
+func (s *searchScan) unreadable(err error) bool {
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Reason != permissionDenied {
+		return false
+	}
+	s.result.ScanLimited = true
+	return true
+}
+
+// gap reports that something the walk met below the selected path cannot be
+// proven: it changed while it was read, or the account cannot open it. The
+// result then says that the scan has a gap and holds nothing from it. What a
+// request names itself is still refused, and the self-test's scratch search has
+// no gaps.
+func (s *searchScan) gap(err error) bool {
+	var failure *authority.Failure
+	if s.scratch != nil || !errors.As(err, &failure) {
+		return false
+	}
+	switch failure.Code {
+	case "WORKSPACE_RACE_DETECTED", "WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_A_FILE", "WORKSPACE_PATH_REFUSED":
+		s.result.ScanLimited = true
+		return true
+	}
+	return false
+}
+
+// searchMark is what the result held, and the stores still to search, before a
+// directory was walked.
+type searchMark struct {
+	matches, output, stores int
+	limited                 bool
+}
+
+func (s *searchScan) mark() searchMark {
+	return searchMark{len(s.result.Matches), s.output, len(s.stores), s.result.ResultLimited}
+}
+
+// drop takes back what was found since mark. Where those matches had filled the
+// result, there is room again and the walk goes on.
+func (s *searchScan) drop(mark searchMark) {
+	if s.result.ResultLimited && !mark.limited {
+		s.stop = false
+	}
+	s.result.Matches, s.output, s.result.ResultLimited = s.result.Matches[:mark.matches], mark.output, mark.limited
+	s.stores = s.stores[:mark.stores]
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {
@@ -454,7 +586,7 @@ func (s *searchScan) names(reader nameReader) ([]string, bool, error) {
 			break
 		}
 		if err != nil {
-			return nil, false, refusal("WORKSPACE_PATH_REFUSED")
+			return nil, false, traversalError(err, "WORKSPACE_PATH_REFUSED")
 		}
 	}
 	s.entries += len(names)

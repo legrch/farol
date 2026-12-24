@@ -48,13 +48,19 @@ func (s *searchScan) ignoreRules(fd int, base string, inherited []searchIgnoreRu
 		if errors.Is(err, unix.ENOENT) {
 			return rules, nil
 		}
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+		return nil, traversalError(err, "WORKSPACE_RACE_DETECTED")
 	}
 	if listed.Mode&unix.S_IFMT != unix.S_IFREG || listed.Nlink != 1 {
 		s.result.ScanLimited = true
 		return rules, nil
 	}
 	raw, err := s.readSearchBytes(fd, ".gitignore", searchIgnoreBytes, false)
+	// A file the account cannot open gives no rules. One that changed or went
+	// away while it was read tells nothing about what it covers: its directory
+	// is a gap below the selected path, and refuses from the selected one up.
+	if s.unreadable(err) {
+		return rules, nil
+	}
 	if err != nil {
 		return nil, err
 	}
