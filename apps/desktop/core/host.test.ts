@@ -524,6 +524,17 @@ describe("normal Go host startup", () => {
     await host.close();
     expect(host.backendAvailable).toBe(false);
   });
+  it("tells how its own backend ended, also once it is closed", async () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onEnded = vi.fn(() => remove);
+    Object.assign(f.client, { onEnded });
+    const host = new DesktopGoCore(f.client, () => settings);
+    await host.close();
+    const listener = vi.fn();
+    expect(host.onEnded(listener)).toBe(remove);
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith(listener);
+  });
   it.each([
     { sourceDirty: true },
     { buildId: "1".repeat(64) },
@@ -1321,6 +1332,54 @@ describe("normal host Go Settings mutation route", () => {
   });
 });
 
+// A first publication that fails ends the start. The kill of an engine that
+// does not exit by itself must not turn its refusal into something else, and a
+// publication an engine that had died never got is no refusal.
+it.each([
+  [
+    "an engine that refused it",
+    false,
+    { state: "refused", code: "computer_publication_failed" },
+  ],
+  [
+    "an engine that had died",
+    true,
+    { state: "unknown", code: "fresh_session_terminal_unconfirmed" },
+  ],
+] as const)(
+  "says what ended a publication of %s",
+  async (_name, died, expected) => {
+    let gone = false;
+    const f = transport((method, outcome) => {
+      if (method !== methods[0]) return outcome;
+      gone = died;
+      throw died
+        ? new BridgeError("unavailable", "backend_unavailable")
+        : new BridgeError("refused", "publication_refused");
+    });
+    Object.defineProperty(f.client, "verifiedContext", {
+      get: () => {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+    });
+    start.mockResolvedValueOnce(f.client);
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: true,
+    });
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        startupPurpose: "fresh",
+        previousHostDrainConfirmed: false,
+      }),
+    ).rejects.toMatchObject(expected);
+    expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  },
+);
+
 // Fresh admission has its own current-session drain, never a previous ACK.
 it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();
@@ -1342,6 +1401,33 @@ it("starts a fresh session with the qualified mutation storage", async () => {
   expect(f.closeAndObserve).toHaveBeenCalledOnce();
   expect(host.limitedSession).toBe(false);
 });
+
+it.each([
+  ["fresh", { "core.fresh.close": 16000 }],
+  [
+    undefined,
+    { "core.retirement.prepare": 16000, "core.retirement.ack": 1000 },
+  ],
+] as const)(
+  "keeps each call of the close within Quit's budget (%s)",
+  async (startupPurpose, limits) => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const host = await startDesktopGoCore({
+      ...selection,
+      ...(startupPurpose
+        ? { startupPurpose, previousHostDrainConfirmed: false }
+        : {}),
+    });
+    const now = vi.spyOn(Date, "now").mockReturnValue(1760000000000);
+    await host.close();
+    now.mockRestore();
+    for (const [method, limit] of Object.entries(limits))
+      expect(
+        f.request.mock.calls.find(([name]) => name === method)?.[2],
+      ).toMatchObject({ deadlineAtMillis: 1760000000000 + limit });
+  },
+);
 
 it("waits for the quiesced Settings poll before closing the fresh child pipe", async () => {
   const f = transport();

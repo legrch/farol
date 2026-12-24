@@ -49,7 +49,9 @@ type Options = Readonly<{
   waited?: InstanceAcknowledgement | null | "throws";
   foreign?: number | "throws";
   requestIdentity?: LaunchIdentity;
+  launchIdentity?: LaunchIdentity;
   backgroundOnly?: boolean;
+  env?: NodeJS.ProcessEnv;
 }>;
 
 function build(options: Options = {}) {
@@ -113,9 +115,6 @@ function build(options: Options = {}) {
       return true;
     }),
   };
-  const notify = vi.fn((title: string, _message: string) => {
-    log.push(`dialog:${title}`);
-  });
   const ensureWindow = vi.fn(async () => {
     log.push("ensure-window");
     if (options.openFails) throw new Error("OPEN");
@@ -166,7 +165,12 @@ function build(options: Options = {}) {
     options.requestIdentity ?? identity,
     options.backgroundOnly ?? false,
   );
+  const notify = vi.fn((title: string, _message: string) => {
+    log.push(`notify:${title}`);
+  });
   const ports: InstancePorts = {
+    dialog: { showErrorBox: notify },
+    env: options.env ?? {},
     app,
     stderr,
     desktopAdmission: {
@@ -177,7 +181,7 @@ function build(options: Options = {}) {
         return state.applying;
       },
     },
-    launchIdentity: identity,
+    launchIdentity: options.launchIdentity ?? identity,
     instanceRequest: request,
     primaryStartup: startup,
     runtimeStopping: () => state.stopping,
@@ -192,10 +196,10 @@ function build(options: Options = {}) {
     writeInstanceAcknowledgement: write,
     waitForInstanceAcknowledgement: wait,
     foreignAcknowledgementCount: foreign,
-    notify,
   };
   return {
     instance: createInstance(ports),
+    notify,
     state,
     sync,
     request,
@@ -211,7 +215,6 @@ function build(options: Options = {}) {
     foreign,
     whenReady,
     finishReady,
-    notify,
     ports,
   };
 }
@@ -544,37 +547,50 @@ describe("a second launch waiting to be acknowledged", () => {
     expect(h.foreign).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      "another build refused it",
-      { waited: acknowledgement("identity-mismatch") },
-      "Another version of Farol is running",
-    ],
-    [
-      "another build reopened",
-      { waited: acknowledgement("reopened", foreignIdentity) },
-      "Another version of Farol is running",
-    ],
-    ["nothing answered", { waited: null, foreign: 0 }, "Farol is already open"],
-    ["the wait failed", { waited: "throws" as const }, "Farol is already open"],
-  ])("says why it closed when %s", async (_case, options, title) => {
-    const h = await settle(options);
-    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
-      title,
-      expect.stringMatching(/Nothing was changed\.[\s\S]*\n\nCode: \S+$/u),
-    );
-    expect(h.log.slice(-2)).toEqual([`dialog:${title}`, "quit"]);
-  });
+  it.each([{ waited: null }, { waited: "throws" as const }])(
+    "tells the owner when the running app does not answer ($waited)",
+    async (options) => {
+      const h = await settle(options);
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        "Farol is already running",
+        "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+      );
+      expect(h.log.indexOf("notify:Farol is already running")).toBeLessThan(
+        h.log.indexOf("quit"),
+      );
+    },
+  );
 
-  // The running one is quitting or updating, or it reopened: a box would only
-  // stay in the way, of a new version too.
-  it.each([
-    ["was reopened", { waited: acknowledgement("reopened") }],
-    ["cannot take it now", { waited: acknowledgement("reopen-failed") }],
-    ["was asked to stay hidden", { waited: null, backgroundOnly: true }],
-  ])("closes without a box when the running one %s", async (_case, options) => {
-    const h = await settle(options);
-    expect(h.notify).not.toHaveBeenCalled();
+  it.each(["identity-mismatch", "reopened"] as const)(
+    "tells the owner that another version is running (%s)",
+    async (status) => {
+      const h = await settle({
+        waited: acknowledgement(status, foreignIdentity),
+      });
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        "A different version of Farol is running",
+        "Quit the running Farol first, then open this one again.",
+      );
+    },
+  );
+
+  it("shows no notice for an answered, background or unattended launch", async () => {
+    for (const options of [
+      { waited: acknowledgement("reopened") },
+      { waited: acknowledgement("reopen-failed") },
+      { waited: null, backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), env: { CI: "true" } },
+      // `task dev` may run unattended, and its allowlist drops those variables.
+      {
+        waited: null,
+        launchIdentity: { ...identity, environment: "dev" as const },
+      },
+      { waited: null, env: { FAROL_E2E: "1" } },
+    ]) {
+      const h = await settle(options);
+      expect(h.notify).not.toHaveBeenCalled();
+    }
   });
 
   it("quits exactly once and never exits hard", async () => {

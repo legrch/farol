@@ -27,7 +27,7 @@ uses `setupStep`, independently of the Settings `page` field.
 | Settings   | `general`, `appearance`, `folders`, `computer`, `connection`, `model`, `shortcuts`, `diagnostics` | `general`, `appearance`, `shortcuts`                        |
 | Setup      | `overview`, `signin`, `folders`, `connection`, `attachment`, `finish`                             | `overview`, `signin`, `folders`, `connection`, `attachment` |
 | Home views | `overview`, `work`, `attention`, `activity`, `access`                                             | Unchanged                                                   |
-| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Same set plus `unresolved-actions`, `chat-conversations`    |
+| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Same set plus `unresolved-actions`                          |
 
 Connect this Mac and Workspaces are Setup step labels, not Settings destinations. Start page
 was already absent from the Settings navigation and destination type at this

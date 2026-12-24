@@ -46,6 +46,7 @@ type liveHelperFixture struct {
 	captured  release.HelperRequest
 
 	captureErr, confirmErr, waitErr, quitErr, acquireErr, emitErr error
+	goneErr                                                       error
 	waitPanic                                                     any
 	failCheck, checks, acquired                                   int
 	checkErr                                                      error
@@ -138,6 +139,11 @@ func (a liveHelperFixtureAdmission) Wait(_ context.Context, until time.Time) err
 func (a liveHelperFixtureAdmission) Quit(context.Context) error {
 	a.f.event("quit")
 	return a.f.quitErr
+}
+func (a liveHelperFixtureAdmission) Gone(_ context.Context, until time.Time) error {
+	a.f.event("gone")
+	a.f.waitUntil = until
+	return a.f.goneErr
 }
 func (a liveHelperFixtureAdmission) Close() error { a.f.event("admission-close"); return nil }
 

@@ -53,3 +53,103 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 		t.Errorf("the last of four searches was answered after %s, past the %s the adapter waits", took, leaseAnswer)
 	}
 }
+
+// A search holds a file in memory while it runs, so the searches of every
+// session share eight places. One that finds none waits for its turn: it is
+// not refused, and a read, which takes no place, does not wait with it.
+func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	c := e.connect()
+	c.discover()
+	other := e.joins()
+	other.calls = 1000
+	other.discover()
+
+	search := func(from *connector) string {
+		return from.start("computer.workspace.search",
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+	}
+	var held []string
+	for range 8 {
+		held = append(held, search(c))
+	}
+	// The eight have their places and run for their five seconds.
+	time.Sleep(time.Second)
+	began := time.Now()
+	ninth := search(other)
+	read := other.start("computer.workspace.read", other.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	if got := data[wire.ComputerReadResponse](t, "ComputerReadResponse", other.outcome(read)); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("a read beside a waiting search was answered after %s", took)
+	}
+	if got := other.outcome(ninth); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
+		t.Fatalf("the ninth search: %s %s", got.Status, value(got.Code))
+	}
+	// Alone it would have run its five seconds from here.
+	if waited := time.Since(began); waited < 7500*time.Millisecond {
+		t.Errorf("a ninth search ran beside eight others: answered after %s", waited)
+	}
+	for _, id := range held {
+		if got := c.outcome(id); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
+			t.Fatalf("a search: %s %s", got.Status, value(got.Code))
+		}
+	}
+}
+
+// A search that waits for a place has read nothing, so the owner's Stop comes
+// before it. The Stop waits five seconds for the members to leave, which the
+// eight searches under way do; a ninth that ran after them would hold its
+// member past that, and the Stop would stay unconfirmed.
+func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	c := e.connect()
+	c.discover()
+	other := e.joins()
+	other.calls = 1000
+	other.discover()
+
+	search := func(from *connector) string {
+		return from.start("computer.workspace.search",
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+	}
+	var held []string
+	for range 8 {
+		held = append(held, search(c))
+	}
+	time.Sleep(time.Second)
+	ninth := search(other)
+	time.Sleep(1500 * time.Millisecond)
+
+	began := time.Now()
+	stop := e.start("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
+	if got := other.outcome(ninth); got.Status != "refused" || value(got.Code) != "COMPUTER_MCP_STOPPING" {
+		t.Errorf("the waiting search: %s %s", got.Status, value(got.Code))
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Errorf("the waiting search was answered %s after the Stop", took)
+	}
+	// The searches under way end at the Stop too, so both processes can leave.
+	for _, id := range held {
+		if got := c.outcome(id); got.Status != "refused" || value(got.Code) != "COMPUTER_MCP_STOPPING" {
+			t.Errorf("a search under way: %s %s", got.Status, value(got.Code))
+		}
+	}
+	other.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	// The Stop closes the wire once the last one has left, which can be before
+	// that leave is answered; a Stop that is done says it left.
+	c.start("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	if stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped", e.outcome(stop)); stopped.Status != "done" {
+		t.Errorf("the Stop: %s %s", stopped.Status, value(stopped.Code))
+	}
+}

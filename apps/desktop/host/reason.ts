@@ -184,18 +184,6 @@ export function desktopStartupFailureNotice(
   return { title, message: `${message}\n\nCode: ${code}` };
 }
 
-/** Why a second launch closed although the running Farol did not take its place. */
-export const SECOND_LAUNCH_OTHER_VERSION: StartupNotice = {
-  title: "Another version of Farol is running",
-  message:
-    "This copy of Farol did not open because a different one is already running. Nothing was changed. Quit the running Farol, then open this copy again.\n\nCode: identity-mismatch",
-};
-export const SECOND_LAUNCH_UNANSWERED: StartupNotice = {
-  title: "Farol is already open",
-  message:
-    "Farol is already open or still starting and did not answer in time, so this second launch closed. Nothing was changed. If no Farol window appears, force quit Farol and open it again.\n\nCode: unverified",
-};
-
 function outcomeUnconfirmed(error: unknown, code: string): boolean {
   return (
     (error instanceof BridgeError && error.state === "unknown") ||

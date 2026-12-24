@@ -128,6 +128,7 @@ export function createShellChrome(ports: ShellChromePorts) {
   }
 
   function showStartupSplash(): void {
+    if (startupSplash) return;
     openOwnerStartupSplash({
       windowMode: ports.windowMode,
       ownerBackgroundOnly: ports.ownerBackgroundOnly,

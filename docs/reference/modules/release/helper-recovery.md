@@ -266,6 +266,34 @@ no-replay and sticky uncertainty are the closed owners'. Offline recover
 (`relaunch: false`, which has no production caller), a closed predecessor and a
 request without an install location refuse before any IO.
 
+A relaunch request that ends after the ACK with the installation as it was gets
+its app back. An attempt that asked for neither an exchange nor a launch (a
+journal write on a full disk, a `ps` that timed out, a preflight that changed its
+mind), or only for an exchange that was certainly refused, such as
+`exchange_unsupported`, opens the installed app once: the source of an apply with
+the hint phase `rollback_completed`, the target of a rollback with `completed`.
+It does so only on certainty: the wait saw the process gone, or signal zero
+answers ESRCH later (an app slower to quit than `waitSeconds` is asked about
+until 180 s before the original bound, which leaves room for the lease, the
+digest and the open); the promotion lease and the Quit observation succeed; a
+custody check passes right before the open; and the slot's tree digest is the
+expected build's. It
+reads and writes no journal, so startup settles the operation as after any
+interrupted helper, and it leaves the terminal outcome unchanged.
+
+This one launch is `/usr/bin/open -n`. The LaunchServices root of the desktop
+still runs at that moment, from the bundle in the slot, because it waits for this
+helper; without `-n` `open` may count it as the running app, only activate it,
+drop the arguments and return zero. A second start of the root from the same slot
+neither refuses nor hands over: it holds no lock and starts its own Electron, and
+Electron's single-instance lock and the promotion lease keep a second app out. A frame that
+could not be sent, a failed Quit, a custody check that fails right after the
+exit or right before the open, a panic while waiting for the exit, a recover
+request, a launch that was asked for and an exchange that happened or may have
+happened open nothing. A panic inside the execution before an exchange, or a
+custody check that fails during it, does not stop the reopening by itself:
+custody and the digest are checked again before the open.
+
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
 identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `recovery.Policies` adapts `recovery.ObserveCaptured`
@@ -278,16 +306,16 @@ rollback gets no post-Quit reconcile: its preflight phase set plus `Readiness.Re
 matches Python.
 
 Relaunch follows `update_helper.py` run() (1382-1403) through the existing
-`Milestone.Execute`: only a verified apply or recovery launches. After `verified` it verifies the
+`Milestone.Execute`. After `verified` it verifies the
 permanent installed slot, journals `launch_requested`, measures
 this helper process, builds the hint with phase `completed` and this helper's own pid
 and start, and opens the image once with `/usr/bin/open`, following the Sparkle and
 Squirrel.Mac model the owner chose (`relaunch-image-verification.md`). A zero exit
 journals `completed`; a clean nonzero launch is `launch_failed` (exit 70, phase
 `launch_requested`). The helper's open result does not prove a new GUI primary;
-native installed acceptance must observe it. A rollback that asks for relaunch
-settles `rolled_back` and never launches, exactly as Python (the desktop's Roll back
-button sends it). The live helper alone supplies the launch capabilities
+native installed acceptance must observe it. A relaunch request that settles
+`rolled_back` journals `rollback_launch_requested`, opens the restored source in
+the permanent slot and journals `rollback_completed`. The live helper alone supplies the launch capabilities
 (`RelaunchArguments` from the bound protocol, `MeasureSelf` over the native probe and
 the process-wait policy, joined before return); the closed helper supplies none and
 still refuses relaunch. A timeout or other unknown outcome of `open` keeps the
@@ -310,7 +338,10 @@ tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/u
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
-run. The former private capture witness no longer covers this path.
+run. The former private capture witness no longer covers this path. Also not
+covered: that the `open -n` of a reopening starts a new process with the hint
+while the root of the same bundle runs. The case is in the opt-in
+`TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then

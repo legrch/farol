@@ -1,3 +1,4 @@
+import type { Dialog } from "electron";
 import {
   acknowledgementFailureCode,
   decideSecondInstance,
@@ -10,11 +11,8 @@ import {
   type writeInstanceAcknowledgement,
 } from "./peer";
 import { containWindowOpenFailure } from "../window/policy";
+import { startupNoticeAllowed } from "./reason";
 import { primaryStartupReady, type PrimaryStartup } from "./single";
-import {
-  SECOND_LAUNCH_OTHER_VERSION,
-  SECOND_LAUNCH_UNANSWERED,
-} from "./reason";
 import type { DesktopAdmission } from "./admission";
 
 // The single-instance host: what the primary does when a second launch reaches
@@ -69,8 +67,8 @@ export type InstancePorts = Readonly<{
   writeInstanceAcknowledgement: typeof writeInstanceAcknowledgement;
   waitForInstanceAcknowledgement: typeof waitForInstanceAcknowledgement;
   foreignAcknowledgementCount: typeof foreignAcknowledgementCount;
-  /** The native error box; absent for a launch nobody is watching. */
-  notify?: (title: string, message: string) => void;
+  dialog: Pick<Dialog, "showErrorBox">;
+  env: NodeJS.ProcessEnv;
 }>;
 
 export function createInstance(ports: InstancePorts) {
@@ -91,7 +89,8 @@ export function createInstance(ports: InstancePorts) {
     writeInstanceAcknowledgement,
     waitForInstanceAcknowledgement,
     foreignAcknowledgementCount,
-    notify,
+    dialog,
+    env,
   } = ports;
 
   function isPrimaryReady(): boolean {
@@ -186,15 +185,29 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
-  // Without it a launch that opens nothing ends in silence. A hidden launch
-  // stays hidden.
-  function say(notice: Readonly<{ title: string; message: string }>): void {
-    if (instanceRequest.backgroundOnly) return;
+  // A launch opened by hand that leaves without a window says why. Never in
+  // Dev: its launcher's allowlist drops the variables that mark a launch as
+  // unattended, and a modal box would hang it.
+  function tell(title: string, message: string): void {
+    if (
+      instanceRequest.backgroundOnly ||
+      launchIdentity.environment === "dev" ||
+      !startupNoticeAllowed(env)
+    )
+      return;
     try {
-      notify?.(notice.title, notice.message);
+      dialog.showErrorBox(title, message);
     } catch {
-      // stderr already says it; the quit still follows.
+      // The result line is already written; the quit below still happens.
     }
+  }
+
+  // A primary still being admitted, for minutes after an update, answers no one.
+  function unanswered(): void {
+    tell(
+      "Farol is already running",
+      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+    );
   }
 
   // A launch that did not get the lock waits for the primary's acknowledgement
@@ -229,13 +242,16 @@ export function createInstance(ports: InstancePorts) {
             stderr.write(
               `${secondInstanceAcknowledgementPrefix}${foreign === 0 ? "absent" : `foreign:${foreign}`}\n`,
             );
+            unanswered();
+          } else if (acknowledgement.status !== "reopen-failed") {
+            // Another build, whether it refused or reopened. A running Farol
+            // that answers "reopen-failed" is quitting, updating or failing to
+            // open its window: a box would only stay in the way.
+            tell(
+              "A different version of Farol is running",
+              "Quit the running Farol first, then open this one again.",
+            );
           }
-          // A running Farol that answers "reopen-failed" is quitting, updating
-          // or failing to open its window: a box here would only stay in the
-          // way, of a new version too.
-          if (acknowledgement === null) say(SECOND_LAUNCH_UNANSWERED);
-          else if (acknowledgement.status !== "reopen-failed")
-            say(SECOND_LAUNCH_OTHER_VERSION);
           app.quit();
           return;
         }
@@ -247,7 +263,7 @@ export function createInstance(ports: InstancePorts) {
       })
       .catch(() => {
         stderr.write(`${secondInstanceResultPrefix}unverified\n`);
-        say(SECOND_LAUNCH_UNANSWERED);
+        unanswered();
         app.quit();
       });
   }

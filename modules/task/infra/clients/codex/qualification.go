@@ -21,7 +21,29 @@ type FollowupQualification struct {
 }
 
 func (q FollowupQualification) valid(s Selection) bool {
-	w := q.Witness
-	return q.Selection == s && w.Kind == FollowupSchemaKind && w.Protocol == s.Protocol &&
+	return q.Selection == s && q.Witness.covers(s, FollowupSchemaKind)
+}
+
+// covers holds for a witness of this kind over the selected baseline schema.
+// The baseline digest itself never stands in for the independent one.
+func (w FollowupSchemaWitness) covers(s Selection, kind string) bool {
+	return w.Kind == kind && w.Protocol == s.Protocol &&
 		w.BaseSchemaSHA256 == s.SchemaSHA256 && digest.Valid(w.SchemaSHA256) && w.SchemaSHA256 != s.SchemaSHA256
+}
+
+// InterruptSchemaKind names the independent source witness of turn/interrupt.
+// Neither the create/status digest nor the follow-up one stands for it.
+const InterruptSchemaKind = "codex-interrupt-schema/v1"
+
+type InterruptSchemaWitness FollowupSchemaWitness
+
+// InterruptQualification is supplied only by trusted composition and is bound
+// like FollowupQualification. Zero leaves Cancel unsupported.
+type InterruptQualification struct {
+	Selection Selection
+	Witness   InterruptSchemaWitness
+}
+
+func (q InterruptQualification) valid(s Selection) bool {
+	return q.Selection == s && FollowupSchemaWitness(q.Witness).covers(s, InterruptSchemaKind)
 }

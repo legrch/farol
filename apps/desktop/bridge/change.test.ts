@@ -691,3 +691,28 @@ it("keeps the Read only explanation only on Go's own refused authority codes", a
   ).bridge.write(input, "operation", call);
   expect(invented.status).toBe("unknown");
 });
+
+it.each(["write", "edit", "remove"] as const)(
+  "calls a repeated %s that is still in flight unknown, never refused",
+  async (kind) => {
+    const { bridge, request } = setup();
+    // What SocketConnectorClient throws for a repeat of a pending operation.
+    request.mockRejectedValueOnce(
+      new BridgeError("refused", "duplicate_operation_id"),
+    );
+    const { content: _content, ...file } = input;
+    const repeat = {
+      write: () => bridge.write(input, "operation", call),
+      edit: () => bridge.edit(editInput, "operation", call),
+      remove: () =>
+        bridge.remove({ ...file, expectedSHA256: hash }, "operation", call),
+    }[kind];
+    await expect(repeat()).resolves.toMatchObject({
+      status: "unknown",
+      code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+      operationId: "operation",
+      retry: "never",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);

@@ -2376,14 +2376,15 @@ it.each([
       for (let n = 0; n < 32; n++) {
         outcomes.push(
           f.client
-            .request(methods[0]!, {}, { id: `ordinary-${n}` })
+            // Two of them, since one alone may have sixteen calls out.
+            .request(methods[n % 2]!, {}, { id: `ordinary-${n}` })
             .catch((error: unknown) => error),
         );
         ordinary.push(f.calls.at(-1)!);
       }
-      expect(ordinary.every((request) => request.method === methods[0])).toBe(
-        true,
-      );
+      expect(
+        ordinary.every((request, n) => request.method === methods[n % 2]),
+      ).toBe(true);
       expect(new Set(ordinary.map((request) => request.id)).size).toBe(32);
     };
     try {
@@ -2399,7 +2400,7 @@ it.each([
       }
       const sent = f.calls.length;
       await expect(
-        f.client.request(methods[0]!, {}, { id: "ordinary-overflow" }),
+        f.client.request(methods[2]!, {}, { id: "ordinary-overflow" }),
       ).rejects.toBeInstanceOf(RequestNotSentError);
       for (const selected of ["health", "polling"] as const)
         await expect(
@@ -2524,3 +2525,83 @@ it("does not accept a duplicate original late diagnostic after consuming its cor
     await f.client.close();
   }
 });
+
+const handoffReads = [
+  "task.handoff.catalogue",
+  "task.handoff.list",
+  "task.handoff.status",
+  "task.handoff.result",
+  "task.handoff.operation",
+];
+const handoffEffects = [
+  "task.handoff.create",
+  "task.handoff.message",
+  "task.handoff.continue",
+  "task.handoff.stop",
+];
+function handoffIdentity(
+  names: readonly string[] = [...handoffReads, ...handoffEffects],
+): Identity {
+  return {
+    ...identity(),
+    capabilities: [...identity().capabilities, ...names],
+  };
+}
+
+// The handshake itself refuses a name given twice.
+it.each([...handoffReads, ...handoffEffects])(
+  "sends %s only where the identity names it once, an effect only beside every read",
+  async (method) => {
+    const effect = handoffEffects.includes(method);
+    const all = [...handoffReads, ...handoffEffects];
+    for (const names of [
+      [],
+      all.filter((name) => name !== method),
+      ...(effect
+        ? handoffReads.map((read) => all.filter((n) => n !== read))
+        : []),
+    ]) {
+      const f = await ready(handoffIdentity(names));
+      await expect(
+        f.client.request(method, {}, effect ? { operationId: "original" } : {}),
+      ).rejects.toMatchObject(
+        error("unsupported", "connector_method_unsupported"),
+      );
+      expect(f.socket.writes).toHaveLength(2);
+      expect(f.client.hasUnresolvedEffect).toBe(false);
+    }
+  },
+);
+
+it("sends the handoff reads alone where no effect is named", async () => {
+  const f = await ready(handoffIdentity(handoffReads));
+  const pending = f.client.request("task.handoff.list", {}, { id: "list" });
+  expect(requestAt(f.socket).method).toBe("task.handoff.list");
+  expect(requestAt(f.socket).params).not.toHaveProperty("operationId");
+  f.socket.receive(response("list"));
+  await expect(pending).resolves.toMatchObject({ status: "ok" });
+});
+
+it.each(handoffEffects)(
+  "carries %s with its operation id and remembers a lost answer",
+  async (method) => {
+    const f = await ready(handoffIdentity());
+    await expect(f.client.request(method, {})).rejects.toMatchObject(
+      error("refused", "connector_operation_id_required"),
+    );
+    const pending = f.client.request(method, {}, { operationId: "original" });
+    expect(requestAt(f.socket)).toMatchObject({
+      method,
+      params: { context, operationId: "original" },
+    });
+    const rejected = expect(pending).rejects.toMatchObject({
+      state: "unknown",
+    });
+    f.socket.emit("end");
+    await rejected;
+    expect(f.client.hasUnresolvedEffect).toBe(true);
+    expect(f.client.terminal).toMatchObject({ submittedEffectCount: 1 });
+    expect(f.factory).toHaveBeenCalledTimes(1);
+    expect(f.socket.writes).toHaveLength(3);
+  },
+);

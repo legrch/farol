@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { stopRowCause } from "./actions";
 import { operationSources, operationOutcomes } from "./operations-contract";
 import {
   activityCategory,
@@ -186,7 +187,9 @@ export function OperationsActivity({
       {row.outcome === "unknown" && (
         <>
           <p>
-            The recorded outcome remains unconfirmed. Do not repeat the action.
+            {row.kind === "connection.stop"
+              ? stopRowCause(snapshot.activity, row)
+              : "The recorded outcome remains unconfirmed. Do not repeat the action."}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>
             Review unresolved actions

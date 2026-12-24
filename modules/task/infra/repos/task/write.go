@@ -85,6 +85,14 @@ func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) err
 	if op == nil || op.Settled {
 		return task.ErrState
 	}
+	current, err := r.Read(ctx, o.taskID)
+	if err != nil {
+		return err
+	}
+	if current == nil {
+		r.Fence()
+		return task.ErrUnknown
+	}
 	version, err := r.begin(false, false, false)
 	if err != nil {
 		return err
@@ -93,7 +101,10 @@ func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) err
 		r.Fence()
 		return err
 	}
-	r.published(version, task.AdmissionActive, false)
+	// A stop, or a revoke while the operation is pending, has ended the
+	// admission: the route returns to that state. Left unavailable until Finish,
+	// it would refuse the turn's end, which may follow this acknowledgement.
+	r.published(version, current.Task.Admission.State, false)
 	return nil
 }
 func (r *Route) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {

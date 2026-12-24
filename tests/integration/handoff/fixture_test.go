@@ -17,11 +17,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -97,6 +97,7 @@ type fixture struct {
 	server    *appServer
 	selection codex.Selection
 	followup  codex.FollowupQualification
+	interrupt codex.InterruptQualification
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -142,54 +143,58 @@ func newFixture(t *testing.T) *fixture {
 		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "on-request",
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 	}
-	return &fixture{server: server, selection: selection, followup: codex.FollowupQualification{Selection: selection,
-		Witness: codex.FollowupSchemaWitness{Kind: codex.FollowupSchemaKind, Protocol: selection.Protocol,
-			BaseSchemaSHA256: selection.SchemaSHA256, SchemaSHA256: strings.Repeat("e", 64)}}}
+	witness := func(kind, digest string) codex.FollowupSchemaWitness {
+		return codex.FollowupSchemaWitness{Kind: kind, Protocol: selection.Protocol,
+			BaseSchemaSHA256: selection.SchemaSHA256, SchemaSHA256: strings.Repeat(digest, 64)}
+	}
+	return &fixture{server: server, selection: selection,
+		followup: codex.FollowupQualification{Selection: selection, Witness: witness(codex.FollowupSchemaKind, "e")},
+		interrupt: codex.InterruptQualification{Selection: selection,
+			Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind, "f"))}}
 }
 
-// boundary counts what the client asks of the real native boundary.
-type boundary struct {
-	codex.Boundary
-	verified, launched atomic.Int32
+// install gives the fixture its own executable, a copy of the stand-in proxy, and
+// leaves it alone for longer than a boundary waits before it rests on a file.
+func (f *fixture) install(t *testing.T) {
+	t.Helper()
+	data, err := os.ReadFile(f.selection.ExecutablePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(f.selection.ScratchRoot), "codex")
+	if err := os.WriteFile(path, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f.selection.ExecutablePath = path
+	f.followup.Selection, f.interrupt.Selection = f.selection, f.selection
+	time.Sleep(2500 * time.Millisecond)
 }
-
-func (b *boundary) Verify(ctx context.Context, s codex.Selection) error {
-	b.verified.Add(1)
-	return b.Boundary.Verify(ctx, s)
-}
-
-func (b *boundary) Launch(ctx context.Context, s codex.Selection) (codex.Process, error) {
-	b.launched.Add(1)
-	return b.Boundary.Launch(ctx, s)
-}
-
-// verifications is every time the executable was hashed: a launch verifies once
-// more inside the native boundary.
-func (b *boundary) verifications() int { return int(b.verified.Load() + b.launched.Load()) }
 
 // client is one engine's connection to the host. Its Close proves that the proxy
-// it started has exited. It is granted as an engine grants it: a selection
-// authority verifies the host again on every check, so the count includes those.
-// The journal and parent checks of an engine are absent.
-func (f *fixture) client(t *testing.T) (*codex.Client, *boundary) {
+// it started has exited. It is composed as boot composes one: the grant's check
+// and the client come from container.SelectedCodex, and a selection authority
+// verifies the host again on every check. The journal and parent checks of an
+// engine are absent.
+func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	t.Helper()
-	native := &boundary{Boundary: codex.NativeBoundary()}
 	s := f.selection
+	read, native := container.SelectedCodex(s.Binding.HostID)
 	published := codex.AuthoritySnapshot{State: codex.AuthorityReady, Selection: s, Approved: true, Access: codex.WorkspaceWrite,
 		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
-		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup,
+		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: native, Now: time.Now,
+	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier, Now: read.Now,
 		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := codex.New(codex.Options{Selection: s, Followup: f.followup, Boundary: native, Now: time.Now, Recheck: authority.Recheck,
-		RecheckDispatch: func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) }})
+	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt}, authority.Recheck,
+		func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) })
 	if err != nil {
 		t.Fatal(err)
 	}
+	client := codex.ProfileClient(handle)
 	t.Cleanup(func() { stop(t, client) })
 	return client, native
 }

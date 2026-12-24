@@ -4,6 +4,7 @@ import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
 import { BridgeError, RequestNotSentError } from "./client.ts";
 import { connectorProcessMethods } from "./process.ts";
+import { handoffOffered, type HandoffMethod } from "./handoff.ts";
 import { Decoder, frame } from "./frame.ts";
 import { leaseAnswerMillis, queuedAnswerMillis } from "./lane.ts";
 import {
@@ -125,6 +126,10 @@ const effectMethods = new Set([
   "computer.workspace.remove",
   "computer.process.start",
   "computer.process.cancel",
+  "task.handoff.create",
+  "task.handoff.message",
+  "task.handoff.continue",
+  "task.handoff.stop",
 ]);
 const validTimeout = (value: number): boolean =>
   Number.isFinite(value) && value > 0 && value <= 30000;
@@ -259,13 +264,19 @@ export class SocketConnectorClient {
     const effect = effectMethods.has(method);
     const processMethod = connectorProcessMethods.includes(method);
     const selectedRead = method === "task.codex.selected.read";
+    const handoff = method.startsWith("task.handoff.");
     if (
       (!workspaceMethods.has(method) &&
         !memberMethods.has(method) &&
         !logMethods.has(method) &&
         !effect &&
         !processMethod &&
-        !selectedRead) ||
+        !selectedRead &&
+        !handoff) ||
+      (handoff &&
+        !handoffOffered(this.identity?.capabilities ?? [])?.has(
+          method as HandoffMethod,
+        )) ||
       (processMethod &&
         !connectorProcessMethods.every(
           (candidate) =>

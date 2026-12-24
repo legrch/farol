@@ -68,7 +68,7 @@ describe("connection check replies", () => {
     const o = fixture(observed);
     await expect(o.bridge.observe("check")).resolves.toEqual(observed);
     expect(o.request.mock.calls[0]![2]).not.toHaveProperty("operationId");
-    expect(o.request.mock.calls[0]![2]?.timeoutMs).toBe(5_000);
+    expect(o.request.mock.calls[0]![2]?.timeoutMs).toBe(15_000);
   });
 
   it.each([

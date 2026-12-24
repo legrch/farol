@@ -13,6 +13,9 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -20,7 +23,52 @@ import (
 type nativeBoundary struct {
 	mu         sync.Mutex
 	identities map[string]string
+	read       *reading
 }
+
+// measurement is the executable as it was last read in full.
+type measurement struct {
+	path, digest string
+	stamp        gitMetadataStamp
+}
+
+// reading holds the latest measurement and counts the full reads. The boundaries
+// that one composition made share it, and nothing else passes between them.
+type reading struct {
+	mu    sync.Mutex
+	last  measurement
+	count int
+}
+
+func (r *reading) holds(m measurement) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last == m
+}
+
+// begin forgets the last measurement: a read that is refused leaves none.
+func (r *reading) begin() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last, r.count = measurement{}, r.count+1
+}
+
+func (r *reading) keep(m measurement) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last = m
+}
+
+func (r *reading) reads() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.count
+}
+
+// settled is how long a file must have been left alone before its stamp can
+// stand for its bytes: a file clock is coarse, so a write that follows another
+// closely can keep the same times.
+const settled = 2 * time.Second
 
 // NativeBoundary implements the actual filesystem/Git/proxy boundary on
 // Darwin, and on Linux, which is a test target. Lstat, symlink resolution,
@@ -28,7 +76,18 @@ type nativeBoundary struct {
 // child and its observed Wait mean the same on both; only childPath differs.
 // Construction is inert. Verify/Launch are opt-in host operations; hermetic
 // tests never call them. It has no installed-profile/auth/discovery reads.
-func NativeBoundary() Boundary { return &nativeBoundary{identities: map[string]string{}} }
+func NativeBoundary() Boundary {
+	boundary, _ := nativeBoundaries()
+	return boundary()
+}
+
+// nativeBoundaries makes boundaries that share what they have read of an
+// executable, and counts the full reads among them. Each still holds its own
+// account of the socket, scratch and executable it has seen.
+func nativeBoundaries() (func() Boundary, func() int) {
+	shared := &reading{}
+	return func() Boundary { return &nativeBoundary{identities: map[string]string{}, read: shared} }, shared.reads
+}
 
 func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
 	if !canonical(p) {
@@ -49,6 +108,12 @@ func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
 	return st, native, nil
 }
 func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
+	return b.verify(ctx, s, false)
+}
+
+// verify checks the whole selection. running says that the executable's bytes
+// are about to run.
+func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) error {
 	if ctx.Err() != nil || !s.valid() {
 		return task.ErrUnavailable
 	}
@@ -83,6 +148,47 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 		return task.ErrIdentity
 	}
 	identities["executable"] = identity(n)
+	// A changed executable can act only by being started, so its bytes are read
+	// in full when they are about to run. Any other verification asks whether
+	// the name still leads to the unchanged file that was read, and reads it
+	// again when that cannot be shown.
+	if running || !b.covers(s) {
+		if err := b.measure(ctx, s, st); err != nil {
+			return err
+		}
+	}
+	// Hashing takes a while; the directory the client starts in is checked again.
+	if again, err := scratchIdentity(s); err != nil || again != identities["scratch"] {
+		return task.ErrIdentity
+	}
+	for key, id := range identities {
+		if existing, ok := b.identities[key]; ok && existing != id {
+			return task.ErrIdentity
+		}
+	}
+	if ctx.Err() != nil {
+		return task.ErrUnavailable
+	}
+	b.identities = identities
+	return nil
+}
+
+// covers holds while the selected name leads to the very file that was read,
+// with the same size, mode, owner, links, modification and change time. A write,
+// a rename, a change of mode or new times set with utimes move the change time,
+// which a user cannot set back. A store through a writable shared mapping may
+// move no time until the mapping goes away: it stays unseen until then, or until
+// the next start reads the file in full.
+func (b *nativeBoundary) covers(s Selection) bool {
+	var named unix.Stat_t
+	return unix.Lstat(s.ExecutablePath, &named) == nil &&
+		b.read.holds(measurement{s.ExecutablePath, s.ExecutableSHA256, gitMetadataIdentity(named)})
+}
+
+// measure reads the executable that st describes through one descriptor. What it
+// read is kept only if the file had settled and did not change during the read.
+func (b *nativeBoundary) measure(ctx context.Context, s Selection, st os.FileInfo) error {
+	b.read.begin()
 	f, err := os.Open(s.ExecutablePath)
 	if err != nil {
 		return task.ErrIdentity
@@ -90,6 +196,11 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(st, opened) {
+		return task.ErrIdentity
+	}
+	began := time.Now()
+	var before, after unix.Stat_t
+	if unix.Fstat(int(f.Fd()), &before) != nil {
 		return task.ErrIdentity
 	}
 	h := sha256.New()
@@ -115,23 +226,17 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	if written != st.Size() || hex.EncodeToString(h.Sum(nil)) != s.ExecutableSHA256 {
 		return task.ErrIdentity
 	}
-	after, _, err := metadata(s.ExecutablePath)
-	if err != nil || !os.SameFile(st, after) || after.Size() != st.Size() || after.ModTime() != st.ModTime() || after.Mode() != st.Mode() {
+	named, _, err := metadata(s.ExecutablePath)
+	if err != nil || !os.SameFile(st, named) || named.Size() != st.Size() || named.ModTime() != st.ModTime() || named.Mode() != st.Mode() {
 		return task.ErrIdentity
 	}
-	// Hashing takes a while; the directory the client starts in is checked again.
-	if again, err := scratchIdentity(s); err != nil || again != identities["scratch"] {
+	stamp := gitMetadataIdentity(before)
+	if unix.Fstat(int(f.Fd()), &after) != nil || gitMetadataIdentity(after) != stamp {
 		return task.ErrIdentity
 	}
-	for key, id := range identities {
-		if existing, ok := b.identities[key]; ok && existing != id {
-			return task.ErrIdentity
-		}
+	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
+		b.read.keep(measurement{s.ExecutablePath, s.ExecutableSHA256, stamp})
 	}
-	if ctx.Err() != nil {
-		return task.ErrUnavailable
-	}
-	b.identities = identities
 	return nil
 }
 
@@ -162,7 +267,7 @@ type nativeProcess struct {
 }
 
 func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, error) {
-	if err := b.Verify(ctx, s); err != nil {
+	if err := b.verify(ctx, s, true); err != nil {
 		return nil, err
 	}
 	if ctx.Err() != nil {

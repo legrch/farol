@@ -66,7 +66,7 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	if r == nil {
 		return ledger.Entry{Missing: true}
 	}
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled)}
+	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.attempt.Earlier()}
 }
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
 func (h mutationHeld) Finish(id string, o ledger.Outcome) {

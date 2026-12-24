@@ -454,6 +454,36 @@ describe("Setup Folders page", () => {
     },
   );
 
+  it.each(["a lost reply", "a facade that threw"])(
+    "frees every folder control once a second Stop is confirmed after %s",
+    async (loss) => {
+      const h = await folders();
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop" && loss === "a lost reply")
+          throw Error("scripted lost stop");
+        return { ok: true, snapshot: h.configuration() };
+      });
+      if (loss !== "a lost reply")
+        vi.spyOn(h.c, "configure").mockRejectedValueOnce(
+          Error("scripted lost receipt"),
+        );
+      const controls = () => [
+        h.button("Re-check") ?? h.button("Check access"),
+        h.button("Remove project"),
+        h.button("+ Add workspace"),
+      ];
+      await h.click("Re-check");
+      await vi.waitFor(() =>
+        expect(controls().map((b) => b!.disabled)).toEqual([true, true, true]),
+      );
+      h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+      await h.navigate("connection");
+      await h.click("Disconnect");
+      await h.navigate("folders");
+      expect(controls().map((b) => b!.disabled)).toEqual([false, false, false]);
+    },
+  );
+
   it("says that a stop was not confirmed", async () => {
     const value = quiet();
     value.setup.computer.outcomeUnknown = true;
@@ -579,11 +609,11 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     return { h, workspaceId, delivered, allowed, acknowledge };
   }
 
-  it("fences everything until the result is delivered", async () => {
+  it("fences all but the Stop until the result is delivered, because the owner's Stop always goes to Go", async () => {
     const e = await unconfirmed("checking");
     expect(e.h.c.getSnapshot().workspaceEditDelivery).toBe(operationId);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("asks nothing once it is delivered, and nothing after a passed check", async () => {
@@ -631,13 +661,13 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     });
   });
 
-  it("keeps the fence over a lost acknowledgement", async () => {
+  it("keeps the fence over a lost acknowledgement, but not on the Stop, which always goes to Go", async () => {
     const e = await unconfirmed("checking");
     await e.acknowledge(true);
     await e.h.publish(e.delivered);
     expect(e.h.host.textContent).toContain(fenced);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("keeps the fence when the edit left the document unacknowledged", async () => {

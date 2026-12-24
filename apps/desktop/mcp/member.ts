@@ -41,8 +41,13 @@ export class ConnectorMember {
     return member;
   }
 
-  private async call(method: string, body: Json, timeoutMs = 10_000) {
-    const out = await this.client.request(method, body, { timeoutMs });
+  // Without a deadline of its own a call takes the connector stream's.
+  private async call(method: string, body: Json, timeoutMs?: number) {
+    const out = await this.client.request(
+      method,
+      body,
+      timeoutMs === undefined ? {} : { timeoutMs },
+    );
     if (out.status !== "ok")
       throw new BridgeError(
         out.status,

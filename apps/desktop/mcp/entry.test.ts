@@ -294,6 +294,16 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 it.each([false, true])(
+  "offers a coding tool only where the handshake names its method: %s",
+  async (named) => {
+    ports.capabilities = named ? ["task.handoff.catalogue"] : [];
+    await runGoComputerMcp("/private/tmp/farol-runtime-fixture/launch.json");
+    expect(
+      ports.toolNames.filter((name) => name.startsWith("coding_")),
+    ).toEqual(named ? ["coding_project_list"] : []);
+  },
+);
+it.each([false, true])(
   "gates status on the completed endpoint handshake: %s",
   async (supported) => {
     ports.capabilities = supported

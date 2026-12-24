@@ -64,3 +64,23 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 		t.Fatal("read failure not reported")
 	}
 }
+
+// Another journal than the filesystem one lists nothing, and says so.
+func TestProfileListsOnlyAJournalThatCan(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	filesystemLaunch(t, j, task.Codex)
+	var profile repo.ProfileJournal = &Profile{Journal: j}
+	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	if op, err := profile.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Intent.TaskID != "task" {
+		t.Fatal(op, err)
+	}
+	if v, err := profile.Read(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID != "task" {
+		t.Fatal(v, err)
+	}
+	bare := &Profile{Journal: struct{ repo.AdmissionJournal }{j}}
+	if rows, err := bare.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal(rows, err)
+	}
+}

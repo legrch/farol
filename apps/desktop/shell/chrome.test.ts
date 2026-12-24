@@ -216,6 +216,20 @@ describe("shell chrome", () => {
     expect(log).toEqual(["splash:Farol title", "splash:close"]);
   });
 
+  it("keeps one splash when asked again, and shows a new one once closed", () => {
+    const { chrome, log } = fixture();
+    chrome.showStartupSplash();
+    chrome.showStartupSplash();
+    expect(log).toEqual(["splash:Farol title"]);
+    chrome.closeStartupSplash();
+    chrome.showStartupSplash();
+    expect(log).toEqual([
+      "splash:Farol title",
+      "splash:close",
+      "splash:Farol title",
+    ]);
+  });
+
   it("shows no splash in the E2E lane, read when asked", () => {
     const { chrome, log, state } = fixture();
     state.env.FAROL_E2E = "1";

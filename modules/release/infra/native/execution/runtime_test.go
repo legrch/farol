@@ -1115,7 +1115,12 @@ func newLifecycleFixtureWithExecutable(t *testing.T, base *compositionFixture, e
 func (f *lifecycleFixture) input(t *testing.T, action string) []byte {
 	t.Helper()
 	f.config.Request.Action, f.owner.request.Action = action, action
-	r := f.config.Request
+	return requestWire(t, f.config.Request)
+}
+
+// requestWire is the request as the desktop writes it, checked to parse back.
+func requestWire(t *testing.T, r release.HelperRequest) []byte {
+	t.Helper()
 	build := func(b release.HelperBuild) map[string]any {
 		return map[string]any{"digest": b.Digest, "version": b.Version, "buildId": b.BuildID}
 	}

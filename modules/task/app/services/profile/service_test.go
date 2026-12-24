@@ -153,6 +153,8 @@ type fixture struct {
 	onRead     func()
 	parentErr  error
 	unreadable bool
+	found      *repo.Operation
+	lookupErr  error
 	asked      task.Action
 	onParent   func()
 
@@ -181,6 +183,16 @@ func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
 	return &fixtureOwner{f: f, id: id}, nil
 }
 func (f *fixture) Unreadable() bool { return f.unreadable }
+func (f *fixture) List(context.Context) ([]repo.ProfileTask, error) {
+	return nil, task.ErrUnavailable
+}
+func (f *fixture) Lookup(context.Context, string) (*repo.Operation, error) {
+	f.log("journal")
+	return f.found, f.lookupErr
+}
+func (f *fixture) Read(context.Context, string) (*repo.Snapshot, error) {
+	return nil, task.ErrUnavailable
+}
 func (f *fixture) Close() error {
 	f.events = append(f.events, "journal")
 	if f.onJournal != nil {

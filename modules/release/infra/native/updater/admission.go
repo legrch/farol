@@ -140,6 +140,7 @@ type predecessor interface {
 	ConfirmIdentity(context.Context) error
 	CheckMarker(context.Context) error
 	WaitExit(context.Context, time.Time) error
+	AwaitAbsent(context.Context, time.Time) error
 	CheckUpdateStopped(context.Context) error
 	ObserveUpdateQuit(context.Context) (string, error)
 }
@@ -254,6 +255,13 @@ func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
 		return fail(false)
 	}
 	return a.live.WaitExit(ctx, until)
+}
+
+func (a *liveAdmission) Gone(ctx context.Context, until time.Time) error {
+	if a.phase.Load() != phaseMarked {
+		return fail(false)
+	}
+	return a.live.AwaitAbsent(ctx, until)
 }
 
 func (a *liveAdmission) Quit(ctx context.Context) error {
