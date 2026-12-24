@@ -160,6 +160,7 @@ func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDis
 	if err = s.restoreConnectionChecks(); err != nil {
 		return fail(err)
 	}
+	d.sweep()
 	return s, nil
 }
 func (s *Store) check(ctx context.Context) error {

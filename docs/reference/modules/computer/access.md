@@ -40,6 +40,11 @@ the core wrote the settings document and the launch root's lifecycle markers. Th
 new store holds nothing; what is served from then on is what the settings
 document says, and what only the lost files restricted is gone with them.
 
+Every other write of the store makes its file under a private name too
+(`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
+next opening, alone under the lock, removes the private files of exactly those
+names. Anything else stays, for the chat recovery's exact inventory to refuse.
+
 A profile an earlier release already left broken is not repaired: a store cut
 short at its own name, or anything the desktop does not know beside a missing
 store (a Finder `.DS_Store` included), stays refused.
