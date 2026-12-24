@@ -244,6 +244,9 @@ function validateSelection(selection) {
   );
 }
 
+// The engine of newer candidates lives in this folder, of older ones at the
+// root. Its paths below are written from the engine's root.
+const ENGINE_FOLDER = "apps/engine";
 // The live helper's protocol capability, per source layout. The tokens are
 // the live request subset and the waiting_for_exit frame.
 const LIVE_HELPER_TOKENS = [
@@ -375,18 +378,26 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
     build.buildId,
   ])
     check(binary.includes(Buffer.from(command)), "HELPER_PROTOCOL_UNSUPPORTED");
-  const bootEntry = path.join(expected.root, BOOT_ENTRY);
+  const folder = path.join(expected.root, ENGINE_FOLDER);
+  const moved = await present(folder);
+  // An engine in both places does not say which one was built.
+  check(
+    !moved || !(await present(path.join(expected.root, "boot"))),
+    "HELPER_PROTOCOL_UNSUPPORTED",
+  );
+  const engine = moved ? folder : expected.root;
+  const bootEntry = path.join(engine, BOOT_ENTRY);
   const entry = activeGo(
     (
       await readBounded(
         (await present(bootEntry))
           ? bootEntry
-          : path.join(expected.root, LEGACY_BOOT_ENTRY),
+          : path.join(engine, LEGACY_BOOT_ENTRY),
         128 * 1024,
       )
     ).toString("utf8"),
   );
-  const adapter = path.join(expected.root, PUBLICATION_ADAPTER);
+  const adapter = path.join(engine, PUBLICATION_ADAPTER);
   if (await present(adapter)) {
     const source = (await readBounded(adapter, 128 * 1024)).toString("utf8");
     check(
@@ -396,12 +407,12 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
     );
   } else
     check(entry.includes(PUBLICATION_COMMAND), "HELPER_PROTOCOL_UNSUPPORTED");
-  const inputService = path.join(expected.root, INPUT_SERVICE);
+  const inputService = path.join(engine, INPUT_SERVICE);
   const input = (
     await readBounded(
       (await present(inputService))
         ? inputService
-        : path.join(expected.root, LEGACY_INPUT_SERVICE),
+        : path.join(engine, LEGACY_INPUT_SERVICE),
       128 * 1024,
     )
   ).toString("utf8");
@@ -437,12 +448,11 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
   // older candidates or the Release updater service. Both or neither refuses.
   const layouts = [];
   for (const layout of LIVE_HELPER_LAYOUTS)
-    if (await present(path.join(expected.root, layout.file)))
-      layouts.push(layout);
+    if (await present(path.join(engine, layout.file))) layouts.push(layout);
   check(layouts.length === 1, "HELPER_PROTOCOL_UNSUPPORTED");
   const [layout] = layouts;
   const helper = (
-    await readBounded(path.join(expected.root, layout.file), 128 * 1024)
+    await readBounded(path.join(engine, layout.file), 128 * 1024)
   ).toString("utf8");
   for (const token of layout.tokens)
     check(helper.includes(token), "HELPER_PROTOCOL_UNSUPPORTED");
