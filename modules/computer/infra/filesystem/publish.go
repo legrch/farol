@@ -27,31 +27,11 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 			return err
 		}
 	}
-	name, err := m.fs.name()
-	if err != nil || !stageName(name) {
-		return refusal("WORKSPACE_PATH_REFUSED")
-	}
-	if err = m.fs.mkdir(parent, name, 0700); err != nil {
-		if deterministicNoEffect(err) {
-			return refusal("WORKSPACE_PATH_REFUSED")
-		}
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
-	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	name, stage, directory, err := m.openStage(parent)
 	if err != nil {
-		// A default access list on the folder can leave the owner unable to
-		// open what was just made. Nothing is in it yet, and only an empty
-		// directory can be removed this way.
-		if errors.Is(err, unix.EACCES) && m.fs.unlink(parent, name, true) == nil && m.fs.sync(parent) == nil {
-			return refusal("WORKSPACE_PATH_REFUSED")
-		}
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
+		return err
 	}
 	defer m.fs.close(stage)
-	directory, err := m.stageDirectory(stage)
-	if err != nil {
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
 	const candidate = "candidate"
 	// owned is nonnil only while the staging name is proven ours to delete.
 	// settled prevents any extra cleanup/undo after an uncertain one-attempt call.
@@ -299,6 +279,38 @@ func stageName(name string) bool {
 		}
 	}
 	return true
+}
+
+// openStage makes the private stage directory of one operation in parent and
+// opens it. A default access list on the folder can take from the owner's rights
+// on what is made in it: a stage that cannot be opened is removed while it is
+// still empty, and an opened one gets its mode back.
+func (m *Mutable) openStage(parent int) (string, int, fileVersion, error) {
+	fail := func(err error) (string, int, fileVersion, error) { return "", -1, fileVersion{}, err }
+	name, err := m.fs.name()
+	if err != nil || !stageName(name) {
+		return fail(refusal("WORKSPACE_PATH_REFUSED"))
+	}
+	if err = m.fs.mkdir(parent, name, 0700); err != nil {
+		if deterministicNoEffect(err) {
+			return fail(refusal("WORKSPACE_PATH_REFUSED"))
+		}
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		// Only an empty directory can be removed this way.
+		if errors.Is(err, unix.EACCES) && m.fs.unlink(parent, name, true) == nil && m.fs.sync(parent) == nil {
+			return fail(refusal("WORKSPACE_PATH_REFUSED"))
+		}
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	directory, err := m.stageDirectory(stage)
+	if err != nil {
+		m.fs.close(stage)
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	return name, stage, directory, nil
 }
 
 // stageDirectory proves the directory just made: ours, and open to the owner
