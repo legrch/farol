@@ -236,13 +236,19 @@ describe("resolved rows that are kept", () => {
     );
   });
 
-  it("keeps a row it has resolved until the labels are told anew", () => {
+  it("keeps a row it has resolved while it reads the same", () => {
     const resolve = operationResolver();
     const snapshot = told(everyKind());
     const first = resolve(snapshot, labels).entries;
     resolve(snapshot, labels).entries.forEach((entry, n) =>
       expect(entry).toBe(first[n]),
     );
-    expect(resolve(snapshot, [...labels]).entries[1]).not.toBe(first[1]);
+    // New names replace only the rows that read differently by them.
+    const renamed = resolve(snapshot, [
+      { workspaceId: "w1", label: "Renamed" },
+      ...labels.slice(1),
+    ]).entries;
+    expect(renamed[0]).toBe(first[0]);
+    expect(renamed[1]).not.toBe(first[1]);
   });
 });

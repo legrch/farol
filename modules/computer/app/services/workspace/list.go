@@ -23,6 +23,7 @@ type ListResult struct {
 	CallID, WorkspaceID, RelativePath string
 	Entries                           []string
 	Truncated                         bool
+	Unshown                           store.Unshown
 }
 
 func (s *Service) List(ctx context.Context, request ListQuery) (*ListResult, error) {
@@ -40,7 +41,7 @@ func (s *Service) List(ctx context.Context, request ListQuery) (*ListResult, err
 	}
 	var response *ListResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ListResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Entries: slices.Clone(result.Entries), Truncated: result.Truncated}
+		response = &ListResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Entries: slices.Clone(result.Entries), Truncated: result.Truncated, Unshown: result.Unshown}
 	})
 	if err != nil {
 		return nil, err

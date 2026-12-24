@@ -180,6 +180,14 @@ type ListResponse struct {
 	CallID, WorkspaceID, RelativePath string
 	Entries                           []string
 	Truncated                         bool
+	Unshown                           Unshown
+}
+
+// Unshown counts, by kind, what a listing or a search met and did not carry.
+type Unshown struct {
+	Links, HardLinks, Special, Unnamed uint32
+	TooLarge, NotText                  uint32
+	StoppedEarly                       bool
 }
 
 func (c *Contract) List(ctx context.Context, request ListRequest) (*ListResponse, error) {
@@ -193,5 +201,5 @@ func (c *Contract) List(ctx context.Context, request ListRequest) (*ListResponse
 	}
 	return &ListResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch,
 		ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID,
-		RelativePath: out.RelativePath, Entries: slices.Clone(out.Entries), Truncated: out.Truncated}, nil
+		RelativePath: out.RelativePath, Entries: slices.Clone(out.Entries), Truncated: out.Truncated, Unshown: Unshown(out.Unshown)}, nil
 }
