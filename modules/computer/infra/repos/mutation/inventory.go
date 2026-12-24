@@ -129,7 +129,8 @@ func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection Settled
 	}
 	r.unsettled = make(map[string]time.Time, len(q.unsettledWrites))
 	for _, key := range q.unsettledWrites {
-		r.unsettled[key] = time.Unix(stamps[key].mtime.Unix())
+		at := stamps[key].mtime
+		r.unsettled[key] = time.Unix(at.Unix())
 	}
 	return unknown, nil
 }
