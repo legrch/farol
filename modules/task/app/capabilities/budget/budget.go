@@ -18,6 +18,9 @@ import (
 // selected provider receives the earlier execution context at the consumer port.
 type executionKey struct{}
 
+// reserve is what an effect keeps for settlement after its execution.
+const reserve = 2 * time.Second
+
 // Within derives a context bounded by an absolute deadline.
 type Within func(context.Context, time.Time) (context.Context, context.CancelFunc)
 
@@ -44,7 +47,7 @@ func (b *Budget) Effect(parent context.Context, millis string) (context.Context,
 	if !settlement.After(now) {
 		return nil, nil, task.ErrInvalid
 	}
-	execution := settlement.Add(-2 * time.Second)
+	execution := settlement.Add(-reserve)
 	if !execution.After(now) {
 		return nil, nil, task.ErrInvalid
 	}
@@ -52,6 +55,18 @@ func (b *Budget) Effect(parent context.Context, millis string) (context.Context,
 	// caller ceiling without moving this metadata or restarting either budget.
 	total, cancel := b.within(parent, settlement)
 	return context.WithValue(total, executionKey{}, execution), cancel, nil
+}
+
+// Until keeps the execution of an effect inside the lease it was admitted under,
+// with the same time left to settle and to answer in it. An intent stored too late
+// to be sent is then a known refusal, not an unknown outcome at the end of the
+// lease. It never extends the execution, and cancels nothing.
+func (b *Budget) Until(ctx context.Context, lease time.Time) context.Context {
+	end := lease.Add(-reserve)
+	if execution, ok := ctx.Value(executionKey{}).(time.Time); ok && !end.Before(execution) {
+		return ctx
+	}
+	return context.WithValue(ctx, executionKey{}, end)
 }
 
 type provider struct {
@@ -73,7 +88,9 @@ func (b *Budget) Provider(selected client.Provider) client.Provider {
 	return bounded
 }
 
-func (b *Budget) execution(ctx context.Context) (context.Context, context.CancelFunc) {
+// Execution is the part of ctx that a provider may use. The rest stays to settle
+// and to answer in. Without a budget it is all of ctx.
+func (b *Budget) Execution(ctx context.Context) (context.Context, context.CancelFunc) {
 	if deadline, ok := ctx.Value(executionKey{}).(time.Time); ok {
 		return b.within(ctx, deadline)
 	}
@@ -92,7 +109,7 @@ func (b *Budget) expired(ctx context.Context) error {
 }
 
 func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if err := p.budget.expired(execution); err != nil {
 		return task.Capabilities{}, err
@@ -126,7 +143,7 @@ func (b *Budget) beforeDispatch(ctx, execution context.Context) (task.Receipt, e
 }
 
 func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err
@@ -135,7 +152,7 @@ func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progr
 }
 
 func (p *observedProvider) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err

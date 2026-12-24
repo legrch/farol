@@ -375,6 +375,10 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"]}, true)
 	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"], fixture["TaskHandoffProject"]}, false)
 	check("TaskHandoffRow", "lifecycle", "accepted", false)
+	// Whoever answers says whether Codex was asked, or the answer is refused.
+	for _, name := range []string{"TaskHandoffStatus", "TaskHandoffResult"} {
+		check(name, "observed", nil, false)
+	}
 	check("TaskHandoffRow", "pending", "deliver", false)
 	check("TaskHandoffResult", "text", strings.Repeat("x", 65536), true)
 	check("TaskHandoffResult", "text", strings.Repeat("x", 65537), false)

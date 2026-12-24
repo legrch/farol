@@ -77,3 +77,39 @@ func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
 		}
 	}
 }
+
+// A task without a parent goes on only while no other one took its folder.
+func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		j, _ := filesystemFixture(t)
+		i, prepared := filesystemCreate(task.Codex)
+		i.Parent, prepared.Parent = task.Parent{}, task.Parent{}
+		if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+			t.Fatal(err)
+		}
+		ref := filesystemReference(task.Codex, i.OperationID)
+		ended := prepared
+		ended.Reference, ended.Lifecycle, ended.DispatchID, ended.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
+		if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, ended); err != nil {
+			t.Fatal(err)
+		}
+		if taken {
+			chat, next := filesystemCreate(task.Codex)
+			chat.OperationID, chat.TaskID, chat.Admission.TaskID = "chat", "chat", "chat"
+			next.ID, next.Admission.Binding = chat.TaskID, chat.Admission
+			if _, err := j.Admit(filesystemCtx, chat, 0, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := j.Read(filesystemCtx, i.TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i.OperationID, i.Action, i.Expected = "next", task.Continue, ref
+		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+		ended.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, task.ErrBusy) || !taken && err != nil {
+			t.Fatal(taken, err)
+		}
+	}
+}

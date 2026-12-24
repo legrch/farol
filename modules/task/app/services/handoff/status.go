@@ -50,17 +50,21 @@ func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, err
 	return out, nil
 }
 
-// now is what the granted actions come to for a task as it stands: none while an
-// outcome is unknown, no message after a restart, which restores no admission,
-// and none for a task of a volume that was renumbered since: Codex is written to
-// only under the binding the task was started with.
+// now is what the granted actions come to for a task as it stands: only a stop
+// while an outcome is unknown, no message after a restart or an unknown outcome,
+// which both end the admission, and none for a task of a volume that was
+// renumbered since: Codex is written to only under the binding the task was
+// started with.
 func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
-	live, fenced := s.d.Lifetime.Standing(ctx, scope(grant, found.Task.Admission.Binding).Turn)
-	if found.Pending != "" || fenced || found.Task.Binding != grant.Selection.Binding() {
+	if found.Task.Binding != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}
-	granted := controls(grant)
-	return task.Capabilities{Continue: found.Task.Allows(task.Continue, granted), Message: live && found.Task.Allows(task.Message, granted), Cancel: found.Task.Allows(task.Cancel, granted)}
+	granted, settled := controls(grant), found.Pending == ""
+	return task.Capabilities{
+		Continue: settled && found.Task.Allows(task.Continue, granted),
+		Message:  settled && found.Task.Allows(task.Message, granted) && s.d.Lifetime.Standing(ctx, scope(grant, found.Task.Admission.Binding).Turn),
+		Cancel:   found.Task.Allows(task.Cancel, granted),
+	}
 }
 
 type ResultQuery struct {
@@ -120,7 +124,8 @@ type OperationResult struct {
 	Receipt             task.Receipt
 }
 
-// Operation is how a caller learns what became of an answer it never got.
+// Operation is how a caller learns what became of an answer it never got. It asks
+// no provider: a status is what settles an unknown outcome.
 func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
 	grant, err := s.enter(ctx, q.Caller)
 	if err != nil {
@@ -131,9 +136,6 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 		return nil, err
 	}
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: op.Receipt}
-	if !op.Settled {
-		out.Receipt = task.Receipt{State: task.Uncertain}
-	}
 	if err := s.disclose(ctx, q.Caller, grant); err != nil {
 		return nil, err
 	}

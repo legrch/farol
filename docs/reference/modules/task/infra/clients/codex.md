@@ -22,7 +22,10 @@ available for source-compatible reads, advertises no effects through Supports,
 and makes attempted mutations sticky unknown without launching qualification.
 Hook failure/cancellation after a durable intent remains unknown without Send
 or retry; if thread creation already happened, its partial lineage is retained
-and the later turn start is prevented. Reads do not invoke this mutation hook.
+and the later turn start is prevented. A handed off task, which has an admission
+and no Chat parent, is told more: its create or follow-up whose `thread/start` or
+`turn/start` was kept back before the first byte is refused with `TASK_NOT_SENT`,
+also when the connection was lost by then. Reads do not invoke this mutation hook.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`

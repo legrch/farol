@@ -576,6 +576,66 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 	}
 }
 
+// Farol knows that a start it kept back was never sent, and says so of a task
+// without a Chat. From the first byte on nothing is known.
+func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
+	for _, followup := range []bool{false, true} {
+		for _, observed := range []bool{false, true} {
+			for _, mode := range []string{"withdrawn", "withdrawn after the thread", "disconnected", "cancelled", "answer lost"} {
+				if followup && mode == "withdrawn after the thread" {
+					continue
+				}
+				t.Run(testGuardName(followup, observed)+"/"+mode, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(context.Background())
+					defer cancel()
+					var c *Client
+					var checks atomic.Int32
+					c, f, _ := newGuardFixture(t, followup, func(context.Context, task.Intent) error {
+						check := checks.Add(1)
+						switch {
+						case mode == "withdrawn", mode == "withdrawn after the thread" && check == 2:
+							return task.ErrState
+						case mode == "disconnected":
+							c.connection.fail()
+						case mode == "cancelled":
+							cancel()
+						}
+						return nil
+					})
+					respond := f.handle
+					if respond == nil {
+						respond = f.response
+					}
+					f.handle = func(q fixtureRequest) (any, bool) {
+						if q.method == "turn/start" && mode == "answer lost" {
+							return nil, true
+						}
+						return respond(q)
+					}
+					d := guardDispatch(c, followup, "kept-back")
+					d.Intent.Parent = task.Parent{}
+					d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
+					r, err := guardInvoke(c, ctx, observed, d, func(task.Reference) error { return nil })
+					threads, turns, want := 0, 0, refused(task.NotSent)
+					if !followup && (mode == "withdrawn after the thread" || mode == "answer lost") {
+						threads = 1
+					}
+					if mode == "answer lost" {
+						turns, want = 1, unknown(task.Reference{ThreadID: "thread-exact"})
+						if followup {
+							want = unknown(d.Intent.Expected)
+						}
+					}
+					if err != nil || r != want || len(f.seen("thread/start")) != threads || len(f.seen("turn/start")) != turns {
+						t.Fatal(r, err, len(f.seen("thread/start")), len(f.seen("turn/start")))
+					}
+					requireGuardNoRetry(t, c, f, followup, observed, d)
+				})
+			}
+		}
+	}
+}
+
 func TestDispatchGuardErrorAndCancellation(t *testing.T) {
 	for _, followup := range []bool{false, true} {
 		for _, mode := range []string{"error", "panic", "cancel-error", "cancel-nil"} {

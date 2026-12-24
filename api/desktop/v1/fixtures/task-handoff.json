@@ -56,7 +56,8 @@
       "message": true,
       "cancel": false
     },
-    "mayNeedApproval": true
+    "mayNeedApproval": true,
+    "observed": true
   },
   "TaskHandoffResultRequest": {
     "taskId": "t-0123456789abcdef01234567",
@@ -67,6 +68,7 @@
     "dispatchId": "operation-create",
     "lifecycle": "completed",
     "retained": true,
+    "observed": true,
     "text": "done"
   },
   "TaskHandoffOperationRequest": { "operationId": "operation-create" },

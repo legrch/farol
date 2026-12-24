@@ -3,6 +3,8 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sync/atomic"
 
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
@@ -11,13 +13,32 @@ func (c *Client) rpc(ctx context.Context, method string, params any) (map[string
 	return c.rpcChecked(ctx, method, params, nil)
 }
 
+// errNotWritten says that Farol kept a mutation back before its first byte.
+var errNotWritten = errors.New("CODEX_MUTATION_NOT_WRITTEN")
+
+// unanswered is the receipt of a start without a reply. This client sends nothing
+// more either way. Only a handed off task, one with an admission and no Chat
+// parent, is told that nothing was sent: a Chat delegation keeps its fence.
+func (c *Client) unanswered(err error, i task.Intent, ref task.Reference) (task.Receipt, error) {
+	c.blocked = true
+	if errors.Is(err, errNotWritten) && i.Parent == (task.Parent{}) && i.Admission != (task.AdmissionBinding{}) {
+		return refused(task.NotSent), nil
+	}
+	return unknown(ref), nil
+}
+
 // mutationRPC carries the actual immutable intent explicitly to the write
 // boundary. It never stores operation authority in context or retargets a Client.
 func (c *Client) mutationRPC(ctx context.Context, method string, params any, intent task.Intent, qualified qualification) (map[string]json.RawMessage, error) {
 	if !mutationMethod(method) {
 		return nil, task.ErrIdentity
 	}
-	return c.rpcChecked(ctx, method, params, func() error {
+	// Set by the last check, with nothing but the transport's own between it and the
+	// write. Those refuse once ctx or the connection has ended, which is all that
+	// lets a send return before its check has run. So a send that returned without
+	// it has not been written and never will be.
+	var cleared atomic.Bool
+	m, err := c.rpcChecked(ctx, method, params, func() error {
 		// The write lock has been acquired. Retain the originally qualified
 		// connection/epoch across lock waiting; do not snapshot a newer epoch.
 		if err := qualified.check(c); err != nil {
@@ -45,8 +66,16 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 				return err
 			}
 		}
-		return qualified.check(c)
+		if err := qualified.check(c); err != nil {
+			return err
+		}
+		cleared.Store(true)
+		return nil
 	})
+	if err != nil && !cleared.Load() {
+		return nil, errNotWritten
+	}
+	return m, err
 }
 
 // The callback is an injected authority boundary. A panic refuses dispatch,

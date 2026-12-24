@@ -3632,7 +3632,8 @@
         "row": { "type": "TaskHandoffRow" },
         "reference": { "type": "TaskReference" },
         "capabilities": { "type": "TaskCapabilities" },
-        "mayNeedApproval": { "type": "boolean" }
+        "mayNeedApproval": { "type": "boolean" },
+        "observed": { "type": "boolean" }
       }
     },
     "TaskHandoffResultRequest": {
@@ -3660,6 +3661,7 @@
           ]
         },
         "retained": { "type": "boolean" },
+        "observed": { "type": "boolean" },
         "text": { "type": "string", "maxBytes": 65536 }
       }
     },

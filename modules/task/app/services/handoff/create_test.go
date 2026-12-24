@@ -54,7 +54,7 @@ func TestCreateRepeatedAnswersTheStoredReceiptAlsoAfterARestart(t *testing.T) {
 
 func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	e := start(t)
-	e.codex.lost = true
+	e.codex.lost = "thread"
 	for range 3 {
 		out, err := e.Create(context.Background(), creating("op"))
 		if err != nil || !out.Accepted || out.Receipt.State != task.Uncertain || out.DispatchID != "" || e.codex.sent() != 1 {
@@ -67,6 +67,65 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 			t.Fatal("a second worker beside an unknown one", err)
 		}
 		e = e.restart()
+	}
+}
+
+// It is stored, and may run. A repeat that cannot be answered now, because Codex
+// was replaced or its approval went, must not read as one that never was.
+func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.end("op", task.Completed, "")
+	calls := []func() error{
+		func() error { _, err := e.Create(context.Background(), creating("op")); return err },
+		func() error {
+			_, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+			return err
+		},
+		func() error { _, err := e.Message(context.Background(), following(id, "next", "steer")); return err },
+		func() error { _, err := e.Stop(context.Background(), stopping(id, "next", "stop")); return err },
+	}
+	for n, call := range calls {
+		if err := call(); err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	another := e.grant.Selection.(selection)
+	another.binding.ModelAlias = "another"
+	changes := map[string]func(){
+		"identity":        func() { e.recheck = task.ErrIdentity },
+		"unavailable":     func() { e.recheck = task.ErrUnavailable },
+		"another binding": func() { e.grant.Selection = another },
+		"no control":      func() { e.grant.Control = false },
+	}
+	granted := e.grant
+	for n, repeat := range calls {
+		for name, change := range changes {
+			change()
+			if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+				t.Error(n, name, err)
+			}
+			e.grant, e.recheck = granted, nil
+		}
+		if err := repeat(); err != nil || e.codex.sent() != 4 {
+			t.Error(n, err)
+		}
+	}
+	// One that was never stored is refused all the same.
+	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported} {
+		changes[name]()
+		if _, err := e.Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
+			t.Error(name, err)
+		}
+		e.grant = granted
+	}
+	if err := os.WriteFile(filepath.Join(e.root.Path, "journal.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for n, repeat := range calls {
+		if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+			t.Error(n, "an unreadable journal", err)
+		}
 	}
 }
 
@@ -128,6 +187,77 @@ func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 	}
 }
 
+// The caller fails one of the questions after the intent was stored. Nothing of
+// the turn was sent then, which Farol knows: the start is refused, never pending,
+// and neither the folder nor the task is lost.
+func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		codes, empty := map[string]int{}, 0
+		for at, asking := 0, true; asking; at++ {
+			e := start(t)
+			id := e.taskID("op")
+			if action == task.Continue {
+				id = e.created("before")
+				e.codex.end("before", task.Completed, "")
+			}
+			turns, asked := len(e.codex.order), 0
+			asking = false
+			caller := func(context.Context) error {
+				if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Settled {
+					return err
+				}
+				if asked++; asked > at && !asking {
+					asking = true
+					return task.ErrUnavailable
+				}
+				return nil
+			}
+			var receipt task.Receipt
+			var err error
+			if action == task.Create {
+				command := creating("op")
+				command.Caller = caller
+				var out *CreateResult
+				if out, err = e.Create(context.Background(), command); err == nil {
+					receipt = out.Receipt
+				}
+			} else {
+				command := ContinueCommand(following(id, "before", "op"))
+				command.Caller = caller
+				var out *ContinueResult
+				if out, err = e.Continue(context.Background(), command); err == nil {
+					receipt = out.Receipt
+				}
+			}
+			if err != nil || receipt.State == task.Uncertain || (receipt.State == task.Known) != (len(e.codex.order) > turns) || e.status(id).Row.Pending != "" {
+				t.Fatal(action, at, receipt, err)
+			}
+			if receipt.State == task.Known {
+				continue
+			}
+			codes[receipt.Code]++
+			if action == task.Continue {
+				if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
+					t.Fatal(at, "the task takes no turn", out, err)
+				}
+				continue
+			}
+			if e.codex.sent() == 1 {
+				empty++
+			}
+			e.created("next")
+			e.codex.end("next", task.Completed, "")
+			e = e.restart()
+			if again, err := e.Create(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
+				t.Fatal(at, "another answer after a restart", again, err)
+			}
+		}
+		if codes[task.NotSent] == 0 || (empty > 0) != (action == task.Create) {
+			t.Fatal(action, "the write was never kept back, or never after the thread", codes, empty)
+		}
+	}
+}
+
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
 	e.created("first")
@@ -153,7 +283,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 // A lost create keeps the folder, whatever number its volume has now.
 func TestALostCreateKeepsARenumberedFolder(t *testing.T) {
 	e := start(t)
-	e.codex.lost = true
+	e.codex.lost = "thread"
 	if _, err := e.Create(context.Background(), creating("op")); err != nil {
 		t.Fatal(err)
 	}
