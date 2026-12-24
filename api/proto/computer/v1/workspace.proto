@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+extend google.protobuf.MethodOptions {
+  // The name a method has for the desktop. Naming a method publishes nothing:
+  // boot lists the procedures it opens.
+  string outer_name = 51001;
+}
+
+// The calls of one approved workspace. IDs name the binding a call expects and
+// grant nothing. There is no listener: boot opens the methods on its own pipe.
+//
+// api/desktop/v1/schema.json still decides which bodies are admitted. It runs
+// before a request is decoded and after a response is encoded, so a field here
+// must have the JSON name and form it has there.
+service WorkspaceService {
+  // Reads one text file, whole or in part.
+  rpc Read(ReadRequest) returns (ReadResponse) {
+    option (outer_name) = "computer.workspace.read";
+  }
+}
+
+message ReadRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  // Without a range the whole file is read.
+  ReadRange range = 11;
+}
+
+message ReadRange {
+  uint64 offset = 1;
+  uint32 length = 2;
+}
+
+message ReadResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string text = 11;
+  uint64 bytes = 12;
+  // Empty when only a part was read.
+  string sha256 = 13;
+  // The digest of the whole file, when the read established it.
+  optional string file_sha256 = 14;
+  ReadPage page = 15;
+}
+
+message ReadPage {
+  uint64 offset = 1;
+  uint64 size = 2;
+  // Absent on the last page.
+  optional uint64 next_offset = 3;
+}

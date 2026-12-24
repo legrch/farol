@@ -10,6 +10,28 @@ const modules = new Set(["computer", "task", "chat", "release"]);
 // No kernel-to-module peer dependency is approved at K0. Add exact contract
 // package paths here only with a deliberate ownership decision.
 const kernelPeerContracts = new Set([]);
+// The typed inbound calls. Only modules/<module>/rpc, boot and the generated
+// contracts reach these libraries, and only the packages named here: a server,
+// telemetry or a transport of netgex or connect is admitted nowhere.
+const rpcLibraries = [
+  "github.com/legrch/netgex",
+  "connectrpc.com/connect",
+  "google.golang.org/protobuf",
+];
+const inside = (specifier, library) =>
+  specifier === library || specifier.startsWith(`${library}/`);
+const rpcAdmitted = (zone, specifier) => {
+  const contract =
+    specifier === "connectrpc.com/connect/v2" ||
+    inside(specifier, "google.golang.org/protobuf");
+  if (zone.kind === "contract") return contract;
+  return (
+    (zone.kind === "boot" || zone.layer === "rpc") &&
+    (contract ||
+      specifier === "github.com/legrch/netgex/rpc" ||
+      specifier === "github.com/legrch/netgex/errx")
+  );
+};
 const pureStandard = new Set([
   // Exact pure Unicode APIs used by Computer; no x/text namespace wildcard.
   "golang.org/x/text/cases",
@@ -1118,6 +1140,9 @@ function contractReports(sources, report) {
 function classify(directory) {
   const parts = directory.split("/");
   if (directory === "cmd/farol") return { kind: "cmd" };
+  // The two root transports are the last ones; shared code holds no other.
+  if (parts[0] === "pkg" && parts.includes("transport"))
+    return { kind: "unclassified" };
   // Fixed development launcher utility; it has no application-module access.
   if (directory === "cmd/dev") return { kind: "devtool" };
   if (parts[0] === "boot") return { kind: "boot" };
@@ -1129,6 +1154,15 @@ function classify(directory) {
   if (parts[0] === "transport" && parts[1] === "cli") return { kind: "cli" };
   if (parts[0] === "gen" && parts[1] === "desktop" && parts[2] === "v1")
     return { kind: "generated" };
+  // The typed contract of a module's inbound calls: messages and their service.
+  if (
+    parts[0] === "gen" &&
+    modules.has(parts[1]) &&
+    parts[2] === "v1" &&
+    (parts.length === 3 ||
+      (parts.length === 4 && parts[3] === `${parts[1]}v1connect`))
+  )
+    return { kind: "contract", module: parts[1] };
   if (parts[0] === "pkg" && parts[1] === "ipc") return { kind: "ipc" };
   if (
     parts[0] === "pkg" &&
@@ -1162,9 +1196,15 @@ function classify(directory) {
   if (
     parts[0] === "modules" &&
     modules.has(parts[1]) &&
-    ["domain", "app", "contracts", "infra", "desktop", "command"].includes(
-      parts[2],
-    )
+    [
+      "domain",
+      "app",
+      "contracts",
+      "infra",
+      "desktop",
+      "command",
+      "rpc",
+    ].includes(parts[2])
   ) {
     // ADR-0004: ports/<kind> is the admitted port package; the flat app/port
     // stays admitted until each module has moved.
@@ -1748,9 +1788,22 @@ function localRule(from, to, target, source) {
         ["kit", "ipc", "generated", "cli"].includes(to.kind)
         ? null
         : "GO_COMMAND_DEPENDENCY";
+    // Typed inbound adapter: one package for each service. It maps a request to
+    // its own module's use case and never reaches infra, another adapter, boot
+    // or the contract of another module.
+    if (from.layer === "rpc")
+      return (to.kind === "module" &&
+        ["contracts", "app", "domain"].includes(to.layer)) ||
+        (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
+        (to.kind === "contract" && to.module === from.module) ||
+        ["kit", "ipc", "generated", "transport"].includes(to.kind)
+        ? null
+        : "GO_RPC_DEPENDENCY";
     // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && ["desktop", "command"].includes(to.layer))
+      !(
+        to.kind === "module" && ["desktop", "command", "rpc"].includes(to.layer)
+      )
       ? null
       : "GO_LAYER_DIRECTION";
   }
@@ -1779,6 +1832,10 @@ function localRule(from, to, target, source) {
   }
   if (from.kind === "generated")
     return to.kind === "generated" ? null : "GO_GENERATED_DEPENDENCY";
+  if (from.kind === "contract")
+    return to.kind === "contract" && to.module === from.module
+      ? null
+      : "GO_GENERATED_DEPENDENCY";
   if (from.kind === "cmd") {
     // The containers are boot's own; a command line enters through boot.
     if (target === "boot/container") return "GO_CONTAINER_IMPORT";
@@ -2009,14 +2066,19 @@ export function checkGoArchitecture(root, options = {}) {
     const directory = path.posix.dirname(file);
     const zone = classify(directory);
     const source = fs.readFileSync(path.join(root, file), "utf8");
-    // Only this generator-owned surface may use protoc's .pb.go convention.
+    // Only the generator-owned surfaces may use protoc's .pb.go convention, and
+    // a contract its .connect.go.
     const generated =
-      zone.kind === "generated" &&
+      ["generated", "contract"].includes(zone.kind) &&
       /^\/\/ Code generated .* DO NOT EDIT\.$/mu.test(source);
     const name = goFileName(path.posix.basename(file));
     if (
       !(
-        generated && /^[a-z][a-z0-9]*\.pb\.go$/u.test(path.posix.basename(file))
+        generated &&
+        (zone.kind === "contract"
+          ? /^[a-z][a-z0-9]*\.(?:pb|connect)\.go$/u
+          : /^[a-z][a-z0-9]*\.pb\.go$/u
+        ).test(path.posix.basename(file))
       ) &&
       !name
     )
@@ -2065,7 +2127,7 @@ export function checkGoArchitecture(root, options = {}) {
           parsed.tokens[clause + 1].value,
         ]),
       );
-    if (zone.kind !== "generated") {
+    if (!["generated", "contract"].includes(zone.kind)) {
       nameReports(file, zone, parsed.tokens, report);
       aliasReports(file, parsed.tokens, dependencies, report);
       const shape = declarations(parsed.tokens);
@@ -2127,6 +2189,11 @@ export function checkGoArchitecture(root, options = {}) {
           file,
           "Plugin loading bypasses static dependencies",
         );
+      if (
+        rpcLibraries.some((library) => inside(specifier, library)) &&
+        !rpcAdmitted(zone, specifier)
+      )
+        add("GO_RPC_IMPORT", file, specifier);
       if (pure(zone)) {
         if (specifier === "unsafe" || specifier === "C")
           add("GO_PURE_ESCAPE", file, `Forbidden escape import ${specifier}`);

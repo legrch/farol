@@ -87,7 +87,19 @@ function git(root, ...args) {
 }
 
 const moduleVersions = [
-  ["github.com/google/go-cmp", "v0.6.0", "1.13"],
+  [
+    "connectrpc.com/connect/v2",
+    "v2.2.0",
+    "1.26.0",
+    "require github.com/google/go-cmp v0.7.0\n",
+  ],
+  ["github.com/google/go-cmp", "v0.7.0", "1.21"],
+  [
+    "github.com/legrch/netgex",
+    "v1.11.1",
+    "1.27.0",
+    "require (\n\tconnectrpc.com/connect/v2 v2.2.0\n\tgo.opentelemetry.io/otel v1.47.0\n)\n",
+  ],
   [
     "github.com/m-mizutani/gt",
     "v0.1.0",
@@ -100,8 +112,9 @@ const moduleVersions = [
     "1.24",
     "require (\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/m-mizutani/gt v0.1.0\n)\n",
   ],
-  ["golang.org/x/sys", "v0.35.0", "1.23.0"],
-  ["golang.org/x/text", "v0.28.0", "1.23.0"],
+  ["golang.org/x/sys", "v0.50.0", "1.26.0"],
+  ["golang.org/x/text", "v0.44.0", "1.26.0"],
+  ["google.golang.org/protobuf", "v1.36.12", "1.23"],
 ];
 // Test input construction, with a published .mod h1 vector below as an
 // independent anchor. Synthetic ZIP contents are NOT the real Go modules.
@@ -824,10 +837,10 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       ),
     ).toMatchObject({
       modulePath: "golang.org/x/sys",
-      version: "v0.35.0",
+      version: "v0.50.0",
       fileCount: 5,
-      // Published Go .mod vector for v0.35.0, not a caller ziphash claim.
-      modH1: "h1:BJP2sWEmIv4KK5OTEluFJCKSidICx8ciO85XgH3Ak8k=",
+      // Published Go .mod vector for v0.50.0, not a caller ziphash claim.
+      modH1: "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
     });
     for (const [i, input] of f.modules.inputs.entries()) {
       expect(first.dependencies[i].zipSha256).toBe(
@@ -883,7 +896,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   );
   it.each([
     { modulePath: "golang.org/x/tools" },
-    { version: "v0.36.0" },
+    { version: "v2.3.0" },
     { zipPath: "relative.zip" },
     { contentRoot: "/some/../redirect" },
     { ziphash: "forged unbound claim" },
@@ -910,8 +923,8 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       f,
       "go.mod",
       (await fs.readFile(path.join(f.root, "go.mod"), "utf8")).replace(
-        "v0.35.0",
-        "v0.36.0",
+        "v0.50.0",
+        "v0.51.0",
       ),
     );
     await inputRefuses(f, "MODULE_GRAPH_UNSUPPORTED");
@@ -1164,11 +1177,11 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   );
   it.each([
     { Path: "golang.org/x/tools", Version: "v0.35.0", Sum: "forged" },
-    { Path: "golang.org/x/sys", Version: "v0.36.0", Sum: "forged" },
-    { Path: "golang.org/x/sys", Version: "v0.35.0", Sum: "forged" },
+    { Path: "golang.org/x/sys", Version: "v0.51.0", Sum: "forged" },
+    { Path: "golang.org/x/sys", Version: "v0.50.0", Sum: "forged" },
     {
       Path: "golang.org/x/sys",
-      Version: "v0.35.0",
+      Version: "v0.50.0",
       Replace: { Path: "/outside" },
     },
   ])(
@@ -1181,11 +1194,11 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it.each([
     "printf moved >> @MOD@/lib/source.go",
     "printf moved >> @ZIP@",
-    'chmod 600 "$GOMODCACHE/golang.org/x/sys@v0.35.0/lib/source.go"; printf moved >> "$GOMODCACHE/golang.org/x/sys@v0.35.0/lib/source.go"',
+    'chmod 600 "$GOMODCACHE/golang.org/x/sys@v0.50.0/lib/source.go"; printf moved >> "$GOMODCACHE/golang.org/x/sys@v0.50.0/lib/source.go"',
     'printf foreign > "$GOMODCACHE/foreign"',
-    'printf moved > "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info.tmp"; mv "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info.tmp" "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info"',
-    'rm "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info"',
-    'touch "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.lock"',
+    'printf moved > "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info.tmp"; mv "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info.tmp" "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info"',
+    'rm "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info"',
+    'touch "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.lock"',
   ])(
     "refuses original input or owned cache movement after compiler success: %s",
     async (buildAction) => {
@@ -1244,7 +1257,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it("allows authenticated upstream metadata requirements without provisioning extra modules", async () => {
     const f = await fixture({
       modOverrides: {
-        4: "module golang.org/x/text\n\ngo 1.23.0\nrequire golang.org/x/tools v0.35.0 // unused tool-only graph in this fixture\n",
+        6: "module golang.org/x/text\n\ngo 1.26.0\nrequire golang.org/x/tools v0.35.0 // unused tool-only graph in this fixture\n",
       },
     });
     expect(
