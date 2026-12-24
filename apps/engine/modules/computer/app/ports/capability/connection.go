@@ -147,10 +147,10 @@ type ConnectionResume interface {
 	CalledOff(context.Context, ConnectionDrain) (string, error)
 	// Answered looks again after a command, and Supersede leaves the connector
 	// of this launch to the owner. Started says that a start of the owner's own
-	// was answered other than refused; the context is ended by an
-	// owner's Stop since, and by no other. Ended says that a live connector
-	// was ended for a change, and GivesBack takes that up for one start or names
-	// why nothing is given back. None waits.
+	// was answered other than refused; of the Stops since, only an owner's ends its
+	// context. Ended says that a live connector was ended for a change, and
+	// GivesBack takes that up for one start or names why nothing is given back.
+	// None waits.
 	Answered()
 	Supersede()
 	Started(context.Context)

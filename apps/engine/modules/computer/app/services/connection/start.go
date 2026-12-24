@@ -179,8 +179,8 @@ func (s *Service) begin(ctx context.Context, connects bool) (*begun, func(), boo
 	}, true
 }
 
-// withdraw ends every start of the owner under way, and for a Stop of his
-// that it is his last word. The caller holds mu.
+// withdraw ends every start of the owner under way. After a Stop of his own none
+// of them is his last word any more. The caller holds mu.
 func (s *Service) withdraw(owners bool) {
 	for start := range s.starts {
 		start.cancel()
