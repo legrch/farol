@@ -2585,7 +2585,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
       // What is true of every refused write, then what the code says.
       expect(out.structuredContent).toMatchObject({
         message: expect.stringMatching(
-          /^This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read\. .+ A new attempt needs a new operationId\.$/u,
+          /^This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read\. .+ (?:A new attempt needs|After they change it, use) a new operationId\.$/u,
         ),
       });
     }

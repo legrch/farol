@@ -28,13 +28,16 @@ message says so.
 A read says "calling it again is safe" for `unknown` and `unavailable`. A read
 that looks back at an effect (`computer_mutation_read`, `computer_shell_read`,
 `coding_task_operation_read`) first says that its own failure tells nothing about
-that effect.
+that effect, and each of its `unknown` answers says not to send or start the
+effect again. `computer_connection_status` says instead that the owner's check
+may have been counted.
 
 ## Where the code changes the step
 
 | Cause                                          | Step                                                        |
 | ---------------------------------------------- | ----------------------------------------------------------- |
-| Farol is stopping, or the access expired       | The owner connects this Mac again: Setup → Connect this Mac |
+| Farol is stopping                              | The owner connects this Mac again: Setup → Connect this Mac |
+| The call ran out of time, or access expired    | Call again; if it fails the same way, the owner reconnects  |
 | The link to Farol does not answer              | If it goes on, the owner disconnects and connects there     |
 | Farol is busy, updating, or access is changing | Wait                                                        |
 | Access changed since the connection started    | `computer_workspace_catalogue`, then the owner reconnects   |

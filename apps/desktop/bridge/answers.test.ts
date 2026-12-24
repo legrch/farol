@@ -53,7 +53,7 @@ const files = [
   ].map((name) => `apps/desktop/bridge/${name}.ts`),
 ];
 const written =
-  /["']((?:AUTHORITY|BACKEND|CAPABILITY|COMPUTER|CONNECTOR|OWNER|PROCESS|SETTINGS|TASK|WORKSPACE)_[A-Z0-9_]*[A-Z0-9]|(?:backend|capability|computer|connector|crossed|duplicate|handler|handshake|invalid|owner|request|reserved|response|selected|uncorrelated|wrong|oversized)_[a-z0-9_]*[a-z0-9])["']/gu;
+  /["']((?:AUTHORITY|BACKEND|CAPABILITY|COMPUTER|CONNECTOR|OWNER|PROCESS|SETTINGS|TASK|WORKSPACE)_[A-Z0-9_]*[A-Z0-9]|(?:backend|capability|computer|connector|crossed|duplicate|handler|handshake|invalid|owner|request|reserved|response|selected|uncorrelated|wrong|oversized)_[a-z0-9_]*[a-z0-9]|backpressure)["']/gu;
 
 // Every code, under the step its answer must say and a tool that can answer it.
 // A code that is new in the sources belongs in a row here, with a text in
@@ -77,7 +77,7 @@ const rows: readonly (readonly [string, string, string])[] = [
   [
     "computer_workspace_list",
     "wait a few seconds",
-    "handler_backpressure request_deadline_expired",
+    "backpressure handler_backpressure request_deadline_expired",
   ],
   [
     "computer_workspace_list",
@@ -188,6 +188,11 @@ const rows: readonly (readonly [string, string, string])[] = [
   [
     "computer_mutation_read",
     "with computer_mutation_read in a moment",
+    "COMPUTER_MUTATION_IN_PROGRESS",
+  ],
+  [
+    "computer_workspace_write",
+    "busy with a change: wait a moment",
     "COMPUTER_MUTATION_IN_PROGRESS",
   ],
   [
@@ -328,7 +333,6 @@ const each = (
 
 const recordFirst = [
   "COMPUTER_MUTATION_OPERATION_CONFLICT",
-  "COMPUTER_MUTATION_IN_PROGRESS",
   "TASK_OPERATION_IN_PROGRESS",
 ];
 
@@ -361,6 +365,27 @@ it("never stops the safe repeat of a read that got no result", () => {
     const at = `${tool} ${status} ${code}`;
     expect(text, at).toContain("calling it again is safe");
     expect(text, at).not.toMatch(/do not (?:repeat|call)/u);
+  });
+});
+
+it("never says to do an effect again after a read-back that is unknown", () => {
+  const back = [
+    ["computer_mutation_read", "Do not send that change again"],
+    ["computer_shell_read", "Do not start that command again"],
+    ["coding_task_operation_read", "Do not send that request again"],
+  ] as const;
+  for (const [tool, sentence] of back)
+    each([tool], (text, _tool, status, code) => {
+      if (status === "unknown") expect(text, code).toContain(sentence);
+    });
+});
+
+it("never offers a new attempt where it says not to try again", () => {
+  each(tools, (text, tool, status, code) => {
+    if (!/do not try again|Do not work around it/u.test(text)) return;
+    expect(text, `${tool} ${status} ${code}`).not.toMatch(
+      /A new (?:attempt|request) needs/u,
+    );
   });
 });
 
@@ -449,9 +474,24 @@ it.each([
     "This says nothing about whether that change was made. Nothing was read or changed: calling it again is safe.",
   ],
   [
+    "computer_shell_read",
+    "unknown",
+    "This says nothing about what the command did. No result came back. This read changes nothing: calling it again is safe. Do not start that command again, with this operationId or a new one.",
+  ],
+  [
     "coding_task_operation_read",
     "unknown",
-    "This says nothing about what became of that request. No result came back. This read changes nothing: calling it again is safe.",
+    "This says nothing about what became of that request. No result came back. This read changes nothing: calling it again is safe. Do not send that request again under a new operationId.",
+  ],
+  [
+    "computer_connection_status",
+    "unknown",
+    "No result came back. The owner's connection check may have been counted; calling it again is safe.",
+  ],
+  [
+    "computer_connection_status",
+    "unavailable",
+    "No result came back. The owner's connection check may have been counted; calling it again is safe.",
   ],
 ])("says for %s %s", (tool, status, text) => {
   expect(explainFailure(tool, status, "A_CODE_NOBODY_WROTE")).toBe(text);

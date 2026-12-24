@@ -145,7 +145,9 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
     ];
   if (tool === "computer_shell_cancel")
     return [
-      "The cancel was taken, which does not show that the command ended: read it with computer_shell_read.",
+      data.status === "already_terminal"
+        ? "The command had already ended, so nothing was cancelled: read its result with computer_shell_read."
+        : "The cancel was taken, which does not show that the command ended: read it with computer_shell_read.",
     ];
   if (!tool.startsWith("coding_")) return [];
   const receipt = data.receipt as Fields | undefined;

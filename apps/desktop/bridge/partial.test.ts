@@ -228,7 +228,16 @@ it("adds nothing to a task's state seen now", () => {
 
 it.each([
   ["computer_shell_start", {}, "computer_shell_read by this operationId"],
-  ["computer_shell_cancel", {}, "does not show that the command ended"],
+  [
+    "computer_shell_cancel",
+    { status: "requested" },
+    "does not show that the command ended",
+  ],
+  [
+    "computer_shell_cancel",
+    { status: "already_terminal" },
+    "had already ended, so nothing was cancelled",
+  ],
   ["computer_workspace_bootstrap", { complete: false }, "not all instructions"],
   ["coding_task_list", { rows: [], next: "n" }, "pass next as cursor"],
   ["coding_task_stop", { ended: false }, "requested, not confirmed"],
