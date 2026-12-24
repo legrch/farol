@@ -3,6 +3,8 @@ export const failedCodes = [
   // Chat turn terminals owned by the TypeScript turn state machine. A
   // dispatched turn is recorded as unknown by its phase, not by these codes.
   "local_persistence_failed_before_dispatch",
+  "DESKTOP_DISK_FULL",
+  "DESKTOP_DISK_READ_ONLY",
   "TURN_INVALID_TRANSITION",
   "TURN_TERMINAL",
   "TURN_SEQUENCE",

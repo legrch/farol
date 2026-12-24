@@ -96,6 +96,22 @@ type StartupNotice = Readonly<{ title: string; message: string }>;
 
 const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
   [
+    "DESKTOP_DISK_FULL",
+    {
+      title: "Your disk is full",
+      message:
+        "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.",
+    },
+  ],
+  [
+    "DESKTOP_DISK_READ_ONLY",
+    {
+      title: "Your disk is read-only",
+      message:
+        "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.",
+    },
+  ],
+  [
     PROFILE_NEWER_THAN_BUILD_CODE,
     {
       title: "Farol data is from a newer version",
@@ -158,16 +174,6 @@ const UNLISTED_NOTICE: StartupNotice = {
   message:
     "Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.",
 };
-USER_NOTICES.set("DESKTOP_DISK_FULL", {
-  title: "Your disk is full",
-  message:
-    "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.",
-});
-USER_NOTICES.set("DESKTOP_DISK_READ_ONLY", {
-  title: "Your disk is read-only",
-  message:
-    "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.",
-});
 const UNCONFIRMED_NOTICE: StartupNotice = {
   title: "Farol could not confirm its start",
   message:
