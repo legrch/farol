@@ -52,6 +52,18 @@ export type OperationLedger = Readonly<
     /** False once Quit claimed: the last look before a permitted click. */
     open(): boolean;
     /**
+     * The engine was replaced. Once every admitted command and call has ended,
+     * so that nothing of the old one is counted or recovered over later, the new
+     * one recovers both journals. Only two done answers end what the old one
+     * left unproven; what Quit claimed stays claimed.
+     */
+    reopen(fresh: boolean): Promise<
+      Readonly<{
+        task: LedgerAnswer<readonly OperationRecord[]>;
+        deep: LedgerAnswer<readonly OperationRecord[]>;
+      }>
+    >;
+    /**
      * Quit: resolves once `beside` and every admitted command have ended, for
      * what must take their last writes before it closes. Rejects when one has
      * not ended at the deadline, or `beside` rejected.
@@ -147,13 +159,17 @@ export function createOperationLedger(
     while (admitted.size > 0) await Promise.all(admitted);
   }
 
-  // A command makes its calls one after another: both sets must be empty. No
-  // more is taken in the tick that saw them so: nothing slips in unwaited.
-  async function end(): Promise<void> {
+  // A command makes its calls one after another: both sets must be empty.
+  // `close` takes no more in the tick that saw them so: nothing slips in
+  // unwaited.
+  async function idle(close = false): Promise<void> {
     while (admitted.size + flying.size > 0)
       await Promise.all([...admitted, ...flying]);
-    sealed = true;
+    if (close) sealed = true;
   }
+
+  const recover = (deep: boolean, fresh: boolean) =>
+    call<readonly OperationRecord[]>((go) => go.recover(deep, fresh));
 
   return {
     begin: async (operationId, test, appName) => {
@@ -194,8 +210,15 @@ export function createOperationLedger(
       call((go) => go.acknowledge(attempt, operationId)),
     owed: (send) => count(send, true),
     kept,
-    recover: (deep, fresh) =>
-      call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
+    recover,
+    reopen: async (fresh) => {
+      await idle();
+      const task = await recover(false, fresh);
+      const deep = await recover(true, fresh);
+      if (task.status === "done" && deep.status === "done")
+        unconfirmed = lost = false;
+      return { task, deep };
+    },
     read: (attempt) => call((go) => go.read(attempt), false),
     stop: () => {
       stopped = true;
@@ -219,7 +242,7 @@ export function createOperationLedger(
       // The tasks' saves end first, so a result their turns report still leaves.
       const [others] = await Promise.allSettled([beside]);
       try {
-        await withinQuitDeadline(end(), deadlineAt, FAILED);
+        await withinQuitDeadline(idle(true), deadlineAt, FAILED);
       } finally {
         sealed = true;
       }

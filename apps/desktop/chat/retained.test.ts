@@ -321,3 +321,65 @@ describe("Quit", () => {
     ).rejects.toThrow("TASKS");
   });
 });
+
+describe("after the engine was replaced", () => {
+  it("reads the record again and lets changes leave", async () => {
+    const { go, owner } = saved({ retain: async () => unknown });
+    await owner.recover(null);
+    const mark = owner.mark();
+    await retain(owner);
+    expect(await owner.saved()).toBe(false);
+    go.recover.mockResolvedValueOnce(done("retained"));
+    await owner.reopen("http://127.0.0.1:1");
+    expect(go.recover.mock.calls).toEqual([[null], ["http://127.0.0.1:1"]]);
+    expect(shown(owner)).toEqual(["retained", "retained", null]);
+    expect(await owner.saved()).toBe(true);
+    await owner.remove();
+    expect(go.remove).toHaveBeenCalledTimes(1);
+    // A preview made beside the old engine is not sent.
+    expect(owner.holds(mark)).toBe(false);
+  });
+
+  it.each([refused, unknown])(
+    "stays unconfirmed where the new one answered %o",
+    async (answer) => {
+      const { go, owner } = saved({ retain: async () => unknown });
+      await retain(owner);
+      go.recover.mockResolvedValueOnce(answer);
+      await owner.reopen(null);
+      expect(shown(owner)).toEqual(nothing);
+      expect(await owner.saved()).toBe(false);
+      expect(await owner.remove()).toBeNull();
+      expect(go.remove).not.toHaveBeenCalled();
+    },
+  );
+
+  // A preview's mark is old also where nothing was left unconfirmed.
+  it("shows nothing where the new one refused a clean record", async () => {
+    const { go, owner } = saved();
+    await owner.recover(null);
+    const mark = owner.mark();
+    go.recover.mockResolvedValueOnce(refused);
+    await owner.reopen(null);
+    expect(shown(owner)).toEqual(nothing);
+    expect(owner.holds(mark)).toBe(false);
+    expect(await owner.saved()).toBe(true);
+  });
+
+  it("asks only after the old engine's late answer", async () => {
+    let answer!: (value: RetainedAnswer) => void;
+    const { go, owner } = saved({
+      retain: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const late = retain(owner);
+    const reopened = owner.reopen(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(go.recover).not.toHaveBeenCalled();
+    answer(unknown);
+    await expect(late).resolves.toBe("unavailable");
+    await reopened;
+    expect(shown(owner)).toEqual(["new", "not_observed", null]);
+    expect(await owner.saved()).toBe(true);
+    expect(go.retain).toHaveBeenCalledTimes(1);
+  });
+});

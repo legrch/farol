@@ -40,6 +40,12 @@ export type RetainedConversation = Readonly<{
   /** The start's one read: the retained address to open, or null for home. */
   recover(fixtureOrigin: string | null): Promise<string | null>;
   /**
+   * The engine was replaced. Once the calls of the old one have ended, the new
+   * one reads the record; only its done answer ends what was left unconfirmed.
+   * No mark taken before holds afterwards, and the open page stays.
+   */
+  reopen(fixtureOrigin: string | null): Promise<void>;
+  /**
    * What the finished task reports of the conversation. `send` is the one
    * command that finishes the task, asked once whatever is known here; without
    * `keep` it leaves the conversation as it is and answers null of it.
@@ -74,7 +80,7 @@ export function createRetainedConversation(
     known = next;
     changes += 1;
   };
-  // A change was answered unknown. That is final for this run: no further
+  // A change was answered unknown. That is final for this engine: no further
   // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
   // A finished task came after the seal.
@@ -148,6 +154,15 @@ export function createRetainedConversation(
         false,
       );
       return answer.status === "done" ? (answer.value.address ?? null) : null;
+    },
+    reopen: async (fixtureOrigin) => {
+      // A late answer of the old engine must not replace the new one's.
+      await settled();
+      const answer = await call(ask((go) => go.recover(fixtureOrigin)));
+      unconfirmed =
+        answer.status === "unknown" ||
+        (answer.status === "refused" && unconfirmed);
+      keep(answer.status === "done" ? answer.value : UNKNOWN);
     },
     // A record that was not saved leaves the conversation unavailable, also
     // where nothing was written: the save is never repeated.
