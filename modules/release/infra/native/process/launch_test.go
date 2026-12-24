@@ -126,7 +126,7 @@ func TestClosedSidecarArgumentsReachTheOriginalFence(t *testing.T) {
 	}
 }
 
-// A reopening asks for a new instance; -n is admitted in that one place.
+// Opening a build again asks for a new instance; -n is admitted in that one place.
 func TestNewInstanceArgumentsAreClosed(t *testing.T) {
 	ordinary := []string{"/usr/bin/open", "-n", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
 	sidecar := append(append([]string(nil), ordinary...), "--preview-window-mode=secondary-visible", "--sidecar-display-only")
