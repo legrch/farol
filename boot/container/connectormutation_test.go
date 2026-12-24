@@ -312,10 +312,12 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 	}
 }
 
-// The connector mutation ceiling result is its own: a full ledger refuses a
-// fresh connector mutation as outcome-unknown in the operation store, before
-// the operation ID is claimed and before any effect. It is not the Settings,
-// process or scratch ceiling result and is not wrapped as unsettled.
+// A settled connector mutation leaves a full ledger for the next one and is
+// then read from the journal. A ledger full of records which cannot leave
+// refuses a fresh connector mutation as outcome-unknown in the operation store,
+// before the operation ID is claimed and before any effect. That ceiling result
+// is its own: it is not the Settings, process or scratch one and is not wrapped
+// as unsettled.
 func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
 	fillSettledLedger(t, s.mutations(), 4095)
@@ -323,6 +325,20 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if err != nil || last == nil || last.Phase != "completed" {
 		t.Fatal("mutation within the ceiling refused", last, err)
 	}
+	next, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "next-mutation", "next-call", connectorWriteFixture())
+	if err != nil || next == nil || next.Phase != "completed" || ledgerSize(s.mutations()) != 4096 {
+		t.Fatal("the settled mutation did not leave the full ledger", next, err)
+	}
+	seen, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "last-mutation",
+		mutationct.ConnectorObservation{WorkspaceID: last.WorkspaceID, RelativePath: last.RelativePath})
+	if err != nil || seen.Phase != "completed" || seen.Publication != "durable" {
+		t.Fatal("the mutation which left was not read from the journal", seen, err)
+	}
+	// Fillers never leave: with one in its place the ledger is full for good.
+	dropLedgerRecord(s.mutations(), "next-mutation")
+	s.mutations().fixture().Gate().Lock()
+	s.mutations().fixture().Put("settled-filler-last", &settingsMutationOperation{Settled: true})
+	s.mutations().fixture().Gate().Unlock()
 	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", connectorWriteFixture())
 	var failure *mutationct.Failure
