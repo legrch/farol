@@ -83,7 +83,7 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	held.linked("held")
 	held.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *update.Id}, "release")
 	// An answered command has the owed start asked again without its delay.
-	held.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "commanded"}, "answered")
+	held.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "answered"}, "answered")
 	for deadline := time.Now().Add(answerBound); !held.connection().Running; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the owed start was never made")
