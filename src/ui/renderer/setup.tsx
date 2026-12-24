@@ -134,6 +134,9 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
       inputsChanged && (step === "connection" || step === "attachment"),
       local,
     ).allowed;
+  const dimmed =
+    !checklist.completed &&
+    (!passed || (step === "attachment" && !checklist.ready));
   return (
     <div ref={root} className="setup-page setup-wizard" data-setup-step={step}>
       <SetupNavigation
@@ -310,9 +313,13 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             <button
               type="button"
               className="primary"
-              disabled={
-                !checklist.completed &&
-                (!passed || (step === "attachment" && !checklist.ready))
+              disabled={dimmed}
+              aria-describedby={
+                !dimmed
+                  ? undefined
+                  : step === "attachment"
+                    ? "setup-test-blocked"
+                    : "setup-gate-cause"
               }
               onClick={async () => {
                 const latest = facade.getSnapshot();

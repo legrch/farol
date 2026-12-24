@@ -418,7 +418,7 @@ export function Settings({
                         ? "This step needs attention"
                         : "Your next step"}
               </strong>
-              <p>{gate.cause}</p>
+              <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
                 <button
                   type="button"

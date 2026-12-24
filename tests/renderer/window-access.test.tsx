@@ -162,4 +162,12 @@ describe("what is said without sight", () => {
     expect(state).not.toBe("");
     expect(described(step)).toContain(state);
   });
+
+  it("says why Continue is dimmed", async () => {
+    const h = await mount({ step: "signin" });
+    const next = named(h.host, "Continue");
+    expect(next.disabled).toBe(true);
+    const cause = h.host.querySelector(".setup-gate-status p")!.textContent!;
+    expect(described(next)).toBe(cause);
+  });
 });
