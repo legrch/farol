@@ -15,8 +15,9 @@ import (
 const (
 	// The desktop waits no longer than half a minute for one call.
 	budget = 25 * time.Second
-	// A file, or a listed directory, that does not answer must not spend the
-	// whole search.
+	// The time of one listing, of one look at a name and of one read of a file,
+	// none out of what another left: what does not answer must not spend the
+	// whole search, nor the time of what answers.
 	candidateBudget = 10 * time.Second
 	// What the desktop's evidence schema accepts, of candidates and of searched
 	// names alike.
@@ -81,9 +82,7 @@ func (s *Service) Discover(ctx context.Context, _ DiscoverQuery) (*DiscoverResul
 			unjudged[place.Path] = true
 			continue
 		}
-		bounded, end := s.d.WithTimeout(ctx, candidateBudget)
-		candidate, present, finished := s.resolve(bounded, place, judged)
-		end()
+		candidate, present, finished := s.resolve(ctx, place, judged)
 		if !finished {
 			unjudged[place.Path] = true
 		} else if present {
@@ -138,6 +137,8 @@ type named struct {
 }
 
 func (s *Service) look(ctx context.Context, path string) (named, bool) {
+	ctx, end := s.d.WithTimeout(ctx, candidateBudget)
+	defer end()
 	return within(ctx, s, path, func(ctx context.Context) named {
 		found := named{entry: s.d.Files.Entry(path)}
 		if found.entry == codex.Named && ctx.Err() == nil {
@@ -156,6 +157,8 @@ type judgment struct {
 // read judges one canonical file. There is no evidence of one that was not
 // finished within ctx.
 func (s *Service) read(ctx context.Context, canonical string) *codex.Candidate {
+	ctx, end := s.d.WithTimeout(ctx, candidateBudget)
+	defer end()
 	got, ok := within(ctx, s, canonical, func(ctx context.Context) judgment {
 		candidate, finished := s.judge(ctx, canonical)
 		return judgment{candidate, finished}

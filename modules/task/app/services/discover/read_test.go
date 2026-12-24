@@ -214,6 +214,71 @@ func TestDiscoverEndsWithItsCallerWhileAReadHangs(t *testing.T) {
 	}
 }
 
+// spent ends the bound of the first look at one name once it has answered: as
+// the link is resolved, or later, while the file is being read.
+type spent struct {
+	*recorded
+	c     *clocks
+	later bool
+	look  context.CancelFunc
+}
+
+func (s *spent) Resolve(name string) (string, codex.Refusal) {
+	canonical, refusal := s.recorded.Resolve(name)
+	if name == app && s.look == nil {
+		if s.look = s.c.cancels[len(s.c.cancels)-1]; !s.later {
+			s.look()
+		}
+	}
+	return canonical, refusal
+}
+
+func (s *spent) Identify(ctx context.Context, path string) codex.Identified {
+	if s.later && path == "/slow" {
+		s.look()
+	}
+	return s.recorded.Identify(ctx, path)
+}
+
+func TestDiscoverGivesALookAndItsFileATimeOfTheirOwn(t *testing.T) {
+	for name, later := range map[string]bool{"as the link is resolved": false, "while the file is read": true} {
+		t.Run(name, func(t *testing.T) {
+			c := &clocks{}
+			// Two names of "/slow", the first of them alone ahead of it.
+			r := &spent{recorded: slow(), c: c, later: later}
+			s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: r, WithTimeout: c.with})
+			result, err := s.Discover(context.Background(), DiscoverQuery{})
+			if err != nil || result.Incomplete == later ||
+				!slices.Equal(paths(result), []string{"/first offer", "/slow offer", "/last offer"}) {
+				t.Fatal(paths(result), result.Searched, result.Incomplete, err)
+			}
+			for _, bound := range c.bounds[1:] {
+				if bound != candidateBudget {
+					t.Fatal(c.bounds)
+				}
+			}
+		})
+	}
+}
+
+func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
+	r, c := slow(), &clocks{}
+	// The search, three bounds of the first file, the look at the next name, and
+	// then the whole time ends before that file is read.
+	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: r,
+		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+			if len(c.cancels) == 5 {
+				c.cancels[0]()
+			}
+			return c.with(ctx, d)
+		}})
+	result, err := s.Discover(context.Background(), DiscoverQuery{})
+	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
+		!slices.Equal(result.Searched, []string{chatgpt}) || r.read["/slow"] != 0 || r.read["/last"] != 0 {
+		t.Fatal(paths(result), result.Searched, result.Incomplete, r.read, err)
+	}
+}
+
 type panicking struct{ *recorded }
 
 func (panicking) Resolve(string) (string, codex.Refusal) { panic("resolve") }
