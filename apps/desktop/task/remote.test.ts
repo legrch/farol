@@ -1116,6 +1116,172 @@ describe("opening", () => {
     expect(h.go.sent).toEqual(["open"]);
   });
 
+  describe("under another engine", () => {
+    const ADDRESS = "https://chatgpt.com/c/two";
+    const third = {
+      taskId: "task-2",
+      sessionId: "session-2",
+      turnId: "turn-2",
+      label: "Task 2",
+    };
+
+    async function engines() {
+      const registry = stored();
+      const disk = { full: false, hold: null as Promise<void> | null };
+      const engine = () =>
+        fakeRegistry({
+          registry,
+          closed: true,
+          save: async () => {
+            await disk.hold;
+            if (disk.full) throw new Error("DISK");
+          },
+        });
+      const first = engine();
+      let go: TaskRegistryClient = first;
+      const routes = new Map<string, { dispose: () => void }>();
+      const disposed: string[] = [];
+      const selected: string[] = [];
+      const owner = createRemoteTaskOwner({
+        registry: () => go,
+        createLiveChatGptRoute: (taskId) => ({
+          dispose: () => disposed.push(taskId),
+        }),
+        liveTaskRoutes: routes,
+        chatGptHomeUrl: () => "https://chatgpt.com/",
+        setSelectedTaskId: (taskId) => selected.push(taskId),
+        publishTasksState: () => undefined,
+        turnMark: () => 0,
+        agentStartRolledBack: async () => undefined,
+      });
+      value(await owner.open());
+      const successor = () => {
+        const next = engine();
+        go = next;
+        return next;
+      };
+      const lifecycle = (taskId: string) =>
+        owner.state?.tasks.find((task) => task.taskId === taskId)?.lifecycle;
+      return {
+        owner,
+        registry,
+        disk,
+        first,
+        successor,
+        routes,
+        disposed,
+        selected,
+        lifecycle,
+        ref: (taskId: string) => owner.ref(taskId)!,
+      };
+    }
+
+    it("keeps the pages and the selection, and saves again", async () => {
+      const h = await engines();
+      value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));
+      // The engine goes with a command under way.
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-1"), { pinned: true });
+      await expect(h.owner.saved()).resolves.toBe(false);
+      const pages = new Map(h.routes);
+      const shown = h.owner.state!.revision;
+      // Another writer of the file admitted a task the window has no page of.
+      h.registry.admit({ ...h.registry.get("task-0")!, ...third });
+      h.successor();
+      value(await h.owner.open());
+      for (const [taskId, page] of pages)
+        expect(h.routes.get(taskId)).toBe(page);
+      expect([...h.routes.keys()]).toContain("task-2");
+      expect(h.selected).toEqual(["task-0"]);
+      expect(h.lifecycle("task-1")).toBe("outcome_unknown");
+      expect(h.owner.state!.revision).toBeGreaterThan(shown);
+      expect(h.owner.writable()).toBe(true);
+      expect(h.owner.loaded()).toBe(true);
+      await expect(h.owner.saved()).resolves.toBe(true);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+    });
+
+    it("shows the last tasks read-only until it has read them", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-1"), { pinned: true });
+      const last = h.owner.state!.tasks;
+      const next = h.successor();
+      const readOnly = async () => {
+        expect(h.owner.state?.tasks).toEqual(last);
+        expect(h.owner.writable()).toBe(false);
+        expect(h.owner.loaded()).toBe(false);
+        for (const answer of [
+          h.owner.admit({ origin: "owner" }),
+          h.owner.read(),
+          h.owner.steps({
+            command: "activate",
+            task: "task-0",
+            closed: false,
+            demo: false,
+            pending: false,
+            writable: false,
+          }),
+        ])
+          await expect(answer).resolves.toEqual(unavailable);
+      };
+      await readOnly();
+      expect(next.sent).toEqual([]);
+      vi.spyOn(next, "open").mockResolvedValueOnce({
+        status: "refused",
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "refused",
+      });
+      await readOnly();
+      expect(next.sent).toEqual([]);
+      await expect(h.owner.saved()).resolves.toBe(false);
+    });
+
+    it("sends it of what was owed only the addresses", async () => {
+      const h = await engines();
+      h.disk.full = true;
+      await h.owner.observe(h.ref("task-1"), { conversation: ADDRESS });
+      await h.owner.observe(h.ref("task-1"), { activity: "running" });
+      h.disk.full = false;
+      const next = h.successor();
+      value(await h.owner.open());
+      await expect(h.owner.saved()).resolves.toBe(true);
+      expect(next.sent).toEqual(["open", "observe", "read"]);
+      expect(h.registry.held.urls.get("task-1")).toBe(ADDRESS);
+      expect(h.lifecycle("task-1")).toBe("idle");
+    });
+
+    it("sends it no command that was asked of the last one", async () => {
+      const h = await engines();
+      let release!: () => void;
+      h.disk.hold = new Promise<void>((resolve) => (release = resolve));
+      const running = h.owner.edit(h.ref("task-0"), { label: "First" });
+      const queued = h.owner.edit(h.ref("task-1"), { label: "Second" });
+      await flush();
+      h.first.loseNext();
+      const next = h.successor();
+      const opened = h.owner.open();
+      h.disk.hold = null;
+      release();
+      await running;
+      await expect(queued).resolves.toEqual(unavailable);
+      value(await opened);
+      expect(next.sent).toEqual(["open"]);
+    });
+
+    it("drops the page of a task the last one had closed", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      h.successor();
+      value(await h.owner.open());
+      expect(h.disposed).toEqual(["task-0"]);
+      expect([...h.routes.keys()]).toEqual(["task-1"]);
+    });
+  });
+
   describe("after a refusal", () => {
     let clock = 0;
     beforeEach(() => {
