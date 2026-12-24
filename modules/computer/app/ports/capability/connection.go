@@ -98,6 +98,8 @@ type OwnerStopMarks interface {
 type ConnectionLaunch struct {
 	Environment, BuildEnvironment string
 	PreviousRunClean, Settled     bool
+	// Successor: this core takes the place of one whose end the desktop saw.
+	Successor bool
 }
 
 // ConnectionDrain is one update's drain as its call off needs it.

@@ -29,6 +29,11 @@ export function wireRequestId(
     : `desktop-poll-${lane}:${nonce}:${sequence}`;
 }
 
+// How long the connector's stream waits for a call that Go answers within its
+// 15 s execution lease: the lease and a margin for delivery. A call that expires
+// there ends the whole stream, so it is not given up while Go may still answer.
+export const leaseAnswerMillis = 18_000;
+
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(
   timeoutMs: number,

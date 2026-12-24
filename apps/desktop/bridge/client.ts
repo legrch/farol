@@ -68,6 +68,12 @@ export {
   ReadExpiredError,
   RequestNotSentError,
 } from "./errors.ts";
+
+// Go reads one request after the other, so any request may wait behind a whole
+// save, and a timeout ends the client. A request that changes nothing is given
+// longer than a save is.
+export const behindSaveMillis = 15_000;
+
 type Pending = {
   callerId: string;
   resolve: (outcome: Outcome) => void;

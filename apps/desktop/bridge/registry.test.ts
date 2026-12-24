@@ -6,8 +6,10 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { orderRows, orderTable } from "../../../tests/support/order";
 import { orderSteps } from "../../../tests/support/tasks";
+import { TaskModelCatalogueBridge } from "./catalogue.ts";
 import { BridgeError, Client, RequestNotSentError } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
+import { TaskModelPolicyBridge } from "./policy.ts";
 import {
   TaskRegistryBridge,
   taskPlans,
@@ -376,6 +378,18 @@ async function serial(saving: number) {
       body.pending
         ? { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" }
         : { status: "ok", data: { steps: [] } },
+    "task.registry.read": () => ({
+      status: "ok",
+      data: { revision: "11", tasks: [wire("a", { label: "New name" })] },
+    }),
+    "task.model.resolve": () => ({
+      status: "ok",
+      data: { revision: "7", status: "unavailable" },
+    }),
+    "task.models.describe": () => ({
+      status: "refused",
+      code: "TASK_MODEL_CATALOGUE_REFUSED",
+    }),
   };
   let line = Promise.resolve();
   const take = (request: Request) => {
@@ -456,6 +470,50 @@ describe("a judgement behind a slow save", () => {
       status: "refused",
       code: "TASK_OPERATION_IN_PROGRESS",
     });
+    expect(bridge.usable).toBe(true);
+    vi.useRealTimers();
+    await client.close();
+  });
+
+  // Each changes nothing, so none may end the client for waiting its turn.
+  it.each([
+    [
+      "a display read",
+      (client: Client) => new TaskRegistryBridge(client).read(),
+      { status: "done" },
+    ],
+    [
+      "a model resolution",
+      (client: Client) =>
+        new TaskModelPolicyBridge(client).resolve(7, null, {
+          harness: "codex",
+        }),
+      { status: "unavailable" },
+    ],
+    [
+      "a model description",
+      (client: Client) =>
+        new TaskModelCatalogueBridge(client)
+          .describe(7, null, "codex", {
+            status: "unavailable",
+            code: "CODEX_TASK_ROUTE_UNAVAILABLE",
+          })
+          .catch((error: BridgeError) => ({ code: error.code })),
+      { code: "TASK_MODEL_CATALOGUE_REFUSED" },
+    ],
+  ])("%s waits for it, and the client lives", async (_, ask, answered) => {
+    const client = await serial(6_000);
+    const bridge = new TaskRegistryBridge(client);
+    await bridge.open();
+    vi.useFakeTimers();
+    const saved = bridge.edit(bridge.ref("a")!, { label: "New name" });
+    const waited = ask(client).then(
+      (value) => value,
+      (error: BridgeError) => ({ failed: error.code }),
+    );
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(waited).resolves.toMatchObject(answered);
+    await expect(saved).resolves.toMatchObject({ status: "done" });
     expect(bridge.usable).toBe(true);
     vi.useRealTimers();
     await client.close();

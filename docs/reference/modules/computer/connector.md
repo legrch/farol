@@ -257,10 +257,10 @@ written:
   for as long as the system takes to wake the anchor, milliseconds that Farol
   does not bound. The next core cannot ask about it, for it learns the tunnel's
   folder only later, from the desktop, and no record names the anchor's group. No
-  second client starts in that moment by itself: settling resumes nothing, so the
-  owner has to ask for the connection, and opening the core and publishing take
-  longer. The desktop starts every core fresh; a start in the other mode settles
-  nothing. A write that fails leaves the unknown for the next fresh start.
+  second client starts in that moment: a start first takes the
+  [lock of the client](#tunnel-client-process) the lost core left. The desktop
+  starts every core fresh; a start in the other mode settles nothing. A write
+  that fails leaves the unknown for the next fresh start.
 - A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
   the start owner holds no effect without a known end. Quit records nothing, so
   the next start settles.
@@ -472,11 +472,11 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   stop restricts. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
-  way, no tunnel running and no Stop left unconfirmed closes only its own
-  session. A `Stop` whose deadline
-  passed before the confirmation still stops and closes, and answers unknown.
-  It records nothing of the runtime and clears no receipt: the command that asks
-  it does.
+  way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
+  about a client that was left and closes only its own session. A `Stop` whose
+  deadline passed before the confirmation still stops and closes, and answers
+  unknown. It records nothing of the runtime and clears no receipt: the command
+  that asks it does.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -686,6 +686,26 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
+## A redelivered connector call
+
+The tunnel service may deliver a call again to the connection that takes the
+place of a lost one. The new core starts with empty memory, and no call with an
+effect runs a second time:
+
+| Call                                           | What stops a second run                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `computer.workspace.write`, `edit`, `remove`   | The durable mutation record of the operation ID, written before the file is touched           |
+| `computer.process.start`                       | The durable reservation of the operation ID, in the same journal, written before the dispatch |
+| `computer.process.cancel`                      | It needs the attempt in the memory of the core that started the command                       |
+| `computer.connector.verify`, `catalogueverify` | The challenge is minted anew for every start                                                  |
+| `computer.connector.verification`              | Only the check armed in this core is acknowledged, by its new ID                              |
+
+A status call without an ID can acknowledge a check that the owner armed and
+sent in the new core. The record key is the operation ID with the owner, profile
+and Computer, none of which changes with a restart, and no record is removed.
+The `task.handoff` methods are declared on the wire and served by nothing; a
+handoff effect needs its own durable record before it is served here.
+
 ## The Go owner of the automatic resume
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
@@ -697,6 +717,12 @@ update that was called off.
 - `Launch` resumes once. It starts nothing without the settled folder check,
   after Quit, after an unclean end or once the owner took the connector over.
   `Answered` looks again after a command.
+- The desktop can say that a core is the successor of one that was lost in the
+  same run of the app and whose end it saw. That launch resumes although the run
+  did not end cleanly; consent, the running record and every other rule still
+  apply. A new core cannot see a Stop that the lost one never recorded, so the
+  desktop does not say it while such a Stop has no answer
+  ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.
   The caller runs the ordinary Stop and then says `Stopped`.
@@ -806,6 +832,11 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
+A call that expires on the MCP side ends the whole connection, and with it every
+tool. A call with no shorter rule of its own therefore waits 18 seconds: the
+15-second execution lease under which the core answers it, and a margin
+(`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`).
+
 - `computer.member.join`, with the digest of the launch file, is its first call.
   Until it is answered every other call of the connection is refused, and a
   second join is refused. The core then holds the shared lifetime lock for it.
@@ -897,6 +928,25 @@ A start that fails after the spawn ends the group first: proven gone is
 readiness time that is left. The key reaches the client only as a
 `file:` reference. The executable is verified by digest before each use and then
 run by path, so a file replaced between the check and the launch is not detected.
+
+A core that is killed gives up its own locks before its anchor has ended the
+group. So each client inherits the lock of `client.lock` in the private root,
+through the anchor, and the core closes its own copy after the spawn: the lock is
+taken while the client, or anything it started that inherited the descriptor,
+lives. A start takes it first and only then checks what the client runs from, so
+that the check is right before the spawn; a `Stop` that withdraws a preparation
+lets its lock go at once. It waits up to five seconds for an earlier client to
+end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned
+and the start is of unknown outcome, because whether that client ever ends is not
+known. A later start asks the lock only after a Stop or a fresh core has settled
+the saved unknown. The file is never removed, and no process number is read or
+kept.
+
+A `Stop` is confirmed only while no client holds that lock: after it has ended
+what its core owns it asks the lock, also in a core that has started nothing yet.
+A free lock, or none that any start ever made, answers at once. A held one is
+waited for the same five seconds, and then the Stop is unknown: nothing is
+signalled for a client the core does not own, and the next `Stop` asks again.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

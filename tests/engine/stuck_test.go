@@ -297,29 +297,26 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 			if !cut.left(t, fx) {
 				t.Fatal("the kill left no unfinished Stop")
 			}
-			launch := func(clean bool) (*engine, string) {
+			launch := func(clean, successor bool) (*engine, string) {
 				next := fx.start(t)
 				next.publish("publish-next")
 				next.push(client, false)
-				resumed := next.resumes("launch", clean)
+				resumed := next.launches("launch", wire.ComputerResumeLaunch{PreviousRunClean: clean, Successor: &successor})
 				if resumed.Status != "done" {
 					t.Fatalf("the launch: %s %s", resumed.Status, value(resumed.Code))
 				}
 				return next, value(resumed.Outcome)
 			}
-			// After the kill nothing is resumed for the unclean run alone; after each
-			// clean one it is the unfinished Stop that refuses.
-			for _, run := range []struct {
-				clean bool
-				want  string
-			}{{false, "skipped"}, {true, "start-refused"}, {true, "start-refused"}} {
-				next, outcome := launch(run.clean)
-				if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
-					t.Fatalf("after a clean run %v: %s", run.clean, outcome)
+			// Neither the successor of the killed core nor a launch after a clean run
+			// gives the connection back: the unfinished Stop refuses each.
+			for i, run := range []struct{ clean, successor bool }{{false, true}, {true, false}, {true, false}} {
+				next, outcome := launch(run.clean, run.successor)
+				if outcome != "start-refused" || len(fx.runs(t)) != 1 || next.connection().Running {
+					t.Fatalf("launch %d connected or was not refused: %s", i, outcome)
 				}
 				next.quitsFresh(client)
 			}
-			owner, _ := launch(true)
+			owner, _ := launch(true, false)
 			if got := owner.starts("start", "owner"); got != "done" {
 				t.Fatal("the owner's own start:", got)
 			}
@@ -327,7 +324,7 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 				t.Fatal("the owner connected and the Stop is still unfinished")
 			}
 			owner.quitsFresh(client)
-			last, outcome := launch(true)
+			last, outcome := launch(true, false)
 			if outcome != "started" {
 				t.Fatal("the launch after the owner's start:", outcome)
 			}

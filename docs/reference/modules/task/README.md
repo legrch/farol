@@ -227,6 +227,11 @@ and answers. A change that leaves the file as it is saves nothing. The adapter i
 `desktop/registry`; none of its methods is concurrent, so answers leave in the
 order of their revisions.
 
+Go reads one request after the other, so any request waits behind a running
+save, and a request that is not answered in time ends the desktop's client. The
+desktop gives a save 8 seconds, and `read`, `steps`, `task.model.resolve` and
+`task.models.describe`, which change nothing, 15.
+
 The host names the state directory with the launch flag
 `--state-directory <absolute clean path>`, the one directory that holds
 `live-tasks/` and `promotion.lease`. It is given once or not at all, and only
