@@ -115,7 +115,7 @@ func (p *Process) spawn(launch Launch) (reports, input *os.File, err error) {
 	p.control, reports, input, p.streams = ours[0], ours[1], ours[2], ours[3:]
 	p.supervisor = exec.Command("/proc/self/exe")
 	p.supervisor.Args = append([]string{"farol", Command, "supervise"}, launch.extra...)
-	p.supervisor.Dir, p.supervisor.Env, p.supervisor.ExtraFiles = "/", []string{}, theirs
+	p.supervisor.Dir, p.supervisor.Env, p.supervisor.ExtraFiles = "/", []string{"GORACE=atexit_sleep_ms=0"}, theirs
 	p.supervisor.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return reports, input, p.supervisor.Start()
 }

@@ -59,7 +59,7 @@ func supervise(s steps, extra []string) int {
 		}
 	}
 	root, err := syscall.ForkExec("/proc/self/exe", append([]string{"farol", Command, "stage"}, extra...), &syscall.ProcAttr{
-		Dir: "/", Env: []string{}, Files: []uintptr{superviseInput, superviseOutput, superviseDiagnostic, uintptr(pair[1])},
+		Dir: "/", Env: []string{"GORACE=atexit_sleep_ms=0"}, Files: []uintptr{superviseInput, superviseOutput, superviseDiagnostic, uintptr(pair[1])},
 		Sys: &syscall.SysProcAttr{Setsid: true, Pdeathsig: unix.SIGKILL}})
 	if err != nil {
 		return refused(Helper)
