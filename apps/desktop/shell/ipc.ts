@@ -26,6 +26,7 @@ import type { OperationsStore } from "../operations/store";
 import { updatesChannels } from "../renderer/updates/contract";
 import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
+import type { HandoffPort, runHandoffCommand } from "../window/handoff";
 import type {
   DesktopUpdatesPanel,
   UPDATES_PANEL_SIZE as UpdatesPanelSize,
@@ -92,6 +93,8 @@ export type IpcPorts = Readonly<{
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
   runSelfTestCommand: typeof runSelfTestCommand;
+  runHandoffCommand: typeof runHandoffCommand;
+  handoffPort: () => HandoffPort | null;
   desktopGoCore: () => DesktopGoCore | null;
   installedUpdateCommandSchema: Readonly<{
     safeParse: (
@@ -153,6 +156,8 @@ export function createIpc(ports: IpcPorts) {
     startupConnectionChecking,
     connectionAdmissionInProgress,
     runSelfTestCommand,
+    runHandoffCommand,
+    handoffPort,
     desktopGoCore,
     installedUpdateCommandSchema,
     bootstrap,
@@ -246,6 +251,16 @@ export function createIpc(ports: IpcPorts) {
             value,
           )
         : { ok: false, code: "SELF_TEST_UNAVAILABLE" },
+    );
+    ipcMain.handle(channels.handoff, (event, value: unknown) =>
+      isTrustedIpcSender(event, window()) &&
+      event.senderFrame === event.sender.mainFrame
+        ? runHandoffCommand(
+            handoffPort,
+            () => !desktopAdmission.closed(),
+            value,
+          )
+        : { ok: false, code: "HANDOFF_UNAVAILABLE" },
     );
     ipcMain.handle(
       channels.installedUpdate,

@@ -25,6 +25,7 @@ import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
 import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
+import { noHandoff, runHandoffCommand } from "../window/handoff";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
@@ -280,6 +281,8 @@ export function composeStatus(
       connectionAdmissionInProgress:
         connectorHost.connectionAdmissionInProgress,
       runSelfTestCommand,
+      runHandoffCommand,
+      handoffPort: noHandoff,
       desktopGoCore: cells.desk.goCore.get,
       engine,
       quit: () => app.quit(),

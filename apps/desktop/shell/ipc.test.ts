@@ -81,6 +81,14 @@ function harness(
     snapshot: vi.fn(async () => ({ entries: [{ id: 1 }], corruptLines: 2 })),
   };
   const calls = {
+    runHandoffCommand: vi.fn(
+      async (
+        _port: () => unknown,
+        _accepting: () => boolean,
+        _value: unknown,
+      ) => "handoff",
+    ),
+    handoffPort: vi.fn(() => null),
     runSelfTestCommand: vi.fn(
       async (
         _core: () => unknown,
@@ -155,6 +163,8 @@ function harness(
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
     runSelfTestCommand: calls.runSelfTestCommand,
+    runHandoffCommand: fake(calls.runHandoffCommand),
+    handoffPort: calls.handoffPort,
     desktopGoCore: () => fake(state.desktopGoCore),
     installedUpdateCommandSchema: {
       safeParse: () =>
@@ -237,6 +247,7 @@ describe("IPC table registration", () => {
       `on:${updatesChannels.open}`,
       `handle:${channels.operations}`,
       `handle:${channels.selfTest}`,
+      `handle:${channels.handoff}`,
       `handle:${channels.installedUpdate}`,
       `handle:${channels.bootstrap}`,
       `handle:${channels.engine}`,
@@ -304,6 +315,12 @@ describe("IPC sender trust", () => {
       args: [{}],
       answer: { ok: false, code: "SELF_TEST_UNAVAILABLE" },
       untouched: (h) => h.calls.runSelfTestCommand,
+    },
+    {
+      channel: channels.handoff,
+      args: [{ kind: "revoke" }],
+      answer: { ok: false, code: "HANDOFF_UNAVAILABLE" },
+      untouched: (h) => h.calls.runHandoffCommand,
     },
     {
       channel: channels.installedUpdate,
@@ -582,6 +599,28 @@ describe("product channels route to their ports for the owned window", () => {
         connectionChecking: boolean;
       },
     ).toMatchObject({ connectionChecking: true });
+  });
+
+  it("handoff reads its port and the admission when the command runs", async () => {
+    const h = harness();
+    const main = { id: "m" };
+    const sender = { mainFrame: main };
+    h.state.window = {
+      webContents: fake(sender),
+      isDestroyed: () => false,
+    };
+    expect(
+      h.invoke(channels.handoff, { sender, senderFrame: { id: "child" } }, {}),
+    ).toEqual({ ok: false, code: "HANDOFF_UNAVAILABLE" });
+    await expect(
+      h.invoke(channels.handoff, { sender, senderFrame: main }, { v: 1 }),
+    ).resolves.toBe("handoff");
+    const [port, accepting, value] = h.calls.runHandoffCommand.mock.calls[0]!;
+    expect(value).toEqual({ v: 1 });
+    expect(port).toBe(h.calls.handoffPort);
+    expect(accepting()).toBe(true);
+    h.state.closed = true;
+    expect(accepting()).toBe(false);
   });
 
   it("selfTest reads the core and the admission when the command runs", async () => {

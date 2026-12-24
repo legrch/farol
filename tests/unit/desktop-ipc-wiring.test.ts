@@ -67,6 +67,9 @@ describe("IPC table wiring in main", () => {
       "selectedVisibleTestPlacement: done.selectedVisibleTestPlacement",
       "operationsStore: done.operationsStore",
       "runSelfTestCommand",
+      "runHandoffCommand",
+      // Nothing serves coding tasks in a shipped app.
+      "handoffPort: noHandoff",
       "bootstrap",
       "configureProduct: later.configureProduct",
       "configurationFailure: base.configurationFailure",

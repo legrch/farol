@@ -3,6 +3,7 @@ export const channels = Object.freeze({
   installedUpdateState: "farol:installed-update-state",
   operations: "farol:operations",
   selfTest: "farol:self-test",
+  handoff: "farol:handoff",
   bootstrap: "farol:bootstrap",
   engine: "farol:engine",
   configuration: "farol:configuration",

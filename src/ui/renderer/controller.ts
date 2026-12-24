@@ -703,6 +703,11 @@ export class WindowController implements RendererFacade {
       return { ok: false, code: "SELF_TEST_UNAVAILABLE" };
     return this.api.selfTest(command);
   }
+  async handoff(command: unknown): Promise<unknown> {
+    if (this.disposed || !this.api.handoff)
+      return { ok: false, code: "HANDOFF_UNAVAILABLE" };
+    return this.api.handoff(command);
+  }
   async readRetiredReplies(query: unknown): Promise<unknown> {
     const before = this.state;
     const context = before.chatHistoryContext;

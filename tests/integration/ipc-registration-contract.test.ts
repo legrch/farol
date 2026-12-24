@@ -121,6 +121,8 @@ function table(): ReadonlyArray<Registered> {
     startupConnectionChecking: () => false,
     connectionAdmissionInProgress: () => false,
     runSelfTestCommand: unused,
+    runHandoffCommand: unused,
+    handoffPort: unused,
     desktopGoCore: () => null,
     installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
@@ -196,6 +198,7 @@ describe("privileged IPC registration contract", () => {
     expect(found.map((entry) => entry.channel)).toEqual([
       channels.operations,
       channels.selfTest,
+      channels.handoff,
       channels.installedUpdate,
       channels.bootstrap,
       channels.engine,
@@ -211,7 +214,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(12).fill("handle"),
+      ...Array<Kind>(13).fill("handle"),
       "on",
     ]);
 

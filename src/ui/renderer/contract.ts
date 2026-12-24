@@ -35,6 +35,7 @@ export type PreloadApi = Readonly<{
   settleUpdates?(value: { sequence: number }): void;
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
+  handoff?(command: unknown): Promise<unknown>;
   bootstrap(): Promise<unknown>;
   engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
@@ -353,6 +354,7 @@ export type NativeRefreshResult =
     }>;
 export interface RendererFacade {
   selfTest?(command: unknown): Promise<unknown>;
+  handoff?(command: unknown): Promise<unknown>;
   readonly draft: AgentDraftStore;
   readonly conversationDraft: ConversationDraftStore;
   getSnapshot(): WindowSnapshot;
