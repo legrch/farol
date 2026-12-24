@@ -15,7 +15,8 @@ import (
 const (
 	// The desktop waits no longer than half a minute for one call.
 	budget = 25 * time.Second
-	// A file that does not answer must not spend the whole search.
+	// A file, or a listed directory, that does not answer must not spend the
+	// whole search.
 	candidateBudget = 10 * time.Second
 	// What the desktop's evidence schema accepts, of candidates and of searched
 	// names alike.
@@ -35,11 +36,19 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service holds no result: each call looks again.
-type Service struct{ d Dependencies }
+// Service holds no result: each call looks again. It remembers only the reads
+// that still hang.
+type Service struct {
+	d  Dependencies
+	mu gate
+	// left are the reads a search stopped waiting for that still run.
+	left map[*begun]bool
+}
 
 // New is inert.
-func New(d Dependencies) *Service { return &Service{d: d} }
+func New(d Dependencies) *Service {
+	return &Service{d: d, mu: make(gate, 1), left: map[*begun]bool{}}
+}
 
 // DiscoverQuery carries nothing: the places are the service's own.
 type DiscoverQuery struct{}
@@ -58,21 +67,23 @@ type DiscoverResult struct {
 func (s *Service) Discover(ctx context.Context, _ DiscoverQuery) (*DiscoverResult, error) {
 	ctx, cancel := s.d.WithTimeout(ctx, budget)
 	defer cancel()
-	places, searched := s.places()
+	unjudged := map[string]bool{}
+	places, searched := s.places(ctx, unjudged)
 	if len(places) > maximumPlaces || len(searched) > maximumPlaces {
 		return nil, ErrUnbounded
 	}
 	// Two names of one file are read and judged once. A file that was not
 	// finished is kept as nil and not read again.
 	judged := map[string]*codex.Candidate{}
-	unjudged := map[string]bool{}
 	var found []codex.Candidate
 	for _, place := range places {
 		if ctx.Err() != nil {
 			unjudged[place.Path] = true
 			continue
 		}
-		candidate, present, finished := s.resolve(ctx, place, judged)
+		bounded, end := s.d.WithTimeout(ctx, candidateBudget)
+		candidate, present, finished := s.resolve(bounded, place, judged)
+		end()
 		if !finished {
 			unjudged[place.Path] = true
 		} else if present {
@@ -89,8 +100,9 @@ func (s *Service) Discover(ctx context.Context, _ DiscoverQuery) (*DiscoverResul
 }
 
 // places are the fixed paths and then the listed ones; searched names each
-// listed directory and each path once.
-func (s *Service) places() ([]codex.Place, []string) {
+// listed directory and each path once. A directory that was not listed in time
+// is marked unjudged.
+func (s *Service) places(ctx context.Context, unjudged map[string]bool) ([]codex.Place, []string) {
 	searched := []string{}
 	seen := map[string]bool{}
 	note := func(path string) {
@@ -102,7 +114,15 @@ func (s *Service) places() ([]codex.Place, []string) {
 	places := append([]codex.Place(nil), s.d.Places.Fixed...)
 	for _, listing := range s.d.Places.Listings {
 		note(listing.Directory)
-		places = append(places, listing.Expand(s.d.Files.Versions(listing.Directory))...)
+		bounded, end := s.d.WithTimeout(ctx, candidateBudget)
+		versions, listed := within(bounded, s, listing.Directory, func(context.Context) []string {
+			return s.d.Files.Versions(listing.Directory)
+		})
+		end()
+		if !listed {
+			unjudged[listing.Directory] = true
+		}
+		places = append(places, listing.Expand(versions)...)
 	}
 	for _, place := range places {
 		note(place.Path)
@@ -110,20 +130,60 @@ func (s *Service) places() ([]codex.Place, []string) {
 	return places, searched
 }
 
+// named is what one name holds and where it leads.
+type named struct {
+	entry     codex.Entry
+	canonical string
+	refusal   codex.Refusal
+}
+
+func (s *Service) look(ctx context.Context, path string) (named, bool) {
+	return within(ctx, s, path, func(ctx context.Context) named {
+		found := named{entry: s.d.Files.Entry(path)}
+		if found.entry == codex.Named && ctx.Err() == nil {
+			found.canonical, found.refusal = s.d.Files.Resolve(path)
+		}
+		return found
+	})
+}
+
+// judgment is what was found out about one file, where that was finished.
+type judgment struct {
+	candidate codex.Candidate
+	finished  bool
+}
+
+// read judges one canonical file. There is no evidence of one that was not
+// finished within ctx.
+func (s *Service) read(ctx context.Context, canonical string) *codex.Candidate {
+	got, ok := within(ctx, s, canonical, func(ctx context.Context) judgment {
+		candidate, finished := s.judge(ctx, canonical)
+		return judgment{candidate, finished}
+	})
+	if !ok || !got.finished {
+		return nil
+	}
+	return &got.candidate
+}
+
 // resolve answers what one name holds, whether it holds anything and whether
-// that was finished.
+// that was finished within ctx.
 func (s *Service) resolve(ctx context.Context, place codex.Place, judged map[string]*codex.Candidate) (codex.Candidate, bool, bool) {
-	switch s.d.Files.Entry(place.Path) {
+	first, ok := s.look(ctx, place.Path)
+	if !ok {
+		return codex.Candidate{}, false, false
+	}
+	switch first.entry {
 	case codex.Named:
 	case codex.Other:
 		return codex.Refuse(place, place.Path, codex.NotRegular), true, true
 	default:
 		return codex.Candidate{}, false, true
 	}
-	canonical, refusal := s.d.Files.Resolve(place.Path)
-	if refusal != "" {
-		return codex.Refuse(place, place.Path, refusal), true, true
+	if first.refusal != "" {
+		return codex.Refuse(place, place.Path, first.refusal), true, true
 	}
+	canonical := first.canonical
 	file, known := judged[canonical]
 	if !known {
 		file = s.read(ctx, canonical)
@@ -137,25 +197,17 @@ func (s *Service) resolve(ctx context.Context, place codex.Place, judged map[str
 	// Each name is checked for itself, after the signature: one that moved says
 	// nothing of another.
 	if candidate.Refusal == "" {
-		if again, refusal := s.d.Files.Resolve(place.Path); refusal != "" || again != canonical {
+		again, ok := s.look(ctx, place.Path)
+		if !ok {
+			return codex.Candidate{}, false, false
+		}
+		if again.entry != codex.Named || again.refusal != "" || again.canonical != canonical {
 			changed := codex.Refuse(place, canonical, codex.Changed)
 			changed.Bytes, changed.Digest = candidate.Bytes, candidate.Digest
 			return changed, true, true
 		}
 	}
 	return candidate, true, true
-}
-
-// read judges one canonical file within its own bound. What was answered after
-// the bound is no evidence, so there is none.
-func (s *Service) read(ctx context.Context, canonical string) *codex.Candidate {
-	ctx, cancel := s.d.WithTimeout(ctx, candidateBudget)
-	defer cancel()
-	candidate, finished := s.judge(ctx, canonical)
-	if !finished || ctx.Err() != nil {
-		return nil
-	}
-	return &candidate
 }
 
 // judge binds the signature verdict to the bytes that are reported: the
@@ -168,7 +220,8 @@ func (s *Service) judge(ctx context.Context, canonical string) (codex.Candidate,
 		return refused(file, canonical, before), true
 	}
 	inspection := s.d.Signatures.Inspect(ctx, canonical)
-	if inspection.Unfinished {
+	// A read that was given up does nothing more.
+	if inspection.Unfinished || ctx.Err() != nil {
 		return codex.Candidate{}, false
 	}
 	after := s.d.Files.Identify(ctx, canonical)
