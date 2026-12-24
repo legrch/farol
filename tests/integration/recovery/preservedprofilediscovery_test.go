@@ -1,4 +1,4 @@
-package container
+package recovery_test
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -28,7 +29,7 @@ func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {
 				ChatRoot:   journal.Root{Device: 7, Inode: 12},
 			},
 			Next:    journal.Scope{ProfileID: "selected-profile", BackendGeneration: "future-generation"},
-			BuildID: BuildID, HostLifetimeID: "future-host", ChildLaunchID: "future-child",
+			BuildID: boot.BuildID, HostLifetimeID: "future-host", ChildLaunchID: "future-child",
 		},
 	}
 }

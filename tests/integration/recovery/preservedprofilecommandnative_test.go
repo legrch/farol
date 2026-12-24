@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bufio"
@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -26,13 +26,14 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
 // Actual in-process command return over disposable Unix pipes and native Go
 // repositories/File/Chat. Browser, Settings/consent and initiating host are
 // controlled fixtures. No Electron, process closure, attestation or host terminal
-// recorder is proved. The shared fixture retains every success/failure directory.
+// recorder is proved.
 type preservedCommandTerminal struct {
 	code        int
 	diagnostics string
@@ -40,14 +41,7 @@ type preservedCommandTerminal struct {
 	closeErr    error
 	// Open descriptors of this process just before the command started and
 	// just after it returned, before the test closed its original pipes.
-	fdsBefore, fdsAfter map[int]preservedDescriptor
-	fdsErr              error
-}
-
-// preservedDescriptor is the stable identity of one open descriptor.
-type preservedDescriptor struct {
-	dev, ino uint64
-	mode     uint32
+	fdsBefore, fdsAfter map[int]role.Descriptor
 }
 
 // preservedDescriptorNumber is f's descriptor number, read without switching
@@ -62,90 +56,6 @@ func preservedDescriptorNumber(f *os.File) (int, error) {
 		return -1, err
 	}
 	return n, nil
-}
-
-// preservedDescriptors snapshots this process's open descriptors by number
-// with their fstat identity, leaving out the descriptors the listing itself
-// holds: its own and the duplicate Darwin's directory reader takes, both of
-// /dev/fd. A file of an earlier test may be closed between the listing and its
-// fstat, by the collector for one. That listing describes no moment, so it is
-// made again.
-func preservedDescriptors() (map[int]preservedDescriptor, error) {
-	snapshot, err := listDescriptors()
-	for again := 0; again < 10 && errors.Is(err, unix.EBADF); again++ {
-		snapshot, err = listDescriptors()
-	}
-	return snapshot, err
-}
-
-func listDescriptors() (map[int]preservedDescriptor, error) {
-	dir, err := os.Open("/dev/fd")
-	if err != nil {
-		return nil, err
-	}
-	own, err := preservedDescriptorNumber(dir)
-	if err != nil {
-		return nil, errors.Join(err, dir.Close())
-	}
-	var listing unix.Stat_t
-	if err := unix.Fstat(own, &listing); err != nil {
-		return nil, errors.Join(err, dir.Close())
-	}
-	names, err := dir.Readdirnames(-1)
-	if err != nil {
-		return nil, errors.Join(err, dir.Close())
-	}
-	snapshot := make(map[int]preservedDescriptor, len(names))
-	for _, name := range names {
-		fd, err := strconv.Atoi(name)
-		if err != nil {
-			return nil, errors.Join(err, dir.Close())
-		}
-		var st unix.Stat_t
-		if err := unix.Fstat(fd, &st); err != nil {
-			return nil, errors.Join(fmt.Errorf("descriptor %d: %w", fd, err), dir.Close())
-		}
-		if fd == own || st.Dev == listing.Dev && st.Ino == listing.Ino {
-			continue
-		}
-		snapshot[fd] = preservedDescriptor{dev: uint64(st.Dev), ino: st.Ino, mode: uint32(st.Mode)}
-	}
-	return snapshot, dir.Close()
-}
-
-// requireSameDescriptors requires after to be before without the released
-// descriptors, each by number and identity: the command leaked no
-// descriptor, closed none it did not open, and left no number reused by
-// another file. It cannot tell how often the command closed its own
-// descriptors; a failed second close is the production close check's.
-func requireSameDescriptors(t *testing.T, before, after map[int]preservedDescriptor, released []int) {
-	t.Helper()
-	want := make(map[int]preservedDescriptor, len(before))
-	for fd, d := range before {
-		want[fd] = d
-	}
-	for _, fd := range released {
-		if _, ok := want[fd]; !ok {
-			t.Fatalf("released host end %d was not open before the command", fd)
-		}
-		delete(want, fd)
-	}
-	if reflect.DeepEqual(want, after) {
-		return
-	}
-	for fd, d := range want {
-		if got, ok := after[fd]; !ok {
-			t.Errorf("descriptor %d %+v was closed by the command", fd, d)
-		} else if got != d {
-			t.Errorf("descriptor %d changed from %+v to %+v", fd, d, got)
-		}
-	}
-	for fd, d := range after {
-		if _, ok := want[fd]; !ok {
-			t.Errorf("descriptor %d %+v leaked from the command", fd, d)
-		}
-	}
-	t.FailNow()
 }
 
 type preservedCommandPipe struct {
@@ -171,7 +81,7 @@ func (p *preservedCommandPipe) release(t *testing.T, f *os.File) {
 }
 
 func preservedCommandNativeArgs(profile profile.Binding) []string {
-	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+	return []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 }
 
 func newPreservedCommandPipe(t *testing.T) *preservedCommandPipe {
@@ -218,19 +128,19 @@ func (p *preservedCommandPipe) start(t *testing.T, args []string, deadline time.
 	})
 	go func() {
 		var diagnostics bytes.Buffer
-		fdsBefore, beforeErr := preservedDescriptors()
+		fdsBefore := role.Descriptors()
 		started := time.Now()
 		var code int
 		if dispatch {
-			code = Run(append([]string{"prepare-preserved-recovery"}, args...), p.input, p.output, &diagnostics)
+			code = boot.Run(append([]string{"prepare-preserved-recovery"}, args...), p.input, p.output, &diagnostics)
 		} else {
 			code = runPreservedProfilePreparationDeadline(args, p.input, output, &diagnostics, deadline)
 		}
 		elapsed := time.Since(started)
-		fdsAfter, afterErr := preservedDescriptors()
+		fdsAfter := role.Descriptors()
 		// Test owns the original descriptors; command owns only its duplicates.
 		closeErr := errors.Join(p.input.Close(), p.output.Close())
-		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), elapsed, closeErr, fdsBefore, fdsAfter, errors.Join(beforeErr, afterErr)}
+		p.terminal <- preservedCommandTerminal{code, diagnostics.String(), elapsed, closeErr, fdsBefore, fdsAfter}
 	}()
 }
 
@@ -256,10 +166,7 @@ func (p *preservedCommandPipe) finish(t *testing.T, code int) preservedCommandTe
 		// own: the table is the same by number and identity, less the host
 		// ends the test released, and the test's original pipes still close
 		// (closeErr above).
-		if terminal.fdsErr != nil {
-			t.Fatal("descriptor snapshot unavailable", terminal.fdsErr)
-		}
-		requireSameDescriptors(t, terminal.fdsBefore, terminal.fdsAfter, p.released)
+		role.SameDescriptors(t, terminal.fdsBefore, terminal.fdsAfter, p.released...)
 		wantDiagnostic := ""
 		if code == 1 {
 			wantDiagnostic = "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
@@ -381,12 +288,12 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				BuildID     string              `json:"buildId"`
 				Publication handoff.Publication `json:"publication"`
 			}
-			if json.Unmarshal(line, &prepared) != nil || prepared.Schema != "farol-preserved-recovery-prepared/1" || prepared.BuildID != BuildID {
+			if json.Unmarshal(line, &prepared) != nil || prepared.Schema != "farol-preserved-recovery-prepared/1" || prepared.BuildID != boot.BuildID {
 				t.Fatal("invalid prepared envelope")
 			}
 			publication := prepared.Publication
 			binding := publication.Binding
-			if publication.HandoffID != in.Selection.OperationID || publication.ReceiptDigest == ([32]byte{}) || binding.ProfileID != hosted.ProfileID || binding.BuildID != BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
+			if publication.HandoffID != in.Selection.OperationID || publication.ReceiptDigest == ([32]byte{}) || binding.ProfileID != hosted.ProfileID || binding.BuildID != boot.BuildID || binding.BackendGeneration != in.Selection.Next.BackendGeneration || binding.HostLifetimeID != in.Selection.HostLifetimeID || binding.ChildLaunchID != in.Selection.ChildLaunchID || binding.ParentRoot != in.Selection.Current.ParentRoot || binding.ChatRoot == in.Selection.Current.ChatRoot {
 				t.Fatal("publication crossed selected identity")
 			}
 			var fresh unix.Stat_t
@@ -480,7 +387,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 					BuildID         string                          `json:"buildId"`
 					Acknowledgement wire.CoreRetirementAcknowledged `json:"acknowledgement"`
 				}
-				if json.Unmarshal(remaining, &acknowledged) != nil || bytes.Count(remaining, []byte("\n")) != 1 || acknowledged.Schema != "farol-preserved-recovery-acknowledged/1" || acknowledged.BuildID != BuildID || acknowledged.Acknowledgement.HandoffId != publication.HandoffID || acknowledged.Acknowledgement.ReceiptDigest != hex.EncodeToString(publication.ReceiptDigest[:]) || len(acknowledged.Acknowledgement.AckDigest) != 64 {
+				if json.Unmarshal(remaining, &acknowledged) != nil || bytes.Count(remaining, []byte("\n")) != 1 || acknowledged.Schema != "farol-preserved-recovery-acknowledged/1" || acknowledged.BuildID != boot.BuildID || acknowledged.Acknowledgement.HandoffId != publication.HandoffID || acknowledged.Acknowledgement.ReceiptDigest != hex.EncodeToString(publication.ReceiptDigest[:]) || len(acknowledged.Acknowledgement.AckDigest) != 64 {
 					t.Fatal("acknowledged envelope did not correlate exact publication")
 				}
 				envelopeDigest = acknowledged.Acknowledgement.AckDigest
@@ -499,7 +406,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			requirePreservedArchiveAndPending(t, ctx, in, oldChat, archiveBefore)
 			// Command success still lacks the real host terminal/marker handoff.
 			beforeWriter := recoverySnapshot(t, hosted.Root)
-			writer, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation", BuildID)
+			writer, err := role.Open(context.Background(), role.Launch{Profile: profile.Binding(hosted), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if writer != nil {
 				writer.Close()
 				t.Fatal("pending maintenance published a normal writer")

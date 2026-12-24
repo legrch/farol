@@ -11,7 +11,7 @@ import {
   ingressNativePackages,
 } from "../../tooling/check-ingress-native.mjs";
 
-const [container, retirement, startup] = ingressNativePackages;
+const [container, recovery, retirement, startup] = ingressNativePackages;
 const lines = (events) =>
   events.map((event) => JSON.stringify(event)).join("\n") + "\n";
 const test = (Package, Test, Action, Output) => [
@@ -20,6 +20,8 @@ const test = (Package, Test, Action, Output) => [
 ];
 const finished = (Package, Action = "pass") => [{ Action, Package }];
 const passing = () => [
+  ...test(recovery, "TestNativeRecovery", "pass"),
+  ...finished(recovery),
   ...test(retirement, "TestNativeChat", "pass"),
   ...finished(retirement),
   ...test(startup, "TestNativeCustody", "pass"),
@@ -30,7 +32,7 @@ const passing = () => [
 describe("the gated tests", () => {
   it("runs the whole packages with the flag, one at a time", () => {
     expect(ingressNativeArgs.join(" ")).toBe(
-      "test -json -count=1 -p=1 ./boot/container ./tests/integration/retirement ./tests/integration/startup -ingress-native",
+      "test -json -count=1 -p=1 ./boot/container ./tests/integration/recovery ./tests/integration/retirement ./tests/integration/startup -ingress-native",
     );
   });
 
@@ -60,9 +62,9 @@ describe("the gated tests", () => {
       ...finished(container),
     ]);
     expect(ingressNativeCounts(output)).toMatchObject({
-      passed: 3,
+      passed: 4,
       skipped: 1,
-      packages: 3,
+      packages: 4,
     });
   });
 
@@ -107,6 +109,8 @@ describe("the gated tests", () => {
 
   it("does not let one package hide another that only skipped", () => {
     const output = lines([
+      ...test(recovery, "TestNativeRecovery", "pass"),
+      ...finished(recovery),
       ...test(retirement, "TestNativeChat", "pass"),
       ...finished(retirement),
       ...test(startup, "TestNativeCustody", "pass"),

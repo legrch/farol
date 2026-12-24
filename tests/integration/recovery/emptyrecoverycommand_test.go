@@ -1,4 +1,4 @@
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -34,11 +36,13 @@ type (
 	emptyRecoveryProfile         = domainrecovery.RecoveryProfile
 	interruptedRetirementInput   = store.InterruptedRecovery
 	emptyRecoveryInspection      = store.EmptyRecoveryInspection
+
+	terminatedProfileInspectionInput = store.TerminatedProfileInput
+	terminatedProfileInspection      = store.TerminatedProfileInspection
 )
 
-// chatRecovery is the recovery role as boot registers it. The native tests here
-// reach the serve runtime's unexported owners, so they stay in this package.
-func chatRecovery() recoverycommand.Dependencies { return ChatRecovery(BuildID) }
+// chatRecovery is the recovery role as boot registers it.
+func chatRecovery() recoverycommand.Dependencies { return container.ChatRecovery(boot.BuildID) }
 
 // The family's entry points now live in the Chat recovery adapter and service,
 // composed exactly as boot registers them. These test-only shims keep the

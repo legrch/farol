@@ -1,10 +1,12 @@
-package container
+package recovery_test
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/boot"
 )
 
 func TestPreservedProfileDiscoveryCommandRejectsBeforeIO(t *testing.T) {
@@ -20,7 +22,7 @@ func TestPreservedProfileDiscoveryCommandRejectsBeforeIO(t *testing.T) {
 	if code := runPreservedProfileDiscovery(args, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
 		t.Fatal("installed namespace reached discovery", code)
 	}
-	if code := Run([]string{"discover-preserved-profile"}, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
+	if code := boot.Run([]string{"discover-preserved-profile"}, preservedCommandUntouched{}, preservedCommandUntouched{}, &diagnostic); code != 2 {
 		t.Fatal("missing discovery dispatch", code)
 	}
 }

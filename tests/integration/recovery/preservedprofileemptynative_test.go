@@ -1,11 +1,10 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,51 +13,36 @@ import (
 	"testing"
 	"time"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/boot"
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 )
 
 // Native stores and canonical consumed history; process closure, terminal and
 // Settings remain explicit fixture facts. This never opens a real Dev profile.
-// Only a built-core host lane retains its fixture as evidence; in-process tests
-// remove it when they pass.
-func preservedEmptyProfileFixture(t *testing.T, retain bool) preservedProfileInspectionInput {
+func preservedEmptyProfileFixture(t *testing.T) preservedProfileInspectionInput {
 	t.Helper()
-	return preservedEmptyHistoryProfileFixture(t, 3, false, retain)
+	return preservedEmptyHistoryProfileFixture(t, 3, false)
 }
 
 // Keep consumed-but-unretired history distinct from the daily profile's empty,
 // already retired current incarnation with an acknowledged normal terminal.
-func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired, retain bool) preservedProfileInspectionInput {
+func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired bool) preservedProfileInspectionInput {
 	t.Helper()
-	launch, runtime := retirementStorageFixtureOwnerAt(t, true, true, "owner-desktop", retain, "Farol Dev")
-	generation := "generation-1"
+	launch, generation := mutableProfile(t, "owner-desktop", "Farol Dev"), role.Generation
+	runtime := role.Start(t, launch, generation)
 	for cycle := 1; cycle <= incarnations; cycle++ {
 		if cycle == incarnations && !retired {
 			break
 		}
-		response := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: fmt.Sprintf("empty-history-%d", cycle)})
-		var publication wire.CoreRetirementPrepared
-		if response.Status != "ok" || json.Unmarshal(response.Data, &publication) != nil {
-			t.Fatal("empty history publication failed")
-		}
-		response = retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
-		var ack wire.CoreRetirementAcknowledged
-		if response.Status != "ok" || json.Unmarshal(response.Data, &ack) != nil {
-			t.Fatal("empty history ACK failed")
-		}
-		if err := runtime.Close(); err != nil {
-			t.Fatal(err)
-		}
-		terminal := wire.CoreTerminalObservation{HandoffId: ack.HandoffId, ReceiptDigest: ack.ReceiptDigest, AckDigest: ack.AckDigest, BackendGeneration: generation, HostLifetimeId: launch.HostLifetimeID, ChildLaunchId: launch.ChildLaunchID, ExitCode: "0"}
-		if err := recordNativeTerminal(context.Background(), launch.Profile, terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+		terminal := runtime.Retire(t, fmt.Sprintf("empty-history-%d", cycle))
+		if err := role.Record(context.Background(), launch, terminal, role.Known); err != nil {
 			t.Fatal(err)
 		}
 		if cycle == incarnations {
@@ -67,12 +51,7 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 		generation = fmt.Sprintf("empty-generation-%d", cycle+1)
 		launch.StoreMode, launch.PreviousHostDrainConfirmed = "open", true
 		launch.HostLifetimeID, launch.ChildLaunchID = fmt.Sprintf("empty-host-%d", cycle+1), fmt.Sprintf("empty-child-%d", cycle+1)
-		var err error
-		runtime, err = NewNativeRuntime(context.Background(), launch, generation, BuildID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
+		runtime = role.Start(t, launch, generation)
 	}
 	// Unretired fixtures close without inventing retirement or terminal. Retired
 	// fixtures have already closed and recorded their original terminal above.
@@ -95,9 +74,9 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 		t.Fatal(err)
 	}
 	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: store.PreservedRecoverySelection{
-		OperationID: freshEmptyRecoveryFixtureUUID(t),
+		OperationID: freshID(t),
 		Current:     store.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
-		Next:        journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
+		Next:        journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: boot.BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
 	}}
 }
 
@@ -105,7 +84,7 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 // existing retirement and normal terminal select metadata only; the enclosing
 // host must still qualify its new maintenance and retain historical UNKNOWN.
 func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
-	in := preservedEmptyHistoryProfileFixture(t, 33, true, false)
+	in := preservedEmptyHistoryProfileFixture(t, 33, true)
 	before := snapshotPreservedObservationTree(t, in.Profile.Root)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -184,7 +163,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 }
 
 func TestPreservedProfileDiscoveryNativeConsumedEmptyHistory(t *testing.T) {
-	in := preservedEmptyProfileFixture(t, false)
+	in := preservedEmptyProfileFixture(t)
 	before := snapshotPreservedObservationTree(t, in.Profile.Root)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -203,7 +182,7 @@ func TestPreservedProfileDiscoveryNativeConsumedEmptyHistory(t *testing.T) {
 }
 
 func TestPreservedProfileNativeEmptySelectionKeepsExistingRefusals(t *testing.T) {
-	in := preservedEmptyProfileFixture(t, false)
+	in := preservedEmptyProfileFixture(t)
 	before := snapshotPreservedObservationTree(t, in.Profile.Root)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -277,9 +256,9 @@ func testPreservedEmptyPreparation(t *testing.T, retired bool) {
 		t.Run(map[bool]string{false: "acknowledged", true: "lost-ack"}[lostACK], func(t *testing.T) {
 			var in preservedProfileInspectionInput
 			if retired {
-				in = preservedEmptyHistoryProfileFixture(t, 33, true, false)
+				in = preservedEmptyHistoryProfileFixture(t, 33, true)
 			} else {
-				in = preservedEmptyProfileFixture(t, false)
+				in = preservedEmptyProfileFixture(t)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

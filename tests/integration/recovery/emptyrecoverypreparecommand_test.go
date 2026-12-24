@@ -1,4 +1,4 @@
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -21,7 +22,7 @@ func (emptyRecoveryTestInput) SetReadDeadline(time.Time) error   { return nil }
 func (emptyRecoveryTestOutput) SetWriteDeadline(time.Time) error { return nil }
 
 func TestEmptyRecoveryPreparationCommandRejectsInvalidInputBeforeEffects(t *testing.T) {
-	args := []string{"--profile", "synthetic", "--profile-root", "/private/tmp/Farol Dev/farol-state/go-core", "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+	args := []string{"--profile", "synthetic", "--profile-root", "/private/tmp/Farol Dev/farol-state/go-core", "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 	for _, raw := range []string{"", `{` + "\n", `{"unknown":true}` + "\n", `{"OwnerID":"one","ownerid":"two"}` + "\n", `{"Profile":{"ProfileID":"other"}}` + "\n", string(bytes.Repeat([]byte("x"), 65538)) + "\n"} {
 		var out, diagnostics bytes.Buffer
 		if code := runEmptyRecoveryPreparation(args, emptyRecoveryTestInput{bytes.NewBufferString(raw)}, emptyRecoveryTestOutput{&out}, &diagnostics); code != 2 || out.Len() != 0 {
@@ -44,7 +45,7 @@ func TestEmptyRecoveryPreparationDevScopeBeforeIO(t *testing.T) {
 		"/private/tmp/Farol Dev/farol-state/../farol-state/go-core",
 		"/private/tmp/Farol Dev copy/farol-state/go-core",
 	} {
-		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 		var diagnostics bytes.Buffer
 		if (profile.ValidPath(root) && recoverydomain.DevRoot(root)) || runEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-Dev root passed effectful CLI admission", root)
@@ -74,7 +75,7 @@ func TestInstalledEmptyRecoveryPreparationScopeBeforeIO(t *testing.T) {
 		"/private/tmp/Farol/go-core",
 		"/private/tmp/Farol/farol-state/../farol-state/go-core",
 	} {
-		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+		args := []string{"--profile", "synthetic", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 		var diagnostics bytes.Buffer
 		if (profile.ValidPath(root) && recoverydomain.InstalledRoot(root)) || runInstalledEmptyRecoveryPreparation(args, panicEmptyRecoveryIO{}, panicEmptyRecoveryIO{}, &diagnostics) != 2 {
 			t.Fatal("non-installed namespace reached IO", root)
@@ -110,7 +111,7 @@ func (s *emptyRecoveryDeadlineStream) Close() error { s.closes++; return nil }
 // The installed preparation admits only its own exact installed modes.
 func TestEmptyRecoveryPreparationRefusalBytesBeforeEffects(t *testing.T) {
 	args := func(root string) []string {
-		return []string{"--profile", "p1", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", BuildID}
+		return []string{"--profile", "p1", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
 	}
 	zero := "[" + strings.TrimSuffix(strings.Repeat("0,", 32), ",") + "]"
 	for _, c := range []struct {

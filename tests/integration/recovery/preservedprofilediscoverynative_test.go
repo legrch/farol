@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 // fixture directory, including failures. Native library repositories and physical
 // custody are exercised; browser and Settings/consent remain controlled doubles.
 // No app, child transport, old ACK/terminal, process closure or recovery authority
-// is established. Each discovery attempt receives a fresh retained fixture.
+// is established. Each discovery attempt receives a fresh fixture.
 
 // Existing canonical claim names and the same nonblocking read-only flock probe
 // used by TestPreservedProfileNativeCompositeRetainsClaimsAndBytes.
@@ -192,7 +192,7 @@ func TestPreservedProfileDiscoveryNativeHeldClaimsRefuseWithoutEffects(t *testin
 
 func TestPreservedProfileDiscoveryNativeVisitorFailureRetainsPriorArchiveAndUnknown(t *testing.T) {
 	in, workspace := preservedProfileFixture(t, true, true)
-	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshEmptyRecoveryFixtureUUID(t))
+	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshID(t))
 	if err := os.Mkdir(prior, 0700); err != nil {
 		t.Fatal(err)
 	}

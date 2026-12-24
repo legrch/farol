@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -17,9 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
@@ -143,7 +145,7 @@ func TestPreservedProfileObservationNativeCommandPublishesOnlyCompletedMetadata(
 			code := runPreservedProfileInspectionDeadline(preservedCommandNativeArgs(profile.Binding(in.Profile)), r, out, &diagnostic, until, discover)
 			if fault == "exact" {
 				var reply preservedProfileObservationReply
-				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
+				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != boot.BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
 					t.Fatal("invalid canonical reply", code)
 				}
 			} else if code != 1 || w.Len() != 0 || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {
@@ -262,18 +264,14 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 				}
 			}
 			var diagnostic bytes.Buffer
-			fdsBefore, beforeErr := preservedDescriptors()
+			opened := role.Descriptors()
 			started := time.Now()
 			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(profile.Binding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
 			elapsed := time.Since(started)
 			// The command closed every descriptor it opened, its stream
 			// duplicates included, and none it did not open; the originals
 			// stay the test's.
-			fdsAfter, afterErr := preservedDescriptors()
-			if beforeErr != nil || afterErr != nil {
-				t.Fatal("descriptor snapshot unavailable", beforeErr, afterErr)
-			}
-			requireSameDescriptors(t, fdsBefore, fdsAfter, nil)
+			role.SameDescriptors(t, opened, role.Descriptors())
 			if fault == "vanished-output" {
 				if code != 1 || elapsed > 650*time.Millisecond || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {
 					t.Fatal("a vanished observer became a confirmed observation", code, elapsed)
@@ -340,10 +338,10 @@ func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testin
 			r := &preservedTableInput{preservedCommandInput{Reader: bytes.NewReader(append(raw, '\n'))}}
 			var w preservedTableOutput
 			var diagnostic bytes.Buffer
-			code := Run(append([]string{c.command}, preservedCommandNativeArgs(profile.Binding(in.Profile))...), r, &w, &diagnostic)
+			code := boot.Run(append([]string{c.command}, preservedCommandNativeArgs(profile.Binding(in.Profile))...), r, &w, &diagnostic)
 			if c.confirmed {
 				var reply preservedProfileObservationReply
-				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
+				if code != 0 || json.Unmarshal(w.Bytes(), &reply) != nil || reply.Schema != "farol-preserved-profile-inspection/1" || reply.BuildID != boot.BuildID || reply.RecoveryAuthorized || reply.Selection != in.Selection || diagnostic.Len() != 0 {
 					t.Fatal("the matching command did not confirm the original selection", code, diagnostic.String())
 				}
 			} else if code != 1 || w.Len() != 0 || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {

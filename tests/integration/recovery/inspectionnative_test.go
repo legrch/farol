@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -16,14 +16,49 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/boot"
+	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
 var nativeStateInspectionEnabled = flag.Bool("native-state-inspection", false, "run disposable native state inspection composition on the Lead lane")
+
+// inspectNativeState runs the composed native state inspection.
+func inspectNativeState(ctx context.Context, binding profile.Binding) (*chatinspection.StateResult, error) {
+	return chatInspection().State(ctx, chatinspection.StateQuery{Profile: recovery.RecoveryProfile(binding)})
+}
+
+type inspectionRoot struct {
+	Device string `json:"device"`
+	Inode  string `json:"inode"`
+}
+
+// nativeStateInspection decodes the inspect-native-state line.
+type nativeStateInspection struct {
+	Schema             string         `json:"schema"`
+	BuildID            string         `json:"inspectionBuildId"`
+	ProfileID          string         `json:"profileId"`
+	ProfileRoot        inspectionRoot `json:"profileRoot"`
+	ChatRoot           inspectionRoot `json:"chatRoot"`
+	BackendGeneration  string         `json:"observedChatGeneration"`
+	ChatSnapshotSHA256 string         `json:"chatSnapshotSha256"`
+	ChatVersion        int            `json:"chatVersion"`
+	ChatWriteCount     int            `json:"chatWriteCount"`
+	ChatTurnCount      int            `json:"chatTurnCount"`
+	ChatPlanCount      int            `json:"chatPlanCount,omitempty"`
+	ChatIncarnations   int            `json:"chatIncarnationCount"`
+	ChatRetirement     bool           `json:"chatRetirementRecorded"`
+	ComputerRoot       inspectionRoot `json:"computerRoot"`
+	MutationRoot       inspectionRoot `json:"emptyMutationRoot"`
+	MutationLock       inspectionRoot `json:"mutationLock"`
+	RecoveryAuthorized bool           `json:"recoveryAuthorized"`
+}
 
 // Real parser, profile qualification, journal bytes and kernel locks. No app,
 // child, network, provider or actual profile; not a packaged executable witness.
@@ -31,11 +66,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 	if !*nativeStateInspectionEnabled {
 		t.Skip("requires explicit -native-state-inspection and the native lane")
 	}
-	root, err := os.MkdirTemp(profileFixtureParent(t), "farol-native-state-inspection-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("fixture_root=%s retained=true", root)
+	root := role.Directory(t)
 	for _, name := range []string{"computer", "computer/mutations", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
@@ -69,12 +100,12 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 	if err := mutations.Close(); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"inspect-native-state", "--profile", "inspection-profile", "--profile-root", root, "--profile-device", strconv.FormatUint(uint64(p.Dev), 10), "--profile-inode", strconv.FormatUint(p.Ino, 10), "--expected-build", BuildID}
+	args := []string{"inspect-native-state", "--profile", "inspection-profile", "--profile-root", root, "--profile-device", strconv.FormatUint(uint64(p.Dev), 10), "--profile-inode", strconv.FormatUint(p.Ino, 10), "--expected-build", boot.BuildID}
 	var output, diagnostics bytes.Buffer
 	run := func() int {
 		output.Reset()
 		diagnostics.Reset()
-		return Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics)
+		return boot.Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&output}, &diagnostics)
 	}
 	if code := run(); code != 1 || output.Len() != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
 		t.Fatal("live Chat owner was inspected", code)
@@ -91,7 +122,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 		t.Fatal("closed component inspection failed", code, diagnostics.String())
 	}
 	var got nativeStateInspection
-	if json.Unmarshal(output.Bytes(), &got) != nil || got.BuildID != BuildID || got.ProfileID != "inspection-profile" || got.BackendGeneration != "original-backend" || got.ChatWriteCount != 0 || got.ChatTurnCount != 0 || got.ChatRetirement || got.ChatIncarnations != 1 || got.RecoveryAuthorized {
+	if json.Unmarshal(output.Bytes(), &got) != nil || got.BuildID != boot.BuildID || got.ProfileID != "inspection-profile" || got.BackendGeneration != "original-backend" || got.ChatWriteCount != 0 || got.ChatTurnCount != 0 || got.ChatRetirement || got.ChatIncarnations != 1 || got.RecoveryAuthorized {
 		t.Fatal("inspection changed identity or supplied recovery authority", output.String())
 	}
 	after, err := os.ReadFile(snapshot)
@@ -107,36 +138,12 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 	}
 }
 
-type inspectionBufferCloser struct{ *bytes.Buffer }
-
-func (inspectionBufferCloser) Close() error { return nil }
-
 // Seam characterization for inspect-native-state over a disposable closed
 // profile (real journals and locks; no app, child or provider).
 func seamNativeStateFixture(t *testing.T) profile.Binding {
 	t.Helper()
-	if !*ingressNative {
-		t.Skip("Requires exclusive native lane and -ingress-native")
-	}
-	parent := filepath.Join("..", "..", "_output", "tmp")
-	if err := os.MkdirAll(parent, 0700); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(parent, "native-state-seam-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if root, err = filepath.Abs(root); err == nil {
-		root, err = filepath.EvalSymlinks(root)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(root); err != nil {
-			t.Error(err)
-		}
-	})
+	role.Native(t)
+	root := role.Directory(t)
 	for _, name := range []string{"computer", "computer/mutations", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
@@ -168,9 +175,9 @@ func seamNativeStateFixture(t *testing.T) profile.Binding {
 
 func TestNativeSeamNativeStateOutputBytes(t *testing.T) {
 	binding := seamNativeStateFixture(t)
-	args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+	args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 	var output, diagnostics bytes.Buffer
-	if code := Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+	if code := boot.Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&output}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	physical := func(name string) string {
@@ -186,7 +193,7 @@ func TestNativeSeamNativeStateOutputBytes(t *testing.T) {
 	}
 	digest := sha256.Sum256(snapshot)
 	expected := fmt.Sprintf(`{"schema":"farol-native-state-inspection/1","inspectionBuildId":%q,"profileId":"inspection-profile","profileRoot":%s,"chatRoot":%s,"observedChatGeneration":"original-backend","chatSnapshotSha256":%q,"chatVersion":3,"chatWriteCount":0,"chatTurnCount":0,"chatIncarnationCount":1,"chatRetirementRecorded":false,"computerRoot":%s,"emptyMutationRoot":%s,"mutationLock":%s,"recoveryAuthorized":false}`+"\n",
-		BuildID, physical(""), physical("chat"), hex.EncodeToString(digest[:]), physical("computer"), physical("computer/mutations"), physical("computer/.mutation-writer.lock"))
+		boot.BuildID, physical(""), physical("chat"), hex.EncodeToString(digest[:]), physical("computer"), physical("computer/mutations"), physical("computer/.mutation-writer.lock"))
 	if output.String() != expected {
 		t.Fatalf("command bytes changed:\n got %q\nwant %q", output.String(), expected)
 	}
@@ -255,15 +262,11 @@ func TestNativeSeamNativeStateCommandDescriptors(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", BuildID}
+			args := []string{"inspect-native-state", "--profile", binding.ProfileID, "--profile-root", binding.Root, "--profile-device", strconv.FormatUint(binding.Device, 10), "--profile-inode", strconv.FormatUint(binding.Inode, 10), "--expected-build", boot.BuildID}
 			var output, diagnostics bytes.Buffer
-			before, beforeErr := preservedDescriptors()
-			code := Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionBufferCloser{&output}, &diagnostics)
-			after, afterErr := preservedDescriptors()
-			if beforeErr != nil || afterErr != nil {
-				t.Fatal(beforeErr, afterErr)
-			}
-			requireSameDescriptors(t, before, after, nil)
+			before := role.Descriptors()
+			code := boot.Run(args, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&output}, &diagnostics)
+			role.SameDescriptors(t, before, role.Descriptors())
 			if kind == "success" {
 				if code != 0 || diagnostics.Len() != 0 || bytes.Count(output.Bytes(), []byte("\n")) != 1 {
 					t.Fatal(code, diagnostics.String(), output.String())

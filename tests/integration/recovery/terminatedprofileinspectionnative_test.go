@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -17,53 +17,28 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
-// New disposable profile, removed with the test whether it passed or failed.
+// New disposable profile, removed with the test.
 // Actual NativeRuntime/Retire/ACK/recorder/store owners are used, but child exit,
 // host drain, Settings and completed File receipts are explicit fixtures. This
 // cannot qualify an installed app, helper restore, real file effect or process
 // closure.
 func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfileInspectionInput {
 	t.Helper()
-	if !*ingressNative {
-		t.Skip("requires explicit Lead -ingress-native lane")
-	}
-	root, err := os.MkdirTemp(profileFixtureParent(t), "farol-terminated-profile-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Registered first, so it runs after every owner the fixture and the test
-	// register later has closed.
-	t.Cleanup(func() {
-		if err := os.RemoveAll(root); err != nil {
-			t.Errorf("fixture_root=%s removal failed: %v", root, err)
-		}
-	})
-	t.Logf("fixture_root=%s terminal=synthetic process_closure=unproven", root)
-	for _, name := range []string{"computer", "chat", "task"} {
-		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(filepath.Join(root, "computer", "mutations"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	var identity unix.Stat_t
-	if err := unix.Lstat(root, &identity); err != nil {
-		t.Fatal(err)
-	}
-	launch := NativeLaunch{Profile: profile.Binding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(identity.Dev), Inode: identity.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: root, StoreMode: "create", SettingsMutations: true}
+	role.Native(t)
+	launch := mutableProfile(t, "owner", "")
 	cycles := 1
 	if ancestor {
 		cycles = 2
@@ -72,31 +47,8 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	for n := 1; n <= cycles; n++ {
 		generation := fmt.Sprintf("fixture-generation-%d", n)
 		launch.HostLifetimeID, launch.ChildLaunchID = fmt.Sprintf("fixture-host-%d", n), fmt.Sprintf("fixture-child-%d", n)
-		runtime, err := NewNativeRuntime(context.Background(), launch, generation, BuildID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := runtime.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
-		prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: fmt.Sprintf("fixture-handoff-%d", n)})
-		var publication wire.CoreRetirementPrepared
-		if prepared.Status != "ok" || json.Unmarshal(prepared.Data, &publication) != nil {
-			t.Fatal("original preparation refused", prepared.Status)
-		}
-		ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
-		var known wire.CoreRetirementAcknowledged
-		if ack.Status != "ok" || json.Unmarshal(ack.Data, &known) != nil {
-			t.Fatal("original ACK refused", ack.Status)
-		}
-		if err := runtime.Close(); err != nil {
-			t.Fatal(err)
-		}
-		last = wire.CoreTerminalObservation{HandoffId: known.HandoffId, ReceiptDigest: known.ReceiptDigest, AckDigest: known.AckDigest, BackendGeneration: generation, HostLifetimeId: launch.HostLifetimeID, ChildLaunchId: launch.ChildLaunchID, ExitCode: "0", Signal: "", Forced: false}
-		if err := recordNativeTerminal(context.Background(), launch.Profile, last, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+		last = role.Start(t, launch, generation).Retire(t, fmt.Sprintf("fixture-handoff-%d", n))
+		if err := role.Record(context.Background(), launch, last, role.Known); err != nil {
 			t.Fatal(err)
 		}
 		launch.StoreMode, launch.PreviousHostDrainConfirmed = "open", true // Explicit fixture; not process proof.
@@ -146,7 +98,7 @@ func terminatedProfileNativeFixture(t *testing.T, ancestor bool) terminatedProfi
 	})
 	for _, kind := range []domain.Kind{domain.WriteKind, domain.EditKind} {
 		operation := string(kind) + "-fixture"
-		b := domain.Binding{Identity: domain.Identity{Scope: domain.ScopeConnector, OperationID: operation, OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: operation + ".md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: BuildID, BackendGeneration: last.BackendGeneration, RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: operation, TaskEpoch: 1, Generation: 1, Operation: kind}}
+		b := domain.Binding{Identity: domain.Identity{Scope: domain.ScopeConnector, OperationID: operation, OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID}, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: operation + ".md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: boot.BuildID, BackendGeneration: last.BackendGeneration, RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: operation, TaskEpoch: 1, Generation: 1, Operation: kind}}
 		prepared, err := domain.NewPrepared(b)
 		if err != nil {
 			t.Fatal(err)
@@ -253,7 +205,7 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
 					t.Fatal("visitor lost access lock")
 				}
-				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(NativeLaunch{Profile: profile.Binding(in.Profile)}, profile.Root(v.Chat)), v.Scope); err == nil {
+				if lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(role.Launch{Profile: profile.Binding(in.Profile)}, profile.Root(v.Chat)), v.Scope); err == nil {
 					lease.Close()
 					t.Fatal("visitor lost handoff claim")
 				}
@@ -370,9 +322,9 @@ func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+	args := []string{"--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 	var out, diagnostics bytes.Buffer
-	if code := Run(append([]string{"inspect-terminated-profile"}, args...), io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+	if code := boot.Run(append([]string{"inspect-terminated-profile"}, args...), io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	root := func(name string) string {
@@ -387,7 +339,7 @@ func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
 		rows = append(rows, fmt.Sprintf(`{"key":%q,"sha256":%q}`, r.Key, r.SHA256))
 	}
 	expected := fmt.Sprintf(`{"schema":"farol-terminated-profile-inspection/1","inspectionBuildId":%q,"profileId":%q,"profileRoot":{"device":"%d","inode":"%d"},"computerRoot":%s,"chatRoot":%s,"taskRoot":%s,"observedChatGeneration":%q,"chatHandoffSha256":%q,"chatLifecycleSha256":%q,"computerAccessSha256":%q,"emptyResultClaimSha256":%q,"emptyHandoffSteps":3,"retainedMutationResults":[%s],"recoveryAuthorized":false}`+"\n",
-		BuildID, profile.ProfileID, profile.Device, profile.Inode, root("computer"), root("chat"), root("task"), in.Publication.Binding.BackendGeneration, hex.EncodeToString(handoffDigest[:]), hex.EncodeToString(in.Publication.ReceiptDigest[:]), hex.EncodeToString(in.AccessDigest[:]), hex.EncodeToString(resultDigest[:]), strings.Join(rows, ","))
+		boot.BuildID, profile.ProfileID, profile.Device, profile.Inode, root("computer"), root("chat"), root("task"), in.Publication.Binding.BackendGeneration, hex.EncodeToString(handoffDigest[:]), hex.EncodeToString(in.Publication.ReceiptDigest[:]), hex.EncodeToString(in.AccessDigest[:]), hex.EncodeToString(resultDigest[:]), strings.Join(rows, ","))
 	if out.String() != expected {
 		t.Fatalf("command bytes changed:\n got %q\nwant %q", out.String(), expected)
 	}
@@ -469,16 +421,12 @@ func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"inspect-terminated-profile", "--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", BuildID}
+			args := []string{"inspect-terminated-profile", "--profile", profile.ProfileID, "--profile-root", profile.Root, "--profile-device", strconv.FormatUint(profile.Device, 10), "--profile-inode", strconv.FormatUint(profile.Inode, 10), "--expected-build", boot.BuildID}
 			inventory := terminatedProfileNativeInventory(t, profile.Root)
 			var out, diagnostics bytes.Buffer
-			before, beforeErr := preservedDescriptors()
-			code := Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionBufferCloser{&out}, &diagnostics)
-			after, afterErr := preservedDescriptors()
-			if beforeErr != nil || afterErr != nil {
-				t.Fatal(beforeErr, afterErr)
-			}
-			requireSameDescriptors(t, before, after, nil)
+			before := role.Descriptors()
+			code := boot.Run(args, io.NopCloser(bytes.NewReader(raw)), inspectionCommandCloser{&out}, &diagnostics)
+			role.SameDescriptors(t, before, role.Descriptors())
 			if !reflect.DeepEqual(inventory, terminatedProfileNativeInventory(t, profile.Root)) {
 				t.Fatal("command changed the original profile")
 			}

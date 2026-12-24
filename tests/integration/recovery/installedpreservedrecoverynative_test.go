@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -28,7 +29,7 @@ import (
 // Synthetic closed profile only. Reservation creation never starts a process.
 func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInput {
 	t.Helper()
-	in := emptyRecoveryFixtureNamed(t, true, false, "io.github.legrch.farol")
+	in := emptyRecoveryFixtureNamed(t, false, "io.github.legrch.farol")
 	in.InstalledPreserved = true
 	for _, selected := range in.Mutations {
 		in.Preserved = append(in.Preserved, recovery.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
@@ -50,7 +51,7 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := processsvc.ConnectorReservationScope{Host: computerrepo.ConnectorHost{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration, BuildID: BuildID, RuntimeID: "refused-runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}, OwnerID: in.OwnerID, ComputerID: in.ComputerID, ComputerGeneration: 1, Generation: 1, CallID: "refused-call"}
+	scope := processsvc.ConnectorReservationScope{Host: computerrepo.ConnectorHost{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration, BuildID: boot.BuildID, RuntimeID: "refused-runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}, OwnerID: in.OwnerID, ComputerID: in.ComputerID, ComputerGeneration: 1, Generation: 1, CallID: "refused-call"}
 	intent := processsvc.Intent{OperationID: "unresolved-read-only-process", Binding: computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: in.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "synthetic", Root: computer.Path, Cwd: computer.Path, RootIdentity: authority.RootIdentity{Device: strconv.FormatUint(computer.Device, 10), Inode: strconv.FormatUint(computer.Inode, 10)}}, Deadline: time.Unix(1700000000, 0)}
 	selected, err := repo.ConnectorProcessReservation(scope)
 	if err != nil {
@@ -121,7 +122,7 @@ func TestNativeInstalledPreservedRecoveryAcceptsCompletedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := domain.Identity{Scope: domain.ScopeConnector, OperationID: "removed-fixture", OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}
-	binding := domain.Binding{Identity: identity, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: "removed.md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: BuildID, BackendGeneration: "failed-current", RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: "remove-call", TaskEpoch: 1, Generation: 1, Operation: domain.RemoveKind}}
+	binding := domain.Binding{Identity: identity, WorkspaceID: "synthetic", ComputerGeneration: 1, RelativePath: "removed.md", RequestDigest: strings.Repeat("a", 64), Connector: domain.ConnectorOrigin{BuildID: boot.BuildID, BackendGeneration: "failed-current", RuntimeID: "synthetic-runtime", ConnectorGeneration: 1, SessionID: "synthetic-session", TaskID: "synthetic-task", ParticipantID: "synthetic-participant", TurnID: "synthetic-turn", CallID: "remove-call", TaskEpoch: 1, Generation: 1, Operation: domain.RemoveKind}}
 	prepared, err := domain.NewPrepared(binding)
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"context"
@@ -17,134 +17,55 @@ import (
 	"testing"
 	"time"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/boot"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
-	"github.com/legrch/farol/modules/chat/domain/selection"
-	"github.com/legrch/farol/modules/chat/domain/turn"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
-var preservedProfileNative = flag.Bool("preserved-profile-native", false, "run retained native whole-profile preservation fixtures")
+var preservedProfileNative = flag.Bool("preserved-profile-native", false, "run native whole-profile preservation fixtures")
 
-// Native repositories, actual File edit/read/ACK and actual Chat lifecycle/result
-// owners; browser and Settings/consent are explicit doubles. No Electron, child
-// exit, original host/descendant closure or installed maintenance is proved.
-// Every fixture is retained, including failed/unknown attempts.
+// A closed profile with two finished chat turns and, unless withFile is false,
+// one confirmed edit of a file. The core made all of it through its desktop
+// methods; the picker's answer and the provider page are explicit doubles. No
+// Electron, child exit, original host/descendant closure or installed
+// maintenance is proved.
 func preservedProfileFixture(t *testing.T, unresolved bool, withFile ...bool) (preservedProfileInspectionInput, string) {
-	return preservedProfileFixtureAt(t, "", unresolved, withFile...)
-}
-
-// A native host producer may supply its own newly created retained private
-// fixture parent. Ordinary test callers take profileFixtureParent.
-func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withFile ...bool) (preservedProfileInspectionInput, string) {
 	t.Helper()
 	if !*preservedProfileNative {
 		t.Skip("requires -preserved-profile-native")
 	}
-	if base == "" {
-		var err error
-		base, err = os.MkdirTemp(profileFixtureParent(t), "farol-preserved-profile-")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Log("retained fixture:", base)
-	root := filepath.Join(base, "Farol Dev", "farol-state", "go-core")
-	for _, name := range []string{"computer/mutations", "chat", "task"} {
-		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var st unix.Stat_t
-	if err := unix.Lstat(root, &st); err != nil {
+	base := role.Directory(t)
+	launch := profileBelow(t, base, "owner-desktop", "Farol Dev")
+	launch.Home, launch.HostLifetimeID, launch.ChildLaunchID = base, "original-fixture-host", "original-fixture-child"
+	launch.StateDirectory = filepath.Join(base, "state")
+	if err := os.Mkdir(launch.StateDirectory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	launch := NativeLaunch{Profile: profile.Binding{ProfileID: freshEmptyRecoveryFixtureUUID(t), Root: root, Device: uint64(st.Dev), Inode: st.Ino}, OwnerID: "owner", ComputerID: freshEmptyRecoveryFixtureUUID(t), Home: base, StoreMode: "create", HostLifetimeID: "original-fixture-host", ChildLaunchID: "original-fixture-child", SettingsMutations: true}
-	runtime, err := NewNativeRuntime(context.Background(), launch, "original-generation", BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := runtime.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
-	workspace := filepath.Join(base, "workspace")
-	if err := os.Mkdir(workspace, 0700); err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(workspace, "note.md")
-	const original = "one old fragment\n"
-	if err := os.WriteFile(target, []byte(original), 0600); err != nil {
-		t.Fatal(err)
-	}
+	workspace, target := workspaceBelow(t, base, "one old fragment\n")
+	runtime := role.Start(t, launch, "original-generation")
 	doFile := len(withFile) == 0 || withFile[0]
-	operationID := freshEmptyRecoveryFixtureUUID(t)
-	publication := nativeSettingsPublication(t, runtime, workspace, 1)
-	before := sha256.Sum256([]byte(original))
+	approved, operationID := approve(t, runtime, workspace), ""
 	if doFile {
-		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(before[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
-		owner := deliveryRoot{owner: runtime.settingsDelivery}
-		out, err := owner.apply(context.Background(), operationID, request)
-		if err != nil || !offered(out) || out.Outcome.Phase != "completed" {
-			t.Fatal("actual File edit did not settle", out, err)
-		}
+		operationID = edit(t, runtime, approved, target, "old", "new")
 		raw, err := os.ReadFile(target)
 		if err != nil || string(raw) != "one new fragment\n" {
 			t.Fatal("actual File bytes missing", err)
 		}
-		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
-			t.Fatal("actual File ACK refused")
-		}
 	}
-	peer := &retainedNativePeer{t: t, runtime: runtime}
-	input := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
-	ctx := context.Background()
-	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: input})
-	if err != nil {
-		t.Fatal(err)
-	}
-	conversation := created.Conversation
-	for n := 0; n < 2; n++ {
-		peer.run(func(d uint64) error {
-			_, err := runtime.chat.PrepareNext(ctx, chatlifecycle.PrepareNextCommand{DeadlineMillis: d})
-			return err
-		}, "prepare")
-		peer.run(func(d uint64) error { return conversation.Send(ctx, d) }, "verify-send", "send")
-		for _, kind := range []string{"accepted", "answer-delta", "completed"} {
-			peer.run(func(d uint64) error { return conversation.Observe(ctx, d) }, kind)
-		}
-		result, err := conversation.Result(ctx)
-		if err != nil || !result.Complete {
-			t.Fatal("missing original result", err)
-		}
-		if err := conversation.Acknowledge(ctx, result.ResultID); err != nil {
-			t.Fatal(err)
-		}
-		peer.run(func(d uint64) error { return conversation.Observe(ctx, d) }, "quiescent")
-		if n == 0 {
-			input.Binding.OperationID, input.Binding.TurnID, input.Binding.TurnGeneration = "operation-2", "turn-2", 2
-			followed, err := runtime.chat.FollowConversation(ctx, chatlifecycle.FollowConversationCommand{Previous: conversation, Input: input})
-			if err != nil {
-				t.Fatal(err)
-			}
-			conversation = followed.Conversation
-		}
-	}
-	if peer.sends != 2 {
+	provider := &page{t: t, runtime: runtime}
+	first := provider.turn("operation-1", nil)
+	provider.turn("operation-2", &first)
+	if provider.sends != 2 {
 		t.Fatal("unexpected browser fixture Send count")
 	}
 	// Deliberately no old Retire, initiating ACK or terminal recorder.
@@ -152,7 +73,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		t.Fatal(err)
 	}
 	if unresolved {
-		if err := os.WriteFile(filepath.Join(root, "chat", "chat-results", "chat-results.unknown"), []byte("UNKNOWN"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(launch.Profile.Root, "chat", "chat-results", "chat-results.unknown"), []byte("UNKNOWN"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,7 +154,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		digest := sha256.Sum256(record)
 		expected = []mutationrepo.ExpectedOwnerRecord{{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: binding}}
 	}
-	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerOwnerRecord](t, expected), Selection: store.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: store.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
+	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerOwnerRecord](t, expected), Selection: store.PreservedRecoverySelection{OperationID: freshID(t), Current: store.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: boot.BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
 	return in, workspace
 }
 
@@ -443,7 +364,7 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 				t.Fatal("lost permanent intent", err)
 			}
 			before := recoverySnapshot(t, in.Profile.Root)
-			unexpected, err := NewNativeRuntime(context.Background(), NativeLaunch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation", BuildID)
+			unexpected, err := role.Open(context.Background(), role.Launch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: filepath.Dir(workspace), StoreMode: "open", HostLifetimeID: "withheld-host", ChildLaunchID: "withheld-child", PreviousHostDrainConfirmed: true, SettingsMutations: true}, "withheld-generation")
 			if unexpected != nil {
 				if closeErr := unexpected.Close(); closeErr != nil {
 					t.Error(closeErr)
@@ -463,7 +384,7 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 
 func TestPreservedProfileNativePriorArchiveAndMetadataStayExact(t *testing.T) {
 	in, _ := preservedProfileFixture(t, true)
-	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshEmptyRecoveryFixtureUUID(t))
+	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshID(t))
 	if err := os.Mkdir(prior, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +419,7 @@ func TestPreservedProfileNativePriorArchiveAndMetadataStayExact(t *testing.T) {
 
 func TestPreservedProfileNativeRefusesChangedPriorArchive(t *testing.T) {
 	in, _ := preservedProfileFixture(t, false)
-	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshEmptyRecoveryFixtureUUID(t))
+	prior := filepath.Join(in.Profile.Root, "chat-retired-"+freshID(t))
 	if err := os.Mkdir(prior, 0700); err != nil {
 		t.Fatal(err)
 	}
