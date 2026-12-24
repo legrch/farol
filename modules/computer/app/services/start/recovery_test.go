@@ -53,7 +53,13 @@ func TestRecoveryRequiresAnExactSettledClosure(t *testing.T) {
 
 func TestARecoveryOpensFromTheOldBinding(t *testing.T) {
 	w, s, original := lost(t)
+	// The window says that Farol is connecting again from this.
+	var during StateResult
+	w.hooks["open"] = func() { during = state(t, s) }
 	result := recovery(t, s, RecoverCommand{Original: original})
+	if !during.Recovering || !during.Starting || state(t, s).Recovering {
+		t.Fatalf("%+v %+v", during, state(t, s))
+	}
 	if result.Status != Done || result.Disposition != "settled" {
 		t.Fatal(result.Status, result.Code)
 	}

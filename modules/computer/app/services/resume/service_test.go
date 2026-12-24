@@ -524,6 +524,15 @@ func (w *world) view() connector.FolderCheck {
 	return view.Check
 }
 
+func (w *world) restoring() bool {
+	w.t.Helper()
+	view, err := w.service.View(deadline(w.t), ViewQuery{})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return view.Restoring
+}
+
 func TestCloseEndsEveryWaitAndNoRunStartsAfterIt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.taken["slot"] = true

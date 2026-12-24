@@ -25,7 +25,8 @@ func (s Starts) State() capability.ConnectionState {
 		return capability.ConnectionState{Unresolved: true}
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
-		Runtime: held.RuntimeGeneration, Session: held.Session}
+		Recovering: held.Recovering,
+		Runtime:    held.RuntimeGeneration, Session: held.Session}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
@@ -147,14 +148,15 @@ func (r Resume) Stop(ctx context.Context) error {
 	return err
 }
 
-// View is what the window says about a file mark. One that cannot be told is
-// shown as failed, with its ordinary action.
-func (r Resume) View(ctx context.Context) connector.FolderCheck {
+// View is what the window says about a file mark and the saved connection. A
+// mark that cannot be told is shown as failed, with its ordinary action, and
+// nothing is then said to be restored.
+func (r Resume) View(ctx context.Context) (connector.FolderCheck, bool) {
 	seen, err := r.Owner.View(ctx, resume.ViewQuery{})
 	if err != nil {
-		return connector.FailedFolder
+		return connector.FailedFolder, false
 	}
-	return seen.Check
+	return seen.Check, seen.Restoring
 }
 
 // Close ends every run.

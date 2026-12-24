@@ -134,7 +134,9 @@ retained participant once before admitting a new one, and an unacknowledged
 revocation refuses every later Open. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
-minutes, a rate limit and not a count cap. Each Open and each Close claims
+minutes, a rate limit and not a count cap
+([how a start answers it](#the-go-owner-of-a-start)): it keeps a storm of starts
+from filling what every Open leaves behind for the backend lifetime. Each Open and each Close claims
 one ingress operation ID. The claim set keeps every ID for the whole backend
 lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
@@ -445,6 +447,18 @@ slot](#the-task-slot-in-checks-and-verifications).
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+One refusal writes. An automatic start, a resume or a recovery, which is refused
+with `CONNECTOR_STOP_UNCONFIRMED` over a released stop may first have saved the
+stop of the runtime that an earlier run left saved as ready: it does not run, and
+the window then offers Connect. Nothing is sent, and the answer stays `refused`.
+
+A start asks the session before it stops or writes anything whether the
+[limit of Opens](#bounded-external-computer-connector-owner) is reached, and then answers
+refused with `CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
+recorded unknown, and the next start after the window moved is a start like any
+other. An automatic resume refused this way is owed and asked again. A recovery
+is refused too, but only after it has stopped and recorded what it lost.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
@@ -789,6 +803,10 @@ update that was called off.
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once. It is refused, and the drain kept, while Go still takes the
   desktop as closed: the desktop then tells its facts again and asks once more.
+- `View` also says whether Farol is restoring the saved connection: a run is
+  about to start it, a refused start is owed, or the check of a file mark keeps
+  one back that Farol gives back after it. An owner's Stop ends it at once.
+  [What the window says](#connected-means-observed-running) rests on it.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
@@ -825,6 +843,30 @@ Where Go differs, on purpose:
 - An owner's Stop also refuses a called-off update's start, and each such record
   is answered once.
 - Looks after several commands coalesce into one.
+
+### Connected means observed running
+
+A runtime saved as `ready` is what Farol wants to restore, no more: it stays
+saved across a force quit, a skipped or held resume and a restart. The window,
+the sidebar, the setup pages and the menu bar say "Connected" only of a runtime
+that this core observes running. The observation carries `running`, `starting`
+and `restoring`, and the desktop reads them as one of four. `restoring` is true
+from before the resume starts anything until it ends, and while a lost connector
+is recovered; a Stop of the owner ends it.
+
+| The desktop reads | When                                                      | The window                                                                                                |
+| ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `running`         | the core observes the tunnel client running               | "Connected", as the transport observation allows                                                          |
+| `resuming`        | Go says `restoring`                                       | "Connecting again…" with Disconnect, and nothing is asked of the owner, whatever is saved                 |
+| `restoring`       | the launch has not yet asked for the resume, or Go starts | the same over a saved runtime, which is about to be given back; over none, the start's own command speaks |
+| `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
+
+The saved runtime cannot tell this by itself: the start that the resume or a
+recovery makes clears it first, and it is saved again only once the connector
+runs. A core that ends tells the window to read again.
+
+After a crash of the whole app the launch does not resume, so it writes nothing:
+the saved runtime reads `stopped`. Nothing new is stored for any of this.
 
 ## Launch root owners
 

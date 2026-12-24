@@ -177,6 +177,7 @@ export function bootstrapPatch(input: {
       sourceDirty: data.build.sourceDirty,
     },
     runtime: data.runtimeState,
+    connectionRuntime: data.connectionRuntime,
     ...(data.engine
       ? { engine: data.engine, engineRestarts: data.engineRestarts ?? 0 }
       : {}),

@@ -119,6 +119,7 @@ export async function mount({
   shell = false,
   signIn = "signed_out",
   connectionStatus,
+  connectionRuntime = "running",
   credentialRecovery,
   folderCheck,
 }: {
@@ -128,6 +129,8 @@ export async function mount({
   shell?: boolean;
   signIn?: "authenticated" | "signed_out" | "unknown";
   connectionStatus?: WindowSnapshot["connectionStatus"];
+  /** What this core observes of the connector. */
+  connectionRuntime?: WindowSnapshot["connectionRuntime"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
 } = {}) {
@@ -171,6 +174,7 @@ export async function mount({
   };
   vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
     ...bootstrap(),
+    connectionRuntime,
     ...(connectionStatus ? { connectionStatus } : {}),
     ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),

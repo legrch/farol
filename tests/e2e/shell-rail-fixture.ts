@@ -135,6 +135,7 @@ export function shellRailFixture(ready: boolean) {
       settings: ProductSettingsSchema.parse(settings),
     },
     runtimeState: "ready",
+    connectionRuntime: ready ? "running" : "stopped",
     taskRevision: 0,
     tasks: [],
     windowState: {

@@ -143,6 +143,13 @@ func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (cap
 	return capability.Opened{LaunchFile: *opened.LaunchFile, LaunchSHA256: *opened.LaunchSha256}, nil
 }
 
+// LimitReached reports that the session has opened as often as its window
+// admits. Where it cannot be asked, the Open itself decides.
+func (s *StartSession) LimitReached(ctx context.Context) bool {
+	out, err := s.Host.Sessions.OpenLimit(ctx, session.OpenLimitQuery{})
+	return err == nil && out.Reached
+}
+
 // request is the open as the session takes it, or the refusal that sends
 // nothing. An open that is sent consumes the last closure, which a recovery
 // needs settled, unused and exactly its own.

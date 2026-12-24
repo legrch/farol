@@ -13,6 +13,7 @@ import (
 type Sessions interface {
 	Open(context.Context, session.OpenCommand) (*session.OpenResult, error)
 	Close(context.Context, session.CloseCommand) (*session.CloseResult, error)
+	OpenLimit(context.Context, session.OpenLimitQuery) (*session.OpenLimitResult, error)
 	CurrentStopBinding(context.Context, session.CurrentStopBindingQuery) (*session.CurrentStopBindingResult, error)
 	VerifyOriginalClose(context.Context, session.VerifyOriginalCloseQuery) (*session.VerifyOriginalCloseResult, error)
 }

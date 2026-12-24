@@ -232,15 +232,29 @@ export function setupStepCheck(
       actionError: null,
     };
   const connector = settings?.connectors.secureMcp;
-  const confirmed = setupCompletionChecks(settings, {
-    buildId: snapshot.buildId ?? "",
-    current:
-      snapshot.status === "current" &&
-      snapshot.runtime === "ready" &&
-      snapshot.update.phase !== "applying",
-    signInObservation: observation ?? null,
-    signInCheck: check ?? null,
-  })[step];
+  // The steps about the connection are confirmed only while this core observes
+  // the runtime running; a saved one that does not run is restored, or is not
+  // connected.
+  const live =
+    (step !== "connection" && step !== "attachment") ||
+    snapshot.connectionRuntime === "running";
+  const held = connector?.runtime != null;
+  const restoring =
+    !live &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
+  const idle = !live && (held || restoring);
+  const confirmed =
+    live &&
+    setupCompletionChecks(settings, {
+      buildId: snapshot.buildId ?? "",
+      current:
+        snapshot.status === "current" &&
+        snapshot.runtime === "ready" &&
+        snapshot.update.phase !== "applying",
+      signInObservation: observation ?? null,
+      signInCheck: check ?? null,
+    })[step];
   const hasCheck =
     step === "signin"
       ? Boolean(check || saved?.verified)
@@ -284,6 +298,7 @@ export function setupStepCheck(
     connectorVerificationInFlight(snapshot, local);
   const pending =
     checking ||
+    restoring ||
     fence.pending ||
     (step === "signin" && observation?.pending === true) ||
     browserCheckRunning;
@@ -378,16 +393,18 @@ export function setupStepCheck(
           ? "Farol could not save the key on this Mac. Check this account’s key storage before connecting again."
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
-            : confirmed && !blockingRefusal
-              ? "The action could not be completed. Check the setup guide before trying again."
-              : step === "folders"
-                ? (workspaceCheckRefusalReason(refusal?.code) ??
-                  "Farol could not check this workspace. Make sure it still exists and this account can open it.")
-                : step === "attachment"
-                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                  : step === "signin"
-                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                    : `${label} could not be checked. Review this step before continuing.`);
+            : refusal?.code === "CONNECTOR_START_LIMIT"
+              ? "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again."
+              : confirmed && !blockingRefusal
+                ? "The action could not be completed. Check the setup guide before trying again."
+                : step === "folders"
+                  ? (workspaceCheckRefusalReason(refusal?.code) ??
+                    "Farol could not check this workspace. Make sure it still exists and this account can open it.")
+                  : step === "attachment"
+                    ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                    : step === "signin"
+                      ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                      : `${label} could not be checked. Review this step before continuing.`);
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
     refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady
@@ -436,23 +453,27 @@ export function setupStepCheck(
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
-    : state === "success"
-      ? successCopy[step]
-      : state === "unknown"
-        ? unknownCause
-        : state === "pending"
-          ? browserCheckRunning
-            ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-            : `${label} check is still in progress. Wait for its result.`
-          : state === "refused"
-            ? refusalCause
-            : signedOut
-              ? "ChatGPT is signed out. Choose Sign in, then return here."
-              : state === "stale"
-                ? staleCopy[step]
-                : step === "signin" && observation?.state === "unknown"
-                  ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                  : `${label} has no current confirmed check. Complete this step before continuing.`;
+    : restoring && state === "pending"
+      ? "Farol is connecting again."
+      : idle && (state === "stale" || state === "missing")
+        ? "Not connected. Choose Connect."
+        : state === "success"
+          ? successCopy[step]
+          : state === "unknown"
+            ? unknownCause
+            : state === "pending"
+              ? browserCheckRunning
+                ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
+                : `${label} check is still in progress. Wait for its result.`
+              : state === "refused"
+                ? refusalCause
+                : signedOut
+                  ? "ChatGPT is signed out. Choose Sign in, then return here."
+                  : state === "stale"
+                    ? staleCopy[step]
+                    : step === "signin" && observation?.state === "unknown"
+                      ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                      : `${label} has no current confirmed check. Complete this step before continuing.`;
   // What Go says of an earlier connection's client, while the step waits.
   const waited =
     marked || state === "success" || state === "pending" || state === "refused"

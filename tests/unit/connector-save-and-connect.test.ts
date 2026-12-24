@@ -16,6 +16,7 @@ describe("closed step and receipt parsing", () => {
     "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     "CONNECTOR_SETUP_STEP_UNCONFIRMED",
   ]);
   for (const code of connectorSetupCodes) {

@@ -18,6 +18,8 @@ type StateResult struct {
 	// Starting: a start, a recovery or the record of an unknown transport is
 	// under way.
 	Starting bool
+	// Recovering: that is a recovery, and no Stop has been taken over it.
+	Recovering bool
 	// RuntimeGeneration names the tunnel this process owns, empty where none.
 	RuntimeGeneration string
 	// Session is the session that belongs to exactly what the rest says.
@@ -31,7 +33,7 @@ func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := &StateResult{
-			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
+			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(), Recovering: s.recovering(),
 			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session,
 		}
 		after := s.deps.Session.Last()

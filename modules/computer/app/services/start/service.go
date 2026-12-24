@@ -3,6 +3,9 @@
 // whole sequence to its recorded end. Every answer is done, refused (nothing was
 // sent or written) or unknown, which also covers a start that failed after it
 // had an effect: the code says how it ended. Nothing is retried by itself.
+// One refusal writes: an automatic start over a released stop first saves the
+// stop of a runtime that an earlier run left saved as running. That sends
+// nothing, and the start is still one that never ran.
 //
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited
@@ -160,6 +163,8 @@ type Service struct {
 type underway struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// recovers says that this attempt is the recovery of a lost transport.
+	recovers bool
 	// halted is what the latest halt since the client was sent came to, none as 0.
 	halted halting
 }
@@ -229,6 +234,19 @@ func (s *Service) starting() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil
+}
+
+// recovery marks the attempt under way, its caller's own, as a recovery.
+func (s *Service) recovery() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.running.recovers = true
+}
+
+func (s *Service) recovering() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.running != nil && s.running.recovers && s.stop == nil
 }
 
 func (s *Service) lose() {
