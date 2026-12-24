@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  expiresAlone,
+  expiresByItself,
   laneOf,
   reservedRequestId,
   validCallBody,
@@ -14,6 +16,53 @@ describe("laneOf", () => {
     expect(laneOf("computer.connector.health")).toBe("health");
     expect(laneOf("computer.connector.polling")).toBeUndefined();
     expect(laneOf("core.status")).toBeUndefined();
+  });
+});
+
+describe("expiresAlone", () => {
+  it("lets a lost read of what stays readable end alone", () => {
+    for (const method of [
+      "core.status",
+      "core.fresh.status",
+      "chat.operation.read",
+      "computer.check.observe",
+      "computer.settings.policy",
+      "task.registry.read",
+    ])
+      expect(expiresAlone(method), method).toBe(true);
+  });
+
+  it("keeps a lost effect, a lost hand-over and an unknown method fatal", () => {
+    for (const method of [
+      "core.fresh.close",
+      "task.registry.edit",
+      "chat.browser.next",
+      "chat.route.next",
+      "chat.session.next",
+      "computer.settings.document.next",
+      "release.update.next",
+      "release.update.status",
+      "computer.connector.verification",
+      "computer.tunnel.probe",
+      "operation.log.append",
+      "computer.connector.polling",
+      "no.such.method",
+    ])
+      expect(expiresAlone(method), method).toBe(false);
+  });
+});
+
+describe("expiresByItself", () => {
+  it("names the lanes and the polling diagnostic alone", () => {
+    for (const method of [
+      "chat.browser.next",
+      "computer.settings.document.next",
+      "computer.connector.health",
+      "computer.connector.polling",
+    ])
+      expect(expiresByItself(method), method).toBe(true);
+    for (const method of ["core.status", "task.registry.edit"])
+      expect(expiresByItself(method), method).toBe(false);
   });
 });
 

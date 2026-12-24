@@ -575,7 +575,7 @@ export class TaskRegistryBridge {
       out = await this.written(method, body, {
         id,
         ...(operationId === undefined ? {} : { operationId }),
-        // A timeout ends the whole client, so a save is given its time.
+        // Losing an effect ends the client (client.ts), so a save gets its time.
         timeoutMs: effect ? 8_000 : behindSaveMillis,
       });
     } catch (error) {

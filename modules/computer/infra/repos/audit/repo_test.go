@@ -242,6 +242,24 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 	}
 }
 
+// What a build reads of the rows a later one wrote under a kind it does not
+// have: each is left out and counted, the rows around it and their segment stay.
+func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
+	later := entryAt(2, start)
+	later.Kind = "kind.of.a.later.build"
+	r := New(private(t), audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start), later, entryAt(3, start)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	read := r.Read(nil)
+	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
+		t.Fatalf("%+v", read)
+	}
+}
+
 func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))

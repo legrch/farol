@@ -35,6 +35,8 @@ launch attempt in the same scope is refused as `recovery_attempt_unknown`.
 5. `/usr/bin/open -a <slot> --args <hint>` runs once. The hint names the
    operation id, action, build and this helper's pid and start, with phase
    `completed`. The image is verified again from the open's fence callbacks.
+   The ten-second cap is the `open` child's alone: the two verifications hash
+   the whole app and keep the helper's original deadline.
 6. A zero exit journals `completed` and the helper exits 0.
 
 ## Outcomes

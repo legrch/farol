@@ -8,7 +8,7 @@ import {
 } from "../../apps/desktop/renderer/operation-outcomes";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { recordedModelTurn } from "../../apps/desktop/operations/model-turn";
+import { recordedModelTurn } from "../../apps/desktop/operations/turn";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
 import { recordableOperationCode } from "../../apps/desktop/renderer/operations-vocabulary";
 import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";

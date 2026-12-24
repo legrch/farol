@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsDocuments, SettingsPolicyBridge } from "./settings.ts";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+  type Client,
+} from "./client.ts";
 import type { Context, Json, Outcome, SettingsDocumentState } from "./wire.ts";
 
 // A scripted peer: no core, pipe or file. What the document bridge asks, what
@@ -14,6 +19,7 @@ type Call = Readonly<{
   body: Json;
   id: string;
   operationId?: string | undefined;
+  late?: ((outcome: Outcome) => void) | undefined;
   answer: (outcome: Partial<Outcome>) => void;
   fail: (error: unknown) => void;
 }>;
@@ -28,7 +34,11 @@ function harness() {
     request: ((
       method: string,
       body: Json,
-      options: { id: string; operationId?: string },
+      options: {
+        id: string;
+        operationId?: string;
+        late?: (outcome: Outcome) => void;
+      },
     ) =>
       new Promise((resolve, reject) => {
         calls.push({
@@ -36,6 +46,7 @@ function harness() {
           body,
           id: options.id,
           operationId: options.operationId,
+          late: options.late,
           answer: (outcome) =>
             resolve({
               status: "ok",
@@ -427,6 +438,67 @@ describe("the settings document bridge", () => {
     await never;
     expect(reads()).toHaveLength(7);
     expect(h.documents.state).toBe("running");
+  });
+
+  // Only the wait's own answer is a clean end: a retiring core must not be
+  // acknowledged over one that never came.
+  it.each([
+    ["during", "before"],
+    ["after", "during the pause after"],
+  ])(
+    "is unknown when the stop comes %s an unanswered wait expired",
+    async (_name, when) => {
+      vi.useFakeTimers();
+      const h = harness();
+      h.follow();
+      let stopped: Promise<void> | undefined;
+      if (when === "before") stopped = h.documents.stop();
+      h.call("document.next")[0]!.fail(new ReadExpiredError());
+      await settle();
+      stopped ??= h.documents.stop();
+      await vi.advanceTimersByTimeAsync(100);
+      await stopped;
+      expect(h.documents.state).toBe("unknown");
+      expect(h.call("document.next")).toHaveLength(1);
+    },
+  );
+
+  it("stops cleanly once a later wait was answered", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    h.call("document.next")[0]!.fail(new ReadExpiredError());
+    await settle();
+    await vi.advanceTimersByTimeAsync(100);
+    const stopped = h.documents.stop();
+    h.call("document.next")[1]!.answer({
+      status: "unavailable",
+      code: "settings_document_quiet",
+    });
+    await stopped;
+    expect(h.documents.state).toBe("stopped");
+  });
+
+  // The caller was told unknown and shows the old settings, and the next wait's
+  // answer is then no newer than what is shown.
+  it("tells the window of settings a late answer brought", async () => {
+    const h = harness();
+    h.follow();
+    const reply = h.documents.change("rename", at, "{}");
+    const change = h.call("document.change")[0]!;
+    change.fail(new ReadExpiredError());
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    change.late!({
+      status: "ok",
+      requestId: change.id,
+      operationId: change.operationId,
+      context: peer,
+      ...done("2"),
+    } as Outcome);
+    h.call("document.next")[0]!.answer({ data: state("2") as unknown as Json });
+    await settle();
+    expect(h.shown).toEqual(["2"]);
+    expect(h.announced()).toBe(1);
   });
 
   it("stops after the wait in flight and asks for no other", async () => {

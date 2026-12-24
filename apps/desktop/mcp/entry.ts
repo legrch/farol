@@ -18,6 +18,7 @@ import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
 } from "../bridge/selected";
+import { handoffBridge, type HandoffBridge } from "../bridge/handoff";
 import { ConnectorMember } from "./member";
 
 // Stdio, socket and existing adapter drain mechanics only. This path never
@@ -28,6 +29,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   let mutations: ConnectorMutationBridge | undefined;
   let processes: ConnectorProcessBridge | undefined;
   let codexRead: SelectedCodexReadBridge | undefined;
+  let handoff: HandoffBridge | undefined;
   let connectionStatusAvailable = false;
   let diagnosticLookupAvailable = false;
   let removalAvailable = false;
@@ -37,6 +39,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     // Nothing else is served to this connection until it has joined.
     member = await ConnectorMember.join(client, sha256);
     codexRead = selectedCodexReadBridge(client, launch.opened, identity);
+    handoff = handoffBridge(client, identity);
     // connect() has validated the actual endpoint handshake. An old backend
     // without this method must not advertise a status tool that cannot work.
     connectionStatusAvailable = identity.capabilities.includes(
@@ -122,6 +125,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
           ...(mutations && removalAvailable ? { removal: mutations } : {}),
           ...(processes ? { processes } : {}),
           ...(codexRead ? { codexRead } : {}),
+          ...(handoff ? { handoff } : {}),
         },
       ),
     {

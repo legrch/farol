@@ -75,6 +75,27 @@ describe("the launch resume", () => {
     ).toBe(true);
   });
 
+  // An owner's Connect or Stop during the start takes the connector over. Go
+  // still has to hear of the launch: it looks after a file mark only from then.
+  // One call says both, so the takeover cannot be lost on its way.
+  it("tells Go of a launch that starts nothing after the owner took over", async () => {
+    const h = harness("done", "skipped");
+    h.ports.cancelled = () => true;
+    await h.run();
+    expect(h.resume.mock.calls).toEqual([
+      [{ kind: "launch", launch: { ...h.ports.launch, settled: false } }],
+    ]);
+    expect(h.stages).toEqual(["connector-resume-skipped"]);
+  });
+
+  it("tells Go of no launch once the desktop is closed", async () => {
+    const h = harness();
+    h.ports.desktopAdmission.closed = () => true;
+    await h.run();
+    expect(h.resume).not.toHaveBeenCalled();
+    expect(h.stages).toEqual(["connector-resume-skipped"]);
+  });
+
   it("always ends the startup connection check, without a core too", async () => {
     const h = harness();
     h.ports.connection = () => null;

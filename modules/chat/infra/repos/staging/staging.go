@@ -18,6 +18,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/modules/chat/domain/task"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 const directory = "attachment-staging"
@@ -203,16 +204,12 @@ func selected(source string) (name string, data []byte, err error) {
 	return name, data, nil
 }
 
-func write(target string, data []byte) (err error) {
+func write(target string, data []byte) error {
 	file, err := create(target)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	if _, err := file.Write(data); err != nil {
-		return err
-	}
-	return file.Sync()
+	return durable.Write(file, data, file.Sync)
 }
 
 func verify(held task.File) error {

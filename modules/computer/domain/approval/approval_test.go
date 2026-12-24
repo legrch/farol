@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // The rows were recorded from the TypeScript rules before Go decided, and are
@@ -107,34 +108,33 @@ func rows(t *testing.T) []row {
 // whether an ungranted Git history choice was stated, so that comes from the
 // saved folder.
 func spell(a authority.Approval, saved []snapshot.Workspace) string {
-	text := func(out []byte, value string) []byte { return quote(out, value) }
 	stated := map[string]bool{}
 	for _, w := range saved {
 		if w.RootIdentity != nil {
 			stated[w.WorkspaceID] = w.GitHistoryApproved != nil
 		}
 	}
-	out := text([]byte(`{"ownerId":`), a.OwnerID)
-	out = text(append(out, `,"computerId":`...), a.ComputerID)
+	out := codec.Quote([]byte(`{"ownerId":`), a.OwnerID)
+	out = codec.Quote(append(out, `,"computerId":`...), a.ComputerID)
 	out = strconv.AppendUint(append(out, `,"generation":`...), a.Generation, 10)
 	out = append(out, `,"workspaces":[`...)
 	for i, w := range a.Workspaces {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		out = text(append(out, `{"workspaceId":`...), w.WorkspaceID)
-		out = text(append(out, `,"root":`...), w.Root)
-		out = text(append(out, `,"access":`...), string(w.Access))
-		out = text(append(out, `,"rootIdentity":{"device":`...), w.RootIdentity.Device)
-		out = text(append(out, `,"inode":`...), w.RootIdentity.Inode)
+		out = codec.Quote(append(out, `{"workspaceId":`...), w.WorkspaceID)
+		out = codec.Quote(append(out, `,"root":`...), w.Root)
+		out = codec.Quote(append(out, `,"access":`...), string(w.Access))
+		out = codec.Quote(append(out, `,"rootIdentity":{"device":`...), w.RootIdentity.Device)
+		out = codec.Quote(append(out, `,"inode":`...), w.RootIdentity.Inode)
 		out = append(out, '}')
 		if stated[w.WorkspaceID] {
 			out = strconv.AppendBool(append(out, `,"gitHistoryApproved":`...), w.GitHistoryApproved)
 		}
 		out = strconv.AppendBool(append(out, `,"shellVerified":`...), w.ShellVerified)
 		if w.GitMetadata != nil {
-			out = text(append(out, `,"gitMetadata":{"gitDirectory":`...), w.GitMetadata.GitDirectory)
-			out = text(append(out, `,"commonDirectory":`...), w.GitMetadata.CommonDirectory)
+			out = codec.Quote(append(out, `,"gitMetadata":{"gitDirectory":`...), w.GitMetadata.GitDirectory)
+			out = codec.Quote(append(out, `,"commonDirectory":`...), w.GitMetadata.CommonDirectory)
 			out = append(out, '}')
 		}
 		out = append(out, '}')
@@ -144,8 +144,8 @@ func spell(a authority.Approval, saved []snapshot.Workspace) string {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		out = text(append(out, `{"workspaceId":`...), x.WorkspaceID)
-		out = text(append(out, `,"path":`...), x.Path)
+		out = codec.Quote(append(out, `{"workspaceId":`...), x.WorkspaceID)
+		out = codec.Quote(append(out, `,"path":`...), x.Path)
 		out = append(out, '}')
 	}
 	var capabilities []string
@@ -153,10 +153,10 @@ func spell(a authority.Approval, saved []snapshot.Workspace) string {
 		capabilities = append(capabilities, string(c))
 	}
 	out = list(append(out, `],"capabilities":`...), capabilities)
-	out = text(append(out, `,"network":`...), string(a.Network))
-	out = text(append(out, `,"commands":`...), string(a.Commands))
+	out = codec.Quote(append(out, `,"network":`...), string(a.Network))
+	out = codec.Quote(append(out, `,"commands":`...), string(a.Commands))
 	if a.FilePolicy != authority.LegacyProtectedFiles {
-		out = text(append(out, `,"filePolicy":`...), string(a.FilePolicy))
+		out = codec.Quote(append(out, `,"filePolicy":`...), string(a.FilePolicy))
 	}
 	out = strconv.AppendInt(append(out, `,"expiresAt":`...), a.ExpiresAt.UnixMilli(), 10)
 	return string(append(out, '}'))

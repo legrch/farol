@@ -31,7 +31,7 @@ const bundles = [
     "src/apps/desktop/desktop-entry.ts",
     { ...node, external: ["electron", "original-fs"] },
   ],
-  ["apps/desktop/computer-mcp/main.ts", node],
+  ["apps/desktop/mcp/main.ts", node],
   ["src/apps/desktop/preload.ts", { ...node, external: ["electron"] }],
   [
     "src/ui/renderer/entry.tsx",
@@ -163,11 +163,7 @@ describe("the Linux lock never reaches the application", () => {
     "main.cjs",
     { ...node, external: ["electron", "original-fs"] },
   ];
-  const connector = [
-    "apps/desktop/computer-mcp/main.ts",
-    "computer-mcp.cjs",
-    node,
-  ];
+  const connector = ["apps/desktop/mcp/main.ts", "computer-mcp.cjs", node];
 
   // Each bundle that takes a lock: it proves the macOS one and the refusal.
   it.each([main])(

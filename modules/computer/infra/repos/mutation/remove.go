@@ -247,13 +247,7 @@ func encodeScratchFileCleanup(state *domain.ScratchFileCleanupState) ([]byte, er
 	if f := state.Failure(); f != nil {
 		r.Failure = &scratchOutcome{Code: f.Code, Source: f.Source}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(scratchFileCleanupEnvelope{Version: scratchFileCleanupVersion, Kind: scratchFileCleanupKind, Record: r}) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(scratchFileCleanupEnvelope{Version: scratchFileCleanupVersion, Kind: scratchFileCleanupKind, Record: r})
 	if err != nil {
 		return nil, err
 	}

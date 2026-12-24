@@ -1,0 +1,508 @@
+//go:build darwin || linux
+
+package handoff_test
+
+import (
+	"bufio"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+)
+
+// appServer stands in for the Codex App Server behind the proxy. It lives in the
+// test process, so its threads and turns survive an engine that does not. Its
+// shapes are the ones the client reads: it is no evidence of what a real Codex
+// answers.
+type appServer struct {
+	// The host facts it reports. Set them before the first connection.
+	home, projectID, projectPath, model, effort string
+
+	listener net.Listener
+	serving  sync.WaitGroup
+
+	mu      sync.Mutex
+	open    map[net.Conn]*peer
+	threads []*thread
+	counts  map[string]int // every mutation that reached the server
+	drops   map[string]bool
+	holds   map[string]*hold
+	answers int // replies to requests the server made
+	joined  int // connections accepted
+}
+
+// peer is one connection; a frame is written whole, whoever sends it.
+type peer struct {
+	conn  net.Conn
+	ready bool
+	write sync.Mutex
+}
+
+type thread struct {
+	id, cwd, model string
+	turns          []*turn
+}
+
+type turn struct {
+	id, status, final string
+	inputs            []string
+}
+
+type hold struct{ arrived, release chan struct{} }
+
+func serve(t *testing.T, socket string, s *appServer) {
+	t.Helper()
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.listener, s.open = listener, map[net.Conn]*peer{}
+	s.counts, s.drops, s.holds = map[string]int{}, map[string]bool{}, map[string]*hold{}
+	released := make(chan struct{})
+	s.serving.Add(1)
+	go func() {
+		defer s.serving.Done()
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			p := &peer{conn: conn}
+			s.mu.Lock()
+			s.open[conn] = p
+			s.joined++
+			s.mu.Unlock()
+			s.serving.Add(1)
+			go func() {
+				defer s.serving.Done()
+				defer s.forget(p)
+				s.converse(p, released)
+			}()
+		}
+	}()
+	t.Cleanup(func() {
+		close(released)
+		_ = listener.Close()
+		s.disconnect()
+		s.serving.Wait()
+	})
+}
+
+func (s *appServer) forget(p *peer) {
+	_ = p.conn.Close()
+	s.mu.Lock()
+	delete(s.open, p.conn)
+	s.mu.Unlock()
+}
+
+// converse serves one connection until either side ends it.
+func (s *appServer) converse(p *peer, released <-chan struct{}) {
+	reader := bufio.NewReader(p.conn)
+	request, err := http.ReadRequest(reader)
+	if err != nil || request.Method != http.MethodGet || request.URL.Path != "/rpc" || request.Header.Get("Upgrade") != "websocket" {
+		return
+	}
+	accept := sha1.Sum([]byte(request.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	if _, err := fmt.Fprintf(p.conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(accept[:])); err != nil {
+		return
+	}
+	s.mu.Lock()
+	p.ready = true
+	s.mu.Unlock()
+	for {
+		raw, err := readFrame(reader)
+		if err != nil {
+			return
+		}
+		var message struct {
+			ID     json.RawMessage
+			Method string
+			Params map[string]any
+		}
+		if json.Unmarshal(raw, &message) != nil {
+			return
+		}
+		if message.Method == "" {
+			s.mu.Lock()
+			s.answers++
+			s.mu.Unlock()
+			continue
+		}
+		if message.ID == nil {
+			continue // a notification: "initialized"
+		}
+		reply := map[string]any{"id": message.ID}
+		result, err := s.answer(message.Method, message.Params)
+		if err != nil {
+			reply["error"] = map[string]any{"code": -32600, "message": err.Error()}
+		} else {
+			reply["result"] = result
+		}
+		s.mu.Lock()
+		held, dropped := s.holds[message.Method], s.drops[message.Method]
+		delete(s.holds, message.Method)
+		delete(s.drops, message.Method)
+		s.mu.Unlock()
+		if held != nil {
+			close(held.arrived)
+			select {
+			case <-held.release:
+			case <-released:
+				return
+			}
+		}
+		if dropped || p.send(reply) != nil {
+			return
+		}
+		if message.Method == "turn/start" && err == nil {
+			s.tell("turn/started", message.Params["threadId"], result["turn"])
+		}
+	}
+}
+
+// answer applies one request and returns what the server would reply.
+func (s *appServer) answer(method string, params map[string]any) (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch method {
+	case "thread/start", "turn/start", "turn/steer", "turn/interrupt":
+		s.counts[method]++
+	}
+	text := func(key string) string { value, _ := params[key].(string); return value }
+	switch method {
+	case "initialize":
+		// "macos" on every system: the client accepts nothing else. A run on
+		// Linux is no evidence of a Linux app server.
+		return map[string]any{"codexHome": s.home, "platformFamily": "unix", "platformOs": "macos", "userAgent": "app-server-stand-in"}, nil
+	case "model/list":
+		return page(params, []any{map[string]any{"id": "catalogue-" + s.model, "model": s.model, "displayName": "Stand-in model", "hidden": false,
+			"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": s.effort}}, "defaultReasoningEffort": s.effort}}), nil
+	case "project/list":
+		return page(params, []any{map[string]any{"id": s.projectID, "roots": []any{map[string]any{"path": s.projectPath}}}}), nil
+	case "thread/start":
+		if text("projectId") != s.projectID {
+			return nil, errors.New("unknown project")
+		}
+		kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[text("sandbox")]
+		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), cwd: text("cwd"), model: text("model")}
+		s.threads = append(s.threads, started)
+		return map[string]any{"thread": s.describe(started), "cwd": started.cwd, "model": started.model,
+			"approvalPolicy": text("approvalPolicy"), "sandbox": map[string]any{"type": kind}}, nil
+	}
+	found := s.find(text("threadId"))
+	if found == nil {
+		return nil, errors.New("unknown thread or method")
+	}
+	active := found.active()
+	switch method {
+	case "turn/start":
+		if active != nil {
+			return nil, errors.New("a turn is active")
+		}
+		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params)}
+		found.turns = append(found.turns, started)
+		return map[string]any{"turn": started.describe()}, nil
+	case "turn/steer":
+		if active == nil || text("expectedTurnId") != active.id {
+			return nil, errors.New("not the active turn")
+		}
+		active.inputs = append(active.inputs, inputs(params)...)
+		return map[string]any{"turnId": active.id}, nil
+	case "turn/interrupt":
+		// Acknowledged only: the turn ends when the script says how.
+		if active == nil || text("turnId") != active.id {
+			return nil, errors.New("not the active turn")
+		}
+		return map[string]any{}, nil
+	case "thread/read":
+		return map[string]any{"thread": s.describe(found)}, nil
+	case "thread/turns/list":
+		rows := []any{}
+		for _, each := range found.turns {
+			rows = append(rows, each.describe())
+		}
+		if text("sortDirection") == "desc" {
+			slices.Reverse(rows)
+		}
+		return page(params, rows), nil
+	case "thread/items/list":
+		rows := []any{}
+		for _, each := range found.turns {
+			if each.id != text("turnId") {
+				continue
+			}
+			for n := range each.inputs {
+				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage"}})
+			}
+			if each.status == "completed" {
+				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-final", "type": "agentMessage", "phase": "final_answer", "text": each.final}})
+			}
+		}
+		return page(params, rows), nil
+	}
+	return nil, errors.New("unknown method")
+}
+
+// page returns the rows from the cursor up to the limit.
+func page(params map[string]any, rows []any) map[string]any {
+	cursor, _ := params["cursor"].(string)
+	from, _ := strconv.Atoi(cursor)
+	from = min(max(from, 0), len(rows))
+	to := len(rows)
+	if limit, ok := params["limit"].(float64); ok && limit > 0 {
+		to = min(to, from+int(limit))
+	}
+	var next any
+	if to < len(rows) {
+		next = strconv.Itoa(to)
+	}
+	return map[string]any{"data": rows[from:to], "nextCursor": next}
+}
+
+func inputs(params map[string]any) (texts []string) {
+	list, _ := params["input"].([]any)
+	for _, each := range list {
+		item, _ := each.(map[string]any)
+		text, _ := item["text"].(string)
+		texts = append(texts, text)
+	}
+	return texts
+}
+
+func (s *appServer) describe(t *thread) map[string]any {
+	return map[string]any{"id": t.id, "projectId": s.projectID, "cwd": t.cwd, "model": t.model}
+}
+
+func (s *appServer) find(id string) *thread {
+	for _, each := range s.threads {
+		if each.id == id {
+			return each
+		}
+	}
+	return nil
+}
+
+func (t *thread) active() *turn {
+	if n := len(t.turns); n > 0 && t.turns[n-1].status == "inProgress" {
+		return t.turns[n-1]
+	}
+	return nil
+}
+
+func (t *turn) describe() map[string]any { return map[string]any{"id": t.id, "status": t.status} }
+
+// The script. Every control acts on the server only: no engine takes part.
+
+// drop accepts the next request of method and closes its connection unanswered.
+func (s *appServer) drop(method string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drops[method] = true
+}
+
+// hold delays the reply to the next request of method. arrived closes once the
+// server has accepted the request; release sends the reply.
+func (s *appServer) hold(method string) (arrived <-chan struct{}, release func()) {
+	held := &hold{make(chan struct{}), make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.holds[method] = held
+	return held.arrived, sync.OnceFunc(func() { close(held.release) })
+}
+
+// disconnect closes every connection; threads and turns stay.
+func (s *appServer) disconnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for conn := range s.open {
+		_ = conn.Close()
+	}
+}
+
+func (s *appServer) finish(t *testing.T, threadID, final string) {
+	t.Helper()
+	s.end(t, threadID, "completed", final)
+}
+
+func (s *appServer) fail(t *testing.T, threadID string) {
+	t.Helper()
+	s.end(t, threadID, "failed", "")
+}
+
+func (s *appServer) interrupt(t *testing.T, threadID string) {
+	t.Helper()
+	s.end(t, threadID, "interrupted", "")
+}
+
+func (s *appServer) end(t *testing.T, threadID, status, final string) {
+	t.Helper()
+	s.mu.Lock()
+	var active *turn
+	if found := s.find(threadID); found != nil {
+		active = found.active()
+	}
+	if active == nil {
+		s.mu.Unlock()
+		t.Fatal("no active turn to end on", threadID)
+	}
+	active.status, active.final = status, final
+	ended := active.describe()
+	s.mu.Unlock()
+	s.tell("turn/completed", threadID, ended)
+}
+
+// askApproval asks every connected client to approve a command of the active turn.
+func (s *appServer) askApproval(t *testing.T, threadID string) {
+	t.Helper()
+	s.mu.Lock()
+	var active *turn
+	if found := s.find(threadID); found != nil {
+		active = found.active()
+	}
+	s.mu.Unlock()
+	if active == nil {
+		t.Fatal("no active turn to ask for on", threadID)
+	}
+	sent := s.broadcast(map[string]any{"id": "approval-" + active.id, "method": "item/commandExecution/requestApproval",
+		"params": map[string]any{"threadId": threadID, "turnId": active.id, "itemId": active.id + "-command"}})
+	if sent != 1 {
+		t.Fatal("the approval request did not reach the one client", sent)
+	}
+}
+
+// changeAccount tells every connected client that the signed-in account changed.
+func (s *appServer) changeAccount() {
+	s.broadcast(map[string]any{"method": "account/updated", "params": map[string]any{}})
+}
+
+func (s *appServer) tell(method string, threadID, turn any) {
+	s.broadcast(map[string]any{"method": method, "params": map[string]any{"threadId": threadID, "turn": turn}})
+}
+
+// broadcast sends to every connected client and counts the sends that succeeded.
+func (s *appServer) broadcast(message map[string]any) (sent int) {
+	s.mu.Lock()
+	var ready []*peer
+	for _, p := range s.open {
+		if p.ready {
+			ready = append(ready, p)
+		}
+	}
+	s.mu.Unlock()
+	for _, p := range ready {
+		if p.send(message) == nil { // a client that left is told nothing
+			sent++
+		}
+	}
+	return sent
+}
+
+// What the server saw.
+
+// mutations counts the thread/start, turn/start, turn/steer and turn/interrupt
+// requests that reached the server, whether or not their reply did.
+func (s *appServer) mutations() map[string]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.counts)
+}
+
+// turns copies the turns of one thread, oldest first.
+func (s *appServer) turns(threadID string) (out []turn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if found := s.find(threadID); found != nil {
+		for _, each := range found.turns {
+			copied := *each
+			copied.inputs = slices.Clone(each.inputs)
+			out = append(out, copied)
+		}
+	}
+	return out
+}
+
+func (s *appServer) answered() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.answers
+}
+
+// connections counts the proxies that reached the server.
+func (s *appServer) connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.joined
+}
+
+// The WebSocket frames of RFC 6455 that the client exchanges: final text frames,
+// masked from the client and plain from the server.
+
+func readFrame(r io.Reader) ([]byte, error) {
+	var head [2]byte
+	if _, err := io.ReadFull(r, head[:]); err != nil {
+		return nil, err
+	}
+	if head[0] != 0x81 || head[1]&0x80 == 0 {
+		return nil, errors.New("not a whole masked text frame")
+	}
+	size := uint64(head[1] & 127)
+	switch size {
+	case 126:
+		var n [2]byte
+		if _, err := io.ReadFull(r, n[:]); err != nil {
+			return nil, err
+		}
+		size = uint64(binary.BigEndian.Uint16(n[:]))
+	case 127:
+		var n [8]byte
+		if _, err := io.ReadFull(r, n[:]); err != nil {
+			return nil, err
+		}
+		size = binary.BigEndian.Uint64(n[:])
+	}
+	if size > 8<<20 {
+		return nil, errors.New("frame too large")
+	}
+	var mask [4]byte
+	if _, err := io.ReadFull(r, mask[:]); err != nil {
+		return nil, err
+	}
+	data := make([]byte, int(size))
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, err
+	}
+	for i := range data {
+		data[i] ^= mask[i%4]
+	}
+	return data, nil
+}
+
+func (p *peer) send(message map[string]any) error {
+	data, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	frame := []byte{0x81}
+	switch {
+	case len(data) < 126:
+		frame = append(frame, byte(len(data)))
+	case len(data) <= 65535:
+		frame = binary.BigEndian.AppendUint16(append(frame, 126), uint16(len(data)))
+	default:
+		frame = binary.BigEndian.AppendUint64(append(frame, 127), uint64(len(data)))
+	}
+	p.write.Lock()
+	defer p.write.Unlock()
+	_, err = p.conn.Write(append(frame, data...))
+	return err
+}
