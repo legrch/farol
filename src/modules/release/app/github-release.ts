@@ -321,6 +321,38 @@ async function fetchReleasePage(
   return { ok: true, value: fetched.value.value as readonly unknown[] };
 }
 
+function releaseIds(page: readonly unknown[]): number[] | null {
+  const ids = page.map((entry) => object(entry)?.id);
+  return ids.every((id) => Number.isSafeInteger(id) && (id as number) > 0)
+    ? (ids as number[])
+    : null;
+}
+
+/**
+ * Pages are separate requests: a release published or removed between two of
+ * them shifts every later one, so an entry can be read twice or not at all. The
+ * catalogue counts only when no id repeats and every full page reads the same
+ * again; the next check can clear a refusal. One page needs no such proof.
+ */
+async function confirmCatalogue(
+  pages: readonly (readonly unknown[])[],
+  ports: Pick<GithubReleasePorts, "fetchJson">,
+): Promise<Outcome<readonly unknown[]>> {
+  const releases = pages.flat();
+  if (pages.length === 1) return { ok: true, value: releases };
+  const ids = releaseIds(releases);
+  if (!ids) return failure("invalid_release_metadata");
+  if (new Set(ids).size !== ids.length)
+    return failure("release_catalogue_incomplete");
+  for (let index = 0; index < pages.length - 1; index += 1) {
+    const again = await fetchReleasePage(GITHUB_RELEASE_PAGES[index]!, ports);
+    if (!again.ok) return again;
+    if (String(releaseIds(again.value)) !== String(releaseIds(pages[index]!)))
+      return failure("release_catalogue_incomplete");
+  }
+  return { ok: true, value: releases };
+}
+
 /**
  * Fetch the whole bounded release catalogue. Shared by discovery and adoption so
  * both apply identical size, provenance and completeness checks.
@@ -328,13 +360,13 @@ async function fetchReleasePage(
 async function fetchReleaseCatalogue(
   ports: Pick<GithubReleasePorts, "fetchJson">,
 ): Promise<Outcome<readonly unknown[]>> {
-  const releases: unknown[] = [];
+  const pages: (readonly unknown[])[] = [];
   for (const url of GITHUB_RELEASE_PAGES) {
     const page = await fetchReleasePage(url, ports);
     if (!page.ok) return page;
-    releases.push(...page.value);
+    pages.push(page.value);
     if (page.value.length < RELEASE_PAGE_SIZE)
-      return { ok: true, value: releases };
+      return confirmCatalogue(pages, ports);
   }
   // A full last page does not establish that the catalogue is complete. Never
   // report "up to date" or choose a partial maximum from truncated metadata.

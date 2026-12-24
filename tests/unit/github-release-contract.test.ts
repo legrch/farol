@@ -119,8 +119,26 @@ function ports(
   };
 }
 
+let draftId = 1000;
 function drafts(count: number) {
-  return Array.from({ length: count }, () => release({ draft: true }));
+  return Array.from({ length: count }, () =>
+    release({ id: (draftId += 1), draft: true }),
+  );
+}
+
+// The catalogue before and after one change that lands right after the first
+// page was served.
+function moving(before: unknown[], after: unknown[]): GithubReleasePorts {
+  const pages = (all: unknown[]) => paged(all.slice(0, 100), all.slice(100));
+  const first = pages(before);
+  const then = pages(after);
+  let asked = 0;
+  return {
+    ...first,
+    fetchJson: vi.fn(async (url, maximum) =>
+      (asked++ ? then : first).fetchJson(url, maximum),
+    ),
+  };
 }
 
 // The catalogue as GitHub serves it, one page per URL. Every other URL answers
@@ -349,8 +367,8 @@ describe("GitHub update discovery", () => {
   });
 
   it.each([
-    ["the first", [release(), ...drafts(99)], drafts(1)],
-    ["a later", drafts(100), [release()]],
+    ["the first", [release({ id: 1 }), ...drafts(99)], drafts(1)],
+    ["a later", drafts(100), [release({ id: 1 })]],
   ])(
     "reads past a full page before it selects the release on %s page",
     async (_where, first, second) => {
@@ -363,10 +381,37 @@ describe("GitHub update discovery", () => {
       ).toEqual([
         GITHUB_RELEASES_API,
         `${GITHUB_RELEASES_API}&page=2`,
+        GITHUB_RELEASES_API,
         assetUrl("farol-release.json"),
       ]);
     },
   );
+
+  it("does not trust pages that moved between two requests", async () => {
+    const newer = release({ id: 1 });
+    const older = drafts(150);
+    // Entry 100 is the only one to offer; a removal above it moves it onto the
+    // first page after that page was read, so neither page shows it.
+    const listed = [...older.slice(0, 100), newer, ...older.slice(100)];
+    const published = [...drafts(1), ...older];
+    for (const source of [
+      moving(listed, listed.toSpliced(5, 1)),
+      // A publication moves the last entry of the first page onto the second.
+      moving(older, published),
+    ])
+      expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+        ok: false,
+        code: "release_catalogue_incomplete",
+      });
+  });
+
+  it("refuses a paged entry that cannot be told apart", async () => {
+    const source = paged(drafts(100), [release()]);
+    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+      ok: false,
+      code: "invalid_release_metadata",
+    });
+  });
 
   it("does not claim a complete catalogue that is still full at the last page", async () => {
     const source = paged(...Array.from({ length: 11 }, () => drafts(100)));
@@ -789,7 +834,7 @@ describe("published manifest lookup for first-launch adoption", () => {
       await findGithubReleaseManifest(
         installed,
         "stable",
-        paged(drafts(100), [release()]),
+        paged(drafts(100), [release({ id: 1 })]),
       ),
     ).toEqual({ ok: true, value: manifest });
   });
