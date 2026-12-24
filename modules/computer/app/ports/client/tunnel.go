@@ -178,6 +178,10 @@ type Tunnel interface {
 	// preparation: a start that has spawned nothing is withdrawn and never
 	// spawns.
 	Stop() error
+	// Left proves that no client of an earlier owner runs: it takes the lock each
+	// client holds and lets it go. It waits for that lock as Start does and
+	// signals nothing; while another holds it the answer is an unknown failure.
+	Left(context.Context) error
 	// Shutdown is the owner's own close. It ends what Stop left unconfirmed.
 	Shutdown() error
 	State() TunnelState

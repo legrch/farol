@@ -165,9 +165,17 @@ describe("a Stop over a pending start", () => {
     expect(keySavePatch(fenced, retry("tunnel_fixture"), save)).toEqual({
       keySaves: { [save]: 3 },
     });
+    // So does a new key over a fence that main retains nothing of.
+    expect(keySavePatch(fenced, retry(null), save)).toEqual({
+      keySaves: { [save]: 3 },
+    });
     // One that only releases the fence raises it again, as a plain save does.
+    const releases = {
+      ...fenced,
+      credentialRecovery: { generation: 4, revision: 1, tunnelId: null },
+    };
     for (const sent of [retry(null), command])
-      expect(keySavePatch(fenced, sent, save)).toEqual({
+      expect(keySavePatch(releases, sent, save)).toEqual({
         keySaves: { [save]: 4 },
       });
     expect(

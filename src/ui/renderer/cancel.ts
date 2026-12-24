@@ -52,8 +52,9 @@ export function pendingStarts(
 /**
  * Before a save is sent: the connector generation its key write will pass. A
  * retry which completes a key that is already saved, naming its tunnel, writes
- * under the generation already raised. Every other save raises it, a retry that
- * only releases the fence included, and is compared with the present one.
+ * under the generation already raised, and so does a new key over a fence that
+ * main retains nothing of. Every other save raises it, a retry that only
+ * releases the fence included, and is compared with the present one.
  */
 export function keySavePatch(
   state: WindowSnapshot,
@@ -68,7 +69,8 @@ export function keySavePatch(
   const { setup, connectors } = state.configuration.settings;
   const completes =
     setup.connect.outcomeUnknown &&
-    (command.recovery?.tunnelId ?? null) !== null;
+    command.recovery !== undefined &&
+    (command.recovery.tunnelId !== null || !state.credentialRecovery);
   return {
     keySaves: {
       ...state.keySaves,

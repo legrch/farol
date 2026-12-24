@@ -1,6 +1,7 @@
 package custody
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -63,7 +64,11 @@ func runtimeUnknown(record connector.Settings) bool {
 }
 
 func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outcome {
-	held := s.owned(ctx)
+	held, left := s.owned(ctx), (*retained)(nil)
+	// Only a key that names the fence may take over one nobody retained.
+	if setup := command.Setup; held == nil && command.Key != nil && setup != nil && setup.Recovery != nil {
+		left = s.standing(ctx)
+	}
 	if setup := command.Setup; setup != nil {
 		// The identity is checked at the effect itself: a request that names
 		// none never settles a retained fence, and one that names a fence is
@@ -71,7 +76,7 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		switch {
 		case setup.Recovery == nil && held != nil:
 			return s.refused(ctx, codeRuntime)
-		case setup.Recovery != nil && !setup.Recovery.same(held.recovery()):
+		case setup.Recovery != nil && !setup.Recovery.same(cmp.Or(held, left).recovery()):
 			return s.refused(ctx, codeStale)
 		}
 	}
@@ -80,7 +85,7 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		if err != nil {
 			return s.refused(ctx, codeUnavailable)
 		}
-		if runtimeUnknown(record) || record.Connect.OutcomeUnknown && held == nil {
+		if runtimeUnknown(record) || record.Connect.OutcomeUnknown && held == nil && left == nil {
 			return s.refused(ctx, codeRuntime)
 		}
 	}
@@ -89,6 +94,9 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		return s.refused(ctx, codeRuntime)
 	case s.deps.Process.Running(ctx):
 		return s.refused(ctx, codeRunning)
+	}
+	if left != nil {
+		return s.adopt(ctx, *left, command.TunnelID, *command.Key)
 	}
 	if held != nil && held.complete {
 		return s.complete(ctx, *held, command)
@@ -191,8 +199,38 @@ func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Se
 	case err != nil:
 		return s.unknown(ctx, codeCredential)
 	}
-	s.retain(&retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
-	completed := s.deps.Records.CompleteCredential(ctx, tunnelID, generation, revision)
+	return s.settle(ctx, retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
+}
+
+// adopt puts a new key behind a fence whose own change nobody can finish any
+// more: which key that one left is not known. The new key replaces it whatever
+// it is, and nothing of the old change can still land, since the calls of a
+// change end before its owner lets go of the gate or of the profile. The fence
+// falls only over a file that is known to hold the new key.
+func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
+	// A client an earlier core left would go on with the old key.
+	if !s.deps.Process.Absent(ctx) {
+		return s.refused(ctx, codeBusy)
+	}
+	switch err := s.deps.Keys.Store(key); {
+	case errors.Is(err, repo.CredentialKept):
+		// This attempt wrote nothing. The fence is the earlier change's and stays.
+		return s.refused(ctx, codeStore)
+	case err != nil:
+		return s.unknown(ctx, codeCredential)
+	}
+	digest, stored, err := s.deps.Keys.Digest()
+	if err != nil || !stored || digest != key.Digest() {
+		return s.unknown(ctx, codeCredential)
+	}
+	left.complete, left.digest, left.tunnelID = true, digest, tunnelID
+	return s.settle(ctx, left)
+}
+
+// settle completes the fence over a stored key, which is retained until then.
+func (s *Service) settle(ctx context.Context, stored retained) Outcome {
+	s.retain(&stored)
+	completed := s.deps.Records.CompleteCredential(ctx, stored.tunnelID, stored.generation, stored.revision)
 	if completed.Status == Done || completed.SourceChanged {
 		s.retain(nil)
 	}

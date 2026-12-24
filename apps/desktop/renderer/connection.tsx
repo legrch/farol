@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
-import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
+import { recoverableKeyFence } from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
@@ -19,10 +19,8 @@ export function Connection(props: PageProps) {
 }
 // The fence identity a retry names, read at the moment of sending.
 function recoveryClaim(snapshot: WindowSnapshot) {
-  const recovery = snapshot.credentialRecovery;
-  return recovery && credentialRecoveryMatches(snapshot)
-    ? ({ recovery } as const)
-    : {};
+  const recovery = recoverableKeyFence(snapshot);
+  return recovery ? ({ recovery } as const) : {};
 }
 function ConnectMac({
   settings,
@@ -53,9 +51,7 @@ function ConnectMac({
   useEffect(() => {
     onSetupInputsChange?.(draftChanged);
   }, [draftChanged, onSetupInputsChange]);
-  const recovering = credentialRecoveryMatches(snapshot)
-    ? (snapshot.credentialRecovery ?? null)
-    : null;
+  const recovering = recoverableKeyFence(snapshot);
   const connected = setupStepCheck(
     snapshot,
     "connection",
@@ -111,7 +107,7 @@ function ConnectMac({
       // A recovery retry settles the credential fence first. Discovery is
       // refused over that fence, and the save step does not need the client;
       // the Start step reports a missing one as an ordinary known refusal.
-      const recovering = secret !== "" && credentialRecoveryMatches(current);
+      const recovering = secret !== "" && recoverableKeyFence(current) !== null;
       if (
         !recovering &&
         !current.configuration.settings.connectors.secureMcp.tunnelClient
@@ -239,10 +235,10 @@ function ConnectMac({
             ? "Key saved on this Mac. Paste a new key only to replace it."
             : "Your key is saved privately on this Mac."}
         </p>
-        {!connected && recovering && (
+        {!connected && !busy && !starting && recovering && (
           <p className="description connection-recovery-hint" role="status">
             {recovering.tunnelId === null
-              ? "The last key change did not finish saving. Enter the same key again to complete it."
+              ? "The last key change did not finish."
               : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
           </p>
         )}

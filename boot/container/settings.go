@@ -140,8 +140,9 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	}
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting},
-		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
+		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,
+			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
+		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
 	return nil
 }

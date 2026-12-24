@@ -1,6 +1,10 @@
 import { setupCompletionChecks } from "../setup-completion";
 import { stoppableStart } from "./cancel";
-import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
+import {
+  connectorRuntimeUncertain,
+  credentialFenced,
+  type CredentialRecovery,
+} from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import type { Intent, WindowSnapshot } from "./contract";
@@ -103,6 +107,29 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
     settings.connectors.secureMcp.generation === recovery.generation &&
     settings.revision === recovery.revision
   );
+}
+/**
+ * What a key entered now can settle: the recovery main retains, or the bare
+ * fence of a change that nobody can finish any more, which any new key settles.
+ * Go judges the name either way, so one that main could not tell in time is
+ * refused there.
+ */
+export function recoverableKeyFence(
+  snapshot: WindowSnapshot,
+): CredentialRecovery | null {
+  if (snapshot.credentialRecovery && credentialRecoveryMatches(snapshot))
+    return snapshot.credentialRecovery;
+  if (
+    snapshot.configuration?.status !== "ready" ||
+    !credentialFenced(snapshot.configuration.settings)
+  )
+    return null;
+  const { connectors, revision } = snapshot.configuration.settings;
+  return {
+    generation: connectors.secureMcp.generation,
+    revision,
+    tunnelId: null,
+  };
 }
 // The failed attempt of the one command that may recover the fence. Its
 // receipt is the uncertainty main holds the recovery for; it stops fencing only
@@ -392,7 +419,7 @@ export function commandAllowed(
     kind === "connector.check-attachment" ||
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
-      credentialRecoveryMatches(snapshot),
+      recoverableKeyFence(snapshot) !== null,
     // The access check settles that mark, and the owner's Stop is never held.
     kind === "computer.verify-workspace" || kind === "connector.stop",
     kind === "connector.stop",

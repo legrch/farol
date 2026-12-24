@@ -7,10 +7,12 @@ import {
 } from "../root";
 import {
   attemptOutgrown,
+  commandAllowed,
   deliveredUnknownEdit,
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  recoverableKeyFence,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
@@ -316,25 +318,38 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
+  // The fence of a key change that did not finish is no result to look up: a key
+  // the owner enters settles it, unless something else is unknown beside it.
+  const keyLeft =
+    state === "unknown" &&
+    recoverableKeyFence(snapshot) !== null &&
+    commandAllowed(snapshot, "connector.save-and-connect", undefined, local) &&
+    // Sign-in has results of its own, which that command does not ask about.
+    (step !== "signin" ||
+      !dependencyFences(snapshot, "chat", local, false, false, true).unknown);
   const cause = marked
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
     : state === "success"
       ? successCopy[step]
-      : state === "unknown"
-        ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
-        : state === "pending"
-          ? browserCheckRunning
-            ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-            : `${label} check is still in progress. Wait for its result.`
-          : state === "refused"
-            ? refusalCause
-            : state === "stale"
-              ? staleCopy[step]
-              : step === "signin" && observation?.state === "unknown"
-                ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                : `${label} has no current confirmed check. Complete this step before continuing.`;
+      : keyLeft
+        ? step === "connection"
+          ? "Enter the key again to connect this Mac."
+          : "The last key change did not finish. Enter the key again in the Connection step."
+        : state === "unknown"
+          ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+          : state === "pending"
+            ? browserCheckRunning
+              ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
+              : `${label} check is still in progress. Wait for its result.`
+            : state === "refused"
+              ? refusalCause
+              : state === "stale"
+                ? staleCopy[step]
+                : step === "signin" && observation?.state === "unknown"
+                  ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                  : `${label} has no current confirmed check. Complete this step before continuing.`;
   return {
     state,
     allowed: state === "success",
@@ -347,7 +362,7 @@ export function setupStepCheck(
           }
         : null,
     action:
-      state === "success"
+      state === "success" || keyLeft
         ? null
         : state === "unknown" || state === "pending"
           ? { kind: "refresh", label: "Refresh status" }

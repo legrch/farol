@@ -12,7 +12,8 @@ import (
 // document (generation and the revision the begin step published): any other
 // write moves the revision, after which the owner can no longer prove it owns
 // the fence. An unknown key file outcome retains nothing and stays fenced,
-// since nothing in memory can prove what the disk holds.
+// since nothing in memory can prove what the disk holds. A fence that nobody
+// retains is taken over only by a new key that names it: see adopt.
 type retained struct {
 	generation, revision uint64
 	// complete settles a stored key; otherwise the fence is only released.
@@ -75,6 +76,20 @@ func (s *Service) owned(ctx context.Context) *retained {
 	}
 	s.retained = nil
 	return nil
+}
+
+// standing is the fence of a key change in the document as it is, whoever set
+// it; nil where there is none, or where it is not the only thing unknown.
+func (s *Service) standing(ctx context.Context) *retained {
+	current := s.deps.Records.Current(ctx)
+	if current == nil {
+		return nil
+	}
+	record, err := settings.Held(current)
+	if err != nil || !record.CredentialFenced() {
+		return nil
+	}
+	return &retained{generation: record.Connector.Generation, revision: record.Revision}
 }
 
 // RecoveryQuery asks what can still be settled.

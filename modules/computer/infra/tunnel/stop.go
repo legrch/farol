@@ -60,6 +60,18 @@ func (s *Supervisor) awaitHeld() error {
 	return nil
 }
 
+// Left proves that no client of an earlier owner runs in this root.
+func (s *Supervisor) Left(ctx context.Context) error {
+	if err := ensureRoots(s.config.Root); err != nil {
+		return err
+	}
+	lock, err := s.awaitLock(ctx, nil, nil)
+	if err != nil {
+		return err
+	}
+	return lock.Close()
+}
+
 // Shutdown is the owner's own close: it tries the end however an earlier Stop
 // came out.
 func (s *Supervisor) Shutdown() error {
