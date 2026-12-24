@@ -71,21 +71,28 @@ export async function waitForConnectorAppReceipt<T>(
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const deadline = now() + (options.timeoutMs ?? 45_000);
   const interval = options.intervalMs ?? 1_000;
-  while (now() < deadline) {
-    const remaining = deadline - now();
+  // One read, waited for no longer than the bound, and its matching answer.
+  const read = async (bound: number): Promise<T | null> => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const receipt = await Promise.race([
       readReceipt(),
       new Promise<null>((resolve) => {
-        timeout = setTimeout(() => resolve(null), remaining);
+        timeout = setTimeout(() => resolve(null), bound);
       }),
     ]).finally(() => {
       if (timeout !== undefined) clearTimeout(timeout);
     });
-    if (receipt !== null && matchesAttempt(receipt)) return receipt;
-    const remainingAfterRead = deadline - now();
-    if (remainingAfterRead <= 0) return null;
-    await pause(Math.min(interval, remainingAfterRead));
+    return receipt !== null && matchesAttempt(receipt) ? receipt : null;
+  };
+  while (now() < deadline) {
+    const receipt = await read(deadline - now());
+    if (receipt !== null) return receipt;
+    const remaining = deadline - now();
+    if (remaining <= 0) return null;
+    await pause(Math.min(interval, remaining));
+    // A sleep or a stall can carry one pause past the whole window: what
+    // arrived meanwhile is still looked for once.
+    if (now() > deadline) return read(interval);
   }
   return null;
 }
