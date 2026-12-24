@@ -1,3 +1,4 @@
+import { shellGeometry } from "../../../src/pkg/shell-layout/geometry";
 import { randomUUID } from "node:crypto";
 import type {
   BrowserWindow,
@@ -61,6 +62,8 @@ export type SurfaceNavigationPorts = Readonly<{
   compactBrowser(): boolean;
   /** The retained home document has nothing to show: the renderer says why. */
   browserPageLost(): boolean;
+  /** A notice about the home page stands above it. */
+  browserNotice(): boolean;
   productTasksState(): Readonly<{
     tasks: ReadonlyArray<Readonly<{ taskId: string }>>;
   }>;
@@ -156,7 +159,19 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
       compactBrowser: host.compactBrowser(),
       checkFeedbackVisible: state.checkFeedbackVisible,
     });
-    return { ...layout, showBrowserHome };
+    if (!showBrowserHome || !host.browserNotice())
+      return { ...layout, showBrowserHome };
+    const page = layout.pageBounds;
+    const strip = shellGeometry.pageNotice;
+    return {
+      ...layout,
+      pageBounds: {
+        ...layout.pageBounds,
+        y: page.y + strip,
+        height: Math.max(1, page.height - strip),
+      },
+      showBrowserHome,
+    };
   }
 
   function applyLayout(): void {
