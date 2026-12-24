@@ -11,30 +11,32 @@ type Answer = {
   readonly data?: unknown;
 };
 
-// One window of a command's stream as text, or undefined where it holds bytes
-// that are no text. A character the window's edge cuts is not such a byte: its
-// first bytes wait for the next read, and what is left of one that an offset
-// starts inside is passed over. At the end of a finished stream there is no
-// next read, and the cut character shows as U+FFFD.
-function windowText(
+// One window of a command's stream. It is cut at a character's edge, as text
+// and as bytes, so the next read does not start inside one; a finished stream
+// has no next read, and a character it ends inside shows as U+FFFD. What an
+// offset starts with that only continues a character is left out of the text
+// and counted. No text: the bytes are not text.
+function readWindow(
   bytes: Buffer,
   offset: number,
   more: boolean,
-): { text: string; length: number } | undefined {
-  let start = 0;
-  if (offset > 0) while (start < 3 && (bytes[start]! & 0xc0) === 0x80) start++;
+): { length: number; skipped: number; text?: string } {
+  let skipped = 0;
+  if (offset > 0)
+    while (skipped < 3 && (bytes[skipped]! & 0xc0) === 0x80) skipped++;
   let whole = bytes.length;
-  for (let i = bytes.length - 1; i >= start && i >= bytes.length - 3; i--) {
+  for (let i = bytes.length - 1; i >= skipped && i >= bytes.length - 3; i--) {
     const byte = bytes[i]!;
     if ((byte & 0xc0) === 0x80) continue;
     const width = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1;
     if (i + width > bytes.length) whole = i;
     break;
   }
-  const body = bytes.subarray(start, whole);
-  if (body.includes(0) || !isUtf8(body)) return undefined;
   const length = more ? whole : bytes.length;
-  return { text: bytes.toString("utf8", start, length), length };
+  const body = bytes.subarray(skipped, whole);
+  return body.includes(0) || !isUtf8(body)
+    ? { length, skipped }
+    : { length, skipped, text: bytes.toString("utf8", skipped, length) };
 }
 
 const streams = ["stdout", "stderr"] as const;
@@ -43,27 +45,31 @@ function commandOutput(source: Fields): { data: Fields; notes: string[] } {
   const data: Fields = { ...source };
   const notes: string[] = [];
   const running = source.state === "running";
+  // Unconfirmed, and the command's own process has not ended: more may come.
+  const perhaps = source.state === "unknown" && source.rootState === "running";
   const unread: string[] = [];
   for (const stream of streams) {
-    const base64 = source[`${stream}Base64`] as string;
+    const bytes = Buffer.from(source[`${stream}Base64`] as string, "base64");
     const offset = Number(source[`${stream}Offset`]);
     const total = Number(source[`${stream}Bytes`]);
     const more = Number(source[`${stream}Next`]) < total;
-    const window = windowText(
-      Buffer.from(base64, "base64"),
-      offset,
-      more || running,
-    );
-    if (window) {
+    const window = readWindow(bytes, offset, more || running || perhaps);
+    data[`${stream}Next`] = String(offset + window.length);
+    if (window.text === undefined) {
+      data[`${stream}Base64`] = bytes
+        .subarray(0, window.length)
+        .toString("base64");
+      notes.push(`${stream} is not text: it is in ${stream}Base64 as bytes.`);
+    } else {
       delete data[`${stream}Base64`];
       data[stream] = window.text;
-      data[`${stream}Next`] = String(offset + window.length);
-    } else
-      notes.push(`${stream} is not text: it is in ${stream}Base64 as bytes.`);
+      if (window.skipped)
+        notes.push(
+          `${stream} starts with ${window.skipped} bytes (0x80 to 0xBF) left out of the text: the rest of a character, or binary data.`,
+        );
+    }
     if (more)
-      unread.push(
-        `${total - Number(data[`${stream}Next`])} more bytes of ${stream}`,
-      );
+      unread.push(`${total - offset - window.length} more bytes of ${stream}`);
   }
   if (unread.length)
     notes.unshift(
@@ -87,7 +93,11 @@ function commandOutput(source: Fields): { data: Fields; notes: string[] } {
     );
   if (source.state === "unknown")
     notes.push(
-      "How the command ended is not known: do not start it again; say it is unconfirmed.",
+      source.rootState === "exited"
+        ? "The command ended with the exitCode or exitSignal shown; only the end of all it started is not confirmed. Do not start it again."
+        : perhaps
+          ? "Farol cannot tell how the command stands: it may still be running. Do not start it again; call computer_shell_read again from stdoutNext and stderrNext."
+          : "How the command ended is not known: do not start it again; say it is unconfirmed.",
     );
   return { data, notes };
 }
@@ -116,12 +126,14 @@ function searchBounds(data: Fields): string {
     .join(" ");
 }
 
-const edit = "Nothing was changed: ";
-const refusals: Readonly<Record<string, string>> = {
-  WORKSPACE_EDIT_NO_MATCH: `${edit}an oldText is not in the file as written. Read it again and copy the text.`,
-  WORKSPACE_EDIT_NOT_UNIQUE: `${edit}an oldText occurs more than once. Include surrounding lines until it occurs once.`,
-  WORKSPACE_EDIT_OVERLAP: `${edit}two edits cover the same text. Merge them.`,
-  WORKSPACE_MUTATION_CONFLICT: `${edit}the file is not what expectedSha256 says. Read it again: it may already hold the change.`,
+const reasons: Readonly<Record<string, string>> = {
+  WORKSPACE_EDIT_NO_MATCH:
+    "An oldText is not in the file as written. Read it again and copy the text.",
+  WORKSPACE_EDIT_NOT_UNIQUE:
+    "An oldText occurs more than once. Include surrounding lines until it occurs once.",
+  WORKSPACE_EDIT_OVERLAP: "Two edits cover the same text. Merge them.",
+  WORKSPACE_MUTATION_CONFLICT:
+    "The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change.",
   WORKSPACE_NOT_TEXT: "Not a UTF-8 text file: this tool cannot use it.",
   WORKSPACE_NOT_FOUND:
     "Nothing at this path. List the folder for the exact name.",
@@ -129,21 +141,52 @@ const refusals: Readonly<Record<string, string>> = {
     "The search ran out of time and returned nothing. Search a smaller folder.",
 };
 
-// A start can be refused ahead of the check for a repeated operation ID, so
-// its refusal speaks of this call only.
-const notRun =
-  "This call ran nothing. An earlier one with the same operationId may have run.";
+// A start or a change can be refused ahead of the check that knows its
+// operation ID ran before, so a refusal speaks of this call only.
+const sentBefore = "if this operationId was sent before, that";
+const unstarted = `This call started nothing; ${sentBefore} command may have run: read it with computer_shell_read by its handle.`;
+export const maybeChanged = `${sentBefore} change may have been made: read it with computer_mutation_read.`;
+// A refused operation ID stays used.
+const another = "A corrected call needs a new operationId.";
+const changes = new Set(
+  ["write", "edit", "remove"].map((kind) => `computer_workspace_${kind}`),
+);
+// What Go answers to write=true in a Read only workspace.
+const readOnly = new Set([
+  "AUTHORITY_PATH_DENIED",
+  "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+]);
 
-function nextStep(tool: string, code: string, write: boolean) {
-  if (tool === "computer_shell_start")
-    return write
-      ? `${notRun} A Read only workspace refuses write=true: use write=false, or ask the owner to allow writing.`
-      : notRun;
-  if (
-    tool !== "computer_mutation_read" &&
-    code === "COMPUTER_MUTATION_OPERATION_CONFLICT"
-  )
-    return "This operationId was used before. Read what that did with computer_mutation_read before you change anything.";
+function nextStep(
+  tool: string,
+  code: string,
+  write: boolean,
+  recorded: boolean,
+) {
+  const reason = Object.hasOwn(reasons, code) ? reasons[code] : undefined;
+  const stopping =
+    code === "COMPUTER_MCP_STOPPING" ? "Farol is stopping." : undefined;
+  const start = tool === "computer_shell_start";
+  if (start || changes.has(tool)) {
+    const spoken = start
+      ? unstarted
+      : `This call changed nothing; ${maybeChanged}`;
+    if (stopping) return `${stopping} ${spoken}`;
+    if (code === "COMPUTER_MUTATION_OPERATION_CONFLICT")
+      return "This operationId was used before. Read what that did with computer_mutation_read before you change anything.";
+    const why = !start
+      ? reason
+      : write && readOnly.has(code)
+        ? "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to allow writing."
+        : undefined;
+    return [spoken, why, another].filter(Boolean).join(" ");
+  }
+  if (stopping) return stopping;
+  // A change read back as refused was not made.
+  if (tool === "computer_mutation_read")
+    return recorded && reason
+      ? `That change was not made. ${reason} ${another}`
+      : undefined;
   if (tool === "computer_workspace_read" && code === "WORKSPACE_FILE_TOO_LARGE")
     return "Too large to read whole: pass offset and length to read it in pieces.";
   if (
@@ -151,7 +194,7 @@ function nextStep(tool: string, code: string, write: boolean) {
     code === "WORKSPACE_INVALID_REQUEST"
   )
     return "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, and drop \\b.";
-  return Object.hasOwn(refusals, code) ? refusals[code] : undefined;
+  return reason;
 }
 
 /** `tool` is the name of the tool whose answer this is; `write` is what a
@@ -170,7 +213,7 @@ export function explainAnswer<T extends Answer>(
     shown = output.data;
     notes = output.notes;
   } else if (answer.status === "refused")
-    notes = [nextStep(tool, String(answer.code), write)];
+    notes = [nextStep(tool, String(answer.code), write, data !== undefined)];
   else if (answer.status !== "ok" || !data) return answer;
   else if (tool === "computer_workspace_read") notes = [filePiece(data)];
   else if (tool === "computer_workspace_search") notes = [searchBounds(data)];

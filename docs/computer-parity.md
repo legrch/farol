@@ -232,7 +232,8 @@ after its resource, platform and launch checks pass; unsupported selections
 withhold the slice. The local socket fixture exercised the complete advertised
 slice. Installed external Shell acceptance remains open. Request data cannot select an executable,
 environment, root, deadline or authority. A start binds the original operation
-once; reads use its exact handle and bounded base64 byte windows. A new connector
+once; reads use its exact handle and bounded byte windows, base64 on the wire
+and text in `computer_shell_read` where the bytes are text. A new connector
 lifetime can observe under current access, but cannot restore a control handle.
 Cancellation uses a distinct effect ID, retains the same service's one-shot ACK,
 and never settles the command merely because cancellation was requested. Lost

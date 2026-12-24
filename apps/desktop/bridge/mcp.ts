@@ -186,14 +186,14 @@ export function createGoComputerMcpServer(
         options.operations?.record(metadata, said, code, durationMs));
     const failure = (status: "refused" | "unknown", code: string) =>
       encode(
-        {
+        explainAnswer(metadata.kind, {
           ...call,
           ...(operationId === undefined ? {} : { operationId }),
           ...(cancelOperationId === undefined ? {} : { cancelOperationId }),
           status,
           code,
           retry: "never",
-        },
+        }),
         true,
       );
     if (signal.aborted) {

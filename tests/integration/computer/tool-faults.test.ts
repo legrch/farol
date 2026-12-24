@@ -275,14 +275,22 @@ it("says what to do after a refused edit, read or search", async () => {
       })
     ).message,
   ).toContain("[0-9]");
-  code = "PROCESS_NATIVE_REFUSED";
-  const started = await model.call("computer_shell_start", {
-    operationId: "command-1",
-    workspaceId: "workspace",
-    relativeCwd: ".",
-    command: "touch a",
-    write: true,
-  });
-  expect(started.message).toContain("This call ran nothing");
-  expect(started.message).toContain("write=false");
+  const start = async (refusal: string, operationId: string) => {
+    code = refusal;
+    const out = await model.call("computer_shell_start", {
+      operationId,
+      workspaceId: "workspace",
+      relativeCwd: ".",
+      command: "touch a",
+      write: true,
+    });
+    expect(out.message).toContain("This call started nothing");
+    return out.message;
+  };
+  expect(await start("AUTHORITY_PATH_DENIED", "command-1")).toContain(
+    "write=false",
+  );
+  expect(await start("PROCESS_NATIVE_REFUSED", "command-2")).not.toContain(
+    "write=false",
+  );
 });

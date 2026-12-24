@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { maybeChanged } from "./partial.ts";
 
 export function encode(value: object, isError = false): CallToolResult {
   return {
@@ -25,6 +26,6 @@ export function explainReadOnlyRefusal<
     return result;
   return {
     ...result,
-    message: `This call ${effect} nothing. Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+    message: `This call ${effect} nothing; ${maybeChanged} Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
   };
 }
