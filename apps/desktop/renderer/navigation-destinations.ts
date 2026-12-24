@@ -26,6 +26,11 @@ export const sheets = [
   "activity",
   "unresolved-actions",
 ] as const;
+// The sheets no control opens: only tests reach them (docs/reference/reachable.md).
+export const closedSheets: readonly (typeof sheets)[number][] = [
+  "chat-conversations",
+  "activity",
+];
 export type SettingsPage = (typeof settingsPages)[number];
 export type SetupStep = (typeof setupPages)[number];
 export type HomeView = (typeof homeViews)[number];

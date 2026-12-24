@@ -51,8 +51,8 @@ type effects struct {
 	// that did not say whether they happened.
 	done, unanswered int
 	// launched: a launch was asked for. differs: a tree was not what it had to
-	// be since the last exchange that returned success. unwritten: a phase
-	// could not be written.
+	// be since the last exchange that returned success. unwritten: a phase or
+	// the rejected-target record could not be written.
 	launched, differs, unwritten bool
 }
 
@@ -91,7 +91,7 @@ func (s *state) recordTree(asRequired bool) {
 	s.did.differs = s.did.differs || !asRequired && s.did.done > 0
 }
 
-func (s *state) recordPhase(err error) {
+func (s *state) recordWrite(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.did.unwritten = s.did.unwritten || err != nil
@@ -99,7 +99,7 @@ func (s *state) recordPhase(err error) {
 
 // opens is the build the installed slot certainly holds, if the attempt may
 // open it. Nothing is opened after a launch was asked for or while an exchange
-// is unanswered. After an exchange that returned success it takes a phase that
+// is unanswered. After an exchange that returned success it takes a record that
 // could not be written, which ends the execution with nothing left to open it,
 // and no tree that differed since the last such exchange.
 func (s *state) opens(r release.HelperRequest) (release.HelperBuild, bool) {

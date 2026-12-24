@@ -45,6 +45,8 @@ export const doneCodes = [
   "recent",
   "recent_transport",
   "reconciled",
+  // A launch that had no context store to reconcile and changed nothing.
+  "untouched",
   "relocated",
   "response.completed",
   "rolled_back",
