@@ -50,6 +50,23 @@ func TestRelaunchDeterministicBoundsAndDrain(t *testing.T) {
 	})
 }
 
+// The checks around the launch hash the whole installed app. The ten-second cap
+// belongs to the open child, so they keep the helper's own bound: a launch that
+// is refused because the app was slow to hash leaves the owner without one.
+func TestRelaunchChecksKeepTheHelpersBound(t *testing.T) {
+	args := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
+	until := time.Now().Add(time.Minute)
+	stop := errors.New("stop before native launch")
+	var deadline time.Time
+	err := Open(context.Background(), until, args, func(ctx context.Context) error {
+		deadline, _ = ctx.Deadline()
+		return stop
+	})
+	if !errors.Is(err, stop) || !deadline.Equal(until) {
+		t.Fatalf("launch check ran under another bound: left=%s err=%v", time.Until(deadline), err)
+	}
+}
+
 func TestClosedSidecarArgumentsReachTheOriginalFence(t *testing.T) {
 	base := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
 	sidecar := append(append([]string(nil), base...), "--preview-window-mode=secondary-visible", "--sidecar-display-only")
