@@ -883,7 +883,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it("needs no caller ziphash and derives the owned cache claim from authenticated ZIP bytes", async () => {
     const f = await fixture();
     for (const input of f.options.moduleInputs) delete input.zipHashPath;
-    expect((await buildGoBackend(f.options)).dependencies).toHaveLength(5);
+    expect((await buildGoBackend(f.options)).dependencies).toHaveLength(8);
   });
 
   it.each([undefined, [], [{}]])(
@@ -1164,9 +1164,9 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       const otherVersion = goVersion === "1.23.0" ? "1.24" : "1.23.0";
       for (const directive of [
         `go ${otherVersion}`,
-        "go 1.27.0",
+        "go 1.28.0",
         "",
-        `go ${goVersion}\ngo 1.27.0`,
+        `go ${goVersion}\ngo 1.28.0`,
       ]) {
         const f = await fixture({
           modOverrides: { [index]: `module ${modulePath}\n\n${directive}\n` },
