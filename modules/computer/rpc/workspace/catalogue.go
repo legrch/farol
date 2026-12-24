@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"errors"
 	"strconv"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -138,7 +137,7 @@ func rootResult(root *computerv1.ApprovedRoot) wire.ComputerApprovedRoot {
 // does. Anything else says nothing certain, so its outcome is unknown.
 func correlated(request desktop.Request, peer wire.Context) error {
 	if request.OperationID != "" || desktop.ValidateValue("id", request.RequestID) != nil || desktop.ValidateValue("Context", peer) != nil {
-		return errors.New("invalid envelope of a Computer call")
+		return errEnvelope
 	}
 	return nil
 }

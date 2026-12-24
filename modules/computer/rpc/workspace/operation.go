@@ -19,6 +19,7 @@ import (
 var (
 	errUnavailable = failure.New(failure.Unavailable, "capability_unavailable")
 	errUnadmitted  = errors.New("not a request of this Computer call")
+	errEnvelope    = errors.New("invalid envelope of a Computer call")
 	errUnasked     = errors.New("Computer call without its caller")
 	errMissing     = errors.New("missing Computer result")
 	errCrossed     = errors.New("crossed Computer result")
