@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -141,5 +143,78 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 		if _, err := Publication(row.before, row.change, Write{Proven: true}); Unsettled(row.before) && !errors.Is(err, ConnectorUnknown) {
 			t.Error(name, "admitted without the settling proof", err)
 		}
+	}
+}
+
+// Taking access away is not held by an outcome nobody knows: the same uncertain
+// record moves to the new generation. Giving access stays refused over it.
+func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
+	d := rich(t).With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
+	runtime := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
+	// A lost answer of a connector write over a connector that reads ready.
+	sent := d.With("setup.connect.outcomeUnknown", true)
+	for name, before := range map[string]*document.Object{"an unknown runtime": runtime, "a connector write": sent} {
+		for reduction, rule := range map[string]func(State) (Delta, error){
+			"a removal":   func(s State) (Delta, error) { return Remove(s, docFolder) },
+			"read only":   func(s State) (Delta, error) { return SetAccess(s, docFolder, authority.ReadAccess) },
+			"no commands": func(s State) (Delta, error) { return SetCommands(s, authority.NoCommands) },
+		} {
+			got, err := Publication(before, Ruled(rule), Write{})
+			if err != nil {
+				t.Fatal(name, reduction, err)
+			}
+			if got.Count("computer.generation") != 5 || got.Flag("setup.connect.outcomeUnknown") != true ||
+				got.Text("connectors.secureMcp.runtime.state") != before.Text("connectors.secureMcp.runtime.state") ||
+				got.Count("connectors.secureMcp.runtime.computerGeneration") != 5 ||
+				got.Count("connectors.secureMcp.generation") != 3 {
+				t.Error(name, reduction, string(document.Compact(got.At("connectors.secureMcp"))))
+			}
+		}
+		narrow := before.With("computer.commands", "none")
+		if _, err := Publication(narrow, Ruled(func(s State) (Delta, error) {
+			return SetCommands(s, authority.WorkspaceCommands)
+		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+			t.Error(name, "commands given", err)
+		}
+		if _, err := Publication(before, Ruled(func(s State) (Delta, error) {
+			return SetPolicy(s, authority.LegacyProtectedFiles)
+		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+			t.Error(name, "another file policy", err)
+		}
+	}
+}
+
+// Access taken away while no stop is confirmed leaves a connector that read as
+// ready on record, as of unknown outcome, until a confirmed Stop settles it.
+func TestPublicationKeepsAConnectorNothingStopped(t *testing.T) {
+	ready := rich(t)
+	remove := Ruled(func(s State) (Delta, error) { return Remove(s, docFolder) })
+	for name, before := range map[string]*document.Object{
+		"ready":                 ready,
+		"with an app check due": ready.With("connectors.secureMcp.appVerificationPending", true).With("setup.connect.outcomeUnknown", true),
+	} {
+		got, err := Publication(before, remove, Write{Unstopped: true})
+		if err != nil || got.Text("connectors.secureMcp.runtime.state") != "outcome_unknown" ||
+			got.Count("connectors.secureMcp.runtime.computerGeneration") != got.Count("computer.generation") ||
+			got.Count("connectors.secureMcp.generation") != before.Count("connectors.secureMcp.generation") ||
+			got.Get("connectors.secureMcp.attachment") != nil || !got.Flag("setup.connect.outcomeUnknown") {
+			t.Fatal(name, err, string(document.Compact(got.At("connectors.secureMcp"))))
+		}
+		settled, err := Publication(got, Recorded(connector.Settle), Write{Settling: true})
+		if err != nil || settled.Get("connectors.secureMcp.runtime") != nil ||
+			settled.Flag("setup.connect.outcomeUnknown") != before.Flag("connectors.secureMcp.appVerificationPending") {
+			t.Fatal(name, "settled", err)
+		}
+	}
+	// A confirmed stop leaves nothing to keep, and no other change is unstopped.
+	stopped, err := Publication(ready, remove, Write{})
+	if err != nil || stopped.Get("connectors.secureMcp.runtime") != nil {
+		t.Fatal("stopped", err)
+	}
+	renamed, err := Publication(ready, Ruled(func(s State) (Delta, error) {
+		return SetPolicy(s, authority.LegacyProtectedFiles)
+	}), Write{Unstopped: true})
+	if err != nil || renamed.Get("connectors.secureMcp.runtime") != nil {
+		t.Fatal("another change", err)
 	}
 }

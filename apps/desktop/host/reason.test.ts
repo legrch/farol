@@ -449,6 +449,27 @@ describe("desktop startup failure boundary", () => {
       },
     );
 
+    it("names the time GitHub's limit ends when it is known", () => {
+      const retryAt = Date.UTC(2026, 11, 24, 12, 30, 20);
+      const next = new Date(retryAt + 40_000).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const write = vi.fn<(message: string) => void>();
+      const notify = vi.fn<(title: string, message: string) => void>();
+      terminateDesktopStartup(
+        Object.assign(new Error("UPDATE_ADOPTION_RATE_LIMITED"), { retryAt }),
+        "preview",
+        { write, exit: vi.fn(), notify },
+      );
+      const message = `GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Open Farol again after ${next}.`;
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        `${message}\n\nCode: UPDATE_ADOPTION_RATE_LIMITED`,
+      );
+      expect(write.mock.calls[0]?.[0]).toContain(message);
+    });
+
     it("says something for every other code and keeps the developer remedy on stderr", () => {
       for (const failure of [
         new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED"),

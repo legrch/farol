@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // The tables answer what the removed TypeScript answered, code for code, as
@@ -60,6 +62,29 @@ func TestOnlyAChangedFolderWithdraws(t *testing.T) {
 	} {
 		if Withdraws(code) != want {
 			t.Error(code)
+		}
+	}
+}
+
+// Every code a failed record may hold, and what the window is answered for it.
+// The window's own test reads the same file and records each answer as the
+// outcome of the edit.
+func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
+	raw, err := os.ReadFile("../../../../tests/fixtures/stored-edit-refusals.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded map[string]string
+	if err := json.Unmarshal(raw, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	stored := mutation.RefusalCodes()
+	if len(recorded) != len(stored) {
+		t.Errorf("%d codes recorded, %d can be stored", len(recorded), len(stored))
+	}
+	for _, code := range stored {
+		if answered := Mutations.Code(code); recorded[code] != answered {
+			t.Errorf("%s is answered %s, recorded %q", code, answered, recorded[code])
 		}
 	}
 }

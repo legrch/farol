@@ -52,6 +52,9 @@ const (
 	codeTransition  = "AUTHORITY_CHANGE_IN_PROGRESS"
 	codeUnconfirmed = "CONNECTOR_STOP_UNCONFIRMED"
 	codeRunning     = "CONNECTOR_ALREADY_RUNNING"
+	// An original stop that this core could not finish restricts it. Waiting
+	// changes nothing: the next core is not bound by it.
+	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
 )
 
 // gate is a lock held by filling it.
