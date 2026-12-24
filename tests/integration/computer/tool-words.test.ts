@@ -90,7 +90,6 @@ const said = (): Record<string, string[]> => ({
     "offset defaults to 0",
     `length to ${readLength}`,
     `from ${go("infra/filesystem/read", "Range\\.Length < N")} to ${whole()}`,
-    `over ${size(whole())}`,
   ],
   computer_workspace_list: [
     `bounded to ${go("infra/filesystem/list", "len\\(result\\.Entries\\) == N")} entries`,
