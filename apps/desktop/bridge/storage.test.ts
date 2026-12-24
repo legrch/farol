@@ -137,6 +137,27 @@ const fixture = vi.hoisted(() => {
       closed.push(fd);
       held.delete(fd);
     },
+    readdirSync: (path: string): string[] => {
+      node(path);
+      return [...nodes.keys()]
+        .filter((name) => name.startsWith(path + "/"))
+        .map((name) => name.slice(path.length + 1))
+        .filter((name) => !name.includes("/"));
+    },
+    rmSync: (path: string): void => {
+      nodes.delete(path);
+    },
+  };
+  // A file another process of the profile left.
+  const file = (path: string, content = ""): void => {
+    nodes.set(path, {
+      kind: "file",
+      dev: 7n,
+      ino: nextInode++,
+      uid: 501n,
+      mode: 0o100600n,
+      content,
+    });
   };
   const reset = (): void => {
     nodes.clear();
@@ -171,6 +192,8 @@ const fixture = vi.hoisted(() => {
           computerId: "computer",
         }) + "\n",
     });
+    // A core has served this profile.
+    file("/fixture/state/go-core/computer/computer-access.json", "{}");
   };
   return {
     fs,
@@ -183,6 +206,7 @@ const fixture = vi.hoisted(() => {
     faults,
     reset,
     existing,
+    file,
   };
 });
 vi.mock("node:fs", () => ({ default: fixture.fs }));
@@ -215,6 +239,11 @@ it("provisions and reopens the same mocked storage on a Linux host", () => {
     storeMode: "create",
     settingsMutations: true,
   });
+  // Until a core has published its store, every launch asks it to create.
+  expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual(
+    created,
+  );
+  fixture.file("/fixture/state/go-core/computer/computer-access.json", "{}");
   expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
     ...created,
     storeMode: "open",
@@ -461,26 +490,103 @@ it.each(["permissions", "owner", "symlink"])(
   },
 );
 
-it("retains partial first provisioning and refuses a later open without completing Task creation", () => {
+it("finishes a first provisioning that was cut short, and asks to create", () => {
   const taskPath = "/fixture/state/go-core/task";
-  fixture.faults.set(taskPath, "EACCES");
+  fixture.faults.set(taskPath, "ENOSPC");
   expect(() =>
     openNativeProfileStorage("/fixture/state", "computer"),
   ).toThrow();
   expect(fixture.writes).toEqual([]);
-  expect(fixture.nodes.has(taskPath)).toBe(false);
-  const attempts = fixture.mkdirs.filter((p) => p === taskPath).length;
   fixture.faults.clear();
+  expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
+    profileId: "new-profile",
+    root: "/fixture/state/go-core",
+    storeMode: "create",
+    settingsMutations: true,
+  });
+  expect(fixture.nodes.has(taskPath)).toBe(true);
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.closed).toEqual(fixture.opened);
+});
+
+it.each(["", '{"schema":"farol-native-profile/2","prof'])(
+  "writes the marker a first run cut short again (%j)",
+  (content) => {
+    openNativeProfileStorage("/fixture/state", "computer");
+    fixture.node("/fixture/state/go-core/profile.json").content = content;
+    fixture.writes.length = 0;
+    expect(
+      openNativeProfileStorage("/fixture/state", "computer").storeMode,
+    ).toBe("create");
+    expect(fixture.writes).toHaveLength(1);
+  },
+);
+
+it("asks to create again over what an interrupted first start leaves", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  const computer = "/fixture/state/go-core/computer";
+  fixture.file(computer + "/computer-access.lock");
+  fixture.file(computer + "/.computer-access-first.tmp", "{");
+  // Both are older than the first start, so neither speaks of a served core.
+  fixture.file("/fixture/state/running.json", "{}");
+  fixture.file("/fixture/state/config.json", "{}");
+  expect(openNativeProfileStorage("/fixture/state", "computer").storeMode).toBe(
+    "create",
+  );
+});
+
+it.each([
+  "chat/fresh-session.claim",
+  "chat-retired-1",
+  "task/kept",
+  "computer/mutations/record",
+  "computer/computer-access.transition",
+  "computer/.mutation-writer.lock",
+  "unknown",
+])(
+  "never asks to create over a former life without its store (%s)",
+  (evidence) => {
+    openNativeProfileStorage("/fixture/state", "computer");
+    fixture.file("/fixture/state/go-core/" + evidence);
+    fixture.writes.length = 0;
+    fixture.mkdirs.length = 0;
+    expect(
+      openNativeProfileStorage("/fixture/state", "computer").storeMode,
+    ).toBe("open");
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.mkdirs).toEqual(["/fixture/state/go-core"]);
+  },
+);
+
+it("neither repairs nor creates over a former life that lost more", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.file("/fixture/state/go-core/chat/fresh-session.claim");
+  fixture.nodes.delete("/fixture/state/go-core/task");
+  fixture.mkdirs.length = 0;
+  fixture.writes.length = 0;
   expect(() =>
     openNativeProfileStorage("/fixture/state", "computer"),
   ).toThrow();
-  expect(fixture.mkdirs.filter((p) => p === taskPath)).toHaveLength(attempts);
-  expect(fixture.nodes.has(taskPath)).toBe(false);
+  expect(fixture.mkdirs).toEqual(["/fixture/state/go-core"]);
   expect(fixture.writes).toEqual([]);
+});
+
+it("makes nothing in a never-served profile of a newer build", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.node("/fixture/state/go-core/profile.json").content =
+    JSON.stringify({ schema: "farol-native-profile/3" }) + "\n";
+  fixture.nodes.delete("/fixture/state/go-core/task");
+  fixture.writes.length = 0;
+  expect(() => openNativeProfileStorage("/fixture/state", "computer")).toThrow(
+    expect.objectContaining({ code: "FAROL_PROFILE_NEWER_THAN_BUILD" }),
+  );
+  expect(fixture.writes).toEqual([]);
+  expect(fixture.nodes.has("/fixture/state/go-core/task")).toBe(false);
 });
 
 it("opens the exact version 2 layout without reprovisioning the journal", () => {
   const first = openNativeProfileStorage("/fixture/state", "computer");
+  fixture.file("/fixture/state/go-core/computer/computer-access.json", "{}");
   fixture.mkdirs.length = 0;
   fixture.writes.length = 0;
   expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
@@ -495,6 +601,7 @@ it.each(["missing", "permissions", "owner", "symlink"])(
   "refuses version 2 mutation storage %s without repair or downgrade",
   (kind) => {
     openNativeProfileStorage("/fixture/state", "computer");
+    fixture.file("/fixture/state/go-core/computer/computer-access.json", "{}");
     const target = "/fixture/state/go-core/computer/mutations";
     if (kind === "missing") fixture.nodes.delete(target);
     else if (kind === "permissions") fixture.node(target).mode = 0o40750n;

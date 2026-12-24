@@ -24,7 +24,10 @@ published creation is observed through `Open`, not repeated.
 `Create` writes the first snapshot under the private name
 `.computer-access-first.tmp`, syncs it and renames it into place, so no part of a
 store is ever at the store's name: a creation that was killed or met a full disk
-published nothing and can be run again.
+published nothing and can be run again. The desktop asks its core to create
+until the store is published, and only over a profile holding no more than what
+is made before that. Anything else there is a former life, and a missing store
+stays refused (`apps/desktop/bridge/storage.ts`).
 
 The owner holds an exclusive native `flock` on its private lock file until
 `Close`. A second owner, including another process, cannot acquire this state.
