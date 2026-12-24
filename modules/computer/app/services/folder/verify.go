@@ -201,7 +201,8 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	case recorded.Status != Done:
 		return v.answer(passed(recorded)), nil
 	}
-	out := v.answer(done())
+	// A record that is done with a code says what of it could not be confirmed.
+	out := v.answer(passed(recorded))
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
 }
