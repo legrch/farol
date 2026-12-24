@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/modules/release/app/ports/repo"
+	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -172,11 +173,12 @@ func TestExecuteRemembersThatAnExchangeOrALaunchWasAsked(t *testing.T) {
 			owner := testState(state{})
 			files := &recordFiles{bound: true, binding: release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}}
 			in := execution{files: files, request: closedHelperRequestFixtureParsed(t), helper: helper{owner}, milestone: effectMilestone{effect: effect}, readiness: "ready"}
-			if owner.effectRecorded() {
-				t.Fatal("recorded before execution")
+			if build, ok := owner.opens(in.request); !ok || build != in.request.Source {
+				t.Fatal("before execution the installed source may be opened", build, ok)
 			}
-			if _, err := testService(installation).execute(context.Background(), in); err == nil || !owner.effectRecorded() {
-				t.Fatal(err, owner.effectRecorded())
+			_, err := testService(installation).execute(context.Background(), in)
+			if build, ok := owner.opens(in.request); err == nil || ok {
+				t.Fatal(err, build)
 			}
 		})
 	}
@@ -299,6 +301,8 @@ func TestLiveHelperOpensTheSlotWhenAPhaseCannotBeWritten(t *testing.T) {
 		{"a compensated apply", "apply", swapping{exchanges: []error{nil, nil}}, []step{exchange, exchange, write}, "source"},
 		{"a rollback stopped after the swap", "rollback", swapping{exchanges: []error{nil}}, []step{exchange, write}, "source"},
 		{"the target did not match", "apply", swapping{exchanges: []error{nil}, differs: true}, []step{exchange, match, write}, ""},
+		{"a target that did not match was swapped back", "apply", swapping{exchanges: []error{nil, nil}, differs: true}, []step{exchange, match, exchange, verify, write}, "source"},
+		{"what was swapped back did not verify", "apply", swapping{exchanges: []error{nil, nil}, differs: true, blind: true}, []step{exchange, match, exchange, verify, write}, ""},
 		{"a tree did not verify", "apply", swapping{exchanges: []error{nil}, blind: true}, []step{exchange, verify, write}, ""},
 		{"the exchange is uncertain", "apply", swapping{exchanges: []error{errors.New("unknown")}}, []step{exchange, write}, ""},
 		{"the way back is uncertain", "apply", swapping{exchanges: []error{nil, errors.New("unknown")}}, []step{exchange, write, exchange}, ""},
@@ -326,6 +330,145 @@ func TestLiveHelperOpensTheSlotWhenAPhaseCannotBeWritten(t *testing.T) {
 			}
 			if !slices.Equal(out.builds, want) {
 				t.Fatal(out.builds, f.events)
+			}
+		})
+	}
+}
+
+// journaled is an installation in memory whose journal refuses one phase. As
+// with the native runtime, nothing is answered after that.
+type journaled struct {
+	client.UpdaterRuntime
+	request release.HelperRequest
+	slots   map[client.HelperRecoveryEntry]release.HelperBuild
+	ids     map[client.HelperRecoveryEntry]release.HelperIdentity
+	phase   string
+	refuses string
+	// differs fails the match of the installed target.
+	differs, rejected, lost bool
+}
+
+func (j *journaled) answer() error {
+	if j.lost {
+		return &release.HelperRecoveryFailure{Code: "recovery_attempt_unknown", Phase: "refused", Uncertain: true}
+	}
+	return nil
+}
+func (j *journaled) Fence(context.Context) error { return j.answer() }
+func (j *journaled) ReadPhase(context.Context) (string, error) {
+	return j.phase, j.answer()
+}
+func (j *journaled) ReadJournal(context.Context) (*release.JournalView, error) {
+	view := &release.JournalView{Revision: j.phase + "."}
+	if j.phase != "" {
+		build := func(b release.HelperBuild) release.Build {
+			return release.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
+		}
+		view.Value = &release.Journal{Operation: release.Operation{ID: j.request.OperationID, Source: build(j.request.Source), Target: build(j.request.Target)}, Phase: j.phase}
+	}
+	return view, j.answer()
+}
+func (j *journaled) Entries(context.Context) (v client.HelperRecoveryEntries, err error) {
+	for entry, out := range []*client.HelperRecoveryEntrySnapshot{&v.App, &v.Staged, &v.Previous, &v.Failed} {
+		if id, ok := j.ids[client.HelperRecoveryEntry(entry)]; ok {
+			*out = client.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: id}
+		}
+	}
+	v.RejectedTarget.Present = j.rejected
+	return v, j.answer()
+}
+func (j *journaled) VerifyTree(_ context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) error {
+	if j.slots[entry] != build {
+		return &release.HelperRecoveryFailure{Code: "tree_mismatch", Phase: "refused"}
+	}
+	return j.answer()
+}
+func (j *journaled) MatchesTree(_ context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
+	return !j.differs && j.slots[entry] == build, j.answer()
+}
+func (j *journaled) Prepare(ctx context.Context) error { return j.WritePhase(ctx, "prepared") }
+func (j *journaled) WritePhase(_ context.Context, phase string) error {
+	if err := j.answer(); err != nil {
+		return err
+	}
+	if phase == j.refuses {
+		j.lost = true
+		return &release.HelperRecoveryFailure{Code: "internal", Phase: "refused", Internal: true, Uncertain: true}
+	}
+	j.phase = phase
+	return nil
+}
+func (j *journaled) Rename(_ context.Context, from, to client.HelperRecoveryEntry, _ release.HelperIdentity) error {
+	if err := j.answer(); err != nil {
+		return err
+	}
+	j.slots[to], j.ids[to] = j.slots[from], j.ids[from]
+	delete(j.slots, from)
+	delete(j.ids, from)
+	return nil
+}
+func (j *journaled) Exchange(_ context.Context, left, right client.HelperRecoveryEntry, _, _ release.HelperIdentity) error {
+	if err := j.answer(); err != nil {
+		return err
+	}
+	j.slots[left], j.slots[right] = j.slots[right], j.slots[left]
+	j.ids[left], j.ids[right] = j.ids[right], j.ids[left]
+	return nil
+}
+func (j *journaled) RejectTarget(context.Context, release.HelperIdentity) error {
+	j.rejected = true
+	return j.answer()
+}
+func (j *journaled) SelfIdentity(context.Context) (release.HelperSelfIdentity, error) {
+	return release.HelperSelfIdentity{PID: 4321, ProcessStart: "birth"}, j.answer()
+}
+func (j *journaled) LaunchTarget(context.Context, release.HelperSelfIdentity) error {
+	return j.answer()
+}
+func (j *journaled) LaunchPrevious(context.Context) error { return j.answer() }
+
+// The real Milestone over the wrapper the live helper gives it: what may be
+// opened after a phase it could not write.
+func TestMilestoneThroughWatchedNamesTheSlotAfterARefusedPhase(t *testing.T) {
+	source := release.HelperBuild{Version: "1.2.3-preview.4", Digest: "old", BuildID: "old-id"}
+	target := release.HelperBuild{Version: "1.2.3-preview.5", Digest: "new", BuildID: "new-id"}
+	for _, c := range []struct {
+		name, action, refuses string
+		differs               bool
+		want                  release.HelperBuild
+	}{
+		{"new_installed", "apply", "new_installed", false, target},
+		{"verified", "apply", "verified", false, target},
+		{"launch_requested", "apply", "launch_requested", false, target},
+		{"a rollback's rolled_back", "rollback", "rolled_back", false, source},
+		{"rolled_back of a compensated apply", "apply", "rolled_back", true, source},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			request := release.HelperRequest{Action: c.action, Source: source, Target: target, OperationID: "operation", Home: "/symbolic", Relaunch: true}
+			j := &journaled{request: request, refuses: c.refuses, differs: c.differs,
+				slots: map[client.HelperRecoveryEntry]release.HelperBuild{client.EntryApp: source, client.EntryStaged: target},
+				ids:   map[client.HelperRecoveryEntry]release.HelperIdentity{client.EntryApp: {Device: "1", Inode: "10"}, client.EntryStaged: {Device: "1", Inode: "20"}},
+			}
+			if c.action == "rollback" {
+				j.phase = "verified"
+				j.slots = map[client.HelperRecoveryEntry]release.HelperBuild{client.EntryApp: target, client.EntryPrevious: source}
+				j.ids = map[client.HelperRecoveryEntry]release.HelperIdentity{client.EntryApp: {Device: "1", Inode: "20"}, client.EntryPrevious: {Device: "1", Inode: "10"}}
+			}
+			milestone, err := executionapp.Milestones{}.New(context.Background(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready, err := milestone.Inspect(context.Background(), j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := testState(state{})
+			result, err := milestone.Execute(context.Background(), watched{j, owner}, ready)
+			if err == nil || !j.lost {
+				t.Fatal("the phase was not refused", result, err, j.phase)
+			}
+			if build, ok := owner.opens(request); !ok || build != c.want {
+				t.Fatal(build, ok, j.phase)
 			}
 		})
 	}

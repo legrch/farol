@@ -51,7 +51,8 @@ type effects struct {
 	// that did not say whether they happened.
 	done, unanswered int
 	// launched: a launch was asked for. differs: a tree was not what it had to
-	// be after an exchange. unwritten: a phase could not be written.
+	// be since the last exchange that returned success. unwritten: a phase
+	// could not be written.
 	launched, differs, unwritten bool
 }
 
@@ -67,7 +68,10 @@ func (s *state) askExchange() func(error) {
 		refused, ok := err.(*release.HelperRecoveryFailure)
 		switch {
 		case err == nil:
+			// The slot holds another tree now: what differed before says
+			// nothing about it.
 			s.did.done++
+			s.did.differs = false
 		case !ok || refused == nil || refused.Uncertain:
 			return
 		}
@@ -93,17 +97,11 @@ func (s *state) recordPhase(err error) {
 	s.did.unwritten = s.did.unwritten || err != nil
 }
 
-func (s *state) effectRecorded() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.did.launched || s.did.done > 0 || s.did.unanswered > 0
-}
-
 // opens is the build the installed slot certainly holds, if the attempt may
 // open it. Nothing is opened after a launch was asked for or while an exchange
 // is unanswered. After an exchange that returned success it takes a phase that
 // could not be written, which ends the execution with nothing left to open it,
-// and no tree that differed.
+// and no tree that differed since the last such exchange.
 func (s *state) opens(r release.HelperRequest) (release.HelperBuild, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
