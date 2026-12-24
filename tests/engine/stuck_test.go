@@ -255,8 +255,15 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 		t.Fatalf("the reduction: %s %s served %s, saved %s",
 			removed.Status, value(removed.Code), removed.State.Served, saved)
 	}
-	if again := e.changed(e.ok("computer.authority.change", fx.another(t), "add-again")); again.Status == "done" {
-		t.Fatal("a change which gives access passed the Stop")
+	// What gives access, and the owner's own Disconnect, say what ends it.
+	if again := e.changed(e.ok("computer.authority.change", fx.another(t), "add-again")); again.Status != "refused" ||
+		value(again.Code) != "AUTHORITY_STOP_UNFINISHED" {
+		t.Errorf("a change which gives access: %s %s", again.Status, value(again.Code))
+	}
+	bound := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop-same-core"))
+	if bound.Status != "refused" || value(bound.Code) != "AUTHORITY_STOP_UNFINISHED" {
+		t.Errorf("Disconnect in the core the Stop binds: %s %s", bound.Status, value(bound.Code))
 	}
 	e.readable("publish-same-core")
 	e.kill(t)

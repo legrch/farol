@@ -116,11 +116,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.
 		if failed != nil {
-			return s.unknown(ctx, codeUnconfirmed)
+			return s.stopUnproven(ctx)
 		}
 		switch admission.Select(unconfirmed, s.deps.Connector.Running()) {
 		case admission.Unconfirmed:
-			return s.unknown(ctx, codeUnconfirmed)
+			return s.stopUnproven(ctx)
 		case admission.Drain:
 			return s.drained(ctx, command.Command, result, apply)
 		}
@@ -139,7 +139,8 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// settings owner saves the narrower document without publishing it.
 	restricted := ledger.Pending()
 	if restricted && !reduces {
-		return s.refused(ctx, codeTransition)
+		// The reservation is held here, so no change is under way.
+		return s.refused(ctx, codeStopUnfinished)
 	}
 	// The reservation refuses a start, not a check: with the slot nothing of the
 	// connector begins between its Stop and the end of the change. A
@@ -188,6 +189,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// stopUnproven answers a change which gives access over a Stop that was not
+// confirmed. Where an original stop restricts, neither waiting nor another Stop
+// ends that: only the next core does.
+func (s *Service) stopUnproven(ctx context.Context) Outcome {
+	if ledger, err := s.deps.Stops.Status(ctx); err == nil && ledger.Pending() {
+		return s.refused(ctx, codeStopUnfinished)
+	}
+	return s.unknown(ctx, codeUnconfirmed)
 }
 
 // unsaved reports a command for a folder that is not saved, which is none to

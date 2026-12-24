@@ -91,6 +91,29 @@ func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 	}
 }
 
+// Where no change is under way, waiting ends nothing: the owner is told so. A
+// Quit and a journal that cannot be read are answered as before.
+func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing.T) {
+	for name, row := range map[string]struct {
+		journal string
+		command StopCommand
+		held    bool
+		code    connector.Refusal
+	}{
+		"the owner":             {"restricted", StopCommand{Owner: true}, false, codeStopUnfinished},
+		"a change under way":    {"restricted", StopCommand{Owner: true}, true, connector.RefusedStopUnconfirmed},
+		"a Quit":                {"restricted", StopCommand{}, false, connector.RefusedStopUnconfirmed},
+		"an unreadable journal": {"fail", StopCommand{Owner: true}, false, connector.RefusedStopUnconfirmed},
+	} {
+		w, s := connected(t)
+		w.answers["original-stop"], w.reserved = row.journal, row.held
+		got := stop(t, s, context.Background(), row.command)
+		if got.Status != Refused || got.Code != string(row.code) || !w.running || w.called("begin-stop") {
+			t.Fatal(name, got.Status, got.Code, w.calls())
+		}
+	}
+}
+
 // A journal that can no longer be read after a start was withdrawn leaves an
 // unknown Stop, not a refused one: something did happen.
 func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {

@@ -131,7 +131,23 @@ describe("actionFeedback", () => {
         "refused",
         "AUTHORITY_STOP_UNFINISHED",
       ),
-      /never finished.*Export a diagnostic/,
+      /Quit Farol, open it again and make the change.*export a diagnostic/,
+    ],
+    [
+      intent(
+        "settings:computer.rename:",
+        "refused",
+        "AUTHORITY_STOP_UNFINISHED",
+      ),
+      /Quit Farol, open it again/,
+    ],
+    [
+      intent(
+        "settings:connector.stop:",
+        "refused",
+        "AUTHORITY_STOP_UNFINISHED",
+      ),
+      /^Not disconnected:.*Quit Farol and open it again/,
     ],
     [
       intent(

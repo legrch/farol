@@ -110,7 +110,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		"starting":        {rename, func(w *world) { w.starting = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
 		"free": {`{"kind":"general.update"}`, func(w *world) { w.agent, w.running = true, true },
 			Done, "", []string{"apply"}},
-		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeTransition, []string{"status"}},
+		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeStopUnfinished, []string{"status"}},
 		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
 			Unknown, codeUnconfirmed, []string{"status"}},
 		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
@@ -122,9 +122,11 @@ func TestAdmissionAnswers(t *testing.T) {
 		"unknown change": {rename, func(w *world) { w.failures["apply"] = true },
 			Unknown, codeWrite, []string{"status", "begin", "confirm", "apply"}},
 		"unconfirmed stop of a folder change": {`{"kind":"computer.update-commands"}`,
-			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
+		"unconfirmed stop that an original stop left": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed, w.pending = true, true }, Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
 		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
-			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
 		// Its owner asks Reserve; the command here only applies.
 		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.agent, w.running = true, true },
 			Done, "", []string{"apply"}},
@@ -407,7 +409,7 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 			w.unconfirmed, w.running, w.failures["halt"] = true, true, true
 		}, unconfirmed},
 		"a Stop marker that cannot be read": {func(w *world) { w.failures["unconfirmed"] = true }, unconfirmed},
-		"an original stop that restricts":   {func(w *world) { w.pending = true }, refused},
+		"an original stop that restricts":   {func(w *world) { w.pending = true }, []any{Refused, codeStopUnfinished}},
 		"an effect without an end":          {func(w *world) { w.unresolved, w.running = true, true }, refused},
 		"a runtime of unknown outcome": {func(w *world) {
 			w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown").

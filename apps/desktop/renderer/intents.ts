@@ -7,6 +7,7 @@ import { folderRefusal, NOT_SAVED } from "../../../src/ui/renderer/setup-gate";
 import {
   fencesNothing,
   shownByRead,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -146,6 +147,8 @@ export function actionFeedback(result: Intent): string {
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
+  if (result.id === STOP_INTENT && result.code === "AUTHORITY_STOP_UNFINISHED")
+    return "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.";
   const unsaved = NOT_SAVED[result.code ?? ""];
   if (unsaved) return unsaved;
   if (result.code === "SETTINGS_WRITE_FAILED")

@@ -89,7 +89,9 @@ afterwards. Whom it binds:
   with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
   would move the approval writes nothing, unless it only
   [takes access away](#taking-access-away). The desktop starts over such a
-  refusal.
+  refusal. Any other change of the authority's own, and the owner's Disconnect,
+  are answered `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of
+  Farol.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The release is held in memory only: a fresh

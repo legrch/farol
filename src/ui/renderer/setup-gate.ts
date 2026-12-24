@@ -143,14 +143,19 @@ const refusals: Record<string, string> = {
   AUTHORITY_CHANGE_IN_PROGRESS:
     "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
   AUTHORITY_STOP_UNFINISHED:
-    "Not changed: an earlier folder change stopped the connection and was never finished. Farol cannot finish it yet and refuses further folder changes. Export a diagnostic for support.",
+    "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
 };
 // Why a folder change was not made, where the window knows.
 export function folderRefusal(
   result: Intent | null | undefined,
 ): string | null {
-  if (result?.state !== "refused" || !folderChange.test(result.id)) return null;
-  return (result.code && refusals[result.code]) || null;
+  if (result?.state !== "refused") return null;
+  // The unfinished Stop holds every change of the authority, not of folders only.
+  const told =
+    folderChange.test(result.id) ||
+    (result.code === "AUTHORITY_STOP_UNFINISHED" &&
+      /^settings:(?:computer|host)\./u.test(result.id));
+  return (told && result.code && refusals[result.code]) || null;
 }
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(

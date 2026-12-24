@@ -25,7 +25,8 @@ func (c StopCommand) ended() connector.SessionEnd {
 }
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
-// while an original stop restricts and nothing was withdrawn or sent.
+// while an original stop restricts and nothing was withdrawn or sent. The
+// owner's Stop is told where no change is under way that would finish it.
 type StopResult struct{ Outcome }
 
 // stopping is the ordinary Stop under way. outcome is read once done is closed.
@@ -66,7 +67,10 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
-	if !s.stopClear(kept) {
+	if ledger, err := s.deps.Stops.Status(kept); err != nil || ledger.Pending() {
+		if err == nil && command.Owner && !s.deps.Reservation.Held(kept) {
+			return s.refused(kept, codeStopUnfinished)
+		}
 		return s.refused(kept, connector.RefusedStopUnconfirmed)
 	}
 	// A check that lasts between its calls locks no Stop out, and none goes on
