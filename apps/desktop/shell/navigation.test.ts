@@ -78,6 +78,7 @@ function fixture() {
     liveTaskRoutes: { has: (taskId: string) => world.live.has(taskId) },
     signInSurfaceId: "sign-in",
     compactBrowser: () => false,
+    browserPageLost: () => false,
     productTasksState: () => ({
       tasks: [...taskViews.keys()].map((taskId) => ({ taskId })),
     }),
@@ -95,7 +96,17 @@ function fixture() {
     sent
       .filter(([channel]) => channel === channels.shellAction)
       .map(([, action]) => action as Record<string, unknown>);
-  return { navigation, state, world, shell, events, sent, actions, taskViews };
+  return {
+    navigation,
+    ports: ports as unknown as SurfaceNavigationPorts,
+    state,
+    world,
+    shell,
+    events,
+    sent,
+    actions,
+    taskViews,
+  };
 }
 
 function key(input: Record<string, unknown>) {
@@ -450,5 +461,22 @@ describe("renderer layout report", () => {
     f.navigation.applyRendererLayout(null);
     expect(f.state.section).toBe("browser");
     expect(f.events).toEqual([]);
+  });
+});
+
+describe("a page that cannot be shown", () => {
+  it.each([
+    [false, true],
+    [true, false],
+  ])("is left off the words about it: lost %s", (lost, attached) => {
+    const h = fixture();
+    h.state.selectedTaskId = "";
+    h.state.browserHomeSurfaceOpen = true;
+    h.taskViews.set("sign-in", h.taskViews.get("first")!);
+    surfaceNavigation({
+      ...h.ports,
+      browserPageLost: () => lost,
+    }).applyLayout();
+    expect(h.events.includes("sign-in:attach")).toBe(attached);
   });
 });
