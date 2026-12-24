@@ -101,8 +101,15 @@ const edits = {
       'const migratedFloor: Record<string, string[]> = {\n  GO_TRANSPORT_ROOT: ["transport"],\n',
     ],
   ],
+  "boot/container/connectorprocesswire_test.go": [
+    ["(transport/desktop server.go)", "(pkg/server/server.go)"],
+  ],
   "docs/architecture.md": [["`pkg/`, `transport/`, ", "`pkg/`, "]],
-  "docs/desktop-core.md": [["`transport/desktop.New`", "`server.New`"]],
+  "docs/desktop-core.md": [
+    ["`transport/desktop.New`", "`server.New`"],
+    ["maps `desktop.Request`", "maps `envelope.Request`"],
+    ["`transport/desktop.Result`", "`envelope.Result`"],
+  ],
   "docs/development/ci.md": [["`transport/desktop`", "`pkg/socket`"]],
   "docs/testing-standalone.md": [["./transport/desktop", "./pkg/socket"]],
   "docs/reference/readme-history-2026-10-09.md": [
@@ -274,7 +281,7 @@ for (const file of moving) {
     const word =
       run.kind === "literal"
         ? /\b(?:chat|computer|task|release)\b/u
-        : /\b(?:Chat|Computer|Task|Release)[A-Z]\w*|\bmodules\/\w+|\b(?:chat|computer)\b/iu;
+        : /\b(?:Chat|Computer|Task|Release)[A-Z]\w*|\bmodules\/\w+|\b(?:[Cc]hat|[Cc]omputer)\b/u;
     const name = word.exec(run.text);
     if (name) naming.push(`${file} names ${name[0]}`);
   }
@@ -374,18 +381,6 @@ for (const file of moving) {
   results.set(destination(file), text);
 }
 if (naming.length) fail("MOVE_TRANSPORT_HIDDEN", naming.join("\n  "));
-// Its last user may have left the folder before this.
-const left = "pkg/server/server.go";
-const validate = /^func validate\([\s\S]*?^\}\n/mu;
-if (
-  validate.test(results.get(left)) &&
-  ![...results].some(([file, text]) =>
-    codeOf(file === left ? text.replace(validate, "") : text).match(
-      /(?<![\w.])validate\(/u,
-    ),
-  )
-)
-  results.set(left, results.get(left).replace(validate, ""));
 
 const old = `${repository}/${folder}`;
 const packages = new Map();
@@ -446,7 +441,7 @@ if (unknown.length)
   fail("MOVE_TRANSPORT_UNKNOWN_NAME", [...new Set(unknown)].join("\n  "));
 for (const [file, changes] of Object.entries(edits)) {
   if (!tracked.includes(file)) fail("MOVE_TRANSPORT_EDIT_LOST", file);
-  let text = read(file);
+  let text = results.get(file) ?? read(file);
   for (const [from, to] of changes) {
     if (text.split(from).length !== 2)
       fail("MOVE_TRANSPORT_EDIT_LOST", `${file}: ${from}`);
