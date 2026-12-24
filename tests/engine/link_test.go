@@ -64,9 +64,9 @@ func (fx *fixture) next(t *testing.T, client tunnel) *engine {
 	return e
 }
 
-// resumes asks for the launch's resume after a clean run and does not wait for
+// askResume asks for the launch's resume after a clean run and does not wait for
 // it.
-func (e *engine) resumes() string {
+func (e *engine) askResume() string {
 	e.t.Helper()
 	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check"))
 	return e.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
@@ -115,7 +115,7 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	restarted := fx.next(t, client)
 	restarted.linked("restarted")
 	release = hold()
-	resuming := restarted.resumes()
+	resuming := restarted.askResume()
 	fx.begun(t, 2)
 	restarted.linked("resuming")
 	release()
@@ -145,7 +145,7 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 
 	stopped := fx.next(t, client)
 	release = hold()
-	resuming = stopped.resumes()
+	resuming = stopped.askResume()
 	fx.begun(t, 4)
 	if got := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
 		stopped.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")); got.Status != "done" {

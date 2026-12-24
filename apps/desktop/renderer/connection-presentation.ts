@@ -17,6 +17,8 @@ export function connectionPresentation(
       connected: false,
       label: "Not connected",
       text: "Not connected",
+      restoring: false,
+      notConnected: false,
       savedSetupReady: false,
       attention: snapshot.engine === "stopped",
       transportNeedsAttention: false,

@@ -25,6 +25,8 @@ const stop = ["app/services/connection/stop.go"];
 const inputs = new Set([
   "CONNECTOR_ADMISSION_WITHDRAWN",
   "CONNECTOR_CREDENTIAL_MISSING",
+  // The tunnel owner's last look keeps no code: the start is answered failed.
+  "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
   "EXECUTION_FENCE_UNRECONCILED",
   "SECURE_MCP_WORKSPACE_LIMIT",
   "SECURE_MCP_WORKSPACE_REQUIRED",
