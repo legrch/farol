@@ -12,8 +12,11 @@ import {
 } from "../../../src/apps/desktop/chatgpt/record";
 import { connectionCheckRuntimeRefusal } from "../connector/connection";
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
-import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
+import type {
+  ConnectorAppVerificationBinding,
+  connectorCheckWorkspace,
+} from "../connector/check";
 import type { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
@@ -30,19 +33,6 @@ type DeepRoute = Pick<
   ChatGptRoute,
   "captureManualTaskTarget" | "runReadonlyTask"
 >;
-
-// The binding the check proves its attachment against. Main's own helper
-// (`connectorAppBindingCurrent`) declares the same closed shape.
-export type ConnectorAppVerificationBinding = Readonly<{
-  tunnelId: string;
-  connectorGeneration: number;
-  computerGeneration: number;
-  runtimeGeneration: string;
-  challengeSha256: string;
-  buildId: string;
-  workspaceId: string | null;
-  appName?: string;
-}>;
 
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter, setter or callback, bound to its real receiver at call time; the
@@ -96,7 +86,7 @@ export type ConfigurationDeepPorts = Readonly<{
   computerConnectorAdmission: typeof computerConnectorAdmission;
   currentConnectorAttachment: typeof currentConnectorAttachment;
   selectedConnectorApp: typeof selectedConnectorApp;
-  connectorWorkspaceSelection: typeof connectorWorkspaceSelection;
+  connectorCheckWorkspace: typeof connectorCheckWorkspace;
   connectorAppBindingCurrent: (
     settings: ProductSettings,
     expected: ConnectorAppVerificationBinding,
@@ -136,7 +126,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     computerConnectorAdmission,
     currentConnectorAttachment,
     selectedConnectorApp,
-    connectorWorkspaceSelection,
+    connectorCheckWorkspace,
     connectorAppBindingCurrent,
   } = ports;
 
@@ -288,18 +278,8 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     }
     // Folders may be saved with none checked now. The currency check below
     // chooses the same way, or it would call every such check changed.
-    const workspaceOf = (current: typeof settings) => {
-      const chosen =
-        attachment?.workspaceId ?? connectorWorkspaceSelection(current);
-      if (chosen !== undefined) return chosen;
-      const verifiedId = current.setup.computer.verified?.workspaceId;
-      return verifiedId &&
-        current.computer.workspaces.some(
-          (item) => item.workspaceId === verifiedId,
-        )
-        ? verifiedId
-        : (current.computer.workspaces[0]?.workspaceId ?? null);
-    };
+    const workspaceOf = (current: typeof settings) =>
+      attachment?.workspaceId ?? connectorCheckWorkspace(current);
     const workspaceId = workspaceOf(settings);
     const challengeSha256 =
       attachment?.challengeSha256 ?? challenge?.challengeSha256;

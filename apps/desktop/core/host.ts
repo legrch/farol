@@ -38,7 +38,7 @@ import {
   type ContextSessionCallbacks,
 } from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
+import { SettingsDocuments } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
@@ -156,7 +156,6 @@ export class DesktopGoCore {
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
-  private readonly settingsPolicy: SettingsPolicyBridge;
   // Go's settings document: the changes asked of it and the states it shows.
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
@@ -218,7 +217,6 @@ export class DesktopGoCore {
       client.verifiedContext,
       "chat.retired",
     );
-    this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
@@ -426,11 +424,6 @@ export class DesktopGoCore {
       harness,
       catalogue,
     );
-  }
-  ruleSettings(revision: number, facts: string, command: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
-    return this.settingsPolicy.decide(revision, facts, command);
   }
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;

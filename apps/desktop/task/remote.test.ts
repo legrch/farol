@@ -6,7 +6,7 @@ import {
   TestRegistry,
   Unconfirmed,
 } from "../../../tests/support/tasks";
-import { createPromotionFence } from "../host/fence";
+import { createPromotionFence } from "../../../tests/support/fence";
 import type { RegistryAnswer } from "./owner";
 import {
   createRemoteTaskOwner,

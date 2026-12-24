@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
+import { connectorCheckWorkspace } from "../../apps/desktop/connector/check";
 import type { OperationRecord } from "../../apps/desktop/bridge/operation";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { memoryLedger } from "./ledger";
@@ -177,7 +178,10 @@ export async function deepFixture() {
     })) as never,
     currentConnectorAttachment: (() => state.attachment) as never,
     selectedConnectorApp: (() => state.appName) as never,
-    connectorWorkspaceSelection: (() => state.workspaceSelection) as never,
+    connectorCheckWorkspace: (settings) =>
+      state.workspaceSelection === undefined
+        ? connectorCheckWorkspace(settings)
+        : state.workspaceSelection,
     connectorAppBindingCurrent: bindingCurrent,
   });
   const deep = createConfigurationDeep(ports);

@@ -11,7 +11,6 @@ import {
   type ComputerCustodyConfigure,
   type ComputerCustodyEvidence,
   type ComputerCustodyRecovery,
-  type ComputerSettingsPolicyResponse,
   type Empty,
   type Json,
   type Outcome,
@@ -417,57 +416,5 @@ export class SettingsDocuments {
       // stopping.
       this.stateValue = "unknown";
     }
-  }
-}
-
-/**
- * One original read of Go's settings and connector record rules. A rule's
- * refusal is an answer; anything else that is not an answer for exactly this
- * revision and this backend throws.
- */
-export class SettingsPolicyBridge {
-  constructor(
-    private readonly client: Pick<Client, "request" | "verifiedContext">,
-  ) {}
-
-  async decide(
-    revision: number,
-    facts: string,
-    command: string,
-  ): Promise<
-    | Readonly<{ status: "answered"; patch: string }>
-    | Readonly<{ status: "refused"; code: string }>
-  > {
-    const context = { ...this.client.verifiedContext };
-    const body = { revision: String(revision), facts, command };
-    if (!validate("ComputerSettingsPolicyRequest", body))
-      throw new BridgeError("refused", "settings_policy_request_invalid");
-    const id = randomUUID();
-    const outcome = await this.client.request(
-      "computer.settings.policy",
-      body,
-      {
-        id,
-      },
-    );
-    const current = this.client.verifiedContext;
-    if (
-      !validate("Outcome", outcome) ||
-      outcome.requestId !== id ||
-      outcome.context.backendGeneration !== context.backendGeneration ||
-      current.backendGeneration !== context.backendGeneration
-    )
-      throw new BridgeError("unknown", "settings_policy_response_context");
-    if (outcome.status === "refused" && outcome.code !== undefined)
-      return { status: "refused", code: outcome.code };
-    if (
-      outcome.status !== "ok" ||
-      !validate("ComputerSettingsPolicyResponse", outcome.data)
-    )
-      throw new BridgeError("unavailable", "settings_policy_unavailable");
-    const answer = outcome.data as unknown as ComputerSettingsPolicyResponse;
-    if (answer.revision !== body.revision)
-      throw new BridgeError("unknown", "settings_policy_response_revision");
-    return { status: "answered", patch: answer.patch };
   }
 }
