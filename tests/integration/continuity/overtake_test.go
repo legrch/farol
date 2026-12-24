@@ -10,19 +10,34 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
-// takes sends the turn by which a host shows that it took a checkpoint.
-func (c *flaky) takes(t *testing.T, continuity *chat.Continuity, id string) {
+// shows sends a turn that carries the marker of a checkpoint.
+func (c *flaky) shows(t *testing.T, continuity *chat.Continuity, id string) error {
 	t.Helper()
 	checkpoint, found, err := c.Checkpoint(ctx, binding, id)
 	if err != nil || !found {
 		t.Fatal(found, err)
 	}
-	if _, err := continuity.Prepare(ctx, chat.PrepareCommand{
+	_, err = continuity.Prepare(ctx, chat.PrepareCommand{
 		ThreadID: "thread-1", TurnID: "turn-9", ModelID: binding.ModelID,
 		Replay: session.Replay{Origin: session.CompactionItem, Checkpoint: checkpoint},
-	}); err != nil {
+	})
+	return err
+}
+
+// takes sends the turn by which a host shows that it took a checkpoint.
+func (c *flaky) takes(t *testing.T, continuity *chat.Continuity, id string) {
+	t.Helper()
+	if err := c.shows(t, continuity, id); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// naming is a compaction whose history carries the marker of a checkpoint.
+func naming(asked session.HostCompaction, id string) session.HostCompaction {
+	marker := "farol-checkpoint-v1:" + base64.RawURLEncoding.EncodeToString(
+		session.Encode(session.Object{{Name: "checkpointId", Value: id}}))
+	asked.History = []any{session.Object{{Name: "type", Value: "compaction"}, {Name: "encrypted_content", Value: marker}}}
+	return asked
 }
 
 func (c *flaky) stands(t *testing.T, phase session.Phase, epoch int64) {
@@ -77,10 +92,7 @@ func TestACompactionTheHostTookIsFinishedByTheNextOne(t *testing.T) {
 	if err := replace(continuity, compaction); err != nil {
 		t.Fatal(err)
 	}
-	marker := "farol-checkpoint-v1:" + base64.RawURLEncoding.EncodeToString(
-		session.Encode(session.Object{{Name: "checkpointId", Value: "checkpoint-1"}}))
-	asked := later("turn-3", "message-3")
-	asked.History = []any{session.Object{{Name: "type", Value: "compaction"}, {Name: "encrypted_content", Value: marker}}}
+	asked := naming(later("turn-3", "message-3"), "checkpoint-1")
 	if err := replace(continuity, asked); err != nil || c.sends() != 2 {
 		t.Fatal(err, c.effects())
 	}
@@ -91,6 +103,31 @@ func TestACompactionTheHostTookIsFinishedByTheNextOne(t *testing.T) {
 	}
 	c.takes(t, continuity, "checkpoint-2")
 	c.stands(t, session.Active, 3)
+}
+
+// The finish a new compaction makes can fail after the host's confirmation is
+// stored: the next one goes on from there, and nothing is asked twice.
+func TestAFinishThatFailsInANewCompactionIsGoneOnWith(t *testing.T) {
+	for name, fail := range map[string]func(*flaky){
+		"the retirement":                  func(c *flaky) { c.unreset = true },
+		"the save after the confirmation": func(c *flaky) { c.save = phase(session.OldEpochRetired) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := faulty(t)
+			continuity := begun(t, c)
+			if err := replace(continuity, compaction); err != nil {
+				t.Fatal(err)
+			}
+			fail(c)
+			if replace(continuity, naming(later("turn-3", "message-3"), "checkpoint-1")) == nil || c.sends() != 1 {
+				t.Fatal("compacted", c.effects())
+			}
+			if err := replace(continuity, naming(later("turn-4", "message-4"), "checkpoint-1")); err != nil || c.sends() != 2 {
+				t.Fatal(err, c.effects())
+			}
+			c.stands(t, session.HandoffOffered, 2)
+		})
+	}
 }
 
 // Closing a task ends a compaction the host was never heard to confirm: its

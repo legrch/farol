@@ -66,6 +66,10 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 	// read it all changes nothing.
 	var unproven []unfinished
 	for _, task := range tasks {
+		// A session is stored before anything is asked.
+		if task.Unstored {
+			continue
+		}
 		if !task.Readable {
 			return kept(taskUnreadable)
 		}
@@ -192,7 +196,7 @@ type RestoreResult struct {
 // removes what closed tasks left, only when the registry was read, and then
 // reconciles the fence with what is left.
 func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
-	c.withdrawUnsent(ctx)
+	c.settleAll(ctx, cmd)
 	result := &RestoreResult{}
 	for _, task := range cmd.Tasks {
 		if view, found := Shown(ctx, c.deps.Store, c.binding(task, cmd.ModelID)); found {
@@ -220,11 +224,10 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	return result, nil
 }
 
-// withdrawUnsent takes back the compactions an earlier process left before
-// anything of them could be sent. The turn that asked ended with it, so no
-// later request would take one up, and its thread would be refused for good.
-// A start never sends.
-func (c *Continuity) withdrawUnsent(ctx context.Context) {
+// settleAll settles what earlier processes left, before anything is read of it:
+// the turn that asked ended with its process. A closed task's compaction is
+// ended, so that the sweep can take its context. A start never sends.
+func (c *Continuity) settleAll(ctx context.Context, cmd RestoreCommand) {
 	tasks, err := c.deps.Tasks.Tasks(ctx)
 	if err != nil {
 		return
@@ -234,27 +237,35 @@ func (c *Continuity) withdrawUnsent(ctx context.Context) {
 			continue
 		}
 		if end, idle := c.idle(task.Binding.TaskID); idle {
-			c.withdraw(ctx, task.Binding)
+			id := task.Binding.TaskID
+			if cmd.Loaded && !slices.Contains(cmd.Tasks, id) && task.Binding == c.binding(id, cmd.ModelID) {
+				c.closed(ctx, task.Binding)
+			} else {
+				c.settle(ctx, task.Binding)
+			}
 			end()
 		}
 	}
 }
 
-func (c *Continuity) withdraw(ctx context.Context, binding session.Binding) {
+// closed ends what the compaction of a closed task left, before its context is
+// deleted. No host is left to confirm or to be offered anything, and nothing is
+// sent: one of which nothing was asked is taken back, one never confirmed is
+// given up, and a confirmed one counts as retired. What cannot be ended is
+// answered by the deletion.
+func (c *Continuity) closed(ctx context.Context, binding session.Binding) {
+	c.settle(ctx, binding)
 	current, found, err := c.deps.Store.Load(ctx, binding)
-	if err != nil || !found || current.Operation == nil {
+	if err != nil || !found || current.Binding != binding || current.Operation == nil {
 		return
 	}
-	asked := current.Operation.Request
-	// A summary past its preparation may be on its page: the request that asks
-	// again observes it, and a start has nobody to answer.
-	attempts, err := c.deps.Tasks.Attempts(ctx, binding)
-	if err != nil || slices.ContainsFunc(attempts, func(a session.Attempt) bool {
-		return a.OperationID == asked.OperationID && a.Phase != session.Prepared
-	}) {
-		return
+	cmd := CompactCommand{Binding: binding, Request: current.Operation.Request}
+	switch {
+	case current.Unconfirmed():
+		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), cmd)
+	case confirmedByHost(current):
+		_ = c.compaction.Retired(context.WithoutCancel(ctx), cmd)
 	}
-	c.compaction.Withdraw(ctx, CompactCommand{Binding: binding, Request: asked})
 }
 
 // recorded keeps what a start concluded, after the fence follows it. A record
@@ -291,12 +302,7 @@ func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResu
 	}
 	defer end()
 	binding := c.binding(cmd.TaskID, cmd.ModelID)
-	// No host is left to confirm a compaction of a closed task. What cannot be
-	// given up is answered by the deletion.
-	current, found, err := c.deps.Store.Load(ctx, binding)
-	if err == nil && found && current.Binding == binding && current.Unconfirmed() {
-		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), CompactCommand{Binding: binding, Request: current.Operation.Request})
-	}
+	c.closed(ctx, binding)
 	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), binding); err != nil {
 		return nil, err
 	}

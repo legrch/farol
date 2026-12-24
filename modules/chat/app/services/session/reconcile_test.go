@@ -114,6 +114,11 @@ func TestRecover(t *testing.T) {
 			t.Fatal(got, f)
 		}
 	}
+	// A context whose session was never stored asked nothing.
+	f = &fences{}
+	if got := recover(stored{tasks: []session.TaskBinding{{Key: "k", Unstored: true}}, attemptsErr: failed}, f); got.Status != FenceReconciled || got.Unresolved != 0 {
+		t.Fatal(got)
+	}
 	f = &fences{}
 	if got := recover(stored{tasks: task, attemptsErr: failed}, f); got.Code != storeUnreadable || len(f.reconciled) != 0 {
 		t.Fatal(got)

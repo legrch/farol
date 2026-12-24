@@ -28,6 +28,9 @@ type ContextSummarizer interface {
 	Request(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
 	// Observe never sends.
 	Observe(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
+	// Known answers what is known of a summary without its page: one that is
+	// kept, or that none left. known is false when only the page could say.
+	Known(context.Context, session.SummaryAsk) (receipt session.SummaryReceipt, known bool, err error)
 	// Conclude drops what a completed turn left that nothing will use, its
 	// fence last: after the caller stored that it gave nothing usable, or
 	// before it gives the compaction up.
@@ -56,6 +59,7 @@ type ContextEngine interface {
 	Select(ctx context.Context, binding session.Binding, variant session.Variant, history []any) (session.Source, error)
 	Request(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
 	Observe(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
+	Known(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, bool, error)
 	Conclude(context.Context, session.SummaryAsk) error
 	Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error)
 }

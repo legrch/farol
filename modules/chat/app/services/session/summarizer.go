@@ -60,6 +60,9 @@ type SummaryTurns struct {
 	dispatched map[summaryKey]bool
 	received   map[summaryKey]session.Summary
 	pending    map[summaryKey]client.PageTurn
+	// unsent holds the code of an ask of which nothing left and whose attempt
+	// is still to be removed: its record alone would read as one that may have.
+	unsent map[summaryKey]string
 }
 
 type summaryKey struct{ owner, task, thread, session, operation string }
@@ -74,6 +77,7 @@ func NewSummaryTurns(deps SummaryDependencies) *SummaryTurns {
 	return &SummaryTurns{
 		deps: deps, held: map[summaryKey]heldPage{}, dispatched: map[summaryKey]bool{},
 		received: map[summaryKey]session.Summary{}, pending: map[summaryKey]client.PageTurn{},
+		unsent: map[summaryKey]string{},
 	}
 }
 
@@ -350,7 +354,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 
 // withdrawn clears all that an ask of which nothing left still holds: its
 // fence, the page made for it, its mark and its attempt. An attempt that cannot
-// be removed concludes nothing.
+// be removed concludes nothing, and that nothing left is held until it is.
 func (s *SummaryTurns) withdrawn(ctx context.Context, binding session.Binding, operation, code string) (session.SummaryReceipt, error) {
 	key := keyOf(binding, operation)
 	s.lower(ctx, operation)
@@ -359,10 +363,14 @@ func (s *SummaryTurns) withdrawn(ctx context.Context, binding session.Binding, o
 	_ = s.released(ctx, key)
 	release := s.lock()
 	delete(s.dispatched, key)
+	s.unsent[key] = code
 	release()
 	if s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), binding, operation) != nil {
 		return session.SummaryReceipt{}, client.ErrSummaryUnread
 	}
+	release = s.lock()
+	delete(s.unsent, key)
+	release()
 	return unsent(code)
 }
 
@@ -374,40 +382,80 @@ func (s *SummaryTurns) Observe(ctx context.Context, ask session.SummaryAsk, orig
 	return s.observe(ctx, original)
 }
 
-// observe answers from a result this process received, from a kept summary,
-// or from the correlated turn the attempt names.
-func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (session.SummaryReceipt, error) {
+// Known answers what is known of a summary without its page: a kept one, or
+// that none left. It sends nothing and reads no page.
+func (s *SummaryTurns) Known(ctx context.Context, ask session.SummaryAsk, original session.Original) (session.SummaryReceipt, bool, error) {
+	if !fits(ask, original) {
+		return session.SummaryReceipt{}, false, nil
+	}
+	return s.known(ctx, original)
+}
+
+// known answers from a result this process received, from a kept summary, or
+// from proof that nothing left.
+func (s *SummaryTurns) known(ctx context.Context, original session.Original) (session.SummaryReceipt, bool, error) {
 	record := context.WithoutCancel(ctx)
 	binding, operation := original.Binding, original.OperationID
 	key := keyOf(binding, operation)
+	unread := func() (session.SummaryReceipt, bool, error) {
+		return session.SummaryReceipt{}, false, client.ErrSummaryUnread
+	}
+	answered := func(receipt session.SummaryReceipt, err error) (session.SummaryReceipt, bool, error) {
+		return receipt, err == nil, err
+	}
 	release := s.lock()
 	received, ok := s.received[key]
-	turn, pending := s.pending[key]
-	held, leased := s.held[key]
+	code, unpressed := s.unsent[key]
+	_, pending := s.pending[key]
 	release()
 	if ok {
 		// Only the local publication is tried again.
 		_ = s.deps.Traces.PutSummary(record, received)
-		return completedReceipt(received, original.SourceBoundary)
+		return answered(completedReceipt(received, original.SourceBoundary))
 	}
 	summary, stored, err := s.deps.Traces.Summary(record, binding, operation)
 	switch {
 	case err != nil:
-		return session.SummaryReceipt{}, client.ErrSummaryUnread
+		return unread()
 	case stored:
-		return completedReceipt(summary, original.SourceBoundary)
+		return answered(completedReceipt(summary, original.SourceBoundary))
+	case unpressed:
+		return answered(s.withdrawn(ctx, binding, operation, code))
+	case pending:
+		return session.SummaryReceipt{}, false, nil
 	}
+	// The attempt is durable before anything can be typed: with none, and no
+	// turn held here, nothing left.
+	attempt, recorded, err := s.deps.Traces.Attempt(record, binding, operation)
+	switch {
+	case err != nil:
+		return unread()
+	case !recorded || attempt.Phase == session.Prepared:
+		return answered(s.withdrawn(ctx, binding, operation, summaryNotSubmitted))
+	}
+	return session.SummaryReceipt{}, false, nil
+}
+
+// observe answers what is known without the page, and otherwise from the
+// correlated turn the attempt names.
+func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (session.SummaryReceipt, error) {
+	if receipt, known, err := s.known(ctx, original); known || err != nil {
+		return receipt, err
+	}
+	record := context.WithoutCancel(ctx)
+	binding, operation := original.Binding, original.OperationID
+	key := keyOf(binding, operation)
+	release := s.lock()
+	turn, pending := s.pending[key]
+	held, leased := s.held[key]
+	release()
 
 	var attempt session.Attempt
+	var err error
 	recorded := false
 	if !pending || !leased {
 		if attempt, recorded, err = s.deps.Traces.Attempt(record, binding, operation); err != nil {
 			return session.SummaryReceipt{}, client.ErrSummaryUnread
-		}
-		// The attempt is durable before anything can be typed: with none, and
-		// no turn held here, nothing left.
-		if (!recorded && !pending) || (recorded && attempt.Phase == session.Prepared) {
-			return s.withdrawn(ctx, binding, operation, summaryNotSubmitted)
 		}
 		switch refusal, err := s.deps.Pages.Check(ctx, original); {
 		case err != nil:
@@ -501,6 +549,7 @@ func (s *SummaryTurns) Conclude(ctx context.Context, ask session.SummaryAsk) err
 	release := s.lock()
 	delete(s.pending, key)
 	delete(s.received, key)
+	delete(s.unsent, key)
 	release()
 	s.lower(ctx, operation)
 	return nil
@@ -753,6 +802,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 	delete(s.dispatched, key)
 	delete(s.received, key)
 	delete(s.pending, key)
+	delete(s.unsent, key)
 	release()
 	// The operation is over: its fence has no owner.
 	s.lower(ctx, operation)

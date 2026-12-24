@@ -246,6 +246,10 @@ func (o *outside) Observe(context.Context, session.SummaryAsk) (session.SummaryR
 	return o.summary, err
 }
 
+func (o *outside) Known(context.Context, session.SummaryAsk) (session.SummaryReceipt, bool, error) {
+	return session.SummaryReceipt{}, false, o.effect("known")
+}
+
 func (o *outside) Conclude(context.Context, session.SummaryAsk) error {
 	return o.effect("conclude")
 }

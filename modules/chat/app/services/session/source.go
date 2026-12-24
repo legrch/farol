@@ -61,6 +61,19 @@ func (a adapter) Observe(ctx context.Context, ask session.SummaryAsk) (session.S
 	})
 }
 
+// Known asks what is known of a summary without its page. Without the kept
+// original nothing is.
+func (a adapter) Known(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, bool, error) {
+	original, found, err := a.original(ctx, ask.Binding, ask.Request.OperationID)
+	switch {
+	case err != nil:
+		return session.SummaryReceipt{}, false, client.ErrSummaryUnread
+	case !found || original.Source != ask.Request.Source || original.SourceBoundary != ask.Request.SourceBoundary:
+		return session.SummaryReceipt{}, false, nil
+	}
+	return a.c.deps.Engine.Known(ctx, ask, original)
+}
+
 func (a adapter) Conclude(ctx context.Context, ask session.SummaryAsk) error {
 	return a.c.deps.Engine.Conclude(ctx, ask)
 }

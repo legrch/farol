@@ -31,7 +31,31 @@ type flaky struct {
 	// unwritten and unbuilt: the next checkpoint is not written, and the codec
 	// does not answer for the next replacement.
 	unwritten, unbuilt bool
-	ids                counted
+	// unreset: the next reset of a page fails.
+	unreset bool
+	// ends, when set, is how the next send ends once its note is granted.
+	ends func() (client.PageAnswer, error)
+	ids  counted
+}
+
+func (c *flaky) Send(ctx context.Context, ref client.PageRef, original session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+	ends := c.ends
+	if ends == nil {
+		return c.chatgpt.Send(ctx, ref, original, note)
+	}
+	c.ends = nil
+	if err := note(client.PageTurn{URL: c.shown()}); err != nil {
+		return client.PageAnswer{}, err
+	}
+	return ends()
+}
+
+func (c *flaky) Reset(ctx context.Context, ref client.PageRef) (bool, error) {
+	if c.unreset {
+		c.unreset = false
+		return false, errDisk
+	}
+	return c.chatgpt.Reset(ctx, ref)
 }
 
 // counted names each checkpoint after the last.
@@ -175,9 +199,9 @@ func interrupted(t *testing.T, c *flaky) {
 	}
 }
 
-// A summary that was stored before the session moved is finished by the request
-// that asks again: a start leaves it where it is.
-func TestAStartLeavesAStoredSummaryToItsRequest(t *testing.T) {
+// A summary that was stored before the session moved is stored as its checkpoint
+// by a start, and offered to the request that asks again.
+func TestAStartStoresAKeptSummary(t *testing.T) {
 	c := faulty(t)
 	c.save = func(s session.Session) bool {
 		return s.Phase == session.CheckpointRequested && s.Operation.SummaryDispatch == session.Observed
@@ -186,7 +210,7 @@ func TestAStartLeavesAStoredSummaryToItsRequest(t *testing.T) {
 		t.Fatal("compacted")
 	}
 	continuity := begun(t, c)
-	if got := c.restore(t, continuity); got != session.CheckpointRequested {
+	if got := c.restore(t, continuity); got != session.DurablyStored {
 		t.Fatal(got)
 	}
 	if err := replace(continuity, compaction); err != nil || c.sends() != 1 {

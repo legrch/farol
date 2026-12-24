@@ -83,16 +83,39 @@ memory only, so the first turn after a restart repeats the context once.
 `tests/integration/continuity` ends a process after each write and effect and
 finishes the compaction in another.
 
-A compaction whose summary is complete and whose replacement the host was never
-heard to take (validated, stored or offered) changes nothing the host holds. A
-turn without its marker goes on from the checkpoint before it. The next
-compaction the host asks for ends it first: a history that names its checkpoint
-shows that the offer was taken, and it is finished; otherwise it is given up,
-with its summary and its checkpoint, so no host sees two checkpoints of one
-epoch. The same request asked again is offered the same checkpoint. It is never
-offered to another request, as both the replacement and the completion evidence
-are bound to the request that made it. Closing the task gives such a
-compaction up before its context is deleted.
+A process that ends, or a step that fails, leaves a compaction where it stood.
+This is what its thread gets for what comes next. Before reading that state, a
+turn, a new compaction, a close and a start first settle it: one of which
+nothing was asked is taken back, and a kept summary is stored as its
+checkpoint. Settling reads the session again under its lease; it never asks,
+reads a page or hands off, and what it cannot read or prove it leaves.
+
+| left as                                                            | a turn                                                     | a new compaction                              | the task closed             | a start                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------- | --------------------------- | ------------------------ |
+| no session stored                                                  | goes                                                       | runs                                          | deleted                     | the fence is reconciled  |
+| quiescing, or requested with nothing sent                          | taken back, goes                                           | taken back, runs                              | taken back, deleted         | taken back               |
+| requested with a kept summary                                      | stored, goes                                               | stored, given up, runs                        | stored, given up, deleted   | stored                   |
+| validated, or durably stored                                       | goes on the earlier checkpoint                             | given up, runs                                | given up, deleted           | kept                     |
+| offered                                                            | goes on the earlier checkpoint; its own marker finishes it | naming it, finished; otherwise given up; runs | given up, deleted           | kept                     |
+| confirmed, retired, or a retirement that failed                    | finished, goes                                             | finished, runs                                | counted as retired, deleted | kept                     |
+| requested with a send that may have left; blocked; outcome unknown | refused                                                    | refused                                       | refused, context kept       | kept, its attempt fenced |
+
+A compaction is given up with its summary and its checkpoint before the next one
+is begun, so no host sees two checkpoints of one epoch. A closed task has no
+page to retire: its stored conversation went with it. The same request asked
+again takes its compaction up where it stands and is offered the same
+checkpoint; one left unsent is first answered `SUMMARY_NOT_SUBMITTED`. A stored
+checkpoint is never offered to another request, as both the replacement and the
+completion evidence are bound to the request that made it. A start meets the
+compaction of a closed task as its close does, and then sweeps the context. A
+retirement that fails again when it is finished stays failed, and refused.
+
+A page that says nothing was pressed, while the record of the send cannot be
+removed, is remembered by that process: the next event removes the record and
+takes the compaction back. A restart before that loses the proof, and the record
+reads as a send that may have left.
+`tests/integration/continuity/table_test.go` holds one row of runs for each
+reachable cell.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
 `ContextPages` and the connector's execution fence through `ContextFence`,
@@ -134,18 +157,11 @@ turn's attempt and fence stay and it is observed again. `tests/fixtures/history-
 holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
 too: `chat.session.open` answers them and the desktop's codec applies them.
 
-A start first takes back each compaction of which nothing was asked: one still
-quiescing, or requested with no dispatch seen, no summary kept and no attempt,
-or a prepared one only. The turn that asked ended with its process, so no later
-request would take it up. The withdrawal reads the session again under its
-lease and can only restore it: it never asks, hands off or blocks, and what it
-cannot read or prove it leaves. A stored summary is finished by the turn that
-asks again. A request left unsent in a process that lived on is answered
-`SUMMARY_NOT_SUBMITTED` when that turn asks again.
-
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
-fence that cannot be reconciled is held by a sentinel record. An attempt whose
+fence that cannot be reconciled is held by a sentinel record. A context with no
+session record and no summary request is no unreadable store: its first
+compaction ended before the session was stored. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
 and only once every task, attempt and session was read. After the fence follows
 the store, the start writes what it concluded to `summary-fence-recovery.json`
