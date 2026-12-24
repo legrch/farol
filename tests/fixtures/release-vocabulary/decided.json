@@ -1405,6 +1405,17 @@
         "Terminal",
         "committed"
       ]
+    },
+    {
+      "why": "Names Chat's recovery admits in a closed profile's Computer root, which the release's Access Store writes itself. Recovery reads none of them and writes nothing.",
+      "added": [
+        "computer-connection-check-history.json",
+        "computer-connection-check-history.present",
+        "computer-connection-check.json",
+        "computer-connection-check.present",
+        "computer-stop-prerequisite.json",
+        "computer-stop-prerequisite.present"
+      ]
     }
   ],
   "chat-handoff": [

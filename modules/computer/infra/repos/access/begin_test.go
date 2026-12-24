@@ -179,12 +179,21 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 			},
 		},
 	} {
-		for _, point := range []string{"the witness's durability", "the journal's name"} {
+		for _, point := range []string{"the witness's rename", "the witness's durability", "the journal's name"} {
 			t.Run(name+", "+point, func(t *testing.T) {
 				f := fixtureState(t)
 				approve(t, f)
 				w := journal.witnessed
 				blocked := filepath.Join(f.root, w.name)
+				// A rename that took effect and reported a failure all the same.
+				if point == "the witness's rename" {
+					f.store.disk.publishMark = func(dir int, temporary, name string) error {
+						if err := publish(dir, temporary, name); err != nil {
+							return err
+						}
+						return unix.EIO
+					}
+				}
 				// The first directory sync is the witness's.
 				f.store.disk.syncDirectory = func(fd int) error {
 					if point == "the witness's durability" {

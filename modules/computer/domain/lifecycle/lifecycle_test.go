@@ -90,7 +90,15 @@ func TestWhatStandsCutShort(t *testing.T) {
 			}
 		}
 	}
+	for _, content := range []string{"", "1", "1\n"} {
+		if !Revocable(content) {
+			t.Errorf("a preparation holding %q cannot be revoked", content)
+		}
+	}
 	for _, content := range []string{"2", "\n", "1\n\n", "1 "} {
+		if Revocable(content) {
+			t.Errorf("a preparation holding %q can be revoked", content)
+		}
 		for _, name := range append(standing, Prepared(digest)) {
 			if Stands(name, content) {
 				t.Errorf("%s holding %q stands", name, content)

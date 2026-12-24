@@ -100,10 +100,17 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 	if json.Unmarshal(result.Matches, &matches) != nil || len(matches) != 1 || matches[0].Path != native.result.Matches[0].Path || matches[0].Line != "9007199254740991" || !matches[0].Truncated || !result.ResultLimited || !result.ScanLimited || result.Pattern != body.Pattern || result.TaskEpoch != body.TaskEpoch || result.Generation != body.Generation || result.CallId != body.CallId || *calls != 1 || native.calls != 1 {
 		t.Fatal("search lost identity/partial state")
 	}
+	// Nothing passed over: the answer carries no counts at all.
 	native.result = store.SearchResponse{}
 	out = invokeRead(t, method, body)
-	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) {
+	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
+	}
+	native.result = store.SearchResponse{ScanLimited: true, Unshown: store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
+	out = invokeRead(t, method, body)
+	result = wire.ComputerSearchResponse{}
+	if out.Status != "ok" || wire.Validate("ComputerSearchResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{TooLarge: 2, NotText: 1, StoppedEarly: true}) {
+		t.Fatalf("counts lost: %+v", out)
 	}
 }
 func TestSearchWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {

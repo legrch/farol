@@ -89,6 +89,7 @@ func (w *Workspace) list(ctx context.Context, request store.ListRequest, scratch
 	result := &store.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
 	for _, name := range names {
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
+			result.Unshown.Unnamed++
 			continue
 		}
 		target := append(append([]string{}, parts...), name)
@@ -104,9 +105,14 @@ func (w *Workspace) list(ctx context.Context, request store.ListRequest, scratch
 			name += "/"
 		case unix.S_IFREG:
 			if child.Nlink != 1 {
+				result.Unshown.HardLinks++
 				continue
 			}
+		case unix.S_IFLNK:
+			result.Unshown.Links++
+			continue
 		default:
+			result.Unshown.Special++
 			continue
 		}
 		if len(result.Entries) == 500 {
