@@ -9,7 +9,7 @@ export function chatGptPreSubmitRemedy(code: string | null): string | null {
     return "Ping was not sent: this Mac is not set up for ChatGPT yet. Finish Connect this Mac in Setup, then try Ping again.";
   }
   if (code === "CONNECTOR_APP_TARGET_REQUIRED") {
-    return "No ChatGPT app is chosen for this connection. Nothing was sent. Enter its name in Setup under Add to ChatGPT, then run the check again.";
+    return "No ChatGPT app is chosen for this connection. Nothing was sent. Check its name in Setup under Add to ChatGPT, choose Save app name, then run the check again.";
   }
   if (code === "CONNECTION_CHECK_RUNTIME_NOT_RUNNING") {
     return "Ping was not sent: the connection to this Mac is not running. Use Connect this Mac in Setup to start it, then try Ping again.";

@@ -1,5 +1,8 @@
 import { createPortal } from "react-dom";
-import { connectorAppTested } from "../../../src/pkg/product-settings/connector-app-selection";
+import {
+  connectorAppTested,
+  selectedConnectorApp,
+} from "../../../src/pkg/product-settings/connector-app-selection";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -403,7 +406,10 @@ export function AddToChatGPT({
                 Use the exact name shown in ChatGPT. For a separate test app,
                 use Farol Dev.
               </p>
-              {nameChanged && (
+              {/* A prefilled name is not a saved choice. */}
+              {(nameChanged ||
+                (selectedConnectorApp(connector) === null &&
+                  connector.tunnelId !== null)) && (
                 <button
                   type="button"
                   className="subtle"

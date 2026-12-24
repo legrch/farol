@@ -172,7 +172,7 @@ describe("AddToChatGPT", () => {
     expect(field(setup({ appName: "Farol Dev" }).host).value).toBe("Farol Dev");
   });
   it("reports an edited name and sends the selection from Save app name", async () => {
-    const { host, run, inputsChanged } = setup();
+    const { host, run, inputsChanged } = setup({ appName: "Farol" });
     expect(button(host, "Save app name")).toBeUndefined();
     await type(field(host), "Farol Dev");
     expect(inputsChanged).toHaveBeenLastCalledWith(true);
@@ -240,6 +240,13 @@ describe("AddToChatGPT", () => {
     );
   });
 
+  // F6. A prefilled name is not a saved choice.
+  it("offers to save the app name while no app is chosen", () => {
+    const { host } = setup({ appName: null });
+    expect(
+      [...host.querySelectorAll("button")].map((b) => b.textContent),
+    ).toContain("Save app name");
+  });
   it("shows the saved-setup headings once Setup is completed", () => {
     const { host } = setup({ dismissed: true, appName: "Farol" });
     expect([...host.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([

@@ -103,7 +103,8 @@ describe("Setup Add to ChatGPT page", () => {
       "No additional sign-in" +
         "Choose None in the app’s authentication settings. Your ChatGPT account stays signed in separately.",
     ]);
-    expect(h.button("Save app name")).toBeUndefined();
+    // Nothing is chosen yet: the prefilled name still has to be saved.
+    expect(h.button("Save app name")).toBeTruthy();
     expect(h.host.querySelector('[role="status"]')?.textContent).not.toContain(
       "Enter 1–64",
     );
