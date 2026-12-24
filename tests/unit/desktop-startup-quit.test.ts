@@ -40,10 +40,19 @@ const host = vi.hoisted(() => {
     menuQuit: null as null | (() => void),
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
+    readying: Promise.resolve() as Promise<void>,
+    activates: [] as (() => void)[],
+    splashes: 0,
   };
   const app = {
     on: (event: string, listener: (value: QuitEvent) => void) => {
       if (event === "before-quit") state.listeners.push(listener);
+      if (event === "activate")
+        state.activates.push(listener as unknown as () => void);
+    },
+    removeListener: (event: string, listener: () => void) => {
+      if (event === "activate")
+        state.activates = state.activates.filter((one) => one !== listener);
     },
     prependListener: (event: string, listener: (v: QuitEvent) => void) => {
       if (event === "before-quit") state.listeners.unshift(listener);
@@ -56,7 +65,7 @@ const host = vi.hoisted(() => {
       if (!prevented) state.log.push("native-exit");
     },
     exit: (code: number) => void state.log.push(`exit:${code}`),
-    whenReady: async () => {},
+    whenReady: () => state.readying,
     hasSingleInstanceLock: () => true,
     getPath: () => state.userData,
     dock: undefined,
@@ -172,6 +181,9 @@ beforeEach(async () => {
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
+  host.state.readying = Promise.resolve();
+  host.state.activates = [];
+  host.state.splashes = 0;
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -323,7 +335,7 @@ function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     startupStage: (stage: string) => void log.push(`stage:${stage}`),
-    showStartupSplash: () => {},
+    showStartupSplash: () => void (host.state.splashes += 1),
     desktopBrandImage: () => ({}),
     operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
     openedOperationsStore: () => undefined,
@@ -449,6 +461,25 @@ function fixture(
     stderr,
   };
 }
+
+// Admission has no window and can take minutes after an update.
+describe("a launch of the app while it is still being admitted", () => {
+  it("shows that Farol is starting, only until admission ends", async () => {
+    const ready = deferred();
+    host.state.readying = ready.promise;
+    const f = fixture({});
+    const started = f.start();
+    await idle();
+    const [waiting] = host.state.activates;
+    expect(host.state.activates).toHaveLength(1);
+    expect(host.state.splashes).toBe(0);
+    waiting?.();
+    expect(host.state.splashes).toBe(1);
+    ready.resolve();
+    await started;
+    expect(host.state.activates).not.toContain(waiting);
+  });
+});
 
 describe("Quit during startup", () => {
   it("drains a Quit from the menu while the window load hangs", async () => {
