@@ -72,6 +72,7 @@ import {
   createQuitProgressWindow,
   quitProgressDocument,
 } from "./panel";
+import { QUIT_FORCE_GRACE_MS } from "./progress";
 
 describe("Quit progress panel", () => {
   it("renders an inert, escaped document with a strict policy", () => {
@@ -267,6 +268,25 @@ describe("Quit progress panel", () => {
       expect(constructed.loaded.at(-1)).not.toMatch(/within|minute/u);
       panel.dispose();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers Force Quit at the grace period itself, however early the timer", () => {
+    vi.useFakeTimers();
+    Object.assign(constructed, { count: 0, loaded: [], navigate: null });
+    try {
+      const armed = globalThis.setTimeout;
+      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+        armed(run, ms > 1 ? ms - 1 : ms),
+      );
+      const panel = createQuitProgressWindow({ delayMs: 1_500 });
+      panel.observe({ stage: "drain-entered" });
+      vi.advanceTimersByTime(QUIT_FORCE_GRACE_MS);
+      expect(constructed.loaded.at(-1)).toContain(`href='${QUIT_FORCE_URL}'`);
+      panel.dispose();
+    } finally {
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });

@@ -891,17 +891,7 @@ export class WindowController implements RendererFacade {
       // state once more after confirmed completion; never repeat the test.
       if (result.state === "applied" && isConnectorVerifyKey(key))
         void this.refresh();
-      // A read may have settled behind this command's pending fence (notably
-      // Back to setup). Reconsider it only after the original command settles;
-      // commandAllowed still preserves every pending/unknown writer fence.
-      // Navigation during a connector check cannot observe readiness while
-      // that route owns its task. Sample again after the original command
-      // settles; this pure query cannot replay the check or settle an effect.
-      if (isConnectorVerifyKey(key) && this.signin.observationEntry()) {
-        this.signin.resetReads();
-        this.signin.invalidate();
-        this.signin.observe();
-      }
+      this.signin.afterCommand(key, result);
       this.signin.confirm();
       this.signin.returnAfterConfirmed();
       if (result.state === "applied" && completesSetupKey(key))

@@ -6,6 +6,7 @@ import {
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
 import { Folders, folderSetupByWindow } from "./folders";
+import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import type { RendererFacade } from "../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "./page";
 
@@ -88,11 +89,13 @@ function setup({
   allowed = true,
   pauseReason = null as string | null,
   commands,
+  refresh = async () => null,
 }: {
   workspaces?: ReturnType<typeof workspace>[];
   allowed?: boolean;
   pauseReason?: string | null;
   commands?: Record<string, unknown>;
+  refresh?: () => Promise<null>;
 } = {}) {
   const value = settings();
   Object.assign(value.computer, { workspaces, ...commands });
@@ -121,7 +124,7 @@ function setup({
     run,
     runClassified,
     computerPauseReason: pauseReason,
-    refresh: async () => null,
+    refresh,
     disabled: false,
   } as unknown as Actions;
   const mount = () => {
@@ -255,6 +258,35 @@ describe("Folders", () => {
       kind: "computer.verify-workspace",
       workspaceId: projectId,
     });
+  });
+  it("reads a lapsed check once its bound has passed, however early the timer", async () => {
+    vi.useFakeTimers();
+    try {
+      const armed = globalThis.setTimeout;
+      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+        armed(run, ms > 1 ? ms - 1 : ms),
+      );
+      const at = Date.now() + 60_000;
+      vi.spyOn(
+        GuidedWorkspaceAccess.prototype,
+        "checkLapsesAt",
+      ).mockReturnValue(at);
+      const readAt: number[] = [];
+      setup({
+        refresh: async () => {
+          readAt.push(Date.now());
+          return null;
+        },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(readAt).toEqual([at]);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
   // Nothing else redraws a page: the window's snapshot need not change when
   // the flow ends.

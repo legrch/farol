@@ -66,6 +66,30 @@ describe("atDeadline", () => {
     expect(callback).toHaveBeenCalledOnce();
   });
 
+  it("does not wait on a clock that stands still or was set back", () => {
+    for (const [reading, delays] of [
+      [0, [50, 50, 50]],
+      [-86_400_000, [50, 100]],
+    ] as const) {
+      const callback = vi.fn();
+      const { clock, state, fire } = earlyClock(0);
+      atDeadline(50, clock, callback);
+      state.t = reading;
+      while (state.pending.length > 0) {
+        expect(callback).not.toHaveBeenCalled();
+        fire();
+      }
+      expect(callback).toHaveBeenCalledOnce();
+      expect(state.delays).toEqual(delays);
+    }
+  });
+
+  it("arms no longer than a timer can hold", () => {
+    const { clock, state } = earlyClock(0);
+    atDeadline(3_000_000_000, clock, vi.fn());
+    expect(state.delays).toEqual([2_147_483_647]);
+  });
+
   it("never calls back after it is cancelled, including between re-arms", () => {
     const callback = vi.fn();
     const { clock, state, fire } = earlyClock(0);
