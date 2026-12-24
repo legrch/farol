@@ -545,7 +545,9 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       const published = await recordSecureMcpAttachment(workspace, expected);
       if (!published.ok)
         return configurationFailure(
-          published.error === "SETTINGS_WRITE_FAILED"
+          // The test ran, so a record that was not saved is no refusal of it.
+          published.error === "SETTINGS_WRITE_FAILED" ||
+            published.error === "SETTINGS_NOT_SAVED"
             ? "SETTINGS_WRITE_FAILED"
             : "CONNECTION_CHECK_OUTCOME_UNKNOWN",
         );

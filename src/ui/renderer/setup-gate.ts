@@ -172,6 +172,41 @@ const unconfirmedElsewhere = {
   connection: "A connection action",
 };
 
+// What Go still refuses a change of the folders for, and what ends it.
+const folderChange =
+  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+/** A refused write, by what had already happened when it was refused. */
+export const NOT_SAVED: Readonly<Record<string, string>> = {
+  SETTINGS_NOT_SAVED:
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  SETTINGS_NOT_SAVED_CONNECTION_STOPPED:
+    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  SETTINGS_NOT_SAVED_KEY_SAVED:
+    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+  SETTINGS_NOT_SAVED_FOLDER_SAVED:
+    "The folder is saved, its check is not. Check it again.",
+};
+const refusals: Record<string, string> = {
+  ...NOT_SAVED,
+  CODEX_HOST_TASK_IN_PROGRESS:
+    "Not changed: an agent task is working with your folders. Try again when it has ended.",
+  AUTHORITY_CHANGE_IN_PROGRESS:
+    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+  AUTHORITY_STOP_UNFINISHED:
+    "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
+};
+// Why a folder change was not made, where the window knows.
+export function folderRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused") return null;
+  // The unfinished Stop holds every change of the authority, not of folders only.
+  const told =
+    folderChange.test(result.id) ||
+    (result.code === "AUTHORITY_STOP_UNFINISHED" &&
+      /^settings:(?:computer|host)\./u.test(result.id));
+  return (told && result.code && refusals[result.code]) || null;
+}
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -264,7 +299,7 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
-        // A read of the saved settings answered it.
+        // A read of the saved settings answered it; see answeredByRead.
         !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
@@ -364,6 +399,8 @@ export function setupStepCheck(
   const pageNotReady =
     step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   const refusalCause =
+    folderRefusal(refusal) ??
+    NOT_SAVED[refusal?.code ?? ""] ??
     (pageNotReady
       ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
       : null) ??

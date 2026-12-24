@@ -3,9 +3,12 @@ import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
+import { folderRefusal, NOT_SAVED } from "../../../src/ui/renderer/setup-gate";
 import {
   earlierClientClosed,
   fencesNothing,
+  shownByRead,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -146,10 +149,18 @@ export function actionFeedback(result: Intent): string {
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
-  if (result.code === "SETTINGS_CHANGE_NOT_SAVED")
-    return "This change was not saved. Make it again.";
-  if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
+  if (result.id === STOP_INTENT && result.code === "AUTHORITY_STOP_UNFINISHED")
+    return "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.";
+  const unsaved = NOT_SAVED[result.code ?? ""];
+  if (unsaved) return unsaved;
+  if (result.code === "SETTINGS_WRITE_FAILED")
+    return shownByRead(result)
+      ? "Farol could not confirm that this change was saved. Refresh status to see what is saved."
+      : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
+  if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
+  const kept = folderRefusal(result);
+  if (kept) return kept;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

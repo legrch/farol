@@ -325,6 +325,31 @@ describe("the settings document bridge", () => {
     expect(h.announced()).toBe(1);
   });
 
+  it("reads the settled state, and says where there is none", async () => {
+    const h = harness();
+    await expect(h.documents.settled()).resolves.toBe(false);
+    expect(h.calls).toEqual([]);
+    h.follow();
+    const read = h.documents.settled();
+    const own = h.call("document.next")[1]!;
+    expect(own.body).toMatchObject({ after: "0", settled: true });
+    own.answer({ data: state("3") as unknown as Json });
+    await expect(read).resolves.toBe(true);
+    expect(h.shown).toEqual(["3"]);
+    const busy = h.documents.settled();
+    h.call("document.next")[2]!.answer({
+      status: "unavailable",
+      code: "settings_document_unsettled",
+    });
+    await expect(busy).resolves.toBe(false);
+    const lost = h.documents.settled();
+    h.call("document.next")[3]!.fail(
+      new BridgeError("unknown", "backend_unavailable"),
+    );
+    await expect(lost).resolves.toBe(false);
+    expect(h.documents.state).toBe("running");
+  });
+
   it("ends the wait quietly when the core retires", async () => {
     const h = harness();
     h.follow();

@@ -2,9 +2,10 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
-  GENERAL_WRITE,
+  answeredByRead,
   outcomeUnconfirmed,
   supportExportAdmitted,
+  takesAway,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
@@ -696,25 +697,28 @@ export class WindowController implements RendererFacade {
   }
   async refreshReadback(): Promise<NativeRefreshResult> {
     // Taken before the read: only a write that had ended by then is answered.
-    const write = this.state.intents[GENERAL_WRITE];
-    const receipt = await this.readback.refresh();
-    if (receipt.status === "adopted") this.answerWrite(write);
+    const writes = Object.values(this.state.intents).filter(answeredByRead);
+    // A read may predate a write that is still under way: only a settled one
+    // answers it.
+    const receipt = await this.readback.refresh(writes.length > 0);
+    if (
+      receipt.status === "adopted" &&
+      receipt.settled &&
+      this.state.configuration?.status === "ready"
+    )
+      for (const write of writes) this.answerWrite(write);
     return receipt;
   }
   // A folder check past its bound, which no read can confirm: the saved
   // settings were read after it.
   lapseFolderCheck(intention: string): void {
-    this.answerWrite(this.state.intents[intention]);
+    const write = this.state.intents[intention];
+    if (write && outcomeUnconfirmed(write)) this.answerWrite(write);
   }
-  // The saved settings were read, so an unconfirmed write of them holds nothing
-  // more. Nothing is sent again, and its own outcome stays as recorded.
-  private answerWrite(write: Intent | undefined): void {
-    if (
-      !write ||
-      !outcomeUnconfirmed(write) ||
-      this.state.intents[write.id] !== write
-    )
-      return;
+  // The saved settings were read, so an unconfirmed write of what they show
+  // holds nothing more. Nothing is sent again.
+  private answerWrite(write: Intent): void {
+    if (this.state.intents[write.id] !== write) return;
     this.commands.delete(write.id);
     this.patch(
       intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
@@ -931,6 +935,11 @@ export class WindowController implements RendererFacade {
     }
     const overtaken =
       command.kind === "connector.stop" ? pendingStarts(this.state) : [];
+    // Taking access away is sent again over a lost answer: the latch that
+    // holds what gives access does not hold it.
+    const earlier = this.state.intents[intention];
+    const overUnknown = takesAway(command) && earlier?.state === "unknown";
+    if (overUnknown) this.commands.delete(intention);
     const sent = this.dispatch(
       intention,
       command,
@@ -1177,7 +1186,13 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
-    return sent;
+    if (!overUnknown) return sent;
+    // A refusal is shown as it is and says nothing of the answer that was lost.
+    return sent.then((result) => {
+      if (result.state === "refused")
+        this.patch(intentPatch(this.state, intention, earlier));
+      return result;
+    });
   }
   markDeepTestUnconfirmed(operationId: string): void {
     if (this.disposed) return;
