@@ -2,6 +2,7 @@ import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./single";
+import { limitEndTime } from "../../../src/ui/update-block-message";
 import { BridgeError } from "../bridge/client";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
@@ -134,7 +135,15 @@ const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
     {
       title: "Farol installation is not confirmed",
       message:
-        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise Farol cannot settle this by itself. Keep the app and its saved installation files, and report the code below.",
+        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
+    },
+  ],
+  [
+    "UPDATE_INSTALLER_RECORD_DISK_FULL",
+    {
+      title: "Your disk is full",
+      message:
+        "Farol could not finish recording its installation because the disk is full, so it did not start. Free up some space, then open Farol again.",
     },
   ],
   [
@@ -143,6 +152,22 @@ const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
       title: "Farol can't verify this copy yet",
       message:
         "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
+    },
+  ],
+  [
+    "UPDATE_ADOPTION_RATE_LIMITED",
+    {
+      title: "Farol can't verify this copy yet",
+      message:
+        "GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Wait up to an hour, then open Farol again.",
+    },
+  ],
+  [
+    "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
+    {
+      title: "Farol can't verify this copy",
+      message:
+        "GitHub no longer has this version's release file, so Farol could not check this copy and did not start. Nothing was changed. Download Farol from its releases page.",
     },
   ],
   [
@@ -190,15 +215,36 @@ const BESIDE_AN_UPDATE_CODES = new Set([
   "UPDATE_HELPER_EXIT_UNCONFIRMED",
 ]);
 
+// GitHub's limit is named with the time it ends when the failure carries one.
+function userNotice(code: string, error: unknown): StartupNotice | undefined {
+  const notice = USER_NOTICES.get(code);
+  const retryAt = (error as { retryAt?: unknown } | null | undefined)?.retryAt;
+  if (
+    !notice ||
+    code !== "UPDATE_ADOPTION_RATE_LIMITED" ||
+    typeof retryAt !== "number" ||
+    !Number.isFinite(retryAt)
+  )
+    return notice;
+  return {
+    title: notice.title,
+    message: notice.message.replace(
+      "Wait up to an hour, then open Farol again.",
+      `Open Farol again after ${limitEndTime(retryAt)}.`,
+    ),
+  };
+}
+
 /** The owner's notice for a startup failure, or null beside a running update. */
 export function desktopStartupFailureNotice(
   code: string,
   outcomeUnknown = false,
+  error?: unknown,
 ): StartupNotice | null {
   if (BESIDE_AN_UPDATE_CODES.has(code)) return null;
   const { title, message } = outcomeUnknown
     ? UNCONFIRMED_NOTICE
-    : (USER_NOTICES.get(code) ?? UNLISTED_NOTICE);
+    : (userNotice(code, error) ?? UNLISTED_NOTICE);
   return { title, message: `${message}\n\nCode: ${code}` };
 }
 
@@ -255,7 +301,7 @@ export function desktopStartupFailureReport(
       : environment === "owner-preview"
         ? "Farol Preview"
         : "Farol";
-  const notice = USER_NOTICES.get(code);
+  const notice = userNotice(code, error);
   const outcomeUnknown = outcomeUnconfirmed(error, code);
   const remedy =
     code === "DEV_SECONDARY_DISPLAY_UNAVAILABLE"
@@ -387,6 +433,7 @@ export function terminateDesktopStartup(
     const notice = desktopStartupFailureNotice(
       code,
       outcomeUnconfirmed(error, code),
+      error,
     );
     if (notice && sink.notify) {
       try {

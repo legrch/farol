@@ -28,6 +28,13 @@ test("installer never removes the active app", () => {
   assert.doesNotMatch(source, /\/usr\/bin\/ditto\s+"\$app"\s+"\$installed"/);
   assert.match(source, /"\$backend"\s+run-install-release-swap/);
 });
+// Writing the tree out can take minutes on a slow disk, with nothing to show.
+test("installer says what it does before the placement", () => {
+  assert.match(
+    readFileSync(script, "utf8"),
+    /printf '%s\\n' 'Writing Farol to disk[^\n]*'\n"\$backend" run-install-release-swap/,
+  );
+});
 const python = "/usr/bin/python3";
 const fixtureCode = String.raw`
 import hashlib, json, os, pathlib, stat, struct, sys, zipfile
@@ -353,6 +360,9 @@ test("isolated installation orders checks, native placement and launch without G
     assert.ok(!log.includes("osascript"));
     assert.ok(log.indexOf("ditto-stage") < log.indexOf("native-swap"));
     assert.ok(log.indexOf("native-swap") < log.indexOf("open"));
+    // A new instance: a process still running from this bundle would otherwise
+    // be activated, the proof argument dropped and zero returned.
+    assert.match(log, /^open -n \S*Farol\.app --args /m);
     assert.match(
       readFileSync(
         path.join(root, "Applications/Farol.app/Contents/MacOS/Farol"),
@@ -379,6 +389,13 @@ for (const scenario of ["swap-refused", "swap-unknown"]) {
     isolatedInstall(scenario, (result, root, log) => {
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /native placement refused or unconfirmed/);
+      // The installer decides a repeat under its lock, so an empty slot may be
+      // tried again and an occupied one is opened instead.
+      assert.match(
+        result.stderr,
+        /keep the recovery directory; if \S+Farol\.app exists, open it, and run this command again only if it does not/,
+      );
+      assert.doesNotMatch(result.stderr, /do not repeat/);
       assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
       assert.equal(log.split("native-swap").length - 1, 1);
       assert.doesNotMatch(log, /open/);
@@ -627,7 +644,7 @@ else if (cmd === 'swap') {
 }
 else if (cmd === 'sleep') { if (process.env.SCENARIO === 'early-exit' && fs.existsSync(path.join(root, 'launched'))) fs.rmSync(path.join(root, 'running'), {force:true}); }
 else if (cmd === 'open') {
-  log('open');
+  log('open ' + args.join(' '));
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
   fs.writeFileSync(path.join(root, 'launched'), 'yes');
   fs.writeFileSync(path.join(root, 'running'), 'yes');

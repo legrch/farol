@@ -436,7 +436,7 @@ export function Settings({
                     : "Ready to continue"
                   : gate.state === "pending"
                     ? "Checking…"
-                    : gate.state === "unknown"
+                    : gate.state === "unknown" && gate.action
                       ? "Check the last result"
                       : gate.state === "refused"
                         ? "This step needs attention"

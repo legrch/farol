@@ -15,6 +15,10 @@ import (
 // Timeout bounds one swap. The command creates it when it starts the swap.
 const Timeout = 45 * time.Second
 
+// WriteAheadTimeout bounds writing the staged tree to the disk before the swap
+// starts. It is generous: the tree may be 1 GiB and nothing has moved yet.
+const WriteAheadTimeout = 10 * time.Minute
+
 // Dependencies are the swap's effects.
 type Dependencies struct {
 	Host      client.InstallHost
@@ -38,8 +42,9 @@ type SwapResult struct{}
 
 // Swap makes one placement attempt. Every refusal before the durable pending
 // record leaves nothing to recover. From that record on, a move whose outcome
-// is not known to be no effect stays pending and blocks every later attempt;
-// only a known no-effect failure is recorded as refused.
+// is not known to be no effect stays pending; only a known no-effect failure is
+// recorded as refused. A pending record blocks a later attempt until that one
+// holds the custody lock and sees the slot empty.
 func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error) {
 	host, files := s.dependencies.Host, s.dependencies.Files
 	if err := host.Platform(); err != nil {
@@ -88,7 +93,8 @@ func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error
 		return nil, err
 	}
 	// A fixed custody location survives the per-invocation temporary directory.
-	// An unresolved intent from a previous process blocks every new attempt.
+	// An unresolved intent from a previous process blocks a new attempt while
+	// anything is in the slot.
 	custody, err := files.OpenCustody(account.Custody)
 	if err != nil {
 		return nil, err
@@ -98,13 +104,18 @@ func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error
 	if err != nil {
 		return nil, err
 	}
+	empty := files.EmptySlot(cmd.Installed)
 	if present {
-		if err = installdomain.AdmitPrevious(previous); err != nil {
+		admit := installdomain.AdmitPrevious
+		if empty == nil {
+			admit = installdomain.AdmitOverEmptySlot
+		}
+		if err = admit(previous); err != nil {
 			return nil, err
 		}
 	}
-	if err = files.EmptySlot(cmd.Installed); err != nil {
-		return nil, err
+	if empty != nil {
+		return nil, empty
 	}
 	lease, err := s.dependencies.Profile.Acquire(account.Profile)
 	if err != nil {

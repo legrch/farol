@@ -117,6 +117,8 @@ type UpdatePhaseView =
       blockedBy: string | null;
       notes?: string;
       notice?: UpdateNotice;
+      // The timer installs it with no further choice, in this run.
+      installsByItself?: boolean;
     }>
   | Readonly<{ phase: "applying"; version: string }>
   | Readonly<{
@@ -125,6 +127,8 @@ type UpdatePhaseView =
       recoveryRequired: boolean;
       notice?: UpdateNotice;
       rollbackVersion?: string;
+      // When GitHub's limit ends; nothing is asked of it before then.
+      retryAt?: number;
     }>;
 
 export type UpdateView = UpdatePhaseView &
@@ -137,6 +141,7 @@ type KnownFailure = Readonly<{
   ok: false;
   code: string;
   recoveryRequired?: boolean;
+  retryAt?: number;
 }>;
 export type UpdateHandoff =
   | Readonly<{ status: "accepted" }>
@@ -222,4 +227,7 @@ export type InstalledUpdaterPorts = Readonly<{
   ): Promise<UpdateHandoff>;
   restore(action: "recover" | "rollback"): Promise<UpdateHandoff>;
   publish(view: UpdateView): void;
+  // The window is told when the timer installs a Ready by itself. A caller
+  // that does not ask keeps the view without it.
+  reportsSelfInstall?: boolean;
 }>;

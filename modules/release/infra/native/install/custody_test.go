@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
@@ -166,6 +167,22 @@ func TestCustodyWriteFailures(t *testing.T) {
 			t.Fatalf("current.json written: %v", err)
 		}
 	})
+	// The directory is permanent and every installation uses its own name, so a
+	// temporary left by a failed write would stay for ever.
+	t.Run("flush refused", func(t *testing.T) {
+		c, err := Files{flush: func(*os.File) error { return syscall.ENOSPC }}.OpenCustody(filepath.Join(t.TempDir(), "custody"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		if err := c.Write(id, data); code(err) != "INSTALL_CUSTODY_UNAVAILABLE" {
+			t.Fatalf("error = %v", err)
+		}
+		entries, err := os.ReadDir(c.(*custody).dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "lock" {
+			t.Fatalf("left %v, %v", entries, err)
+		}
+	})
 	t.Run("missing directory", func(t *testing.T) {
 		c := openCustody(t, filepath.Join(t.TempDir(), "custody"))
 		missing := &custody{dir: filepath.Join(c.dir, "missing"), lock: c.lock}
@@ -181,5 +198,29 @@ func TestCustodyWriteFailures(t *testing.T) {
 		if err := c.Write(id, data); code(err) != "INSTALL_CUSTODY_OUTCOME_UNKNOWN" {
 			t.Fatalf("error = %v", err)
 		}
+		if _, err := os.Lstat(filepath.Join(c.dir, "."+id+".tmp")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("temporary remains: %v", err)
+		}
 	})
+}
+
+// The application's startup settles this record in TypeScript and this reader
+// takes it: adoption.test.ts produces exactly these bytes.
+func TestPreviousReadsTheRecordStartupSettles(t *testing.T) {
+	settled, err := os.ReadFile("testdata/installer-custody-record.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "custody")
+	c := openCustody(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "current.json"), settled, 0600); err != nil {
+		t.Fatal(err)
+	}
+	record, present, err := c.Previous()
+	if err != nil || !present {
+		t.Fatalf("present=%t error=%v", present, err)
+	}
+	if err := installdomain.AdmitPrevious(record); err != nil {
+		t.Fatalf("settled record not admitted: %v", err)
+	}
 }

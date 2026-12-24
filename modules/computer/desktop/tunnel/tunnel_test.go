@@ -59,9 +59,10 @@ func (o *owner) Start(context.Context, client.TunnelStart) (*client.TunnelStarte
 	o.call("start")
 	return nil, o.err
 }
-func (o *owner) Stop() error               { o.call("stop"); return o.err }
-func (o *owner) Shutdown() error           { o.call("shutdown"); return o.err }
-func (o *owner) State() client.TunnelState { return o.state }
+func (o *owner) Stop() error                { o.call("stop"); return o.err }
+func (o *owner) Left(context.Context) error { o.call("left"); return o.err }
+func (o *owner) Shutdown() error            { o.call("shutdown"); return o.err }
+func (o *owner) State() client.TunnelState  { return o.state }
 func (o *owner) Ready(context.Context) bool {
 	o.call("ready")
 	return o.ready
