@@ -36,6 +36,7 @@ describe("configuration observed", () => {
       directChatStart: () => null,
       goReadonlyConversation: () => null,
       readonlyAccountCommands: new ReadAccountCommands(),
+      lostChat: { answer: () => null },
       ...overrides,
     } as unknown as ConfigurationObservedPorts;
     return ports;

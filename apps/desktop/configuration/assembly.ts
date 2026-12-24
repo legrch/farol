@@ -172,6 +172,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "deepTestAcknowledgements"
       | "deepTestRequests"
       | "readonlyAccountCommands"
+      | "lostChat"
     > & {
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
@@ -547,6 +548,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       goReadonlyConversation: ports.goReadonlyConversation,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       readonlyAccountCommands: ports.readonlyAccountCommands,
+      lostChat: ports.lostChat,
     }));
   }
   let configurationObservedCache: ReturnType<
