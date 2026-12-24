@@ -256,7 +256,18 @@ func (e *engine) quitsFresh(client tunnel) {
 // and the launch after it resumes as before.
 func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	t.Parallel()
-	fx, e, client := changing(t, false)
+	// As changing sets it up, with the folder checked: without a check no launch
+	// resumes anything, and there would be nothing to keep back.
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	fx.write(t, filepath.Join("home", deafName), "")
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
 	address := fx.runs(t)[0]
 	e.start("computer.authority.change", fx.takeAway(), "take-away")
 	time.Sleep(100 * time.Millisecond)
@@ -275,10 +286,15 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		}
 		return next, value(resumed.Outcome)
 	}
-	for _, clean := range []bool{false, true, true} {
-		next, outcome := launch(clean)
-		if outcome == "started" || len(fx.runs(t)) != 1 || next.connection().Running {
-			t.Fatalf("after a clean run %v the launch connected: %s", clean, outcome)
+	// After the kill nothing is resumed for the unclean run alone; after each
+	// clean one it is the unfinished Stop that refuses.
+	for _, run := range []struct {
+		clean bool
+		want  string
+	}{{false, "skipped"}, {true, "start-refused"}, {true, "start-refused"}} {
+		next, outcome := launch(run.clean)
+		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
+			t.Fatalf("after a clean run %v: %s", run.clean, outcome)
 		}
 		next.quitsFresh(client)
 	}
