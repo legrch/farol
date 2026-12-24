@@ -526,7 +526,7 @@ describe("the Computer MCP entry on a launch file an older version left", () => 
       // The production entry, bundled and placed as the package places it,
       // with the helper the older route read workspaces through beside it.
       await build({
-        entryPoints: [path.resolve("apps/desktop/computer-mcp/main.ts")],
+        entryPoints: [path.resolve("apps/desktop/mcp/main.ts")],
         outfile: at("computer-mcp.cjs"),
         bundle: true,
         platform: "node",

@@ -715,11 +715,6 @@
     },
     {
       "code": "TS_FOLDER_WORD",
-      "file": "apps/desktop/computer-mcp",
-      "detail": "Folder name is not one lowercase word: computer-mcp"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
       "file": "src/pkg/artifact-tree-digest",
       "detail": "Folder name is not one lowercase word: artifact-tree-digest"
     },
@@ -862,11 +857,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/shell-runtime.ts",
       "detail": "File with behavior has no co-located test: shell-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
