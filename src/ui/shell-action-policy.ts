@@ -80,72 +80,6 @@ const BACKGROUND_SOURCES = new Set([
   "verification-completed",
 ]);
 
-export function decideShellAction(
-  provenance: ShellActionProvenance,
-  context: ShellActionContext,
-): ShellActionDecision {
-  // Only a repeat of an id we have already acted on is a proven duplicate.
-  // Two identical actions without ids are two events as far as anyone can
-  // prove, and dropping the second on a timer would be a guess.
-  if (
-    provenance.eventId !== null &&
-    context.handledEventIds.has(provenance.eventId)
-  ) {
-    return IGNORED;
-  }
-
-  // Readiness is always re-read. A stale or background event still carries a
-  // real outcome, and refusing to read it is how a revoked authority would
-  // go unnoticed.
-  const base = { refreshReadiness: true } as const;
-
-  // With no draft to protect, today's behaviour is the right behaviour.
-  if (!context.draftHeld) {
-    return { ...base, navigate: true, offerReturn: false, reason: "no-draft" };
-  }
-
-  if (provenance.source !== null && BACKGROUND_SOURCES.has(provenance.source)) {
-    // An auth window closing never takes the editor, current or not. The
-    // generation only changes what this is called: a close from a window
-    // older than the one being held is worth telling apart in a diagnostic
-    // from the current one, and both keep the draft.
-    const stale =
-      provenance.authWindowGeneration !== null &&
-      context.currentAuthWindowGeneration !== null &&
-      provenance.authWindowGeneration < context.currentAuthWindowGeneration;
-    return {
-      ...base,
-      navigate: false,
-      offerReturn: true,
-      reason: stale ? "stale-auth-window" : "background-publisher",
-    };
-  }
-
-  // Every other publisher is reached from an owner gesture. Their navigation
-  // is honoured, and the draft is kept rather than cleared — going to
-  // Settings is not dismissing an assignment.
-  if (provenance.source !== null) {
-    return {
-      ...base,
-      navigate: true,
-      offerReturn: false,
-      reason: "owner-return",
-    };
-  }
-
-  // The envelope said nothing. It cannot, now that the schema requires a
-  // source, but a parse that ever softened would land here rather than in
-  // the owner branch. Wrongly keeping the editor costs one click on a
-  // control that is right there; wrongly taking it costs work that cannot
-  // be got back.
-  return {
-    ...base,
-    navigate: false,
-    offerReturn: true,
-    reason: "provenance-unknown",
-  };
-}
-
 /**
  * The authority an assignment was composed under.
  *
@@ -174,21 +108,3 @@ export function agentAuthorityUnchanged(
   );
 }
 
-/**
- * Whether a completion may still take the owner to its result.
- *
- * A task admission is awaited: the owner presses New task, and the answer
- * arrives whenever the route is ready. Measured, that was 1.7 s — long
- * enough for the owner to have opened a task menu and started typing an
- * Agent assignment. The handler then closed whatever overlay was open,
- * because it was written as if the surface could not have changed.
- *
- * It may finish what it started. It may not act on a surface the owner
- * changed while it was in flight.
- */
-export function completionMayNavigate(
-  overlayAtDispatch: string,
-  overlayNow: string,
-): boolean {
-  return overlayAtDispatch === overlayNow;
-}
