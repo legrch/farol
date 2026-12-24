@@ -55,9 +55,12 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	fx := newFixture(t)
 	client := fx.standIn(t)
 	e := fx.start(t)
+	// With the folder checked: without a check no launch resumes anything.
+	e.approve(fx.workspace, "write")
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
 	e.push(client, false)
 	e.choose(client)
-	e.publish("publish")
 	e.connects("connect")
 	e.linked("resumed")
 	e.quits(client)
