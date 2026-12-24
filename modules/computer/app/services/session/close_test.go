@@ -60,7 +60,6 @@ func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 		},
 		"no stop restriction":  func(h *harness, _ *CloseCommand) { h.service.restriction = nil },
 		"stop pending":         func(h *harness, _ *CloseCommand) { h.stop.restricted = true },
-		"stop status unknown":  func(h *harness, _ *CloseCommand) { h.stop.statusErr = errors.New("unreadable") },
 		"crossed binding":      func(_ *harness, c *CloseCommand) { c.Binding.RuntimeID = "other" },
 		"no acknowledgement":   func(_ *harness, c *CloseCommand) { c.Acknowledge = nil },
 		"claimed operation ID": func(h *harness, _ *CloseCommand) { h.root.claimErr = errors.New("claimed") },
@@ -264,5 +263,16 @@ func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
 	}
 	if second := h.service.closed.sequence; second == first {
 		t.Fatal("a later Close kept the earlier origin's identity", second)
+	}
+}
+
+// A journal that cannot be read holds no ordinary Close: closing only takes
+// away.
+func TestAnUnreadStopStatusHoldsNoClose(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	h.stop.restricted, h.stop.statusErr = true, errors.New("unreadable")
+	if _, err := h.close("close", nil); err != nil || h.service.current != nil {
+		t.Fatal(err)
 	}
 }

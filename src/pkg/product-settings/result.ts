@@ -13,6 +13,10 @@ export const ProductConfigurationResultSchema = z
       snapshot: ProductConfigurationSnapshotSchema,
       evidence: ProductConfigurationEvidenceSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
+      // Saved, with something after it that was not confirmed or recorded.
+      caveat: z
+        .enum(["CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_SAVED_ACCESS_HELD"])
+        .optional(),
     }),
     z.strictObject({
       ok: z.literal(false),
@@ -23,6 +27,7 @@ export const ProductConfigurationResultSchema = z
         "SETUP_INCOMPLETE",
         "SETTINGS_WRITE_FAILED",
         "SETTINGS_CHANGE_NOT_SAVED",
+        "SETTINGS_SAVED_ACCESS_UNPROVEN",
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_KEY_SAVED",

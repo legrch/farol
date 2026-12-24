@@ -464,7 +464,11 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 		// extends is what a change which gives access is answered.
 		extends []any
 	}{
-		"an unconfirmed Stop": {func(w *world) { w.unconfirmed = true }, unconfirmed},
+		"an unconfirmed Stop":           {func(w *world) { w.unconfirmed = true }, unconfirmed},
+		"a journal that cannot be read": {func(w *world) { w.failures["status"] = true }, unconfirmed},
+		"a journal left unwritable over its stop": {func(w *world) { w.pending, w.failures["status"] = true, true },
+			[]any{Refused, codeStopUnfinished}},
+		"an idle Stop that is not asked": {func(w *world) { w.failures["idle"] = true }, refused},
 		"an unconfirmed Stop over a connector": {func(w *world) {
 			w.unconfirmed, w.running, w.failures["halt"] = true, true, true
 		}, unconfirmed},
@@ -486,7 +490,10 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 				granted(w)
 			}
 			got := apply(t, s, w, text)
-			if got.Status != Done || !got.Applied || w.claimed ||
+			// The success names the stop that nothing confirmed, where the halt
+			// did not confirm one.
+			if got.Status != Done || got.Code != codeUnconfirmed && !(got.Code == "" && got.ConnectorStopped) ||
+				!got.Applied || w.claimed ||
 				slices.Contains(w.asked, "admit") || slices.Contains(w.asked, "begin") {
 				t.Error(name, text, got.Status, got.Code, w.asked)
 			}
@@ -532,12 +539,39 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 			granted(w)
 			got := apply(t, s, w, text)
 			runtime := w.saved.Get("connectors.secureMcp.runtime")
+			if code := map[bool]string{true: codeUnconfirmed}[row.kept]; got.Code != code {
+				t.Error(name, text, got.Code, "want", code)
+			}
 			if got.Status != Done || got.ConnectorStopped != row.stopped || got.SettingsStopped ||
 				(w.saved.Text("connectors.secureMcp.runtime.state") == "outcome_unknown") != row.kept ||
 				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") ||
 				slices.Contains(w.asked, "clear") != row.stopped {
 				t.Error(name, text, got.Status, got.Code, got.ConnectorStopped, runtime, w.asked)
 			}
+		}
+	}
+}
+
+// What the settings owner says of its success is kept, except where a connector
+// that ran was not confirmed stopped: that is what the owner is told then.
+func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
+	const held = "SETTINGS_SAVED_ACCESS_HELD"
+	for name, row := range map[string]struct {
+		given func(*world)
+		code  string
+	}{
+		"nothing ran":          {func(w *world) { w.unconfirmed = true }, held},
+		"stopped":              {func(w *world) { w.running = true }, held},
+		"a stop not confirmed": {func(w *world) { w.running, w.failures["halt"] = true, true }, codeUnconfirmed},
+	} {
+		s, w := open(t)
+		row.given(w)
+		result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, removal),
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone, Code: held}, nil
+			}})
+		if err != nil || result.Status != Done || result.Code != row.code {
+			t.Error(name, result, err)
 		}
 	}
 }

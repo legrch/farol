@@ -114,3 +114,21 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 		t.Fatalf("a lost withdrawal: %v %+v", err, a.Served())
 	}
 }
+
+// Holding asks nothing of the protected store: none is shown served and the
+// root's fence is withdrawn. Without one nothing can be proven.
+func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
+	var cuts int
+	a := &Authority{Cut: func(context.Context) error { cuts++; return nil }}
+	a.serve(peer.Served{Kind: peer.ServedGranted})
+	if err := a.Hold(t.Context()); err != nil || cuts != 1 || a.Served().Kind != peer.ServedNone {
+		t.Fatal(err, cuts, a.Served().Kind)
+	}
+	if err := (&Authority{}).Hold(t.Context()); err == nil {
+		t.Fatal("a hold without a fence reads as proven")
+	}
+	a.Cut = func(context.Context) error { return errors.New("exhausted") }
+	if err := a.Hold(t.Context()); err == nil {
+		t.Fatal("a failed hold reads as proven")
+	}
+}

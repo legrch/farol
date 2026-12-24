@@ -57,11 +57,19 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	return changed, s.unmoved(original)
 }
 
+// errServed joins the failure of a withdrawal after which not even the engine
+// can say that the approval is no longer served.
+var errServed = errors.New("settings: the approval may still be served")
+
 // withdraw stops serving the approval and shows that: none is served in any
 // state from here on, whether or not a publication follows, and also where the
-// call failed, since it may have taken effect.
+// call failed, since it may have taken effect. Where it failed for anything but
+// a Stop, the engine holds by itself.
 func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	publisher, err := s.authority.Withdraw(ctx)
+	if err != nil && !refusedByStop(err) && s.authority.Hold(context.WithoutCancel(ctx)) != nil {
+		err = errors.Join(err, errServed)
+	}
 	s.mu.lock()
 	s.mark()
 	s.mu.unlock()
@@ -121,6 +129,14 @@ func (s *Service) distrust(err error) {
 	s.cut = &cut{err: err}
 }
 
+// doubt keeps the failure of a withdrawal. It takes away only, so the writer
+// goes on: it saves what takes access away and serves nothing.
+func (s *Service) doubt(err error) {
+	if s.deps.Delivery && s.doubted == nil {
+		s.doubted = err
+	}
+}
+
 // PublishCommand serves the approval of the document as it stands.
 type PublishCommand struct{}
 
@@ -141,7 +157,7 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 // serve is Publish over a readable document, for a caller that holds the turn.
 func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
-	if current == nil || s.lost() || s.authority == nil {
+	if current == nil || s.lost() || s.doubted != nil || s.authority == nil {
 		return s.refused(codeUnavailable)
 	}
 	if !s.covered(s.floored(current)) {
@@ -166,8 +182,12 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		}
 	}
 	if err != nil {
-		// A serving call may have taken effect: it is not made again.
-		if s.deps.Delivery {
+		// A serving call may have taken effect: it is not made again. A failed
+		// publication fences the writer too, as it may serve.
+		switch {
+		case publisher == nil:
+			s.doubt(err)
+		case s.deps.Delivery:
 			s.distrust(err)
 		}
 		return s.unknown(codeUnavailable)
@@ -176,6 +196,12 @@ func (s *Service) serve(ctx context.Context) Outcome {
 	s.mark()
 	s.mu.unlock()
 	return s.done()
+}
+
+// takes reports a candidate that takes something away from before and gives
+// nothing new.
+func takes(before, candidate *document.Object) bool {
+	return settings.Covers(before, candidate) && !settings.Covers(candidate, before)
 }
 
 // commit is the one order of a write: the change, every invalidation, the
@@ -203,8 +229,11 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
-	// unpublished: the file is saved while a Stop restricts.
+	// unpublished: the file is saved while a Stop restricts, or over a
+	// withdrawal that failed.
 	var unpublished bool
+	// held: that withdrawal failed, and is what the answer says.
+	var held string
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
@@ -246,7 +275,11 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		if (changed || s.confirms(ctx)) && s.authority != nil {
-			publisher, err = s.withdraw(ctx)
+			// A withdrawal that failed is not asked again.
+			calling := s.doubted == nil
+			if err = s.doubted; calling {
+				publisher, err = s.withdraw(ctx)
+			}
 			switch {
 			case err == nil:
 				s.withdrawn = true
@@ -259,11 +292,27 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 					return err
 				}
 				publisher, unpublished = nil, true
-			default:
-				attempted = true
-				if s.deps.Delivery {
-					s.distrust(err)
+			case takes(before, candidate):
+				// What only takes away is saved whatever the withdrawal came
+				// to, unpublished, and nothing is published before the owner
+				// writes again.
+				s.doubt(err)
+				s.keep(before, candidate)
+				s.mu.lock()
+				s.heldBack = true
+				s.mu.unlock()
+				held = codeHeld
+				if errors.Is(err, errServed) {
+					// The old access may be served: a failure from here on
+					// does not read as one that changed nothing.
+					held, attempted = codeServed, true
+				} else {
+					s.withdrawn = true
 				}
+				publisher, unpublished = nil, true
+			default:
+				attempted = calling
+				s.doubt(err)
 				return err
 			}
 		}
@@ -308,8 +357,17 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		}
 		return settle(saved)
 	}()
-	if err == nil {
+	saved := func() Outcome {
+		switch held {
+		case codeServed:
+			return s.unknown(held)
+		case codeHeld:
+			return s.outcome(Done, held)
+		}
 		return s.done()
+	}
+	if err == nil {
+		return saved()
 	}
 	failed := func(code string) Outcome {
 		if attempted {
@@ -350,7 +408,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	// that withdrew authority keeps the stricter rule.
 	if w.adopt && reading && publisher == nil && reloaded != nil && document.Same(reloaded, candidate) {
 		if publish(reloaded) == nil && settle(reloaded) == nil {
-			return s.done()
+			return saved()
 		}
 		if s.lost() {
 			s.lose()

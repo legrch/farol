@@ -76,7 +76,7 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 
 // Under an original stop nothing is withdrawn and nothing is sent.
 func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
-	for _, answer := range []string{"restricted", "fail"} {
+	for _, answer := range []string{"restricted"} {
 		w, s := newWorld(t, "stopped")
 		var refused Outcome
 		w.hooks["open"] = func() {
@@ -93,7 +93,7 @@ func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 }
 
 // Where no change is under way, waiting ends nothing: the owner is told so. A
-// Quit and a journal that cannot be read are answered as before.
+// Quit is answered as before.
 func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing.T) {
 	for name, row := range map[string]struct {
 		journal string
@@ -101,12 +101,9 @@ func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing
 		held    bool
 		code    connector.Refusal
 	}{
-		"the owner":                 {"restricted", StopCommand{Owner: true}, false, codeStopUnfinished},
-		"a change under way":        {"restricted", StopCommand{Owner: true}, true, connector.RefusedStopUnconfirmed},
-		"a Quit":                    {"restricted", StopCommand{}, false, connector.RefusedStopUnconfirmed},
-		"an unreadable journal":     {"fail", StopCommand{Owner: true}, false, connector.RefusedStopUnconfirmed},
-		"a journal left unwritable": {"poisoned", StopCommand{Owner: true}, false, codeStopUnfinished},
-		"a Quit over it":            {"poisoned", StopCommand{}, false, connector.RefusedStopUnconfirmed},
+		"the owner":          {"restricted", StopCommand{Owner: true}, false, codeStopUnfinished},
+		"a change under way": {"restricted", StopCommand{Owner: true}, true, connector.RefusedStopUnconfirmed},
+		"a Quit":             {"restricted", StopCommand{}, false, connector.RefusedStopUnconfirmed},
 	} {
 		w, s := connected(t)
 		w.answers["original-stop"], w.reserved = row.journal, row.held
@@ -129,9 +126,25 @@ func TestTheStopGoesOnWhereTheChangeEndedMeanwhile(t *testing.T) {
 	}
 }
 
-// A journal that can no longer be read after a start was withdrawn leaves an
-// unknown Stop, not a refused one: something did happen.
-func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {
+// What cannot be read forbids no Stop, the owner's or Quit's, also where the
+// journal last knew of an original stop: what runs is stopped and closed, and a
+// close that the dead store does not take leaves the Stop unconfirmed.
+func TestAJournalThatCannotBeReadHoldsNoStop(t *testing.T) {
+	for _, journal := range []string{"fail", "poisoned"} {
+		for _, owner := range []bool{true, false} {
+			w, s := connected(t)
+			w.answers["original-stop"], w.answers["close-session"] = journal, "fail"
+			unconfirmedStop(t, journal, stop(t, s, context.Background(), StopCommand{Owner: owner}))
+			if w.running || !w.called("begin-stop") || !w.called("close-session") {
+				t.Fatal(journal, owner, w.running, w.calls())
+			}
+		}
+	}
+}
+
+// A journal that can no longer be read after a start was withdrawn holds the
+// Stop back no more than one that never could.
+func TestAJournalLostAfterTheWithdrawalStillHalts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		var stopped <-chan Outcome
@@ -143,9 +156,8 @@ func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {
 		}
 		run(t, s, StartCommand{})
 		outcome := <-stopped
-		unconfirmedStop(t, "a lost journal", outcome)
-		if w.called("begin-stop") || w.called("close-session") {
-			t.Fatal(w.calls())
+		if outcome.Status != Done || !w.called("begin-stop") || !w.called("close-session") {
+			t.Fatal(outcome.Status, outcome.Code, w.calls())
 		}
 	})
 }
@@ -460,18 +472,15 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		{"tunnel-stop", false, failed(whole[:6])},
 		{"close-session", false, failed(whole[:6])},
 		{"confirm-stop", false, failed(whole)},
-		{"original-stop", false, whole[:1]},
+		{"original-stop", true, whole},
 	} {
 		w, s := newWorld(t, "ready")
 		if c.fails != "" {
 			w.answers[c.fails] = "fail"
 		}
-		// A ledger that restricts, or cannot be read, leaves everything untouched.
 		want := haltUnconfirmed
 		if c.stopped {
 			want = haltConfirmed
-		} else if c.fails == "original-stop" {
-			want = haltUntouched
 		}
 		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
 			t.Fatal(c.fails, end, w.calls())

@@ -134,6 +134,18 @@ export function connectorVerificationInFlight(
 
 const KEY_NOT_SAVED =
   "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
+const KEY_SAVED_NOT_CONNECTED =
+  "The key is saved on this Mac, but Farol could not use it and the connection did not start. Check this account’s key storage, then connect again.";
+
+// What a failed key store means. Only a key change saves a key, and its receipt
+// says where it did; every other command reads the saved one.
+function storeFailure(intent: Intent) {
+  return /^settings:connector\.(?:save-and-connect|configure):/u.test(
+    intent.id,
+  ) && intent.connectorSetup?.credentials !== "saved"
+    ? KEY_NOT_SAVED
+    : KEY_SAVED_NOT_CONNECTED;
+}
 
 // The last key entered, where it was refused: the fence it left standing asks
 // for a key again and would otherwise never say so.
@@ -151,7 +163,7 @@ function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
 function keyRefusal(last: Intent | null) {
   if (!last) return "";
   return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
-    ? `${KEY_NOT_SAVED} `
+    ? `${storeFailure(last)} `
     : last.code === "CONNECTOR_ALREADY_RUNNING" &&
         last.connectorSetup?.credentials === "refused"
       ? "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac. "
@@ -252,6 +264,24 @@ const SAID_ON_EVERY_STEP: readonly {
     said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
   },
 ];
+// What a change that was saved still has to say: something after it was not
+// confirmed or not recorded. Told as the rows above are, over anything else the
+// step says.
+const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
+  CONNECTOR_STOP_UNCONFIRMED:
+    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+  SETTINGS_SAVED_ACCESS_HELD:
+    "Saved. Farol stopped serving the earlier access but could not record that. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  SETTINGS_SAVED_ACCESS_UNPROVEN:
+    "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
+};
+export function savedCaveat(result: Intent | null | undefined): string | null {
+  // Unproven access is no success; the others are told of one.
+  const state =
+    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ? "unknown" : "applied";
+  if (result?.state !== state) return null;
+  return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
+}
 export function everyStepRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -469,6 +499,8 @@ export function setupStepCheck(
     step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   // Before other refusals of this step and over a result that is still unknown.
   const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
+  const caveated = intents.filter(savedCaveat);
+  const caveat = savedCaveat(caveated[0]);
   const refusalCause =
     always ??
     (pageNotReady
@@ -484,7 +516,7 @@ export function setupStepCheck(
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
         : refusal?.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
-          ? KEY_NOT_SAVED
+          ? storeFailure(refusal)
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
             : confirmed && !blockingRefusal
@@ -594,18 +626,19 @@ export function setupStepCheck(
       : state === "refused" || (state === "success" && refusals.length > 0)
         ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
         : [];
-  const cause = state === "success" ? said : (always ?? waited ?? said);
+  const cause =
+    state === "success" ? said : (always ?? caveat ?? waited ?? said);
   return {
     state,
     allowed: state === "success",
-    failures: behind.map(
+    failures: [...behind, ...(state === "success" ? caveated : [])].map(
       (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
     ),
     cause,
     actionError:
-      state === "success" && refusals.length > 0
+      state === "success" && (caveat || refusals.length > 0)
         ? {
-            cause: refusalCause,
+            cause: caveat ?? refusalCause,
             action: refusalAction,
           }
         : null,

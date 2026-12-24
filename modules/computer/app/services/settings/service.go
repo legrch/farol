@@ -30,11 +30,15 @@ const (
 
 // The codes of the answers, as the desktop has always spelled them.
 const (
-	codeUnavailable   = "SETTINGS_UNAVAILABLE"
-	codeInvalid       = "SETTINGS_INPUT_INVALID"
-	codeIncomplete    = "SETUP_INCOMPLETE"
-	codeAuthority     = "AUTHORITY_CHANGE_IN_PROGRESS"
-	codeWriteFailed   = "SETTINGS_WRITE_FAILED"
+	codeUnavailable = "SETTINGS_UNAVAILABLE"
+	codeInvalid     = "SETTINGS_INPUT_INVALID"
+	codeIncomplete  = "SETUP_INCOMPLETE"
+	codeAuthority   = "AUTHORITY_CHANGE_IN_PROGRESS"
+	codeWriteFailed = "SETTINGS_WRITE_FAILED"
+	// What a saved write which only takes away says where the withdrawal before
+	// it failed: the engine serves nothing, or cannot say even that.
+	codeHeld          = "SETTINGS_SAVED_ACCESS_HELD"
+	codeServed        = "SETTINGS_SAVED_ACCESS_UNPROVEN"
 	codeReadFailed    = "SETTINGS_READ_FAILED"
 	codeUncertain     = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
 	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
@@ -150,6 +154,10 @@ type Service struct {
 	// document held is then only what is shown.
 	unread bool
 	cut    *cut
+	// doubted is the failure of a withdrawal that the protected state may or
+	// may not hold. No serving call is made after it; the engine's own hold
+	// stands, and what only takes away is still saved.
+	doubted error
 }
 
 // cut is the one withdrawal a fence makes, with its answer.

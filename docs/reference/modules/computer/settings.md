@@ -302,7 +302,21 @@ closed.
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
 that a pending original Stop refused, which its refusal names, is no such
-failure. A
+failure.
+
+Where the withdrawal itself fails, the engine stops serving by itself: it
+withdraws the root's fence in memory, with nothing read or written
+(`DocumentAuthority.Hold`). A write that only takes away (the document before it
+`domain/settings.Covers` it and not the other way) is then saved all the same,
+unpublished, and held back until the owner writes. It answers done with
+`SETTINGS_SAVED_ACCESS_HELD`, which the window says on every step: the earlier
+access is no longer served, but Farol could not record that. Where not even the
+engine can say so, it answers unknown `SETTINGS_SAVED_ACCESS_UNPROVEN`. A write
+that gives access, or takes nothing away, is refused and writes nothing. The
+writer is not fenced by a failed withdrawal: it saves every later write that
+only takes away, asks the authority for nothing more in this core's life and
+refuses each other write that would have asked it. A failed
+publication still fences it, since it may serve. A
 Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:

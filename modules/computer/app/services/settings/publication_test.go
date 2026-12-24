@@ -50,7 +50,7 @@ func TestWhatIsRefusedAndWhatIsUnknown(t *testing.T) {
 		"tasks unreadable":       {func(w *world) { w.tasks, w.moved = errPort, false }, Done, "withdraw save publish"},
 		"after the replacement":  {func(w *world) { w.submit = errPort }, Unknown, "withdraw save"},
 		"readback":               {func(w *world) { w.loads = 1 }, Unknown, "withdraw save"},
-		"withdrawal":             {func(w *world) { w.withdraw = errPort }, Unknown, "withdraw"},
+		"withdrawal":             {func(w *world) { w.withdraw = errPort }, Done, "withdraw hold save"},
 		"publication":            {func(w *world) { w.publish = errPort }, Unknown, "withdraw save publish"},
 	} {
 		s, w := open(t, verified(t))
@@ -216,7 +216,7 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 		}},
 		"a change whose withdrawal failed": {true, func(t *testing.T, s *Service, w *world) {
 			w.withdraw = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "SETTINGS_SAVED_ACCESS_HELD")
 		}},
 		"a publication whose withdrawal failed": {true, func(t *testing.T, s *Service, w *world) {
 			w.withdraw = errPort
@@ -593,7 +593,7 @@ func TestWhatLeavesNoApprovalOwed(t *testing.T) {
 		"a withdrawal that failed": func(t *testing.T, s *Service, w *world) {
 			s.deps.Delivery = false
 			w.withdraw = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "SETTINGS_SAVED_ACCESS_HELD")
 			w.withdraw = nil
 		},
 		"a lost writer": func(t *testing.T, s *Service, w *world) {
@@ -1097,5 +1097,90 @@ func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if !w.served || !document.Same(w.published, w.file) {
 		t.Fatal("what the owner confirmed stays unpublished", w.order())
+	}
+}
+
+// failedWithdrawal is a writer whose store takes no withdrawal.
+func failedWithdrawal(t *testing.T) (*Service, *world) {
+	s, w := open(t, verified(t))
+	w.served, w.withdraw, w.asked = true, errPort, nil
+	return s, w
+}
+
+// What takes access away is saved whatever the withdrawal came to: the engine
+// stops serving by itself, the answer says that it was not recorded, and nothing
+// is published again before the owner writes.
+func TestAReductionIsSavedWhereTheWithdrawalFails(t *testing.T) {
+	s, w := failedWithdrawal(t)
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "SETTINGS_SAVED_ACCESS_HELD")
+	if order := w.order(); order != "withdraw hold save" || !excludes(w.file) || w.served || w.fenced.Load() {
+		t.Fatal(order, excludes(w.file), w.served, w.fenced.Load())
+	}
+	// Nothing is asked of the authority again, also where it would now answer.
+	w.withdraw = nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused {
+		t.Fatal(got, err)
+	}
+	if order := w.order(); order != "" || w.served {
+		t.Fatal(order, w.served)
+	}
+	// A further reduction is saved as the first, a widening is not.
+	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	if order := w.order(); order != "" || !excludes(w.file) {
+		t.Fatal(order)
+	}
+}
+
+// Where not even the engine can say that it stopped serving, that is the answer.
+func TestAHoldThatCannotBeProvenIsSaid(t *testing.T) {
+	s, w := failedWithdrawal(t)
+	w.hold = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_SAVED_ACCESS_UNPROVEN")
+	if order := w.order(); order != "withdraw hold save" || !excludes(w.file) {
+		t.Fatal(order, excludes(w.file))
+	}
+}
+
+// A reduction that the file does not take is not saved, and stays held.
+func TestAReductionThatIsNotWrittenStaysHeld(t *testing.T) {
+	s, w := failedWithdrawal(t)
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	if w.served || w.fenced.Load() {
+		t.Fatal(w.served, w.fenced.Load())
+	}
+	w.save, w.withdraw, w.asked = nil, nil, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if order := w.order(); order != "" || w.served {
+		t.Fatal(order, w.served)
+	}
+}
+
+// A widening is refused as before, and nothing old is served meanwhile. It does
+// not cost the owner the reductions after it.
+func TestAWideningWhoseWithdrawalFailsWritesNothing(t *testing.T) {
+	s, w := failedWithdrawal(t)
+	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, "SETTINGS_WRITE_FAILED")
+	if order := w.order(); order != "withdraw hold" || w.served {
+		t.Fatal(order, w.served)
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "SETTINGS_SAVED_ACCESS_HELD")
+	if order := w.order(); order != "save" || !excludes(w.file) {
+		t.Fatal(order)
+	}
+}
+
+// A write which takes nothing away is no reduction: over a failed withdrawal it
+// is refused as one that gives access.
+func TestAWriteThatTakesNothingIsNotSavedOverAFailedWithdrawal(t *testing.T) {
+	s, w := failedWithdrawal(t)
+	w.moved = true
+	rename := func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("general.openAtLaunch", "computer"), nil
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: rename}), Unknown, "SETTINGS_WRITE_FAILED")
+	if order := w.order(); order != "withdraw hold" || w.served {
+		t.Fatal(order, w.served)
 	}
 }

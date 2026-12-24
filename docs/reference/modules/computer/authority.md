@@ -63,9 +63,12 @@ Where Go differs, on purpose:
 
 Removing a folder, making one read only and turning commands off only take
 access away. The settings owner withdraws the approval before it writes, so such
-a change waits for no stop that cannot be confirmed: over an unconfirmed Stop,
-an effect without a known end or a saved outcome that is not known it is
-applied all the same. A connector that runs is stopped by the ordinary halt, as
+a change waits for no stop that cannot be confirmed and for nothing that cannot
+be read: over an unconfirmed Stop, a Stop marker or a stop journal that cannot
+be read, an effect without a known end or a saved outcome that is not known it is
+applied all the same. Its success then carries `CONNECTOR_STOP_UNCONFIRMED`, and
+the window says that the change is saved and the stop is not confirmed. A change
+that gives access is refused over each of these, as before. A connector that runs is stopped by the ordinary halt, as
 a Stop stops it, and not by a drain: no original stop is journaled, so nothing
 is left to finish where the halt is not confirmed, and the next such change is
 not held by this one. Where nothing confirmed the stop, the write is told so

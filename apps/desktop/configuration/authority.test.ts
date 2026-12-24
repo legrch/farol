@@ -22,6 +22,12 @@ describe("the owner's commands over the authority", () => {
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
     ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", undefined, "SETTINGS_WRITE_FAILED"],
+    // Saved, and the earlier access may be served: its own word.
+    [
+      "unknown",
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+    ],
     // Withdrawn after its stop was admitted: that is no plain busy.
     ["unknown", "AUTHORITY_CHANGE_IN_PROGRESS", "SETTINGS_WRITE_FAILED"],
     ["unknown", "SETTINGS_UNAVAILABLE", "SETTINGS_WRITE_FAILED"],
@@ -54,6 +60,31 @@ describe("the owner's commands over the authority", () => {
         answer,
       }),
     ).toBe("WORKSPACE_NOT_FOUND");
+  });
+
+  // A success keeps what was not confirmed or recorded after the write.
+  it.each([
+    ["CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
+    ["SETTINGS_SAVED_ACCESS_HELD", "SETTINGS_SAVED_ACCESS_HELD"],
+    ["SOMETHING_ELSE", undefined],
+    [undefined, undefined],
+  ])("show a done %s", async (code, caveat) => {
+    const commands = createAuthorityCommands({
+      configuration: () =>
+        ({
+          snapshot: () => ({ status: "error", error: "SETTINGS_CORRUPT" }),
+        }) as never,
+      configurationFailure: failure,
+      authority: {
+        change: async (): Promise<AuthorityReply> => ({ status: "done", code }),
+      },
+    });
+    const result = await commands.change(
+      { kind: "computer.rename", name: "a" } as AuthorityCommand,
+      "rename",
+      { name: "a" },
+    );
+    expect(result.ok && result.caveat).toBe(caveat);
   });
 
   it("ask one change of the document as the command's own", async () => {

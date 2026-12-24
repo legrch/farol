@@ -677,6 +677,45 @@ describe("Setup Folders page", () => {
     },
   );
 
+  // Saved, with something after it that was not confirmed: the folder page says
+  // it, whatever its step shows.
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (["confirmed", "unconfirmed"] as const).flatMap((step) =>
+        (
+          [
+            [
+              "CONNECTOR_STOP_UNCONFIRMED",
+              "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+            ],
+            [
+              "SETTINGS_SAVED_ACCESS_HELD",
+              "Saved. Farol stopped serving the earlier access but could not record that.",
+            ],
+          ] as const
+        ).map(([code, said]) => [change_, step, code, said] as const),
+      ),
+    ),
+  )(
+    "says what a saved %s on a %s folder step left open (%s)",
+    async (change_, step, code, said) => {
+      const value = reducible();
+      if (step === "unconfirmed")
+        value.computer.workspaces[0]!.accessCheck = null;
+      const h = await folders(value);
+      h.reply(async () => ({
+        ok: true,
+        caveat: code,
+        snapshot: h.configuration(),
+      }));
+      if (change_ === "read only") await change(controls(h).readOnly, "read");
+      else await h.click("Remove scratch");
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({
