@@ -7,8 +7,9 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // Name is the exact first argument that selects the command.
@@ -41,8 +42,8 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 // read pair and invalid Shell metadata. Descriptor 3 is read only after every
 // flag check and only when asked for. A server failure exits 1 with its error;
 // a finished server exits 0. Stdout belongs to the server.
-func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return serve(dependencies, shellDescriptor, args, in, out, diagnostics)
 	}}
 }
@@ -114,7 +115,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	// The desktop may be gone with both ends of its pipe. A reply or the
 	// diagnostic line then fails as a write and does not end the process before
 	// serve has saved and closed what it owns.
-	defer cli.BrokenPipeIsAnError()()
+	defer pipe.BrokenPipeIsAnError()()
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1

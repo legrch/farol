@@ -11,7 +11,7 @@ import (
 
 	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 )
 
 // The exact first arguments that select the commands. They are flat,
@@ -48,8 +48,8 @@ const (
 )
 
 // NewClosed returns the run-closed-release-helper command.
-func NewClosed(dependencies Dependencies) cli.Command {
-	return cli.Command{Name: ClosedName, Run: run(ClosedName, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
+func NewClosed(dependencies Dependencies) command.Command {
+	return command.Command{Name: ClosedName, Run: run(ClosedName, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
 		result, err := dependencies.Closed(ctx, updaterapp.ClosedCommand{Until: until})
 		if err != nil || result == nil {
 			return updaterdomain.Outcome{}, false
@@ -59,8 +59,8 @@ func NewClosed(dependencies Dependencies) cli.Command {
 }
 
 // NewLive returns the run-live-release-helper command.
-func NewLive(dependencies Dependencies) cli.Command {
-	return cli.Command{Name: LiveName, Run: run(LiveName, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
+func NewLive(dependencies Dependencies) command.Command {
+	return command.Command{Name: LiveName, Run: run(LiveName, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
 		result, err := dependencies.Live(ctx, updaterapp.LiveCommand{Until: until})
 		if err != nil || result == nil {
 			return updaterdomain.Outcome{}, false

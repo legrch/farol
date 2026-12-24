@@ -21,7 +21,7 @@ const sharedCalls = 8
 
 // readAhead bounds the calls that wait for their turn on a connection with an
 // Ahead method, which is found behind them. Its client leaves no more than this
-// many unanswered (apps/desktop/bridge/connector.ts).
+// many unanswered.
 const readAhead = 32
 
 // arrival is one request as it was admitted, or why no more is read.

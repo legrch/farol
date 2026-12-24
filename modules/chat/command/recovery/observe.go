@@ -11,8 +11,9 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // ObserveName is the exact first argument of the preserved-profile
@@ -20,8 +21,8 @@ import (
 const ObserveName = "observe-preserved-profile"
 
 // NewObserve returns the observe-preserved-profile command; see RunObserve.
-func NewObserve(d Dependencies) cli.Command {
-	return cli.Command{Name: ObserveName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewObserve(d Dependencies) command.Command {
+	return command.Command{Name: ObserveName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunObserve(d, args, in, out, diagnostics)
 	}}
 }
@@ -58,7 +59,7 @@ func inspectPreserved(d Dependencies, args []string, in io.Reader, out, diagnost
 			fmt.Fprintln(diagnostics, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED")
 		}
 	}()
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok || !(profile.ValidPath(binding.Root) && recovery.DevRoot(binding.Root)) {
 		return 2
 	}
@@ -68,7 +69,7 @@ func inspectPreserved(d Dependencies, args []string, in io.Reader, out, diagnost
 	if err != nil {
 		return 1
 	}
-	input, output, closeStreams, err := cli.DeadlineStreams(in, out)
+	input, output, closeStreams, err := pipe.DeadlineStreams(in, out)
 	if err != nil {
 		return 2
 	}

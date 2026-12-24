@@ -10,7 +10,8 @@ import (
 	"fmt"
 	"github.com/legrch/farol/modules/release/app/ports/store"
 	slotapp "github.com/legrch/farol/modules/release/app/services/slot"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"io"
 	"os"
 	"syscall"
@@ -47,8 +48,8 @@ type Dependencies[P store.SlotBindingPublisher] struct {
 // publication and the complete SLOT_BINDING_OK line; an unknown publication, a
 // short line or a failed directory close exits 75 and never permits replay;
 // every other refusal exits 70. Standard input is not used.
-func New[P store.SlotBindingPublisher](dependencies Dependencies[P]) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func New[P store.SlotBindingPublisher](dependencies Dependencies[P]) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return publish(dependencies, args, inputDescriptor, directoryDescriptor, time.Now().Add(budget), out, diagnostics)
 	}}
 }
@@ -68,7 +69,7 @@ func publish[P store.SlotBindingPublisher](dependencies Dependencies[P], args []
 	syscall.CloseOnExec(directoryFD)
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
-	data, readErr := cli.ReadPipe(inputFD, "farol-slot-binding-input", deadline, maximum)
+	data, readErr := pipe.ReadPipe(inputFD, "farol-slot-binding-input", deadline, maximum)
 	code := 70
 	if readErr == nil {
 		publisher, err := dependencies.Open(directory)

@@ -234,7 +234,8 @@
       "release",
       "task",
       "transport"
-    ]
+    ],
+    "GO_TRANSPORT_ROOT": []
   },
   "exceptions": [],
   "baseline": [
@@ -1112,6 +1113,11 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/computer/infra/process/watchdogownedtreenative_test.go",
       "detail": "No watchdogownedtreenative.go beside this test"
+    },
+    {
+      "code": "GO_TRANSPORT_ROOT",
+      "file": "transport",
+      "detail": "Inbound adapters live in modules, shared mechanics in kits"
     }
   ]
 }

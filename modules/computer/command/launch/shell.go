@@ -4,7 +4,7 @@ import (
 	"time"
 
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 // failure is the same settled refusal and discloses no cause.
 func shell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, launch Launch[R, S]) (S, error) {
 	var none S
-	pipe, err := cli.Claim(descriptor, "farol-shell-launch")
+	pipe, err := pipe.Claim(descriptor, "farol-shell-launch")
 	if err != nil {
 		return none, shellRefusal()
 	}

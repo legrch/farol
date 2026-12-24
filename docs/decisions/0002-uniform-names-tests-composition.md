@@ -282,7 +282,6 @@ request, each for the package or file that needs it:
 | `wait`                                       | `release/app/services/wait`                                                                                                                    |
 | `activation`                                 | `computer/app/capabilities/activation`                                                                                                         |
 | `chat`, `computer`                           | `boot/chat.go`, `boot/computer.go` (decision 3)                                                                                                |
-| `cli`                                        | `transport/cli`                                                                                                                                |
 | `delegation`                                 | `task/app/services/delegation`                                                                                                                 |
 | `install`                                    | `release/infra/native/install`                                                                                                                 |
 | `ledger`                                     | `computer/app/capabilities/ledger`                                                                                                             |
@@ -311,12 +310,18 @@ the catch-alls `value`, `controller`, `adapter`, `shape`, `group` and `links`,
 as `errors`, and the platform or placeholder names `darwin`, `linux`, `unix` and
 `other`. Any further word is admitted only in review.
 
-`transport/cli` is the shared command-line mechanism (master plan B03, B39).
-Boot may import it. It imports only kits, the standard library and the kernel
-domain: any other import, including a third-party module, is
-`GO_TRANSPORT_DEPENDENCY`. No module, contract, adapter or kit may import it.
-[ADR-0003](0003-command-adapters.md) replaces the sentence "No module, contract,
-adapter or kit may import it" for module command adapters, which may import it.
+The shared command-line mechanism is two kits: `pkg/command`, the table of
+modes, and `pkg/pipe`, the inherited streams of a one-shot command. They import
+only other kits, the standard library and the kernel domain: any other import,
+including a third-party module, is `GO_KIT_DEPENDENCY`. Only `boot` and module
+command adapters ([ADR-0003](0003-command-adapters.md)) import them.
+
+`envelope`, `server` and `socket` are the names of the framed kits: the envelope
+of a desktop call, its framed server and the private socket. They import no
+module, no `boot` and, of the generated wire, only the envelope; a module's name
+in a text of theirs is `GO_KIT_NAMES_MODULE`. The code they are for still stands
+in `transport/desktop`. That folder only gets smaller: `GO_TRANSPORT_ROOT` holds
+one row for it, and refuses a `transport` under `apps/engine`.
 
 Package names that shadow a Go predeclared identifier or a standard-library
 package, such as `error` or `json`, are discouraged even though the shared word
@@ -359,6 +364,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                            |
 | `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                        |
 | `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                   |
+| `GO_TRANSPORT_ROOT`       | A folder of transports at the root or under `apps/engine`.                                                          |
 
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its
 top-level directory (`boot`, `cmd`, `gen`, `pkg`, `transport`). The
