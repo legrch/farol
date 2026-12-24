@@ -174,6 +174,8 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A
   ChatGPT page that runs longer leaves the engine stopped, for the owner to start.
+  A Ping does not wait for its receipt any longer: only the lost engine could
+  have had it, so the Ping ends not confirmed and holds nothing up.
 
 The ChatGPT page and the window are not opened again, nor is a Route B runtime
 that is open; one that startup could not open over the lost engine is opened. A

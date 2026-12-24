@@ -201,6 +201,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
           }),
   };
   const core = {
+    backendAvailable: true,
     observeComputerConnectorVerification: vi.fn(async () =>
       phase === "verified" ? retained : proof,
     ),

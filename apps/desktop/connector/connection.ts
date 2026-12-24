@@ -68,7 +68,11 @@ export type ConnectionCheckBrowser = Readonly<{
 type GoOwner = Pick<
   ConnectionCheckBridge,
   "claim" | "prepare" | "advance" | "observe"
->;
+> &
+  Readonly<{
+    /** This engine is gone, and with it every receipt it could still have. */
+    lost(): boolean;
+  }>;
 /** How long Ping keeps waiting for the model's connector call after the prompt
  * was sent, counted from the dispatch. */
 export const CONNECTION_CHECK_RECEIPT_WAIT_MS = 90_000;
@@ -346,6 +350,9 @@ export async function runExplicitConnectionCheck(
       }
       if (!authorized || rpcUncertain) return unknown();
     }
+    // The next engine has no receipt of this check, and it is not started
+    // before the check's admissions are given back.
+    if (go.lost()) return unknown();
     // A failed read is "not yet", never an end: only the final state decides.
     // A lost browser acknowledgement is the same case: only the exact original
     // Go receipt confirms, and the browser is never activated a second time.

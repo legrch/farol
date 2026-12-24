@@ -124,6 +124,7 @@ function build(mode: "pending" | "attached" = "pending") {
     runReadonlyTask: vi.fn(async () => ({ state: "completed", code: null })),
   };
   const core = {
+    backendAvailable: true,
     observeComputerConnectorVerification: vi.fn(async () => state.observed),
     claimConnectionCheck: vi.fn(),
     prepareConnectionCheck: vi.fn(),
