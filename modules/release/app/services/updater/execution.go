@@ -155,8 +155,14 @@ type watched struct {
 }
 
 func (w watched) Exchange(ctx context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
-	w.owner.recordEffect()
-	return w.UpdaterRuntime.Exchange(ctx, left, right, leftID, rightID)
+	first := w.owner.recordEffect()
+	err := w.UpdaterRuntime.Exchange(ctx, left, right, leftID, rightID)
+	// A certain refusal exchanged nothing. Only the record this call set is
+	// withdrawn: a compensation follows an exchange that did happen.
+	if refused, ok := err.(*release.HelperRecoveryFailure); first && ok && refused != nil && !refused.Uncertain {
+		w.owner.withdrawEffect()
+	}
+	return err
 }
 
 func (w watched) LaunchTarget(ctx context.Context, self release.HelperSelfIdentity) error {

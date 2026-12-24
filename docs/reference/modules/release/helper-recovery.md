@@ -269,16 +269,19 @@ request without an install location refuse before any IO.
 A relaunch request that ends after the ACK with the installation as it was gets
 its app back. An attempt that asked for neither an exchange nor a launch (a
 journal write on a full disk, a `ps` that timed out, a preflight that changed its
-mind) opens the installed app once: the source of an apply with the hint phase
-`rollback_completed`, the target of a rollback with `completed`. It does so only
-on certainty: the wait saw the process gone, or signal zero answers ESRCH later.
-An app slower to quit than `waitSeconds` is asked about until 180 s before the
-original bound, which leaves room for the lease, the digest and the open; the promotion lease and the Quit observation succeed; the
+mind), or only for an exchange that was certainly refused, such as
+`exchange_unsupported`, opens the installed app once: the source of an apply with
+the hint phase `rollback_completed`, the target of a rollback with `completed`.
+It does so only on certainty: the wait saw the process gone, or signal zero
+answers ESRCH later (an app slower to quit than `waitSeconds` is asked about
+until 180 s before the original bound, which leaves room for the lease, the
+digest and the open); the promotion lease and the Quit observation succeed; the
 custody check passes; and the slot's tree digest is the expected build's. It
 reads and writes no journal, so startup settles the operation as after any
 interrupted helper, and it leaves the terminal outcome unchanged. A frame that
-could not be sent, a failed Quit or custody check, a panic, a recover request
-and any attempt that asked for an exchange or a launch open nothing.
+could not be sent, a failed Quit or custody check, a panic, a recover request,
+a launch that was asked for and an exchange that happened or may have happened
+open nothing.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process

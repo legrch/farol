@@ -189,3 +189,46 @@ func TestLiveHelperKeepsAskingAfterTheWaitEnded(t *testing.T) {
 		t.Fatal(f.waitUntil.Sub(want), out.builds, f.events)
 	}
 }
+
+// scriptedExchange answers each exchange in turn.
+type scriptedExchange struct {
+	client.UpdaterRuntime
+	answers []error
+}
+
+func (s *scriptedExchange) Exchange(context.Context, client.HelperRecoveryEntry, client.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
+	answer := s.answers[0]
+	s.answers = s.answers[1:]
+	return answer
+}
+
+func TestLiveHelperReopensAfterARefusedExchange(t *testing.T) {
+	refused := &release.HelperRecoveryFailure{Code: "exchange_unsupported", Phase: "refused"}
+	unsure := &release.HelperRecoveryFailure{Code: "exchange_uncertain", Phase: "refused", Uncertain: true}
+	for _, c := range []struct {
+		name    string
+		answers []error
+		opened  int
+	}{
+		{"certainly nothing moved", []error{refused}, 1},
+		{"the outcome is uncertain", []error{unsure}, 0},
+		{"the outcome is unclassified", []error{errors.New("unknown")}, 0},
+		{"the way back was refused", []error{nil, refused}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, out := liveRelaunch(t, "apply"), &reopened{}
+			f.execFn = func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
+				native := watched{&scriptedExchange{answers: c.answers}, in.helper.state}
+				var err error
+				for range c.answers {
+					err = native.Exchange(ctx, client.EntryApp, client.EntryStaged, release.HelperIdentity{}, release.HelperIdentity{})
+				}
+				return nil, errors.Join(errors.New("apply failed"), err)
+			}
+			f.run(relaunching(f, out))
+			if len(out.builds) != c.opened {
+				t.Fatal(out.builds, f.events)
+			}
+		})
+	}
+}
