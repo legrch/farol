@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"fmt"
-	"maps"
 	"slices"
 )
 
@@ -51,11 +50,15 @@ func Unnoticed(entries []Entry, commands map[string]int64, now, cutoff int64) []
 			earlier, legacy = max(earlier, entry.At), true
 		}
 	}
-	var missing []string
-	newest := func(a, b string) int {
-		return cmp.Or(cmp.Compare(commands[b], commands[a]), cmp.Compare(a, b))
+	keys := make([]string, 0, len(commands))
+	for key := range commands {
+		keys = append(keys, key)
 	}
-	for _, key := range slices.SortedFunc(maps.Keys(commands), newest) {
+	slices.SortFunc(keys, func(a, b string) int {
+		return cmp.Or(cmp.Compare(commands[b], commands[a]), cmp.Compare(a, b))
+	})
+	var missing []string
+	for _, key := range keys {
 		id, at := NoticeID(key), commands[key]
 		if told[id] || legacy && (at <= earlier || at > now) || at < cutoff && len(told) > 0 {
 			continue
