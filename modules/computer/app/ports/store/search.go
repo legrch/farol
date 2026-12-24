@@ -27,4 +27,5 @@ type SearchResponse struct {
 	Binding                    *DirectoryBinding
 	Matches                    []SearchMatch
 	ResultLimited, ScanLimited bool
+	Unshown                    Unshown
 }
