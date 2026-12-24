@@ -81,6 +81,8 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	var retained *Attempt
 	var service *Service
 	var workspace ObservationWorkspace
+	var kept *released
+	var facts TerminalResult
 	stored := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, exists := original(held, operation)
@@ -93,6 +95,9 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 			err = uncertain()
 		default:
 			retained, service, workspace = attempt, attempt.service, attempt.workspace
+			if kept = attempt.released; kept != nil {
+				facts = *attempt.result
+			}
 		}
 	})
 	if stored {
@@ -100,6 +105,9 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	}
 	if err != nil {
 		return nil, err
+	}
+	if kept != nil {
+		return c.stored(ctx, leased.Lease, operation, retained, *kept, facts, workspace, query.Request)
 	}
 	if service == nil || workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")

@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -423,6 +425,100 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			}
 			if m.creates != creates || m.replaces != replaces || len(m.files) != 1 || !bytes.Equal(previous, m.files[key]) || r.fenced {
 				t.Fatal("origin conflict published, repaired or fenced storage")
+			}
+		})
+	}
+}
+
+// The codes a record may hold for release 0.5.34, copied from that tag:
+// git show v0.5.34:modules/computer/domain/mutation/failure.go
+var previousReleaseCodes = []string{
+	"WORKSPACE_INVALID_REQUEST", "WORKSPACE_POLICY_TOO_LARGE", "WORKSPACE_MUTATION_CANCELLED", "WORKSPACE_HELPER_UNTRUSTED",
+	"WORKSPACE_INTERPRETER_UNTRUSTED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_NOT_FOUND",
+	"WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_MUTATION_CONFLICT", "WORKSPACE_NOT_TEXT",
+	"WORKSPACE_EDIT_NO_MATCH", "WORKSPACE_EDIT_NOT_UNIQUE", "WORKSPACE_EDIT_OVERLAP", "WORKSPACE_HELPER_FAILED",
+	"WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+	"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND",
+	"AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED",
+	"AUTHORITY_INFLATION_DENIED", "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "AUTHORITY_NETWORK_DENIED",
+	"AUTHORITY_COMMAND_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+}
+
+// journals are the three record formats an edit is journaled in.
+func journals(t *testing.T) map[string]func() (*Repository, *memory, *domain.State) {
+	return map[string]func() (*Repository, *memory, *domain.State){
+		"task":      fixture,
+		"owner":     func() (*Repository, *memory, *domain.State) { return ownerFixture(t) },
+		"connector": func() (*Repository, *memory, *domain.State) { return connectorV3Fixture(t) },
+	}
+}
+
+// A release older than a code refuses to start over a record that holds it, so
+// Save writes the refusal that release reads and the live answer keeps its own.
+func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
+	for name, open := range journals(t) {
+		t.Run(name, func(t *testing.T) {
+			r, m, prepared := open()
+			admitted(t, r, prepared)
+			final, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			if err := r.Save(ctx, final); err != nil {
+				t.Fatal(err)
+			}
+			key, err := recordKey(final.Binding().Identity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved struct {
+				Record struct{ Outcome struct{ Code string } }
+			}
+			if err := json.Unmarshal(m.files[key], &saved); err != nil {
+				t.Fatal(err)
+			}
+			if code := saved.Record.Outcome.Code; code != "WORKSPACE_PATH_REFUSED" || !slices.Contains(previousReleaseCodes, code) {
+				t.Fatal("saved", code)
+			}
+			if got := final.Failure().Code; got != "WORKSPACE_METADATA_NOT_KEPT" {
+				t.Fatal("the answer in memory changed", got)
+			}
+			loaded, err := r.Load(ctx, final.Binding().Identity)
+			if err != nil || loaded.Failure().Code != "WORKSPACE_PATH_REFUSED" {
+				t.Fatal("replay", loaded, err)
+			}
+			if err := r.Save(ctx, final); err != nil || m.replaces != 1 {
+				t.Fatal("the same answer wrote again", err, m.replaces)
+			}
+		})
+	}
+}
+
+// The release after this one stores the code itself; this one reads it in the
+// formats that will carry it.
+func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
+	for name, open := range journals(t) {
+		t.Run(name, func(t *testing.T) {
+			_, _, prepared := open()
+			final, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := encode(final)
+			if name == "task" {
+				// The first format keeps the vocabulary of the desktop it came from.
+				if err == nil {
+					t.Fatal("the task record widened")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := decode(raw)
+			if err != nil || read.Failure().Code != "WORKSPACE_METADATA_NOT_KEPT" {
+				t.Fatal(read, err)
 			}
 		})
 	}

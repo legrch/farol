@@ -230,10 +230,11 @@ func (c *Connector) processDependencies() processsvc.ConnectorDependencies {
 	reservations, _ := w.Repository.(processsvc.Reservations)
 	results, _ := w.Repository.(processsvc.StoredResults)
 	publisher, _ := w.Repository.(processsvc.Publisher)
+	outputs, _ := w.Repository.(processsvc.StoredOutput)
 	id := c.Identify()
 	return processsvc.ConnectorDependencies{Ledger: view, Claim: c.Claims,
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
-		Reservations: reservations, Results: results, Publisher: publisher, Observe: c.Observe,
+		Reservations: reservations, Results: results, Outputs: outputs, Publisher: publisher, Observe: c.Observe,
 		Clock: c.Clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
 		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: AuditCodec{}, Slots: c.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
 }
