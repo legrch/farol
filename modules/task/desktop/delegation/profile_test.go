@@ -92,9 +92,11 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 		"unknown":    {true, profileTestChild{roots: []profile.Root{root}, errs: []error{nil}}, task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
 		"moved":      {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
 		"lost":       {true, profileTestChild{roots: []profile.Root{root, root}, errs: []error{nil, broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
+		// A journal that was released leaves a plain refusal behind.
+		"released": {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			journal := &profileTestCloser{err: broken}
+			journal := &profileTestCloser{err: c.joined}
 			child := c.child
 			got, err := OpenChild(c.bound, "profile", &child, func(seen profile.Root) (*profileTestCloser, error) {
 				if seen != root {
@@ -111,6 +113,10 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 			}
 			if child.reads != c.reads || journal.closes != c.closes || errors.Is(err, broken) != (c.joined != nil) {
 				t.Fatal("changed child kept its journal or lost an error", child.reads, journal.closes, err)
+			}
+			// Only the plain failure answers whether it refused.
+			if _, plain := err.(*Failure); plain == (c.joined != nil) {
+				t.Fatalf("%T %v", err, err)
 			}
 		})
 	}
