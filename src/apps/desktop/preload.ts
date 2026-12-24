@@ -59,7 +59,11 @@ if (process.argv.includes("--farol-updates")) {
       return () =>
         ipcRenderer.removeListener(channels.configurationChanged, wrapped);
     },
-    bootstrap: () => ipcRenderer.invoke(channels.bootstrap) as Promise<unknown>,
+    bootstrap: (settle?: true) =>
+      ipcRenderer.invoke(
+        channels.bootstrap,
+        ...(settle ? [settle] : []),
+      ) as Promise<unknown>,
     engine: (action: unknown) =>
       ipcRenderer.invoke(channels.engine, action) as Promise<unknown>,
     configure: (command: unknown) =>

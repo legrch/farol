@@ -14,6 +14,11 @@ describe("the owner's commands over the authority", () => {
     ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
+    // Go refused the write, so nothing was saved.
+    ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED"],
+    // Done under that code saved the folder first, as a check which had its
+    // identity saved does: that is known, and the check may be asked again.
+    ["done", "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED_FOLDER_SAVED"],
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
     ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", undefined, "SETTINGS_WRITE_FAILED"],
@@ -22,6 +27,33 @@ describe("the owner's commands over the authority", () => {
     ["unknown", "SETTINGS_UNAVAILABLE", "SETTINGS_WRITE_FAILED"],
   ] as const)("show %s %s as %s", (status, code, shown) => {
     expect(authorityFailure({ status, code })).toBe(shown);
+  });
+
+  it.each([
+    ["stopped", { stopped: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
+    ["recorded", { recorded: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
+    ["neither", {}, "SETTINGS_NOT_SAVED"],
+  ])("say what a refused write had %s before it", (_, done, shown) => {
+    const answer = {
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+      ...done,
+    } as NonNullable<AuthorityReply["answer"]>;
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "SETTINGS_WRITE_FAILED",
+        answer,
+      }),
+    ).toBe(shown);
+    // Any other refusal keeps its own word.
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "WORKSPACE_NOT_FOUND",
+        answer,
+      }),
+    ).toBe("WORKSPACE_NOT_FOUND");
   });
 
   it("ask one change of the document as the command's own", async () => {
