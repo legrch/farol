@@ -28,6 +28,9 @@ var _ capability.HandoffLifetime = (*Handoff)(nil)
 type served struct {
 	// operation is the effect in flight, empty between effects.
 	operation string
+	// sent says a write of it passed its last check: what follows records what
+	// was sent, and only the grant is asked for that.
+	sent bool
 	// grant is the latest read of the live publication: a publication can move
 	// on while its selection stays equal.
 	grant *capability.HandoffGrant
@@ -333,7 +336,7 @@ func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, b
 	if record.served.operation != "" {
 		return nil, false, task.ErrUnavailable
 	}
-	record.served.operation, record.served.grant = operation, in.Grant
+	record.served.operation, record.served.grant, record.served.sent = operation, in.Grant, false
 	selected := record.turns[in.Turn]
 	selected.authority = s.asking(in.Grant, in.Turn.TaskID, operation)
 	record.turns[in.Turn] = selected
@@ -376,7 +379,7 @@ func (s *Service) outcome(ctx context.Context, operation string, receipt task.Re
 func (s *Service) leave(record *owned, scope task.CurrentBinding, unbegun, uncreated bool) {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
-	record.served.operation = ""
+	record.served.operation, record.served.sent = "", false
 	if !unbegun {
 		return
 	}
@@ -482,9 +485,11 @@ func (g granted) Resolve(ctx context.Context, selection task.Selection) (task.Bi
 	return g.grant.Authority.Resolve(ctx, selection)
 }
 
-// Recheck asks the caller too while the operation is in flight. The turn it
-// started reports events long after, and they need only the grant: there is
-// nobody left to ask, and the write boundary refuses an operation that ended.
+// Recheck asks the caller too while the operation has a write to come. What was
+// sent is recorded whether or not the caller may still send: a known start must
+// stay known, and every further write asks the caller again as its parent. The
+// turn it started reports events long after, and they need only the grant: there
+// is nobody left to ask, and the write boundary refuses an operation that ended.
 func (g granted) Recheck(ctx context.Context, binding task.Binding) error {
 	if current := g.grant.Selection.Binding(); g.operation == "" && current.Same(binding) {
 		binding = current // A read of a task from before the volume was renumbered.
@@ -492,7 +497,7 @@ func (g granted) Recheck(ctx context.Context, binding task.Binding) error {
 	if err := g.grant.Authority.Recheck(ctx, binding); err != nil {
 		return err
 	}
-	if !g.profile.running(g.taskID, g.operation) {
+	if !g.profile.unsent(g.taskID, g.operation) {
 		return nil
 	}
 	return g.profile.asked(ctx, g.operation)
@@ -514,11 +519,23 @@ func (p participant) RecheckParent(ctx context.Context, _ task.Parent) error {
 	return p.profile.asked(ctx, p.operation)
 }
 
-func (s *Service) running(taskID, operation string) bool {
+// unsent says the operation is the one the task is running and nothing of it has
+// passed the write boundary yet.
+func (s *Service) unsent(taskID, operation string) bool {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	record := s.tasks[taskID]
-	return operation != "" && record != nil && record.served != nil && record.served.operation == operation
+	return operation != "" && record != nil && record.served != nil && record.served.operation == operation && !record.served.sent
+}
+
+// passed marks that a write of the operation a task is running has passed its
+// last check.
+func (s *Service) passed(record *owned, operation string) {
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	if record.served != nil && record.served.operation == operation {
+		record.served.sent = true
+	}
 }
 
 // asked asks the caller of an operation. One that is no longer claimed has

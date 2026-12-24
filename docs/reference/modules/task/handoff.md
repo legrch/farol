@@ -33,10 +33,11 @@ registered on the host pipe with every such launch, and are told under
   "What the grant offers" for where the proofs come from.
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
-- Once a Stop of the connector stands, nothing more is sent to Codex for a call
-  under way, also while the grant still stands: a change that takes access away
-  stops a running connector before it withdraws the approval, and waits for that
-  call.
+- Once a Stop of the connector stands, no further change is sent to Codex for a
+  call under way, also while the grant still stands: a change that takes access
+  away stops a running connector before it withdraws the approval, and waits for
+  that call. Reads under way may finish, and their answers are withheld. What was
+  already sent is recorded, so a start that Codex took stays known.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
