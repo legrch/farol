@@ -64,7 +64,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     ensureWindow: () => views.ensureWindow(),
     placement: (size) => views.selectedVisibleTestPlacement(size),
     publisher: () => navigation.publishShellAction,
-    requestSidebarToggle: () => navigation.requestSidebarToggle(),
+    requestSidebarToggle: (action) => navigation.requestSidebarToggle(action),
     requestQuickSwitcher: () => navigation.requestQuickSwitcher(),
   });
   const services: ServiceStep = composeServices(

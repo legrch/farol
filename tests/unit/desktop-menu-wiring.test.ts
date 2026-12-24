@@ -89,7 +89,7 @@ describe("application menu wiring", () => {
       "ensureWindow: () => views.ensureWindow(),",
       "placement: (size) => views.selectedVisibleTestPlacement(size),",
       "publisher: () => navigation.publishShellAction,",
-      "requestSidebarToggle: () => navigation.requestSidebarToggle(),",
+      "requestSidebarToggle: (action) => navigation.requestSidebarToggle(action),",
       "requestQuickSwitcher: () => navigation.requestQuickSwitcher(),",
     ])
       expect(host).toContain(` ${lent}`);

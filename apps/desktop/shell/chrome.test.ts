@@ -93,7 +93,7 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
     navigationShortcuts: () => ({ sidebar: state.sidebar }) as never,
     publisher: () => (action, source) =>
       void log.push(`publish:${action}:${source}`),
-    requestSidebarToggle: () => void log.push("sidebar"),
+    requestSidebarToggle: (action) => void log.push(`sidebar:${action}`),
     requestQuickSwitcher: () => void log.push("switcher"),
     ...overrides,
   };
@@ -162,7 +162,7 @@ describe("shell chrome", () => {
     expect(log.slice(1)).toEqual([
       "contain",
       "ensure",
-      "sidebar",
+      "sidebar:toggle-sidebar",
       "contain",
       "ensure",
       "switcher",
@@ -182,6 +182,24 @@ describe("shell chrome", () => {
     state.sidebar = "j";
     chrome.installApplicationMenu();
     expect(accelerator()).toBe(true);
+  });
+
+  it("shows the sidebar in a window it had to open instead of toggling it", async () => {
+    let open = false;
+    const { chrome, log, click } = fixture({
+      window: () =>
+        open ? ({ isDestroyed: () => false, webContents: {} } as never) : null,
+      ensureWindow: async () => {
+        open = true;
+      },
+    });
+    chrome.installApplicationMenu();
+    click("view.toggle-sidebar");
+    await settle();
+    expect(log.at(-1)).toBe("sidebar:show-sidebar");
+    click("view.toggle-sidebar");
+    await settle();
+    expect(log.at(-1)).toBe("sidebar:toggle-sidebar");
   });
 
   it("opens one lazily built About panel from the menu", async () => {

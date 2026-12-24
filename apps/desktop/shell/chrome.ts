@@ -49,7 +49,7 @@ export type ShellChromePorts = Readonly<{
   navigationShortcuts: () => NavigationShortcuts;
   /** The navigation publisher, declared after the chrome. */
   publisher: () => ShellRequestPorts["publishShellAction"];
-  requestSidebarToggle: () => void;
+  requestSidebarToggle: (action: "toggle-sidebar" | "show-sidebar") => void;
   requestQuickSwitcher: () => void;
 }>;
 
@@ -110,8 +110,18 @@ export function createShellChrome(ports: ShellChromePorts) {
             about: requestAbout,
             updates: requestUpdates,
             settings: requestSettings,
-            toggleSidebar: () =>
-              shellRequests().inWindow(ports.requestSidebarToggle),
+            // With no window there is nothing to hide: the one that opens
+            // shows the sidebar.
+            toggleSidebar: () => {
+              const window = ports.window();
+              const action =
+                window === null || window.isDestroyed()
+                  ? "show-sidebar"
+                  : "toggle-sidebar";
+              shellRequests().inWindow(() =>
+                ports.requestSidebarToggle(action),
+              );
+            },
             quickSwitcher: () =>
               shellRequests().inWindow(ports.requestQuickSwitcher),
           },

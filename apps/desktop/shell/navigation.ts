@@ -267,11 +267,13 @@ export function shellCommands(
     window.webContents.focus();
   }
 
-  function requestSidebarToggle(): void {
+  function requestSidebarToggle(
+    action: "toggle-sidebar" | "show-sidebar" = "toggle-sidebar",
+  ): void {
     const window = host.window();
     if (host.quitInProgress() || host.installedUpdateAdmission()) return;
     if (!window || window.isDestroyed()) return;
-    publishShellAction("toggle-sidebar", "sidebar-command");
+    publishShellAction(action, "sidebar-command");
   }
 
   function closeShellOverlay(): void {
