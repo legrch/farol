@@ -231,8 +231,12 @@ func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
 	if past < 5 {
 		t.Fatal("segments", past)
 	}
-	opened, read := 0, 0
-	open, load := r.openFile, r.load
+	opened, read, synced := 0, 0, 0
+	open, load, sync := r.openFile, r.load, r.sync
+	r.sync = func(file *os.File) error {
+		synced++
+		return sync(file)
+	}
 	r.openFile = func(path string, flags int, mode os.FileMode) (*os.File, error) {
 		opened++
 		return open(path, flags, mode)
@@ -244,8 +248,9 @@ func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
 	record(41)
 	// The segment to append to, the same to judge it, its side file to compare
 	// and the one that replaces it.
-	if opened != 4 || read != 0 || len(segments(t, directory)) != past {
-		t.Fatal(opened, read, len(segments(t, directory)), past)
+	// Two fsyncs: the records and the index of their segment.
+	if opened != 4 || read != 0 || synced != 2 || len(segments(t, directory)) != past {
+		t.Fatal(opened, read, synced, len(segments(t, directory)), past)
 	}
 	// What was not read is what reading would have found.
 	for _, name := range segments(t, directory) {

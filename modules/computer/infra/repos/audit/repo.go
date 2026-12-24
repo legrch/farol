@@ -39,8 +39,10 @@ type Repository struct {
 	write func(*os.File, []byte) error
 	// load is the one place retention reads a segment.
 	load func(*os.File, int64) ([]byte, error)
-	// openFile is the one place a file of the log is opened.
+	// openFile is the one place a file of the log is opened, and sync the one
+	// place it waits for the disk.
 	openFile func(string, int, os.FileMode) (*os.File, error)
+	sync     func(*os.File) error
 
 	mu          sync.Mutex
 	writer      string
@@ -56,7 +58,7 @@ var _ repo.Audit = (*Repository)(nil)
 // New opens nothing: the directory is made by the first write.
 func New(directory string, limits audit.Limits, now func() time.Time) *Repository {
 	r := &Repository{directory: directory, limits: limits, now: now, indexes: map[string]indexed{}, reads: map[string]segmentRead{},
-		load: content, openFile: os.OpenFile,
+		load: content, openFile: os.OpenFile, sync: (*os.File).Sync,
 		write: func(file *os.File, data []byte) error {
 			_, err := file.Write(data)
 			return err
@@ -103,7 +105,7 @@ func (r *Repository) Append(entries []audit.Entry) (err error) {
 		}
 		current := file
 		file = nil
-		err := current.Sync()
+		err := r.sync(current)
 		if extended != nil {
 			// Anything else that reached the file is told by its size.
 			if info, stated := current.Stat(); err == nil && stated == nil && info.Size() == expected {

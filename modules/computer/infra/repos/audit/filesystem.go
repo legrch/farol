@@ -75,7 +75,7 @@ func (r *Repository) replace(name string, data []byte) (err error) {
 			err = errors.Join(err, removed)
 		}
 	}()
-	if err := errors.Join(r.write(file, data), file.Sync(), file.Close()); err != nil {
+	if err := errors.Join(r.write(file, data), r.sync(file), file.Close()); err != nil {
 		return err
 	}
 	return os.Rename(r.path(temporary), r.path(name))
