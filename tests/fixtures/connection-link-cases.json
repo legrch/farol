@@ -33,7 +33,7 @@
   },
   {
     "step": "refused",
-    "about": "The resume was refused: its client is gone",
+    "about": "The resume was refused: a Stop nobody finished",
     "startupChecking": false,
     "observed": { "running": false, "starting": false, "restoring": false },
     "link": "stopped",

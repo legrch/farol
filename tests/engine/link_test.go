@@ -48,7 +48,8 @@ func (fx *fixture) next(t *testing.T, client tunnel) *engine {
 }
 
 // What the window may say of the connection, step by step: the saved runtime
-// stays ready through every one of them, and only one is a connection.
+// stays ready through every one of them, and only one is a connection. A
+// refused resume is observed over a Stop nobody finished, in stuck_test.go.
 func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
@@ -103,12 +104,4 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	}
 	crashed.linked("force-quit")
 	crashed.quitsFresh(client)
-
-	refused := fx.next(t, client)
-	must(t, os.Remove(client.executable.Path))
-	if got := refused.launches("launch", clean); value(got.Outcome) != "start-refused" {
-		t.Fatalf("a launch without the client: %s %s", got.Status, value(got.Outcome))
-	}
-	refused.linked("refused")
-	refused.end(t)
 }
