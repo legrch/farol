@@ -51,7 +51,7 @@ const (
 var ruled = map[string]bool{
 	codeInvalid: true, codeAuthority: true, codeUncertain: true,
 	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
-	"WORKSPACE_LIMIT_REACHED":                    true,
+	"WORKSPACE_LIMIT_REACHED": true, "WORKSPACE_VERIFICATION_FAILED": true,
 	"CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN": true, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED": true,
 }
 
@@ -79,10 +79,11 @@ type Outcome struct {
 	Document *document.Object
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
-	// Error, Held and Served belong to that same state.
-	Error  string
-	Held   string
-	Served peer.Served
+	// Error, Held, Withheld and Served belong to that same state.
+	Error    string
+	Held     string
+	Withheld bool
+	Served   peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -129,8 +130,10 @@ type Service struct {
 	// holding says that a reduction was saved over a withdrawal that failed: the
 	// code of that answer, shown until this engine ends.
 	holding string
-	floor   uint64
-	fenced  bool
+	// withheld is what the asked documents say of the held one; see judge.
+	withheld bool
+	floor    uint64
+	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
 	sequence uint64
 	changed  chan struct{}
@@ -152,8 +155,11 @@ type Service struct {
 	withdrawn bool
 	// asked are the documents that writes since the last publication asked for
 	// to take something away: until the owner writes, what is published gives no
-	// more than any of them.
+	// more than any of them. A nil one stands for a change that is not known.
 	asked []*document.Object
+	// inherited says that asked holds a change of the engine before this one, or
+	// one that is not known: what is published may still be there.
+	inherited bool
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
 	unread bool
@@ -202,6 +208,9 @@ type SnapshotResult struct {
 	Document *document.Object
 	Error    string
 	Held     string
+	// Withheld says that the document grants what a refused write was to take
+	// away, so that it is not published until the owner writes.
+	Withheld bool
 	Sequence uint64
 	Served   peer.Served
 }
@@ -217,9 +226,9 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 // its place in the order of shown states. The caller holds mu.
 func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return &SnapshotResult{Error: s.fault, Held: s.holding, Sequence: s.sequence, Served: s.served}
+		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
@@ -242,7 +251,7 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Served: shown.Served}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.

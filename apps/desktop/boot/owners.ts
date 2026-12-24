@@ -16,11 +16,11 @@ import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
 import { createCoreBrowser } from "../core/browser";
 import { launchGoCore } from "../core/launch";
-import { connectGoSettings } from "../core/settings";
-import { startGoCore } from "../core/start";
+import { connectGoSettings, type GoSettingsPorts } from "../core/settings";
+import { startGoCore, type GoCoreStartPorts } from "../core/start";
 import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";
-import { startDesktopGoCore } from "../core/host";
+import { startDesktopGoCore, type DesktopGoCore } from "../core/host";
 import { captureChatStartupProfile } from "../chat/startup";
 import { noticeInterruptedCommand } from "../operations/interrupted";
 import { recordedCompaction, recordedModelTurn } from "../operations/turn";
@@ -32,21 +32,98 @@ import type { Admission } from "./steps";
 // The owners startup builds over ready settings: the chat home and profile, the
 // Go core, the connector's stores and the model endpoint.
 
-export async function startOwners(
+/**
+ * Starts the engine over the profile and the state of this launch, the first
+ * time and, with `watch`, in place of a lost one. Null where Quit gave it up.
+ */
+export function startEngine(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
-  configuration: ProductConfigurationService,
-  proceed: () => void,
-) {
+  settings: GoCoreStartPorts["settings"],
+  watch?: GoCoreStartPorts["watch"],
+): Promise<DesktopGoCore | null> {
   const { cells, directory, declarations } = base;
   const {
     buildIdentity,
     runtimeEnvironment,
     activeDesktopIdentity,
     displayProductName,
-    statePaths,
   } = base.environment;
+  const { stateRoot, freshStartup, previousHostAdmissionReady } = admission;
+  return startGoCore({
+    startDesktopGoCore,
+    abandon: done.desktopAdmission.quitSignal,
+    operationsStore: done.operationsStore,
+    compiledArtifact: declarations.compiledGoCore,
+    compiledResources: declarations.compiledGoResources,
+    compiledShell: declarations.compiledGoShell,
+    runtimeEnvironment,
+    directory,
+    executablePath: () => process.execPath,
+    realpathSync,
+    freshStartup: () => freshStartup,
+    previousHostAdmissionReady,
+    buildIdentity,
+    installedUpdates: done.installedUpdates,
+    stateRoot,
+    home: () => app.getPath("home"),
+    reading: done.startupReading,
+    settings,
+    reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
+    watch,
+    reportQualificationObservation: done.reportQualificationObservation,
+    browser: createCoreBrowser({
+      createBrowser: createDesktopChatBrowser,
+      createDriver: (dependencies) => new GoChatBrowserDriver(dependencies),
+      partition: activeDesktopIdentity.chatGptPartition,
+      operationsStore: done.operationsStore,
+      startupProfile: cells.chat.startupProfile.get,
+      homeUrl: cells.chat.homeUrl.get,
+      e2eOrigin: cells.chat.e2eOrigin.get,
+      createRoute: done.createManagedChatGptRoute,
+      displayProductName,
+    }),
+  });
+}
+
+/** Asked of each engine: a shell command an earlier one left under way. */
+export function noticeInterrupted(
+  base: DesktopBase,
+  done: DesktopSteps,
+): Promise<void> {
+  return noticeInterruptedCommand({
+    core: base.cells.desk.goCore.get,
+    operationsStore: done.operationsStore,
+    archivedShell: () =>
+      done.connectorHost.lifetime.hasInterruptedShellHistory(),
+    warn: (message) => console.warn(message),
+  });
+}
+
+export function settingsPorts(
+  base: DesktopBase,
+  done: DesktopSteps,
+): GoSettingsPorts {
+  return {
+    configuration: base.cells.desk.configuration.get,
+    core: base.cells.desk.goCore.get,
+    window: base.cells.view.window.get,
+    admissionClosed: () => done.desktopAdmission.closed(),
+    configurationChanged: channels.configurationChanged,
+  };
+}
+
+export async function startOwners(
+  base: DesktopBase,
+  done: DesktopSteps,
+  admission: Admission,
+  configuration: ProductConfigurationService,
+  follow: (core: DesktopGoCore | null) => void,
+  proceed: () => void,
+) {
+  const { cells, declarations } = base;
+  const { buildIdentity, runtimeEnvironment, statePaths } = base.environment;
   const { url: chatGptUrl, e2eOrigin: e2eChatGptOrigin } = selectChatGptHome(
     process.env,
   );
@@ -65,53 +142,13 @@ export async function startOwners(
     compiled: declarations.compiledGoCore,
     configuration,
     start: async (currentSettings) => {
-      cells.desk.goCore.set(
-        await runDesktopStartupBoundary("go-core", () =>
-          startGoCore({
-            startDesktopGoCore,
-            abandon: done.desktopAdmission.quitSignal,
-            operationsStore: done.operationsStore,
-            compiledArtifact: declarations.compiledGoCore,
-            compiledResources: declarations.compiledGoResources,
-            compiledShell: declarations.compiledGoShell,
-            runtimeEnvironment,
-            directory,
-            executablePath: () => process.execPath,
-            realpathSync,
-            freshStartup: () => admission.freshStartup,
-            previousHostAdmissionReady: admission.previousHostAdmissionReady,
-            buildIdentity,
-            installedUpdates: done.installedUpdates,
-            stateRoot: admission.stateRoot,
-            home: () => app.getPath("home"),
-            reading: done.startupReading,
-            settings: currentSettings,
-            reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
-            reportQualificationObservation: done.reportQualificationObservation,
-            browser: createCoreBrowser({
-              createBrowser: createDesktopChatBrowser,
-              createDriver: (dependencies) =>
-                new GoChatBrowserDriver(dependencies),
-              partition: activeDesktopIdentity.chatGptPartition,
-              operationsStore: done.operationsStore,
-              startupProfile: cells.chat.startupProfile.get,
-              homeUrl: cells.chat.homeUrl.get,
-              e2eOrigin: cells.chat.e2eOrigin.get,
-              createRoute: done.createManagedChatGptRoute,
-              displayProductName,
-            }),
-          }),
-        ),
+      const core = await runDesktopStartupBoundary("go-core", () =>
+        startEngine(base, done, admission, currentSettings),
       );
+      cells.desk.goCore.set(core);
+      follow(core);
     },
-    audit: () =>
-      noticeInterruptedCommand({
-        core: cells.desk.goCore.get,
-        operationsStore: done.operationsStore,
-        archivedShell: () =>
-          done.connectorHost.lifetime.hasInterruptedShellHistory(),
-        warn: (message) => console.warn(message),
-      }),
+    audit: () => noticeInterrupted(base, done),
     proceed,
     environment: runtimeEnvironment,
     buildId: buildIdentity.buildId,
@@ -119,13 +156,7 @@ export async function startOwners(
     info: (line) => console.info(line),
     connectSettings: () =>
       runDesktopStartupBoundary("go-settings", () =>
-        connectGoSettings({
-          configuration: cells.desk.configuration.get,
-          core: cells.desk.goCore.get,
-          window: cells.view.window.get,
-          admissionClosed: () => done.desktopAdmission.closed(),
-          configurationChanged: channels.configurationChanged,
-        }),
+        connectGoSettings(settingsPorts(base, done)),
       ),
     capture: () => configuration.captureLiveAttachment(),
   });

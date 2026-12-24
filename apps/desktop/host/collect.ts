@@ -47,6 +47,12 @@ export type CollectPorts = Readonly<{
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
   connectorStartQuitBudgetMs: number;
+  /** Asks for the owner's Stop anew where one has no answer that it is done. */
+  settleConnectorStops: (
+    stop: () => ReturnType<DesktopGoCore["connection"]["stop"]>,
+  ) => Promise<void>;
+  /** Rejects while a Stop the owner asked for has no answer that it is done. */
+  connectorStopsEnded: () => Promise<void>;
   flushOperationsLog: () => Promise<void>;
   takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
   takeRouteB: () => Closeable | null;
@@ -147,12 +153,24 @@ export function quitCollect(
           Math.min(context.deadlineAt, ports.now() + ports.toldQuitBudgetMs),
           "quit_facts_unconfirmed",
         ).catch(() => undefined);
-        const stopped = await core.connection.stop(
-          "quit",
-          startDeadlineAt ?? context.deadlineAt,
-        );
+        const deadlineAt = startDeadlineAt ?? context.deadlineAt;
+        // What an earlier client held up may be over. Whatever comes of it, the
+        // connector is stopped, and what is still open is asked below.
+        await ports
+          .settleConnectorStops(() =>
+            core.connection.stop("renewed", deadlineAt),
+          )
+          .catch(() => undefined);
+        const stopped = await core.connection.stop("quit", deadlineAt);
         if (stopped.status !== "done")
           throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        // Quit keeps the saved connection for the next clean start, so one the
+        // owner wanted stopped must not look clean.
+        await withinQuitDeadline(
+          ports.connectorStopsEnded(),
+          deadlineAt,
+          "CONNECTOR_STOP_UNCONFIRMED",
+        );
       },
     };
     // The routes are disposed and Route B is closed below, which starts the end

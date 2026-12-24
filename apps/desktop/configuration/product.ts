@@ -18,7 +18,10 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/settings";
-import type { SettingsDocumentState } from "../bridge/wire";
+import type {
+  SettingsDocumentChange,
+  SettingsDocumentState,
+} from "../bridge/wire";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
@@ -122,17 +125,66 @@ function parsedDocument(encoded: string): unknown {
   }
 }
 
+const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
+
+type Stays = Extract<
+  ProductConfigurationSnapshot,
+  { status: "ready" }
+>["accessStays"];
+
+const parsedInput = (input: string): unknown => {
+  try {
+    return JSON.parse(input);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * What the owner's open changes were to take away and the saved settings still
+ * allow. Nothing where that is not one folder, or the writing in one: he looks
+ * at the folders himself then.
+ */
+function staysAllowed(
+  saved: ProductSettings,
+  open: readonly SettingsDocumentChange[],
+): Readonly<{ accessStays?: Stays }> {
+  const stays = new Map<string, NonNullable<Stays>>();
+  for (const { kind, input } of open) {
+    if (kind === "rename") continue;
+    const { workspaceId, access } = members(parsedInput(input));
+    if (kind === "access" && access === "write") continue;
+    if (kind !== "remove" && kind !== "access") return {};
+    const folder = saved.computer.workspaces.find(
+      (candidate) => candidate.workspaceId === workspaceId,
+    );
+    if (!folder || (kind === "access" && folder.access === "read")) continue;
+    // Of a folder that was to go, the writing in it says nothing more.
+    if (kind === "access" && stays.has(folder.workspaceId)) continue;
+    stays.set(folder.workspaceId, {
+      allowed: kind === "remove" ? "folder" : "writing",
+      folder: folder.label,
+    });
+  }
+  const [one, another] = [...stays.values()];
+  return one && !another ? { accessStays: one } : {};
+}
+
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
   private readonly computerId: () => string | null;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
+  private readonly unanswered: () => readonly SettingsDocumentChange[];
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
   private fault: ProductConfigurationSnapshot = settingsError(null);
   // What this core says of a reduction it saved over a withdrawal that failed.
-  private accessHeld: SettingsDocumentState["held"];
+  private accessHeld:
+    | NonNullable<SettingsDocumentState["held"]>
+    | typeof CHANGE_NOT_SAVED
+    | undefined;
   // One request at a time, in the order the callers made them. Re-entrant, so
   // a method that checks and then asks holds one turn, not two.
   private readonly turn = new AsyncLocalStorage<true>();
@@ -146,6 +198,7 @@ export class ProductConfigurationService {
     this.id = dependencies.id ?? randomUUID;
     this.computerId = dependencies.computerId ?? (() => null);
     this.taskModelPolicy = dependencies.taskModelPolicy;
+    this.unanswered = dependencies.unanswered ?? (() => []);
   }
 
   // Trusted boot composition only, once the core runs.
@@ -203,6 +256,9 @@ export class ProductConfigurationService {
             status: "ready",
             settings: structuredClone(this.held),
             ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
+            ...(this.accessHeld === CHANGE_NOT_SAVED
+              ? staysAllowed(this.held, this.unanswered())
+              : {}),
           },
     );
   }
@@ -352,9 +408,13 @@ export class ProductConfigurationService {
 
   // Go's state, parsed once at this boundary.
   private show(
-    state: Pick<SettingsDocumentState, "document" | "error" | "held">,
+    state: Pick<
+      SettingsDocumentState,
+      "document" | "error" | "held" | "withheld"
+    >,
   ): void {
-    this.accessHeld = state.held;
+    // The other sentences ask for a restart, which would end what is withheld.
+    this.accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));

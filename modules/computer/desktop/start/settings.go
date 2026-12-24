@@ -28,6 +28,13 @@ func (r Records) Current(ctx context.Context) *document.Object {
 	return shown.Document
 }
 
+// Withheld is what the owner shows of a change that is not known as saved. What
+// it cannot show serves nothing either.
+func (r Records) Withheld(ctx context.Context) bool {
+	shown, err := r.Settings.Snapshot(ctx, app.SnapshotQuery{})
+	return err != nil || shown.Withheld
+}
+
 var statuses = map[app.Status]capability.RecordStatus{
 	app.Done: capability.RecordDone, app.Refused: capability.RecordRefused, app.Unknown: capability.RecordUnknown,
 }

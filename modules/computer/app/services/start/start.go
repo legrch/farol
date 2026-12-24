@@ -266,7 +266,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
-		OriginalStopClear: true, Unresolved: s.unresolved(), Fence: deps.Desktop.Fence(),
+		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: deps.Desktop.Fence(),
 		Running: deps.Tunnel.State().Running, Repair: repair,
 	})
 	if refusal != nil {
@@ -283,6 +283,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		answer := s.answer(a.kept, Refused, capability.CodeStartLimit)
 		answer.RetryAt = reopens
 		return answer
+	}
+	// The connector may be what ends the core each time. What the lost one ran
+	// does not run any more, and only the owner starts it again.
+	if resume && !s.succession() {
+		a.withdrawSaved()
+		return a.end(connector.RefusedRecovery)
 	}
 	// A repair ends what is there; so does a start over the session which one
 	// with a client that is gone left open.

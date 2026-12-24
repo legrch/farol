@@ -716,7 +716,7 @@ describe("Setup Folders page", () => {
     },
   );
 
-  // Go says it with its state until its core ends, so no later answer takes the
+  // Go says it with its state until its core ends or the next change, so no later answer takes the
   // sentence away: not a check that fails and withdraws what it had.
   it.each([
     [
@@ -726,6 +726,10 @@ describe("Setup Folders page", () => {
     [
       "SETTINGS_SAVED_ACCESS_UNPROVEN",
       "Saved, but Farol cannot confirm that the earlier access has ended.",
+    ],
+    [
+      "SETTINGS_CHANGE_NOT_SAVED",
+      "your last change of access may not have been saved. Look at the folders and their access. Make the change again, or use these settings as they are.",
     ],
   ] as const)("keeps saying %s until the next core", async (held, said) => {
     const home = await mount({
@@ -753,6 +757,78 @@ describe("Setup Folders page", () => {
       ),
     );
     once();
+  });
+
+  const USE = "Use these settings";
+  const maySave = "your last change of access may not have been saved. ";
+  const unheld = () => ({
+    ok: true,
+    snapshot: { status: "ready", settings: reducible() },
+  });
+
+  it.each([
+    ["folder", "The folder scratch is still allowed."],
+    ["writing", "Writing in the folder scratch is still allowed."],
+  ] as const)(
+    "names the %s that stays allowed, and uses the settings on Home",
+    async (allowed, said) => {
+      const h = await mount({
+        shell: true,
+        value: reducible(),
+        accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+        accessStays: { allowed, folder: "scratch" },
+      });
+      await act(async () => h.c.navigate({ area: "home" }));
+      expect(h.host.textContent).toContain(maySave + said);
+      h.reply(async () => ({
+        ok: false,
+        error: "AUTHORITY_CHANGE_IN_PROGRESS",
+        snapshot: h.configuration(),
+      }));
+      await h.click(USE);
+      await vi.waitFor(() =>
+        expect(h.host.textContent).toContain(
+          "Not changed: another change in Farol is not finished.",
+        ),
+      );
+      h.reply(async () => unheld());
+      await h.click(USE);
+      await vi.waitFor(() => expect(h.button(USE)).toBeUndefined());
+      expect(h.f.api.configure).toHaveBeenLastCalledWith({
+        kind: "computer.keep-settings",
+      });
+      expect(h.host.textContent).not.toContain(maySave);
+    },
+  );
+
+  // The step that refuses Connect says what Home says, and has the same way out.
+  it("refuses Connect with the words of the card, until the settings are used", async () => {
+    const h = await mount({
+      step: "connection",
+      value: reducible(),
+      accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+      accessStays: { allowed: "folder", folder: "scratch" },
+    });
+    h.reply(async () => ({
+      ok: false,
+      error: "SETTINGS_CHANGE_NOT_SAVED",
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure(
+        { kind: "connector.start" },
+        "settings:connector.start:",
+      );
+    });
+    const said = `${maySave}The folder scratch is still allowed.`;
+    await vi.waitFor(() =>
+      expect(h.host.textContent!.split(said)).toHaveLength(2),
+    );
+    expect(h.host.textContent).not.toContain("This change was not saved.");
+    h.reply(async () => unheld());
+    await h.click(USE);
+    await vi.waitFor(() => expect(h.host.textContent).not.toContain(maySave));
+    expect(h.button(USE)).toBeUndefined();
   });
 
   it("does not call a refusal the last action once a later change was applied", async () => {

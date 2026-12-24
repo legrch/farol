@@ -94,3 +94,22 @@ func TestSupervisionRestartsAreBounded(t *testing.T) {
 		t.Fatal("ten minutes after the first")
 	}
 }
+
+// Each process counts on from what the one before it started.
+func TestSupervisionRestartsAreCountedOnAcrossProcesses(t *testing.T) {
+	first, start := Supervision{}, time.Unix(1_000, 0)
+	if first.Restarts() != (Restarts{}) || !first.Restart(start) || !first.Restart(start.Add(time.Minute)) {
+		t.Fatal("the first process", first.Restarts())
+	}
+	var next Supervision
+	next.Inherit(first.Restarts(), start.Add(2*time.Minute))
+	if next.Restarts() != first.Restarts() || !next.Restart(start.Add(2*time.Minute)) || next.Restart(start.Add(3*time.Minute)) {
+		t.Fatal("the next process", next.Restarts())
+	}
+	// A clock that was set back does not hold a start off for longer.
+	var last Supervision
+	last.Inherit(next.Restarts(), start.Add(-time.Hour))
+	if last.Restart(start.Add(-time.Hour)) || !last.Restart(start.Add(10*time.Minute-time.Hour)) {
+		t.Fatal("after the clock was set back", last.Restarts())
+	}
+}

@@ -49,6 +49,7 @@ computer.apply-workspace-edit
 computer.cancel-workspace-edit
 computer.check-folder
 computer.choose-workspace
+computer.keep-settings
 computer.list-workspace
 computer.observe-workspace-edit
 computer.prepare-workspace-edit

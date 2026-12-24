@@ -56,6 +56,9 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 	p.snapshot.Revision++
 	p.snapshot.Pending = c.Next
 	p.snapshot.VerificationInvalidated = p.snapshot.VerificationInvalidated || c.InvalidateVerification
+	if c.InvalidateVerification {
+		p.snapshot.Checked = ""
+	}
 	readback := p.snapshot
 	return delivery.SaveResult{Publication: delivery.Committed, Readback: &readback}, nil
 }
@@ -74,7 +77,7 @@ func (p *pended) Observe(context.Context, delivery.Selection, delivery.Observati
 
 func edits(t *testing.T) (Edits, *pended) {
 	t.Helper()
-	port := &pended{snapshot: delivery.Snapshot{Revision: 1,
+	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
 	made := 0
 	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{

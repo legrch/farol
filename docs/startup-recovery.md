@@ -138,6 +138,85 @@ Offline contract tests demonstrate diagnostic projection and refusal propagation
 through controlled ports. They do not establish original-child cleanup, native
 leases, arbitrary interrupted-effect recovery or any successful live handoff.
 
+## An engine lost while the app runs
+
+The Go core can end while the window stays: it crashes, is killed, or stops
+answering and is ended. Main starts another one in the same run of the app. The
+order of that is the function `replace` in `apps/desktop/core/replace.ts`, which
+is its only list; `apps/desktop/boot/restart.ts` says what each step is over the
+owners of the run, and `apps/desktop/core/restart.ts` whether and when one is
+started. It runs in the startup sequence, so Quit waits for it as for startup.
+
+- Admission closes in the tick of the loss. A command, a Route B request and a
+  Cancel are refused with a code that says so; none of them becomes unknown. The
+  bootstrap, layout, the support file, Quit and the owner's Try again still work.
+- Nothing starts before the end of the exact old process was seen. An end that
+  is not seen is shown as a stopped engine, and Try again starts nothing either.
+  This is what keeps two engines apart at `config.json` and the operations log,
+  which have no lock between processes; the profile has its own.
+- Nothing written to the old pipe is written to the new one. What was under way
+  is unknown and stays so. The exception is `operation.log.labels`, which is sent
+  to each engine: it only gives names to references and does nothing.
+- There are at most three starts in ten minutes. After that, or after a refusal,
+  the engine is shown as stopped until the owner presses Try again. A Quit ends
+  it between two steps; an update waits for a restart and a restart for an update.
+- The connector is given back where it ran under an engine of this run and no
+  Stop of the owner was done since, also while its client was being recovered, or
+  where the run of the app before this one ended cleanly and left it saved; and
+  only once every Stop of the owner, and every change that stops it, was answered
+  as done. Whichever of the two allows it, giving it back counts with the starts
+  of a connector that keeps being lost: at most three in ten minutes over all
+  engines of the run, then the owner starts it.
+- A Stop that was not done, and a change whose engine was lost before its answer,
+  is made anew as a Stop: before the new engine is told that it may resume, it is
+  asked for an owner's Stop of its own, with an operation of its own. Done, it
+  records that nothing is to be resumed. Not done, that engine resumes nothing,
+  and Quit asks for that Stop once more. Not done then either, the Quit is not
+  confirmed, so that the next start is an unclean one. An unclean start asks for
+  the same Stop, because the run before may have lost one: a clean Quit after it
+  leaves nothing to resume either. A Stop that waits for the client of an earlier
+  run is finished by the engine itself once that client is gone. A state that the
+  engine shows after its answer ends it here too.
+- An update that is called off gives no connection back while a Stop has no done
+  answer.
+- A change of the access whose engine was lost before the answer stays unknown
+  and is not made again. The new engine is told of it, and of one that the lost
+  engine withheld, with its first publication, and looks whether it is in the
+  saved settings. Where it is, nothing is withheld and nothing is said. Where the
+  settings still allow what it was to take away, nothing is served. A check of a
+  folder and a change of other settings count as none.
+- Until then Home and the setup steps say that the change may not have been saved
+  and, where that is one folder or the writing in one, what is still allowed. A
+  start of the connector is refused in the same words: its client would find
+  nothing served. The owner makes the change again or chooses Use these settings.
+  A relaunch of the app serves the saved settings; see
+  [settings](reference/modules/computer/settings.md).
+- The reading of the records is given up after 60 seconds, for the owner to
+  start again. What of it still waits then asks and writes nothing.
+- Work the window admitted before the loss is waited for, for 30 seconds. A
+  ChatGPT page that runs longer leaves the engine stopped, for the owner to start.
+  A Ping does not wait for its receipt any longer: only the lost engine could
+  have had it, so the Ping ends not confirmed and holds nothing up.
+
+The ChatGPT page and the window are not opened again, nor is a Route B runtime
+that is open; one that startup could not open over the lost engine is opened. A
+loss during startup is not repaired: a startup that fails over it fails as before,
+and one that finishes is followed by a restart.
+
+No update is offered while the engine is stopped. One could be looked for and
+downloaded without it, but not installed, by the owner or at Quit: both hold Go
+first, so that nothing is admitted while the app is replaced, and without an
+engine they are refused with `UPDATE_WORK_PENDING`.
+
+A Quit gives up the start of an engine at once, as at startup: see
+[Quit while the engine starts](desktop-core.md#quit-while-the-engine-starts).
+Without a successor it is still the lost engine that did not close in order, and
+the Quit is recorded as not confirmed. A Quit waits for any other step that runs
+within its own ten seconds.
+
+`tests/integration/engine-kills.test.ts` kills the built engine at each step of
+the owner's flows and checks what holds after the restart.
+
 ## Independent fresh admission
 
 Ordinary compiled-Go desktop startup selects fresh admission, including after a
@@ -194,8 +273,11 @@ behaves as before.
 The desktop starts the handshake's 15 s again for each higher count, so a start
 fails only when nothing moved for that long: a read that hangs on a volume that
 stopped answering stands still, because a record is counted after its file
-answered. A repeated or falling count, or any other text, moves nothing. After
-3 s of a start that reads, the splash shows one sentence that says so.
+answered. A repeated or falling count, or any other text, moves nothing. This
+holds for the engine that takes the place of a lost one too: however long it
+reads, it is one start of the three and no failure. After
+3 s of a launch that reads, the splash shows one sentence that says so; a restart
+has no splash.
 `tests/engine/reading_linux_test.go` holds the built engine to this over a slow
 volume and over one that stops answering, and over a large journal when
 `-journal` names its size.

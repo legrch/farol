@@ -117,7 +117,8 @@ afterwards. Whom it binds:
   what the stop left, and then drops the entry, so that the launches after it
   resume as before. An automatic start refused for it first takes back the
   runtime an earlier run saved as running, unless it is drained: nothing runs,
-  so the window offers Connect, and a later launch has nothing to resume.
+  so the window offers Connect, and a later launch has nothing to resume. After
+  a crash the desktop's Stop [comes before it](#after-a-crash).
 - The store of the run before is free once its tunnel client's end is confirmed,
   where that core closed in order. After a kill the anchor ends the client
   shortly afterwards, and a client that survives can join nothing, for its
@@ -129,6 +130,37 @@ afterwards. Whom it binds:
   ends whatever the command left, and delete those files from the
   `execution-fence` folder under the profile's
   `secure-mcp-connector/computer-authority`.
+
+### After a crash
+
+Two rules take back a runtime that a dead run saved as running, in this order:
+
+1. The desktop's. After an app that did not end cleanly, and after an engine that
+   was lost while the owner's Stop or a change that stops the connector had no
+   answer, it asks the new core for an owner's Stop of its own, before it tells
+   the launch ([how](connector.md#the-go-owner-of-the-automatic-resume)). It asks
+   without looking at the stop journal. That Stop runs over a released entry and
+   leaves it: it says nothing about the change that was cut short. Over an entry
+   that still binds, for a shell command that is not proven over, it is refused
+   as everything else is.
+2. The refusal above, for each automatic start that comes later over an entry
+   that is still released: a launch after a clean run, a resume after sleep or a
+   called-off update, a recovery. After the first rule it usually finds nothing
+   saved.
+
+What the owner sees after the app crashed, once it runs again:
+
+| The tunnel client of the dead run | The desktop's Stop                | The window                                                                                        | Connect                                                                                                                              |
+| --------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| has ended                         | done                              | not connected, offers Connect                                                                     | starts, and drops the entry                                                                                                          |
+| still holds its lock              | unknown, after up to five seconds | the same: nothing of this core runs, so the saved runtime is taken back though the end is unknown | waits up to five seconds for the lock and starts; else its outcome is unknown, and Disconnect settles that once the client has ended |
+
+Neither row needs another start of the app: a client that was left binds no start by
+anything but its lock. Farol itself finishes the Stop of the second row
+[once that client has ended](connector.md#tunnel-client-process), but does not
+tell the desktop: until the owner connects or disconnects, a Quit is not
+confirmed, and the next start of the app asks for the Stop again. A saved runtime of unknown outcome is not taken back over an end that is
+unknown, so in the second row the window then offers Disconnect and not Connect.
 
 The saved settings say what holds then. The interrupted change is not applied
 for the owner; the publication of the saved settings restores the approval.

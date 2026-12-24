@@ -80,7 +80,7 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 // serving records that a publication is about to be asked: none is owed, and
 // the withdrawal before it is used up.
 func (s *Service) serving() {
-	s.withdrawn, s.asked = false, nil
+	s.withdrawn, s.asked, s.inherited = false, nil, false
 	s.mu.lock()
 	s.owed, s.heldBack = false, false
 	s.mu.unlock()
@@ -152,7 +152,7 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
-	return &PublishResult{s.serve(ctx)}, nil
+	return &PublishResult{s.judged(s.serve(ctx))}, nil
 }
 
 // serve is Publish over a readable document, for a caller that holds the turn.
@@ -165,6 +165,17 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		// Held back. While a Stop restricts, that is still what is answered.
 		if s.restricted(ctx) {
 			return s.refused(codeAuthority)
+		}
+		// What the engine before this one published may still be there.
+		if s.inherited && !s.withdrawn {
+			switch _, err := s.withdraw(ctx); {
+			case refusedByStop(err):
+				return s.refused(codeAuthority)
+			case err != nil:
+				s.doubt(err)
+				return s.unknown(codeUnavailable)
+			}
+			s.withdrawn = true
 		}
 		return s.refused(codeUnavailable)
 	}
@@ -213,8 +224,14 @@ func takes(before, candidate *document.Object) bool {
 	if settings.Narrows(before, candidate) {
 		return true
 	}
+	return settings.Covers(before, candidate) && takesAway(before, candidate)
+}
+
+// takesAway reports a candidate that takes something away, whatever else it
+// gives: of the approval, or the chosen Codex.
+func takesAway(before, candidate *document.Object) bool {
 	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
-	return settings.Covers(before, candidate) && (forgets || !settings.Covers(candidate, before))
+	return forgets || !settings.Covers(candidate, before)
 }
 
 // sameChoice reports that after chooses no other Codex than before: each member
@@ -233,6 +250,10 @@ func sameChoice(before, after *document.Object) bool {
 // refusal that protects an unknown connector outcome, the withdrawal of a
 // moved approval, the replacement, its readback and the publication.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
+	return s.judged(s.store(ctx, w))
+}
+
+func (s *Service) store(ctx context.Context, w writing) Outcome {
 	original := s.current()
 	if original == nil {
 		return s.refused(codeUnavailable)
@@ -250,7 +271,14 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
-	defer func() { s.owe(publisher, before, candidate) }()
+	// written: the change is saved and published, or said as held.
+	written := false
+	defer func() {
+		s.owe(publisher, before, candidate)
+		if !written && s.lost() {
+			s.refrain(ctx, before, candidate)
+		}
+	}()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
@@ -347,6 +375,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			default:
 				attempted = calling
 				s.doubt(err)
+				s.refrain(ctx, before, candidate)
 				return err
 			}
 		}
@@ -392,6 +421,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return settle(saved)
 	}()
 	saved := func() Outcome {
+		written = true
 		if held != "" {
 			// Said with every state from here on: only the next engine publishes.
 			s.mu.lock()

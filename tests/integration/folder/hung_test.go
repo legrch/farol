@@ -75,6 +75,7 @@ func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, n
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (quiet) Missed(context.Context) {}
 func (quiet) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }

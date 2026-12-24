@@ -89,6 +89,7 @@
         "RuntimeGeneration",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "SettingsRevision",
         "Slot",
@@ -236,6 +237,7 @@
         "waiting",
         "wasRunning",
         "withdrawn",
+        "withheld",
         "workspace_root_identity",
         "workspaces"
       ]
@@ -334,6 +336,7 @@
         "RuntimeID",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "Slot",
         "SocketPath",
@@ -449,7 +452,8 @@
         "visited",
         "waiting",
         "wasRunning",
-        "withdrawn"
+        "withdrawn",
+        "withheld"
       ]
     },
     {
@@ -781,6 +785,7 @@
         "coding_task_operation_read",
         "coding_task_status",
         "coding_task_stop",
+        "computer.keep-settings",
         "confinement_policy",
         "context_session_job_failed",
         "context_upload_refused",

@@ -42,6 +42,14 @@ type ConnectionAnswer struct {
 	Begun uint64
 }
 
+// ConnectionStopped is what became of a Stop. Left says that nothing of this
+// process runs, and that only the end of a client which an earlier run left is
+// not confirmed.
+type ConnectionStopped struct {
+	ConnectionAnswer
+	Left bool
+}
+
 // ConnectionState is the connector process as this process holds it.
 type ConnectionState struct {
 	Running, Unresolved, Starting bool
@@ -54,15 +62,18 @@ type ConnectionState struct {
 	Session connector.Session
 	// KeepsStopping: the lost connector is no longer started again by itself.
 	KeepsStopping bool
+	// Restarts are the starts of a lost connector that count against its limit.
+	Restarts connector.Restarts
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
-// Quit where neither is set. Since, where set, finishes an earlier answer: the
-// Stop is refused while a start or a Stop is under way, and for good where a
-// start begun after that answer sent or wrote something.
+// Quit where neither is set. Renewed is the owner's too, asked by Farol for him.
+// Since, where set, finishes an earlier answer: the Stop is refused while a
+// start or a Stop is under way, and for good where a start begun after that
+// answer sent or wrote something.
 type ConnectionStop struct {
-	Owner, Update bool
-	Since         *uint64
+	Owner, Update, Renewed bool
+	Since                  *uint64
 }
 
 // ConnectionReport is the content-free account of one recovery.
@@ -99,7 +110,12 @@ type ConnectionStarts interface {
 	Start(ctx context.Context, repair, held bool) ConnectionAnswer
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
-	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
+	Stop(ctx context.Context, asked ConnectionStop) ConnectionStopped
+	// Inherit counts the starts of a lost connector that the cores before this one
+	// made, and with successor the start of this launch as one more.
+	Inherit(restarts connector.Restarts, successor bool)
+	// Launched ends the launch: a later start counts as a successor's no more.
+	Launched()
 	// Waited takes the Begun of a resume's start or a recovery that only waited
 	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -181,6 +182,59 @@ func TestARecoveryThatMetAnEarlierClientLeavesItToBeSettled(t *testing.T) {
 		second, _ := s.Waited(context.Background(), WaitedCommand{})
 		if first.Begun != 1 || second.Begun != 0 {
 			t.Fatal(name, first.Begun, second.Begun)
+		}
+	}
+}
+
+// A launch that started nothing leaves its place to no later automatic start.
+func TestNoStartAfterTheLaunchCountsAsASuccessors(t *testing.T) {
+	w, s := newWorld(t, "ready")
+	w.opened = nil
+	if _, err := s.Inherit(context.Background(), InheritCommand{Successor: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Launched(context.Background(), LaunchedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	outcome := run(t, s, StartCommand{Resume: true})
+	state, err := s.State(context.Background(), StateQuery{})
+	if err != nil || outcome.Status != Done || state.Restarts != (connector.Restarts{}) {
+		t.Fatal(outcome.Status, outcome.Code, state.Restarts, err)
+	}
+}
+
+// The start in the place of one that a lost core ran takes a restart, and every
+// automatic start after it does not. Without one left nothing is started: the
+// saved runtime is withdrawn, and the owner's start goes on.
+func TestASuccessorsStartCountsWithTheRestarts(t *testing.T) {
+	for taken := range connector.RestartLimit + 1 {
+		w, s := newWorld(t, "ready")
+		w.opened = nil
+		s.deps.Now = func() time.Time { return time.Unix(1_000, 0) }
+		var restarts connector.Restarts
+		for number := range taken {
+			restarts[number] = s.deps.Now().UnixMilli()
+		}
+		if _, err := s.Inherit(context.Background(), InheritCommand{Restarts: restarts, Successor: true}); err != nil {
+			t.Fatal(err)
+		}
+		outcome := run(t, s, StartCommand{Resume: true})
+		state, err := s.State(context.Background(), StateQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if taken < connector.RestartLimit {
+			if outcome.Status != Done || state.KeepsStopping || state.Restarts[taken] == 0 {
+				t.Fatal(taken, outcome.Status, outcome.Code, state)
+			}
+			continue
+		}
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedRecovery) || !state.KeepsStopping ||
+			state.Restarts != restarts || w.runtime(t) != nil || len(w.opened) != 0 {
+			t.Fatal(outcome.Status, outcome.Code, state, w.calls())
+		}
+		if again := run(t, s, StartCommand{}); again.Status != Done {
+			t.Fatal("the owner's start:", again.Status, again.Code)
 		}
 	}
 }

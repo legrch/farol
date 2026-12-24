@@ -137,10 +137,10 @@ func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
 func TestAStateCarriesWhatIsHeld(t *testing.T) {
 	none := peer.Served{Kind: peer.ServedNone}
 	held := "SETTINGS_SAVED_ACCESS_HELD"
-	if got := state(1, nil, "", held, none); got.Held == nil || *got.Held != held {
+	if got := state(1, nil, "", held, false, none); got.Held == nil || *got.Held != held {
 		t.Fatal(got.Held)
 	}
-	if got := state(1, nil, "", "", none); got.Held != nil {
+	if got := state(1, nil, "", "", false, none); got.Held != nil {
 		t.Fatal(*got.Held)
 	}
 }

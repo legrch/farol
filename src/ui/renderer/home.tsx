@@ -13,11 +13,14 @@ import {
   pingRefusalText,
 } from "../../../apps/desktop/renderer/probe";
 import {
+  changeHeld,
   connectorVerificationInFlight,
   everyStepRefusal,
-  setupStepCheck,
+  folderRefusal,
   heldSaid,
+  KEEP_SETTINGS,
   setupProves,
+  setupStepCheck,
   unknownOwner,
 } from "./setup-gate";
 import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
@@ -147,6 +150,7 @@ const actionNames: Readonly<Record<string, string>> = {
   "chatgpt.verify": "Checking sign-in",
   "computer.add-workspace": "Adding a workspace",
   "computer.check-folder": "Checking a workspace",
+  "computer.keep-settings": "Using the saved settings",
   "computer.remove-workspace": "Removing a workspace",
   "computer.rename": "Renaming a workspace",
   "computer.update-access": "Changing workspace access",
@@ -426,6 +430,23 @@ export function Home({ snapshot, facade }: Props) {
     }
   }
   const held = heldSaid(snapshot);
+  const notSaved = changeHeld(snapshot);
+  const [keepResult, setKeepResult] = useState("");
+  async function keepSettings() {
+    setKeepResult("");
+    const result = await facade.configure(
+      { kind: "computer.keep-settings" },
+      "settings:computer.keep-settings:",
+    );
+    if (result.state === "applied") return;
+    setKeepResult(
+      result.state === "unknown"
+        ? "Farol could not confirm that."
+        : (everyStepRefusal(result) ??
+            folderRefusal(result) ??
+            "Farol did not take that. Open Setup and look at the folders."),
+    );
+  }
   const [connecting, setConnecting] = useState(false);
   // The one step where Farol will not connect by itself: a repair of what was
   // saved. A step that cannot be taken here opens the page that says why.
@@ -464,9 +485,25 @@ export function Home({ snapshot, facade }: Props) {
           aria-label="Access change not recorded"
         >
           <div>
-            <h2>Restart Farol</h2>
+            <h2>{notSaved ? "Check your last change" : "Restart Farol"}</h2>
             <p>{held}</p>
+            {notSaved && keepResult ? <p>{keepResult}</p> : null}
           </div>
+          {notSaved ? (
+            <button
+              disabled={
+                !commandAllowed(
+                  snapshot,
+                  "computer.keep-settings",
+                  undefined,
+                  retainedSetupIntents(facade, snapshot),
+                )
+              }
+              onClick={() => void keepSettings()}
+            >
+              {KEEP_SETTINGS}
+            </button>
+          ) : null}
         </section>
       ) : null}
       {snapshot.independentSession ? (

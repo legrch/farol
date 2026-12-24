@@ -567,17 +567,71 @@ func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
 // A fresh session owns no tunnel, and yet an earlier run may have left a client:
 // only the tunnel's owner can say that it ended.
 func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
+	for source, command := range map[string]StopCommand{
+		capability.LogOwner: {Owner: true}, capability.LogFarol: {Owner: true, Renewed: true},
+	} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = true, "held"
+		result, err := s.Stop(context.Background(), command)
+		if err != nil || !result.Left || !w.called("tunnel-stop") || !w.called("close-session") ||
+			result.Status != Unknown || result.Code != client.TunnelEarlierClient {
+			t.Fatal(source, result, err, w.calls())
+		}
+		w.wrote(t, opened(source, capability.LogStop),
+			closed(capability.LogStop, capability.ConnectorEnd{Code: client.TunnelEarlierClient, Lost: true}))
+		clear(w.answers)
+		// It binds no start of the owner, which asks the client's lock itself.
+		if made := run(t, s, StartCommand{}); made.Status != Done {
+			t.Fatal(source, made.Status, made.Code, w.calls())
+		}
+	}
+}
+
+// The Stop that finishes it has its row, although nothing runs in this process.
+func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.answers["tunnel-stop"] = true, "held"
+	first, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || !first.Left {
+		t.Fatal(first, err, w.calls())
+	}
+	clear(w.answers)
+	w.rows = nil
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &first.Begun}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+}
+
+// A lock that could not be asked says nothing about a client that was left: the
+// Stop binds the starts until a later one is confirmed.
+func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.answers["tunnel-stop"] = true, "fail"
-	unconfirmedStop(t, "left", stop(t, s, context.Background(), StopCommand{Owner: true}))
-	if !w.called("tunnel-stop") || !w.called("close-session") {
-		t.Fatal(w.calls())
+	result, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || result.Left || s.confirmed(context.Background()) {
+		t.Fatal(result, err, w.calls())
 	}
+	unconfirmedStop(t, "not asked", result.Outcome)
 	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
 		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
 	clear(w.answers)
-	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// An unresolved start of this process is no client that was left: its Stop binds
+// the starts after it.
+func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
+	for answer, code := range map[string]string{"fail": string(connector.RefusedStopUnconfirmed), "held": client.TunnelEarlierClient} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = true, answer
+		s.lose()
+		result, err := s.Stop(context.Background(), StopCommand{Owner: true})
+		if err != nil || result.Left || s.confirmed(context.Background()) || result.Status != Unknown || result.Code != code {
+			t.Fatal(answer, result, err, w.calls())
+		}
 	}
 }
 
@@ -598,7 +652,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 		w.wrote(t, row(capability.LogOwner)...)
-		// The next Stop runs the whole way, and is done once the client is gone.
+		// The next Stop is done once the client is gone.
 		clear(w.answers)
 		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
@@ -802,9 +856,49 @@ func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
 	}
 }
 
+const farols = "Setup connection.stop pending"
+
+// Farol's Stop that the owner joins has the owner's row. Where its own is open
+// already, his is beside it and ends as it does.
+func TestTheOwnerWhoJoinsFarolsStopHasARow(t *testing.T) {
+	for _, one := range []struct {
+		name, held, fails string
+		second            StopCommand
+		rows              []string
+	}{
+		{"before the row", "original-stop", "", StopCommand{Owner: true}, []string{stopRow, stopDone}},
+		{"after it", "tunnel-stop", "", StopCommand{Owner: true}, []string{farols, stopRow, stopDone, stopDone}},
+		{"after it, not confirmed", "tunnel-stop", "close-session", StopCommand{Owner: true}, []string{farols, stopRow, stopUnanswered, stopUnanswered}},
+		{"asked anew by Farol", "tunnel-stop", "", StopCommand{Owner: true, Renewed: true}, []string{farols, stopDone}},
+		{"Farol's own", "original-stop", "", StopCommand{}, []string{farols, stopDone}},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w, s := connected(t)
+				if one.fails != "" {
+					w.answers[one.fails] = "fail"
+				}
+				release := make(chan struct{})
+				w.hooks[one.held] = func() { <-release }
+				first := stopAside(t, s, context.Background(), StopCommand{})
+				synctest.Wait()
+				second := stopAside(t, s, context.Background(), one.second)
+				synctest.Wait()
+				third := stopAside(t, s, context.Background(), one.second)
+				synctest.Wait()
+				close(release)
+				if a, b, c := <-first, <-second, <-third; a.Status != b.Status || a.Status != c.Status || w.count("close-session") != 1 {
+					t.Fatal(a.Status, b.Status, c.Status, w.calls())
+				}
+				synctest.Wait()
+				w.wrote(t, one.rows...)
+			})
+		})
+	}
+}
+
 // Quit's Stop and a recovery's halt are Farol's own.
 func TestQuitAndARecoveryHaveARowOfFarols(t *testing.T) {
-	const farols = "Setup connection.stop pending"
 	w, s := connected(t)
 	stop(t, s, context.Background(), StopCommand{})
 	w.wrote(t, farols, stopDone)

@@ -620,6 +620,45 @@ describe("a read that is not answered in time", () => {
   });
 });
 
+describe("the loss of the backend", () => {
+  it("is told in the tick it is noticed, long before the end of the child", async () => {
+    const f = await connected();
+    const order: string[] = [];
+    f.client.onLost(() => {
+      order.push("lost");
+      throw new Error("LISTENER");
+    });
+    f.client.onLost(() => order.push("lost too"));
+    f.client.onEnded(() => order.push("ended"));
+    const waited = f.client
+      .request("core.status", {})
+      .catch(() => order.push("rejected"));
+    f.child.stdout.emit("end");
+    expect(order).toEqual(["lost", "lost too"]);
+    await waited;
+    expect(order).toEqual(["lost", "lost too", "rejected"]);
+    // A later listener hears of it at once, and none hears of it twice.
+    f.client.onLost(() => order.push("late"));
+    f.child.emit("close", 1, null);
+    await vi.waitFor(() => expect(order.at(-1)).toBe("ended"));
+    expect(order).toEqual(["lost", "lost too", "rejected", "late", "ended"]);
+  });
+
+  it("is not a close that was asked for, nor told after its removal", async () => {
+    const closed = await connected();
+    const told = vi.fn();
+    closed.client.onLost(told);
+    const closing = closed.client.close();
+    closed.child.emit("close", 0, null);
+    await closing;
+    const lost = await connected();
+    lost.client.onLost(told)();
+    lost.child.stdout.emit("end");
+    lost.child.emit("close", 1, null);
+    expect(told).not.toHaveBeenCalled();
+  });
+});
+
 describe("the end of the child", () => {
   it("tells a crash once with its exit, after the launch was let go", async () => {
     const release = vi.fn();

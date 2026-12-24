@@ -127,15 +127,18 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
-    for (const [setter, member] of [
-      ["setRecoverableTask", "task"],
-      ["setObservationPersisted", "observationPersisted"],
+    // Neither does once the recovery was given up on.
+    for (const [setter, value, member] of [
+      ["setRecoverableTask", "task", "task"],
+      ["setObservationPersisted", "persisted", "observationPersisted"],
     ])
-      expect(recovery).toContain(` ${setter}: cells.recovery.${member}.set,`);
+      expect(recovery).toContain(
+        ` ${setter}: (${value}) => { current(); cells.recovery.${member}.set(${value}); },`,
+      );
     // Go recovers both kinds of journal, each told how this start began.
     for (const deep of [false, true])
       expect(recovery).toContain(
-        `recoveredOperations(done.operationLedger, ${deep}, freshStartup)`,
+        `recoveredOperations(reads.ledger, ${deep}, freshStartup)`,
       );
     expect(recovery).toContain(
       "publishDeepTests(deepTests, { setTests: cells.recovery.deepTests.set, setReady: cells.recovery.deepTestsReady.set, });",
@@ -146,7 +149,11 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
-      "const retainedUrl = await done.retainedConversation.recover( cells.chat.e2eOrigin.get(), );",
+      "const retainedUrl = await reads.conversation.recover( cells.chat.e2eOrigin.get(), );",
+    );
+    // Startup asks both reads of the owners this run holds.
+    expect(recovery).toContain(
+      "recoverEngineRecords( base, done, { ledger: done.operationLedger, conversation: done.retainedConversation, }, admission, configuration, proceed, );",
     );
     expect(recovery).toContain(
       "const chatGptInitialUrl = retainedUrl ?? chatGptUrl;",

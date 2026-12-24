@@ -24,6 +24,24 @@ func TestEvidenceKeepsAnUnknownFileEffect(t *testing.T) {
 	}
 }
 
+// A check that began before the mark of an unknown file effect says nothing about
+// that effect; one that began under the mark ends it.
+func TestVerifyEndsNoMarkMadeDuringIt(t *testing.T) {
+	state := bound(3)
+	cmd := VerifyCommand{WorkspaceID: "work", RootIdentity: *state.Computer.Workspaces[0].RootIdentity, Unmarked: true}
+	if _, err := Verify(state, cmd); err != nil {
+		t.Fatal(err)
+	}
+	state.Step.OutcomeUnknown = true
+	if _, err := Verify(state, cmd); err != CheckOutdated {
+		t.Fatal(err)
+	}
+	cmd.Unmarked = false
+	if d, err := Verify(state, cmd); err != nil || d.Step.OutcomeUnknown == nil || *d.Step.OutcomeUnknown {
+		t.Fatal(d.Step, err)
+	}
+}
+
 func TestVerifyKeepsItsOwnEvidence(t *testing.T) {
 	state := bound(3)
 	state.Computer.Workspaces[0].RootIdentity = nil

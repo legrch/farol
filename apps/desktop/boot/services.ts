@@ -4,6 +4,7 @@ import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-re
 import { createInstalledUpdateRuntime } from "../update/runtime";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
@@ -23,7 +24,11 @@ import type { TaskStep } from "./tasks";
 // Admission, the connector, the installed update host and the two local
 // bridges. Nothing here starts; each reads later owners when it runs.
 
-export type ServiceStepPorts = Readonly<{ applyLayout: () => void }>;
+export type ServiceStepPorts = Readonly<{
+  applyLayout: () => void;
+  /** No Stop of the owner is without a done answer. */
+  stopsAnswered: () => boolean;
+}>;
 
 export function composeServices(
   base: DesktopBase,
@@ -65,6 +70,8 @@ export function composeServices(
       codexAgent: () => done.codexAgentOperationActive(),
       hostCheck: () => cells.work.hostCheckClients.size > 0,
       connectorStart: () => cells.connector.startInFlight.get() !== null,
+      engineRestart: () => cells.run.engine.get() === "restarting",
+      engineDown: () => engineDown(cells.run.engine.get()),
     },
     done.desktopFacts,
     () => cells.desk.goCore.get()?.hurry() ?? (() => undefined),
@@ -130,6 +137,7 @@ export function composeServices(
     authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
     connection: () => cells.desk.goCore.get()?.connection ?? null,
+    stopsAnswered: () => later.stopsAnswered(),
     routes: () => [
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),

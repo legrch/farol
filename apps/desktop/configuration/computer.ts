@@ -84,6 +84,8 @@ export function createConfigurationComputer(
         return authority.change(command, "policy", {
           filePolicy: command.filePolicy,
         });
+      case "computer.keep-settings":
+        return authority.change(command, "keep", {});
       case "computer.choose-workspace":
       case "computer.add-workspace":
       case "computer.check-folder":

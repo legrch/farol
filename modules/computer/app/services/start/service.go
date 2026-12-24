@@ -170,10 +170,13 @@ type Service struct {
 	// The supervision: its counting, the check under way with the epoch it began
 	// in, whether one more is owed, and what a sleeping recovery waits on.
 	supervision connector.Supervision
-	checking    chan struct{}
-	checkingAt  connector.Epoch
-	again       bool
-	wake        chan struct{}
+	// succeeds says that the next automatic start is made in the place of one
+	// that a lost core ran: it counts as the recovery of a lost connector does.
+	succeeds   bool
+	checking   chan struct{}
+	checkingAt connector.Epoch
+	again      bool
+	wake       chan struct{}
 	// turn admits one halt at a time.
 	turn gate
 }
@@ -272,6 +275,12 @@ func (s *Service) keepsStopping() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.gaveUp
+}
+
+func (s *Service) restarts() connector.Restarts {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.supervision.Restarts()
 }
 
 func (s *Service) lose() {

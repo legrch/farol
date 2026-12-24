@@ -46,8 +46,10 @@ func (s *Service) drained(
 ) Outcome {
 	saved := s.deps.Records.Current(ctx)
 	// Settings that cannot be read are no change under way: the owner is told
-	// that they cannot, and nothing is drained over them.
+	// that they cannot, and nothing is drained over them. A writer that is lost
+	// shows none: its owner holds what the command was to take away.
 	if saved == nil {
+		s.deps.Records.Missed(ctx)
 		return s.refused(ctx, codeUnavailable)
 	}
 	if s.deps.Connector.Busy() || s.deps.Connector.Starting() {

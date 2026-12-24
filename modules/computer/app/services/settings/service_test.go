@@ -283,6 +283,16 @@ func change(t *testing.T, s *Service, command ChangeCommand) Outcome {
 	return result.Outcome
 }
 
+// owned is change made by the owner.
+func owned(t *testing.T, s *Service, command ChangeCommand) Outcome {
+	t.Helper()
+	result, err := s.Change(ByOwner(context.Background()), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Outcome
+}
+
 // narrow moves the approval: it excludes a path of the checked folder.
 func narrow(d *document.Object) (*document.Object, error) {
 	folder, _ := d.List("computer.workspaces")[0].(*document.Object)

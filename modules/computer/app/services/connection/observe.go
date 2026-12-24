@@ -69,10 +69,13 @@ func (s *Service) Watch(ctx context.Context, query WatchQuery) (*WatchResult, er
 // changed was taken before the asking and ends the wait then.
 func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool) {
 	s.mu.lock()
-	changed := s.changed
+	changed, launching := s.changed, s.launching
 	s.mu.unlock()
 	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
 	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
+	if launching && !seen.Restoring {
+		s.launched()
+	}
 	s.mu.lock()
 	defer s.mu.unlock()
 	seen.reported, seen.Earlier = s.reported, s.earlier()

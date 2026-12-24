@@ -79,11 +79,10 @@ export function composeStatus(
   } = base.environment;
   const { connectorHost } = done;
 
-  // Until the restart of the engine is wired, it is always running.
   const engine: EnginePort = {
-    state: () => "running",
-    restarts: () => 0,
-    retry: () => {},
+    state: cells.run.engine.get,
+    restarts: cells.run.engineRestarts.get,
+    retry: () => cells.run.retryEngine.get()(),
   };
 
   // The bootstrap's credentialRecovery read never constructs the connector owner:

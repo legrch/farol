@@ -45,8 +45,9 @@ export type RetainedConversation = Readonly<{
    * unconfirmed. No mark taken before holds afterwards, and the open page stays.
    * Called after the ledger's reopen has resolved: that one waits for the
    * admitted commands, and Go reads this record after the ledger recovered.
+   * `current` throws once that engine was given up on: nothing is asked or kept.
    */
-  reopen(fixtureOrigin: string | null): Promise<void>;
+  reopen(fixtureOrigin: string | null, current: () => void): Promise<void>;
   /**
    * The window read that a file was set aside, or the owner dismissed it: Go is
    * asked once more, which is how it keeps that. Until then the next start says
@@ -180,11 +181,13 @@ export function createRetainedConversation(
       if (answer.value.setAside) raise(go, fixtureOrigin);
       return answer.value.address ?? null;
     },
-    reopen: async (fixtureOrigin) => {
+    reopen: async (fixtureOrigin, current) => {
       // A late answer of the old engine must not replace the new one's.
       await settled();
+      current();
       const go = bridge();
       const answer = await call(ask((next) => next.recover(fixtureOrigin)));
+      current();
       // Go reads once for a run: a repeat answers done with what it knows,
       // which is nothing where its read or its save failed.
       const read =

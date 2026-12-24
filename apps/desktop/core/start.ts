@@ -1,5 +1,6 @@
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import { StartAbandoned } from "../bridge/abandon";
+import type { SettingsDocumentChange } from "../bridge/wire";
 import type { createInstalledUpdateHost } from "../update/host";
 import type {
   DesktopCoreSelection,
@@ -39,12 +40,21 @@ export type GoCoreStartPorts = Readonly<{
   >;
   stateRoot: string;
   home: () => string;
-  /** Says that the start still reads; see the splash. */
+  /** Says that a launch still reads; see the splash, which no restart has. */
   reading?: () => void;
   settings: DesktopCoreSelection["settings"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
   browser: DesktopCoreSelection["browser"];
+  /** Asked at the spawn of a restart, and told that a child ended. */
+  watch?:
+    | Readonly<{
+        spawning: () => void;
+        exited: () => void;
+        /** The owner's changes that the lost core left open. */
+        unanswered: readonly SettingsDocumentChange[];
+      }>
+    | undefined;
   /** Quit's signal: a start under way is given up. */
   abandon: AbortSignal;
 }>;
@@ -83,6 +93,7 @@ export function startGoCore(
   ports: GoCoreStartPorts,
 ): Promise<DesktopGoCore | null> {
   const fresh = ports.freshStartup();
+  const { watch, reportOwnedBackendLifecycle } = ports;
   return startObservedDesktopGoCore(ports, {
     abandon: ports.abandon,
     compiledArtifact: ports.compiledArtifact,
@@ -108,15 +119,23 @@ export function startGoCore(
     artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
-    ...(ports.reading ? { onStartReading: ports.reading } : {}),
+    ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
     settings: ports.settings,
-    onLifecycleObservation: ports.reportOwnedBackendLifecycle,
+    onLifecycleObservation: watch
+      ? (observation) => {
+          reportOwnedBackendLifecycle(observation);
+          if (observation.event === "child-close") watch.exited();
+        }
+      : reportOwnedBackendLifecycle,
     ...(ports.runtimeEnvironment === "dev" || process.env.FAROL_E2E === "1"
       ? {
           onQualificationObservation: ports.reportQualificationObservation,
         }
       : {}),
     browser: ports.browser,
+    ...(watch
+      ? { beforeSpawn: watch.spawning, unanswered: watch.unanswered }
+      : {}),
   }).catch((error: unknown) => {
     if (error instanceof StartAbandoned && error.clean) return null;
     throw error;

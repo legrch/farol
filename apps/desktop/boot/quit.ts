@@ -1,6 +1,7 @@
 import { app, session } from "electron";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
+import type { ComputerConnectorRestart } from "../bridge/wire";
 import { startConnectorResume } from "../connector/launch";
 import { assembleQuit } from "../host/quit";
 import type { Sequence } from "../host/sequence";
@@ -76,6 +77,8 @@ export function armQuit(
       ),
     commandsEnded: (deadlineAt) =>
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
+    settleConnectorStops: done.connectorStops.settle,
+    connectorStopsEnded: done.connectorStops.ended,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
@@ -99,17 +102,26 @@ export function armSignals(
   void done.installedUpdates.initialize();
 }
 
-/** Shows what Go shows of the connector and tells it the launch is done. */
+/**
+ * Shows what Go shows of the connector and tells it the launch is done, or that
+ * a lost engine was replaced. `replaced` says more of the second. A Stop of the
+ * owner that has no answer is made first.
+ */
 export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
   driftSettled: boolean,
+  replaced?: Readonly<{
+    ran: boolean;
+    restarts: readonly ComputerConnectorRestart[];
+    cancelled: () => boolean;
+  }>,
 ): void {
   const { cells } = base;
   const { buildEnvironment, runtimeEnvironment } = base.environment;
-  const { connectorHost } = done;
-  connectorHost.followConnection();
+  const { connectorHost, connectorStops } = done;
+  connectorHost.followConnection(connectorStops.look);
   void startConnectorResume({
     connection: () => cells.desk.goCore.get()?.connection ?? null,
     launch: {
@@ -118,7 +130,11 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
     },
-    cancelled: cells.connector.startupResumeCancelled.get,
+    stops: connectorStops,
+    replaced: replaced ?? null,
+    restarts: replaced?.restarts ?? [],
+    cancelled:
+      replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,
     startupStage: done.startupStage,
     window: cells.view.window.get,

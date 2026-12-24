@@ -231,6 +231,8 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("computer.update-file-policy"),
     filePolicy: z.enum(["", "approved-roots-v1"]),
   }),
+  // What is saved is what the owner wants, after a change that may not be.
+  z.strictObject({ kind: z.literal("computer.keep-settings") }),
   z.strictObject({
     kind: z.literal("computer.check-folder"),
     workspaceId: IdentifierSchema,
