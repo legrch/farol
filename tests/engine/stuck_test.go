@@ -241,6 +241,16 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 	}
 }
 
+// quitsFresh is the desktop's Quit of a core that started fresh, which has no
+// retirement: the connector's stop, the drain of the session, the end of the
+// pipe. The next start is fresh again, as every start of the desktop is.
+func (e *engine) quitsFresh(client tunnel) {
+	e.t.Helper()
+	e.disconnects(client)
+	e.ok("core.fresh.close", wire.CoreFreshClose{}, "close-fresh")
+	e.end(e.t)
+}
+
 // The launch never connects over folders that a Stop nobody finished was taking
 // away, however cleanly the runs before it ended. The owner's own Start does,
 // and the launch after it resumes as before.
@@ -270,7 +280,7 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		if outcome == "started" || len(fx.runs(t)) != 1 || next.connection().Running {
 			t.Fatalf("after a clean run %v the launch connected: %s", clean, outcome)
 		}
-		next.quits(client)
+		next.quitsFresh(client)
 	}
 	owner, _ := launch(true)
 	if got := owner.starts("start", "owner"); got != "done" {
@@ -279,7 +289,7 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	if left := fx.unfinished(t); left != "" {
 		t.Fatal("the owner connected and the Stop is still unfinished:", left)
 	}
-	owner.quits(client)
+	owner.quitsFresh(client)
 	last, outcome := launch(true)
 	if outcome != "started" {
 		t.Fatal("the launch after the owner's start:", outcome)
