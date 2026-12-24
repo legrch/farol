@@ -70,7 +70,7 @@ func Namespaces(ctx context.Context, computer, chat, task profile.Root, steps in
 	if err := Directory(ctx, task, map[string]uint32{}); err != nil {
 		return err
 	}
-	if err := Directory(ctx, computer, kinds(recoverydomain.ComputerNames())); err != nil {
+	if err := computerDirectory(ctx, computer); err != nil {
 		return err
 	}
 	return Directory(ctx, chat, kinds(recoverydomain.ChatNames(steps)))
@@ -89,12 +89,28 @@ func kinds(names map[string]recoverydomain.Kind) map[string]uint32 {
 	return types
 }
 
+// extras bounds what a root may hold beside its expected entries: the fixed
+// optional names and what the killed writes of one lifetime left.
+const extras = 64
+
+// computerDirectory requires a closed Computer root's inventory: its fixed
+// names, and only the files Computer's writers add to them.
+func computerDirectory(ctx context.Context, root profile.Root) error {
+	return inventory(ctx, root, kinds(recoverydomain.ComputerNames()), recoverydomain.ComputerExtra)
+}
+
 // Directory requires root to be the exact private directory it names, holding
 // exactly the expected entries, each of its expected kind (unix.S_IFREG or
 // unix.S_IFDIR): private, owned, singly linked files and private directories,
 // with every claim and lock file empty. The directory must not change while it
 // is read.
-func Directory(ctx context.Context, root profile.Root, expected map[string]uint32) (resultErr error) {
+func Directory(ctx context.Context, root profile.Root, expected map[string]uint32) error {
+	return inventory(ctx, root, expected, nil)
+}
+
+// inventory is Directory over a root that may also hold the files optional
+// admits, each judged like an expected one.
+func inventory(ctx context.Context, root profile.Root, expected map[string]uint32, optional func(string) bool) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || len(expected) > 2052 {
 		return profile.Fail(profile.Refused)
 	}
@@ -115,8 +131,12 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 	if unix.Fstat(fd, &before) != nil || !validRoot(before) || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
 		return profile.Fail(profile.Refused)
 	}
-	names, err := f.Readdirnames(len(expected) + 1)
-	if err != nil && err != io.EOF || len(names) != len(expected) {
+	most := len(expected)
+	if optional != nil {
+		most += extras
+	}
+	names, err := f.Readdirnames(most + 1)
+	if err != nil && err != io.EOF || len(names) > most {
 		return profile.Fail(profile.Refused)
 	}
 	more, endErr := f.Readdirnames(1)
@@ -124,8 +144,14 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 		return profile.Fail(profile.Refused)
 	}
 	sort.Strings(names)
+	required := 0
 	for _, name := range names {
 		kind, ok := expected[name]
+		if ok {
+			required++
+		} else if optional != nil && optional(name) {
+			kind, ok = unix.S_IFREG, true
+		}
 		var s unix.Stat_t
 		if !ok || unix.Fstatat(fd, name, &s, unix.AT_SYMLINK_NOFOLLOW) != nil || uint32(s.Mode)&unix.S_IFMT != kind || s.Uid != root.OwnerUID || kind == unix.S_IFREG && (uint32(s.Mode)&07777 != 0600 || s.Nlink != 1) || kind == unix.S_IFDIR && uint32(s.Mode)&07777 != 0700 {
 			return profile.Fail(profile.Refused)
@@ -134,7 +160,7 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 			return profile.Fail(profile.Refused)
 		}
 	}
-	if ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
+	if required != len(expected) || ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
 		return profile.Fail(profile.Refused)
 	}
 	return nil

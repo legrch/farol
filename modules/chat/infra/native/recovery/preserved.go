@@ -265,7 +265,7 @@ func preservedNamespaces(ctx context.Context, computer, chat, task profile.Root,
 	if err := Directory(ctx, task, map[string]uint32{}); err != nil {
 		return err
 	}
-	if err := Directory(ctx, computer, kinds(recoverydomain.ComputerNames())); err != nil {
+	if err := computerDirectory(ctx, computer); err != nil {
 		return err
 	}
 	return Directory(ctx, chat, kinds(recoverydomain.ChatNames(steps)))

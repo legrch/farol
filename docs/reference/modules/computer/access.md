@@ -96,6 +96,23 @@ wins; a later update does not retract bytes already admitted by the callback.
 `access.New()` remains the explicitly disposable K1 in-memory fixture. It is not
 an activation fallback for `Create`/`Open`.
 
+## Closed-profile recovery
+
+Chat's recovery and inspection commands require an exact inventory of a closed
+profile's Computer root
+([`ComputerNames` and `ComputerExtra`](../../../../modules/chat/domain/recovery/namespace.go)).
+Always there: `computer-access.json`, the empty `computer-access.lock` and
+`.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
+connection-check history and the predecessor's check journal, each with its
+witness; and the private files of this store's writes, which a killed one leaves
+until the next opening. Recovery reads none of the second group. Everything else
+refuses, the transition journal included: no product code writes it, and its
+mark in the lock refuses the root by itself. The previous release requires the
+first group alone, so it refuses a used profile as it did before.
+
+[A test](../../../../tests/engine/recovery_test.go) reads the names these stores
+spell for their root and fails on one the inventory does not know.
+
 ## Trusted ingress
 
 The Go methods below are privileged composition methods, not wire methods:

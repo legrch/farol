@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -271,5 +272,48 @@ func TestWithTaskBaselineSpansBothScanBoundaries(t *testing.T) {
 				t.Fatal("scan gap hid transient task membership", calls, err)
 			}
 		})
+	}
+}
+
+// A closed Computer root holds its fixed names and may hold what Computer's
+// writers add to them, each judged like a fixed one.
+func TestComputerDirectoryAdmitsWhatItsWritersAdd(t *testing.T) {
+	build := func(t *testing.T, added ...string) profile.Root {
+		root := recoveryRoot(t, "", "computer")
+		for name, kind := range recoverydomain.ComputerNames() {
+			path := filepath.Join(root.Path, name)
+			if kind == recoverydomain.Directory {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			writePrivate(t, path, "")
+		}
+		for _, name := range added {
+			writePrivate(t, filepath.Join(root.Path, name), "{}")
+		}
+		return statRoot(t, root.Path)
+	}
+	used := []string{"computer-stop-prerequisite.json", "computer-stop-prerequisite.present", ".computer-access-first.tmp"}
+	if err := computerDirectory(context.Background(), build(t, used...)); err != nil {
+		t.Fatal("a used root is refused", err)
+	}
+	if err := computerDirectory(context.Background(), build(t, "computer-transition.json")); !refused(err) {
+		t.Fatal("an unnamed file is admitted", err)
+	}
+	public := build(t, used...)
+	if err := os.Chmod(filepath.Join(public.Path, used[0]), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := computerDirectory(context.Background(), public); !refused(err) {
+		t.Fatal("a public record is admitted", err)
+	}
+	directory := build(t)
+	if err := os.Mkdir(filepath.Join(directory.Path, used[0]), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := computerDirectory(context.Background(), directory); !refused(err) {
+		t.Fatal("a directory under a record's name is admitted", err)
 	}
 }
