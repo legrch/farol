@@ -88,7 +88,10 @@ export type IpcPorts = Readonly<{
     ProductConfigurationService,
     "snapshot" | "settled"
   > | null;
-  operationsStore: () => Pick<OperationsStore, "setWorkspaceLabels" | "view">;
+  operationsStore: () => Pick<
+    OperationsStore,
+    "setWorkspaceLabels" | "snapshot" | "view"
+  >;
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
   runSelfTestCommand: typeof runSelfTestCommand;
@@ -232,9 +235,12 @@ export function createIpc(ports: IpcPorts) {
     ipcMain.handle(channels.operations, async (event, known: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { entries: [], corruptLines: 0, writeFailures: 1 };
-      const told = await operationsStore().view(
-        typeof known === "string" ? known : "",
-      );
+      // The window names the revision it holds. A reader that names none, as
+      // the first-launch witness, is told the snapshot itself.
+      const told =
+        typeof known === "string"
+          ? await operationsStore().view(known)
+          : await operationsStore().snapshot();
       return {
         ...told,
         connectionChecking:
