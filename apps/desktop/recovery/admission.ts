@@ -85,4 +85,31 @@ export async function preserveFreshStartHistory(
   await files.unchanged(target, prior);
   if (quit) await files.unchanged(quitFile, quit);
   await assertCurrent();
+  await forgetOldRuns(history);
+}
+
+// The copies are for a person who looks into a crash; nothing reads them. One
+// goes past the 30 days the rest of the history is kept, never for its size.
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+const RUN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+const COPIES: readonly string[] = ["running.json", "last-quit.json"];
+
+// Only a folder that holds nothing but the two copies goes. One that cannot be
+// removed waits for the next unclean stop and never holds this start back.
+async function forgetOldRuns(history: string): Promise<void> {
+  const before = Date.now() - KEPT_MS;
+  for (const name of await fs.readdir(history).catch(() => [])) {
+    if (!RUN.test(name)) continue;
+    const run = path.join(history, name);
+    try {
+      const info = await fs.lstat(run);
+      if (!info.isDirectory() || info.mtimeMs >= before) continue;
+      const inside = await fs.readdir(run);
+      if (!inside.every((file) => COPIES.includes(file))) continue;
+      for (const file of inside) await fs.unlink(path.join(run, file));
+      await fs.rmdir(run);
+    } catch {
+      continue;
+    }
+  }
 }

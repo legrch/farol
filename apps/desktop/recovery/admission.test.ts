@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -105,6 +106,38 @@ describe("fresh host preservation before independent native admission", () => {
     ).rejects.toThrow();
     expect(await fs.readFile(path.join(f.root, "running.json"), "utf8")).toBe(
       duplicate,
+    );
+  });
+  it("keeps thirty days of old runs, however many unclean stops there were", async () => {
+    const f = await fixture();
+    const history = path.join(f.root, "run-history");
+    await fs.mkdir(history, { mode: 0o700 });
+    const seed = async (days: number, files: string[], name: string) => {
+      const run = path.join(history, name);
+      await fs.mkdir(run, { mode: 0o700 });
+      for (const file of files)
+        await fs.writeFile(path.join(run, file), f.run, { mode: 0o600 });
+      const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      await fs.utimes(run, at, at);
+      return name;
+    };
+    const copies = ["running.json", "last-quit.json"];
+    // A year of ten unclean stops a day, and what the copies never wrote.
+    for (let n = 0; n < 300; n++) await seed(31 + n, copies, randomUUID());
+    const kept = [
+      await seed(29, copies, randomUUID()),
+      await seed(90, [...copies, "note.txt"], randomUUID()),
+      await seed(90, copies, "by-hand"),
+    ];
+
+    await preserveFreshStartHistory(f.root, async () => {});
+
+    const left = await fs.readdir(history);
+    expect(left).toHaveLength(kept.length + 1);
+    expect(left).toEqual(expect.arrayContaining(kept));
+    expect(await fs.readFile(path.join(f.root, "running.json"))).toEqual(f.run);
+    expect(await fs.readFile(path.join(f.root, "last-quit.json"))).toEqual(
+      f.quit,
     );
   });
 });

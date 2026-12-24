@@ -429,6 +429,30 @@ describe("Codex host probe", () => {
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 
+  it("removes the folders that killed probes left and nothing newer", async () => {
+    const selected = await fixture();
+    const seed = async (name: string, days: number) => {
+      const directory = path.join(selected.scratchRoot, name);
+      await fs.mkdir(path.join(directory, "schema"), { recursive: true });
+      await fs.writeFile(path.join(directory, "schema", "v2.json"), "{}");
+      const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      await fs.utimes(directory, at, at);
+    };
+    await fs.mkdir(selected.scratchRoot, { mode: 0o700 });
+    for (let n = 0; n < 20; n++) await seed(`probe-killed${n}`, 2);
+    await seed("probe-running", 0);
+    await seed("another", 2);
+
+    await probeCodexHost(selected, {
+      run: fakeSchemaRunner(writeCompatibleSchema),
+    });
+
+    expect((await fs.readdir(selected.scratchRoot)).sort()).toEqual([
+      "another",
+      "probe-running",
+    ]);
+  });
+
   // A Codex, or a wrapper of one, that does not end on the request to end must
   // not hold the check, and with it the owner's action, for as long as it runs.
   it("ends a Codex that ignores the request to end", async () => {
