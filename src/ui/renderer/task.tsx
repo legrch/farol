@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { engineDown } from "../../pkg/ipc/runtime";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
 import { EMPTY_AGENT_DRAFT } from "../draft";
@@ -344,7 +345,7 @@ export function TaskEditor({
         >
           Run Agent
         </button>
-        {task.agent && (
+        {task.agent && !engineDown(snapshot.engine) && (
           <button
             disabled={disabled("rejoin")}
             onClick={() =>
