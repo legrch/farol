@@ -19,6 +19,9 @@ const (
 	// Update: an installed update takes the place of the app. The connection is
 	// owed back, by the next launch or where the update is called off.
 	Update Stopper = "update"
+	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
+	// It is the owner's in all but who the operations log says asked.
+	Renewed Stopper = "renewed"
 )
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
@@ -60,9 +63,17 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		defer s.deps.Resume.Stopped()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
+	owners := command.By == Owner || command.By == Renewed
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
-	result := &StopResult{Outcome: answered(halted)}
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: owners, Update: command.By == Update,
+		Renewed: command.By == Renewed})
+	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
+	if halted.Left && owners {
+		// What an earlier run saved as running is no connector of this one, which
+		// runs none, so his wish is recorded although a client of that run may
+		// live. The window then offers Connect, and a start waits for that client.
+		s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
+	}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
 	}

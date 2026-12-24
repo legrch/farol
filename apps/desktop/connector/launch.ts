@@ -64,7 +64,7 @@ export async function startConnectorResume(
       ports.startupStage("connector-resume-skipped");
     else {
       if (!ports.cancelled())
-        await ports.stops.settle(() => link.stop("owner"));
+        await ports.stops.settle(() => link.stop("renewed"));
       // To Go `settled: false` means one thing: look after a file mark and never
       // make the plain start. So it is also said once the owner took the
       // connector over, inside the one call, which Go needs all the same.

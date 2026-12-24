@@ -483,7 +483,10 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
-  about a client that was left and closes only its own session. A `Stop` whose
+  about a client that was left and closes only its own session. Where only the end
+  of such a client is not confirmed, the answer is unknown and the process is not
+  bound by it: a plain start takes the client's lock itself, and the owner's Stop
+  still takes back the runtime an earlier run saved. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
   that asks it does.
@@ -493,7 +496,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   close. An admitted one always takes the whole halt.
 - `StopIdle` is the lifecycle's Stop of a change of the authority that finds no
   tunnel running, begun and confirmed under the same turn.
-- A halt that was not confirmed is remembered by the process until one is: a
+- Any other halt that was not confirmed is remembered by the process until one is: a
   Stop that could not be marked leaves nothing for the lifecycle to tell.
 - A halt which waits for another gives up once its start is withdrawn.
 
@@ -748,7 +751,8 @@ update that was called off.
   did not end cleanly; consent, the running record and every other rule still
   apply. A new core cannot see a Stop that the lost one never recorded. While
   such a Stop, or a change that stops the connector, has no answer, the desktop
-  asks the new core for an owner's Stop of its own before it tells the launch,
+  asks the new core for an owner's Stop of its own (kind `renewed`, a row of
+  Farol's in the operations log) before it tells the launch,
   and after an unclean end always (`apps/desktop/connector/stops.ts`). Nothing
   has to run for it: done, it leaves no runtime saved that a launch or a later
   look could resume. Where it is not done, the launch is told as one after an

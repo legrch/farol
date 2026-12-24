@@ -109,7 +109,7 @@ describe("the launch resume", () => {
       return { status: "done" };
     });
     await h.run();
-    expect(h.stop).toHaveBeenCalledExactlyOnceWith("owner");
+    expect(h.stop).toHaveBeenCalledExactlyOnceWith("renewed");
     expect(h.stops.answered()).toBe(true);
     expect(h.resume).toHaveBeenCalledOnce();
   });

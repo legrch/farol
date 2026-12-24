@@ -920,7 +920,7 @@ describe("a start after an unclean run", () => {
     await until(logged("transport-watch"));
     // The end of admission ends the splash and says how that run ended.
     expect(host.state.activates).not.toContain(waiting);
-    expect(host.state.log).toContain("connector-stop:owner");
+    expect(host.state.log).toContain("connector-stop:renewed");
     expect(f.resumes).toMatchObject([
       { launch: { previousRunClean: false, settled: true } },
     ]);
@@ -945,7 +945,7 @@ describe("a start after an unclean run", () => {
     window.resolve();
     await started;
     await quits(f, false);
-    expect(host.state.log).not.toContain("connector-stop:owner");
+    expect(host.state.log).not.toContain("connector-stop:renewed");
   });
 });
 
@@ -1021,7 +1021,7 @@ describe("a core that is lost", () => {
       launch: { settled: true, previousRunClean: true },
     });
     expect(f.resumes[1]).not.toHaveProperty("launch.successor");
-    expect(host.state.log).not.toContain("connector-stop:owner");
+    expect(host.state.log).not.toContain("connector-stop:renewed");
   });
 
   // The next engine reads a connector that still runs from the settings, so it
@@ -1047,7 +1047,7 @@ describe("a core that is lost", () => {
       f.lose();
       await until(settled);
       expect(
-        host.state.log.filter((entry) => entry === "connector-stop:owner"),
+        host.state.log.filter((entry) => entry === "connector-stop:renewed"),
       ).toHaveLength(1);
       expect(f.resumes[1]).toMatchObject({
         launch: { settled: answered, previousRunClean: answered },

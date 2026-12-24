@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -568,26 +569,63 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	e.end(t)
 }
 
+// savedRuntime is the state of the connector the settings name, empty for none.
+func (e *engine) savedRuntime(operation string) string {
+	e.t.Helper()
+	_, document := e.publish(operation)
+	var recorded struct {
+		Connectors struct {
+			SecureMcp struct{ Runtime *struct{ State string } }
+		}
+	}
+	must(e.t, json.Unmarshal(document, &recorded))
+	if runtime := recorded.Connectors.SecureMcp.Runtime; runtime != nil {
+		return runtime.State
+	}
+	return ""
+}
+
 // The next engine after a kill owns no tunnel and has tried no start. While a
-// client that was left holds the lock its Stop is unknown, and no restart is
-// needed for the next one to be done.
-func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
+// client that was left holds the lock its Stop is unknown, but the settings name
+// no connector any more: a start waits for that client, and one that waited in
+// vain is settled by the next Stop. No other engine is needed for either.
+func TestTheNextEngineIsNotBoundByAClientThatWasLeft(t *testing.T) {
 	t.Parallel()
-	fx, e, client := serving(t)
-	e.kill(t)
-	gone(t, fx.runs(t)[0])
-	held := fx.left(t)
-	next := fx.start(t)
-	next.publish("publish-next")
-	next.push(client, false)
-	if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
-		t.Fatal("the stop beside the client:", got)
+	for name, waited := range map[string]bool{"it ends before the start": false, "it outlasts a start": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx, e, client := serving(t)
+			e.kill(t)
+			gone(t, fx.runs(t)[0])
+			held := fx.left(t)
+			next := fx.start(t)
+			if state := next.savedRuntime("publish-next"); state != "ready" {
+				t.Fatalf("the kill left the saved runtime %q", state)
+			}
+			next.push(client, false)
+			if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			if state := next.savedRuntime("publish-held"); state != "" {
+				t.Fatalf("after the stop the saved runtime is %q", state)
+			}
+			if waited {
+				if got := next.starts("start", "start-held"); !strings.HasPrefix(got, "unknown ") || len(fx.runs(t)) != 1 {
+					t.Fatal("the start beside the client:", got)
+				}
+			}
+			must(t, held.Close())
+			if waited {
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "start-after"); got != "done" {
+				t.Fatal("the start after the client ended:", got)
+			}
+			next.end(t)
+		})
 	}
-	must(t, held.Close())
-	if got := next.stops("stop-after"); got != "done" {
-		t.Fatal("the stop after the client ended:", got)
-	}
-	next.end(t)
 }
 
 // resumes makes the launch check of the folders as the desktop does and tells

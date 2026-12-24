@@ -33,6 +33,14 @@ type ConnectionAnswer struct {
 	Evidence *ConnectionEvidence
 }
 
+// ConnectionStopped is what became of a Stop. Left says that nothing of this
+// process runs, and that only the end of a client which an earlier run left is
+// not confirmed.
+type ConnectionStopped struct {
+	ConnectionAnswer
+	Left bool
+}
+
 // ConnectionState is the connector process as this process holds it.
 type ConnectionState struct {
 	Running, Unresolved, Starting bool
@@ -44,8 +52,8 @@ type ConnectionState struct {
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
-// Quit where neither is set.
-type ConnectionStop struct{ Owner, Update bool }
+// Quit where neither is set. Renewed is the owner's too, asked by Farol for him.
+type ConnectionStop struct{ Owner, Update, Renewed bool }
 
 // ConnectionReport is the content-free account of one recovery.
 type ConnectionReport struct {
@@ -81,7 +89,7 @@ type ConnectionStarts interface {
 	Start(ctx context.Context, repair, held bool) ConnectionAnswer
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
-	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
+	Stop(ctx context.Context, asked ConnectionStop) ConnectionStopped
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
 	Signal(context.Context, ConnectionEvent)

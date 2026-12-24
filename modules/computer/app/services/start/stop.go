@@ -9,10 +9,10 @@ import (
 )
 
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
-// or an installed update's where Owner is false. The context of Stop carries
-// Quit's deadline, which bounds the waiting for the start under way and for the
-// members.
-type StopCommand struct{ Owner, Update bool }
+// or an installed update's where Owner is false. Renewed is the owner's Stop
+// asked anew by Farol, whose row says so. The context of Stop carries Quit's
+// deadline, which bounds the waiting for the start under way and for the members.
+type StopCommand struct{ Owner, Update, Renewed bool }
 
 func (c StopCommand) ended() connector.SessionEnd {
 	switch {
@@ -26,12 +26,17 @@ func (c StopCommand) ended() connector.SessionEnd {
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
 // while an original stop restricts and nothing was withdrawn or sent.
-type StopResult struct{ Outcome }
+type StopResult struct {
+	Outcome
+	// Left: nothing of this process runs, and the one thing not confirmed is the
+	// end of a client that an earlier run left.
+	Left bool
+}
 
-// stopping is the ordinary Stop under way. outcome is read once done is closed.
+// stopping is the ordinary Stop under way. result is read once done is closed.
 type stopping struct {
-	done    chan struct{}
-	outcome Outcome
+	done   chan struct{}
+	result StopResult
 }
 
 // Stop withdraws what is under way and halts the connector. One asked while
@@ -44,31 +49,32 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		select {
 		case <-other.done:
-			return &StopResult{other.outcome}, nil
+			return &other.result, nil
 		case <-ctx.Done():
-			return &StopResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
+			return &StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 		}
 	}
 	mine := &stopping{done: make(chan struct{})}
 	s.stop = mine
 	s.mu.unlock()
-	mine.outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+	mine.result.Outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 	defer func() {
 		s.mu.lock()
 		s.stop = nil
 		s.mu.unlock()
 		close(mine.done)
 	}()
-	mine.outcome = s.stopNow(ctx, command)
-	return &StopResult{mine.outcome}, nil
+	mine.result = s.stopNow(ctx, command)
+	return &mine.result, nil
 }
 
-func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
+func (s *Service) stopNow(until context.Context, command StopCommand) StopResult {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
 	if !s.stopClear(kept) {
-		return s.refused(kept, connector.RefusedStopUnconfirmed)
+		return StopResult{Outcome: s.refused(kept, connector.RefusedStopUnconfirmed)}
 	}
+	left := false
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
 	s.deps.Slot.EndChecks()
@@ -80,20 +86,22 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	if s.take(until) {
 		defer s.turn.unlock()
 		asked := order{ordinary: true, under: under, ended: command.ended(), source: capability.LogFarol}
-		if command.Owner {
+		if command.Owner && !command.Renewed {
 			asked.source = capability.LogOwner
 		}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
 		case haltConfirmed:
-			return s.answer(kept, Done, "")
+			return StopResult{Outcome: s.answer(kept, Done, "")}
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
 			if !under {
-				return s.refused(kept, connector.RefusedStopUnconfirmed)
+				return StopResult{Outcome: s.refused(kept, connector.RefusedStopUnconfirmed)}
 			}
+		case haltLeft:
+			left = true
 		}
 	}
-	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+	return StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed)), Left: left}
 }
 
 // HaltCommand stops the running connector under an original stop. Admit records
@@ -203,6 +211,9 @@ const (
 	haltUntouched halting = iota + 1
 	// haltUnconfirmed: something was asked and the stop is not confirmed.
 	haltUnconfirmed
+	// haltLeft: nothing of this process runs, but a client that an earlier run
+	// left may. It binds no start: each takes the client's lock before it spawns.
+	haltLeft
 	haltConfirmed
 	// haltYielded: another halt has the turn and this caller was withdrawn
 	// while it waited. Nothing was asked.
@@ -322,11 +333,16 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		if left != nil {
-			s.prove(false)
 			// A client that was left makes this a stop with a row of its own.
 			if asked.source != "" {
 				s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})(kept, stopEnd(haltUnconfirmed))
 			}
+		}
+		if left != nil && err == nil && !s.unresolved() {
+			return closure, haltLeft
+		}
+		if left != nil {
+			s.prove(false)
 		}
 		return closure, ended(errors.Join(left, err) == nil)
 	}

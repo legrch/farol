@@ -8900,7 +8900,10 @@
     "ComputerConnectorStop": {
       "type": "object",
       "fields": {
-        "kind": { "type": "text", "values": ["owner", "quit", "update"] },
+        "kind": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "renewed"]
+        },
         "deadlineMillis": { "type": "decimal", "optional": true }
       }
     },

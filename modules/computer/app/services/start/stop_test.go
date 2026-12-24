@@ -457,18 +457,37 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 // A fresh session owns no tunnel, and yet an earlier run may have left a client:
 // only the tunnel's owner can say that it ended.
 func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
+	for source, command := range map[string]StopCommand{
+		capability.LogOwner: {Owner: true}, capability.LogFarol: {Owner: true, Renewed: true},
+	} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = true, "fail"
+		result, err := s.Stop(context.Background(), command)
+		if err != nil || !result.Left || !w.called("tunnel-stop") || !w.called("close-session") {
+			t.Fatal(source, result, err, w.calls())
+		}
+		unconfirmedStop(t, source, result.Outcome)
+		w.wrote(t, opened(source, capability.LogStop),
+			closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+		clear(w.answers)
+		// It binds no start of the owner, which asks the client's lock itself.
+		if made := run(t, s, StartCommand{}); made.Status != Done {
+			t.Fatal(source, made.Status, made.Code, w.calls())
+		}
+	}
+}
+
+// An unresolved start of this process is no client that was left: its Stop binds
+// the starts after it.
+func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.answers["tunnel-stop"] = true, "fail"
-	unconfirmedStop(t, "left", stop(t, s, context.Background(), StopCommand{Owner: true}))
-	if !w.called("tunnel-stop") || !w.called("close-session") {
-		t.Fatal(w.calls())
+	s.lose()
+	result, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || result.Left || s.confirmed(context.Background()) {
+		t.Fatal(result, err, w.calls())
 	}
-	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
-		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
-	clear(w.answers)
-	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
-		t.Fatal(outcome.Status, outcome.Code, w.calls())
-	}
+	unconfirmedStop(t, "unresolved", result.Outcome)
 }
 
 // A start that waits for an earlier client's lock is woken by the Stop, which

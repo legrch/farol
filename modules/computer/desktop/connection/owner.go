@@ -56,12 +56,12 @@ func (s Starts) Start(ctx context.Context, repair, held bool) capability.Connect
 }
 
 // Stop is the ordinary Stop.
-func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capability.ConnectionStopped {
 	result, err := s.Owner.Stop(ctx, start.StopCommand(asked))
 	if err != nil {
-		return lost(connector.RefusedStopUnconfirmed)
+		return capability.ConnectionStopped{ConnectionAnswer: lost(connector.RefusedStopUnconfirmed)}
 	}
-	return answered(result.Outcome)
+	return capability.ConnectionStopped{ConnectionAnswer: answered(result.Outcome), Left: result.Left}
 }
 
 // Observe checks the transport once.
