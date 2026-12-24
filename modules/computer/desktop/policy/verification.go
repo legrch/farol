@@ -150,8 +150,8 @@ func (m *Measured) behind() bool {
 	return m.enabled && !reflect.DeepEqual(m.held, m.served)
 }
 
-// publishing answers what a publication carries, and counts it as served.
-func (m *Measured) publishing() *wire.TaskSourceControls {
+// offered is what a publication made now carries.
+func (m *Measured) offered() *wire.TaskSourceControls {
 	if m == nil {
 		return nil
 	}
@@ -160,6 +160,15 @@ func (m *Measured) publishing() *wire.TaskSourceControls {
 	if !m.enabled {
 		return nil
 	}
-	m.served = m.held
-	return m.served
+	return m.held
+}
+
+// carried counts what an acknowledged publication carries.
+func (m *Measured) carried(controls *wire.TaskSourceControls) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.served = controls
 }

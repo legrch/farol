@@ -133,6 +133,12 @@ func (w *world) Fence() {
 
 func (w *world) Behind() bool { return w.behind }
 
+func (w *world) Amend(_ context.Context, d *document.Object) error {
+	w.asked = append(w.asked, "amend")
+	w.published = d
+	return w.publish
+}
+
 func (w *world) Room() error {
 	w.reached("room")
 	return w.full

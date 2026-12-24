@@ -238,9 +238,10 @@ measurement of that file is held, and either the launch may control tasks or the
 journal holds a task no Chat turn started that is not seen at its end. The check
 reads only. Its result goes to the engine with
 `computer.settings.document.publish` (`measured`), which writes nothing to the
-settings and may run beside a connector. A file that is no longer the saved one,
-or a check that fails, gives no proof, is not tried again and tells the owner
-nothing.
+settings and withdraws nothing: the publication that serves them is told the
+proofs in place, so a connector that runs keeps running. A file that is no
+longer the saved one, or a check that fails, gives no proof, is not tried again
+and tells the owner nothing.
 
 ## Not built yet
 

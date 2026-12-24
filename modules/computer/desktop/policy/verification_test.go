@@ -27,7 +27,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	var absent *Measured
 	absent.Enable(true)
 	absent.read(recorded(message))
-	if absent.behind() || absent.publishing() != nil {
+	if absent.behind() || publishing(absent) != nil {
 		t.Fatal("an absent owner held something")
 	}
 
@@ -37,7 +37,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 		t.Fatal("something was invented")
 	}
 	off.read(recorded(message))
-	if off.behind() || off.publishing() != nil {
+	if off.behind() || publishing(off) != nil {
 		t.Fatal("a launch without control published a proof")
 	}
 	if held := off.Held(); held == nil || held.ExecutableSha256 != digest || held.Message == nil {
@@ -46,14 +46,14 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 
 	m := new(Measured)
 	m.Enable(true)
-	if m.behind() || m.publishing() != nil {
+	if m.behind() || publishing(m) != nil {
 		t.Fatal("something was invented")
 	}
 	m.read(recorded(message))
 	if !m.behind() {
 		t.Fatal("a new proof is not owed to a publication")
 	}
-	got := m.publishing()
+	got := publishing(m)
 	if got == nil || got.ExecutableSha256 != digest || got.Message == nil || got.Message.SchemaSha256 != other || got.Interrupt != nil || m.behind() {
 		t.Fatalf("published %+v", got)
 	}
@@ -70,7 +70,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	if !m.behind() {
 		t.Fatal("a withdrawn proof is not owed to a publication")
 	}
-	if got := m.publishing(); got == nil || got.ExecutableSha256 != digest || got.Message != nil || got.Interrupt != nil || m.behind() {
+	if got := publishing(m); got == nil || got.ExecutableSha256 != digest || got.Message != nil || got.Interrupt != nil || m.behind() {
 		t.Fatalf("a withdrawn proof stayed published %+v", got)
 	}
 }
@@ -116,7 +116,7 @@ func (o *turns) Change(_ context.Context, command service.ChangeCommand) (*servi
 	o.inside <- struct{}{}
 	<-o.release
 	outcome := service.Outcome{Status: service.Done}
-	o.carried <- o.measured.publishing().ExecutableSha256
+	o.carried <- publishing(o.measured).ExecutableSha256
 	if command.Beside == nil {
 		undo()
 	}
@@ -199,7 +199,7 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 			if !carried {
 				t.Fatal(name, applied, "the record's publication would carry nothing")
 			}
-			if got := m.publishing(); (got != nil) != tc.counts {
+			if got := publishing(m); (got != nil) != tc.counts {
 				t.Fatalf("%s applied %t: %+v", name, applied, got)
 			}
 		}
@@ -208,13 +208,13 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 	m, carried := new(Measured), false
 	m.Enable(true)
 	m.read(Asked{Kind: "codexHost", Input: []byte(record(proven).Input)})
-	first := m.publishing()
+	first := publishing(m)
 	d := Document{Owner: &writing{owner: owner{t: t, outcome: service.Outcome{Status: service.Refused}}, measured: m, carried: &carried}, Claim: Lifetime(), Measured: m}
 	apply, err := d.Applied(record(""))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apply(context.Background()); err != nil || !carried || m.behind() || m.publishing() != first {
+	if _, err := apply(context.Background()); err != nil || !carried || m.behind() || publishing(m) != first {
 		t.Fatal("an earlier proof was lost", err)
 	}
 }
@@ -357,4 +357,11 @@ func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
 	if answer.Status != "done" || answer.State.Unproven != nil || m.Held() == nil || !slices.Equal(o.took, []bool{false, true}) {
 		t.Fatalf("the chosen file %+v %v", answer, o.took)
 	}
+}
+
+// publishing is one acknowledged publication of what is held.
+func publishing(m *Measured) *wire.TaskSourceControls {
+	controls := m.offered()
+	m.carried(controls)
+	return controls
 }

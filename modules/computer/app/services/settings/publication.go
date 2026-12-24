@@ -119,8 +119,8 @@ func (s *Service) distrust(err error) {
 // PublishCommand serves the approval of the document as it stands.
 type PublishCommand struct {
 	// Takes is given the saved document under the turn and takes what was found
-	// of it that no document saves. With it the approval is served only where
-	// that changed what publications carry, and nothing is where it takes nothing.
+	// of it that no document saves. With it nothing is withdrawn or published:
+	// the publication that serves the document is told what it now says more.
 	Takes func(saved *document.Object) bool
 }
 
@@ -128,7 +128,7 @@ type PublishCommand struct {
 type PublishResult struct{ Outcome }
 
 // Publish withdraws the served approval and publishes the current one: what a
-// new host does before anything may use it.
+// new host does before anything may use it. A command that takes does neither.
 func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
@@ -139,13 +139,16 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 		if current := s.current(); current == nil || !command.Takes(current) {
 			return &PublishResult{s.refused(codeInvalid)}, nil
 		}
-		if s.authority == nil || !s.authority.Behind() {
-			// A state is shown all the same: what is wanted of the desktop changed.
-			s.mu.lock()
-			s.mark()
-			s.mu.unlock()
-			return &PublishResult{s.done()}, nil
+		if s.authority != nil && !s.lost() && s.authority.Behind() {
+			if s.authority.Amend(ctx, s.floored(s.current())) != nil {
+				return &PublishResult{s.refused(codeUnavailable)}, nil
+			}
 		}
+		// A state is shown all the same: what is wanted of the desktop changed.
+		s.mu.lock()
+		s.mark()
+		s.mu.unlock()
+		return &PublishResult{s.done()}, nil
 	}
 	return &PublishResult{s.serve(ctx)}, nil
 }

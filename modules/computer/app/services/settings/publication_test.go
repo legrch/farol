@@ -212,9 +212,9 @@ func TestPublishThatTakesWritesNothing(t *testing.T) {
 		status        Status
 		order         string
 	}{
-		"nothing taken":              {behind: true, status: Refused},
-		"held for no publication":    {takes: true, status: Done},
-		"carried by the publication": {takes: true, behind: true, status: Done, order: "withdraw publish"},
+		"nothing taken":           {behind: true, status: Refused},
+		"held for no publication": {takes: true, status: Done},
+		"told to the publication": {takes: true, behind: true, status: Done, order: "amend"},
 	} {
 		s, w := open(t, saved)
 		w.behind, w.asked = row.behind, nil

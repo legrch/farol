@@ -11,6 +11,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -112,5 +113,49 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	fail = errors.New("lost")
 	if _, err := a.Withdraw(t.Context()); err == nil || a.Served().Kind != "none" {
 		t.Fatalf("a lost withdrawal: %v %+v", err, a.Served())
+	}
+}
+
+// An amendment tells the publication that serves the document what was measured
+// since, and nothing is withdrawn or published for it.
+func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
+	m := new(Measured)
+	m.Enable(true)
+	var told []wire.ComputerAuthorityPublishRequest
+	var named []connector.Publication
+	amended, fail := true, error(nil)
+	a := &Authority{
+		Replace: func(_ context.Context, served connector.Publication, request wire.ComputerAuthorityPublishRequest) (bool, error) {
+			named, told = append(named, served), append(told, request)
+			return amended, fail
+		},
+		Now: func() time.Time { return time.UnixMilli(2000) }, Measured: m,
+	}
+	saved := kept(t, "")
+	m.read(checked("/bin/codex", strings.Repeat("a", 64)))
+	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 || !m.behind() {
+		t.Fatal("nothing is served", err, len(told))
+	}
+	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "9"}})
+	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 {
+		t.Fatal("another revision is served", err, len(told))
+	}
+	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "1"}})
+	fail = errors.New("lost")
+	if err := a.Amend(t.Context(), saved); !errors.Is(err, fail) || !m.behind() {
+		t.Fatal("a failed amendment", err)
+	}
+	fail, amended = nil, false
+	if err := a.Amend(t.Context(), saved); err != nil || !m.behind() {
+		t.Fatal("a publication that is gone", err)
+	}
+	amended = true
+	if err := a.Amend(t.Context(), saved); err != nil || m.behind() {
+		t.Fatal("an amendment", err)
+	}
+	last := told[len(told)-1]
+	if named[len(named)-1].Fence != "3" || last.SettingsRevision != "1" || last.TaskCurrentSettings.NowMillis != "2000" ||
+		last.TaskCurrentSettings.Controls == nil || !strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
+		t.Fatalf("told %+v %+v", named, last)
 	}
 }

@@ -121,7 +121,8 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	// connect: the authority of the approval the writer publishes.
 	// What the desktop measures of its Codex travels beside the saved facts.
 	r.measured = new(policydesktop.Measured)
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now, Measured: r.measured}
+	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, Replace: r.ingress.publisher().Amend,
+		NewID: desktop.NewID, Now: time.Now, Measured: r.measured}
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -78,6 +79,19 @@ func (p Publisher) Approved(ctx context.Context, operation string, approval auth
 	}
 	receipt := publicationToWire(out.Publication)
 	return &receipt, nil
+}
+
+// Amend derives again, in place, what the publication carries for the other
+// owner, from the request's saved facts and the approval it was published with.
+// It reports whether that publication still carried it.
+func (p Publisher) Amend(ctx context.Context, served connector.Publication, in wire.ComputerAuthorityPublishRequest) (bool, error) {
+	out, err := p.Root.Amend(ctx, publicationsvc.AmendCommand{Publication: served, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
+		return p.Select(ctx, in, approval)
+	}})
+	if err != nil {
+		return false, err
+	}
+	return out.Amended, nil
 }
 
 // selected joins an approval with what the publication carries for Task.
