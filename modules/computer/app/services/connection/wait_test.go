@@ -283,3 +283,36 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 	says(t, s, connector.EarlierClosed)
 	w.stays(t, len(w.noted()))
 }
+
+// An installed update's Stop over the owner's, while the client is there or
+// just gone, keeps what the owner is owed.
+func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
+	for name, update := range map[string]capability.ConnectionAnswer{
+		"held too":         held().stop,
+		"failed otherwise": {Status: Unknown, Code: "U", Begun: 7},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := held()
+			s := serve(t, w)
+			stopBy(t, s, Owner)
+			w.set(func() { w.stop = update })
+			stopBy(t, s, Update)
+			w.set(func() { w.earlier = false })
+			from := len(w.noted())
+			w.ticks(t, 1)
+			says(t, s, connector.EarlierClosed)
+			w.stays(t, from, "lock", "stop again owner=true since=7", "record stop", "receipt")
+		})
+	}
+	t.Run("done", func(t *testing.T) {
+		w := held()
+		s := serve(t, w)
+		stopBy(t, s, Owner)
+		w.set(func() { w.stop = capability.ConnectionAnswer{Status: Done} })
+		from := len(w.noted())
+		stopBy(t, s, Update)
+		if asked := w.since(from); !slices.Contains(asked, "record stop") || !slices.Contains(asked, "receipt") {
+			t.Fatal("the owner's Stop was not recorded as his:", asked)
+		}
+	})
+}
