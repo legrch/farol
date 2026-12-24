@@ -63,7 +63,8 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 func (s *Service) held(answer capability.ResumeAnswer) bool {
 	state := s.deps.Connector.State()
 	return answer.Status == capability.RecordRefused &&
-		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority)) &&
+		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority) ||
+			answer.Code == capability.CodeStartLimit) &&
 		!state.Running && !state.Starting && !state.Unresolved
 }
 

@@ -378,16 +378,18 @@ export function setupStepCheck(
           ? "Farol could not save the key on this Mac. Check this account’s key storage before connecting again."
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
-            : confirmed && !blockingRefusal
-              ? "The action could not be completed. Check the setup guide before trying again."
-              : step === "folders"
-                ? (workspaceCheckRefusalReason(refusal?.code) ??
-                  "Farol could not check this workspace. Make sure it still exists and this account can open it.")
-                : step === "attachment"
-                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                  : step === "signin"
-                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                    : `${label} could not be checked. Review this step before continuing.`);
+            : refusal?.code === "CONNECTOR_START_LIMIT"
+              ? "Farol has started the connection too many times in ten minutes, so it did not try again. Wait up to ten minutes, then connect again."
+              : confirmed && !blockingRefusal
+                ? "The action could not be completed. Check the setup guide before trying again."
+                : step === "folders"
+                  ? (workspaceCheckRefusalReason(refusal?.code) ??
+                    "Farol could not check this workspace. Make sure it still exists and this account can open it.")
+                  : step === "attachment"
+                    ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                    : step === "signin"
+                      ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                      : `${label} could not be checked. Review this step before continuing.`);
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
     refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady

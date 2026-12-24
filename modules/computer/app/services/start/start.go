@@ -131,6 +131,7 @@ func question(yes func() bool) func(context.Context) error {
 }
 
 // end answers code: refused while nothing was sent or written, unknown after.
+// The package comment names the one record that does not count (withdrawSaved).
 func (a *attempt) end(code connector.Refusal) Outcome {
 	status := Refused
 	if a.effected {
@@ -248,6 +249,11 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	})
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
+	}
+	// Asked before anything is stopped, so that the limit is a certain refusal:
+	// also where a recovery already stopped what it lost, and recorded that.
+	if deps.Session.LimitReached(a.kept) {
+		return s.answer(a.kept, Refused, capability.CodeStartLimit)
 	}
 	if repair {
 		if !a.permitted() {

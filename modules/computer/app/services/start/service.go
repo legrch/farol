@@ -3,6 +3,9 @@
 // whole sequence to its recorded end. Every answer is done, refused (nothing was
 // sent or written) or unknown, which also covers a start that failed after it
 // had an effect: the code says how it ended. Nothing is retried by itself.
+// One refusal writes: an automatic start over a released stop first saves the
+// stop of a runtime that an earlier run left saved as running. That sends
+// nothing, and the start is still one that never ran.
 //
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited

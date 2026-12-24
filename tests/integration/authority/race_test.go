@@ -69,6 +69,7 @@ func (r *racing) Binding() (connector.Binding, bool) {
 	}
 	return *r.binding, true
 }
+func (r *racing) LimitReached(context.Context) bool { return false }
 func (r *racing) Last() connector.Session {
 	binding, open := r.Binding()
 	return connector.Session{Binding: binding, Open: open}

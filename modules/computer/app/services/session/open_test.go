@@ -836,6 +836,17 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		}
 	}
 	h.calls.take()
+	reached := func() bool {
+		t.Helper()
+		out, err := h.service.OpenLimit(context.Background(), OpenLimitQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Reached
+	}
+	if !reached() {
+		t.Fatal("a spent window reads as room")
+	}
 	if _, err := h.openWith(h.openCommand("beyond")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}
@@ -845,7 +856,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		t.Fatal("a clock moved backwards widened the window")
 	}
 	h.clock.now = start.Add(OpenWindow)
-	if !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
+	if reached() || !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
 		t.Fatal("attempts outside the window were kept")
 	}
 }

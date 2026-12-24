@@ -134,7 +134,9 @@ retained participant once before admitting a new one, and an unacknowledged
 revocation refuses every later Open. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
-minutes, a rate limit and not a count cap. Each Open and each Close claims
+minutes, a rate limit and not a count cap
+([how a start answers it](#the-go-owner-of-a-start)): it keeps a storm of starts
+from filling what every Open leaves behind for the backend lifetime. Each Open and each Close claims
 one ingress operation ID. The claim set keeps every ID for the whole backend
 lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
@@ -445,6 +447,18 @@ slot](#the-task-slot-in-checks-and-verifications).
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+One refusal writes. An automatic start, a resume or a recovery, which is refused
+with `CONNECTOR_STOP_UNCONFIRMED` over a released stop may first have saved the
+stop of the runtime that an earlier run left saved as ready: it does not run, and
+the window then offers Connect. Nothing is sent, and the answer stays `refused`.
+
+A start asks the session before it stops or writes anything whether the
+[limit of Opens](#bounded-external-computer-connector-owner) is reached, and then answers
+refused with `CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
+recorded unknown, and the next start after the window moved is a start like any
+other. An automatic resume refused this way is owed and asked again. A recovery
+is refused too, but only after it has stopped and recorded what it lost.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the

@@ -157,6 +157,30 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("tells the start limit by its own code, to Start, Repair and Save-and-connect", async () => {
+    const h = harness();
+    const limit = { status: "refused", code: "CONNECTOR_START_LIMIT" };
+    h.link.start.mockResolvedValue(limit);
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_START_LIMIT",
+    );
+    expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    h.link.connect.mockResolvedValue({
+      ...limit,
+      answer: { ...limit, step: "connection", state },
+    });
+    const saved = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    // A certain refusal: the key is saved and nothing was started.
+    expect(saved.connectorSetup).toMatchObject({
+      credentials: "saved",
+      connection: "refused",
+      stoppedAt: "connection",
+      state: "refused",
+      code: "CONNECTOR_START_LIMIT",
+    });
+  });
+
   it("asks the owner's Stop at once, whatever this window runs", async () => {
     const h = harness();
     h.link.stop.mockResolvedValue({ status: "done" });

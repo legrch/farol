@@ -70,6 +70,11 @@ type StartRevision struct {
 	Stop     int
 }
 
+// CodeStartLimit refuses a start for the number of them made lately: time alone
+// helps. It is no rule's answer of domain/connector, whose codes replay what the
+// desktop answered.
+const CodeStartLimit = "CONNECTOR_START_LIMIT"
+
 // StartLifecycle is the owner of the processes that execute Computer calls. A
 // preparation and a confirmation carry the revision their asker saw last and are
 // refused once it is not the current one, so neither speaks over a newer Stop.
@@ -124,6 +129,9 @@ type StartSession interface {
 	// Open answers a *connector.OpenError where it can say how it ended; any
 	// other error may have published.
 	Open(context.Context, OpenRequest) (Opened, error)
+	// LimitReached reports that an Open would be refused for the number made
+	// already: nothing is stopped or written for a start then.
+	LimitReached(context.Context) bool
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
 	// Last is the open session or the last one closed, from memory.
