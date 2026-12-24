@@ -172,7 +172,7 @@ type Service struct {
 	asked []reduction
 	// announced is the owner's reduction under way. recalled says the mark was
 	// read, onDisk what it was last given to say, and recorded that it does.
-	announced          *document.Object
+	announced          *settings.Reduction
 	recalled, recorded bool
 	onDisk             settings.HeldAccess
 	// inherited says that asked holds a change of the engine before this one, or

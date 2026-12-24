@@ -255,7 +255,7 @@ func sameChoice(before, after *document.Object) bool {
 // marked is answered as one that only this engine withholds.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	outcome := s.store(ctx, w)
-	var asked *document.Object
+	var asked *settings.Reduction
 	if byOwner(ctx) {
 		asked, s.announced = s.announced, nil
 	}
@@ -286,12 +286,10 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	if byOwner(ctx) {
 		s.announced = nil
 		if takesByHim(before, candidate) {
-			s.announced = candidate
+			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
 		}
 	}
-	// What was held before stays held over either document.
-	marked := s.over(before, candidate, false)
-	s.record(marked)
+	s.record(s.asked)
 	var publisher peer.DocumentPublisher
 	// written: the change is saved and published, or said as held.
 	written := false
@@ -316,7 +314,9 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		if w.keep {
 			s.asked = nil
 		} else {
-			s.asked = s.over(before, saved, byOwner(ctx))
+			if byOwner(ctx) {
+				s.asked = s.rebased(before, saved)
+			}
 			s.drop(saved)
 		}
 		// Any other change leaves the rest withdrawn over the saved document, and
@@ -421,10 +421,6 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			},
 		})
 		attempted = attempted || sent
-		if sent {
-			// Either document may be the saved one, and both are held to the same.
-			s.asked = marked
-		}
 		if err != nil {
 			return err
 		}

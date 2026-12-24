@@ -224,7 +224,7 @@ func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 		t.Fatal("marked", w.mark.asked)
 	}
 	announce(removal)
-	if len(w.mark.held.Lowered) != 1 || w.order() != "" {
+	if len(w.mark.held.Reductions) != 1 || w.order() != "" {
 		t.Fatal(w.mark.held)
 	}
 	// The same change writes the mark no second time.
@@ -242,7 +242,7 @@ func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 	s.lose()
 	announce(removal)
 	answer(t)(s.Retract(mine, RetractCommand{}))
-	if len(w.mark.held.Lowered) != 1 || w.mark.held.Unknown {
+	if len(w.mark.held.Reductions) != 1 || w.mark.held.Unknown {
 		t.Fatal(w.mark.held)
 	}
 	withheld(t, relaunch(t, w), w, true)
@@ -319,6 +319,33 @@ func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {
 	withheld(t, s, w, false)
 }
 
+// A mark names what was taken, and not the settings it was taken from: one that
+// stayed on the disk holds nothing against what the owner gave since.
+func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
+	saved := verified(t)
+	s, w := open(t, saved)
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	held := w.mark.held
+	made, err := removal.Rule(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	since, err := another(true).Edit(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = &world{t: t, file: since, mark: mark{held: held}}
+	withheld(t, relaunch(t, w), w, false)
+	// The folder that was taken away is held beside the new one.
+	both, err := another(true).Edit(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = &world{t: t, file: both, mark: mark{held: held}}
+	withheld(t, relaunch(t, w), w, true)
+}
+
 // Each reduction is held by itself, and one that is made again ends alone.
 func TestTwoReductionsAreHeldEachByItself(t *testing.T) {
 	d, err := another(true).Edit(verified(t))
@@ -331,8 +358,8 @@ func TestTwoReductionsAreHeldEachByItself(t *testing.T) {
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	outcome(t, owned(t, s, readOnly), Refused, codeWriteFailed)
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	if len(w.mark.held.Lowered) != 2 {
-		t.Fatal(len(w.mark.held.Lowered))
+	if len(w.mark.held.Reductions) != 2 {
+		t.Fatal(len(w.mark.held.Reductions))
 	}
 	w.save = nil
 	s = relaunch(t, w)

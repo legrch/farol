@@ -9,14 +9,24 @@ import (
 // HeldAccess is what the owner took away while the saved settings may still
 // grant it.
 type HeldAccess struct {
-	// Lowered are the documents as he lowered them, one for each such change.
-	Lowered []*document.Object
+	// Reductions are what he took away, one for each such change.
+	Reductions []Reduction
 	// Unknown says that something is held and nobody can say what.
 	Unknown bool
 }
 
+// Reduction is one change that takes something away: the document it was asked
+// over, and that document as he lowered it. What it takes is the difference, and
+// nothing else of either document counts.
+type Reduction struct{ Before, Lowered *document.Object }
+
+// Over is next without what the reduction takes away.
+func (r Reduction) Over(next *document.Object) (*document.Object, error) {
+	return document.Parse(Lowered(r.Before, r.Lowered, next))
+}
+
 // None reports that nothing is held.
-func (h HeldAccess) None() bool { return !h.Unknown && len(h.Lowered) == 0 }
+func (h HeldAccess) None() bool { return !h.Unknown && len(h.Reductions) == 0 }
 
 // commandChoices are the choices of the commands from the least to the most.
 var commandChoices = []string{"none", "verification", "workspace"}

@@ -79,7 +79,7 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 // what is to be held. The mark says so too where the owner's own change is not
 // known. The caller holds the turn.
 func (s *Service) withhold(marked bool) {
-	s.ask(nil, marked)
+	s.ask(settings.Reduction{}, marked)
 	s.holdBack()
 }
 

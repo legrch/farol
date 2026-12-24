@@ -17,24 +17,46 @@ import (
 // reduction is a change that was to take something away and is not known as
 // saved.
 type reduction struct {
-	// lowered is the document it asked for; nil where it is not known.
-	lowered *document.Object
+	// Reduction has no Lowered where nobody knows what was taken, and no Before
+	// where the loss is not what the owner chose, such as a check that a rename
+	// ends: then the whole of Lowered is compared.
+	settings.Reduction
 	// owner says that the owner made it, and not a record of Farol: the mark
 	// holds it past this engine.
 	owner bool
 }
 
-// from reports that the reduction still takes something away from saved.
-func (r reduction) from(saved *document.Object) bool {
-	return r.lowered == nil || takesAway(saved, r.lowered)
+// over is what the reduction leaves of saved, nil where that cannot be said.
+func over(taken settings.Reduction, saved *document.Object) *document.Object {
+	if taken.Before == nil {
+		return taken.Lowered
+	}
+	left, err := taken.Over(saved)
+	if err != nil {
+		return nil
+	}
+	return left
 }
 
-// alike reports two documents that take the same away.
-func alike(a, b *document.Object) bool {
-	if a == b || a == nil || b == nil {
-		return a == b
+// from reports that the reduction still takes something away from saved.
+func (r reduction) from(saved *document.Object) bool {
+	left := over(r.Reduction, saved)
+	return left == nil || takesAway(saved, left)
+}
+
+// alike reports two reductions that take the same away, from what either was
+// asked over.
+func alike(a, b settings.Reduction) bool {
+	if a.Lowered == nil || b.Lowered == nil {
+		return a.Lowered == b.Lowered
 	}
-	return !takesAway(a, b) && !takesAway(b, a)
+	if (a.Before == nil) != (b.Before == nil) {
+		return false
+	}
+	return !slices.ContainsFunc([]*document.Object{a.Before, b.Before}, func(base *document.Object) bool {
+		one, other := over(a, base), over(b, base)
+		return one == nil || other == nil || takesAway(one, other) || takesAway(other, one)
+	})
 }
 
 // takesByHim reports that the owner's change of before takes something away by
@@ -44,32 +66,34 @@ func takesByHim(before, candidate *document.Object) bool {
 	if !takesAway(before, candidate) {
 		return false
 	}
-	lowered, err := document.Parse(settings.Lowered(before, candidate, before))
-	return err != nil || takesAway(before, lowered)
+	left := over(settings.Reduction{Before: before, Lowered: candidate}, before)
+	return left == nil || takesAway(before, left)
 }
 
 // reduce adds what candidate takes away from before, which the caller knows to
 // be something. The caller holds the turn, as for all below.
 func (s *Service) reduce(ctx context.Context, before, candidate *document.Object) {
-	s.ask(candidate, byOwner(ctx) && takesByHim(before, candidate))
+	taken := settings.Reduction{Lowered: candidate}
+	if takesByHim(before, candidate) {
+		taken.Before = before
+	}
+	s.ask(taken, byOwner(ctx) && taken.Before != nil)
 }
 
 // ask adds a reduction, once.
-func (s *Service) ask(lowered *document.Object, owner bool) {
+func (s *Service) ask(taken settings.Reduction, owner bool) {
 	for i, asked := range s.asked {
-		if alike(asked.lowered, lowered) {
+		if alike(asked.Reduction, taken) {
 			s.asked[i].owner = asked.owner || owner
 			return
 		}
 	}
-	s.asked = append(s.asked, reduction{lowered, owner})
+	s.asked = append(s.asked, reduction{taken, owner})
 }
 
-// named reports that the mark is to hold this document of the owner.
-func (s *Service) named(lowered *document.Object) bool {
-	return slices.ContainsFunc(s.asked, func(asked reduction) bool {
-		return asked.owner && asked.lowered != nil && alike(asked.lowered, lowered)
-	})
+// named reports that the mark is to hold this reduction of the owner.
+func (s *Service) named(taken settings.Reduction) bool {
+	return slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.owner && alike(asked.Reduction, taken) })
 }
 
 // drop ends every reduction that saved shows as made: it no longer grants what
@@ -78,17 +102,17 @@ func (s *Service) drop(saved *document.Object) {
 	s.asked = slices.DeleteFunc(slices.Clone(s.asked), func(asked reduction) bool { return !asked.from(saved) })
 }
 
-// over are the reductions over next, which a change makes of before: what they
-// take away stays taken, and what the change gives beside it is given. Those of
-// a record of Farol stay as they are unless all is set.
-func (s *Service) over(before, next *document.Object, all bool) []reduction {
+// rebased are the reductions over next, which the owner's change makes of before.
+// One that names what was taken stays as it is. Of any other, what it takes away
+// from before stays taken, and what the change gives beside it is given.
+func (s *Service) rebased(before, next *document.Object) []reduction {
 	out := slices.Clone(s.asked)
 	for i, asked := range out {
-		if asked.lowered == nil || !asked.owner && !all {
+		if asked.Lowered == nil || asked.Before != nil {
 			continue
 		}
-		if lowered, err := document.Parse(settings.Lowered(before, asked.lowered, next)); err == nil {
-			out[i].lowered = lowered
+		if lowered, err := (settings.Reduction{Before: before, Lowered: asked.Lowered}).Over(next); err == nil {
+			out[i].Lowered = lowered
 		}
 	}
 	return out
@@ -101,14 +125,14 @@ func (s *Service) kept(asked []reduction) settings.HeldAccess {
 	for _, one := range asked {
 		switch {
 		case !one.owner:
-		case one.lowered == nil:
+		case one.Lowered == nil:
 			held.Unknown = true
 		default:
-			held.Lowered = append(held.Lowered, one.lowered)
+			held.Reductions = append(held.Reductions, one.Reduction)
 		}
 	}
-	if s.announced != nil && !slices.ContainsFunc(held.Lowered, func(d *document.Object) bool { return alike(d, s.announced) }) {
-		held.Lowered = append(held.Lowered, s.announced)
+	if s.announced != nil && !slices.ContainsFunc(held.Reductions, func(one settings.Reduction) bool { return alike(one, *s.announced) }) {
+		held.Reductions = append(held.Reductions, *s.announced)
 	}
 	return held
 }
@@ -139,12 +163,12 @@ func (s *Service) record(asked []reduction) {
 }
 
 func sameHeld(a, b settings.HeldAccess) bool {
-	within := func(all, some []*document.Object) bool {
-		return !slices.ContainsFunc(some, func(one *document.Object) bool {
-			return !slices.ContainsFunc(all, func(d *document.Object) bool { return alike(d, one) })
+	within := func(all, some []settings.Reduction) bool {
+		return !slices.ContainsFunc(some, func(one settings.Reduction) bool {
+			return !slices.ContainsFunc(all, func(other settings.Reduction) bool { return alike(other, one) })
 		})
 	}
-	return a.Unknown == b.Unknown && within(a.Lowered, b.Lowered) && within(b.Lowered, a.Lowered)
+	return a.Unknown == b.Unknown && within(a.Reductions, b.Reductions) && within(b.Reductions, a.Reductions)
 }
 
 // recall reads the mark before the document is. Until a document is read that
@@ -161,11 +185,11 @@ func (s *Service) recall() {
 	if s.onDisk.None() {
 		return
 	}
-	for _, lowered := range s.onDisk.Lowered {
-		s.ask(lowered, true)
+	for _, taken := range s.onDisk.Reductions {
+		s.ask(taken, true)
 	}
 	if s.onDisk.Unknown {
-		s.ask(nil, true)
+		s.ask(settings.Reduction{}, true)
 	}
 	s.holdBack()
 }
@@ -227,8 +251,8 @@ func (s *Service) settleMark() {
 
 // unkept reports a reduction of the owner that this engine alone withholds: the
 // mark could not be written, so the next start of Farol serves the file.
-func (s *Service) unkept(lowered *document.Object) bool {
-	return lowered != nil && !s.recorded && s.named(lowered)
+func (s *Service) unkept(taken *settings.Reduction) bool {
+	return taken != nil && !s.recorded && s.named(*taken)
 }
 
 // AnnounceCommand is a change of the owner that is about to be made.
@@ -258,7 +282,7 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 		// change takes away.
 		candidate, err := settings.Publication(before, command.Change, settings.Write{Floor: floor, Unstopped: true})
 		if err == nil && takesByHim(before, candidate) {
-			s.announced = candidate
+			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
 			s.record(s.asked)
 		}
 	}
@@ -285,7 +309,7 @@ func (s *Service) Retract(context.Context, RetractCommand) (*RetractResult, erro
 func (s *Service) miss(ctx context.Context, change settings.Change) {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
-		s.ask(nil, true)
+		s.ask(settings.Reduction{}, true)
 		s.holdBack()
 		return
 	}

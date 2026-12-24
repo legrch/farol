@@ -15,10 +15,12 @@ import (
 
 const (
 	heldName = "resume-held"
-	// heldVersion is the format: {"version":1,"unknown":false,"lowered":[...]},
-	// each entry a settings document as the owner lowered it.
+	// heldVersion is the format:
+	// {"version":1,"unknown":false,"reductions":[{"before":{...},"lowered":{...}}]},
+	// each entry the settings document a change of the owner was asked over, and
+	// that document as he lowered it.
 	heldVersion = 1.0
-	heldMaximum = 4 * maximum
+	heldMaximum = 8 * maximum
 )
 
 // Mark is the held-access mark of one state folder.
@@ -64,18 +66,26 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 		return settings.HeldAccess{}, err
 	}
 	mark, _ := value.(*document.Object)
-	entries, listed := mark.Get("lowered").([]any)
+	entries, listed := mark.Get("reductions").([]any)
 	unknown, said := mark.Get("unknown").(bool)
 	if mark.Get("version") != heldVersion || !listed || !said || len(mark.Keys()) != 3 {
 		return settings.HeldAccess{}, settings.Corrupt
 	}
 	held := settings.HeldAccess{Unknown: unknown}
 	for _, entry := range entries {
-		lowered, err := document.Parse(entry)
+		pair, _ := entry.(*document.Object)
+		before, err := document.Parse(pair.Get("before"))
 		if err != nil {
 			return settings.HeldAccess{}, err
 		}
-		held.Lowered = append(held.Lowered, lowered)
+		lowered, err := document.Parse(pair.Get("lowered"))
+		if err != nil {
+			return settings.HeldAccess{}, err
+		}
+		if len(pair.Keys()) != 2 {
+			return settings.HeldAccess{}, settings.Corrupt
+		}
+		held.Reductions = append(held.Reductions, settings.Reduction{Before: before, Lowered: lowered})
 	}
 	if held.None() {
 		return settings.HeldAccess{}, settings.Corrupt
@@ -84,12 +94,12 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 }
 
 func heldText(held settings.HeldAccess) []byte {
-	lowered := make([]any, 0, len(held.Lowered))
-	for _, entry := range held.Lowered {
-		lowered = append(lowered, entry)
+	entries := make([]any, 0, len(held.Reductions))
+	for _, one := range held.Reductions {
+		entries = append(entries, document.New(document.Pair{Key: "before", Value: one.Before}, document.Pair{Key: "lowered", Value: one.Lowered}))
 	}
 	return append(document.Compact(document.New(document.Pair{Key: "version", Value: heldVersion},
-		document.Pair{Key: "unknown", Value: held.Unknown}, document.Pair{Key: "lowered", Value: lowered})), '\n')
+		document.Pair{Key: "unknown", Value: held.Unknown}, document.Pair{Key: "reductions", Value: entries})), '\n')
 }
 
 // Write replaces the mark through a synced sibling. What does not fit, or would

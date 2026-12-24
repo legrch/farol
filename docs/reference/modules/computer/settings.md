@@ -294,9 +294,11 @@ What the owner takes away outlives the core and a relaunch of the app: the file
 `resume-held` beside `config.json` holds it (`ports/repo.HeldMark`,
 `infra/repos/settings/held.go`). It is private, written to a sibling, synced and
 renamed, and its folder is synced, as the settings are. Its text is
-`{"version":1,"unknown":false,"lowered":[...]}`: each entry is the settings
-document as the owner's change asked for it, and `unknown` says that something is
-held and nobody can say what.
+`{"version":1,"unknown":false,"reductions":[{"before":{},"lowered":{}}]}`: each
+entry is one change of the owner, as the settings document it was asked over and
+that document as he lowered it, and `unknown` says that something is held and
+nobody can say what. Only the difference counts (`domain/settings.Reduction`):
+what the saved settings gained since stands.
 
 - The mark is raised before anything else of a change that takes access away:
   before the connector is stopped for it (`Announce`), before the withdrawal and

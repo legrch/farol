@@ -70,7 +70,7 @@ func TestFewerCommandsReadsTheChoice(t *testing.T) {
 }
 
 func TestNothingIsHeldOnlyWithoutBoth(t *testing.T) {
-	if !(HeldAccess{}).None() || (HeldAccess{Unknown: true}).None() || (HeldAccess{Lowered: []*document.Object{rich(t)}}).None() {
+	if !(HeldAccess{}).None() || (HeldAccess{Unknown: true}).None() || (HeldAccess{Reductions: []Reduction{{rich(t), rich(t)}}}).None() {
 		t.Fatal("what is held is misjudged")
 	}
 }
