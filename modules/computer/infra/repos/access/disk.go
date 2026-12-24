@@ -28,6 +28,7 @@ type disk struct {
 	lockIdentity  unix.Stat_t
 	syncDirectory func(int) error
 	syncSnapshot  func(int) error
+	publishMark   func(dir int, temporary, name string) error
 	cleanup       nativeCleanup
 	cleanupErr    error
 	closeErr      error
@@ -75,7 +76,7 @@ func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*d
 	if err != nil {
 		return nil, constructorError(refuse(err), ConstructorCleanupNotAcquired)
 	}
-	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, cleanup: cleanup}
+	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: publish, cleanup: cleanup}
 	fail := func(primary error) (*disk, error) {
 		closed := d.close()
 		status := ConstructorCleanupConfirmed
