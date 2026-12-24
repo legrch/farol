@@ -129,16 +129,20 @@ func TestADrainThatIsNoLongerCurrentIsNotApplied(t *testing.T) {
 }
 
 func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
+	s, w := drainable(t)
+	w.saved = nil
+	if got := change(t, s, w, folders); got.Status != Refused || got.Code != codeUnavailable || slices.Contains(w.asked, "admit") || w.claimed {
+		t.Error("settings that cannot be read", got.Status, got.Code, w.asked)
+	}
 	for name, given := range map[string]func(*world){
-		"busy":        func(w *world) { w.on["unconfirmed"] = func() { w.busy = true } },
-		"starting":    func(w *world) { w.on["unconfirmed"] = func() { w.starting = true } },
-		"unclaimed":   func(w *world) { w.failures["claim"] = true },
-		"continuity":  func(w *world) { w.continuity = true },
-		"unread":      func(w *world) { w.failures["continuity"] = true },
-		"no binding":  func(w *world) { w.failures["binding"] = true },
-		"generation":  func(w *world) { w.generation = "2" },
-		"gone":        func(w *world) { w.on["continuity"] = func() { w.running = false } },
-		"no settings": func(w *world) { w.saved = nil },
+		"busy":       func(w *world) { w.on["unconfirmed"] = func() { w.busy = true } },
+		"starting":   func(w *world) { w.on["unconfirmed"] = func() { w.starting = true } },
+		"unclaimed":  func(w *world) { w.failures["claim"] = true },
+		"continuity": func(w *world) { w.continuity = true },
+		"unread":     func(w *world) { w.failures["continuity"] = true },
+		"no binding": func(w *world) { w.failures["binding"] = true },
+		"generation": func(w *world) { w.generation = "2" },
+		"gone":       func(w *world) { w.on["continuity"] = func() { w.running = false } },
 	} {
 		s, w := drainable(t)
 		given(w)
@@ -147,7 +151,7 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
 	}
-	s, w := drainable(t)
+	s, w = drainable(t)
 	got := change(t, s, w, `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000066"}`)
 	if got.Status != Refused || got.Code != codeTransition || slices.Contains(w.asked, "admit") {
 		t.Error("a folder that is not saved", got.Status, got.Code, w.asked)

@@ -45,7 +45,12 @@ func (s *Service) drained(
 	ctx context.Context, command *document.Object, result *ChangeResult, apply func() Outcome,
 ) Outcome {
 	saved := s.deps.Records.Current(ctx)
-	if saved == nil || s.deps.Connector.Busy() || s.deps.Connector.Starting() {
+	// Settings that cannot be read are no change under way: the owner is told
+	// that they cannot, and nothing is drained over them.
+	if saved == nil {
+		return s.refused(ctx, codeUnavailable)
+	}
+	if s.deps.Connector.Busy() || s.deps.Connector.Starting() {
 		return s.refused(ctx, codeTransition)
 	}
 	free, claimed := s.deps.Connector.Claim()
