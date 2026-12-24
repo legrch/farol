@@ -117,6 +117,19 @@ func (t turn) Steered(ctx context.Context, binding task.Binding, at task.Referen
 	return t.client.Steered(execution, binding, at, messageID)
 }
 
+// patient waits for its turn in the execution part of a call only: whoever is
+// inside may wait for Codex and hear of no Stop of this caller's connector.
+type patient struct {
+	capability.HandoffLifetime
+	budget *budget.Budget
+}
+
+func (p patient) Hold(ctx context.Context) (func(), error) {
+	execution, cancel := p.budget.Execution(ctx)
+	defer cancel()
+	return p.HandoffLifetime.Hold(execution)
+}
+
 // Served joins the handoff operations to the lifetime that runs their tasks.
 // failure is that of the lifetime's opening.
 func Served(lifetime *profile.Service, failure error, turns Turns, d handoffsvc.Dependencies) (Tasks, error) {
@@ -127,7 +140,7 @@ func Served(lifetime *profile.Service, failure error, turns Turns, d handoffsvc.
 	if err != nil {
 		return nil, err
 	}
-	d.Lifetime = served
+	d.Lifetime = patient{served, turns.Budget}
 	tasks, err := handoffsvc.New(d)
 	if err != nil {
 		return nil, err

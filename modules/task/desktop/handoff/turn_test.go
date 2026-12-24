@@ -348,6 +348,48 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	}
 }
 
+// The owner's own stop of a task may be inside and wait for Codex. A Stop of the
+// connector does not reach it, and a change that waits behind it is over.
+func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
+	e := running(t)
+	lifetime, err := e.shared.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := profile.NewHandoff(lifetime.service, Turns{Budget: deadlines()}.Build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := other.Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: head, Message: "do the work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	over, answered := make(chan struct{}), make(chan *desktop.Outcome, 1)
+	go func() {
+		out, _ := e.methods["task.handoff.create"].Handle(context.Background(), desktop.Request{OperationID: "operation-one", Body: raw, Ending: over})
+		answered <- out
+	}()
+	select {
+	case out := <-answered:
+		t.Fatal("the change did not wait", out)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(over)
+	select {
+	case out := <-answered:
+		if out.Status != "unavailable" || out.Data != nil || e.codex.sent != 0 {
+			t.Fatal(out.Status, out.Code, e.codex.sent)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the change outlived the Stop")
+	}
+}
+
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
 	codex, publication, shared, ingress, methods := e.codex, e.publication, e.shared, e.ingress, e.methods

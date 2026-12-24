@@ -34,8 +34,9 @@ registered on the host pipe with every such launch, and are told under
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
 - A Stop of the connector, the owner's or that of a change of the approval, ends
-  every wait for Codex over it, so the Stop does not wait for a slow Codex. A
-  read answers nothing then. See "Lost answers" for a change.
+  every wait for Codex over it, and a change's wait behind another call, so the
+  Stop does not wait for a slow Codex. A read answers nothing then. See "Lost
+  answers" for a change. The owner's own stop of a task goes on.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
