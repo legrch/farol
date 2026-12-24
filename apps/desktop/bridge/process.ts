@@ -5,6 +5,7 @@ import {
 import { BridgeError, type Client } from "./client.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
+import { leaseAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   validate,
@@ -431,7 +432,7 @@ export class ConnectorProcessBridge {
       const raw = snapshot(
         await this.client.request(method, body as unknown as Json, {
           id: current.requestId,
-          timeoutMs: current.timeoutMs ?? 10000,
+          timeoutMs: current.timeoutMs ?? leaseAnswerMillis,
           ...(kind === "read" ? {} : { operationId: effectOperationId! }),
         }),
       ) as unknown as Outcome;
