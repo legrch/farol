@@ -1,5 +1,7 @@
+import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
   fencesNothing,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -22,20 +24,27 @@ const unresolved = (intent: Intent) =>
 /**
  * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
  * so only the newest of the stops, starts and repairs still points at
- * Disconnect.
+ * Disconnect, and only where the connection page offers it.
  */
 export function stopRowCause(
-  activity: WindowSnapshot["activity"],
+  snapshot: WindowSnapshot,
   row: Readonly<{ at: number }>,
 ): string {
-  const later = activity.some(
+  const later = snapshot.activity.some(
     (entry) =>
       entry.at > row.at &&
       /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
   );
-  return later
-    ? "This earlier Stop was not confirmed. Check the current connection status."
-    : STOP_UNCONFIRMED;
+  if (later)
+    return "This earlier Stop was not confirmed. Check the current connection status.";
+  if (
+    snapshot.configuration?.status !== "ready" ||
+    pendingStarts(snapshot).length > 0 ||
+    unconfirmedStop(snapshot.intents[STOP_INTENT]) ||
+    snapshot.configuration.settings.connectors.secureMcp.runtime !== null
+  )
+    return STOP_UNCONFIRMED;
+  return "This Stop was not confirmed. Nothing is connected now.";
 }
 
 /** Current window receipts and saved unresolved operations; never invent a retry. */
@@ -130,7 +139,7 @@ export function unresolvedActions(
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
             : entry.kind === "connection.stop"
-              ? stopRowCause(snapshot.activity, entry)
+              ? stopRowCause(snapshot, entry)
               : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
     });
   }
