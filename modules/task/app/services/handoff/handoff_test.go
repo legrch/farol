@@ -52,8 +52,12 @@ type codex struct {
 	// before the thread is known, "thread" after it was recorded, "turn" once the
 	// turn runs or the control was taken, "recorded" after that was recorded too.
 	lost string
-	// down answers no read.
+	// down answers no read, and costs a client that asks its one connection.
 	down bool
+	// hang holds a read of a turn until its context ends, when set.
+	hang chan struct{}
+	// seen runs once a turn was read, before anything of it is stored.
+	seen func()
 	// taken runs once Codex has acknowledged a stop, before its receipt is stored.
 	taken func()
 }
@@ -65,6 +69,8 @@ type codexClient struct {
 	closed   atomic.Bool
 	// blocked is what the real client becomes after an unknown outcome.
 	blocked atomic.Bool
+	// severed is a client that lost its one connection.
+	severed atomic.Bool
 }
 
 func (c *codexClient) Close(context.Context) error { c.closed.Store(true); return nil }
@@ -163,24 +169,42 @@ func (c *codexClient) DispatchObserved(ctx context.Context, d clientport.Dispatc
 	}
 	return receipt, nil
 }
-func (c *codexClient) Observe(_ context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *codexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
 		return clientport.Observation{}, task.ErrIdentity
 	}
-	if c.down || c.closed.Load() {
+	if c.hang != nil {
+		c.hang <- struct{}{}
+		<-ctx.Done()
+	}
+	if !c.connected(ctx) {
 		return clientport.Observation{}, task.ErrUnknown
+	}
+	if c.seen != nil {
+		c.seen()
 	}
 	return c.turns[at.TurnID], nil
 }
 
+// connected is false for good once a read has failed. The caller holds the lock.
+func (c *codexClient) connected(ctx context.Context) bool {
+	if c.down || ctx.Err() != nil {
+		c.severed.Store(true)
+	}
+	return !c.severed.Load() && !c.closed.Load()
+}
+
 // NewTurn finds the one turn after the known one, if that opens with the message.
-func (c *codexClient) NewTurn(_ context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool) {
+func (c *codexClient) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if binding != c.binding || known.ThreadID == "" || c.down || c.closed.Load() {
-		return "", false
+	if binding != c.binding || known.ThreadID == "" {
+		return "", false, task.ErrIdentity
+	}
+	if !c.connected(ctx) {
+		return "", false, task.ErrUnknown
 	}
 	found, passed := []string{}, known.TurnID == ""
 	for _, id := range c.order {
@@ -190,9 +214,9 @@ func (c *codexClient) NewTurn(_ context.Context, binding task.Binding, known tas
 		passed = passed || id == known.TurnID
 	}
 	if len(found) != 1 || c.messages[found[0]] != messageID {
-		return "", false
+		return "", false, nil
 	}
-	return found[0], true
+	return found[0], true, nil
 }
 func (c *codex) sent() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.dispatched) }
 
@@ -278,7 +302,7 @@ type adapter struct {
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
 }
-func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool) {
+func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	return a.client.NewTurn(ctx, binding, known, messageID)
 }
 func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Receipt, error) {

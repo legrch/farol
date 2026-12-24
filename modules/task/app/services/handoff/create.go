@@ -107,7 +107,7 @@ func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, st
 	}
 	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
 	err = s.d.Lifetime.Read(ctx, scope(grant, i.Admission), func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
-		receipt, err = turn.Apply(ctx, effect)
+		receipt, err = turn.Apply(context.WithoutCancel(ctx), effect)
 		return err
 	})
 	if err != nil && !errors.Is(err, task.ErrConflict) {

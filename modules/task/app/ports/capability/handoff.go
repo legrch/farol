@@ -59,9 +59,10 @@ type HandoffTurn interface {
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 	// NewTurn looks for the turn that a send without an answer started after
 	// known, which names no turn when its thread was new. MessageID is what that
-	// send named its message, its operation ID. Not found says that nobody can
-	// tell, never that there is no turn: Codex may still run what it took.
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool)
+	// send named its message, its operation ID. Not found says that the thread was
+	// read and does not tell, never that there is no turn: Codex may still run what
+	// it took. A thread that could not be read is task.ErrUnknown.
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
 }
 
 // HandoffBuild composes a turn. Over an effect client the service owns the
@@ -91,8 +92,11 @@ type HandoffLifetime interface {
 	// nothing happened. A cancel needs no client that worked before, and a
 	// continue may get a later epoch than the scope names.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
-	// Read runs read over the observing client, which cannot change a task, with
-	// a context that outlives the call for the same reason.
+	// Read runs read over the observing client, which cannot change a task. A
+	// client answers task.ErrUnknown when it cannot read, and connects only once,
+	// so read then runs again over a new one unless it had that already. Its context
+	// ends with the call: whoever uses the route takes one that does not, for a
+	// write or a read of the journal that is cut short fences it.
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
 	// Standing says whether this run still holds the turn's admission. An unknown
 	// outcome ends it for the run, also when the outcome is learned later.

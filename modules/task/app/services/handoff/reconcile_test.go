@@ -129,8 +129,50 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 	}
 }
 
+// A client connects once. One that lost its connection answers no read any more,
+// so it is replaced, also while a lost turn is looked for: the turn runs, and must
+// be seen and stopped.
+func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		for _, restarted := range []bool{false, true} {
+			e := start(t)
+			id := e.created("before")
+			e.codex.end("before", task.Completed, "")
+			e.status(id) // The reading client is connected.
+			e.codex.lost = "turn"
+			if action == task.Create {
+				id = e.taskID("op")
+				if out, err := e.Create(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
+					t.Fatal(out, err)
+				}
+			} else if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err)
+			}
+			e.codex.lost = ""
+			for _, client := range e.clients {
+				client.severed.Store(true)
+			}
+			if restarted {
+				e = e.restart()
+				e.codex.down = true
+				if s := e.status(id); s.Row.Pending != action || s.Observed {
+					t.Fatal("settled without a reading", s)
+				}
+				e.codex.down = false
+			}
+			if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Running || !s.Observed {
+				t.Fatal(action, restarted, "the turn is not found", s)
+			}
+			if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+				t.Fatal(action, restarted, out, err)
+			}
+		}
+	}
+}
+
 func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
-	for end, want := range map[task.Lifecycle]task.ReceiptState{task.Interrupted: task.Known, task.Completed: task.Rejected, task.Failed: task.Rejected} {
+	// A turn that ended otherwise says nothing of the stop: Codex may have taken it.
+	for end, want := range map[task.Lifecycle]task.ReceiptState{task.Interrupted: task.Known, task.Completed: task.Uncertain, task.Failed: task.Uncertain} {
 		e := start(t)
 		id := e.created("op")
 		e.codex.lost = "turn"
@@ -145,8 +187,11 @@ func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 			t.Fatal(end, s)
 		}
 		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "stop"})
-		if err != nil || op.Receipt.State != want || op.Action != task.Cancel || e.codex.sent() != 2 {
+		if err != nil || op.Receipt.State != want || want == task.Uncertain && op.Receipt != neverKnown || op.Action != task.Cancel || e.codex.sent() != 2 {
 			t.Fatal(end, op, err)
+		}
+		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.codex.sent() != 2 {
+			t.Fatal(end, "the end is not told", out, err)
 		}
 	}
 }

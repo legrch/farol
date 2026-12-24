@@ -166,12 +166,24 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	if err := s.serves(ctx, in); err != nil {
 		return err
 	}
-	ctx = context.WithoutCancel(ctx)
+	reused, err := h.observe(ctx, in, read)
+	if reused && errors.Is(err, task.ErrUnknown) && ctx.Err() == nil {
+		// The client may have lost its connection long before this call.
+		_, err = h.observe(ctx, in, read)
+	}
+	return err
+}
+
+// observe runs read once. Reused says that the client was there before.
+func (h *Handoff) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) (reused bool, err error) {
+	s := h.profile
+	// What is opened here is closed also when the call is gone.
+	lasting := context.WithoutCancel(ctx)
 	s.d.Gate.Lock()
 	record, _, err := s.serve(in)
 	if err != nil {
 		s.d.Gate.Unlock()
-		return err
+		return false, err
 	}
 	route := record.turns[in.Turn].route
 	var stale clientport.ProfileClient
@@ -179,8 +191,8 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 		stale, s.observer = s.observer.client, observer{}
 	}
 	s.observer.grant = in.Grant
-	if s.observer.client == nil {
-		s.observer.client, err = s.open(ctx, in.Grant.Selection, func() *capability.HandoffGrant { return s.observer.grant }, func(context.Context, task.Intent) error {
+	if reused = s.observer.client != nil; !reused {
+		s.observer.client, err = s.open(lasting, in.Grant.Selection, func() *capability.HandoffGrant { return s.observer.grant }, func(context.Context, task.Intent) error {
 			return task.ErrUnsupported // Permanently read-only; no Task dispatch authority.
 		}, handoffRead)
 		s.observer.selection = in.Grant.Selection
@@ -189,9 +201,9 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	s.d.Gate.Unlock()
 	// A reading client has nothing in flight that its end could leave unknown.
 	// One that does not close stays registered for Close to report.
-	_ = s.release(ctx, stale)
+	_ = s.release(lasting, stale)
 	if err != nil {
-		return err
+		return false, err
 	}
 	turn, err := h.build(route, client, s.asking(in.Grant, in.Turn.TaskID, ""), false)
 	if err == nil {
@@ -204,9 +216,9 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 			s.observer = observer{}
 		}
 		s.d.Gate.Unlock()
-		_ = s.release(ctx, client)
+		_ = s.release(lasting, client)
 	}
-	return err
+	return reused, err
 }
 
 func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {

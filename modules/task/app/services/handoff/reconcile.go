@@ -8,12 +8,8 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-const (
-	// notStarted is the code of a create that asked for no turn.
-	notStarted = "TASK_TURN_NOT_STARTED"
-	// endedFirst is the code of a stop whose turn ended by itself.
-	endedFirst = "TASK_TURN_ENDED_FIRST"
-)
+// notStarted is the code of a create that asked for no turn.
+const notStarted = "TASK_TURN_NOT_STARTED"
 
 // verdict says what became of a pending operation. An uncertain receipt leaves it
 // pending.
@@ -32,7 +28,7 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 		if err != nil || receipt.State == task.Uncertain {
 			return err
 		}
-		return route.Finish(ctx, op.Intent.OperationID, receipt, after(before.Task, op.Intent, receipt))
+		return route.Finish(context.WithoutCancel(ctx), op.Intent.OperationID, receipt, after(before.Task, op.Intent, receipt))
 	})
 	if err != nil {
 		return nil, err
@@ -61,12 +57,11 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			return unknown, false, err
 		case seen.Lifecycle == task.Running:
 			return unknown, true, nil
-		case i.Action == task.Message:
-			return task.Receipt{State: task.Rejected, Code: task.NeverKnown}, false, nil
-		case seen.Lifecycle == task.Interrupted:
+		case i.Action == task.Cancel && seen.Lifecycle == task.Interrupted:
 			return taken, false, nil
 		}
-		return task.Receipt{State: task.Rejected, Code: endedFirst}, false, nil
+		// Codex may have taken a stop too, and the turn have ended before it acted.
+		return task.Receipt{State: task.Rejected, Code: task.NeverKnown}, false, nil
 	}
 	if !at.Complete(task.Codex) {
 		if i.Action == task.Continue {
@@ -76,9 +71,9 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			return task.Receipt{State: task.Rejected, Code: notStarted}, false, nil
 		}
 		// An operation is sent once, so its ID names one message for good.
-		started, found := turn.NewTurn(ctx, binding, at, i.OperationID)
-		if !found {
-			return unknown, false, nil
+		started, found, err := turn.NewTurn(ctx, binding, at, i.OperationID)
+		if err != nil || !found {
+			return unknown, false, err
 		}
 		at.TurnID = started
 	}
