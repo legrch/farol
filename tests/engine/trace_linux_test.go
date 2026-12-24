@@ -67,15 +67,6 @@ func (fx *fixture) desktop(t *testing.T) []string {
 	return other
 }
 
-// first is the command of a desktop whose engine never served. An interrupted
-// start that leaves what makes the desktop ask to open over no store fails.
-func (fx *fixture) first(t *testing.T) {
-	t.Helper()
-	if other := fx.desktop(t); len(other) != 0 {
-		t.Fatal("the desktop would ask to open over", other)
-	}
-}
-
 // recovered is a start over what an interrupted first start left, on a disk with
 // space: it serves, and so does the one after it.
 func (fx *fixture) recovered(t *testing.T) {

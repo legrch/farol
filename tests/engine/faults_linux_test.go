@@ -870,3 +870,12 @@ func (e *engine) shake() bool {
 		return false
 	}
 }
+
+// first is the command of a desktop whose engine never served. An interrupted
+// start that leaves what makes the desktop ask to open over no store fails.
+func (fx *fixture) first(t *testing.T) {
+	t.Helper()
+	if other := fx.desktop(t); len(other) != 0 {
+		t.Fatal("the desktop would ask to open over", other)
+	}
+}

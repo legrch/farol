@@ -71,8 +71,14 @@ func read(ctx context.Context, method rpc.Method, resolve desktop.ReadFactory, p
 	if resolve == nil {
 		return nil, errUnavailable
 	}
+	// The admitted values are decoded, not the bytes they came in: protobuf JSON
+	// refuses spellings of a number that the schema admits.
+	admitted, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
 	ctx = context.WithValue(ctx, readKey{}, readCall{requestID: request.RequestID, body: &body, resolve: resolve})
-	message, err := method.Call(ctx, nil, func(in proto.Message) error { return protojson.Unmarshal(request.Body, in) })
+	message, err := method.Call(ctx, nil, func(in proto.Message) error { return protojson.Unmarshal(admitted, in) })
 	if err != nil {
 		return nil, err
 	}

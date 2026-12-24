@@ -242,7 +242,7 @@ func (readWriter) Close() error { return nil }
 // Equivalent integer spellings must survive both schema bounds and the generated
 // nested range decoder; uint64 decimal-string fields are never normalized.
 func TestReadRangeIntegerSpellings(t *testing.T) {
-	for _, number := range []string{"4", "4.0", "4e0", "40e-1", "262144", "2.62144e5"} {
+	for _, number := range []string{"4", "4.0", "4e0", "40e-1", "262144", "2.62144e5", "4.0000000000000000001", "0.0000000000000000000000004e25"} {
 		method, native, _, body := readFixture(t)
 		encoded, _ := json.Marshal(body)
 		raw := append(append([]byte{}, encoded[:len(encoded)-1]...), []byte(`,"range":{"offset":"9007199254740993","length":`+number+`}}`)...)
