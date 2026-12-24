@@ -98,7 +98,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
 
   // The picks that were not measured in time and whose calls still run. Each
   // holds one of the process's few file system threads, so no second
-  // measurement of that path begins.
+  // measurement of that path begins, and none at all while two hang.
   const hanging = new Set<string>();
 
   // A pick that is not measured in time is answered as one that could not be
@@ -106,7 +106,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   async function boundedPick(
     selected: string,
   ): Promise<SelectedWorkspace | "invalid"> {
-    if (hanging.has(selected)) return "invalid";
+    if (hanging.size >= 2 || hanging.has(selected)) return "invalid";
     const measuring = measuredPick(selected);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<"invalid">((resolve) => {

@@ -85,7 +85,8 @@ The desktop measures the folder itself at a pick
 compares with, so it stays with the dialog. It is bounded at 10 seconds, after
 which the pick is `invalid`, as for any failed measurement there, and the add is
 refused. The calls are left to run and what they find is dropped; while they do,
-the same folder is refused at once and not measured again.
+the same folder is refused at once and not measured again. While the calls of two
+folders hang, every pick is refused that way.
 
 Not bounded is an edit already under way, which writes, and runs under its
 request's deadline only as far as the file system honours it.

@@ -416,24 +416,29 @@ describe("selectedWorkspace", () => {
 describe("selectedWorkspace on a volume that hangs", () => {
   afterEach(() => void vi.useRealTimers());
 
-  // The next call of `name` does not settle until it is released.
+  // The next call of `name` does not settle until it is released. `begun`
+  // settles once that call is made: the real calls before it take real time,
+  // which the fake clock does not wait for.
   async function hang(name: "lstat" | "realpath", skip = 0) {
     const real =
       await vi.importActual<typeof import("node:fs/promises")>(
         "node:fs/promises",
       );
     let release = () => {};
+    let begin = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
+    const begun = new Promise<void>((resolve) => (begin = resolve));
     const mocked = vi.mocked(name === "lstat" ? lstat : realpath) as ReturnType<
       typeof vi.fn<(...args: unknown[]) => Promise<unknown>>
     >;
     const call = real[name] as (...args: unknown[]) => Promise<unknown>;
     for (let i = 0; i < skip; i += 1) mocked.mockImplementationOnce(call);
     mocked.mockImplementationOnce(async (...args) => {
+      begin();
       await released;
       return call(...args);
     });
-    return release;
+    return { release, begun };
   }
 
   // The answer, and whether it has come, under the fake clock.
@@ -454,9 +459,10 @@ describe("selectedWorkspace on a volume that hangs", () => {
       const identity = await identityOf(root);
       const s = fixture();
       s.state.dialogPaths = [root];
-      const release = await hang(name, skip);
+      const { release, begun } = await hang(name, skip);
       vi.useFakeTimers();
       const first = watched(s.subject.selectedWorkspace());
+      await begun;
       await vi.advanceTimersByTimeAsync(9_999);
       expect(first.answer).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
@@ -487,6 +493,41 @@ describe("selectedWorkspace on a volume that hangs", () => {
         }),
       );
     });
+
+  it("refuses every pick while two folders still hang", async () => {
+    const [one, two, three] = [
+      await scratch(),
+      await scratch(),
+      await scratch(),
+    ];
+    const s = fixture();
+    const releases: (() => void)[] = [];
+    for (const root of [one, two]) {
+      s.state.dialogPaths = [root];
+      const { release, begun } = await hang("lstat");
+      releases.push(release);
+      vi.useFakeTimers();
+      const pick = watched(s.subject.selectedWorkspace());
+      await begun;
+      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.waitFor(() => expect(pick.answer).toBe("invalid"));
+      vi.useRealTimers();
+    }
+
+    vi.mocked(lstat).mockClear();
+    s.state.dialogPaths = [three];
+    expect(await s.subject.selectedWorkspace()).toBe("invalid");
+    expect(lstat).not.toHaveBeenCalled();
+
+    // One call returns, and one hanging folder holds no other back.
+    releases[0]!();
+    await vi.waitFor(async () =>
+      expect(await s.subject.selectedWorkspace()).toMatchObject({
+        root: three,
+      }),
+    );
+    releases[1]!();
+  });
 
   it("leaves no timer behind a pick that was measured", async () => {
     const root = await scratch();
