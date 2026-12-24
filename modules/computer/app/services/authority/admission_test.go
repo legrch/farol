@@ -552,27 +552,34 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 	}
 }
 
-// A reduction that is not written leaves settings which still give what the
-// owner took back: nothing of Farol's own connects over them.
+// A reduction whose write did not land leaves settings which still give what the
+// owner took back: nothing of Farol's own connects over them. One refused before
+// a write was tried holds nothing.
 func TestAReductionThatWasNotWrittenHoldsTheResume(t *testing.T) {
 	for name, row := range map[string]struct {
 		text    string
 		written capability.RecordStatus
+		code    string
 		holds   int
 	}{
-		"written":                     {removal, Done, 0},
-		"refused":                     {removal, Refused, 1},
-		"lost":                        {noShell, Unknown, 1},
-		"a change which gives access": {writable, Refused, 0},
+		"written":                     {removal, Done, "", 0},
+		"not saved":                   {removal, Refused, codeWrite, 1},
+		"lost":                        {noShell, Unknown, codeWrite, 1},
+		"a stale revision":            {removal, Refused, codeTransition, 0},
+		"an invalid request":          {readOnly, Refused, codeInput, 0},
+		"a change which gives access": {writable, Refused, codeWrite, 0},
 	} {
 		s, w := open(t)
 		granted(w)
-		w.running = row.holds > 0
+		w.running = true
+		if row.text == writable {
+			w.running = false
+		}
 		got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, row.text),
 			Apply: func(context.Context) (capability.Recorded, error) {
-				return capability.Recorded{Status: row.written}, nil
+				return capability.Recorded{Status: row.written, Code: row.code}, nil
 			}})
-		if err != nil || got.Status != row.written || w.holds != row.holds {
+		if err != nil || got.Status != row.written || got.Code != row.code || w.holds != row.holds {
 			t.Error(name, got.Status, got.Code, w.holds, w.asked)
 		}
 	}

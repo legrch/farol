@@ -469,38 +469,21 @@ type HoldResumeResult struct{}
 
 // HoldResume keeps every start that is not the owner's own off, until a start of
 // his is done: the launch's resume, a resume after sleep or a called-off update,
-// and a recovery would give back what the saved settings still say.
+// and a recovery would give back what the saved settings still say. A restart of
+// the core loses it.
 func (s *Service) HoldResume(context.Context, HoldResumeCommand) (*HoldResumeResult, error) {
-	s.mu.lock()
-	s.heldResume = true
-	s.mu.unlock()
-	if s.deps.Holds != nil {
-		// Where the mark cannot be left, this process still holds.
-		_ = s.deps.Holds.Hold()
-	}
+	s.hold(true)
 	return &HoldResumeResult{}, nil
+}
+
+func (s *Service) hold(held bool) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.heldResume = held
 }
 
 func (s *Service) resumeHeld() bool {
 	s.mu.lock()
-	marked := s.heldResume
-	s.mu.unlock()
-	if marked {
-		return true
-	}
-	if s.deps.Holds == nil {
-		return false
-	}
-	held, err := s.deps.Holds.Held()
-	return held || err != nil
-}
-
-func (s *Service) releaseResume() {
-	s.mu.lock()
-	s.heldResume = false
-	s.mu.unlock()
-	if s.deps.Holds != nil {
-		// A mark that stays keeps the next launch from resuming, no more.
-		_ = s.deps.Holds.Release()
-	}
+	defer s.mu.unlock()
+	return s.heldResume
 }

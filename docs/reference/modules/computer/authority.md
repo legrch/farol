@@ -77,9 +77,9 @@ and keeps the connector on record as of unknown outcome, under the new
 generation, so that Disconnect stays offered and a confirmed Stop settles it; a
 change that gives access is refused over it.
 
-Where the settings do not take such a change, they still say what the owner
-took back, so nothing of Farol's own may
-[connect over them](connector.md#what-was-taken-back-and-not-written). Where a
+Where the write of such a change does not land, the settings still say what the
+owner took back, so the running core starts nothing of its own
+[over them](connector.md#what-was-taken-back-and-not-written). Where a
 running connector was halted or asked to stop and nothing confirmed it, the
 answer says so too, and the window says that the connection may still run.
 
@@ -102,8 +102,8 @@ afterwards. Whom it binds:
   would move the approval writes nothing, unless it only
   [takes access away](#taking-access-away). The desktop starts over such a
   refusal. Any other change of the authority's own, the key change among them,
-  and the owner's Disconnect are answered `AUTHORITY_STOP_UNFINISHED`, and the
-  window asks for a restart of Farol.
+  and the owner's Disconnect, Connect and repair are answered
+  `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of Farol.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The release is held in memory only: a fresh

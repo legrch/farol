@@ -82,7 +82,6 @@ type world struct {
 	orders     []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
-	mark mark
 }
 
 func newWorld(t *testing.T, name string) (*world, *Service) {
@@ -93,28 +92,11 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 	return w, w.service()
 }
 
-// mark is the launch root's file of HoldResume. left and read fail its writes
-// and its reads.
-type mark struct {
-	set        bool
-	left, read error
-}
-
-func (m *mark) Hold() error {
-	m.set = m.set || m.left == nil
-	return m.left
-}
-func (m *mark) Held() (bool, error) { return m.set && m.read == nil, m.read }
-func (m *mark) Release() error {
-	m.set = false
-	return nil
-}
-
 // service is one process's owner over the world.
 func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
-		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w, Holds: &w.mark,
+		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {

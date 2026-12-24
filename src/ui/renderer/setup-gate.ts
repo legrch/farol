@@ -262,6 +262,12 @@ const SAID_ON_EVERY_STEP: readonly {
     id,
     said: KEY_NOT_CHANGED,
   })),
+  // The owner's Connect and his repair.
+  ...["settings:connector.start:", "settings:connector.repair:"].map((id) => ({
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id,
+    said: "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again. If this stays, export a diagnostic for support.",
+  })),
   // Nothing says later that a refused narrowing or removal was not saved, and a
   // later core serves again what it was to take away: a confirmed step says it
   // too.

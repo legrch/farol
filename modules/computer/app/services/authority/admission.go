@@ -181,9 +181,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 			unstopped, result.Unconfirmed = err != nil, err != nil
 		}
 		outcome := apply()
-		if outcome.Status != Done {
-			// The settings may still give what the owner took back: nothing of
-			// Farol's own connects over them.
+		if outcome.Status == Unknown || outcome.Code == codeWrite {
+			// The write was tried and did not land, so the settings may still
+			// give what the owner took back: nothing of Farol's own connects
+			// over them. A change refused before that asked for nothing.
 			s.deps.Connector.HoldResume(ctx)
 		}
 		if result.ConnectorStopped {

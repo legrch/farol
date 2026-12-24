@@ -241,6 +241,11 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// crosses it.
 	stops, err := deps.Stops.Status(a.kept)
 	if err != nil || stops.Pending() {
+		// The owner is told what ends a pending one, as a key change tells him:
+		// the reservation is held, so no change is under way that would.
+		if stops.Pending() && !resume && a.from == nil {
+			return a.end(codeStopUnfinished)
+		}
 		return a.end(connector.RefusedAuthority)
 	}
 	// Unfinished and not pending is released: it binds no owner. The change it
@@ -345,7 +350,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
 	}
 	if !own && outcome.Status == Done {
-		s.releaseResume()
+		s.hold(false)
 	}
 	return outcome
 }

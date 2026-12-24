@@ -3,7 +3,8 @@
 // tests/integration/connector-start-cases.test.ts: every command must answer the
 // same code, send and record in the same order and leave the same settings
 // bytes. The settings owner and its file are the real ones; every other port is
-// scripted by the row.
+// scripted by the row. One row was since edited by hand: the owner's start over
+// an original stop is answered AUTHORITY_STOP_UNFINISHED.
 package start_test
 
 import (

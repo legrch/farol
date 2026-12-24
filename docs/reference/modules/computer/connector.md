@@ -896,19 +896,19 @@ Where Go differs, on purpose:
 
 ### What was taken back and not written
 
-The saved settings may still give what the owner took back: a change which
-[takes access away](authority.md#taking-access-away) was not done, his
-Disconnect was not confirmed, or its record was not written. Farol then holds
-back every start of its own, the launch's resume, a resume after sleep or a
-called-off update and a recovery. Each is refused with
+The saved settings may still give what the owner took back: the write of a
+change which [takes access away](authority.md#taking-access-away) was tried and
+did not land, his Disconnect was not confirmed, or its record was not written.
+The core then holds back every start of Farol's own, the launch's resume, a
+resume after sleep or a called-off update and a recovery. Each is refused with
 `CONNECTOR_STOP_UNCONFIRMED` and first takes back the runtime saved as running,
 so the window offers Connect. The owner's own Start connects, and once it is
-done the hold ends.
+done the hold ends. A change refused before a write was tried, as over a stale
+revision or an invalid request, holds nothing.
 
-The hold is one empty file, `resume-held`, in the launch root, apart from the
-settings whose write it stands for, so it outlives a restart. A file that cannot
-be looked for holds as a present one does. Where it cannot be made, only the
-running core holds.
+A restart of the core loses the hold: nothing of it is stored. The next launch
+resumes from the saved settings, which still give what the owner took back,
+unless they were written since.
 
 ## Launch root owners
 
