@@ -75,7 +75,8 @@ turn, under the checks of Observe; a running turn is refused. The result is the
 port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
 items, the names of changed files, counts of command, file change, failed file
 change and other items, and a list of gaps. [The handoff status](../../handoff.md)
-is its one caller, and no composition builds that yet.
+is its one caller; it is composed only where a launch carries the see right, and
+no launch does yet.
 
 It needs the message witness, which covers the `asc` order it asks
 `thread/items/list` in, and is unknown without it. A stored item carries diffs
