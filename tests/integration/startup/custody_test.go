@@ -207,7 +207,6 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 // A composition that fails part way releases every descriptor it had opened and
 // reports the constructor's own failure.
 func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
-	role.Native(t)
 	warm(t)
 	for name, row := range map[string]struct {
 		want  string
