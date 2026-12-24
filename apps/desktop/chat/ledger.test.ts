@@ -189,31 +189,22 @@ describe("after the engine was replaced", () => {
     },
   );
 
-  // The record of a stored intent is Go's to keep closed: the desktop hands it
-  // on and permits only what Go permits.
+  // A fresh start over a stored intent answers done and takes no change. That
+  // is Go's to keep: the desktop forgets its own doubt and permits nothing.
   it("forgets a refused result and opens nothing Go keeps closed", async () => {
-    const kept = { operationId: id, phase: "result_retained" } as never;
-    const pending = {
-      status: "refused",
-      code: "CHATGPT_TASK_PROMOTION_PENDING",
-    } as const;
-    const { owner, swap } = swapped(
+    const { second, owner, swap } = swapped(
       { finish: async () => refused },
-      {
-        recover: async (deep) => ({
-          status: "done",
-          value: deep ? [] : [kept],
-        }),
-        begin: async () => pending,
-      },
+      { begin: async () => refused, intent: async () => refused },
     );
     await owner.finish(id, {} as never);
     swap();
-    expect((await owner.reopen(false)).task).toEqual({
-      status: "done",
-      value: [kept],
-    });
-    expect(await owner.begin(id, "deep", "Farol")).toEqual(pending);
+    await owner.reopen(true);
+    expect(second.recover.mock.calls).toEqual([
+      [false, true],
+      [true, true],
+    ]);
+    expect((await owner.begin(id, "deep", "Farol")).status).toBe("refused");
+    expect((await owner.permit(id)).status).toBe("refused");
     await owner.seal(Date.now() + 1_000, Promise.resolve());
   });
 
