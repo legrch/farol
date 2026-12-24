@@ -22,6 +22,24 @@ var ErrConnectorUnavailable = errors.New("COMPUTER_CONNECTOR_UNAVAILABLE")
 // runs once every call of that connection has returned.
 type Sessions func(shared map[string]Method) (methods map[string]Method, ended func())
 
+type stopKey struct{}
+
+// WithStop carries in a call's context what says whether a Stop stands against
+// its connection, for a handler that still has something to send after the call
+// was admitted.
+func WithStop(ctx context.Context, stands func(context.Context) bool) context.Context {
+	return context.WithValue(ctx, stopKey{}, stands)
+}
+
+// StopOf is that question for the call ctx was made for. Over a connection that
+// carries none, no Stop stands.
+func StopOf(ctx context.Context) func(context.Context) bool {
+	if stands, ok := ctx.Value(stopKey{}).(func(context.Context) bool); ok {
+		return stands
+	}
+	return func(context.Context) bool { return false }
+}
+
 type ConnectorConfig struct {
 	// These values come from the already selected backend and live connector owner.
 	// They must never be reconstructed from an attachment's request body.
