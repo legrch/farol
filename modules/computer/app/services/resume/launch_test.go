@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -93,13 +92,14 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 	limited := true
 	w.start = func(context.Context) capability.ResumeAnswer {
 		if limited {
-			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: string(connector.RefusedStartLimit)}
+			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: capability.CodeStartLimit}
 		}
 		return stopped
 	}
-	if got := w.launch(); got != Waiting || w.pending() != 1 {
-		t.Fatal(got, w.pending())
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
 	}
+	until(t, func() bool { return w.pending() == 1 })
 	w.events()
 	w.set(func() { limited = false })
 	w.fire()

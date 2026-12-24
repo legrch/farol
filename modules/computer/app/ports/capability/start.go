@@ -67,6 +67,11 @@ type StartRevision struct {
 	Stop     int
 }
 
+// CodeStartLimit refuses a start for the number of them made lately: time alone
+// helps. It is no rule's answer of domain/connector, whose codes replay what the
+// desktop answered.
+const CodeStartLimit = "CONNECTOR_START_LIMIT"
+
 // StartLifecycle is the owner of the processes that execute Computer calls. A
 // preparation and a confirmation carry the revision their asker saw last and are
 // refused once it is not the current one, so neither speaks over a newer Stop.

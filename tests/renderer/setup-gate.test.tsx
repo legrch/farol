@@ -54,10 +54,11 @@ it("reports an unavailable bundled helper without asking for a separate installa
 });
 it("says when a start refused for the number made lately can be tried again", async () => {
   const h = await mount({ step: "connection" });
+  // Nothing connected: a start that was refused leaves no check to stand on.
   const snapshot = syntheticSnapshot(
     h.c.getSnapshot(),
     "connection",
-    "refused",
+    "missing",
   );
   const id = "settings:connector.start:synthetic";
   const result = setupStepCheck(

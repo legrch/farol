@@ -510,7 +510,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["limit"] = "reached"
 		outcome := run(t, s, command)
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStartLimit) ||
+		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -522,7 +522,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 	w, s, _ := lost(t)
 	w.answers["limit"] = "reached"
 	outcome := run(t, s, StartCommand{Repair: true})
-	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStartLimit) || !w.running || len(w.orders) != 0 {
+	if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
 		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
 	}
 	// A recovery stops what it lost first: that is recorded, and the start after
@@ -530,7 +530,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 	w, s, original := lost(t)
 	w.answers["limit"] = "reached"
 	recovered := recovery(t, s, RecoverCommand{Original: original})
-	if recovered.Status != Refused || recovered.Code != string(connector.RefusedStartLimit) || len(w.opened) != 0 || w.called("runtime:unknown") {
+	if recovered.Status != Refused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }
