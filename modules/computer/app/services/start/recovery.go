@@ -99,7 +99,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	a.effected = true
 	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
-		return a.unknown(connector.RefusedStopUnconfirmed)
+		return a.unknown(end.unconfirmed())
 	}
 	*disposition = closure.Recovery
 	// Sleep does not stop this record; any other change does.

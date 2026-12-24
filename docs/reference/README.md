@@ -5,6 +5,7 @@ These pages explain source contracts and evidence. They are separate from the [u
 ## Status and release readiness
 
 - [Current status](status.md) — public release, installed observations, source candidates and planned work.
+- [What a shipped launch reaches](reachable.md) — surfaces, who reaches them and what switches them on.
 - [First-install readiness](install-readiness.md) — concrete blockers for a supported recipient installation.
 - [Documentation verification](documentation-verification.md) — audit pins, checked journeys, limitations and screenshot requirements.
 - [Acceptance history](acceptance-history.md) — preserved previous documentation index with dated OTA and File witnesses.

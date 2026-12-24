@@ -173,6 +173,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "deepTestAcknowledgements"
       | "deepTestRequests"
       | "readonlyAccountCommands"
+      | "lostChat"
     > & {
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
@@ -185,6 +186,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
       supportWithoutCore: Support["supportWithoutCore"];
+      supportHostFacts: Support["hostFacts"];
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
@@ -407,6 +409,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       operationsStore,
       desktopGoCore,
       supportWithoutCore: ports.supportWithoutCore,
+      hostFacts: ports.supportHostFacts,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,
@@ -548,6 +551,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       goReadonlyConversation: ports.goReadonlyConversation,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       readonlyAccountCommands: ports.readonlyAccountCommands,
+      lostChat: ports.lostChat,
     }));
   }
   let configurationObservedCache: ReturnType<

@@ -76,6 +76,14 @@ type mutationFS interface {
 	read(int, int) ([]byte, error)
 	write(int, []byte) error
 	chmod(int, uint32) error
+	// inspect reads what an edit keeps of the file it replaces, keep gives it
+	// to the new file before the mode is set and seal after.
+	inspect(int) (keptMetadata, error)
+	keep(int, keptMetadata) error
+	seal(int, keptMetadata) error
+	// private takes off a stage directory what its parent gave it and would
+	// pass on to the files staged in it.
+	private(int) error
 	sync(int) error
 	mkdir(int, string, uint32) error
 	link(int, string, int, string) error

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/limit"
@@ -23,6 +24,26 @@ func stampOf(info fs.FileInfo) stamp { return stamp{info.Size(), info.ModTime().
 type indexed struct {
 	stamp stamp
 	index audit.Index
+	// side is the side file as it was last found or made equal to index.
+	side fs.FileInfo
+}
+
+// add counts one line of a segment into its index. The times are replaced, never
+// written through: an earlier pass may still hold them.
+func (k *indexed) add(line []byte) {
+	// The side file is equal to it no longer.
+	k.side = nil
+	k.index.Count++
+	at, ok := audit.Time(bytes.TrimSuffix(line, []byte{'\n'}))
+	if !ok {
+		return
+	}
+	if k.index.First == nil || at < *k.index.First {
+		k.index.First = &at
+	}
+	if k.index.Last == nil || at > *k.index.Last {
+		k.index.Last = &at
+	}
 }
 
 // lines are the non-empty lines of a segment.
@@ -30,10 +51,30 @@ func lines(data []byte) [][]byte {
 	return slices.DeleteFunc(bytes.Split(data, []byte{'\n'}), func(line []byte) bool { return len(line) == 0 })
 }
 
+// ownPrivate reports the judgement of open on a file found without opening it.
+func ownPrivate(info fs.FileInfo) bool { return owned(info) && info.Mode().Perm() == 0o600 }
+
+// settled reports that the side file of a segment is still the one known to be
+// equal to its index.
+func (r *Repository) settled(side string, known fs.FileInfo) bool {
+	if known == nil {
+		return false
+	}
+	info, err := os.Lstat(r.path(side))
+	return err == nil && ownPrivate(info) && os.SameFile(known, info) && stampOf(known) == stampOf(info)
+}
+
 // index reads one segment's index, from memory while the segment is unchanged,
-// and keeps the side file equal to it. unwritten is why the side file could not
-// be: the index is good without it.
-func (r *Repository) index(name string) (kept audit.Retained, unwritten, err error) {
+// and keeps the side file equal to it. found is the segment as this pass just
+// saw it: while it and its side file are as they were left, neither is opened.
+// Every call of a tool appends, and every append prunes, so a long log must not
+// cost a reading of it each time. unwritten is why the side file could not be:
+// the index is good without it.
+func (r *Repository) index(name string, found fs.FileInfo) (kept audit.Retained, unwritten, err error) {
+	side := name + ".index.json"
+	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && r.settled(side, known.side) {
+		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil, nil
+	}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
 		return audit.Retained{}, nil, err
@@ -54,22 +95,12 @@ func (r *Repository) index(name string) (kept audit.Retained, unwritten, err err
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {
-			known.index.Count++
-			at, ok := audit.Time(line)
-			if !ok {
-				continue
-			}
-			if known.index.First == nil || at < *known.index.First {
-				known.index.First = &at
-			}
-			if known.index.Last == nil || at > *known.index.Last {
-				known.index.Last = &at
-			}
+			known.add(line)
 		}
 		r.indexes[name] = known
 	}
 	kept.Index = known.index
-	side, serialized := name+".index.json", audit.Marshal(known.index)
+	serialized := audit.Marshal(known.index)
 	if previous, sideInfo, err := r.open(side, os.O_RDONLY); err == nil {
 		var held []byte
 		if sideInfo.Size() <= 1024 {
@@ -77,10 +108,18 @@ func (r *Repository) index(name string) (kept audit.Retained, unwritten, err err
 		}
 		previous.Close()
 		if bytes.Equal(held, serialized) {
+			known.side = sideInfo
+			r.indexes[name] = known
 			return kept, nil, nil
 		}
 	}
-	return kept, r.replace(side, serialized), nil
+	if err := r.replace(side, serialized); err != nil {
+		return kept, err, nil
+	}
+	// Unseen, it is read again by the next pass.
+	known.side, _ = os.Lstat(r.path(side))
+	r.indexes[name] = known
+	return kept, nil, nil
 }
 
 func (r *Repository) remove(name string) error {
@@ -102,19 +141,29 @@ func (r *Repository) Prune() error {
 		return err
 	}
 	slices.Reverse(names)
+	// What could not be done without stopping the pass.
+	var failed []error
+	// A crash leaves the temporary file of a replacement behind.
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		if info, err := os.Lstat(r.path(name)); err == nil && owned(info) && r.now().Sub(info.ModTime()) > audit.Day {
+			failed = append(failed, r.remove(name))
+		}
+	}
 	var segments []audit.Retained
-	// A full disk refuses a side file, and only deleting frees it.
-	var unwritten []error
 	for _, name := range names {
 		if !audit.Segment(name) {
 			continue
 		}
 		// Not private: readers count it, and it stays. Its mode may not even
 		// let it be opened.
-		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) || info.Mode().Perm() != 0o600 {
+		found, err := os.Lstat(r.path(name))
+		if err != nil || !ownPrivate(found) {
 			continue
 		}
-		segment, side, err := r.index(name)
+		segment, side, err := r.index(name, found)
 		if errors.Is(err, errFile) {
 			// It stopped being private since.
 			continue
@@ -122,7 +171,8 @@ func (r *Repository) Prune() error {
 		if err != nil {
 			return err
 		}
-		unwritten = append(unwritten, side)
+		// A full disk refuses a side file, and only deleting frees it.
+		failed = append(failed, side)
 		segments = append(segments, segment)
 	}
 	audit.Order(segments)
@@ -154,5 +204,5 @@ func (r *Repository) Prune() error {
 			}
 		}
 	}
-	return errors.Join(unwritten...)
+	return errors.Join(failed...)
 }

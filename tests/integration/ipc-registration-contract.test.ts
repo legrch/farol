@@ -148,6 +148,7 @@ function table(): ReadonlyArray<Registered> {
     chatGptRoute: () => null,
     liveTaskRoutes: { get: unused },
     applyRendererLayout: unused,
+    pageNotice: unused,
   };
   createIpc(ports).install();
   return recorded;
@@ -160,6 +161,7 @@ const requests: Readonly<Record<string, readonly unknown[]>> = {
   [channels.installedUpdate]: [{ kind: "check" }, "operation"],
   [channels.navigationShortcuts]: [defaultNavigationShortcuts],
   [channels.browserHistory]: [{ taskId: "task-1", direction: 1 }],
+  [channels.pageNotice]: [{ action: "read" }],
 };
 
 /** The renderer-to-main registrations of the product channels. */
@@ -206,12 +208,13 @@ describe("privileged IPC registration contract", () => {
       channels.navigationShortcuts,
       channels.control,
       channels.browserHistory,
+      channels.pageNotice,
       channels.layout,
     ]);
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(12).fill("handle"),
+      ...Array<Kind>(13).fill("handle"),
       "on",
     ]);
 

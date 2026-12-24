@@ -2,8 +2,8 @@ import { BridgeError, RequestNotSentError } from "../bridge/client";
 import type { SocketConnectorClient } from "../bridge/connector";
 import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 
-// Go holds a waiting read for five seconds. The read waits longer than any call
-// that can be queued ahead of it, so that only a dead core fails it.
+// Go holds a waiting read for five seconds and serves it ahead of every call
+// that waits for its turn, so that only a dead core fails it.
 const observeTimeoutMs = 30_000;
 // A read that nobody was asked is asked again after this long.
 const unaskedRetryMs = 250;
