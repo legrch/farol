@@ -2047,6 +2047,7 @@ terminal_record_reply_invalid
 timestamp_overflow
 too_large
 transport_unavailable
+turn_not_seen_ended
 type
 unavailable
 unreadable
