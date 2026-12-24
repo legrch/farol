@@ -412,6 +412,7 @@ export function approving(documents: SettingsDocuments): SettingsLink {
       return reply;
     },
     custody: (call, body) => documents.custody(call, body),
+    settled: () => documents.settled(),
     follow: (...follower) => documents.follow(...follower),
   };
 }

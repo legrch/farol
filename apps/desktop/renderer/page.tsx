@@ -28,6 +28,7 @@ export type Actions = {
   allowed(
     kind: ProductConfigurationCommand["kind"],
     workspaceId?: string,
+    reduces?: boolean,
   ): boolean;
   run(
     command: ProductConfigurationCommand,

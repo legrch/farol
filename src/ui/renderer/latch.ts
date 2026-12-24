@@ -59,7 +59,8 @@ export const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
 /**
  * The result to record for a key once a command settles. A refused Stop or
  * task Cancel says nothing of an earlier one that may have run, so it never
- * replaces that unconfirmed result. A refused task Cancel
+ * replaces that unconfirmed result, save the refusal that no further Stop can
+ * get past: the owner has to read it. A refused task Cancel
  * touched nothing on the page: the main process answers a click it ran with a
  * success or `TASK_CANCEL_FAILED`, never a refusal, whatever happens to its
  * save afterwards. Only a verified answer may resolve the earlier one.
@@ -73,7 +74,8 @@ export function keepsUnconfirmedCancel(
     (unconfirmedStop(earlier) ||
       (earlier.state === "unknown" &&
         earlier.code === TASK_CANCEL_UNCONFIRMED)) &&
-    result.state === "refused"
+    result.state === "refused" &&
+    !(result.id === STOP_INTENT && result.code === "AUTHORITY_STOP_UNFINISHED")
     ? { id: earlier.id, state: earlier.state, code: earlier.code }
     : result;
 }

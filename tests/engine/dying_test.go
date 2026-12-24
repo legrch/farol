@@ -237,6 +237,7 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	})
 
 	next, joined := again(t, fx)
+	next.noticesOnce()
 	if runs := noted("runs"); runs != "run" {
 		t.Fatalf("the command ran again by itself: %q", runs)
 	}
@@ -265,7 +266,40 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	if runs := noted("runs"); runs != "run" {
 		t.Fatalf("the killed command ran again: %q", runs)
 	}
-	next.end(t)
+
+	// A later command that dies with its engine is told too, though the notice of
+	// the first one is still in the log.
+	data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", joined.command("third", "echo $$ >third; sleep 60"))
+	until(t, "the third command running", func() bool { return noted("third") != "" })
+	third, err := strconv.Atoi(noted("third"))
+	must(t, err)
+	tree = append(tree, third)
+	next.kill(t)
+	until(t, "no process of the third command", func() bool { _, _, running := processState(third); return !running })
+	last := fx.start(t)
+	last.noticesOnce()
+	last.kill(t)
+	// Nothing was interrupted since.
+	quiet := fx.start(t)
+	if quiet.notices() {
+		t.Fatal("the same command is noticed by every start")
+	}
+	quiet.end(t)
+}
+
+// notices asks for the notice of an interrupted command, as the desktop does at
+// its start, and reports whether one was written.
+func (e *engine) notices() bool {
+	e.t.Helper()
+	return data[wire.OperationLogInterruptedResponse](e.t, "OperationLogInterruptedResponse",
+		e.ok("operation.log.interrupted", wire.OperationLogInterruptedRequest{}, "")).Recorded
+}
+
+func (e *engine) noticesOnce() {
+	e.t.Helper()
+	if !e.notices() || e.notices() {
+		e.t.Fatal("the interrupted command was not noticed once")
+	}
 }
 
 // allowCommands is what the owner does before a command runs: a new computer
