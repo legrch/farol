@@ -40,6 +40,7 @@ type appServer struct {
 	seen    map[string]int // the same by what the sender called it
 	drops   map[string]bool
 	holds   map[string]*hold
+	nth     *counted
 	delays  map[string]*delayed
 	answers int // replies to requests the server made
 	joined  int // connections accepted
@@ -70,6 +71,13 @@ type turn struct {
 }
 
 type hold struct{ arrived, release chan struct{} }
+
+// counted is a hold on the request that left counts down to.
+type counted struct {
+	left    int
+	arrived chan string
+	release chan struct{}
+}
 
 // delayed is a request the server has accepted and applies only when told to.
 type delayed struct{ arrived, release, applied chan struct{} }
@@ -182,7 +190,21 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 		held, dropped := s.holds[message.Method], s.drops[message.Method]
 		delete(s.holds, message.Method)
 		delete(s.drops, message.Method)
+		var nth *counted
+		if s.nth != nil {
+			if s.nth.left--; s.nth.left == 0 {
+				nth, s.nth = s.nth, nil
+			}
+		}
 		s.mu.Unlock()
+		if nth != nil {
+			nth.arrived <- message.Method
+			select {
+			case <-nth.release:
+			case <-released:
+				return
+			}
+		}
 		if held != nil {
 			close(held.arrived)
 			select {
@@ -374,6 +396,16 @@ func (s *appServer) hold(method string) (arrived <-chan struct{}, release func()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.holds[method] = held
+	return held.arrived, sync.OnceFunc(func() { close(held.release) })
+}
+
+// holdNth delays the reply to the nth request from here on, whatever it asks.
+// arrived tells its method once the server has accepted it.
+func (s *appServer) holdNth(n int) (arrived <-chan string, release func()) {
+	held := &counted{n, make(chan string, 1), make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nth = held
 	return held.arrived, sync.OnceFunc(func() { close(held.release) })
 }
 

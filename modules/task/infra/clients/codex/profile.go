@@ -155,9 +155,10 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	}
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
 	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
+	held := snapshot.sealed()
 	return clientport.ProfileSeal{
 		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt},
-		Source:    r.Source, Snapshot: snapshot, Selected: selected,
+		Source:    r.Source, Snapshot: held, Selected: selected,
 		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
 			read := func(ctx context.Context) (AuthoritySnapshot, error) {
 				if err := fence(ctx); err != nil {
@@ -173,9 +174,9 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 				if exact != ref {
 					return AuthoritySnapshot{}, task.ErrIdentity
 				}
-				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode), nil
+				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode).sealed(), nil
 			}
-			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
+			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: held, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
 			if err != nil {
 				return nil, err
 			}
@@ -202,7 +203,7 @@ func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Refer
 	if !current || granted == nil {
 		return peer.SelectedPublication{}, task.ErrUnavailable
 	}
-	grant := *granted
+	grant := granted.sealed()
 	return peer.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
 }
 

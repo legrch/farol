@@ -87,6 +87,42 @@ func TestTheDesktopsOwnCheckGivesTheActionsBack(t *testing.T) {
 	m.reached(1, 2, 0, 0)
 }
 
+// The desktop's check can end while a look is at Codex. It only adds proofs, so
+// the look ends as it would have, at whichever of its requests it was. A change
+// cannot be under way then: after a restart none is taken before the proofs.
+func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	var steps []string
+	for n, reached := 1, true; reached; n++ {
+		// The restart forgets the proofs.
+		m.restart("killed")
+		m.connect()
+		arrived, release := m.codex.holdNth(n)
+		answer := m.chat.ask("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, "")
+		var response *wire.Response
+		select {
+		case method := <-arrived:
+			steps = append(steps, method)
+			m.proves()
+			release()
+			response = <-answer
+		case response = <-answer:
+			reached = false
+		}
+		if response == nil || response.Result == nil || response.Result.Status != "ok" {
+			t.Fatal("proofs at step ", n, " of ", steps, ": ", told(response))
+		}
+		if seen := read[wire.TaskHandoffStatus](t, "TaskHandoffStatus", *response.Result); !seen.Observed || seen.Row.Lifecycle != "running" {
+			t.Fatalf("proofs at step %d of %v: %+v", n, steps, seen)
+		}
+	}
+	if !slices.Contains(steps, "thread/turns/list") {
+		t.Fatal("never held while the turn was read, only at ", steps)
+	}
+}
+
 // hosts is what the settings of a state keep of the hosts.
 func hosts(t *testing.T, state wire.SettingsDocumentState) string {
 	t.Helper()
