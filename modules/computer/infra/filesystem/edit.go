@@ -22,7 +22,9 @@ func editPayload(payload []byte, edits []mutation.TextEdit) ([]byte, error) {
 	if bom {
 		sourceBytes = payload[3:]
 	}
-	if !utf8.Valid(sourceBytes) {
+	// An edit refuses what a read refuses as not text: nobody can have read the
+	// bytes it would change. UTF-16 without a mark is valid UTF-8 full of NULs.
+	if !utf8.Valid(sourceBytes) || bytes.IndexByte(sourceBytes, 0) >= 0 {
 		return nil, refusal("WORKSPACE_NOT_TEXT")
 	}
 	source := string(sourceBytes)

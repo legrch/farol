@@ -28,6 +28,11 @@ before activating this adapter.
 A `.git` directory below the selected path is searched after everything else, so
 that it cannot fill the result before the sources are read.
 
+A folder search leaves out what the `.gitignore` files exclude. A folder that the
+request names is searched although it, or a folder above it, is excluded, and so is
+everything in it that no rule excludes by its own name or path; a named file is
+searched whatever the rules say.
+
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.

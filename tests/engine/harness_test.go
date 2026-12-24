@@ -103,12 +103,12 @@ type fixture struct {
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
-	// starter, where set, starts an engine's process in the stead of watched and
-	// closes its exited once the process left.
-	starter func(*testing.T, *engine)
 	// wrap changes how the engine's process is started, and answers what is to
 	// be done once it was.
 	wrap func(*testing.T, *exec.Cmd) func()
+	// starter, where set, starts an engine's process in the stead of watched and
+	// closes its exited once the process left.
+	starter func(*testing.T, *engine)
 }
 
 type ending int
@@ -384,13 +384,13 @@ func (fx *fixture) launch(t *testing.T) *engine {
 	receive, send, err := os.Pipe()
 	must(t, err)
 	e.command.Stdout = send
-	starter := fx.starter
-	if starter == nil {
-		starter = watched
-	}
 	begun := func() {}
 	if fx.wrap != nil {
 		begun = fx.wrap(t, e.command)
+	}
+	starter := fx.starter
+	if starter == nil {
+		starter = watched
 	}
 	starter(t, e)
 	begun()

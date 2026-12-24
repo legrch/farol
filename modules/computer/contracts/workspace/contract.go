@@ -119,6 +119,7 @@ type ReadResponse struct {
 	Text                              string
 	Bytes                             uint64
 	SHA256                            string
+	FileSHA256                        string
 	Page                              *Page
 }
 
@@ -153,7 +154,7 @@ func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	}
 	result := &ReadResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch,
 		ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID,
-		RelativePath: out.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256}
+		RelativePath: out.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256, FileSHA256: out.FileSHA256}
 	if out.Page != nil {
 		result.Page = &Page{Offset: out.Page.Offset, Size: out.Page.Size}
 		if out.Page.NextOffset != nil {
