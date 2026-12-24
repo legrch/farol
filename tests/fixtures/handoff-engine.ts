@@ -180,6 +180,7 @@ export async function startHandoffEngine(
           reference: receipt().reference,
           capabilities: capabilities(false, lifecycle(task) === "running"),
           mayNeedApproval: !task.stopped,
+          observed: true,
         },
       };
     }
@@ -192,6 +193,7 @@ export async function startHandoffEngine(
             dispatchId: task.dispatchId,
             lifecycle: lifecycle(task),
             retained: true,
+            observed: true,
             text: `stopped after ${task.messages.length} correction(s)`,
           },
         };

@@ -129,6 +129,7 @@ function reply(method: string, body: Body, sent: string | undefined): object {
         reference: receipt.reference,
         capabilities,
         mayNeedApproval: true,
+        observed: true,
       };
     case "task.handoff.result":
       return {
@@ -136,6 +137,7 @@ function reply(method: string, body: Body, sent: string | undefined): object {
         dispatchId: body.dispatchId,
         lifecycle: "completed",
         retained: true,
+        observed: true,
         text: "PRIVATE result",
       };
     case "task.handoff.operation":
