@@ -1,4 +1,6 @@
-import type { RunReadonlyComputerAction } from "../app/service/readonly";
+// The typed entry the tests give the shipped readonly service. Go answers the
+// app's readonly calls; no shipped code used this since 51d59e1e8.
+import type { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
 import {
   ReadonlyComputerCallRequestSchema,
   type ReadonlyComputerCallResponse,
@@ -7,7 +9,7 @@ import {
   type ReadonlyComputerExecutionContext,
   type ReadonlyComputerWorkspaceVerification,
   ReadonlyComputerWorkspaceVerificationRequestSchema,
-} from "../contract/readonly-computer-contract";
+} from "../../src/modules/computer/contract/readonly-computer-contract";
 
 export function readonlyComputerCallCorrelation(
   request: ReadonlyComputerCallRequest,

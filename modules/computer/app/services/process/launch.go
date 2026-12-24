@@ -155,7 +155,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	finish(err, false)
 	// The original child remains owned even when final Dispatch disclosure
 	// fails. Its backend-lifetime collector never renews execution or READ.
-	go c.collect(attempt, operation)
+	go c.collect(attempt, service, operation)
 	if err != nil {
 		return nil, err
 	}

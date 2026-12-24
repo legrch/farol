@@ -1318,6 +1318,20 @@ describe("observeSharedSlotStartup", () => {
       await rejectsWith(f.observe(), "UPDATE_ADOPTION_NETWORK_FAILURE");
     });
 
+    it("keeps the time GitHub's limit ends for the notice", async () => {
+      const f = fixture(targetBuild, {
+        adoptionManifest: vi.fn(async () => ({
+          ok: false as const,
+          code: "UPDATE_ADOPTION_RATE_LIMITED",
+          retryAt: 1_800_000_000_000,
+        })),
+      });
+      await expect(f.observe()).rejects.toMatchObject({
+        message: "UPDATE_ADOPTION_RATE_LIMITED",
+        retryAt: 1_800_000_000_000,
+      });
+    });
+
     it("refuses a tree that is unreadable or differs from the manifest", async () => {
       const unreadable = fixture();
       await rejectsWith(
@@ -1353,6 +1367,15 @@ describe("observeSharedSlotStartup", () => {
       f.builds.set(app, target);
       f.observation.writeRecord.mockRejectedValueOnce(new Error("EIO"));
       await rejectsWith(f.observe(), "UPDATE_ADOPTION_RECORD_UNWRITTEN");
+    });
+
+    it("keeps a full disk its own failure when the record cannot be written", async () => {
+      const f = fixture();
+      f.builds.set(app, target);
+      f.observation.writeRecord.mockRejectedValueOnce(
+        Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }),
+      );
+      await expect(f.observe()).rejects.toMatchObject({ code: "ENOSPC" });
     });
 
     it("adopts alongside a plain retained download, but not a malformed one", async () => {

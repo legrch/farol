@@ -6,7 +6,7 @@ import {
   installClearsHold,
   updateCheckAllowed,
 } from "../../../../src/ui/renderer/update-eligibility";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { WindowController } from "../../../../src/ui/renderer/controller";
 import type { UpdatesOwnerAPI } from "./contract";
@@ -17,13 +17,14 @@ import {
   type UpdatesState,
 } from "./contract";
 import { updateVersionLabel } from "../../../../src/ui/renderer/update-eligibility";
+import { keepFocus } from "../focus";
 import type { UpdatesProjection } from "./contract";
 import {
   UpdateDownloadProgress,
   updateDownloadMessage,
 } from "../../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../../src/ui/update-block-message";
 import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed";
@@ -76,6 +77,8 @@ export function attachUpdatesOwner(
 export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
   const [state, setState] = useState<UpdatesState>({ status: "unavailable" });
   const [restartWaitSeconds, setRestartWaitSeconds] = useState(0);
+  const frame = useRef<HTMLElement>(null);
+  useEffect(() => keepFocus(frame.current!), []);
   useEffect(() => {
     let active = true;
     let revision = 0;
@@ -150,6 +153,7 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
                         : "Farol Updates";
   return (
     <main
+      ref={frame}
       className="desktop native-updates"
       data-theme="system"
       aria-label="Farol Updates"
@@ -176,6 +180,7 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
               "failed",
               update.recoveryRequired,
               update.code,
+              update.retryAt,
             )}
           </p>
         ) : update.phase === "unavailable" ? (
@@ -228,7 +233,12 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
         "blockedBy" in update &&
         update.blockedBy &&
         !installClearsHold(update) && (
-          <p role="status">{updateBlockMessage(update.blockedBy)}</p>
+          <p role="status">
+            {updateHoldMessage(
+              update.blockedBy,
+              update.phase === "ready" && update.installsByItself,
+            )}
+          </p>
         )}
       {projection && (
         <div className="automatic-update-choice">

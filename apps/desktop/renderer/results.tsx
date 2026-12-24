@@ -1,3 +1,4 @@
+import { workspaceEditRefusalMessage } from "../../../src/ui/delivery";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import type { Intent } from "../../../src/ui/renderer/contract";
 import { intention } from "./intents";
@@ -33,6 +34,9 @@ export function WorkspaceEditResults({
     const observation = snapshot.intents[`observe:${operationId}`];
     const acknowledgement = snapshot.intents[`ack:${operationId}`];
     const awaitingDelivery = snapshot.workspaceEditDelivery === operationId;
+    const explanation = workspaceEditRefusalMessage(
+      observation?.code ?? applied?.code ?? "",
+    );
     return (
       <Group title="Workspace edit result" key={operationId}>
         <p className="description">
@@ -53,6 +57,7 @@ export function WorkspaceEditResults({
             {observation.code && <code>{observation.code}</code>}
           </p>
         )}
+        {explanation && <p className="description">{explanation}</p>}
         {acknowledgement && (
           <p role="status">
             Result acknowledgement: {stateLabel(acknowledgement)}.
@@ -72,8 +77,13 @@ export function WorkspaceEditResults({
           settings.computer.pendingEdit?.operationId === operationId && (
             <>
               <p className="description">
-                Observe this existing edit to retrieve its result without
-                repeating the edit.
+                {settings.computer.workspaces.some(
+                  (workspace) =>
+                    workspace.workspaceId ===
+                    settings.computer.pendingEdit!.workspaceId,
+                )
+                  ? "Observe this existing edit to retrieve its result without repeating the edit."
+                  : "The folder of this edit was removed. Observe the edit to see what Farol recorded."}
               </p>
               <button
                 type="button"

@@ -1,6 +1,7 @@
 import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
+import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
 import {
   Activity,
   type ActivityFilter,
@@ -17,7 +18,6 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
@@ -30,6 +30,7 @@ import { RetiredReplies } from "./retired";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
+import { keepFocus } from "../../../apps/desktop/renderer/focus";
 import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
@@ -37,9 +38,6 @@ import { title } from "../../../apps/desktop/renderer/heading";
 import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
 import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
-export function connection(snapshot: WindowSnapshot) {
-  return computerSetup(snapshot).label;
-}
 export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;
@@ -49,6 +47,8 @@ export function Shell() {
     .at(-1);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const stage = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => keepFocus(frame.current!), []);
   const deepTestMenuItem = useRef<HTMLButtonElement>(null);
   const deepTestBusy = useRef(false);
   // A Full check refused over an earlier task's unread result: reading it and
@@ -194,6 +194,7 @@ export function Shell() {
   }, [facade]);
   return (
     <div
+      ref={frame}
       className="desktop"
       data-theme={state.appearance.theme}
       data-accent={state.appearance.accent}
@@ -505,7 +506,6 @@ export function Shell() {
                 if (event.key === "Escape") {
                   setVersionDetailsPinned(false);
                   setVersionDetailsDismissed(true);
-                  event.currentTarget.blur();
                 }
               }}
             >
@@ -540,6 +540,14 @@ export function Shell() {
           });
         }}
       >
+        {destination.area === "chatgpt" &&
+          !destination.taskId &&
+          state.pageNotice && (
+            <PageNoticeBar
+              notice={state.pageNotice}
+              onAnswer={(action, id) => facade.answerPageNotice?.(action, id)}
+            />
+          )}
         <EngineStopped snapshot={state} facade={facade} />
         {/* The engine explains a stale window only when it was just read. */}
         {state.status !== "current" &&

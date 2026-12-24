@@ -647,31 +647,40 @@ old pipe is never written to the new one, so the outcome of that one click stays
 unknown in every row; the table is about the state behind it. Paths are below
 `apps/desktop`.
 
-| Place                                            | Unknown for the owner                         | After the restart                                                                                                         |
-| ------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Resolved by reading**                          |                                               |                                                                                                                           |
-| `task/remote.ts`                                 | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                        |
-| `chat/ledger.ts`, `chat/prepared.ts`             | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                            |
-| `chat/retained.ts`                               | the saved conversation                        | `reopen` reads the record                                                                                                 |
-| `configuration/product.ts`, `bridge/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                     |
-| `connector/{command,remote}.ts`                  | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                        |
-| `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                          |
-| `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                               |
-| **Stays unknown**                                |                                               |                                                                                                                           |
-| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                 |
-| `configuration/{attachment,readonly,deep}.ts`    | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown   |
-| `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                |
-| `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                               |
-| `configuration/product.ts` (key)                 | a key change that ended between its two saves | whether a key is stored is read, but the fence over the change stays, as after an app relaunch                            |
-| `operations/interrupted.ts`                      | a command or connector call under way         | no result; the notice in Activity is written only at launch, so the restart has to ask for it                             |
-| `operations/store.ts`                            | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                      |
-| `bridge/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                            |
-| `update/host.ts`, `connector/lifetime.ts`        | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                               |
-| `quit/drain.ts`                                  | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                     |
-| **Held for the dead engine, cleared by nobody**  |                                               |                                                                                                                           |
-| `cells.chat.{readonlyConversation,directStart}`  | a conversation that never ends                | both name the old engine: their commands are refused, and other ChatGPT tasks as in progress, until the cells are emptied |
-| `chat/readonly.ts` (`readonlyDiscardAttempts`)   | a preview that cannot be discarded            | a lost discard is kept for the run; the previews are gone in Go, so their cells have to be emptied too                    |
-| `connector/lifetime.ts` (`bound`)                | later updates refused, once one had drained   | it asks no other engine than the first it drained; it has to forget one whose end was seen                                |
+| Place                                            | Unknown for the owner                         | After the restart                                                                                                            |
+| ------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Resolved by reading**                          |                                               |                                                                                                                              |
+| `task/remote.ts`                                 | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                           |
+| `chat/ledger.ts`, `chat/prepared.ts`             | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                               |
+| `chat/retained.ts`                               | the saved conversation                        | `reopen` reads the record                                                                                                    |
+| `configuration/product.ts`, `bridge/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                        |
+| `connector/{command,remote}.ts`                  | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                           |
+| `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                             |
+| `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                                  |
+| **Stays unknown**                                |                                               |                                                                                                                              |
+| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                    |
+| `configuration/{attachment,readonly,deep}.ts`    | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown      |
+| `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                   |
+| `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                  |
+| `configuration/product.ts` (key)                 | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                       |
+| `operations/interrupted.ts`                      | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept          |
+| `operations/store.ts`                            | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                         |
+| `bridge/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                               |
+| `update/host.ts`, `connector/lifetime.ts`        | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                                  |
+| `quit/drain.ts`                                  | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                        |
+| **Held for the dead engine**                     |                                               | let go in the desktop host by `engineReplaced()` of its owner, before Chat and updates are admitted again; not in the window |
+| `chat/lost.ts` (a conversation)                  | whether its last message left                 | the host admits other ChatGPT tasks and updates; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`              |
+| `chat/lost.ts` (a preview, an account check)     | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                 |
+| `connector/lifetime.ts`                          | nothing: the fence went with its process      | an update asks the new engine for the fence                                                                                  |
+
+The window is not told of any of this. It keeps the old conversation, its preview and
+the intent that holds a new one off until it is loaded again, so in the same window no
+new direct conversation can begin. That is an open gap: no shipped build opens the
+direct conversation yet.
+
+A lost conversation is in no journal that the new engine reads, so nothing but the
+answers above holds the owner off from a second message, as after an app relaunch. A
+one-shot task is different: its stored intent keeps the shared journal closed.
 
 Facts (`host/facts.ts`), holds and plain reads leave nothing: they end with their
 engine and are pushed or asked anew. `bridge/update.ts`, whose loss is final, is

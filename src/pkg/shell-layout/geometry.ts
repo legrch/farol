@@ -7,6 +7,7 @@ export const shellGeometry = Object.freeze({
   pageListMin: 152,
   pageListMax: 288,
   windowBar: 58,
+  pageNotice: 56,
 });
 
 /** The approved compact layout includes the 850px boundary. */

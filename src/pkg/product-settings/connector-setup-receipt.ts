@@ -3,10 +3,13 @@ export const connectorSetupCodes = [
   "SETTINGS_UNAVAILABLE",
   "SETTINGS_INPUT_INVALID",
   "SETTINGS_WRITE_FAILED",
+  "SETTINGS_NOT_SAVED",
+  "SETTINGS_NOT_SAVED_KEY_SAVED",
   "AUTHORITY_CHANGE_IN_PROGRESS",
   "CONNECTOR_ALREADY_RUNNING",
   "CONNECTOR_STOP_REQUIRED",
   "CONNECTOR_STOP_UNCONFIRMED",
+  "CONNECTOR_EARLIER_CLIENT_ENDING",
   "CONNECTOR_CONFIGURE_FAILED",
   "CONNECTOR_CREDENTIAL_REQUIRED",
   "CONNECTOR_CREDENTIAL_STORE_FAILED",
@@ -28,7 +31,6 @@ export const connectorSetupCodes = [
   "CONNECTOR_SETUP_STEP_UNCONFIRMED",
 ] as const;
 export type ConnectorSetupCode = (typeof connectorSetupCodes)[number];
-export type ConnectorSetupStep = "credentials" | "connection";
 export type ConnectorSetupStage =
   | "credential-admission"
   | "credentials"
@@ -70,6 +72,7 @@ const codes = new Set<string>(connectorSetupCodes);
 const uncertainCodes = new Set<ConnectorSetupCode>([
   "SETTINGS_WRITE_FAILED",
   "CONNECTOR_STOP_UNCONFIRMED",
+  "CONNECTOR_EARLIER_CLIENT_ENDING",
   "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   "CONNECTOR_SETUP_STEP_UNCONFIRMED",
@@ -167,31 +170,6 @@ export function connectorSetupStepResult(
   value: unknown,
 ): ConnectorSetupStepResult {
   return parseStepResult(value) ?? unconfirmed();
-}
-
-/** Validate request correlation only; this is never authority or provenance proof. */
-export function readConnectorSetupIdentity(
-  value: unknown,
-): ConnectorSetupIdentity | null {
-  try {
-    const input = record(value);
-    if (
-      !input ||
-      Object.keys(input).length !== 2 ||
-      !exactKeys(input, ["operationId", "buildId"]) ||
-      typeof input.operationId !== "string" ||
-      !uuid.test(input.operationId) ||
-      typeof input.buildId !== "string" ||
-      !sha256.test(input.buildId)
-    )
-      return null;
-    return Object.freeze({
-      operationId: input.operationId,
-      buildId: input.buildId,
-    });
-  } catch {
-    return null;
-  }
 }
 
 /** Strict readback of THIS protocol; additional receipt fields are refused. */

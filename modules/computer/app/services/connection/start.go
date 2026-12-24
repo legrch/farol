@@ -26,12 +26,15 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
 	defer s.commanded(ctx)()
-	return &StartResult{answered(s.deps.Starts.Start(ctx, command.Repair, false))}, nil
+	answer := s.deps.Starts.Start(ctx, command.Repair, false)
+	s.started(answer)
+	return &StartResult{answered(answer)}, nil
 }
 
 // commanded begins one command of the owner over the connector and answers its
 // end.
 func (s *Service) commanded(ctx context.Context) func() {
+	s.cancelOwed()
 	s.deps.Resume.Supersede()
 	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionChanging)
 	s.move()
@@ -107,7 +110,9 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 		result.Outcome, result.Step = refused(connector.RefusedAuthority), ConnectAdmission
 		return result, nil
 	}
-	result.Outcome, result.Step = answered(s.deps.Starts.Start(ctx, false, true)), Connecting
+	answer := s.deps.Starts.Start(ctx, false, true)
+	s.started(answer)
+	result.Outcome, result.Step = answered(answer), Connecting
 	if result.Status == Done && result.Code == "" {
 		result.Step = Connected
 	}

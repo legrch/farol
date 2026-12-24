@@ -97,10 +97,9 @@ describe("the connector key over the real core", () => {
       code: "SETTINGS_INPUT_INVALID",
     });
     await expect(fs.stat(key)).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(configure(MARKER)).resolves.toMatchObject({
-      status: "done",
-      recovery: null,
-    });
+    const stored = await configure(MARKER);
+    expect("code" in stored ? stored.code : null).toBeNull();
+    expect(stored).toMatchObject({ status: "done", recovery: null });
     expect(await fs.readFile(key, "utf8")).toBe(MARKER);
 
     // Another core over the same directories finds the key and retains nothing.

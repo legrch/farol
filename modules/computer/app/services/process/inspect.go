@@ -21,7 +21,10 @@ type AuditResult struct {
 // backend lifetime. It neither resumes work nor restores READ authority.
 // Foreign or incomplete references disclose no result.
 func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
-	result, _ := c.published(query)
+	result, _, kept := c.published(query)
+	if kept != nil {
+		return &AuditResult{Audit: kept.audit, Observed: kept.observed}, nil
+	}
 	if result == nil {
 		return &AuditResult{}, nil
 	}
@@ -29,13 +32,15 @@ func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
 	return &AuditResult{Audit: audit, Observed: observed}, nil
 }
 
-// published is the operation's acknowledged original result and attempt.
-func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt) {
+// published is the operation's acknowledged original result and attempt, and
+// what stands for its output once that was released.
+func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt, *released) {
 	if c == nil || c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var result *TerminalResult
 	var p *Attempt
+	var kept *released
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(query.OperationID)
 		if attempt == nil || attempt.publication == "" || attempt.result == nil {
@@ -45,9 +50,9 @@ func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt) {
 		if r.Scope != attempt.origin || r.Intent.OperationID != query.OperationID || r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
 			return
 		}
-		result, p = r, attempt
+		result, p, kept = r, attempt, attempt.released
 	})
-	return result, p
+	return result, p, kept
 }
 
 // DetailsResult is the operation's filtered audit details, when available.
@@ -63,7 +68,7 @@ func (c *Connector) Details(ctx context.Context, query AuditQuery) (*DetailsResu
 	if ctx == nil || ctx.Err() != nil {
 		return &DetailsResult{}, nil
 	}
-	result, p := c.published(query)
+	result, p, _ := c.published(query)
 	if result == nil || p.auditOnce == nil || p.auditLock == nil {
 		return &DetailsResult{}, nil
 	}
@@ -95,23 +100,27 @@ func (c *Connector) Details(ctx context.Context, query AuditQuery) (*DetailsResu
 // project starts the one projection of p's details, or finalizes them as
 // unavailable when no audit worker is free.
 func (c *Connector) project(p *Attempt, result TerminalResult) {
-	p.auditDone = make(chan struct{})
 	select {
 	case c.d.Slots <- struct{}{}:
-		filter, codec := c.d.Filter, c.d.Codec
-		go func() {
-			defer func() { <-c.d.Slots; close(p.auditDone) }()
-			details, available := ProjectTerminalDetails(result, p.auditCommand, filter, codec)
-			p.audit(func(p *Attempt) {
-				if !p.auditFinal {
-					p.auditDetails, p.auditAvailable, p.auditFinal = details, available, true
-				}
-			})
-		}()
+		c.projectInSlot(p, result)
 	default:
 		p.audit(func(p *Attempt) { p.auditFinal = true })
 		close(p.auditDone)
 	}
+}
+
+// projectInSlot runs the projection on the audit worker the caller took.
+func (c *Connector) projectInSlot(p *Attempt, result TerminalResult) {
+	filter, codec := c.d.Filter, c.d.Codec
+	go func() {
+		defer func() { <-c.d.Slots; close(p.auditDone) }()
+		details, available := ProjectTerminalDetails(result, p.auditCommand, filter, codec)
+		p.audit(func(p *Attempt) {
+			if !p.auditFinal {
+				p.auditDetails, p.auditAvailable, p.auditFinal = details, available, true
+			}
+		})
+	}()
 }
 
 // audit runs change and reads the details under p's audit lock; the details

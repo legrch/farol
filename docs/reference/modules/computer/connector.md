@@ -160,6 +160,19 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
+A command holds its output in memory while it runs and until its publication is
+acknowledged. Then, once the audit details are projected from it, both copies go,
+the retained result's and the child's. The attempt keeps the facts, the digest of
+the stored result and the digest of each 32 KiB chunk of each stream, and a read
+under the same read authority takes from the store only the chunks its window
+holds: a read after the release answers the bytes that were published. A wrong
+handle or an offset past the end is refused before the store is read. A store
+that cannot be read, lacks the result or holds other bytes for the window answers
+UNKNOWN, never empty output. The kept digests prove the bytes, so this read also
+answers while the journal's writer is fenced by an unrelated uncertain write; the
+fence stays, and a cold read of a result stays behind it. An unpublished command
+keeps its output, and nothing caps what the store holds on disk.
+
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
@@ -303,14 +316,27 @@ native consent, the ChatGPT page and its admissions, and the 45 second app
 receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
 either.
 
-- `Configure` is one key change: the reservation, the checks in their order, the
-  fence begun in the settings document, the key file replaced, the fence settled
-  or released. A key file failure before its rename keeps the old key and
-  releases the fence; from the rename on it is unknown, the fence stays and
-  nothing is repeated. A settlement that failed is retained in memory and retried
-  only by the same key and tunnel over the same document. A core that dies
-  between the rename and the settlement leaves the fence, and after a restart
-  nothing is retained.
+- `Configure` is one key change: the reservation, the checks in their order, for
+  a new key the proof that no tunnel client is left (the lock each one holds,
+  `client.lock`, is free, so that none goes on with the old key), the fence
+  begun in the settings document, the key file replaced, the fence settled or
+  released. A key file failure before its rename keeps the old key and releases
+  the fence; from the rename on it is unknown, the fence stays and nothing is
+  repeated. A settlement that failed is retained in memory, and the same key and
+  tunnel over the same document repeat only the settlement. A core that dies
+  between the first save and the settlement leaves the fence, and after a
+  restart nothing is retained. A new key from the owner reopens the connection
+  in both cases: it names the generation and revision of the fence it takes
+  over, the connect fence must be the only thing unknown (no runtime, challenge
+  or attachment record and no pending app check). The document is read once more
+  after the wait for that lock, and one that moved is refused as stale. What was
+  retained is forgotten once the file may be replaced. The key is stored, the
+  file is read back, and the same generation is settled. The file decides which
+  key counts: nothing of the lost change can land later, since its calls ended
+  with its process. Anything that is not proven keeps the fence, and the owner
+  may enter a key again. A key that names no fence stays refused with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
+  that lock holds none and is not seen.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
@@ -477,16 +503,21 @@ members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
-- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused with
-  `CONNECTOR_STOP_UNCONFIRMED`, with nothing withdrawn or sent, while an original
-  stop restricts. Otherwise it withdraws the start under way, waits for its end
+- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
+  nothing withdrawn or sent, while an original stop restricts. The owner's is
+  answered `AUTHORITY_STOP_UNFINISHED` where no holder has the reservation: only
+  a restart of Farol gets past it. Quit's and an update's, a Stop beside a change
+  under way and one over a journal that cannot be read and holds no such stop are
+  answered `CONNECTOR_STOP_UNCONFIRMED`. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
   about a client that was left and closes only its own session. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
-  that asks it does.
+  that asks it does. Where only a left client's
+  [lock](#tunnel-client-process) is not confirmed, it answers
+  `CONNECTOR_EARLIER_CLIENT_ENDING`.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -577,7 +608,8 @@ and, once closed, why it `ended`. It is the session of the running or starting
 connector, or the last one of this run; before the first open there is none. It is
 read in the same look as the tunnel, so a binding is never paired with another
 connector, and its change raises the sequence. No endpoint, socket path, launch
-file or secret is told. `open` ends with an acknowledged close: one of unknown
+file or secret is told. `earlierClient` says what became of a
+[left client](#tunnel-client-process) an answer waited for. `open` ends with an acknowledged close: one of unknown
 outcome leaves it `true` while `running` is already `false`.
 
 | `ended`  | Closed by                                                            |
@@ -845,8 +877,10 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. A start's fence reconciliation drops what the context store no
-  longer holds as running.
+  where it is. The fence reconciliation drops what the context store no longer
+  holds as running. A launch runs it when the
+  [context owner starts](../chat/README.md): with the model route off, only
+  where a record stands.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
   a whole one. No rule reads a file that a crash left under the other name.
@@ -869,7 +903,7 @@ states what it may call:
 
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
 of one connection run beside each other, eight at a time. A ninth waits its turn,
-and the core reads nothing more of the connection until it has one. Each still
+and nothing sent after it but the member's waiting read starts before. Each still
 takes its own authority check, lease and record, and answers come in the order
 the reads end, told apart by the request ID.
 
@@ -878,8 +912,12 @@ effect start once the five shared reads sent before them have ended. An effect
 waits for no other read: the retained mutation read
 (`computer.workspace.mutation.read`) and the process read
 (`computer.process.read`) are as before, and so are effects among themselves and
-the member's waiting read and log calls. The host pipe serves the five reads one
-at a time.
+the member's log calls. The host pipe serves the five reads one at a time.
+
+The member's waiting read waits for none of these. The core reads the connection
+beside its calls, up to 32 that wait for their turn, which is as many as the
+process leaves unanswered, and starts that read as soon as it arrives
+(`Method.Ahead` in `transport/desktop/server.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,
@@ -909,7 +947,11 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   need the join alone. A refused lookup in that log reaches the tool answer with
   its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
-  process. It is bounded and asked again; when it fails the process closes.
+  process. It is bounded and asked again; when it fails the process closes. A Stop
+  is heard at once whatever the process has under way, also a call that runs alone
+  or an effect that waits for reads. The Stop is confirmed where that work ends
+  and the process leaves within the five seconds the Stop waits; a longer call
+  leaves it unconfirmed (`tests/engine/hears_test.go`).
 - `computer.member.leave` ends the membership and is refused while calls are
   under way; the process asks again for two seconds, and only one that left says
   on its stderr that it drained. A connection that ends without it is a member
@@ -1011,6 +1053,25 @@ what its core owns it asks the lock, also in a core that has started nothing yet
 A free lock, or none that any start ever made, answers at once. A held one is
 waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
+
+Where only that held lock keeps an answer from being known, the answer is
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+ordinary Stop, also for a start of Farol's own. Every supervision period (30
+seconds) it asks only whether the lock is held, at most 20 times. Once it is
+free it runs that Stop, with Farol's resume held back until the record. It
+starts nothing. The Stop is recorded as the owner's where the owner's is owed,
+also with an update's in between, and otherwise settles the unknown runtime
+alone. A command of the owner or Quit cancels the debt, and so does a start
+begun after the answer that sent or wrote something; one still under way is
+asked about again. `observe` says `earlierClient`: `closing` while it asks,
+`open` after the last question, `closed` once the client ended and what was owed
+is recorded.
+
+A Stop that Farol itself asks at an app start is the owner's to this rule: over
+a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not
+`CONNECTOR_STOP_UNCONFIRMED`, and is owed and recorded as the owner's, so that
+the owner is never locked out. No start may send or write anything between it
+and the owed Stop.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

@@ -211,6 +211,11 @@ export class GuidedWorkspaceAccess {
       this.unconfirmed = null;
   }
 
+  // A read of the saved settings answered the write this flow holds over.
+  answeredByRead(): void {
+    this.unconfirmed = null;
+  }
+
   // Only an explicit request-owned native read may supply this snapshot.
   reconcileReadback(settings: ProductSettings, buildId: string): boolean {
     const confirmed = workspaceReadbackConfirms(
@@ -561,43 +566,4 @@ export class GuidedWorkspaceAccess {
       this.busy = false;
     }
   }
-}
-
-// Describe only the requested changes. Git-only consent never grants file edits.
-export function workspaceAccessConfirmation(
-  plan: WorkspaceAccessPlan,
-  name: string,
-  paused: boolean,
-): Readonly<{ copy: string; button: string }> {
-  const localWork =
-    plan.access === "write" &&
-    plan.commands === "workspace" &&
-    plan.gitHistoryApproved === true;
-  const changes: string[] = [];
-  if (plan.access !== undefined)
-    changes.push(
-      plan.access === "write"
-        ? "Allow reading and editing this folder's files."
-        : "Use read-only file access.",
-    );
-  if (plan.commands !== undefined)
-    changes.push(
-      `Command mode becomes ${plan.commands} for all listed approved folders; their file permissions stay in place.`,
-    );
-  if (plan.gitHistoryApproved === true)
-    changes.push(
-      "Allow complete Git metadata, history and hooks for this folder and your Git settings (including Git includes and hooks). They may include sensitive data or past excluded files.",
-    );
-  if (plan.gitHistoryApproved === false)
-    changes.push(
-      "Revoke full Git history and user-settings approval for this folder.",
-    );
-  if (changes.length === 0)
-    changes.push(
-      "Check this folder's existing access without granting new permissions.",
-    );
-  return {
-    copy: `${localWork ? "Allow edits & commands" : "Update access"} in ${name}? ${changes.join(" ")}${paused ? " The connection will pause while access is checked." : ""} No files are deleted and no ChatGPT message is sent.`,
-    button: localWork ? "Allow edits & commands" : "Apply and check",
-  };
 }

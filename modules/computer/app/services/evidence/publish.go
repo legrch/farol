@@ -128,7 +128,8 @@ func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []a
 	out := &evidence.Operations{Entries: read.Entries, Counters: read.Counters, Corrupt: read.Corrupt,
 		Incomplete: read.Incomplete || err != nil, Active: cmd.Active}
 	out.Counters.Add(cmd.Counters)
-	return out
+	closed := out.Closed()
+	return &closed
 }
 
 // Unread stands for the log and the settings where no core holds them: a report

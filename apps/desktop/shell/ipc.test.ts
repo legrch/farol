@@ -105,6 +105,7 @@ function harness(
     installApplicationMenu: vi.fn(),
     runContextFixtureControl: vi.fn(async (..._args: unknown[]) => "fixture"),
     applyRendererLayout: vi.fn(),
+    pageNotice: vi.fn((_request: unknown) => null),
     connectionAdmissionInProgress: vi.fn(() => state.connectionAdmission),
     selectedVisibleTestPlacement: vi.fn((_size: unknown) => ({
       bounds: { x: 1, y: 2, width: 3, height: 4 },
@@ -150,7 +151,10 @@ function harness(
     configuration: () =>
       overrides.snapshot === undefined
         ? null
-        : fake({ snapshot: () => overrides.snapshot }),
+        : fake({
+            snapshot: () => overrides.snapshot,
+            settled: async () => true,
+          }),
     operationsStore: () => fake(operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
@@ -191,6 +195,7 @@ function harness(
     chatGptRoute: () => fake(chatGptRoute),
     liveTaskRoutes: { get: fake(liveRouteLookup) },
     applyRendererLayout: calls.applyRendererLayout,
+    pageNotice: calls.pageNotice,
   };
   createIpc(ports).install();
   const find = (channel: string): Registration => {
@@ -247,6 +252,7 @@ describe("IPC table registration", () => {
       `handle:${channels.navigationShortcuts}`,
       `handle:${channels.control}`,
       `handle:${channels.browserHistory}`,
+      `handle:${channels.pageNotice}`,
       `on:${channels.layout}`,
     ]);
   });
@@ -366,6 +372,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.travelHistory,
     },
     {
+      channel: channels.pageNotice,
+      args: [{ action: "read" }],
+      answer: null,
+      untouched: (h) => h.calls.pageNotice,
+    },
+    {
       channel: channels.layout,
       args: [{}],
       answer: undefined,
@@ -373,7 +385,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the thirteen product channels the contract names", () => {
+  it("covers exactly the fourteen product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)
@@ -669,6 +681,20 @@ describe("product channels route to their ports for the owned window", () => {
     expect(h.calls.configureProduct).toHaveBeenCalledWith({ a: 1 });
     expect(h.invoke(channels.task, h.trusted(), { b: 2 })).toBe("task-run");
     expect(h.calls.runProductTaskCommand).toHaveBeenCalledWith({ b: 2 });
+  });
+
+  it("reads behind every change before a settled bootstrap", async () => {
+    const h = harness();
+    h.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    // Without a configuration nothing can have been read.
+    await expect(
+      h.invoke(channels.bootstrap, h.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: false });
+    const attached = harness({ snapshot: {} });
+    attached.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    await expect(
+      attached.invoke(channels.bootstrap, attached.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: true });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

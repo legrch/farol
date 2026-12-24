@@ -18,7 +18,7 @@ import type {
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import { unrecordedEffect } from "./unrecorded";
+import { notSaved, unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
@@ -60,7 +60,7 @@ function codeOf(
   unknown: Failure,
 ): Failure {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status === "refused") return known ?? refused;
+  if (reply.status === "refused") return notSaved(known ?? refused);
   return unrecordedEffect(known ?? unknown, unknown);
 }
 
@@ -141,10 +141,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, and a failed start where only records or the session
-  // were written. A confirmed Stop settled either: nothing runs, so the start
-  // did not succeed. Every other unknown stays one.
+  // the client was sent, a failed start where only records or the session were
+  // written, or a wait for an earlier client. A confirmed Stop settled any of
+  // them: nothing runs, so the start did not succeed. Every other stays unknown.
   const withdrawn = [
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_START_FAILED",
   ];
@@ -396,14 +397,18 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             "connection",
             false,
           );
+        const failure = codeOf(
+          reply,
+          "CONNECTOR_START_FAILED",
+          "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+        );
         return receipted(
           identity,
           ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
-            ),
+            // The first step is done: what was typed is saved.
+            failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
+              ? "SETTINGS_NOT_SAVED_KEY_SAVED"
+              : failure,
             attemptOf(answer.attempt),
           ),
           answer.step,

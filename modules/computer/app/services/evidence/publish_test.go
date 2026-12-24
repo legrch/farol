@@ -93,6 +93,24 @@ func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
 	}
 }
 
+// A diagnostics file can hold anything, and so can what the desktop counted:
+// the file says only that something unrecognized was rejected.
+func TestPublishSendsNothingPlantedInTheCounts(t *testing.T) {
+	planted := func(value string) audit.Counters {
+		return audit.Counters{RejectedMetadata: 1, RecentRejections: []audit.Rejection{
+			{Kind: value, Issues: []audit.Issue{{Path: value, Code: value}}}}}
+	}
+	o := &owners{document: saved(t), read: repo.AuditRead{Counters: planted("sk-live-abc123")}}
+	if _, _, err := publish(t, o, PublishCommand{Target: "/chosen/support.json", Counters: planted("192.168.1.20")}); err != nil {
+		t.Fatal(err)
+	}
+	got := string(o.written)
+	if strings.Contains(got, "sk-live-abc123") || strings.Contains(got, "192.168.1.20") ||
+		strings.Count(got, `"kind": "unrecognized"`) != 2 {
+		t.Fatal(got)
+	}
+}
+
 func TestPublishSaysWhatItCouldNotRead(t *testing.T) {
 	for name, o := range map[string]*owners{
 		"no document": {code: "SETTINGS_CORRUPT", readErr: errors.New("/private/log")},

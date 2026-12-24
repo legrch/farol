@@ -2,6 +2,7 @@ import type { ProductConfigurationCommand } from "../../pkg/product-settings/con
 import {
   fencesNothing,
   STOP_INTENT,
+  EARLIER_CLIENT_ENDING,
   unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
@@ -58,7 +59,8 @@ export const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
 /**
  * The result to record for a key once a command settles. A refused Stop or
  * task Cancel says nothing of an earlier one that may have run, so it never
- * replaces that unconfirmed result. A refused task Cancel
+ * replaces that unconfirmed result, save the refusal that no further Stop can
+ * get past: the owner has to read it. A refused task Cancel
  * touched nothing on the page: the main process answers a click it ran with a
  * success or `TASK_CANCEL_FAILED`, never a refusal, whatever happens to its
  * save afterwards. Only a verified answer may resolve the earlier one.
@@ -72,7 +74,8 @@ export function keepsUnconfirmedCancel(
     (unconfirmedStop(earlier) ||
       (earlier.state === "unknown" &&
         earlier.code === TASK_CANCEL_UNCONFIRMED)) &&
-    result.state === "refused"
+    result.state === "refused" &&
+    !(result.id === STOP_INTENT && result.code === "AUTHORITY_STOP_UNFINISHED")
     ? { id: earlier.id, state: earlier.state, code: earlier.code }
     : result;
 }
@@ -83,7 +86,9 @@ export function keepsUnconfirmedCancel(
  * Cancel whose click is unconfirmed: a repeat that is dispatched clicks
  * nothing, since a turn gets one Stop. The window offers none, and the result
  * itself stays unknown and retained either way. An export fences nothing, so
- * an unknown one does not hold the next.
+ * an unknown one does not hold the next. A start or Stop that only waited for
+ * an earlier connection's client holds no latch either: its command stays
+ * fenced until Go says that client closed, and is then pressed again.
  */
 export function releasesLatch(
   result: Intent,
@@ -93,6 +98,7 @@ export function releasesLatch(
   return (
     result.state !== "unknown" ||
     result.code === TASK_CANCEL_UNCONFIRMED ||
+    result.code === EARLIER_CLIENT_ENDING ||
     result.id === STOP_INTENT ||
     fencesNothing(result.id)
   );

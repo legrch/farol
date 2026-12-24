@@ -84,7 +84,10 @@ export type IpcPorts = Readonly<{
   selectedVisibleTestPlacement: (
     size: typeof UpdatesPanelSize,
   ) => Readonly<{ bounds: Rectangle }>;
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
+  configuration: () => Pick<
+    ProductConfigurationService,
+    "snapshot" | "settled"
+  > | null;
   operationsStore: () => Pick<
     OperationsStore,
     "setWorkspaceLabels" | "snapshot"
@@ -136,6 +139,7 @@ export type IpcPorts = Readonly<{
     "get"
   >;
   applyRendererLayout: (value: unknown) => void;
+  pageNotice: (request: unknown) => unknown;
 }>;
 
 export function createIpc(ports: IpcPorts) {
@@ -175,6 +179,7 @@ export function createIpc(ports: IpcPorts) {
     chatGptRoute,
     liveTaskRoutes,
     applyRendererLayout,
+    pageNotice,
   } = ports;
 
   function install(): void {
@@ -272,11 +277,16 @@ export function createIpc(ports: IpcPorts) {
         }
       },
     );
-    ipcMain.handle(channels.bootstrap, (event) =>
-      isTrustedIpcSender(event, window())
-        ? bootstrap()
-        : { error: "IPC_SENDER_DENIED" },
-    );
+    ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
+      if (!isTrustedIpcSender(event, window()))
+        return { error: "IPC_SENDER_DENIED" };
+      if (settle !== true) return bootstrap();
+      // Read behind every change under way, so that what it shows answers a
+      // write nobody confirmed.
+      return (configuration()?.settled() ?? Promise.resolve(false)).then(
+        (settled) => ({ ...(bootstrap() as object), settled }),
+      );
+    });
     ipcMain.handle(channels.engine, (event, action: unknown) => {
       if (!isTrustedIpcSender(event, window())) return { ok: false };
       if (action === "quit") quit();
@@ -354,6 +364,11 @@ export function createIpc(ports: IpcPorts) {
         ...route?.navigationHistory(),
       };
     });
+    ipcMain.handle(channels.pageNotice, (event, value: unknown) =>
+      desktopAdmission.closed() || !isTrustedIpcSender(event, window())
+        ? null
+        : pageNotice(value),
+    );
     ipcMain.on(channels.layout, (event, value: unknown) => {
       if (!isTrustedIpcSender(event, window())) return;
       // Once admission is closed the window moves nothing, except that the

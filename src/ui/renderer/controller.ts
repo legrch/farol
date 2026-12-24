@@ -2,9 +2,10 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
-  GENERAL_WRITE,
+  answeredByRead,
   outcomeUnconfirmed,
   supportExportAdmitted,
+  takesAway,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
@@ -103,6 +104,7 @@ import {
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
   type EngineAction,
+  PageNoticeSchema,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -431,6 +433,8 @@ export class WindowController implements RendererFacade {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
         if (parsed.success && parsed.data.state === "failed") this.stale();
       }),
+      this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
+        (() => {}),
       this.api.onLayout((value) => this.hostLayout(value)),
       this.api.onShellAction((value) => this.shellAction(value)),
       this.api.onWindowState((value) => {
@@ -441,11 +445,23 @@ export class WindowController implements RendererFacade {
     const browserRouteAtStart = this.browserRouteRevision;
     const browserHistoryAtStart = this.browserHistoryRevision;
     const windowAtStart = this.state.window;
+    void this.api
+      .pageNotice?.({ action: "read" })
+      .then((value) => this.adoptPageNotice(value))
+      .catch(() => {});
     const order = this.configOrder.begin();
     if (this.api.operations) {
       void this.readOperations();
-      const timer = setInterval(() => void this.readOperations(), 1500);
-      this.disposers.push(() => clearInterval(timer));
+      // A window nobody can see needs no refresh; it reads again once shown.
+      const seen = () => {
+        if (document.visibilityState !== "hidden") void this.readOperations();
+      };
+      const timer = setInterval(seen, 1500);
+      document.addEventListener("visibilitychange", seen);
+      this.disposers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", seen);
+      });
     }
     this.startPromise = (async () => {
       try {
@@ -620,6 +636,11 @@ export class WindowController implements RendererFacade {
       this.operationsReading = false;
     }
   }
+  private adoptPageNotice(value: unknown): void {
+    const parsed = PageNoticeSchema.nullable().safeParse(value);
+    if (parsed.success && !this.disposed)
+      this.patch({ pageNotice: parsed.data });
+  }
   private record(value: unknown): void {
     if (this.api.operations) return;
     const parsed = ClientEventSchema.safeParse(value);
@@ -663,6 +684,9 @@ export class WindowController implements RendererFacade {
     // What came of it is what the next bootstrap says.
     await this.api.engine?.(action)?.catch(() => undefined);
   }
+  answerPageNotice(action: "open" | "again" | "dismiss", id: number): void {
+    void this.api.pageNotice?.({ action, id }).catch(() => {});
+  }
   refreshSignInStatus(): void {
     if (
       !this.signin.observationEntry() ||
@@ -673,25 +697,29 @@ export class WindowController implements RendererFacade {
   }
   async refreshReadback(): Promise<NativeRefreshResult> {
     // Taken before the read: only a write that had ended by then is answered.
-    const write = this.state.intents[GENERAL_WRITE];
-    const receipt = await this.readback.refresh();
-    if (receipt.status === "adopted") this.answerWrite(write);
+    const writes = Object.values(this.state.intents).filter(answeredByRead);
+    // A read may predate a write that is still under way: only a settled one
+    // answers it.
+    const receipt = await this.readback.refresh(writes.length > 0);
+    if (
+      receipt.status === "adopted" &&
+      receipt.settled &&
+      this.state.configuration?.status === "ready"
+    )
+      for (const write of writes) this.answerWrite(write);
     return receipt;
   }
   // A folder check past its bound, which no read can confirm: the saved
   // settings were read after it.
   lapseFolderCheck(intention: string): void {
-    this.answerWrite(this.state.intents[intention]);
+    const write = this.state.intents[intention];
+    if (outcomeUnconfirmed(write)) this.answerWrite(write);
   }
-  // The saved settings were read, so an unconfirmed write of them holds nothing
-  // more. Nothing is sent again, and its own outcome stays as recorded.
+  // The saved settings were read, so an unconfirmed write of what they show
+  // holds nothing more. Nothing is sent again, and its own outcome stays as
+  // recorded.
   private answerWrite(write: Intent | undefined): void {
-    if (
-      !write ||
-      !outcomeUnconfirmed(write) ||
-      this.state.intents[write.id] !== write
-    )
-      return;
+    if (!write || this.state.intents[write.id] !== write) return;
     this.commands.delete(write.id);
     this.patch(
       intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
@@ -908,6 +936,11 @@ export class WindowController implements RendererFacade {
     }
     const overtaken =
       command.kind === "connector.stop" ? pendingStarts(this.state) : [];
+    // Taking access away is sent again over a lost answer: the latch that
+    // holds what gives access does not hold it.
+    const earlier = this.state.intents[intention];
+    const overUnknown = takesAway(command) && earlier?.state === "unknown";
+    if (overUnknown) this.commands.delete(intention);
     const sent = this.dispatch(
       intention,
       command,
@@ -1154,7 +1187,13 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
-    return sent;
+    if (!overUnknown) return sent;
+    // A refusal is shown as it is and says nothing of the answer that was lost.
+    return sent.then((result) => {
+      if (result.state === "refused")
+        this.patch(intentPatch(this.state, intention, earlier));
+      return result;
+    });
   }
   markDeepTestUnconfirmed(operationId: string): void {
     if (this.disposed) return;

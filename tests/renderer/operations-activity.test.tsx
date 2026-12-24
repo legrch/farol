@@ -7,6 +7,7 @@ import { activityGroupResult } from "../../apps/desktop/renderer/activity-presen
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
 import type {
@@ -491,7 +492,23 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     operation: null,
     code: "CONNECTOR_STOP_UNCONFIRMED",
   };
-  const snapshot = { ...c.getSnapshot(), activity: [stop] };
+  // The connector reads as running, so Disconnect is offered for it.
+  const current = c.getSnapshot();
+  if (current.configuration?.status !== "ready") throw Error("no settings");
+  const running = structuredClone(current.configuration.settings);
+  running.connectors.secureMcp.runtime = {
+    state: "ready",
+    connectorGeneration: running.connectors.secureMcp.generation,
+    runtimeGeneration: "f".repeat(64),
+    computerGeneration: running.computer.generation,
+    buildId: "a".repeat(64),
+    observedAt: "2026-12-23T10:00:00.000Z",
+  };
+  const snapshot = {
+    ...current,
+    configuration: { status: "ready" as const, settings: running },
+    activity: [stop],
+  };
   try {
     await act(async () =>
       root.render(
@@ -506,6 +523,41 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     expect(unresolvedActions(snapshot).map((row) => row.cause)).toContain(
       "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
     );
+    // With nothing running there is no Disconnect to press.
+    const idle = structuredClone(running);
+    idle.connectors.secureMcp.runtime = null;
+    const after = {
+      ...snapshot,
+      configuration: { status: "ready" as const, settings: idle },
+    };
+    await act(async () =>
+      root.render(
+        <OperationsActivity snapshot={after} facade={{} as RendererFacade} />,
+      ),
+    );
+    // An empty record alone says nothing of what runs.
+    expect(host.textContent).not.toContain("Nothing is connected");
+    expect(host.textContent).not.toContain("Disconnect");
+    expect(unresolvedActions(after).map((row) => row.cause)).toContain(
+      "This Stop was not confirmed. Check the current connection status.",
+    );
+    const observed = {
+      ...after,
+      connectionStatus: {
+        ...unavailableConnectionStatus,
+        state: "stopped" as const,
+      },
+    };
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={observed}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("Nothing is connected now.");
+    expect(host.textContent).not.toContain("Disconnect");
     // A later stop, start or repair leaves the old row nothing to ask for.
     for (const kind of [
       "connection.stop",
@@ -709,6 +761,42 @@ it("loads durable operations independently of the empty runtime tasks and refres
   } finally {
     c.dispose();
   }
+});
+
+it("reads the operations log only while the window can be seen", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get");
+  visibility.mockReturnValue("visible");
+  const operations = vi.fn(async () => ({
+    entries: [],
+    corruptLines: 0,
+    writeFailures: 0,
+    unmappedCodes: 0,
+  }));
+  const c = new WindowController({ ...fixture().api, operations });
+  const turned = (to: "visible" | "hidden") => {
+    visibility.mockReturnValue(to);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    await c.start();
+    operations.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).toHaveBeenCalledTimes(2400);
+    operations.mockClear();
+    turned("hidden");
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).not.toHaveBeenCalled();
+    turned("visible");
+    expect(operations).toHaveBeenCalledTimes(1);
+  } finally {
+    c.dispose();
+    vi.useRealTimers();
+    visibility.mockRestore();
+  }
+  operations.mockClear();
+  turned("visible");
+  expect(operations).not.toHaveBeenCalled();
 });
 
 it("Home shows the same recorded operations while Setup is unfinished", async () => {
@@ -1086,6 +1174,89 @@ it("promises a later result only for work that is still running", async () => {
     expect(host.textContent).toContain("No final result is recorded");
   } finally {
     await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+const many = (count: number): ActivityEntry[] =>
+  Array.from({ length: count }, (_, n) => ({
+    ...entries[0]!,
+    id: `row-${n}`,
+    at: n + 1,
+    target: { workspace: `W${n}` },
+    operation: `W${n}`,
+  }));
+it("renders a page of a long log and still reaches every row of it", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  document.body.append(host);
+  const show = (activity: ActivityEntry[], activityId?: string) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{
+            ...c.getSnapshot(),
+            activity,
+            destination: {
+              ...c.getSnapshot().destination,
+              ...(activityId ? { activityId } : {}),
+            },
+          }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  const rows = () => [...host.querySelectorAll(".operation-row")];
+  const older = () =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Show older activity",
+    );
+  const search = async (value: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    const log = many(450);
+    await show(log);
+    expect(rows()).toHaveLength(100);
+    expect(host.textContent).toContain("Showing 100 of 450");
+    await act(async () => older()!.click());
+    expect(rows()).toHaveLength(200);
+    expect(document.activeElement).toBe(rows()[100]!.querySelector("summary"));
+    // A newer row pushes none of the shown ones out.
+    await show([
+      ...log,
+      {
+        ...log[0]!,
+        id: "newer",
+        at: 1000,
+        target: { workspace: "Newer" },
+        operation: "Newer",
+      },
+    ]);
+    expect(rows()).toHaveLength(201);
+    expect(rows().at(-1)!.textContent).toContain("W250");
+    // The search reads the whole log, and clearing it starts from the top.
+    await search("W0");
+    expect(rows()).toHaveLength(1);
+    expect(older()).toBeUndefined();
+    await search("");
+    expect(rows()).toHaveLength(100);
+    // A link to an old row shows it.
+    await show(log, "row-200");
+    expect(rows()).toHaveLength(250);
+    expect(rows().at(-1)!.textContent).toContain("W200");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
     c.dispose();
   }
 });

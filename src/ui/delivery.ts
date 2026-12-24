@@ -1,13 +1,22 @@
 import type { ProductConfigurationCommand } from "../pkg/product-settings/contract";
 import type { ConfigurationOutcome } from "./outcome";
 
-// Refusals that report the settled outcome of the submitted edit itself.
-// A refusal about admission or concurrency (in progress, settings
-// unavailable) says nothing about the edit, so it is never acknowledged.
+// Refusals that report the settled outcome of the submitted edit itself, among
+// them every code a stored refusal is answered with
+// (tests/fixtures/stored-edit-refusals.json). A refusal about admission or
+// concurrency (in progress, settings unavailable) says nothing about the edit,
+// so it is never acknowledged.
 const DELIVERED_EDIT_REFUSALS: ReadonlySet<string> = new Set([
   "WORKSPACE_MUTATION_CONFLICT",
   "WORKSPACE_EDIT_NO_MATCH",
   "WORKSPACE_EDIT_NOT_UNIQUE",
+  "WORKSPACE_METADATA_NOT_KEPT",
+  "WORKSPACE_PATH_REFUSED",
+  "WORKSPACE_ROOT_CHANGED",
+  "WORKSPACE_NOT_FOUND",
+  "WORKSPACE_NOT_A_FILE",
+  "WORKSPACE_FILE_TOO_LARGE",
+  "WORKSPACE_NOT_TEXT",
   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
   "WORKSPACE_MUTATION_FAILED",
   "WORKSPACE_MUTATION_NOT_ADMITTED",
@@ -48,13 +57,16 @@ export function workspaceEditToAcknowledge(
 }
 
 /**
- * The owner-facing sentence for a guarded edit whose outcome is unknown, or
- * null for any other refusal.  Unknown is never "not applied": the change may
- * already be in the file, Farol never repeats it, and whatever the helper
- * could not put back is kept beside the file rather than deleted.  The
- * sentence carries no path or content.
+ * The owner-facing sentence for a guarded edit that was refused because the
+ * replacement would lose something, or whose outcome is unknown; null for any
+ * other refusal.  Unknown is never "not applied": the change may already be in
+ * the file, Farol never repeats it, and whatever the helper could not put back
+ * is kept beside the file rather than deleted.  A sentence carries no path or
+ * content.
  */
 export function workspaceEditRefusalMessage(code: string): string | null {
+  if (code === "WORKSPACE_METADATA_NOT_KEPT")
+    return "Edit not applied · the file has permissions, flags or attributes that a replacement could not keep, so Farol left it untouched.";
   if (code !== "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") return null;
   return "Edit outcome unknown · the change may already be in the file. Farol will not repeat it and deleted nothing: any version it could not put back stays in a hidden .farol-stage folder beside the file. Check the file before editing it again.";
 }
