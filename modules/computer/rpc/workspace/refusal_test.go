@@ -19,7 +19,7 @@ func TestAClassifiedRefusalCarriesOnlyTheSafePair(t *testing.T) {
 		{"policy", "unsafe_root", false},
 		{"target", "/private/path", false},
 	} {
-		out := classified(nil, &workspacect.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: tc.stage, Reason: tc.reason})
+		out := reading.classified(nil, &workspacect.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: tc.stage, Reason: tc.reason})
 		var result wire.ComputerReadRefusal
 		if out == nil || out.code != "WORKSPACE_PATH_REFUSED" || json.Unmarshal(out.data, &result) != nil || wire.Validate("ComputerReadRefusal", out.data) != nil {
 			t.Fatalf("invalid refusal: %+v", out)
@@ -41,7 +41,7 @@ func TestOnlyADecidedFailureIsARefusal(t *testing.T) {
 		"may be repeated":  &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"},
 		"outside the wire": &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "elsewhere", Retry: "never"},
 	} {
-		if out := classified(nil, err); out != nil {
+		if out := reading.classified(nil, err); out != nil {
 			t.Errorf("%s became %+v", name, out)
 		}
 	}

@@ -73,14 +73,19 @@ func TestRouteAdmissionJoinsFirstAndOverCopies(t *testing.T) {
 
 type routeWorkspace struct{ store.Workspace }
 
+// asking is a typed call that only asks its factory.
+func asking[Request any](resolve workspacect.Factory[Request], _ wire.Context) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, _ desktop.Request) (*desktop.Outcome, error) {
+		var request Request
+		_, err := resolve(ctx, request)
+		return nil, err
+	}}
+}
+
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()
-	typed := Typed{Read: func(resolve desktop.ReadFactory, _ wire.Context) desktop.Method {
-		return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			_, err := resolve(ctx, desktop.ReadOperation{RequestID: r.RequestID})
-			return nil, err
-		}}
-	}}
+	typed := Typed{Read: asking[workspacect.ReadRequest], List: asking[workspacect.ListRequest], Search: asking[workspacect.SearchRequest],
+		Catalogue: asking[workspacect.CatalogueRequest], Bootstrap: asking[workspacect.BootstrapRequest]}
 	methods := Selected(wire.Context{}, typed, func() (*Route, error) { return nil, refusal })
 	socket := (&Route{}).Methods(wire.Context{}, typed)
 	if len(methods) != 5 || len(socket) != 5 {
@@ -105,12 +110,24 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	}
 	refusal = nil
 	methods = Selected(wire.Context{}, typed, func() (*Route, error) { return &Route{}, nil })
-	var unavailable *workspacect.Failure
-	if out, err := methods["computer.workspace.read"].Handle(context.Background(), desktop.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
-		t.Fatal("the typed read did not ask the selected route", out, err)
+	for _, name := range []string{"read", "list", "search", "catalogue", "bootstrap"} {
+		var unavailable *workspacect.Failure
+		if out, err := methods["computer.workspace."+name].Handle(context.Background(), desktop.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+			t.Fatal("the call did not ask the selected route", name, out, err)
+		}
 	}
-	if out, err := methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{Body: []byte("{")}); err != nil || out.Code != "invalid_list_request" {
-		t.Fatal("selected route", out, err)
+}
+
+// The check beside the read asks this route, and there is none without one.
+func TestReadAuthorizationAsksItsRoute(t *testing.T) {
+	if method := (&Route{}).ReadAuthorization(Typed{}); method.Handle != nil {
+		t.Fatal("an authorization nobody gave")
+	}
+	method := (&Route{}).ReadAuthorization(Typed{ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) desktop.Method {
+		return asking(resolve, wire.Context{})
+	}})
+	if out, err := method.Handle(context.Background(), desktop.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(out, err)
 	}
 }
 

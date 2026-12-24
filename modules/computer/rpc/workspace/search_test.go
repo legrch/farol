@@ -1,9 +1,10 @@
-package desktop
+package workspace
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,117 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/transport/desktop"
 )
+
+var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
+
+// finds answers with what fill adds to the identity that was asked for.
+func finds(fill func(*workspacesvc.SearchResult)) answers {
+	return func(u *useCases) {
+		u.search = func(q workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+			out := &workspacesvc.SearchResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
+				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath}
+			fill(out)
+			return out, nil
+		}
+	}
+}
+
+func searchExchanges() map[string]exchange {
+	matches := func(found ...workspacesvc.SearchMatch) answers {
+		return finds(func(out *workspacesvc.SearchResult) { out.Matches = found })
+	}
+	at := func(path string) answers { return matches(workspacesvc.SearchMatch{Path: path, Line: 1, Text: "text"}) }
+	says := func(text string) answers {
+		return matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 1, Text: text})
+	}
+	many := func(count int, path, text string) answers {
+		found := make([]workspacesvc.SearchMatch, count)
+		for i := range found {
+			found[i] = workspacesvc.SearchMatch{Path: "folder/" + path, Line: uint64(i + 1), Text: text}
+		}
+		return matches(found...)
+	}
+	plain := at("folder/file")
+	given := map[string]answers{
+		"matches": matches(
+			workspacesvc.SearchMatch{Path: "folder/日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\t<a> & \"b\"\u2028", Truncated: true},
+			workspacesvc.SearchMatch{Path: "folder", Line: 1},
+			workspacesvc.SearchMatch{Path: "folder", Line: 1},
+		),
+		"no matches":    matches(),
+		"an empty list": matches([]workspacesvc.SearchMatch{}...),
+		"limited": finds(func(out *workspacesvc.SearchResult) {
+			out.Matches, out.ResultLimited = []workspacesvc.SearchMatch{{Path: "folder/file", Line: 2, Text: "text"}}, true
+		}),
+		"scan limited": finds(func(out *workspacesvc.SearchResult) {
+			out.ScanLimited, out.Unshown = true, store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
+		}),
+		"the most matches":      many(100, "file", "text"),
+		"a match too many":      many(101, "file", "text"),
+		"answer over the frame": many(100, strings.Repeat("<", 4000), strings.Repeat("<", 500)),
+		"longest text":          says(strings.Repeat("🌊", 500)),
+		"timeout":               failing(authority.Fail("WORKSPACE_SEARCH_TIMEOUT", "native-workspace")),
+		"timeout elsewhere":     failing(authority.Fail("WORKSPACE_SEARCH_TIMEOUT", "contract")),
+
+		"path outside":           at("../private"),
+		"path above":             at("folder/../private"),
+		"path from the root":     at("/folder/file"),
+		"path in another folder": at("other/file"),
+		"path beside the folder": at("folder2/file"),
+		"this folder":            at("folder/."),
+		"no path given":          at(""),
+		"path to a folder":       at("folder/"),
+		"path with a backslash":  at(`folder/a\b`),
+		"path with a control":    at("folder/a\tb"),
+		"path over its bound":    at("folder/" + strings.Repeat("x", 4090)),
+		"path outside UTF-8":     at("folder/\xff"),
+		"no line":                matches(workspacesvc.SearchMatch{Path: "folder/file"}),
+		"line past its range":    matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 9007199254740992}),
+		"text over its bound":    says(strings.Repeat("x", 501)),
+		"text of two lines":      says("bad\nline"),
+		"text with a delete":     says("bad\x7ftext"),
+		"text outside UTF-8":     says("\xff"),
+		"broken after a match":   matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 1}, workspacesvc.SearchMatch{Path: "folder/file"}),
+		"another path":           finds(func(out *workspacesvc.SearchResult) { out.RelativePath = "other" }),
+		"another workspace":      finds(func(out *workspacesvc.SearchResult) { out.WorkspaceID = "other" }),
+		"identity left behind":   finds(func(out *workspacesvc.SearchResult) { *out = workspacesvc.SearchResult{} }),
+	}
+	for _, field := range identityFields {
+		given["crossed "+field] = finds(func(out *workspacesvc.SearchResult) { crossed(out, field) })
+	}
+	return joined(exchanges(searchBody, plain), answered(searchBody, given),
+		answered(naming(`"workspaceId":"workspace","relativePath":".","pattern":"x"`), map[string]answers{
+			"anywhere in the workspace": at("any/file"),
+			"outside the workspace":     at("../file"),
+		}),
+		refusedBodies(plain, map[string]string{
+			"no path":          naming(`"workspaceId":"workspace","relativePath":"","pattern":"x"`),
+			"no pattern":       naming(`"workspaceId":"workspace","relativePath":".","pattern":""`),
+			"pattern left out": naming(`"workspaceId":"workspace","relativePath":"."`),
+		}))
+}
+
+func TestSearchGivesTheRecordedAnswers(t *testing.T) {
+	serve := over(Search(opened(t)))
+	matchRecords(t, "search.json", searchExchanges(), func(t *testing.T, e exchange) recorded { return e.run(t, serve) })
+}
+
+// The use case is asked for exactly what the body named.
+func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
+	var asked workspacesvc.SearchQuery
+	use := &useCases{search: func(query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+		asked = query
+		return nil, nil
+	}}
+	over(Search(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
+	if want := (workspacesvc.SearchQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
+		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
+		t.Fatalf("asked %+v", asked)
+	}
+}
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type searchCurrentFixture struct{ binding peer.TaskBinding }
@@ -46,7 +157,7 @@ func (w *searchNativeFixture) Search(_ context.Context, in store.SearchRequest) 
 	}
 	return &w.result, nil
 }
-func searchFixture(t *testing.T) (Method, *searchNativeFixture, *accessrepo.Repository, wire.ComputerSearchRequest, *int) {
+func searchFixture(t *testing.T) (desktop.Method, *searchNativeFixture, *accessrepo.Repository, wire.ComputerSearchRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -67,7 +178,7 @@ func searchFixture(t *testing.T) (Method, *searchNativeFixture, *accessrepo.Repo
 		t.Fatal(err)
 	}
 	calls := new(int)
-	method := SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
+	method := Search(opened(t))(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
 		*calls++
 		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
 			t.Fatal("counter narrowed")
@@ -140,7 +251,7 @@ func TestSearchWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 	for _, body := range []string{`{}`, `{"ownerId":"owner","ownerId":"other"}`, `{"root":"/outside"}`} {
 		method, native, _, _, calls := searchFixture(t)
-		out, err := method.Handle(context.Background(), Request{RequestID: "r", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 			t.Fatal("invalid body reached owner")
 		}
@@ -152,7 +263,7 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 		method, native, _, body, _ := searchFixture(t)
 		native.result.Matches = []store.SearchMatch{match}
 		raw, _ := json.Marshal(body)
-		out, err := method.Handle(context.Background(), Request{RequestID: "r", Body: raw})
+		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
 		if err == nil && out != nil && out.Status == "ok" {
 			t.Fatal("malformed match disclosed")
 		}
@@ -162,29 +273,28 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 	}
 	method, native, _, body, calls := searchFixture(t)
 	raw, _ := json.Marshal(body)
-	out, err := method.Handle(context.Background(), Request{RequestID: "r", OperationID: "unexpected", Body: raw})
+	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", OperationID: "unexpected", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("effect operation ID reached Search")
 	}
-
 }
 func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	method, native, _, body, calls := searchFixture(t)
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, Request{RequestID: "r", Body: raw})
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "r", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("cancel reached owner")
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = SearchMethod(func(context.Context, workspacect.SearchRequest) (*workspacect.Contract, error) {
+	method = Search(opened(t))(func(context.Context, workspacect.SearchRequest) (*workspacect.Contract, error) {
 		attempts++
 		return nil, sentinel
 	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
-	out, err = method.Handle(context.Background(), Request{RequestID: "r", Body: raw})
-	if out != nil || err != sentinel || attempts != 1 {
+	out, err = method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")
 	}
 }

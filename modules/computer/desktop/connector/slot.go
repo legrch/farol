@@ -160,7 +160,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 		}
 	}
 	if c.Log != nil {
-		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization()))
+		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization(c.Typed)))
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil
