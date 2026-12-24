@@ -205,7 +205,11 @@ nothing and is a failed check for the owner.
   the window has seen its result delivery recorded, its receipt fences nothing:
   what is left is the mark, which holds everything but the folder check and Stop.
   A receipt without a recorded delivery, or of another unknown outcome, fences as
-  before.
+  before. The owner of the edits (`app/services/delivery`) judges the same way:
+  after a passed check it admits the next edit, under an ID of its own, and lets
+  Quit be a clean one. The engine that sent the edit
+  itself keeps its record in the ledger unsettled all the same, and its Quit is
+  not confirmed.
 
 ## The owner of the document
 

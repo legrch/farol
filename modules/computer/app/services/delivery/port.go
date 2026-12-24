@@ -76,6 +76,9 @@ type Snapshot struct {
 	// True only for verified=null, reachable=unknown, outcomeUnknown=true
 	// and the fixed "checking folder access" guidance, not merely verified=null.
 	VerificationInvalidated bool
+	// True only while a folder has passed its check. An invalidation withdraws
+	// that, so after one it says that the folder was checked again.
+	Checked bool
 }
 
 type Change struct {

@@ -394,6 +394,39 @@ func TestDeliveryRetirementObservesRetainedPending(t *testing.T) {
 	}
 }
 
+// The edit an earlier engine lost: read as unknown, acknowledged and its folder
+// checked again, it holds up neither the next edit nor retirement.
+func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
+	f := deliveryUnder(t)
+	pending := retained(f.identity)
+	f.store.snapshot.Pending = &pending
+	out, err := f.observe(pending)
+	if err != nil || out.Offer.Outcome.Phase != "outcome_unknown" {
+		t.Fatal(out, err)
+	}
+	if err := f.ack(out.Offer.ReceiptID, pending); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply("too soon"); !errors.Is(err, ErrEffectUnsettled) || f.outcomes.executes != 0 {
+		t.Fatal("an edit before the folder's check:", err)
+	}
+	f.store.check()
+	next, err := f.apply("next")
+	if err != nil || next.Offer.Outcome.Phase != "completed" || f.outcomes.executes != 1 ||
+		f.outcomes.selected.OperationID != fixtureID("next") {
+		t.Fatal(next, err)
+	}
+	if err := f.ack(next.Offer.ReceiptID, next.Offer.Pending); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := f.observe(pending); err != nil || again.Offer.Outcome.Phase != "outcome_unknown" {
+		t.Fatal("the lost edit became known", again, err)
+	}
+	if err := f.freeze(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeliveryFreezeRefusesEveryCall(t *testing.T) {
 	f := deliveryUnder(t)
 	out, err := f.apply("one")

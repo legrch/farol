@@ -462,16 +462,12 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     }
 
     // 5. The owner goes on without another start of the app.
-    const fenced = await settled(mac, last);
-    if (fenced) {
-      // Not as it should be: the engine that read an unknown result refuses
-      // every later edit, under a code that says one may have been made
-      // (effectFence in app/services/delivery). The next launch edits again.
-      const more = await edit(last);
-      expect(refusal(more), "an edit after an unknown one").toBe(
-        "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-      );
-      expect(last.settings().computer.pendingEdit).toBeNull();
+    if (await settled(mac, last)) {
+      // The lost edit is not known: a new one is of another line.
+      const had = note(mac);
+      const more = await edit(last, "two");
+      expect(refusal(more), "an edit after an unknown one").toBeUndefined();
+      expect(note(mac), "the file after it").toBe(`${had}two\n`);
     } else if (flow.again && (flow.sends || did !== true)) {
       expect(mac.sends, "messages before his next").toBe(sends);
       expect(
@@ -499,15 +495,8 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       await shown(mac, last);
       expect(mac.clients(), "a client after Connect").toHaveLength(1);
     }
-    const had = note(mac);
-    // The same fence keeps this Quit from being a clean one.
-    expect(await last.quit(), "a clean Quit").toBe(!fenced);
+    expect(await last.quit(), "a clean Quit").toBe(true);
     expect(mac.clients(), "a client after Quit").toEqual([]);
-    if (fenced) {
-      last = await launch(mac);
-      expect(refusal(await edit(last, "two")), "an edit then").toBeUndefined();
-      expect(note(mac)).toBe(`${had}two\n`);
-    }
   } finally {
     await last.crash().catch(() => undefined);
     mac.remove();

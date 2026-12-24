@@ -95,14 +95,14 @@ type attempt struct {
 }
 
 type Service struct {
-	identity                               Identity
-	store                                  Store
-	outcomes                               Outcomes
-	clock                                  port.Clock
-	gate                                   Gate
-	attempts                               map[string]*attempt
-	publicationFence, effectFence, retired bool
-	nextReceipt                            uint64
+	identity                  Identity
+	store                     Store
+	outcomes                  Outcomes
+	clock                     port.Clock
+	gate                      Gate
+	attempts                  map[string]*attempt
+	publicationFence, retired bool
+	nextReceipt               uint64
 }
 
 // New injects all identity, storage, outcome, clock and serialization sources.
@@ -142,6 +142,9 @@ func (s *Service) begin(ctx context.Context, selected Selection, request EditInp
 	}
 	snapshot, err := s.load(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.fenced(snapshot); err != nil {
 		return nil, err
 	}
 	if snapshot.Pending != nil || snapshot.Current.Generation != selected.ComputerGeneration {
@@ -185,6 +188,9 @@ func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error)
 	if err != nil {
 		return nil, err
 	}
+	if err := s.fenced(snapshot); err != nil {
+		return nil, err
+	}
 	if !samePending(snapshot.Pending, &a.binding) || snapshot.Current.Generation != a.binding.ComputerGeneration {
 		return nil, ErrConflict
 	}
@@ -201,7 +207,6 @@ func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error)
 	}
 	s.retain(a, out)
 	if ctx.Err() != nil {
-		s.effectFence = true
 		a.uncertain = true
 		return nil, ctx.Err()
 	}
@@ -252,8 +257,9 @@ func (s *Service) offer(ctx context.Context, pending Pending) (*Receipt, error) 
 // ack validates pointer identity and exact still-current pending, then makes
 // exactly one conditional clear. Known ACK is replayable without another save.
 // ACK preserves the already confirmed verification invalidation.
-// An uncertainty/memory-only warning may close UI delivery, but cannot settle
-// the separate effect/retirement fence. Unknown clear publication fences forever.
+// An uncertainty/memory-only warning may close UI delivery, but the effect and
+// retirement stay fenced until the folder's next check. Unknown clear publication
+// fences forever.
 // A proven NotWritten receipt retains that refusal; it is not silently retried.
 func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 	s.gate.Lock()
@@ -294,20 +300,40 @@ func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 }
 
 // freeze blocks new writes before checking this lifetime. ACK is
-// delivery only; unresolved/restored/memory-only effects forbid clean retirement.
+// delivery only; unresolved/restored/memory-only effects forbid clean retirement
+// until the folder was checked after it.
 // This never retires the actual engine/journal; root must check that owner too.
-func (s *Service) freeze() error {
+func (s *Service) freeze(ctx context.Context) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	s.retired = true
 	if s.publicationFence {
 		return ErrFenced
 	}
-	if s.effectFence {
-		return ErrEffectUnsettled
-	}
+	uncertain := false
 	for _, a := range s.attempts {
-		if !a.settled {
+		if !a.settled && !a.uncertain {
+			return ErrEffectUnsettled
+		}
+		uncertain = uncertain || a.uncertain
+	}
+	if !uncertain {
+		return nil
+	}
+	snapshot, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	return s.fenced(snapshot)
+}
+
+// fenced refuses while the effect of an attempt is uncertain. That ends for the
+// attempts after it, never for itself: once its receipt is acknowledged, which
+// takes the recorded invalidation, only a later check of the folder can say that
+// it is checked, and what a new edit then replaces is read anew.
+func (s *Service) fenced(snapshot Snapshot) error {
+	for _, a := range s.attempts {
+		if a.uncertain && (!snapshot.Checked || a.receipt == nil || !a.receipt.acknowledged) {
 			return ErrEffectUnsettled
 		}
 	}
@@ -365,7 +391,6 @@ func (s *Service) retain(a *attempt, out *Outcome) {
 	a.result = cloneResult(out)
 	a.settled = out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 	if !a.settled && out.Phase != "prepared" {
-		s.effectFence = true
 		a.uncertain = true
 	}
 }
@@ -404,7 +429,7 @@ func (s *Service) writable(ctx context.Context) error {
 	if s.publicationFence {
 		return ErrFenced
 	}
-	if s.retired || s.effectFence {
+	if s.retired {
 		return ErrEffectUnsettled
 	}
 	return live(ctx)
@@ -468,7 +493,7 @@ func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, in
 	if err == nil && out.Publication == NotWritten && out.Readback == nil {
 		return ErrNotWritten
 	}
-	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate}
+	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked && !invalidate}
 	// An invalidation that takes Shell away changes what is approved, so the
 	// writer moves the approval generation with it, by one.
 	if invalidate && out.Readback != nil && out.Readback.Current.Generation == expected.Current.Generation+1 {
@@ -537,5 +562,5 @@ func clonePending(p *Pending) *Pending {
 func cloneSnapshot(s Snapshot) Snapshot { s.Pending = clonePending(s.Pending); return s }
 func samePending(a, b *Pending) bool    { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 func sameSnapshot(a, b Snapshot) bool {
-	return a.VerificationInvalidated == b.VerificationInvalidated && a.Revision == b.Revision && a.Current == b.Current && samePending(a.Pending, b.Pending)
+	return a.VerificationInvalidated == b.VerificationInvalidated && a.Checked == b.Checked && a.Revision == b.Revision && a.Current == b.Current && samePending(a.Pending, b.Pending)
 }

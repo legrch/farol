@@ -51,6 +51,8 @@ type Slot struct {
 	// Invalidated says the folder verification was withdrawn while Farol checks
 	// folder access.
 	Invalidated bool
+	// Checked says a folder passed its check and nothing withdrew that.
+	Checked bool
 }
 
 // Same compares two slots by value.
@@ -68,6 +70,8 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 		Invalidated: d.Flag("setup.computer.configured") && d.Get("setup.computer.verified") == nil &&
 			d.Text("setup.computer.reachable") == "unknown" && d.Flag("setup.computer.outcomeUnknown") &&
 			d.Get("setup.computer.unavailable") == nil && d.Text("setup.computer.needsAction") == checkingNeeds,
+		Checked: d.Get("setup.computer.verified") != nil && d.Text("setup.computer.reachable") == "reachable" &&
+			!d.Flag("setup.computer.outcomeUnknown"),
 	}
 	if !profile.MatchString(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
 		return Slot{}, Unsupported
