@@ -22,7 +22,7 @@ import (
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
@@ -120,7 +120,7 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 // SettingsPublisher publishes the owner's approval at a root, with what one
 // publication carries for Task: source derives it from the request's saved facts
 // and Computer's projection of the approval published with them.
-func SettingsPublisher(held accessrepo.Root, root *publication.Service, source taskpublication.Resolver) settingsdesktop.Publisher {
+func SettingsPublisher(held rootinfra.Root, root *publication.Service, source taskpublication.Resolver) settingsdesktop.Publisher {
 	identity := held.Identity()
 	return settingsdesktop.Publisher{OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, Root: root,
 		Select: func(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {

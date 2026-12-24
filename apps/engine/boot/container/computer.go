@@ -33,6 +33,7 @@ import (
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -54,7 +55,7 @@ import (
 // Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
 	// held is this root as its owners share it.
-	held accessrepo.Root
+	held rootinfra.Root
 	root *publication.Service
 	// published is the one contract a neighbor reads root through.
 	published *publicationct.Contract
@@ -196,7 +197,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 
 // compose gives the root its locks and the owners that share them.
 func (s *ComputerIngress) compose() (err error) {
-	s.held = accessrepo.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
 		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
@@ -213,7 +214,7 @@ func (s *ComputerIngress) compose() (err error) {
 // acknowledged time-only Store changes with Settings, and fence is the
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
-func ComputerPublication(held accessrepo.Root) (root *publication.Service, operations *operationsvc.Service, err error) {
+func ComputerPublication(held rootinfra.Root) (root *publication.Service, operations *operationsvc.Service, err error) {
 	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
 		Claims: func(state publication.Gate, revoked func() bool) (_ publication.Claims, err error) {
 			operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
@@ -226,7 +227,7 @@ func ComputerPublication(held accessrepo.Root) (root *publication.Service, opera
 }
 
 // heldStore adapts the Store the root holds when it is used.
-func heldStore(held accessrepo.Root) accessrepo.Publication {
+func heldStore(held rootinfra.Root) accessrepo.Publication {
 	return accessrepo.NewPublication(held.Store, workspacect.StoreUnavailable)
 }
 
@@ -280,7 +281,7 @@ func SettingsPolicyMethods() map[string]envelope.Method { return policydesktop.M
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication service, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held accessrepo.Root, root *publication.Service) (*intentsvc.Service, *connectordesktop.Holder, error) {
+func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *connectordesktop.Holder, error) {
 	holder := connectordesktop.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
@@ -298,7 +299,7 @@ func ComputerIntents(held accessrepo.Root, root *publication.Service) (*intentsv
 
 // ComputerRelay builds the relay owner over a root's gates, claim set and Store.
 // Each Chat attachment selects a native route of its own.
-func ComputerRelay(held accessrepo.Root, root *publication.Service, turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
+func ComputerRelay(held rootinfra.Root, root *publication.Service, turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: held.Effects, State: held.State, Root: publication.Borrow(root),
 		Claim: held.Claim, Store: heldStore(held), Identity: held.Identity, Clock: held.Clock,
 		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
@@ -322,7 +323,7 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 // withdrawn in process only, by the settings' writer. The holder selects only a
 // route minted by this root's known publication+actual admission; body IDs and
 // the presence of a registered read capability create no authority.
-func ComputerMethods(held accessrepo.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed, checks *connectorsvc.ConnectionCheckOwner) map[string]envelope.Method {
+func ComputerMethods(held rootinfra.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed, checks *connectorsvc.ConnectionCheckOwner) map[string]envelope.Method {
 	methods := SettingsReads(held, root).Methods()
 	maps.Copy(methods, check.ForOwner(checks).Methods())
 	maps.Copy(methods, connectordesktop.Selected(peerOf(held), typed, route.Selected))
@@ -330,7 +331,7 @@ func ComputerMethods(held accessrepo.Root, root *publication.Service, route *con
 }
 
 // peerOf is the desktop peer a root serves.
-func peerOf(held accessrepo.Root) wire.Context {
+func peerOf(held rootinfra.Root) wire.Context {
 	identity := held.Identity()
 	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
 }

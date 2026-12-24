@@ -26,6 +26,7 @@ import (
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -56,8 +57,8 @@ type ComputerIngress struct {
 }
 
 // shared is this root as its owners share it.
-func (s *ComputerIngress) shared() accessrepo.Root {
-	return accessrepo.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+func (s *ComputerIngress) shared() rootinfra.Root {
+	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
 		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
