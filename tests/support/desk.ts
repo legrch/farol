@@ -296,6 +296,8 @@ export async function launch(mac: Machine) {
     contextHost: {
       recovery: { get: () => ({ status: "reconciled", unresolved: 0 }) },
       routeB: { get: () => null, set: none },
+      fenceRecorded: async () => false,
+      leaveContextStore: none,
       initializeCodexContextController: nothing,
       reconcileContextAfterRestart: nothing,
       forgetController: none,
