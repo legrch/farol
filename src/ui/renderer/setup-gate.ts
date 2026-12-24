@@ -694,11 +694,11 @@ export function setupStepCheck(
       ? null
       : savedCaveat(newest);
   // The answer to the change that is withheld says it better.
-  const answered =
+  const saidByAnswer =
     unsaved &&
     (refusals.some((intent) => WITHHELD_SINCE.has(intent.code ?? "")) ||
       (caveatNow !== null && newest?.code === MAY_NOT_OUTLIVE));
-  const caveat = (answered ? null : heldSaid(snapshot)) ?? caveatNow;
+  const caveat = (saidByAnswer ? null : heldSaid(snapshot)) ?? caveatNow;
   const refusalCause =
     always ??
     (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
