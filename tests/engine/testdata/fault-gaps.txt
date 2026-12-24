@@ -1,13 +1,5 @@
 # What one failed file step leaves wrong today: see faults_linux_test.go.
 # what | flow | step | answer
-kept | narrow | create state/secure-mcp-connector/computer-authority/mcp-lifecycle/lifetime.lock | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | narrow | open state/secure-mcp-connector/computer-authority/execution-fence | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | narrow | open state/secure-mcp-connector/computer-authority/mcp-lifecycle | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | narrow | open state/secure-mcp-connector/computer-authority/mcp-lifecycle/stopping | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | remove | create state/secure-mcp-connector/computer-authority/mcp-lifecycle/lifetime.lock | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | remove | open state/secure-mcp-connector/computer-authority/execution-fence | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | remove | open state/secure-mcp-connector/computer-authority/mcp-lifecycle | unknown CONNECTOR_STOP_UNCONFIRMED
-kept | remove | open state/secure-mcp-connector/computer-authority/mcp-lifecycle/stopping | unknown CONNECTOR_STOP_UNCONFIRMED
 restarted | codex choice | create state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | codex choice | dirsync state/go-core/computer | unknown SETTINGS_WRITE_FAILED
 restarted | codex choice | open state/go-core/computer/computer-access.json | refused AUTHORITY_CHANGE_IN_PROGRESS

@@ -186,6 +186,10 @@ func TestStopUpdateUnknownAfterRenameRemainsPendingThroughReopen(t *testing.T) {
 	if err := f.store.AdvanceStop(ctx, r.OperationID, e); err == nil {
 		t.Fatal("original unknown update retried")
 	}
+	// The poisoned store still says why it refuses.
+	if ledger, err := f.store.ObserveStopLedger(ctx); err == nil || !ledger.Pending() {
+		t.Fatal("what was last known of the pending Stop is gone", ledger, err)
+	}
 	reopened := restored(t, f)
 	s, err := reopened.StopStatus(ctx)
 	if err != nil || !s.Restricted || s.Ledger.Entries[0].Phase != stop.StopEffectIntent {

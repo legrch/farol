@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -189,7 +190,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	s.mu.lock()
 	floor := s.floor
 	s.mu.unlock()
-	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling})
+	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
+		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
 	case errors.Is(err, settings.ConnectorUnknown):
 		return s.refused(codeUncertain)
@@ -201,9 +203,16 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
+	// unpublished: the file is saved while a Stop restricts.
+	var unpublished bool
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
+		}
+		// The owner's write ends what was held before it, also where a Stop
+		// keeps it unpublished: what is owed then is this document alone.
+		if unpublished && byOwner(ctx) {
+			s.asked = []*document.Object{saved}
 		}
 		// What is held back stays withdrawn over the saved document, and owed,
 		// until the owner writes.
@@ -237,20 +246,26 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		if (changed || s.confirms(ctx)) && s.authority != nil {
-			if publisher, err = s.withdraw(ctx); err != nil {
-				if refusedByStop(err) {
-					// Nothing is served while the Stop restricts, and what this
-					// write was to take away stays held after it.
-					s.keep(before, candidate)
+			publisher, err = s.withdraw(ctx)
+			switch {
+			case err == nil:
+				s.withdrawn = true
+			case refusedByStop(err):
+				// Nothing is served while the Stop restricts, and what this
+				// write was to take away stays held after it. Access that is
+				// only taken away is saved all the same, unpublished.
+				s.keep(before, candidate)
+				if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(before, candidate) {
 					return err
 				}
+				publisher, unpublished = nil, true
+			default:
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)
 				}
 				return err
 			}
-			s.withdrawn = true
 		}
 		if err := s.unmoved(original); err != nil {
 			return err

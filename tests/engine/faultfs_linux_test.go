@@ -118,7 +118,7 @@ func newDisk(t *testing.T, fx *fixture) *disk {
 	program, err := os.Stat(binary)
 	must(t, err)
 	d := &disk{root: fx.root, program: program}
-	fx.launch = d.launch
+	fx.wrap = d.wrap
 	return d
 }
 
@@ -138,8 +138,8 @@ func (d *disk) disarm() ([]step, bool) {
 	return d.order, d.fired
 }
 
-// launch starts the engine under the filter.
-func (d *disk) launch(t *testing.T, command *exec.Cmd) func() {
+// wrap starts the engine under the filter.
+func (d *disk) wrap(t *testing.T, command *exec.Cmd) func() {
 	t.Helper()
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	must(t, err)
@@ -238,18 +238,18 @@ func (d *disk) serve(listener int) {
 // varying are the parts of a file's name that differ between runs.
 var varying = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|host-[0-9a-z]+|[0-9a-f]{12,}|[0-9]{4,}`)
 
-// call is one notified call of a thread that waits in it.
-type call struct {
+// trapped is one notified call of a thread that waits in it.
+type trapped struct {
 	notice
 	thread string
 }
 
-func (c call) descriptor(at int) string {
+func (c trapped) descriptor(at int) string {
 	return "/proc/" + c.thread + "/fd/" + strconv.Itoa(int(int32(c.Arguments[at])))
 }
 
 // named is the file of a path argument, below its directory argument.
-func (c call) named(directory, path int) string {
+func (c trapped) named(directory, path int) string {
 	name := c.text(c.Arguments[path])
 	if filepath.IsAbs(name) {
 		return filepath.Clean(name)
@@ -262,7 +262,7 @@ func (c call) named(directory, path int) string {
 	return filepath.Join(base, name)
 }
 
-func (c call) memory(address uint64, size int) []byte {
+func (c trapped) memory(address uint64, size int) []byte {
 	file, err := os.Open("/proc/" + c.thread + "/mem")
 	if err != nil {
 		return nil
@@ -273,7 +273,7 @@ func (c call) memory(address uint64, size int) []byte {
 	return data[:n]
 }
 
-func (c call) text(address uint64) string {
+func (c trapped) text(address uint64) string {
 	data := c.memory(address, unix.PathMax)
 	if end := bytes.IndexByte(data, 0); end >= 0 {
 		return string(data[:end])
@@ -282,7 +282,7 @@ func (c call) text(address uint64) string {
 }
 
 // what is the step a call makes and the file it makes it on.
-func (c call) what() (kind, file string) {
+func (c trapped) what() (kind, file string) {
 	switch uintptr(c.Call) {
 	case unix.SYS_OPENAT:
 		kind = "open"
@@ -323,7 +323,7 @@ func (d *disk) due(n notice) unix.Errno {
 	if !d.armed {
 		return 0
 	}
-	c := call{notice: n, thread: strconv.Itoa(int(n.Process))}
+	c := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
 	// The processes the engine starts keep the filter and are left alone.
 	if program, err := os.Stat("/proc/" + c.thread + "/exe"); err != nil || !os.SameFile(program, d.program) {
 		return 0
@@ -349,7 +349,7 @@ func (d *disk) due(n notice) unix.Errno {
 }
 
 // carryOut does for the waiting thread what it asked.
-func (c call) carryOut() error {
+func (c trapped) carryOut() error {
 	switch uintptr(c.Call) {
 	case unix.SYS_OPENAT:
 		fd, err := unix.Open(c.named(0, 1), int(c.Arguments[2])|unix.O_CLOEXEC, uint32(c.Arguments[3]))

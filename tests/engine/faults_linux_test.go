@@ -32,8 +32,6 @@ import (
 // part of the cases ran. What the list names:
 //   - restarted: only the next engine gives the way on, a store or a writer that
 //     met the failed step refusing for as long as its core lives;
-//   - kept: a reduction answered CONNECTOR_STOP_UNCONFIRMED before anything was
-//     begun leaves the approval served;
 //   - stuck: no later engine gives the way on either, as after a key file write
 //     of unknown outcome or a half written lifecycle marker;
 //   - unopened: no later engine opens the profile;
@@ -378,13 +376,9 @@ type checks struct {
 	f         flow
 	fx        *fixture
 	reference reference
-	// said is every answer so far, last the latest of the change itself.
-	said, last string
+	said      string
 	// next says the engine asked is a later one than the one that failed.
 	next bool
-	// at is the failed step, and gaps what the cases report.
-	at   step
-	gaps *list
 }
 
 func (c checks) holds(e *engine, when string) {
@@ -417,12 +411,6 @@ func (c checks) holds(e *engine, when string) {
 	if c.f.takes == nil || c.next && !c.made() || c.f.takes(c.fx, grant) {
 		return
 	}
-	// One gap is open: a change that cannot read what the connector left of its
-	// runs is answered before anything is begun, and the approval stays served.
-	if c.last == "unknown CONNECTOR_STOP_UNCONFIRMED" && !c.made() {
-		c.gaps.add(gap("kept", c.f.name, c.at, c.last))
-		return
-	}
 	c.t.Errorf("%s: what the owner took away is served: %v (%s)", when, grant, c.said)
 }
 
@@ -452,11 +440,11 @@ func (c checks) made() bool {
 func (c *checks) press(e *engine, operation string) string {
 	c.t.Helper()
 	before := c.made()
-	c.last = c.f.act(e, operation)
-	if strings.HasPrefix(c.last, "refused") && !strings.Contains(c.last, " at connection") && !before && c.made() {
-		c.t.Errorf("answered %s and the file holds the change (%s)", c.last, c.said)
+	said := c.f.act(e, operation)
+	if strings.HasPrefix(said, "refused") && !strings.Contains(said, " at connection") && !before && c.made() {
+		c.t.Errorf("answered %s and the file holds the change (%s)", said, c.said)
 	}
-	return c.last
+	return said
 }
 
 // asked is the owner's press of the button: pressed again for a moment while
@@ -536,7 +524,7 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 	fx := newFixture(t)
 	faults := newDisk(t, fx)
 	e := f.setup(t, fx)
-	c := checks{t: t, f: f, fx: fx, reference: base, at: at, gaps: gaps}
+	c := checks{t: t, f: f, fx: fx, reference: base}
 	faults.arm(&at, how)
 	said := c.press(e, "change")
 	served, _ := e.served()
@@ -558,7 +546,7 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 	here := c.again(e)
 	held := c.made()
 	e.kill(t)
-	next := fx.spawn(t)
+	next := fx.launch(t)
 	if !next.shake() {
 		left := next.left()
 		if strings.Contains(left, "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE") {
@@ -773,7 +761,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(&one.at, one.how)
-		e := fx.spawn(t)
+		e := fx.launch(t)
 		answered := e.shake()
 		if _, fired := faults.disarm(); !fired {
 			gaps.add(gap("unreached", firstStartName, one.at, "-"))
@@ -795,7 +783,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		if !answered {
 			came = "left"
 			t.Logf("the engine left: %s", e.left())
-			e = fx.spawn(t)
+			e = fx.launch(t)
 			if !e.shake() {
 				left := e.left()
 				for _, refusal := range []string{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "FRESH_SESSION_CLAIM_UNCONFIRMED"} {
@@ -845,7 +833,7 @@ func (e *engine) left() string {
 // shake completes the handshake of an engine that may not come up.
 func (e *engine) shake() bool {
 	e.t.Helper()
-	body, err := json.Marshal(e.hello())
+	body, err := json.Marshal(greeting())
 	must(e.t, err)
 	e.count++
 	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(e.count),

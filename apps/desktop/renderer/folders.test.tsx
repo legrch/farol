@@ -108,6 +108,7 @@ function setup({
   };
   const facade = {
     getSnapshot: () => snapshot,
+    subscribe: () => () => {},
   } as unknown as RendererFacade;
   const run = vi.fn(async (_command: ProductConfigurationCommand) => null);
   const runClassified = vi.fn(

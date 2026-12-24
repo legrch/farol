@@ -262,6 +262,8 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 		return journal.StopLedger{}, nil
 	case "restricted":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	case "poisoned":
+		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, errors.New("unreadable")
 	case "released":
 		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
 	}

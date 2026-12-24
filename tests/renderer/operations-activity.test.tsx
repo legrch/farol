@@ -7,6 +7,7 @@ import { activityGroupResult } from "../../apps/desktop/renderer/activity-presen
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
 import type {
@@ -491,7 +492,23 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     operation: null,
     code: "CONNECTOR_STOP_UNCONFIRMED",
   };
-  const snapshot = { ...c.getSnapshot(), activity: [stop] };
+  // The connector reads as running, so Disconnect is offered for it.
+  const current = c.getSnapshot();
+  if (current.configuration?.status !== "ready") throw Error("no settings");
+  const running = structuredClone(current.configuration.settings);
+  running.connectors.secureMcp.runtime = {
+    state: "ready",
+    connectorGeneration: running.connectors.secureMcp.generation,
+    runtimeGeneration: "f".repeat(64),
+    computerGeneration: running.computer.generation,
+    buildId: "a".repeat(64),
+    observedAt: "2026-12-23T10:00:00.000Z",
+  };
+  const snapshot = {
+    ...current,
+    configuration: { status: "ready" as const, settings: running },
+    activity: [stop],
+  };
   try {
     await act(async () =>
       root.render(
@@ -506,6 +523,41 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     expect(unresolvedActions(snapshot).map((row) => row.cause)).toContain(
       "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
     );
+    // With nothing running there is no Disconnect to press.
+    const idle = structuredClone(running);
+    idle.connectors.secureMcp.runtime = null;
+    const after = {
+      ...snapshot,
+      configuration: { status: "ready" as const, settings: idle },
+    };
+    await act(async () =>
+      root.render(
+        <OperationsActivity snapshot={after} facade={{} as RendererFacade} />,
+      ),
+    );
+    // An empty record alone says nothing of what runs.
+    expect(host.textContent).not.toContain("Nothing is connected");
+    expect(host.textContent).not.toContain("Disconnect");
+    expect(unresolvedActions(after).map((row) => row.cause)).toContain(
+      "This Stop was not confirmed. Check the current connection status.",
+    );
+    const observed = {
+      ...after,
+      connectionStatus: {
+        ...unavailableConnectionStatus,
+        state: "stopped" as const,
+      },
+    };
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={observed}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("Nothing is connected now.");
+    expect(host.textContent).not.toContain("Disconnect");
     // A later stop, start or repair leaves the old row nothing to ask for.
     for (const kind of [
       "connection.stop",

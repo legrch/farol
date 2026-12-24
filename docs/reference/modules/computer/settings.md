@@ -83,6 +83,12 @@ stopped. A core that then leaves the client's own question unanswered too is
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
 
+The window's snapshot may predate a write whose answer was lost, so a read
+answers such a write only where it is settled: `next` with `settled` answers the
+state once no change of the authority is under way, the writer's turn has been
+taken and a write never read back was read from the file. Otherwise it says
+`settings_document_unsettled` and the write stays held until a later Refresh.
+
 `replaceDocuments` takes the link of a core started in place of a lost one. It
 waits for the configuration's turn, so that a change under way ends, unknown, on
 the link it was asked of; from then the old link shows nothing. Nothing composed
@@ -131,15 +137,18 @@ outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 
 A failed check is recorded only against the file that is saved: a check of
 another file, picked in its place and refused, answers with its refusal and
-changes nothing.
+changes nothing. So does another file whose handoff schema is not proven, where
+the saved one is proven and still there; where nothing proven is saved, or the
+saved file is gone, it takes its place.
 
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as
 a grant, it holds back no connector resume, and the next check that proves a host
-takes it back as it was saved, within the time it was approved for. A proven host
-that replaces a proven one in use drops it, as do removing the host and clearing
-the route.
+of the same saved file takes it back as it was saved, within the time it was
+approved for. A check of another file drops it, so that the owner chooses the
+route again; so does a proven host that replaces a proven one in use, as do
+removing the host and clearing the route.
 
 Nothing checks by itself when the Codex binary changes: a check is the owner's
 command. The General page of Settings then names the version, and the support log
@@ -230,7 +239,11 @@ claim is refused before Chat is asked.
 
 `tests/fixtures/settings-document-cases.json` holds calls of the former
 TypeScript writer with their answers, the order of the serving calls and the
-digest of the file. It is frozen; `tests/integration/settings` replays it.
+digest of the file. It is frozen; `tests/integration/settings` replays it. Where
+Go differs on purpose, in a Task route set aside and in the sentence for an
+unsupported version, `settings-document-differs.json` beside it lists each such
+row with a digest of what Go does there; such a row must still be the recorded
+one once those two differences are undone.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that
@@ -262,7 +275,9 @@ refused, so a core started after it reads the file, which still grants what the
 owner asked to take away, and serves it. Nothing tells the owner then, and a core
 may be started anew without their doing anything. They are told when the change
 is refused and only then: a command of the authority that was refused for its
-write reads "This change was not saved. Make it again."
+write reads "This change was not saved. Make it again." on whatever page or setup
+step the owner is, or, where it had stopped the connection, says that it did and
+that the change is to be made again.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later

@@ -12,6 +12,7 @@ import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
@@ -21,7 +22,7 @@ import type { SetupCheckpoint } from "./setup-checklist";
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide";
+  kind: "refresh" | "guide" | "chatgpt";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -122,6 +123,76 @@ export function connectorVerificationInFlight(
   );
 }
 
+// What Go still refuses a change of the folders for, and what ends it.
+const folderChange =
+  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+/** A refused write, by what had already happened when it was refused. */
+export const NOT_SAVED: Readonly<Record<string, string>> = {
+  SETTINGS_NOT_SAVED:
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  SETTINGS_NOT_SAVED_CONNECTION_STOPPED:
+    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  SETTINGS_NOT_SAVED_KEY_SAVED:
+    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+  SETTINGS_NOT_SAVED_FOLDER_SAVED:
+    "The folder is saved, its check is not. Check it again.",
+};
+const refusals: Record<string, string> = {
+  ...NOT_SAVED,
+  CODEX_HOST_TASK_IN_PROGRESS:
+    "Not changed: an agent task is working with your folders. Try again when it has ended.",
+  AUTHORITY_CHANGE_IN_PROGRESS:
+    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+  AUTHORITY_STOP_UNFINISHED:
+    "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
+};
+// The sentences a page must show whatever step is open: each alone says what to
+// do, so it comes before older and general refusals. One with an id is said of
+// that command only.
+const SAID_ON_EVERY_STEP: readonly {
+  code: string;
+  id?: string;
+  said: string;
+}[] = [
+  {
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id: STOP_INTENT,
+    said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  },
+  // Nothing says later that a refused narrowing or removal was not saved, and a
+  // later core serves again what it was to take away: a confirmed step says it
+  // too.
+  {
+    code: "SETTINGS_CHANGE_NOT_SAVED",
+    said: "This change was not saved. Make it again.",
+  },
+  {
+    code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+    said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
+  },
+];
+export function everyStepRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused") return null;
+  return (
+    SAID_ON_EVERY_STEP.find(
+      (row) => row.code === result.code && (row.id ?? result.id) === result.id,
+    )?.said ?? null
+  );
+}
+// Why a folder change was not made, where the window knows.
+export function folderRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused") return null;
+  // The unfinished Stop holds every change of the authority, not of folders only.
+  const told =
+    folderChange.test(result.id) ||
+    (result.code === "AUTHORITY_STOP_UNFINISHED" &&
+      /^settings:(?:computer|host)\./u.test(result.id));
+  return (told && result.code && refusals[result.code]) || null;
+}
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -207,6 +278,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it; see answeredByRead.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(
@@ -302,7 +375,12 @@ export function setupStepCheck(
       : null;
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
+  // Before other refusals of this step and over a result that is still unknown.
+  const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
   const refusalCause =
+    always ??
+    folderRefusal(refusal) ??
+    NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
     folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
@@ -320,19 +398,23 @@ export function setupStepCheck(
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
-                  ? "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel."
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
                   : `${label} could not be checked. Review this step before continuing.`);
-  const refusalAction: SetupAction = {
-    kind: "guide",
-    label: rootRemedy
-      ? "Review workspace approval"
-      : keyRejected
-        ? "Create a new key in OpenAI Tunnels"
-        : helperMissing
-          ? "Read the installation guide"
-          : "Read the setup guide",
-    destination: keyRejected ? "tunnels" : "setup-guide",
-  };
+  // Signing in happens on the ChatGPT page: a guide is not the step.
+  const refusalAction: SetupAction =
+    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
+      ? { kind: "chatgpt", label: "Open ChatGPT" }
+      : {
+          kind: "guide",
+          label: rootRemedy
+            ? "Review workspace approval"
+            : keyRejected
+              ? "Create a new key in OpenAI Tunnels"
+              : helperMissing
+                ? "Read the installation guide"
+                : "Read the setup guide",
+          destination: keyRejected ? "tunnels" : "setup-guide",
+        };
   const successCopy: Record<SetupCheckpoint, string> = {
     signin: "Your ChatGPT sign-in is confirmed. Continue to choose workspaces.",
     folders:
@@ -351,7 +433,7 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
-  const cause = marked
+  const said = marked
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
@@ -372,6 +454,7 @@ export function setupStepCheck(
               : step === "signin" && observation?.state === "unknown"
                 ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                 : `${label} has no current confirmed check. Complete this step before continuing.`;
+  const cause = state === "success" ? said : (always ?? said);
   return {
     state,
     allowed: state === "success",

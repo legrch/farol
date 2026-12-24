@@ -22,10 +22,20 @@ afterEach(() => {
 const intent = (id: string, state: Intent["state"], code: string | null) =>
   ({ id, state, code }) as Intent;
 function render(
-  options: { pendingEdit?: boolean; delivery?: boolean; intents?: object } = {},
+  options: {
+    pendingEdit?: boolean;
+    folderRemoved?: boolean;
+    delivery?: boolean;
+    intents?: object;
+  } = {},
 ) {
   const settings = {
-    computer: { pendingEdit: options.pendingEdit ? { operationId } : null },
+    computer: {
+      workspaces: options.folderRemoved ? [] : [{ workspaceId: "kept" }],
+      pendingEdit: options.pendingEdit
+        ? { operationId, workspaceId: "kept", relativePath: "notes.md" }
+        : null,
+    },
   } as unknown as PageProps["settings"];
   const snapshot = {
     status: "current",
@@ -65,6 +75,15 @@ describe("WorkspaceEditResults", () => {
     expect(r.facade.observeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
       operationId,
     );
+  });
+  it("asks to observe an edit whose folder was removed, and claims nothing of it", () => {
+    const r = render({ pendingEdit: true, folderRemoved: true });
+    expect(r.host.textContent).toContain(
+      "The folder of this edit was removed. Observe the edit to see what Farol recorded.",
+    );
+    expect(r.host.textContent).not.toContain("never knew");
+    expect(r.host.textContent).not.toContain("without repeating the edit");
+    expect(r.button("Observe existing edit")!.disabled).toBe(false);
   });
   it("records delivery and explains an unknown acknowledgement", () => {
     const r = render({

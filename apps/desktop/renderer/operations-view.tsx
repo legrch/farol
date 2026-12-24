@@ -192,11 +192,7 @@ export function OperationsActivity({
         <>
           <p>
             {row.kind === "connection.stop"
-              ? stopRowCause(
-                  snapshot.activity,
-                  row,
-                  engineDown(snapshot.engine),
-                )
+              ? stopRowCause(snapshot, row, engineDown(snapshot.engine))
               : "The recorded outcome remains unconfirmed. Do not repeat the action."}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>

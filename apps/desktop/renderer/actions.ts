@@ -1,5 +1,7 @@
+import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
   fencesNothing,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -23,22 +25,33 @@ const unresolved = (intent: Intent) =>
 /**
  * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
  * so only the newest of the stops, starts and repairs still points at
- * Disconnect, and none does while the engine that would stop is down.
+ * Disconnect, only where the connection page offers it, and none does while the
+ * engine that would stop is down.
  */
 export function stopRowCause(
-  activity: WindowSnapshot["activity"],
+  snapshot: WindowSnapshot,
   row: Readonly<{ at: number }>,
   down = false,
 ): string {
   if (down) return "This Stop was not confirmed.";
-  const later = activity.some(
+  const later = snapshot.activity.some(
     (entry) =>
       entry.at > row.at &&
       /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
   );
-  return later
-    ? "This earlier Stop was not confirmed. Check the current connection status."
-    : STOP_UNCONFIRMED;
+  if (later)
+    return "This earlier Stop was not confirmed. Check the current connection status.";
+  if (
+    snapshot.configuration?.status !== "ready" ||
+    pendingStarts(snapshot).length > 0 ||
+    unconfirmedStop(snapshot.intents[STOP_INTENT]) ||
+    snapshot.configuration.settings.connectors.secureMcp.runtime !== null
+  )
+    return STOP_UNCONFIRMED;
+  // A record that names no connector is not an observation that none runs.
+  return snapshot.connectionStatus?.state === "stopped"
+    ? "This Stop was not confirmed. Nothing is connected now."
+    : "This Stop was not confirmed. Check the current connection status.";
 }
 
 /** Current window receipts and saved unresolved operations; never invent a retry. */
@@ -80,7 +93,9 @@ export function unresolvedActions(
         intent.state === "pending"
           ? "This action is still waiting for its result. Wait for it to finish."
           : unconfirmedStop(intent)
-            ? stopRowCause([], { at: 0 }, down)
+            ? down
+              ? "This Stop was not confirmed."
+              : STOP_UNCONFIRMED
             : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
       code: intent.code,
     }));
@@ -135,7 +150,7 @@ export function unresolvedActions(
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
             : entry.kind === "connection.stop"
-              ? stopRowCause(snapshot.activity, entry, down)
+              ? stopRowCause(snapshot, entry, down)
               : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
     });
   }

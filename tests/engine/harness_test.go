@@ -91,9 +91,9 @@ type fixture struct {
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
-	// launch changes how the engine's process is started, and answers what is
-	// to be done once it was.
-	launch func(*testing.T, *exec.Cmd) func()
+	// wrap changes how the engine's process is started, and answers what is to
+	// be done once it was.
+	wrap func(*testing.T, *exec.Cmd) func()
 }
 
 type ending int
@@ -346,19 +346,14 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 // start launches serve and completes the handshake.
 func (fx *fixture) start(t *testing.T) *engine {
 	t.Helper()
-	e := fx.spawn(t)
-	hello := e.ok("core.handshake", e.hello(), "")
-	e.context = &hello.Context
-	e.identity = data[wire.Identity](t, "Identity", hello)
+	e := fx.launch(t)
+	e.hello(t)
 	return e
 }
 
-func (e *engine) hello() wire.Handshake {
-	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
-}
-
-// spawn launches serve, which has not been spoken to yet.
-func (fx *fixture) spawn(t *testing.T) *engine {
+// launch starts serve and asks it nothing yet: a start that waits for the
+// engine before it answers only once that one is gone.
+func (fx *fixture) launch(t *testing.T) *engine {
 	t.Helper()
 	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -372,8 +367,8 @@ func (fx *fixture) spawn(t *testing.T) *engine {
 	must(t, err)
 	e.command.Stdout = send
 	begun := func() {}
-	if fx.launch != nil {
-		begun = fx.launch(t, e.command)
+	if fx.wrap != nil {
+		begun = fx.wrap(t, e.command)
 	}
 	must(t, e.command.Start())
 	begun()
@@ -398,6 +393,22 @@ func (fx *fixture) spawn(t *testing.T) *engine {
 		}
 	})
 	return e
+}
+
+func greeting() wire.Handshake {
+	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
+}
+
+// hello completes the handshake of a launched engine.
+func (e *engine) hello(t *testing.T) {
+	t.Helper()
+	e.greeted(t, e.ok("core.handshake", greeting(), ""))
+}
+
+func (e *engine) greeted(t *testing.T, hello wire.Outcome) {
+	t.Helper()
+	e.context = &hello.Context
+	e.identity = data[wire.Identity](t, "Identity", hello)
 }
 
 // stop is the desktop's graceful Quit: the retirement of this run and its

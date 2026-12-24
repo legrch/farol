@@ -477,9 +477,12 @@ members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
-- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused with
-  `CONNECTOR_STOP_UNCONFIRMED`, with nothing withdrawn or sent, while an original
-  stop restricts. Otherwise it withdraws the start under way, waits for its end
+- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
+  nothing withdrawn or sent, while an original stop restricts. The owner's is
+  answered `AUTHORITY_STOP_UNFINISHED` where no holder has the reservation: only
+  a restart of Farol gets past it. Quit's and an update's, a Stop beside a change
+  under way and one over a journal that cannot be read and holds no such stop are
+  answered `CONNECTOR_STOP_UNCONFIRMED`. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
@@ -901,10 +904,13 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
   leaves its outcome unknown. A search is the exception: it reads only and may
-  wait for its place, so a Stop ends it at once and refuses it. Only
-  `operation.log.{append,labels,flush}`, which record what the member did, need
-  the join alone. A refused lookup in that log reaches the tool answer with its
-  class and code.
+  wait for its place, so a Stop ends it at once and refuses it. So does whoever
+  takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
+  summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
+  way and holds new ones back until it has the fence, two seconds at the most.
+  Only `operation.log.{append,labels,flush}`, which record what the member did,
+  need the join alone. A refused lookup in that log reaches the tool answer with
+  its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
