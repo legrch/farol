@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -315,6 +316,29 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	if got, err := s.Initialize(t.Context(), InitializeCommand{}); err != nil || got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got, err)
 	}
+}
+
+// Settings of more exclusions than one approval holds are compared too: a removal
+// that was saved before the kill leaves nothing to hold.
+func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
+	folders := []any{}
+	for n, id := range []string{folderID, otherID, "00000000-0000-4000-8000-000000000004"} {
+		root := "/f" + strconv.Itoa(n)
+		paths := []any{}
+		for at := range 17 {
+			paths = append(paths, root+"/"+strconv.Itoa(at))
+		}
+		folders = append(folders, document.New(document.Pair{Key: "workspaceId", Value: id}, document.Pair{Key: "root", Value: root},
+			document.Pair{Key: "label", Value: "F"}, document.Pair{Key: "access", Value: "read"}, document.Pair{Key: "excludedPaths", Value: paths},
+			document.Pair{Key: "rootIdentity", Value: document.New(document.Pair{Key: "device", Value: "1"}, document.Pair{Key: "inode", Value: strconv.Itoa(n + 2)})}))
+	}
+	before := verified(t).With("setup.computer.verified", nil).With("computer.workspaces", folders)
+	after := before.With("computer.workspaces", folders[1:])
+	held := rules.HeldAccess{Reductions: []rules.Reduction{{Before: before, Lowered: after}}}
+	w := &world{t: t, file: after, mark: mark{held: held}}
+	withheld(t, relaunch(t, w), w, false)
+	w = &world{t: t, file: before, mark: mark{held: held}}
+	withheld(t, relaunch(t, w), w, true)
 }
 
 // A change that gives beside what it takes is compared as he asked for it: saved

@@ -229,7 +229,12 @@ func takes(before, candidate *document.Object) bool {
 
 // takesAway reports a candidate that takes something away, whatever else it
 // gives: of the approval, of the commands the owner chose, or the chosen Codex.
+// The same document takes nothing, also where its exclusions are more than one
+// narrowing holds, so that no comparison of approvals says so.
 func takesAway(before, candidate *document.Object) bool {
+	if document.Same(before, candidate) {
+		return false
+	}
 	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
 	return forgets || settings.FewerCommands(before, candidate) || !settings.Covers(candidate, before)
 }
