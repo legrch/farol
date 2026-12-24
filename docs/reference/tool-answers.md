@@ -43,3 +43,13 @@ that effect.
 | An operation ID already stands for something   | Read that record before anything else                       |
 | A task is busy, moved on or in another state   | Read the list, project or status named                      |
 | Farol's own records, helper or lock fail       | Tell the owner                                              |
+
+## Known
+
+- Every answer still carries `context` (profile ID and backend generation) in
+  its structured data, and some read refusals a `diagnosticBinding` digest. No
+  tool needs them from ChatGPT; leaving them out is a change of the answer's
+  schema.
+- The Read only message names the workspace by its label.
+- `retry: "never"` stands on a read that got no result too; only the message says
+  that the read can be repeated.
