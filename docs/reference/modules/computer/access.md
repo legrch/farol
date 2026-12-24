@@ -269,7 +269,7 @@ if err != nil {
 native := filesystem.New(trustedHome)
 service := workspacesvc.New(owner, native, clock)
 contract := workspacect.New(service)
-// Register the existing desktop.ReadMethod with Core's exact backend context.
+// Open the read of modules/computer/rpc/workspace with Core's exact backend context.
 // Root lifetime drains work and closes owner once.
 ```
 

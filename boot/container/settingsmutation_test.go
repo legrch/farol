@@ -418,6 +418,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.bind(service)
+	root.typed = typedCalls()
 	root.intents, err = computerIntents(root)
 	if err != nil {
 		panic(err)

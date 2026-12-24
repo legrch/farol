@@ -34,7 +34,7 @@ func nativeInspect(pid int) response {
 			return response{Status: "absent"}
 		}
 		if errors.Is(err, unix.EIO) {
-			// x/sys v0.35.0 maps a zero-sized result to EIO. Confirm the
+			// x/sys v0.50.0 maps a zero-sized result to EIO. Confirm the
 			// zero-sized exact-PID result without treating arbitrary EIO,
 			// EPERM or EACCES as absence. A new nonempty result fails closed.
 			raw, rawErr := unix.SysctlRaw("kern.proc.pid", pid)

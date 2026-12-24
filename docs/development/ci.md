@@ -500,7 +500,7 @@ acceptance. Frozen witness scripts, receipts and historical source-transfer
 records retain the toolchain versions under which their evidence was produced.
 
 `tooling/ci-go-inputs.mjs` compares the installed SDK with that approved digest
-and resolves the five pinned module inputs; the unchanged producer authenticates
+and resolves the eight pinned module inputs; the unchanged producer authenticates
 module bytes against `go.sum`. A freshly measured SDK digest does not constitute
 approval, and a hosted SDK that differs fails with `CI_GO_SDK_DIGEST_MISMATCH`.
 The declared Go inputs are ignored build outputs, never public release assets.
