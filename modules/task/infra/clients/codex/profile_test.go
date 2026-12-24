@@ -54,14 +54,14 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 		}
 	}
 	// The native constructor refuses an invalid selection before any effect.
-	if handle, err := NativeProfileClients().Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, task.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, task.ErrInvalid) {
 		t.Fatal(handle, err)
 	}
 }
 
 // The native constructor is inert, so what it was given can be read back without
 // a host.
-func TestNativeProfileClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
+func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	s := testSelection()
 	allow := func(context.Context, task.Binding) error { return nil }
 	for name, q := range map[string]InterruptQualification{"granted": authorityInterrupt(s), "absent": {}} {
@@ -69,7 +69,7 @@ func TestNativeProfileClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 		if sealed.Interrupts() != (name == "granted") {
 			t.Fatal(name, "stop reported without its grant")
 		}
-		handle, err := NativeProfileClients().Open(sealed, allow, fixtureDispatchCheck)
+		handle, err := NewNative().Clients.Open(sealed, allow, fixtureDispatchCheck)
 		if err != nil || ProfileClient(handle).interrupt != q {
 			t.Fatal(name, "native client lost or invented the grant", err)
 		}
@@ -79,7 +79,7 @@ func TestNativeProfileClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	}
 	crossed := authorityInterrupt(s)
 	crossed.Selection.SocketPath = "/other/socket"
-	if handle, err := NativeProfileClients().Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, task.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, task.ErrInvalid) {
 		t.Fatal("unbound grant built a client", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 	if !selection.Follows() || SelectedProfile(selection).Interrupts() {
 		t.Fatal("published selection offers stop", selection)
 	}
-	handle, err := NativeProfileClients().Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
+	handle, err := NewNative().Clients.Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
 	if err != nil {
 		t.Fatal(err)
 	}

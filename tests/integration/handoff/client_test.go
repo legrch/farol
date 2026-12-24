@@ -40,7 +40,7 @@ func create(t *testing.T, client clientport.Provider, f *fixture) task.Reference
 
 func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	f := newFixture(t)
-	client, native := f.client(t)
+	client, _ := f.client(t)
 	ctx := context.Background()
 	events := make(chan task.ExecutionEvent, 8)
 
@@ -55,7 +55,7 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("one create over the stand-in: %d checks of the host, its executable %d bytes, %s of a %s lease", native.verifications(), info.Size(), took, lease)
+	t.Logf("one create over the stand-in: its executable %d bytes, %s of a %s lease", info.Size(), took, lease)
 	if took >= lease {
 		t.Fatal("one create outlasted the lease: ", took)
 	}
@@ -148,7 +148,7 @@ func TestScriptedEndsAreObserved(t *testing.T) {
 
 func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 	f := newFixture(t)
-	first, native := f.client(t)
+	first, _ := f.client(t)
 	ref := create(t, first, f)
 	f.server.disconnect()
 	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
@@ -163,7 +163,7 @@ func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 	if err != nil || receipt.State != task.Rejected || f.server.mutations()["turn/steer"] != 0 {
 		t.Fatal(receipt, err)
 	}
-	if n := native.launched.Load(); n != 1 {
+	if n := f.server.connections(); n != 1 {
 		t.Fatal("the lost client launched another proxy", n)
 	}
 	second, _ := f.client(t)
@@ -242,9 +242,8 @@ func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
 }
 
 func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
-	const size = 8 << 20
 	f := newFixture(t)
-	f.install(t, size)
+	f.install(t)
 	client, native := f.client(t)
 	ctx := context.Background()
 	events := make(chan task.ExecutionEvent, 8)
@@ -253,8 +252,9 @@ func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
-	// Once by the grant, which had read nothing yet, and once before the start.
-	if n := native.reads(size); n != 2 {
+	// Once by the grant, which had read nothing yet, and once before the start:
+	// the client's own checks rest on what the grant read.
+	if n := native.Reads(); n != 2 {
 		t.Fatal("one create read the executable", n)
 	}
 	f.server.finish(t, created.Reference.ThreadID, "answer")
@@ -270,7 +270,7 @@ func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 	if err != nil || continued.State != task.Known {
 		t.Fatal(continued, err)
 	}
-	if n := native.reads(size); n != 2 {
+	if n := native.Reads(); n != 2 {
 		t.Fatal("an event or a later step read the executable", n)
 	}
 

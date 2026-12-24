@@ -14,15 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -154,107 +153,48 @@ func newFixture(t *testing.T) *fixture {
 			Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind, "f"))}}
 }
 
-// install gives the fixture its own executable of size bytes, the stand-in proxy
-// padded with zeros, and leaves it alone for longer than a boundary waits before
-// it rests on a file.
-func (f *fixture) install(t *testing.T, size int) {
+// install gives the fixture its own executable, a copy of the stand-in proxy, and
+// leaves it alone for longer than a boundary waits before it rests on a file.
+func (f *fixture) install(t *testing.T) {
 	t.Helper()
 	data, err := os.ReadFile(f.selection.ExecutablePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = append(data, make([]byte, size-len(data))...)
 	path := filepath.Join(filepath.Dir(f.selection.ScratchRoot), "codex")
 	if err := os.WriteFile(path, data, 0700); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(data)
-	f.selection.ExecutablePath, f.selection.ExecutableSHA256 = path, hex.EncodeToString(sum[:])
+	f.selection.ExecutablePath = path
 	f.followup.Selection, f.interrupt.Selection = f.selection, f.selection
 	time.Sleep(2500 * time.Millisecond)
 }
 
-// boundary counts what the client asks of the real native boundary.
-type boundary struct {
-	codex.Boundary
-	verified, launched atomic.Int32
-	mu                 sync.Mutex
-	asked              []int // how often each check consulted its context
-}
-
-// counted is a context that counts how often it is consulted.
-type counted struct {
-	context.Context
-	calls atomic.Int32
-}
-
-func (c *counted) Err() error {
-	c.calls.Add(1)
-	return c.Context.Err()
-}
-
-func (b *boundary) note(probe *counted) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.asked = append(b.asked, int(probe.calls.Load()))
-}
-
-func (b *boundary) Verify(ctx context.Context, s codex.Selection) error {
-	b.verified.Add(1)
-	probe := &counted{Context: ctx}
-	defer b.note(probe)
-	return b.Boundary.Verify(probe, s)
-}
-
-func (b *boundary) Launch(ctx context.Context, s codex.Selection) (codex.Process, error) {
-	b.launched.Add(1)
-	probe := &counted{Context: ctx}
-	defer b.note(probe)
-	return b.Boundary.Launch(probe, s)
-}
-
-// verifications is every check of the host: a launch verifies once more inside
-// the native boundary.
-func (b *boundary) verifications() int { return int(b.verified.Load() + b.launched.Load()) }
-
-// reads counts the checks that read an executable of size bytes: hashing asks
-// the context once for every 32 KiB, which no other step comes near.
-func (b *boundary) reads(size int) (n int) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	least := slices.Min(b.asked)
-	for _, asked := range b.asked {
-		if asked-least > size/(64<<10) {
-			n++
-		}
-	}
-	return n
-}
-
 // client is one engine's connection to the host. Its Close proves that the proxy
-// it started has exited. It is granted as an engine grants it: a selection
-// authority verifies the host again on every check, over the boundary the client
-// uses, so the counts include those. The journal and parent checks of an engine
-// are absent.
-func (f *fixture) client(t *testing.T) (*codex.Client, *boundary) {
+// it started has exited. It is composed as boot composes one: the grant's check
+// and the client come from container.SelectedCodex, and a selection authority
+// verifies the host again on every check. The journal and parent checks of an
+// engine are absent.
+func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	t.Helper()
-	native := &boundary{Boundary: codex.NativeBoundary()}
 	s := f.selection
+	read, native := container.SelectedCodex(s.Binding.HostID)
 	published := codex.AuthoritySnapshot{State: codex.AuthorityReady, Selection: s, Approved: true, Access: codex.WorkspaceWrite,
 		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
 		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: native, Now: time.Now,
+	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier, Now: read.Now,
 		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := codex.New(codex.Options{Selection: s, Followup: f.followup, Interrupt: f.interrupt, Boundary: native, Now: time.Now, Recheck: authority.Recheck,
-		RecheckDispatch: func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) }})
+	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt}, authority.Recheck,
+		func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) })
 	if err != nil {
 		t.Fatal(err)
 	}
+	client := codex.ProfileClient(handle)
 	t.Cleanup(func() { stop(t, client) })
 	return client, native
 }

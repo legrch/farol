@@ -706,6 +706,34 @@ func TestNativeBoundaryReadsTheExecutableOnlyWhereItMust(t *testing.T) {
 	}
 }
 
+// What one composition read serves all of its boundaries. What a boundary saw
+// of the socket stays its own.
+func TestNativeBoundariesOfOneCompositionShareOnlyTheReading(t *testing.T) {
+	s, _ := paddedSelection(t)
+	settle()
+	boundary, reads := nativeBoundaries()
+	grant, client := boundary(), boundary()
+	ctx := context.Background()
+	if err := errors.Join(grant.Verify(ctx, s), client.Verify(ctx, s)); err != nil || reads() != 1 {
+		t.Fatal("one file was read per boundary", reads(), err)
+	}
+	// Another socket takes the name, as after a restart of the app server.
+	if err := os.Rename(s.SocketPath, s.SocketPath+".old"); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", s.SocketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	if err := grant.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("a boundary forgot the socket it had seen", err)
+	}
+	if err := boundary().Verify(ctx, s); err != nil || reads() != 1 {
+		t.Fatal("a new boundary inherited another's socket, or read again", reads(), err)
+	}
+}
+
 func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 	// Each change keeps the size and the modification time.
 	changes := map[string]func(path string, data []byte, at time.Time) error{
