@@ -361,6 +361,24 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	check("TaskHandoffProject", "revision", nil, true)
 	check("TaskHandoffStatusRequest", "taskId", "t-0123456789abcdef0123456", false)
 	check("TaskHandoffStatusRequest", "taskId", "task", false)
+	check("TaskHandoffStatusRequest", "includeEvidence", nil, true)
+	tooMany := func(value any) []any {
+		out := make([]any, 65)
+		for i := range out {
+			out[i] = value
+		}
+		return out
+	}
+	// A status carries what a turn reported only when it was read.
+	check("TaskHandoffStatus", "evidence", fixture["TaskHandoffEvidence"], true)
+	check("TaskHandoffStatus", "evidence", nil, true)
+	check("TaskHandoffReportedCommand", "reportedExitCode", nil, true)
+	check("TaskHandoffReportedCommand", "reportedExitCode", 256, false)
+	check("TaskHandoffReportedCommand", "reportedExitCode", -1, false)
+	check("TaskHandoffGap", "kind", "verified", false)
+	check("TaskHandoffEvidence", "reportedPaths", tooMany("name"), false)
+	check("TaskHandoffEvidence", "reportedCommands", tooMany(fixture["TaskHandoffReportedCommand"]), false)
+	check("TaskHandoffEvidence", "gaps", nil, false)
 	check("TaskHandoffListRequest", "limit", nil, true)
 	check("TaskHandoffListRequest", "limit", 0, false)
 	check("TaskHandoffListRequest", "limit", 51, false)

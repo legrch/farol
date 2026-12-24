@@ -65,20 +65,21 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
-`ProfileClients.Evidence` reads what the same stored items show of the work of
-one exact ended turn, under the checks of Observe; a running turn is refused. It
-has no caller and no wire shape: the result is a Go value with the lifecycle, the
-exit codes of the first 64 command items, the names of changed files, counts of
-command, file change and other items, and a list of gaps.
+`Evidence` reads what the same stored items show of the work of one exact ended
+turn, under the checks of Observe; a running turn is refused. The result is the
+port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
+items, the names of changed files, counts of command, file change, failed file
+change and other items, and a list of gaps. [The handoff status](../../handoff.md)
+is its one caller, and no composition builds that yet.
 
 It needs the message witness, which covers the `asc` order it asks
 `thread/items/list` in, and is unknown without it. A stored item carries diffs
 and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
 paging while a quarter of its time is left, which `truncated` tells. One reply
-over the transport's 8 MiB still ends the connection it came on. So the read
-opens a client of its own, with no dispatch check, and closes it: the client that
-controls live work is not the one at risk. A turn with so large a page has no
-answer, and asking again gives the same.
+over the transport's 8 MiB still ends the connection it came on. So the profile
+lifetime opens a client for each such read, with no dispatch check, and closes it
+after: the client that controls live work is not the one at risk. A turn with so
+large a page has no answer, and asking again gives the same.
 
 **What it gives is what Codex reported, not what Farol saw.** Farol has seen no
 process exit and looks at no file, which is why the fields are called

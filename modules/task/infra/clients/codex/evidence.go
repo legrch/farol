@@ -16,29 +16,23 @@ import (
 	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
 )
 
-// Gap names one thing the stored items of a turn do not settle.
-type Gap string
-
-// The first three are in every answer: what is read here settles none of them.
-const (
-	// A command writes files without a file change item, and a change that failed
-	// can leave some written, so the paths given are never all that changed.
-	GapChangedPaths Gap = "changed_paths"
-	// What a command ran is not read, so which commands checked anything is not
-	// known.
-	GapCommandLines Gap = "command_lines"
-	// A command still running when the turn ends is listed only once it ends, and
-	// nothing proves that stored history keeps every command and change, so none
-	// counted does not mean none happened.
-	GapHistory Gap = "history_completeness"
-	// Some command has no exit code.
-	GapExitCodes Gap = "exit_codes"
-	// Some item of a kind not read here may have done work.
-	GapOtherItems Gap = "other_items"
-	// A bound was reached: counts are lower bounds or commands or paths are left
-	// out.
-	GapTruncated Gap = "truncated"
+// The evidence shapes are the port's; the reading of them is here.
+type (
+	Evidence        = clientport.TurnEvidence
+	ReportedCommand = clientport.ReportedCommand
+	Gap             = clientport.EvidenceGap
 )
+
+const (
+	GapChangedPaths = clientport.GapChangedPaths
+	GapCommandLines = clientport.GapCommandLines
+	GapHistory      = clientport.GapHistory
+	GapExitCodes    = clientport.GapExitCodes
+	GapOtherItems   = clientport.GapOtherItems
+	GapTruncated    = clientport.GapTruncated
+)
+
+var _ clientport.EvidenceReader = (*Client)(nil)
 
 const (
 	maxCommands  = 64
@@ -51,55 +45,11 @@ const (
 	evidencePageCount = maxPages * pageSize / evidencePageLimit
 )
 
-// ReportedCommand is one command item. ReportedExitCode is what Codex stored and
-// means something only with HasExitCode.
-type ReportedCommand struct {
-	ReportedExitCode int
-	HasExitCode      bool
-}
-
-// Evidence is what stored history shows of the work of one ended turn. What it
-// calls reported is as Codex stored it: Farol has seen no process exit and has
-// looked at no file. A path is a file name of the owner's project, relative to
-// the writer root, and may name a file that a move or a delete took away. It
-// holds no other vendor text: no file content, diff, command line or output.
-type Evidence struct {
-	Reference        task.Reference
-	Lifecycle        task.Lifecycle
-	ReportedCommands []ReportedCommand // the first maxCommands, in stored order
-	CommandCount     int
-	// ReportedPaths holds the first maxPaths distinct names of completed file
-	// changes, in stored order. A move names both its old and its new one.
-	ReportedPaths []string
-	// UnnamedPathCount counts the mentions of a path that is not given: outside
-	// the writer root, no printable name of at most maxPathBytes, or past
-	// maxPaths.
-	UnnamedPathCount int
-	FileChangeCount  int // file change items, applied or not
-	OtherCount       int
-	Gaps             []Gap
-}
-
-// Evidence reads what stored history shows of one exact ended turn, on a client
-// of its own which it closes. A reply too large for the transport ends that
-// connection, and never the one that controls live work. grant is the check of
-// this read; the client has no dispatch check and sends no work.
-func (c *ProfileClients) Evidence(ctx context.Context, selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, b task.Binding, ref task.Reference) (Evidence, error) {
-	client, err := c.New(SelectedProfile(selection), grant, nil)
-	if err != nil || client == nil {
-		return Evidence{}, task.ErrUnknown
-	}
-	out, err := client.evidence(ctx, b, ref)
-	// An exit that is not proven leaves a connection nobody owns.
-	if client.Close(context.WithoutCancel(ctx)) != nil {
-		return Evidence{}, task.ErrUnknown
-	}
-	return out, err
-}
-
-// evidence reads the items of one exact ended turn under the checks of Observe.
-// It only reads, admits and retains nothing, and is unknown when in doubt.
-func (c *Client) evidence(parent context.Context, b task.Binding, ref task.Reference) (Evidence, error) {
+// Evidence reads the items of one exact ended turn under the checks of Observe.
+// It only reads, admits and retains nothing, and is unknown when in doubt. One
+// reply too large for the transport ends this client's connection, so it is asked
+// of a client opened for the read alone.
+func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (Evidence, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return Evidence{}, task.ErrUnknown
@@ -195,6 +145,9 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 					return Evidence{}, protocolError()
 				}
 				out.FileChangeCount++
+				if equals(item, "status", "failed") {
+					out.FailedFileChangeCount++
+				}
 				if !completed {
 					continue
 				}

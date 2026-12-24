@@ -60,6 +60,11 @@ type codex struct {
 	seen func()
 	// taken runs once Codex has acknowledged a stop, before its receipt is stored.
 	taken func()
+	// reported is what an ended turn says it did, nil when it cannot be read, and
+	// asked has the turns that were asked for it. reading runs during such a read.
+	reported *clientport.TurnEvidence
+	asked    []task.Reference
+	reading  func()
 }
 
 type codexClient struct {
