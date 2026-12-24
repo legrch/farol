@@ -1,4 +1,3 @@
-import { dialog } from "electron";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
@@ -51,12 +50,9 @@ export function composeChat(
     desktopGoCore: cells.desk.goCore.get,
     readonlyAccountConfirmations,
     readonlyDiscardAttempts,
-    window: cells.view.window.get,
     activeDesktopIdentity,
     buildIdentity,
     configurationFailure: base.configurationFailure,
-    showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-    env: process.env,
   });
   const readonlyAccountCurrent = readonlyAccountCurrentCheck({
     configuration: cells.desk.configuration.get,
@@ -71,7 +67,6 @@ export function composeChat(
     conversation: cells.chat.readonlyConversation,
     directStart: cells.chat.directStart,
     readonlyTask: cells.chatTask.readonlyTask,
-    attachmentTask: cells.chatTask.attachmentTask,
     configurationFailure: base.configurationFailure,
     snapshot: () => cells.desk.configuration.get()!.snapshot(),
   });

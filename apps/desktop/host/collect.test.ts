@@ -10,8 +10,6 @@ import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { createRouteTurns } from "../task/turns";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
-const drop = vi.fn();
-
 // Quit's collection over recording owners: which closers come out, in what
 // order, and that each one-shot slot is taken when the step runs.
 
@@ -19,19 +17,16 @@ function closeable(log: string[], name: string) {
   return { close: () => Promise.resolve(void log.push(name)) };
 }
 
-// The desktop's side of the prepared task over a scripted Go, joined by the
-// same cleanups as Quit's closer.
-function dropping(go: ReturnType<typeof preparedBridge>) {
+// A removal of copies asked of Go before Quit, tracked by the cleanups that
+// Quit's closer joins.
+function removing(go: ReturnType<typeof preparedBridge>) {
   const stagingCleanups = createCleanups();
-  return {
+  void createPreparedTasks(
+    () => go,
+    createOperationLedger(() => null),
     stagingCleanups,
-    preparedTasks: createPreparedTasks(
-      () => go,
-      createOperationLedger(() => null),
-      stagingCleanups,
-    ),
-    takeAttachmentTask: () => ({ operationId: "op-1" }),
-  };
+  ).cancel("op-1", true);
+  return { stagingCleanups };
 }
 
 type Stopped = Readonly<{ status: string; code?: string }>;
@@ -53,8 +48,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     startupConfirmed: () => true,
     stagingCleanups: createCleanups(),
     installedUpdates: closeable(log, "installed-updater"),
-    preparedTasks: { drop },
-    takeAttachmentTask: () => null,
     takeAgentCheck: () => null,
     takeProductAgent: () => null,
     takePersistedProductAgentExpiry: () => null,
@@ -92,17 +85,14 @@ describe("quitCollect", () => {
     ]);
     await expect(closers[1]!.close()).resolves.toBeUndefined();
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
-    expect(drop).not.toHaveBeenCalled();
   });
 
-  it("discards a staged attachment and names closers in the original order", () => {
-    drop.mockClear();
+  it("names closers in the original order", () => {
     const log: string[] = [];
     const timer = setTimeout(() => undefined, 60_000);
     const expiry = setTimeout(() => undefined, 60_000);
     const closers = quitCollect(
       ports(log, {
-        takeAttachmentTask: () => ({ operationId: "op-1" }),
         takeAgentCheck: () => ({
           host: { dispose: () => void log.push("agent-host") },
           client: closeable(log, "agent-client"),
@@ -121,7 +111,6 @@ describe("quitCollect", () => {
         takeRelay: () => closeable(log, "relay-close"),
       }),
     )({ deadlineAt: 5_000 });
-    expect(drop).toHaveBeenCalledExactlyOnceWith("op-1");
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
@@ -153,7 +142,7 @@ describe("quitCollect", () => {
       const log: string[] = [];
       const closers = quitCollect(
         ports(log, {
-          ...dropping(go),
+          ...removing(go),
           takeRouteB: () => closeable(log, "route-b"),
         }),
       )({ deadlineAt: 5_000 });
@@ -216,7 +205,7 @@ describe("quitCollect", () => {
         (resolve) => (finish = () => resolve(done({ removed: true }))),
       ),
     );
-    const closers = quitCollect(ports([], dropping(go)))({
+    const closers = quitCollect(ports([], removing(go)))({
       deadlineAt: 5_000,
     });
     let closed = false;
@@ -242,7 +231,7 @@ describe("quitCollect", () => {
     const connection = { stop: async () => ({ status: "done" }) };
     const closers = quitCollect(
       ports([], {
-        ...dropping(go),
+        ...removing(go),
         desktopGoCore: () => ({ connection, close }) as never,
       }),
     )({ deadlineAt: 5_000 });

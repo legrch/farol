@@ -29,7 +29,6 @@ const defaults: ConfigurationChatgptPorts = {
   setGoReadonlyConversation: fn("setGoReadonlyConversation"),
   pendingChatGptReadonlyTask: fn("pendingChatGptReadonlyTask"),
   setPendingChatGptReadonlyTask: fn("setPendingChatGptReadonlyTask"),
-  pendingChatGptAttachmentTask: fn("pendingChatGptAttachmentTask"),
   recoverableChatGptTask: fn("recoverableChatGptTask"),
   setRecoverableChatGptTask: fn("setRecoverableChatGptTask"),
   recoverableChatGptObservationPersisted: fn(

@@ -57,7 +57,6 @@ const no = () => false;
 const none = {
   chatGptReadonlyTask: no,
   directChatStart: no,
-  chatGptAttachmentTask: no,
   workspaceEdit: no,
   codexAgent: no,
   hostCheck: no,

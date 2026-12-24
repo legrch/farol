@@ -183,9 +183,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       pendingChatGptReadonlyTask: () => ReturnType<
         Chatgpt["pendingChatGptReadonlyTask"]
       >;
-      pendingChatGptAttachmentTask: () => ReturnType<
-        Chatgpt["pendingChatGptAttachmentTask"]
-      >;
       selectedTaskId: () => string;
       browserHomeSurfaceOpen: () => boolean;
       setBrowserHomeSurfaceOpen: (value: boolean) => void;
@@ -436,7 +433,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recoverableDeepTests: recovery.deepTests.get,
       setRecoverableDeepTests: recovery.deepTests.set,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
-      pendingChatGptAttachmentTask: ports.pendingChatGptAttachmentTask,
       recoverableChatGptTask: recovery.task.get,
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
@@ -473,7 +469,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       setGoReadonlyConversation: ports.setGoReadonlyConversation,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       setPendingChatGptReadonlyTask: ports.setPendingChatGptReadonlyTask,
-      pendingChatGptAttachmentTask: ports.pendingChatGptAttachmentTask,
       recoverableChatGptTask: recovery.task.get,
       setRecoverableChatGptTask: recovery.task.set,
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,

@@ -4,7 +4,6 @@ import type {
   ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
@@ -51,14 +50,6 @@ export type PendingChatGptReadonlyTask = Readonly<{
   contextCharacters: number;
   excludedPaths: readonly string[];
   /** As Go said it, for the preview only. */
-  expiresAt: string;
-  /** The saved conversation as the preview was begun over it. */
-  conversationMark: number;
-}>;
-
-export type PendingChatGptAttachmentTask = Readonly<{
-  operationId: string;
-  attachments: StagedChatGptAttachments;
   expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
@@ -131,7 +122,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   setPendingChatGptReadonlyTask: (
     value: PendingChatGptReadonlyTask | null,
   ) => void;
-  pendingChatGptAttachmentTask: () => PendingChatGptAttachmentTask | null;
   recoverableChatGptTask: () => ChatGptTaskJournalRecord | null;
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;

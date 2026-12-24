@@ -35,7 +35,6 @@ function saved(script: Partial<RetainedBridge> & { retain?: Finish } = {}) {
   const go = {
     recover: vi.fn(script.recover ?? (async () => done("new"))),
     retain: vi.fn<Finish>(script.retain ?? (async () => done("retained"))),
-    remove: vi.fn(script.remove ?? (async () => done("new"))),
   };
   const owner = createRetainedConversation(() => go);
   finishing.set(owner, go.retain);
@@ -117,42 +116,15 @@ describe("a change that was not done", () => {
     },
   );
 
-  it.each([
-    ["the operation it dismissed", operationId, operationId],
-    ["no operation", undefined, null],
-  ])("answers a proven reset with %s", async (_name, named, dismissed) => {
-    const { owner } = saved({
-      remove: async () => ({
-        status: "done",
-        value: {
-          view: "new",
-          continuity: "not_observed",
-          ...(named === undefined ? {} : { dismissed: named }),
-        },
-      }),
-    });
-    await owner.recover(null);
-    await expect(owner.remove()).resolves.toEqual({ dismissed });
-  });
-
-  it("keeps the view after a reset that removed nothing", async () => {
-    const { owner } = saved({
-      recover: async () => done("retained"),
-      remove: async () => refused,
-    });
-    await owner.recover(null);
-    await expect(owner.remove()).resolves.toBeNull();
-    expect(owner.view()).toBe("retained");
-    expect(await owner.saved()).toBe(true);
-  });
-
   it("waits for every call it sends, whenever it is made", async () => {
     for (let tick = 0; tick < 16; tick += 1) {
       let answer!: (value: RetainedAnswer) => void;
       let sent = false;
+      let calls = 0;
       const { owner } = saved({
-        retain: () => new Promise((resolve) => (answer = resolve)),
-        remove: () => {
+        retain: () => {
+          if ((calls += 1) === 1)
+            return new Promise((resolve) => (answer = resolve));
           sent = true;
           return new Promise(() => undefined);
         },
@@ -165,33 +137,16 @@ describe("a change that was not done", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       answer(done("retained"));
       for (let passed = 0; passed < tick; passed += 1) await null;
-      void owner.remove();
+      void retain(owner);
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
     }
-  });
-
-  it("leaves nothing known after a reset that is not proven", async () => {
-    const { owner } = saved({
-      recover: async () => done("retained"),
-      remove: async () => {
-        throw new Error("anything");
-      },
-    });
-    await owner.recover(null);
-    await expect(owner.remove()).resolves.toBeNull();
-    expect(shown(owner)).toEqual(nothing);
-    expect(await owner.saved()).toBe(false);
-    await expect(
-      owner.seal(Date.now() + 1_000, Promise.resolve()),
-    ).rejects.toThrow(failed);
   });
 
   it("is refused without a core, which is not unconfirmed", async () => {
     const owner = createRetainedConversation(() => null);
     await expect(owner.recover(null)).resolves.toBeNull();
     await expect(retain(owner)).resolves.toBe("unavailable");
-    await expect(owner.remove()).resolves.toBeNull();
     expect(await owner.saved()).toBe(true);
   });
 });
@@ -250,9 +205,7 @@ describe("an unknown change", () => {
     await owner.recover(null);
     await retain(owner);
     await expect(retain(owner)).resolves.toBe("unavailable");
-    await expect(owner.remove()).resolves.toBeNull();
     expect(go.retain.mock.calls).toEqual([[true], [false]]);
-    expect(go.remove).not.toHaveBeenCalled();
     expect(shown(owner)).toEqual(nothing);
     expect(await owner.saved()).toBe(false);
   });
@@ -334,8 +287,8 @@ describe("after the engine was replaced", () => {
     expect(go.recover.mock.calls).toEqual([[null], ["http://127.0.0.1:1"]]);
     expect(shown(owner)).toEqual(["retained", "retained", null]);
     expect(await owner.saved()).toBe(true);
-    await owner.remove();
-    expect(go.remove).toHaveBeenCalledTimes(1);
+    await retain(owner);
+    expect(go.retain.mock.calls.at(-1)).toEqual([true]);
     // A preview made beside the old engine is not sent.
     expect(owner.holds(mark)).toBe(false);
   });
@@ -349,8 +302,6 @@ describe("after the engine was replaced", () => {
       await owner.reopen(null);
       expect(shown(owner)).toEqual(nothing);
       expect(await owner.saved()).toBe(false);
-      expect(await owner.remove()).toBeNull();
-      expect(go.remove).not.toHaveBeenCalled();
     },
   );
 
@@ -367,8 +318,6 @@ describe("after the engine was replaced", () => {
     await owner.reopen(null);
     expect(shown(owner)).toEqual(nothing);
     expect(await owner.saved()).toBe(false);
-    expect(await owner.remove()).toBeNull();
-    expect(go.remove).not.toHaveBeenCalled();
   });
 
   // A preview's mark is old also where nothing was left unconfirmed.

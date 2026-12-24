@@ -50,9 +50,7 @@ export function composeServices(
     () => cells.desk.goCore.get()?.preparedTasks ?? null,
     operationLedger,
     cells.chatTask.stagingCleanups,
-    () =>
-      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
-        ?.operationId,
+    () => cells.chatTask.readonlyTask.get()?.operationId,
   );
   // Go's saved conversation, as it last answered it.
   const retainedConversation = createRetainedConversation(
@@ -63,7 +61,6 @@ export function composeServices(
     {
       chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
       directChatStart: () => cells.chat.directStart.get() !== null,
-      chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
       workspaceEdit: () => cells.work.edit.get() !== null,
       codexAgent: () => done.codexAgentOperationActive(),
       hostCheck: () => cells.work.hostCheckClients.size > 0,

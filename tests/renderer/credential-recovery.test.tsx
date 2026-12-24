@@ -452,7 +452,6 @@ function setupReply(
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
-      chatGptAttachmentTask: idle,
       workspaceEdit: idle,
       codexAgent: idle,
       hostCheck: idle,

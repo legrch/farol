@@ -86,7 +86,6 @@ export function composeConfiguration(
     setGoReadonlyConversation: cells.chat.readonlyConversation.set,
     pendingChatGptReadonlyTask: cells.chatTask.readonlyTask.get,
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
-    pendingChatGptAttachmentTask: cells.chatTask.attachmentTask.get,
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
     activeCodexAgentCheck: cells.agent.check.get,

@@ -38,7 +38,6 @@ export type ConversationPorts = Pick<
   | "goReadonlyConversation"
   | "setGoReadonlyConversation"
   | "pendingChatGptReadonlyTask"
-  | "pendingChatGptAttachmentTask"
   | "recoverableChatGptTask"
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
@@ -66,7 +65,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
     goReadonlyConversation,
     setGoReadonlyConversation,
     pendingChatGptReadonlyTask,
-    pendingChatGptAttachmentTask,
     recoverableChatGptTask,
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
@@ -98,7 +96,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
           goReadonlyConversation() ||
           desktopAdmission.occupied("chatgpt-task") ||
           pendingChatGptReadonlyTask() ||
-          pendingChatGptAttachmentTask() ||
           recoverableChatGptTask() ||
           snapshot.settings.setup.chatgpt.outcomeUnknown ||
           desktopAdmission.installedUpdateAdmission ||

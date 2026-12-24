@@ -73,7 +73,6 @@ export type ConfigurationDeepPorts = Readonly<{
   recoverableDeepTests: () => readonly ChatGptTaskJournalRecord[];
   setRecoverableDeepTests: (value: readonly ChatGptTaskJournalRecord[]) => void;
   pendingChatGptReadonlyTask: () => object | null;
-  pendingChatGptAttachmentTask: () => object | null;
   recoverableChatGptTask: () => object | null;
   connectorStartInFlight: () => Promise<void> | null;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
@@ -122,7 +121,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     recoverableDeepTests,
     setRecoverableDeepTests,
     pendingChatGptReadonlyTask,
-    pendingChatGptAttachmentTask,
     recoverableChatGptTask,
     connectorStartInFlight,
     summaryFenceRecovery,
@@ -191,7 +189,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       desktopAdmission.occupied("chatgpt-task") ||
       desktopAdmission.occupied("connector-task") ||
       pendingChatGptReadonlyTask() !== null ||
-      pendingChatGptAttachmentTask() !== null ||
       connectorStartInFlight() !== null
     )
       return refuse("CHATGPT_TASK_IN_PROGRESS");

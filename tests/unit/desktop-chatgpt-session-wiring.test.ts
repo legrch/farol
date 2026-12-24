@@ -52,7 +52,6 @@ describe("ChatGPT session wiring in main", () => {
       "chatGptRoute",
       "goReadonlyConversation",
       "directChatStart",
-      "window",
     ] as const) {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
@@ -88,16 +87,6 @@ describe("ChatGPT session wiring in main", () => {
     }
   });
 
-  it("opens the real dialog and reads the real environment", async () => {
-    const { body, lent } = await factoryBody();
-    expect(body).toContain("showOpenDialog: ports.showOpenDialog,");
-    expect(body).toContain("env: ports.env,");
-    expect(lent).toContain(
-      "showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),",
-    );
-    expect(lent).toContain("env: process.env,");
-  });
-
   it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
     const { owner } = await factoryBody();
     const flatOwner = owner.replace(/\s+/g, " ");
@@ -108,7 +97,6 @@ describe("ChatGPT session wiring in main", () => {
       "preSubmitObservation(code)",
       "retain(...task)",
       "journalObservation(result)",
-      "selectedAttachmentPaths()",
     ])
       expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
     // Each keeps the name main binds, over that call.
@@ -116,10 +104,8 @@ describe("ChatGPT session wiring in main", () => {
       ["chatGptConversationState", "conversationState"],
       ["chatGptConversationAdmissionFailure", "admissionFailure"],
       ["chatGptConversationContinuity", "continuity"],
-      ["chatGptAppPreSubmitObservation", "preSubmitObservation"],
       ["retainChatGptConversation", "retain"],
       ["chatGptJournalObservation", "journalObservation"],
-      ["selectedChatGptAttachmentPaths", "selectedAttachmentPaths"],
     ]) {
       const at = flatOwner.indexOf(` ${name}(`);
       expect(at, name).toBeGreaterThanOrEqual(0);

@@ -49,7 +49,6 @@ function harness() {
     {
       chatGptReadonlyTask: busy,
       directChatStart: busy,
-      chatGptAttachmentTask: busy,
       workspaceEdit: busy,
       codexAgent: busy,
       hostCheck: busy,

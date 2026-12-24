@@ -29,7 +29,6 @@ function fixture() {
     conversation: chat.readonlyConversation,
     directStart: chat.directStart,
     readonlyTask: chatTask.readonlyTask,
-    attachmentTask: chatTask.attachmentTask,
     configurationFailure: failure,
     snapshot: () => snapshot,
   });
@@ -191,12 +190,5 @@ describe("the Chat of an engine that is gone", () => {
     await expect(f.ask(submit)).resolves.toMatchObject({
       error: "CHATGPT_CONVERSATION_REFUSED",
     });
-  });
-
-  it("gives an unsent attachment preview up", () => {
-    const f = fixture();
-    f.chatTask.attachmentTask.set({ operationId } as never);
-    f.lostChat.engineReplaced();
-    expect(f.chatTask.attachmentTask.get()).toBeNull();
   });
 });

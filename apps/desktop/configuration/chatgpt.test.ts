@@ -47,7 +47,6 @@ import {
   type ChatgptConfigurationCommand,
   type DirectChatStart,
   type GoReadonlyConversation,
-  type PendingChatGptAttachmentTask,
   type PendingChatGptReadonlyTask,
 } from "./chatgpt";
 import { openAdmission } from "../../../tests/support/desktop-admission";
@@ -202,7 +201,6 @@ function scene() {
   const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
@@ -295,7 +293,6 @@ function scene() {
     directChatStart: null as DirectChatStart | null,
     goReadonlyConversation: null as GoReadonlyConversation | null,
     pendingReadonly: null as PendingChatGptReadonlyTask | null,
-    pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
     connectorServing: false,
@@ -480,7 +477,6 @@ function scene() {
         `setPendingChatGptReadonlyTask:${value === null ? "null" : "value"}`,
       );
     },
-    pendingChatGptAttachmentTask: () => state.pendingAttachment,
     recoverableChatGptTask: () => state.recoverable as never,
     setRecoverableChatGptTask: (value) => {
       state.recoverable = value;
@@ -682,10 +678,6 @@ describe("chatgpt.inspect-chat-account", () => {
     [
       "a pending readonly preview",
       (s: Scene) => (s.state.pendingReadonly = {} as never),
-    ],
-    [
-      "a pending attachment preview",
-      (s: Scene) => (s.state.pendingAttachment = {} as never),
     ],
     ["a recoverable task result", (s: Scene) => (s.state.recoverable = {})],
     [
@@ -1792,15 +1784,6 @@ describe("chatgpt.prepare-readonly-task", () => {
     );
   });
 
-  it("refuses a pending attachment preview without reserving the lane", async () => {
-    const s = scene();
-    s.state.pendingAttachment = {} as never;
-    expect(failureOf(await s.run(prepare))).toBe(
-      "CHATGPT_TASK_PREVIEW_PENDING",
-    );
-    expect(s.admission.occupied("chatgpt-task")).toBe(false);
-  });
-
   it.each([
     "SETTINGS_UNAVAILABLE",
     "CHATGPT_TASK_REQUIRES_REVIEW",
@@ -2663,7 +2646,6 @@ describe("the saved conversation between a preview and its Send", () => {
     const record = createRetainedConversation(() => ({
       recover: async () => ({ status: "done", value: kept }),
       retain: async () => ({ status: "done", value: kept }),
-      remove: async () => ({ status: "done", value: kept }),
     }));
     await record.recover(null);
     s.state.record = record;

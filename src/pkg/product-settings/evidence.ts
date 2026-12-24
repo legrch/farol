@@ -21,30 +21,6 @@ import {
   CodexHostSelectionSchema,
 } from "./codex.ts";
 
-const ChatGptAttachmentMimeTypeSchema = z.enum([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "application/pdf",
-  "text/plain",
-  "text/markdown",
-]);
-
-const ChatGptAttachmentMetadataSchema = z.strictObject({
-  name: z
-    .string()
-    .min(1)
-    .max(255)
-    .refine((value) => !value.includes("/") && !value.includes("\\")),
-  mimeType: ChatGptAttachmentMimeTypeSchema,
-  bytes: z
-    .number()
-    .int()
-    .positive()
-    .max(10 * 1_024 * 1_024),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/u),
-});
-
 export const DiscoveryCandidateSchema = z.strictObject({
   requestedPath: CanonicalAbsolutePathSchema,
   path: CanonicalAbsolutePathSchema,
@@ -330,17 +306,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     ]),
     redelivered: z.boolean(),
     deliveryAckRequired: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("chatgpt.attachment-task-preview"),
-    operationId: IdentifierSchema,
-    attachments: z.array(ChatGptAttachmentMetadataSchema).min(1).max(4),
-    totalBytes: z
-      .number()
-      .int()
-      .positive()
-      .max(20 * 1_024 * 1_024),
-    expiresAt: CanonicalTimestampSchema,
   }),
   z.strictObject({
     kind: z.literal("chatgpt.task-recovery"),

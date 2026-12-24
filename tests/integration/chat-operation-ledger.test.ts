@@ -626,10 +626,14 @@ it("keeps the saved conversation across core processes", async () => {
   await run(at, async (_ledger, _bridge, host) => {
     const owner = createRetainedConversation(() => host.retainedConversation);
     await expect(owner.recover(null)).resolves.toBe(address);
-    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
-    expect(owner.view()).toBe("new");
+    await expect(removal(host)).resolves.toMatchObject(removed);
   });
 });
+
+// Go's removal of the record. The window has no command for it, so it is asked
+// of the core directly.
+const removal = (host: DesktopGoCore) => host.retainedConversation!.remove();
+const removed = { status: "done", value: { view: "new" } };
 
 // The record beside the ledger, and its owner over one core.
 const older = "https://chatgpt.com/c/12345678-abcd";
@@ -690,7 +694,10 @@ it("asks for a review after a core lost between a task and its record", async ()
     await owner.recover(null);
     expect(owner.view()).toBe("review_required");
     expect(fs.readFileSync(record)).toEqual(reviewed);
-    await expect(owner.remove()).resolves.toEqual({ dismissed: operationId });
+    await expect(removal(host)).resolves.toMatchObject({
+      status: "done",
+      value: { view: "new", dismissed: operationId },
+    });
   });
   expect(stored(sharedFile(at))).toMatchObject({
     operationId,
@@ -718,22 +725,12 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
     const reviewed = fs.readFileSync(record);
     // A record that others can read is not removed.
     fs.chmodSync(record, 0o644);
-    await expect(owner.remove()).resolves.toBeNull();
+    await expect(removal(host)).resolves.toMatchObject({ status: "unknown" });
     expect(fs.readFileSync(record)).toEqual(reviewed);
     expect(stored(sharedFile(at))).toMatchObject({
       operationId,
       phase: "delivery_acknowledged",
     });
-    // No task is admitted, no second reset leaves, an update is not let in
-    // and Quit does not confirm its saves.
-    expect(owner.view()).toBe("unavailable");
-    expect(owner.refusal()).toBe("CHATGPT_CONVERSATION_STATE_FAILED");
-    expect(owner.holds(owner.mark())).toBe(false);
-    await expect(owner.remove()).resolves.toBeNull();
-    await expect(owner.saved()).resolves.toBe(false);
-    await expect(
-      owner.seal(Date.now() + 5_000, Promise.resolve()),
-    ).rejects.toThrow("CHATGPT_CONVERSATION_STATE_FAILED");
   });
   fs.chmodSync(record, 0o600);
   await starts(at, async (ledger, _bridge, host) => {
@@ -742,8 +739,9 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
     await owner.recover(null);
     expect(owner.view()).toBe("review_required");
     // The dismissal of the refused reset stands: there is none to name.
-    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
-    expect(owner.view()).toBe("new");
+    const answer = await removal(host);
+    expect(answer).toMatchObject(removed);
+    expect(answer).not.toHaveProperty("value.dismissed");
   });
   expect(fs.existsSync(record)).toBe(false);
 }, 60_000);
@@ -761,8 +759,10 @@ it("names a finished result that removing the record dismissed", async () => {
     expect(done(await submit(host, operationId)).granted).toBe(true);
     const kept = done((await ends(ledger, host, operationId)).record);
     expect(kept).not.toBeNull();
-    await expect(owner.remove()).resolves.toEqual({ dismissed: operationId });
-    expect(owner.view()).toBe("new");
+    await expect(removal(host)).resolves.toMatchObject({
+      status: "done",
+      value: { view: "new", dismissed: operationId },
+    });
     expect(done(await ledger.read(null))?.phase).toBe("delivery_acknowledged");
   });
 }, 60_000);

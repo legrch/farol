@@ -296,7 +296,7 @@ describe("the desktop's side of the prepared task", () => {
     );
     const { ledger, cleanups, tasks } = make(go);
     ledger.stop();
-    tasks.drop(operationId);
+    void tasks.cancel(operationId, true);
     const settled = vi.fn();
     const settling = cleanups.settled().then(settled);
     await new Promise((resolve) => setTimeout(resolve, 10));

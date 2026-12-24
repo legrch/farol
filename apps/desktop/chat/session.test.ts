@@ -1,4 +1,3 @@
-import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import {
@@ -45,12 +44,6 @@ function build(
     route?: { currentConversationUrl: () => string | null } | null;
     readonly?: boolean;
     direct?: boolean;
-    window?: BrowserWindow | null;
-    env?: Record<string, string | undefined>;
-    dialog?: (
-      window: BrowserWindow,
-      options: OpenDialogOptions,
-    ) => Promise<{ canceled: boolean; filePaths: string[] }>;
   }> = {},
 ) {
   const events: string[] = [];
@@ -62,15 +55,9 @@ function build(
         : options.route,
     readonly: options.readonly ?? false,
     direct: options.direct ?? false,
-    window: options.window ?? null,
-    env: options.env ?? {},
   };
   const retain = vi.fn(
     options.retain ?? (() => Promise.resolve("retained" as const)),
-  );
-  const dialog = vi.fn(
-    options.dialog ??
-      (() => Promise.resolve({ canceled: true, filePaths: [] as string[] })),
   );
   const ports: ChatGptSessionPorts<Failure> = {
     retainedConversation: {
@@ -82,23 +69,17 @@ function build(
     chatGptRoute: () => state.route,
     goReadonlyConversation: () => (state.readonly ? {} : null),
     directChatStart: () => (state.direct ? {} : null),
-    window: () => state.window,
     activeDesktopIdentity: { chatGptPartition: "persist:farol-test" },
     buildIdentity: { buildId: "build-7" },
     configurationFailure: (error) => ({ failure: error }),
-    showOpenDialog: dialog,
-    env: state.env,
   };
   return {
     state,
     events,
-    dialog,
     retain,
     subject: createChatGptSession(ports),
   };
 }
-
-const ownerWindow = { id: "owner" } as unknown as BrowserWindow;
 
 describe("conversation state", () => {
   it("shows what Go last answered, read afresh at every call", () => {
@@ -301,124 +282,5 @@ describe("conversation retention", () => {
     const finish = finishing();
     await subject.retain("completed", finish);
     expect(finish).toHaveBeenCalledExactlyOnceWith(null);
-  });
-});
-
-describe("attachment selection", () => {
-  const e2e = (attachments: string | undefined) => ({
-    FAROL_E2E: "1",
-    FAROL_E2E_ATTACHMENTS: attachments,
-  });
-
-  it("takes one to four absolute paths from the e2e fixture, without a dialog", async () => {
-    for (const paths of [
-      ["/tmp/a.txt"],
-      ["/tmp/a.txt", "/tmp/b.png", "/tmp/c.pdf", "/tmp/d.md"],
-    ]) {
-      const { subject, dialog } = build({
-        env: e2e(JSON.stringify(paths)),
-        window: ownerWindow,
-      });
-      await expect(subject.selectedAttachmentPaths()).resolves.toEqual(paths);
-      expect(dialog).not.toHaveBeenCalled();
-    }
-  });
-
-  it.each([
-    ["missing", undefined],
-    ["not json", "{"],
-    ["not an array", '"/tmp/a.txt"'],
-    ["empty", "[]"],
-    ["five", JSON.stringify(["/a", "/b", "/c", "/d", "/e"])],
-    ["relative", JSON.stringify(["a.txt"])],
-    ["one relative of two", JSON.stringify(["/a.txt", "b.txt"])],
-    ["not strings", JSON.stringify([1])],
-  ])("refuses an e2e fixture that is %s", async (_label, attachments) => {
-    const { subject, dialog } = build({
-      env: e2e(attachments),
-      window: ownerWindow,
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("invalid");
-    expect(dialog).not.toHaveBeenCalled();
-  });
-
-  it("uses the dialog when the e2e flag is not exactly 1", async () => {
-    const { subject, dialog } = build({
-      env: { FAROL_E2E: "0", FAROL_E2E_ATTACHMENTS: '["/tmp/a.txt"]' },
-      window: ownerWindow,
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("cancelled");
-    expect(dialog).toHaveBeenCalledOnce();
-  });
-
-  it("refuses without a window and never opens a dialog", async () => {
-    const { subject, dialog } = build({ window: null });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("invalid");
-    expect(dialog).not.toHaveBeenCalled();
-  });
-
-  it("asks the owner's window with the fixed options", async () => {
-    const { subject, dialog } = build({
-      window: ownerWindow,
-      dialog: () =>
-        Promise.resolve({ canceled: false, filePaths: ["/Users/o/a.png"] }),
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toEqual([
-      "/Users/o/a.png",
-    ]);
-    expect(dialog).toHaveBeenCalledExactlyOnceWith(ownerWindow, {
-      title: "Choose up to four attachments",
-      buttonLabel: "Review Attachments",
-      properties: ["openFile", "multiSelections"],
-      filters: [
-        {
-          name: "Supported images and documents",
-          extensions: ["png", "jpg", "jpeg", "webp", "pdf", "txt", "md"],
-        },
-      ],
-      securityScopedBookmarks: false,
-    });
-  });
-
-  it("reports a cancelled dialog, even one that carries paths", async () => {
-    const { subject } = build({
-      window: ownerWindow,
-      dialog: () =>
-        Promise.resolve({ canceled: true, filePaths: ["/Users/o/a.png"] }),
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("cancelled");
-  });
-
-  it.each([
-    [0, "invalid"],
-    [5, "invalid"],
-  ] as const)("refuses %i chosen files", async (count, expected) => {
-    const { subject } = build({
-      window: ownerWindow,
-      dialog: () =>
-        Promise.resolve({
-          canceled: false,
-          filePaths: Array.from({ length: count }, (_, i) => `/f${i}`),
-        }),
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe(expected);
-  });
-
-  it("accepts four chosen files", async () => {
-    const files = ["/a", "/b", "/c", "/d"];
-    const { subject } = build({
-      window: ownerWindow,
-      dialog: () => Promise.resolve({ canceled: false, filePaths: files }),
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe(files);
-  });
-
-  it("reads the window and the environment afresh", async () => {
-    const { subject, state } = build({
-      dialog: () => Promise.resolve({ canceled: true, filePaths: [] }),
-    });
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("invalid");
-    state.window = ownerWindow;
-    await expect(subject.selectedAttachmentPaths()).resolves.toBe("cancelled");
   });
 });

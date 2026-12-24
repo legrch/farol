@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LedgerAnswer } from "../bridge/operation";
 import type { Empty } from "../bridge/wire";
-import type {
-  PendingChatGptAttachmentTask,
-  PendingChatGptReadonlyTask,
-} from "../configuration/chatgpt";
+import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { createReadonlyHost, type ReadonlyDiscard } from "./readonly";
 
 // The read-only and attachment pending-task helpers over scripted owners. The
@@ -31,40 +28,6 @@ function readonlyTask(
     ...extra,
   };
 }
-
-function attachmentTask(): PendingChatGptAttachmentTask {
-  return {
-    operationId: "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a12",
-    attachments: {
-      operationId: "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a12",
-      attachments: [
-        {
-          name: "a.png",
-          mimeType: "image/png",
-          bytes: 10,
-          sha256: "a".repeat(64),
-          stagedPath: "/staging/a.png",
-        },
-        {
-          name: "b.png",
-          mimeType: "image/png",
-          bytes: 32,
-          sha256: "b".repeat(64),
-          stagedPath: "/staging/b.png",
-        },
-      ],
-    },
-    expiresAt,
-    conversationMark: 0,
-  };
-}
-
-type Confirmation = Readonly<{
-  projection: () => {
-    confirmationId: string;
-    state: "observed" | "approved";
-  } | null;
-}>;
 
 const done = { status: "done" as const };
 const review = {
@@ -234,45 +197,6 @@ describe("chatGptReadonlyTaskPreview", () => {
     expect(live.chatGptReadonlyTaskPreview(pending).sendAvailable).toBe(false);
     profile = {};
     expect(live.chatGptReadonlyTaskPreview(pending).sendAvailable).toBe(true);
-  });
-});
-
-describe("chatGptAttachmentTaskPreview", () => {
-  it("lists each attachment without its staged path and totals the bytes", () => {
-    const { host } = build();
-    const pending = attachmentTask();
-    const preview = host.chatGptAttachmentTaskPreview(pending);
-    expect(preview).toEqual({
-      kind: "chatgpt.attachment-task-preview",
-      operationId: pending.operationId,
-      attachments: [
-        {
-          name: "a.png",
-          mimeType: "image/png",
-          bytes: 10,
-          sha256: "a".repeat(64),
-        },
-        {
-          name: "b.png",
-          mimeType: "image/png",
-          bytes: 32,
-          sha256: "b".repeat(64),
-        },
-      ],
-      totalBytes: 42,
-      expiresAt: "2026-11-24T10:00:00.000Z",
-    });
-    expect(JSON.stringify(preview)).not.toContain("/staging/");
-  });
-
-  it("totals nothing for an empty attachment list", () => {
-    const { host } = build();
-    const pending = attachmentTask();
-    const preview = host.chatGptAttachmentTaskPreview({
-      ...pending,
-      attachments: { ...pending.attachments, attachments: [] },
-    });
-    expect(preview).toMatchObject({ attachments: [], totalBytes: 0 });
   });
 });
 

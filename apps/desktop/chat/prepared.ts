@@ -101,8 +101,6 @@ export type PreparedTasks = Readonly<{
     operationId: string,
     keepRecord: boolean,
   ): Promise<LedgerAnswer<ChatTaskCancelled>>;
-  /** Cancels for Quit: a copy that stayed is what its closer reports. */
-  drop(operationId: string): void;
 }>;
 
 export function createPreparedTasks(
@@ -257,6 +255,5 @@ export function createPreparedTasks(
       return finished;
     },
     cancel,
-    drop: (operationId) => void cancel(operationId, true),
   };
 }

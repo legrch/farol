@@ -139,7 +139,6 @@ describe("ChatGPT read-only host wiring in main", () => {
     const text = flat(owner).replaceAll("( ", "(");
     for (const [name, parameter] of [
       ["chatGptReadonlyTaskPreview", "pending"],
-      ["chatGptAttachmentTaskPreview", "pending"],
       ["discardPreparedReadonlyTask", "pending"],
     ]) {
       const at = text.indexOf(` ${name}(${parameter}:`);
@@ -171,7 +170,6 @@ describe("ChatGPT read-only host wiring in main", () => {
     const { source, owner } = await factoryBody();
     for (const fragment of [
       "chatgpt.readonly-task-preview",
-      "chatgpt.attachment-task-preview",
       "readonlyTask.discard",
       "MAX_CHATGPT_CONTEXT_CHARACTERS",
     ])

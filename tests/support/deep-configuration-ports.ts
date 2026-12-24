@@ -32,7 +32,6 @@ const defaults: ConfigurationDeepPorts = {
   recoverableDeepTests: fn("recoverableDeepTests"),
   setRecoverableDeepTests: fn("setRecoverableDeepTests"),
   pendingChatGptReadonlyTask: fn("pendingChatGptReadonlyTask"),
-  pendingChatGptAttachmentTask: fn("pendingChatGptAttachmentTask"),
   recoverableChatGptTask: fn("recoverableChatGptTask"),
   connectorStartInFlight: fn("connectorStartInFlight"),
   summaryFenceRecovery: fn("summaryFenceRecovery"),

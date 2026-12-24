@@ -13,7 +13,6 @@ export type {
   ConfigurationChatgptPorts,
   DirectChatStart,
   GoReadonlyConversation,
-  PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,
 } from "./ports";
