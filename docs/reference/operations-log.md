@@ -82,15 +82,6 @@ and a change no waiting event depends on goes first. Where one with events must
 go, they are stored as `[unknown workspace]` and counted as rejected metadata;
 no entry is ever named by a change it did not follow.
 
-The MCP process alone then waits. An answer leaves for ChatGPT once the core
-answered for the rows of its call, so what left is in the log, and a Stop or a
-cancellation that came meanwhile still suppresses it. A log that takes nothing,
-or does not answer within the ten seconds of one call, is waited for no longer:
-the answer goes out and the loss is counted as below. A closing process that
-answers without an outcome does not wait; its flush takes the rows. The start of
-a call that changes nothing waits up to 50 ms for its end, so that both are one
-append; the start of a change is sent at once.
-
 The core answers a log call within ten seconds. Work that takes longer is
 answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls are
 not run and are answered `unavailable`/`handler_backpressure`, which a writer

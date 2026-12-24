@@ -93,16 +93,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     launch.challengeSha256,
   );
   // The same core owns the log; this process reads and writes none of it.
-  // A read's start waits this long for its end: one append for each, where
-  // there were two.
-  const operations = new OperationsStore(
-    () => client,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    50,
-  );
+  const operations = new OperationsStore(() => client);
   await operations.loadWorkspaceLabels();
   let effectOutcomeUnknown = false;
   const handle = serveStdio(
