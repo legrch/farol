@@ -135,7 +135,14 @@ describe("closed renderer destinations", () => {
     expect(dialog.textContent).toContain("Previous local results");
     expect(dialog.querySelector("textarea")).toBeNull();
     expect(dialog.querySelector("select")).toBeNull();
-    expect(h.f.api.configure).not.toHaveBeenCalled();
+    // Opening asks for the retained results and starts no check.
+    expect(
+      new Set(
+        vi
+          .mocked(h.f.api.configure)
+          .mock.calls.map(([command]) => command.kind),
+      ),
+    ).toEqual(new Set(["chatgpt.deep-test-status"]));
     await act(async () =>
       dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
     );
@@ -156,20 +163,32 @@ describe("closed renderer destinations", () => {
         .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
         .click(),
     );
-    await h.click("Previous check results");
     vi.mocked(h.f.api.configure).mockClear();
     h.reply(async () => {
       throw new Error("scripted lost status reply");
     });
-    await h.click("Review test results");
-    await h.click("Review test results");
-    expect(
+    const reads = () =>
       vi
         .mocked(h.f.api.configure)
         .mock.calls.filter(
           ([command]) => command.kind === "chatgpt.deep-test-status",
-        ),
-    ).toHaveLength(2);
+        ).length;
+    await h.click("Previous check results");
+    expect(h.host.textContent).toContain("Close this and open it again.");
+    const first = reads();
+    const sheet = h.host.querySelector(
+      'dialog[aria-label="Previous check results"]',
+    )!;
+    await act(async () =>
+      sheet.dispatchEvent(new Event("cancel", { cancelable: true })),
+    );
+    await act(async () =>
+      h.host
+        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
+        .click(),
+    );
+    await h.click("Previous check results");
+    expect(reads()).toBeGreaterThan(first);
   });
   it("dispatches one new Deep test only from the explicit run click", async () => {
     const h = await mount({
