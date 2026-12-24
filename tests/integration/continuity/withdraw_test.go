@@ -35,13 +35,36 @@ type flaky struct {
 	unreset bool
 	// ends, when set, is how the next send ends once its note is granted.
 	ends func() (client.PageAnswer, error)
-	ids  counted
+	// during runs once, when the running compaction reaches the point it names.
+	at     string
+	during func()
+	ids    counted
+}
+
+func (c *flaky) reached(point string) {
+	if during := c.during; during != nil && c.at == point {
+		c.during = nil
+		during()
+	}
+}
+
+func (c *flaky) PutAttempt(ctx context.Context, attempt session.Attempt) error {
+	err := c.chatgpt.PutAttempt(ctx, attempt)
+	if err == nil && attempt.Phase == session.Prepared {
+		c.reached("attempt stored")
+	}
+	return err
 }
 
 func (c *flaky) Send(ctx context.Context, ref client.PageRef, original session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
 	ends := c.ends
 	if ends == nil {
-		return c.chatgpt.Send(ctx, ref, original, note)
+		c.reached("before the press")
+		return c.chatgpt.Send(ctx, ref, original, func(turn client.PageTurn) error {
+			err := note(turn)
+			c.reached("the press granted")
+			return err
+		})
 	}
 	c.ends = nil
 	if err := note(client.PageTurn{URL: c.shown()}); err != nil {
@@ -87,7 +110,11 @@ func (c *flaky) Save(ctx context.Context, next session.Session, grant *session.G
 		c.save = nil
 		return errDisk
 	}
-	return c.chatgpt.Save(ctx, next, grant)
+	err := c.chatgpt.Save(ctx, next, grant)
+	if err == nil && next.Phase == session.CheckpointRequested && next.Operation.SummaryDispatch == session.NotObserved {
+		c.reached("request stored")
+	}
+	return err
 }
 
 func (c *flaky) Open(ctx context.Context, ref client.PageRef) (client.PageView, bool, error) {
