@@ -41,6 +41,23 @@ func openDiskWithCleanup(root string, cleanup nativeCleanup) (*disk, error) {
 	return openDiskWithin(context.Background(), root, cleanup)
 }
 
+// Await waits, as long as ctx waits for a predecessor, while another holds the
+// lock of the store below root, and takes nothing. A start asks it before it
+// holds a lock that a predecessor needs in order to end. It reports only a
+// holder that stays: whatever else is wrong is for the opening to say.
+func Await(ctx context.Context, root string) error {
+	fd, err := unix.Open(filepath.Join(root, lockName), unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil
+	}
+	err = descriptor.Flock(ctx, fd, unix.LOCK_EX)
+	_ = unix.Close(fd)
+	if descriptor.Held(err) {
+		return constructorError(refuse(err), ConstructorCleanupNotAcquired)
+	}
+	return nil
+}
+
 // openDiskWithin waits for the lock as long as ctx waits for a predecessor.
 func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*disk, error) {
 	if !absolute(root) {

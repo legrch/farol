@@ -21,3 +21,13 @@ func TestAWaitForAPredecessorEndsAtOneTime(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOnlyARefusalByAHolderNamesOne(t *testing.T) {
+	other := errors.New("broken")
+	if HeldBy(nil, "a") != nil || HeldBy(other, "a") != other {
+		t.Fatal("renamed")
+	}
+	if got := HeldBy(syscall.EWOULDBLOCK, "a"); !Held(got) || got.Error() != "a: "+syscall.EWOULDBLOCK.Error() {
+		t.Fatal(got)
+	}
+}

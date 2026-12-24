@@ -2,9 +2,9 @@ package container
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	"errors"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	connectionsvc "github.com/legrch/farol/modules/computer/app/services/connection"
@@ -15,6 +15,7 @@ import (
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
+	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
@@ -137,9 +138,24 @@ func (r *connectionOwners) factsMethods() map[string]desktop.Method {
 // start fifteen seconds.
 const predecessorPatience = 5 * time.Second
 
-// successor marks a start that may meet its predecessor's locks.
-func successor(ctx context.Context) context.Context {
-	return descriptor.AwaitPredecessor(ctx, time.Now().Add(predecessorPatience))
+// another is what a start says of a predecessor that stays.
+const another = "another Farol is running with this profile"
+
+// begin runs a start once its predecessor has let go of the store. A fresh
+// start holds the launch root alone while it runs, and the predecessor needs
+// that root to confirm its halt: waiting for the store while holding it would
+// have each wait for the other.
+func (r *nativeRuntime) begin(ctx context.Context, earlier memberdesktop.Earlier, start func(context.Context) error) error {
+	computer, _, err := r.profile.Roots()
+	if err != nil {
+		return err
+	}
+	ctx = descriptor.AwaitPredecessor(ctx, time.Now().Add(predecessorPatience))
+	err = accessrepo.Await(ctx, computer.Path)
+	if err != nil {
+		return descriptor.HeldBy(err, another)
+	}
+	return descriptor.HeldBy(r.launch.pipe.Begin(ctx, earlier, start), another)
 }
 
 // handOver gives up what a successor asks for, in the order it asks. It waits at
