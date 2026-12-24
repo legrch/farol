@@ -11,7 +11,7 @@ import {
   ingressNativePackages,
 } from "../../tooling/check-ingress-native.mjs";
 
-const [container, retirement, startup] = ingressNativePackages;
+const [container, ...others] = ingressNativePackages;
 const lines = (events) =>
   events.map((event) => JSON.stringify(event)).join("\n") + "\n";
 const test = (Package, Test, Action, Output) => [
@@ -19,11 +19,12 @@ const test = (Package, Test, Action, Output) => [
   { Action, Package, Test },
 ];
 const finished = (Package, Action = "pass") => [{ Action, Package }];
+const passed = (name) => [
+  ...test(name, "TestNativeChat", "pass"),
+  ...finished(name),
+];
 const passing = () => [
-  ...test(retirement, "TestNativeChat", "pass"),
-  ...finished(retirement),
-  ...test(startup, "TestNativeCustody", "pass"),
-  ...finished(startup),
+  ...others.flatMap(passed),
   ...test(container, "TestNativeStart", "pass"),
 ];
 
@@ -60,9 +61,9 @@ describe("the gated tests", () => {
       ...finished(container),
     ]);
     expect(ingressNativeCounts(output)).toMatchObject({
-      passed: 3,
+      passed: ingressNativePackages.length,
       skipped: 1,
-      packages: 3,
+      packages: ingressNativePackages.length,
     });
   });
 
@@ -83,11 +84,9 @@ describe("the gated tests", () => {
   });
 
   it("refuses a run in which a package or nothing ran", () => {
-    expect(() =>
-      ingressNativeCounts(
-        lines([...test(retirement, "TestA", "pass"), ...finished(retirement)]),
-      ),
-    ).toThrow("GO_TEST_REPORT_INCOMPLETE");
+    expect(() => ingressNativeCounts(lines(passed(others[0])))).toThrow(
+      "GO_TEST_REPORT_INCOMPLETE",
+    );
     expect(() =>
       ingressNativeCounts(
         lines(
@@ -107,10 +106,7 @@ describe("the gated tests", () => {
 
   it("does not let one package hide another that only skipped", () => {
     const output = lines([
-      ...test(retirement, "TestNativeChat", "pass"),
-      ...finished(retirement),
-      ...test(startup, "TestNativeCustody", "pass"),
-      ...finished(startup),
+      ...others.flatMap(passed),
       ...test(container, "TestShell", "skip", "a_test.go:1: macOS only\n"),
       ...finished(container),
     ]);
@@ -137,8 +133,8 @@ describe("the gated tests", () => {
 
   it("prints what the failed tests and builds said and nothing else", () => {
     const output = lines([
-      ...test(retirement, "TestGood", "pass", "quiet\n"),
-      ...test(retirement, "TestBad", "fail", "a_test.go:9: broke\n"),
+      ...test(others[0], "TestGood", "pass", "quiet\n"),
+      ...test(others[0], "TestBad", "fail", "a_test.go:9: broke\n"),
       {
         Action: "build-output",
         ImportPath: container,
