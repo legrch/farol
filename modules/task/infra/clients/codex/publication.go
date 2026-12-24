@@ -35,14 +35,7 @@ func Published(in *peer.TaskPublication) *AuthoritySnapshot {
 	return out
 }
 
-// WithRoute binds the host and private scratch of one current read. A bound
-// follow-up witness covers the whole selection, so it moves with them; any
-// other witness is left as it was for check to judge.
+// WithRoute binds the host and private scratch of one current read.
 func (s AuthoritySnapshot) WithRoute(hostID, scratch string) AuthoritySnapshot {
-	bound := s.Followup.Selection == s.Selection
-	s.Selection.Binding.HostID, s.Selection.ScratchRoot = hostID, scratch
-	if bound {
-		s.Followup.Selection = s.Selection
-	}
-	return s
+	return s.rebound(func(x *Selection) { x.Binding.HostID, x.ScratchRoot = hostID, scratch })
 }

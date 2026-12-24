@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt/output";
 import { ResponseRound, type RoundToolCall } from "./round";
 
@@ -185,5 +185,49 @@ describe("provider response round", () => {
     await expect(round.visible(visible("status", "x"))).rejects.toThrow(
       "FAROL_HOST_DELIVERY_LOST",
     );
+  });
+});
+
+describe("what the host is told while nothing else is written", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Codex 0.177.4 gives a stream up after `stream_idle_timeout_ms` without an
+  // event (120 s as process.ts sets it); a comment line is not an event.
+  it("keeps a silent stream alive with in-progress events until it ends", async () => {
+    vi.useFakeTimers();
+    const { response, round } = open();
+    await round.open();
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(events(response).slice(1)).toEqual(
+      Array(3).fill("response.in_progress"),
+    );
+    await round.delta("ok");
+    await round.completeFinal();
+    const written = response.frames.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(response.frames).toHaveLength(written);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops once the host is gone", async () => {
+    vi.useFakeTimers();
+    const { response, round } = open();
+    await round.open();
+    response.destroyed = true;
+    response.emit("close");
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(events(response)).toEqual(["response.created"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("says why a stream failed, not only its code", async () => {
+    const { response, round } = open();
+    await round.open();
+    await round.fail("FAROL_TURN_EXPIRED");
+    expect(response.frames.at(-1)?.data).toMatchObject({
+      response: {
+        error: { code: "FAROL_TURN_EXPIRED", message: "FAROL_TURN_EXPIRED" },
+      },
+    });
   });
 });

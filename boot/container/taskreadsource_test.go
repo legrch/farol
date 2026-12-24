@@ -93,10 +93,10 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	}}
 	// Use the existing profile factory seam and original concrete CPU client.
 	factory := p.f.profile.clients.New
-	p.f.profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	p.f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.factories.Add(1)
 		f.grant, f.dispatch = grant, dispatch
-		client, err := factory(s, q, grant, dispatch)
+		client, err := factory(selected, grant, dispatch)
 		f.client = client
 		return client, err
 	}
@@ -485,8 +485,8 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 	p := f.publication.f.profile
 	factory := p.clients.New
 	claimed, release := make(chan struct{}), make(chan struct{})
-	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		client, err := factory(s, q, grant, dispatch)
+	p.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		client, err := factory(selected, grant, dispatch)
 		close(claimed)
 		<-release // Test-only hold inside the otherwise inert production factory.
 		return client, err
@@ -532,8 +532,8 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
 	factory := p.clients.New
-	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		client, _ := factory(s, q, grant, dispatch)
+	p.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		client, _ := factory(selected, grant, dispatch)
 		return client, task.ErrUnknown
 	}
 	for i := 0; i < 2; i++ {
@@ -557,12 +557,12 @@ func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
 	factory := p.clients.New
-	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	p.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		// An invalid factory result must not escape or get orphaned when the
 		// existing reader constructor rejects its crossed immutable binding.
-		s.Binding.Effort = "low"
-		q.Selection = s
-		return factory(s, q, grant, dispatch)
+		selected.Selection.Binding.Effort = "low"
+		selected.Followup.Selection = selected.Selection
+		return factory(selected, grant, dispatch)
 	}
 	for i := 0; i < 2; i++ {
 		if r, err := p.SelectPublishedCodexRead(context.Background(), f.input); r != nil || err == nil {
@@ -620,9 +620,10 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 	b := &taskReadClosingBoundary{pipe: f.publication.f.task.pipe, started: make(chan struct{}), cancelled: make(chan struct{}), released: make(chan struct{}), process: &taskReadClosingProcess{}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.released) }) })
-	p.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	p.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		s := selected.Selection
 		f.factories.Add(1)
-		return codexclient.New(codexclient.Options{Selection: s, Followup: q, Boundary: b, Now: f.input.Now, Recheck: grant, RecheckDispatch: dispatch})
+		return codexclient.New(codexclient.Options{Selection: s, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: b, Now: f.input.Now, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	r := f.selectReader(t)
 	readCtx, stopRead := context.WithTimeout(context.Background(), 5*time.Second)

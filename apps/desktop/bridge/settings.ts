@@ -222,14 +222,19 @@ export class SettingsDocuments {
    * is made once: refused means nothing was done, unknown that it may have
    * been. An answer that carries the document shows it before the caller reads
    * the settings again. A query changes nothing and takes no operation ID.
-   * A late call outlives its time: its answer is unknown then, the core goes on,
-   * and the settings its answer brings are still shown.
+   * A call that outlives its time is lost alone: its answer is unknown then and
+   * the core goes on. The settings its answer brings are still shown, and `late`
+   * is told that answer.
    */
   async ask<A extends OwnerAnswer>(
     method: string,
     body: Json,
     shapes: Readonly<{ body: string; answer: string }>,
-    call: Readonly<{ effect: boolean; timeoutMs: number; late?: boolean }>,
+    call: Readonly<{
+      effect: boolean;
+      timeoutMs: number;
+      late?: (answer: A) => void;
+    }>,
   ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
@@ -241,18 +246,18 @@ export class SettingsDocuments {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         timeoutMs: call.timeoutMs,
-        ...(call.late
-          ? {
-              late: (outcome: Outcome) => {
-                if (
-                  this.answers(outcome, id, operationId) &&
-                  outcome.status === "ok" &&
-                  validate(shapes.answer, outcome.data)
-                )
-                  this.adopt((outcome.data as unknown as A).state!);
-              },
-            }
-          : {}),
+        late: (outcome: Outcome) => {
+          if (
+            !this.answers(outcome, id, operationId) ||
+            outcome.status !== "ok" ||
+            !validate(shapes.answer, outcome.data)
+          )
+            return;
+          const answer = outcome.data as unknown as A;
+          // The caller has its answer already, so the window is told here.
+          if (answer.state && this.adopt(answer.state)) this.announced?.();
+          call.late?.(answer);
+        },
       });
     } catch (error) {
       return {
@@ -321,13 +326,26 @@ export class SettingsDocuments {
   }
 
   // One read of the newest state after a sequence. It answers false once a
-  // retiring core is waited for no longer, and throws on anything else.
+  // retiring core is waited for no longer, and throws on anything else. What a
+  // read that outlived its time brings is still shown.
   private async next(after: string): Promise<boolean> {
     const id = randomUUID();
     const outcome = await this.client.request(
       "computer.settings.document.next",
       { after, deadlineMillis: String(Date.now() + waitMillis - 1000) },
-      { id, timeoutMs: waitMillis },
+      {
+        id,
+        timeoutMs: waitMillis,
+        late: (outcome) => {
+          if (
+            this.answers(outcome, id) &&
+            outcome.status === "ok" &&
+            validate("SettingsDocumentState", outcome.data) &&
+            this.adopt(outcome.data as unknown as SettingsDocumentState)
+          )
+            this.announced?.();
+        },
+      },
     );
     if (!this.answers(outcome, id))
       throw new BridgeError("unknown", "settings_document_crossed");
@@ -345,19 +363,24 @@ export class SettingsDocuments {
     return true;
   }
 
-  // A request the client never wrote, being busy or full, is asked again: the
-  // read is pure.
+  // A request the client never wrote, being busy or full, or one that was not
+  // answered in time, is asked again: the read is pure.
   private async wait(): Promise<void> {
+    // The newest wait that was written got no answer.
+    let unanswered = false;
     try {
       while (!this.stopRequested) {
         try {
-          if (!(await this.next(String(this.sequence)))) break;
+          const more = await this.next(String(this.sequence));
+          unanswered = false;
+          if (!more) break;
         } catch (error) {
-          if (!(error instanceof RequestNotSentError)) throw error;
+          if (error instanceof ReadExpiredError) unanswered = true;
+          else if (!(error instanceof RequestNotSentError)) throw error;
           await pause();
         }
       }
-      this.stateValue = "stopped";
+      this.stateValue = unanswered ? "unknown" : "stopped";
     } catch {
       // What was shown stays; the next answer or start shows what is saved.
       // Only the original wait's own answer is a clean end, also while

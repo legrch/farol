@@ -524,6 +524,17 @@ describe("normal Go host startup", () => {
     await host.close();
     expect(host.backendAvailable).toBe(false);
   });
+  it("tells how its own backend ended, also once it is closed", async () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onEnded = vi.fn(() => remove);
+    Object.assign(f.client, { onEnded });
+    const host = new DesktopGoCore(f.client, () => settings);
+    await host.close();
+    const listener = vi.fn();
+    expect(host.onEnded(listener)).toBe(remove);
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith(listener);
+  });
   it.each([
     { sourceDirty: true },
     { buildId: "1".repeat(64) },
@@ -1342,6 +1353,33 @@ it("starts a fresh session with the qualified mutation storage", async () => {
   expect(f.closeAndObserve).toHaveBeenCalledOnce();
   expect(host.limitedSession).toBe(false);
 });
+
+it.each([
+  ["fresh", { "core.fresh.close": 16000 }],
+  [
+    undefined,
+    { "core.retirement.prepare": 16000, "core.retirement.ack": 1000 },
+  ],
+] as const)(
+  "keeps each call of the close within Quit's budget (%s)",
+  async (startupPurpose, limits) => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const host = await startDesktopGoCore({
+      ...selection,
+      ...(startupPurpose
+        ? { startupPurpose, previousHostDrainConfirmed: false }
+        : {}),
+    });
+    const now = vi.spyOn(Date, "now").mockReturnValue(1760000000000);
+    await host.close();
+    now.mockRestore();
+    for (const [method, limit] of Object.entries(limits))
+      expect(
+        f.request.mock.calls.find(([name]) => name === method)?.[2],
+      ).toMatchObject({ deadlineAtMillis: 1760000000000 + limit });
+  },
+);
 
 it("waits for the quiesced Settings poll before closing the fresh child pipe", async () => {
   const f = transport();

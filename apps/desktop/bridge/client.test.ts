@@ -3,12 +3,15 @@ import { PassThrough, Writable } from "node:stream";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  behindSaveMillis,
   Client,
+  ReadExpiredError,
   spawnCore,
   type NativeCoreLaunch,
   type BackendLifecycleObservation,
 } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
+import type { Json, Request } from "./wire.ts";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
@@ -59,10 +62,473 @@ function fixture(closeOnEnd = true) {
   };
   return { child, handshake, native, profile };
 }
+// A connected client over a framed in-memory peer that answers the handshake
+// alone. It proves the client's rules, not what Go does.
+async function connected(release?: () => void) {
+  const child = Object.assign(new EventEmitter(), {
+    pid: 123,
+    exitCode: null,
+    signalCode: null,
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn(() => true),
+  });
+  const context = { profileId: "profile", backendGeneration: "backend" };
+  const sent: Request[] = [];
+  const reply = (
+    request: Request,
+    data: Json = {},
+    refusal?: Readonly<{ status: "unavailable"; code: string }>,
+  ) => {
+    const { operationId } = request.params;
+    child.stdout.write(
+      frame({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: {
+          ...(refusal ?? { status: "ok", data }),
+          requestId: request.id,
+          context,
+          ...(operationId === undefined ? {} : { operationId }),
+        },
+      }),
+    );
+  };
+  const decoder = new Decoder();
+  child.stdin.on("data", (bytes: Buffer) =>
+    decoder.push(bytes, (value) => {
+      const request = value as Request;
+      if (request.method !== "core.handshake") sent.push(request);
+      else
+        reply(request, {
+          protocolMajor: 1,
+          protocolMinor: 0,
+          buildId: "build",
+          ...context,
+          capabilities: [],
+          maxFrameBytes: 1048576,
+        });
+    }),
+  );
+  const client = new Client(
+    child as unknown as ChildProcessWithoutNullStreams,
+    true,
+    release,
+  );
+  await client.handshake(
+    {
+      protocolMajor: 1,
+      protocolMinor: 0,
+      buildId: "build",
+      profileId: "profile",
+    },
+    1000,
+  );
+  const asked = (method: string) =>
+    sent.filter((request) => request.method === method);
+  return { child, client, sent, reply, asked };
+}
+const failure = (work: Promise<unknown>) =>
+  work.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.useRealTimers();
+});
+
+describe("a read that is not answered in time", () => {
+  const read = "task.registry.read";
+  it("ends alone, and its late answer changes nothing", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const expired = failure(f.client.request(read, {}));
+    const second = failure(f.client.request(read, {}));
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    for (const lost of [await expired, await second])
+      expect(lost).toMatchObject({
+        state: "unknown",
+        code: "response_timeout",
+      });
+    // One question for both.
+    expect(f.asked("core.status")).toHaveLength(1);
+    const next = f.client.request(read, {}, { id: "next" });
+    for (const request of [...f.sent]) f.reply(request);
+    await expect(next).resolves.toMatchObject({ requestId: "next" });
+    await vi.advanceTimersByTimeAsync(2 * behindSaveMillis);
+    expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+    expect(f.client.lifecycleObservations).toEqual([]);
+    expect(f.asked(read)).toHaveLength(3);
+    // The question was answered, so the next lost read asks anew.
+    const later = failure(f.client.request(read, {}));
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    await later;
+    expect(f.asked("core.status")).toHaveLength(2);
+  });
+
+  it("waits out a save whatever less was asked, but not a host deadline", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const patient = f.client.request(read, {}, { timeoutMs: 5000 });
+    const bounded = failure(
+      f.client.request(read, {}, { deadlineAtMillis: Date.now() + 5000 }),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await bounded).toMatchObject({ code: "response_timeout" });
+    await vi.advanceTimersByTimeAsync(behindSaveMillis - 5001);
+    f.reply(f.sent[0]!);
+    await expect(patient).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it.each([
+    ["chat.operation.recover", 8000, 23000],
+    ["task.registry.edit", 8000, 23000],
+    ["computer.check.claim", 8000, 23000],
+    ["computer.settings.document.publish", 30000, 30000],
+  ])(
+    "waits for %s past the save before it, then loses it for good",
+    async (method, timeoutMs, limit) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const call = (operationId: string) =>
+        f.client.request(method, {}, { operationId, timeoutMs });
+      const slow = call("slow");
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      f.reply(f.asked(method)[0]!);
+      await expect(slow).resolves.toMatchObject({ operationId: "slow" });
+      const lost = failure(call("lost"));
+      await vi.advanceTimersByTimeAsync(limit);
+      expect(await lost).toMatchObject({
+        state: "unknown",
+        code: "response_timeout",
+      });
+      expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+      expect(f.asked(method)).toHaveLength(2);
+      expect(f.asked("core.status")).toHaveLength(0);
+    },
+  );
+
+  it("ends the client when the question is not answered either", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const received = vi.fn();
+    const expired = failure(f.client.request(read, {}, { late: received }));
+    // With a receiver the caller's own limit holds, here the ordinary 2 s.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis - 1);
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+    expect(f.client.lifecycleObservations).toMatchObject([
+      { event: "failure", phase: "active", code: "response_timeout" },
+    ]);
+    expect(f.asked("core.status")).toHaveLength(1);
+    expect(received).not.toHaveBeenCalled();
+  });
+
+  it("leaves the end to an effect that may still hold the engine", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const finish = () =>
+      f.client.request(
+        "chat.task.finish",
+        {},
+        { operationId: "effect", timeoutMs: 24_000 },
+      );
+    const observe = () =>
+      failure(
+        f.client.request(
+          "computer.tunnel.observe",
+          {},
+          { timeoutMs: 10_000, late: () => {} },
+        ),
+      );
+    const slow = finish();
+    const expired = observe();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
+    await vi.advanceTimersByTimeAsync(19_000);
+    f.reply(f.asked("chat.task.finish")[0]!);
+    await expect(slow).resolves.toMatchObject({ status: "ok" });
+    // The next question is one of its own, and an effect lost after it ends the
+    // client at its own time.
+    const lost = failure(finish());
+    void observe();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(f.asked("core.status")).toHaveLength(2);
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await lost).toMatchObject({ code: "response_timeout" });
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+  });
+
+  it("takes an answer to the question that a stall of this process held up", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const expired = failure(f.client.request(read, {}));
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    await expired;
+    vi.advanceTimersByTime(behindSaveMillis);
+    f.reply(f.asked("core.status")[0]!);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+  });
+
+  it("asks after a lost effect too, if its caller takes a late answer", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const received = vi.fn();
+    const expired = failure(
+      f.client.request(
+        "core.fresh.close",
+        {},
+        { id: "mine", operationId: "effect", late: received },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
+    expect(f.asked("core.status")).toHaveLength(1);
+    f.reply(f.asked("core.fresh.close")[0]!);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis - 1);
+    expect(received).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ requestId: "mine", operationId: "effect" }),
+    );
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+  });
+
+  it("shuts out only its own method when it is never answered", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const next = "computer.settings.document.next";
+    const wait = () =>
+      f.client.request(
+        next,
+        { after: "0", deadlineMillis: "1" },
+        { timeoutMs: 100, late: () => {} },
+      );
+    for (let index = 0; index < 16; index += 1) {
+      const expired = failure(wait());
+      await vi.advanceTimersByTimeAsync(101);
+      expect(await expired).toBeInstanceOf(ReadExpiredError);
+      f.reply(f.asked("core.status").at(-1)!);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await expect(wait()).rejects.toMatchObject({ code: "backpressure" });
+    const other = f.client.request(
+      "computer.connector.observe",
+      {},
+      { late: () => {} },
+    );
+    f.reply(f.asked("computer.connector.observe")[0]!);
+    await expect(other).resolves.toMatchObject({ status: "ok" });
+    f.reply(f.asked(next)[0]!, { sequence: "1", served: "none" });
+    await vi.advanceTimersByTimeAsync(0);
+    const admitted = wait();
+    f.reply(f.asked(next).at(-1)!, { sequence: "1", served: "none" });
+    await expect(admitted).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it("counts the calls that could still expire alone", async () => {
+    const f = await connected();
+    const reads = Array.from({ length: 16 }, () => f.client.request(read, {}));
+    await expect(f.client.request(read, {})).rejects.toMatchObject({
+      code: "backpressure",
+    });
+    expect(f.asked(read)).toHaveLength(16);
+    const other = f.client.request("task.registry.steps", {});
+    for (const request of [...f.sent]) f.reply(request);
+    await Promise.all([...reads, other]);
+    const next = f.client.request(read, {});
+    f.reply(f.sent.at(-1)!);
+    await expect(next).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it.each(["its timer ran", "its timer was held up"])(
+    "still takes a quiet answer to a poll with a receiver after %s",
+    async (order) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const next = "computer.settings.document.next";
+      const late = vi.fn();
+      const waited = f.client.request(
+        next,
+        { after: "0", deadlineMillis: "1" },
+        { timeoutMs: 100, late },
+      );
+      if (order === "its timer ran") vi.advanceTimersByTime(100);
+      else vi.setSystemTime(Date.now() + 100);
+      const quiet = {
+        status: "unavailable",
+        code: "settings_document_quiet",
+      } as const;
+      f.reply(f.asked(next)[0]!, {}, quiet);
+      await expect(waited).resolves.toMatchObject(quiet);
+      expect(late).not.toHaveBeenCalled();
+      expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+    },
+  );
+
+  it("is asked after even while the pipe takes nothing else", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const write = f.child.stdin.write.bind(f.child.stdin);
+    vi.spyOn(f.child.stdin, "write").mockImplementation(((bytes: Buffer) => {
+      write(bytes);
+      return false;
+    }) as typeof write);
+    const expired = failure(f.client.request(read, {}));
+    await expect(f.client.request(read, {})).rejects.toMatchObject({
+      code: "backpressure",
+    });
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    await expired;
+    expect(f.asked("core.status")).toHaveLength(1);
+  });
+});
+
+describe("the end of the child", () => {
+  it("tells a crash once with its exit, after the launch was let go", async () => {
+    const release = vi.fn();
+    const f = await connected(release);
+    const ended = vi.fn(() => expect(release).toHaveBeenCalledTimes(1));
+    f.client.onEnded(ended);
+    f.child.emit("close", null, "SIGSEGV");
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1));
+    expect(ended).toHaveBeenCalledWith({
+      phase: "active",
+      terminal: { exitCode: null, signal: "SIGSEGV", forced: false },
+    });
+    expect(ended).toHaveReturned();
+    await f.client.close();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing after a timeout until the exit is seen", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const ended = vi.fn();
+    f.client.onEnded(ended);
+    const lost = failure(
+      f.client.request(
+        "core.fresh.close",
+        {},
+        { operationId: "effect", deadlineAtMillis: Date.now() + 2000 },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await lost).toMatchObject({ code: "response_timeout" });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+    // A later close by Farol does not make this end one it asked for.
+    const closing = f.client.close();
+    expect(ended).not.toHaveBeenCalled();
+    f.child.emit("close", null, "SIGKILL");
+    await closing;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      phase: "active",
+      terminal: { exitCode: null, signal: "SIGKILL", forced: true },
+    });
+  });
+
+  it("tells the end Farol asked for as closing", async () => {
+    const f = await connected();
+    const ended = vi.fn();
+    f.client.onEnded(ended);
+    f.child.stdin.once("finish", () => f.child.emit("close", 0, null));
+    await f.client.close();
+    await vi.waitFor(() =>
+      expect(ended).toHaveBeenCalledExactlyOnceWith({
+        phase: "closing",
+        terminal: { exitCode: 0, signal: null, forced: false },
+      }),
+    );
+  });
+
+  it("claims no exit it did not see, and tells one that comes late", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const ended = vi.fn();
+    const removed = vi.fn();
+    f.client.onEnded(() => {
+      throw new Error("a listener's own failure");
+    });
+    f.client.onEnded(ended);
+    f.client.onEnded(removed)();
+    // An exit code alone is no exit that was seen.
+    Object.assign(f.child, { exitCode: 0 });
+    f.child.stdout.write(Buffer.alloc(4));
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended.mock.calls).toEqual([
+      [{ phase: "active", terminal: "unobserved" }],
+    ]);
+    f.child.emit("close", 0, null);
+    await vi.advanceTimersByTimeAsync(10000);
+    const seen = {
+      phase: "active",
+      terminal: { exitCode: 0, signal: null, forced: false },
+    };
+    expect(ended.mock.calls.slice(1)).toEqual([[seen]]);
+    expect(removed).not.toHaveBeenCalled();
+    const after = vi.fn();
+    f.client.onEnded(after);
+    expect(after).toHaveBeenCalledExactlyOnceWith(seen);
+  });
+});
+
+describe("what the launch held at the end of the child", () => {
+  it("is let go before an exit is told that came after the cleanup gave up", async () => {
+    vi.useFakeTimers();
+    const release = vi.fn();
+    const f = await connected(release);
+    const told: unknown[] = [];
+    f.client.onEnded(({ terminal }) =>
+      told.push([terminal, release.mock.calls.length]),
+    );
+    f.child.stdout.write(Buffer.alloc(4));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(told).toEqual([["unobserved", 0]]);
+    f.child.emit("close", null, "SIGKILL");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told.slice(1)).toEqual([
+      [{ exitCode: null, signal: "SIGKILL", forced: true }, 1],
+    ]);
+    await expect(f.client.close()).rejects.toMatchObject({
+      code: "backend_cleanup_unconfirmed",
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["in time", 0],
+    ["late", 6000],
+  ])(
+    "keeps the end unobserved when it cannot be let go after an exit %s",
+    async (_name, exitAtMillis) => {
+      vi.useFakeTimers();
+      const f = await connected(() => {
+        throw new Error("the profile is still held");
+      });
+      const ended = vi.fn();
+      f.client.onEnded(ended);
+      f.child.stdout.write(Buffer.alloc(4));
+      await vi.advanceTimersByTimeAsync(exitAtMillis);
+      f.child.emit("close", 0, null);
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(ended.mock.calls).toEqual([
+        [{ phase: "active", terminal: "unobserved" }],
+      ]);
+    },
+  );
 });
 
 describe("inherited Shell startup metadata", () => {
@@ -354,7 +820,7 @@ describe("native backend launch binding", () => {
     const closing = expect(client.closeAndObserve()).rejects.toMatchObject({
       code: "backend_cleanup_unconfirmed",
     });
-    await vi.advanceTimersByTimeAsync(2001);
+    await vi.advanceTimersByTimeAsync(6001);
     await closing;
     expect(
       diagnostic.mock.calls.map(([value]) => [
@@ -492,7 +958,9 @@ describe("native backend launch binding", () => {
       native,
     );
     const closing = client.closeAndObserve();
-    await vi.advanceTimersByTimeAsync(1001);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
     child.emit("close", 0, null);
     expect(await closing).toEqual({ exitCode: 0, signal: null, forced: true });
@@ -512,7 +980,7 @@ describe("native backend launch binding", () => {
     const closing = expect(client.closeAndObserve()).rejects.toMatchObject({
       code: "backend_cleanup_unconfirmed",
     });
-    await vi.advanceTimersByTimeAsync(2001);
+    await vi.advanceTimersByTimeAsync(6001);
     await closing;
     child.emit("close", 0, null);
     await expect(client.closeAndObserve()).rejects.toMatchObject({
@@ -642,7 +1110,7 @@ describe("native backend launch binding", () => {
     const closing = expect(client.close()).rejects.toMatchObject({
       code: "backend_cleanup_unconfirmed",
     });
-    await vi.advanceTimersByTimeAsync(2001);
+    await vi.advanceTimersByTimeAsync(6001);
     await closing;
     expect(client.cleanupState).toBe("unknown");
     expect(profile.close).not.toHaveBeenCalled();

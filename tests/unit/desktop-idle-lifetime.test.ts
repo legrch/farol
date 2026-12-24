@@ -147,7 +147,7 @@ it.each([settingsWait, "chat.browser.next"])(
   },
 );
 
-it.each([settingsWait, "chat.browser.next", "core.status"])(
+it.each([settingsWait, "chat.browser.next", "core.fresh.close"])(
   "still fences a missing original %s response without resending",
   async (method) => {
     const f = await peer([method]);
@@ -155,8 +155,13 @@ it.each([settingsWait, "chat.browser.next", "core.status"])(
     try {
       const original = f.client.request(
         method,
-        method !== "core.status" ? waitBody(method, Date.now() + 90) : {},
-        { timeoutMs: 100 },
+        method !== "core.fresh.close" ? waitBody(method, Date.now() + 90) : {},
+        {
+          timeoutMs: 100,
+          ...(method === "core.fresh.close"
+            ? { operationId: "effect", deadlineAtMillis: Date.now() + 100 }
+            : {}),
+        },
       );
       const rejected = expect(original).rejects.toMatchObject({
         state: "unknown",
