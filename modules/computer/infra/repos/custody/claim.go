@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 var (
@@ -32,7 +33,7 @@ func OpenClaims(root string) (*Claims, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errClaimRoot
 	}
-	return &Claims{root: filepath.Clean(root), synced: syncDirectory}, nil
+	return &Claims{root: filepath.Clean(root), synced: durable.Directory}, nil
 }
 
 func (c *Claims) target(challengeSHA256 string) (string, error) {
@@ -79,14 +80,7 @@ func (c *Claims) Claim(challengeSHA256 string, record []byte) error {
 	case err != nil:
 		return fmt.Errorf("%w: %w", repo.ClaimAbsent, err)
 	}
-	_, err = file.Write(record)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closed := file.Close(); err == nil {
-		err = closed
-	}
-	if err != nil {
+	if err := durable.Write(file, record, file.Sync); err != nil {
 		return err
 	}
 	return c.synced(c.root)

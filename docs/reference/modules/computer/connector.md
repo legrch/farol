@@ -806,6 +806,11 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
+A call that expires on the MCP side ends the whole connection, and with it every
+tool. A call with no shorter rule of its own therefore waits 18 seconds: the
+15-second execution lease under which the core answers it, and a margin
+(`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`).
+
 - `computer.member.join`, with the digest of the launch file, is its first call.
   Until it is answered every other call of the connection is refused, and a
   second join is refused. The core then holds the shared lifetime lock for it.

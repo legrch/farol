@@ -911,7 +911,7 @@ it("accepts one slow catalogue after 2s using its bounded explicit socket deadli
     ),
   ).toHaveLength(1);
 
-  // Other socket methods retain the original 2s deadline and terminal fence.
+  // A call with no deadline of its own gets the same budget and terminal fence.
   const ordinary = f.client.request(
     "computer.workspace.list",
     {},
@@ -920,7 +920,7 @@ it("accepts one slow catalogue after 2s using its bounded explicit socket deadli
   const rejected = expect(ordinary).rejects.toMatchObject(
     error("unknown", "response_timeout"),
   );
-  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.advanceTimersByTimeAsync(18_000);
   await rejected;
   expect(f.socket.destroyed).toBe(true);
   expect(f.factory).toHaveBeenCalledTimes(1);
@@ -964,6 +964,42 @@ it("terminates an unanswered catalogue at its finite 18s deadline without replay
     f.client.request("computer.workspace.catalogue", {}),
   ).rejects.toMatchObject(error("unavailable", "connector_unavailable"));
   expect(f.factory).toHaveBeenCalledTimes(1);
+});
+
+it("waits for Go's whole execution lease before it gives a search up", async () => {
+  // The tools pass no deadline of their own: the stream's is what they get.
+  const f = await ready();
+  const selected = {
+    ownerId: "owner",
+    sessionId: "session",
+    taskId: "task",
+    taskEpoch: "1",
+    participantId: "participant",
+    turnId: "turn",
+    generation: "1",
+    callId: "long-search",
+    workspaceId: "workspace",
+    relativePath: ".",
+    pattern: "needle",
+  };
+  const pending = new ComputerBridge(f.client).search(selected, {
+    requestId: "long-search",
+    context,
+  });
+  const sent = requestAt(f.socket);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(f.socket.destroyed).toBe(false);
+  const { pattern: _, ...named } = selected;
+  f.socket.receive(
+    response(sent.id, {
+      ...named,
+      pattern: "needle",
+      matches: [],
+      resultLimited: false,
+      scanLimited: true,
+    }),
+  );
+  await expect(pending).resolves.toMatchObject({ status: "ok" });
 });
 
 it("rejects operation IDs, invalid IDs/deadlines/body and oversized frames before writing", async () => {
