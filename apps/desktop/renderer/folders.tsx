@@ -269,6 +269,13 @@ export function Folders(props: PageProps) {
   }
   const paused =
     adding || folderFlow.busy || folderFlow.access.requiresReadback();
+  // Each row says why it is paused; with no row the add button has to.
+  const blocked =
+    settings.computer.workspaces.length === 0 &&
+    !adding &&
+    !engineDown(snapshot.engine)
+      ? actions.computerPauseReason
+      : null;
   const commandsReady =
     settings.computer.commands === "workspace" &&
     settings.computer.filePolicy === "approved-roots-v1" &&
@@ -421,10 +428,16 @@ export function Folders(props: PageProps) {
           settings.computer.workspaces.length === 0 ? "primary" : "subtle"
         }
         disabled={paused || !actions.allowed("computer.choose-workspace")}
+        aria-describedby={blocked ? "workspace-add-blocked" : undefined}
         onClick={() => void choose()}
       >
         {adding ? "Checking workspace…" : "+ Add workspace"}
       </button>
+      {blocked && (
+        <p className="description" id="workspace-add-blocked">
+          {blocked}
+        </p>
+      )}
       <p className="description">
         Commands lets ChatGPT run Git, tests and builds in approved workspaces,
         including Git history, hooks and your Git configuration. ChatGPT manages

@@ -197,4 +197,14 @@ describe("what is said without sight", () => {
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(described(name)).toContain("Enter 1–64 letters");
   });
+
+  it("says why no workspace can be added", async () => {
+    const h = await mount({ step: "folders", value: settings() });
+    await h.renderSetup({ ...h.c.getSnapshot(), status: "stale" }, h.c);
+    const add = named(h.host, "+ Add workspace");
+    expect(add.disabled).toBe(true);
+    expect(described(add)).toBe(
+      "Farol could not read the current status. Refresh it before continuing.",
+    );
+  });
 });
