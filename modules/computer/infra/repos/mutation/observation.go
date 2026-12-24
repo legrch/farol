@@ -9,7 +9,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -29,12 +33,44 @@ type nativeSettledObservation struct {
 	ctx         context.Context // optional cancellation for borrowed fresh inspection
 }
 
-// recordWitness is what a streaming observation remembers of a record whose
-// descriptor it has already closed: the stable stat and the digest of its bytes.
-type recordWitness struct {
-	stat    unix.Stat_t
-	digest  [sha256.Size]byte
-	checked bool
+// listingBatch is how many names a listing hands over at once, and so how many
+// records of a streaming observation are in memory together.
+const listingBatch = 256
+
+// maxReaders bounds the records that are read and decoded at once.
+const maxReaders = 8
+
+// recordReader decodes one record on its own and returns what is left to count.
+type recordReader func(key string, raw []byte) recordStep
+
+// recordStamp is what a streaming observation keeps of a record once its bytes
+// were read: enough to see that the name still holds the same unchanged file.
+type recordStamp struct {
+	dev, ino, size uint64
+	mtime, ctime   unix.Timespec
+	// sum is kept of a record that had changed just before it was read: the
+	// file system could stamp a later change of it with the same times.
+	sum       *[sha256.Size]byte
+	confirmed bool
+}
+
+// stampMargin is how long before its read a record must have changed for its
+// times alone to show a later change: many ticks of the clock that stamps files.
+const stampMargin = 100 * time.Millisecond
+
+func stampOf(s unix.Stat_t) recordStamp {
+	return recordStamp{dev: uint64(s.Dev), ino: uint64(s.Ino), size: uint64(s.Size), mtime: s.Mtim, ctime: s.Ctim}
+}
+
+// stampRead is the stamp of bytes whose reading began at read. A time that is
+// not older than the margin, also one in the future, keeps their digest.
+func stampRead(s unix.Stat_t, raw []byte, read time.Time) recordStamp {
+	stamp, horizon := stampOf(s), read.Add(-stampMargin)
+	if !time.Unix(s.Mtim.Unix()).Before(horizon) || !time.Unix(s.Ctim.Unix()).Before(horizon) {
+		sum := sha256.Sum256(raw)
+		stamp.sum = &sum
+	}
+	return stamp
 }
 
 func inspectSettledExisting(ctx context.Context, root Root, expected [settledRecordCount]ExpectedSettledRecord, visit func(SettledInspection) error) (*SettledInspection, error) {
@@ -235,10 +271,22 @@ func (o *nativeSettledObservation) metadata() SettledInspection {
 }
 
 // each lists the namespace in batches and calls visit once per record name.
-// Nothing about the listing is retained, and only the directory descriptor stays
-// open, so the count of records is bounded by neither memory nor descriptors.
-// Any name that is not a canonical record key refuses.
 func (o *nativeSettledObservation) each(visit func(name string) error) error {
+	return o.listing(func(names []string) error {
+		for _, name := range names {
+			if err := visit(name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// listing lists the namespace in batches and calls visit with each. Nothing
+// about the listing is retained, and only the directory descriptor stays open,
+// so the count of records is bounded by neither memory nor descriptors. Any name
+// that is not a canonical record key refuses.
+func (o *nativeSettledObservation) listing(visit func(names []string) error) error {
 	if o.check() != nil {
 		return unavailable()
 	}
@@ -258,15 +306,15 @@ func (o *nativeSettledObservation) each(visit func(name string) error) error {
 	return o.check()
 }
 
-// walk reads names in batches through read until its end and calls visit for
-// each. A failed read outranks every name in the batch it returned, so an
+// walk reads names in batches through read until its end and calls visit with
+// each batch. A failed read outranks every name in the batch it returned, so an
 // invalid name cannot mask a failed directory read.
-func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit func(name string) error) error {
+func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit func(names []string) error) error {
 	for {
 		if o.ctx != nil && o.ctx.Err() != nil {
 			return unavailable()
 		}
-		batch, readErr := read(256)
+		batch, readErr := read(listingBatch)
 		if readErr != nil && readErr != io.EOF {
 			return unavailable()
 		}
@@ -274,9 +322,9 @@ func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit 
 			if !validKey(name) {
 				return settledRefusal()
 			}
-			if err := visit(name); err != nil {
-				return err
-			}
+		}
+		if err := visit(batch); err != nil {
+			return err
 		}
 		switch {
 		case readErr == io.EOF:
@@ -287,38 +335,61 @@ func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit 
 	}
 }
 
-// load opens one record, reads and verifies it exactly as read does, and closes
-// the descriptor again. It returns the bytes and the stat they were read under.
+// load opens one record and reads it whole, once: a private regular file that is
+// the same, unchanged, before and after the read and still under its name. It
+// closes the descriptor again. It does not check the store: listing does that
+// before and after it lists, not around each batch, and the records are reached
+// through the pinned directory.
 func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error) {
+	var none unix.Stat_t
 	fd, err := unix.Openat(o.d.dir, key, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, unix.Stat_t{}, unavailable()
+		return nil, none, unavailable()
 	}
-	f := settledFile{key: key, file: os.NewFile(uintptr(fd), key)}
-	f.initial, err = descriptor.Stat(fd)
+	file := os.NewFile(uintptr(fd), key)
+	o.observe(key)
+	before, err := descriptor.Stat(fd)
 	var raw []byte
-	if err == nil {
-		raw, err = o.read(f)
+	var after, named unix.Stat_t
+	if err == nil && descriptor.Private(before, unix.S_IFREG, 0600, o.d.root.OwnerUID) && before.Size >= 1 && before.Size <= maxRecordBytes {
+		// One byte more than the size, so that a file that grew does not end.
+		raw = make([]byte, before.Size+1)
+		n, readErr := file.ReadAt(raw, 0)
+		after, err = descriptor.Stat(fd)
+		if readErr != io.EOF || n != int(before.Size) {
+			raw = nil
+		} else {
+			raw = raw[:n]
+		}
 	}
-	if closeErr := f.file.Close(); closeErr != nil || err != nil {
-		return nil, unix.Stat_t{}, unavailable()
+	nameErr := unix.Fstatat(o.d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW)
+	if closeErr := file.Close(); closeErr != nil || err != nil || nameErr != nil || raw == nil || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) {
+		return nil, none, unavailable()
 	}
-	return raw, f.initial, nil
+	return raw, before, nil
 }
 
-// stream hands every record to visit, one at a time, with at most one record
-// descriptor open. It returns a witness per record for restream.
+func (o *nativeSettledObservation) observe(key string) {
+	if o.d.opened != nil {
+		o.d.opened(key)
+	}
+}
+
+// stream hands every record to visit, one at a time and in the order of the
+// listing. It returns a stamp per record for confirm.
 //
 // Error precedence is the one the hold-everything inspection had. A names-only
 // listing runs first and refuses a name that is not a record key before any
 // record is opened. Then a record that cannot be observed (unavailable) outranks
 // a record that fails qualification, so visit is not called again after its
 // first error but the remaining records are still read.
-func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordWitness, error) {
+func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {
 	if err := o.streamNames(); err != nil {
 		return nil, err
 	}
-	return o.streamRecords(visit, nil)
+	return o.streamRecords(func(key string, raw []byte) recordStep {
+		return func() error { return visit(key, raw) }
+	}, nil)
 }
 
 // streamNames is the names-only listing: it refuses a name that is not a record
@@ -327,24 +398,44 @@ func (o *nativeSettledObservation) streamNames() error {
 	return o.each(func(string) error { return nil })
 }
 
-// streamRecords is the record pass of stream. late, when set, is an error the
-// caller could only learn after the names pass (an invalid selection); it ranks
-// with a qualification error, below an unobservable record, and is returned even
-// when there is no record to visit.
-func (o *nativeSettledObservation) streamRecords(visit func(key string, raw []byte) error, late error) (map[string]recordWitness, error) {
-	witnesses := make(map[string]recordWitness)
+// streamRecords is the record pass of stream. read runs for several records at
+// once and only looks at its own; the step it returns runs alone, in the order
+// of the listing. late, when set, is an error the caller could only learn after
+// the names pass (an invalid selection); it ranks with a qualification error,
+// below an unobservable record, and is returned even when there is no record.
+//
+// At most one batch of records is in memory, and one descriptor per reader is
+// open.
+func (o *nativeSettledObservation) streamRecords(read recordReader, late error) (map[string]recordStamp, error) {
+	stamps := make(map[string]recordStamp)
 	visitErr := late
-	err := o.each(func(key string) error {
-		if _, duplicate := witnesses[key]; duplicate {
-			return settledRefusal()
+	var steps [listingBatch]recordStep
+	var found [listingBatch]recordStamp
+	err := o.listing(func(names []string) error {
+		failed := o.together(len(names), func(n int) error {
+			began := time.Now()
+			raw, stat, err := o.load(names[n])
+			if err != nil {
+				return err
+			}
+			found[n], steps[n] = stampRead(stat, raw, began), read(names[n], raw)
+			return nil
+		})
+		if failed != nil {
+			return failed
 		}
-		raw, initial, err := o.load(key)
-		if err != nil {
-			return err
-		}
-		witnesses[key] = recordWitness{stat: initial, digest: sha256.Sum256(raw)}
-		if visitErr == nil {
-			visitErr = visit(key, raw)
+		for n, key := range names {
+			if o.ctx != nil && o.ctx.Err() != nil {
+				return unavailable()
+			}
+			if _, duplicate := stamps[key]; duplicate {
+				return settledRefusal()
+			}
+			stamps[key] = found[n]
+			if visitErr == nil {
+				visitErr = steps[n]()
+			}
+			steps[n] = nil
 		}
 		return nil
 	})
@@ -354,45 +445,91 @@ func (o *nativeSettledObservation) streamRecords(visit func(key string, raw []by
 	if visitErr != nil {
 		return nil, visitErr
 	}
-	return witnesses, nil
+	return stamps, nil
 }
 
-// restream repeats stream's observation and requires the same namespace, the
-// same stat and the same bytes for every record. A final stat of every name
-// catches a record changed after its own second read.
-func (o *nativeSettledObservation) restream(witnesses map[string]recordWitness) error {
-	remaining := len(witnesses)
-	err := o.each(func(key string) error {
-		w, ok := witnesses[key]
-		if !ok || w.checked {
-			return unavailable()
+// together runs do for 0 to count-1 on a few readers and returns the error of
+// the lowest one that failed.
+func (o *nativeSettledObservation) together(count int, do func(int) error) error {
+	errs := make([]error, count)
+	var next atomic.Int64
+	var readers sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), maxReaders, count) {
+		readers.Go(func() {
+			for n := int(next.Add(1)) - 1; n < count; n = int(next.Add(1)) - 1 {
+				if o.ctx != nil && o.ctx.Err() != nil {
+					errs[n] = unavailable()
+					continue
+				}
+				errs[n] = do(n)
+			}
+		})
+	}
+	readers.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
 		}
-		raw, initial, err := o.load(key)
-		if err != nil || !descriptor.Stable(w.stat, initial) || sha256.Sum256(raw) != w.digest {
-			return unavailable()
+	}
+	return nil
+}
+
+// confirm lists the namespace once more and requires the same names, each still
+// the unchanged file it was read as. A writer that ignores the lock is seen by
+// that. Only a record whose times could hide a change is read again.
+func (o *nativeSettledObservation) confirm(stamps map[string]recordStamp) error {
+	left := len(stamps)
+	err := o.listing(func(names []string) error {
+		// The stamps are only looked at while the readers run.
+		failed := o.together(len(names), func(n int) error {
+			stamp, ok := stamps[names[n]]
+			if !ok {
+				return unavailable()
+			}
+			if stamp.sum != nil {
+				_, err := o.again(names[n], stamp)
+				return err
+			}
+			var named unix.Stat_t
+			if unix.Fstatat(o.d.dir, names[n], &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !o.unchanged(stamp, named) {
+				return unavailable()
+			}
+			return nil
+		})
+		if failed != nil {
+			return failed
 		}
-		w.checked = true
-		witnesses[key] = w
-		remaining--
+		for _, key := range names {
+			stamp := stamps[key]
+			if stamp.confirmed {
+				return unavailable()
+			}
+			stamp.confirmed = true
+			stamps[key] = stamp
+			left--
+		}
 		return nil
 	})
-	if err != nil || remaining != 0 {
+	if err != nil || left != 0 {
 		return unavailable()
 	}
-	return o.sweep(witnesses)
+	return o.check()
 }
 
-// sweep stats every name once more and requires the stat each record had when
-// it was first read.
-func (o *nativeSettledObservation) sweep(witnesses map[string]recordWitness) error {
-	for key, w := range witnesses {
-		if o.ctx != nil && o.ctx.Err() != nil {
-			return unavailable()
-		}
-		var named unix.Stat_t
-		if unix.Fstatat(o.d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(w.stat, named) {
-			return unavailable()
-		}
+// again reads a record once more: the same unchanged file and, where its times
+// could hide a change, the same bytes.
+func (o *nativeSettledObservation) again(key string, stamp recordStamp) ([]byte, error) {
+	raw, stat, err := o.load(key)
+	if err != nil || !o.unchanged(stamp, stat) || stamp.sum != nil && sha256.Sum256(raw) != *stamp.sum {
+		return nil, unavailable()
 	}
-	return o.check()
+	return raw, nil
+}
+
+// unchanged reports whether named is still the private file the stamp was taken
+// of.
+func (o *nativeSettledObservation) unchanged(stamp recordStamp, named unix.Stat_t) bool {
+	now := stampOf(named)
+	now.sum, now.confirmed = stamp.sum, stamp.confirmed
+	return now == stamp && descriptor.Private(named, unix.S_IFREG, 0600, o.d.root.OwnerUID)
 }

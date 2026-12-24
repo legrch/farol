@@ -3,9 +3,11 @@
 // whole sequence to its recorded end. Every answer is done, refused (nothing was
 // sent or written) or unknown, which also covers a start that failed after it
 // had an effect: the code says how it ended. Nothing is retried by itself.
-// One refusal writes: an automatic start over a released stop first saves the
-// stop of a runtime that an earlier run left saved as running. That sends
-// nothing, and the start is still one that never ran.
+// Two refusals come after a write. An automatic start over a released stop first
+// saves the stop of a runtime that an earlier run left saved as running: that
+// sends nothing, and the start is still one that never ran. A recovery refused
+// for the starts made lately has already stopped the lost connector and recorded
+// that: only its new start is not sent.
 //
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited
@@ -87,11 +89,16 @@ type Evidence struct {
 
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
-	Status   Status
-	Code     string
+	Status Status
+	Code   string
+	// RetryAt is set on a start refused for the number made lately: when one is
+	// admitted again.
+	RetryAt  time.Time
 	Document *document.Object
 	Attempt  *Attempt
 	Evidence *Evidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
 	// Begun is how many starts and recoveries had been begun at this answer of a
 	// start or a Stop. StopCommand.Since takes it.
 	Begun uint64
@@ -110,6 +117,9 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
+	// Held reports that a client, or what it started, holds the client's lock.
+	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
+	Held func() bool
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
@@ -132,14 +142,20 @@ type Service struct {
 	mu gate
 	// running is the start or recovery under way and stop the ordinary Stop.
 	// begun counts the attempts of the first; acted is the count of the latest
-	// that sent or wrote something. waited is the count of a launch's or another
-	// resume's start that only waited for an earlier client, until it is taken.
+	// that sent or wrote something. waited is the count of a resume's start or a
+	// recovery that only waited for an earlier client, until it is taken.
 	running              *underway
 	stop                 *stopping
 	begun, acted, waited uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
+	// spent is the session which a start left open over a client that is gone.
+	// Only the attempt under way reads and writes it.
+	spent connector.Binding
+	// gaveUp says that the last lost connector was not started again, having
+	// been lost too often. A start or a Stop asked since speaks for itself.
+	gaveUp bool
 	// abandoned says that the pipe to the desktop ended, with or without a Quit
 	// before it.
 	abandoned bool
@@ -211,6 +227,7 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	own, cancel := context.WithCancel(ctx)
 	run := &underway{cancel: cancel, done: make(chan struct{})}
 	s.running = run
+	s.gaveUp = false
 	s.begun++
 	begun := &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}
 	return begun, func() {
@@ -249,6 +266,12 @@ func (s *Service) recovering() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil && s.running.recovers && s.stop == nil
+}
+
+func (s *Service) keepsStopping() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.gaveUp
 }
 
 func (s *Service) lose() {

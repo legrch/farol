@@ -99,7 +99,9 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 		WorkspaceID: w.WorkspaceID, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
 		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: moment(s.deps.Now()),
 	})
-	if recorded.Status != Done {
+	// A save with a code says what of it could not be recorded, which the owner
+	// is told over the folder's own refusal.
+	if recorded.Status != Done || recorded.Code != "" {
 		return &CheckResult{passed(recorded)}, nil
 	}
 	if code != "" {

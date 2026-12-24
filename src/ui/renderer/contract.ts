@@ -170,6 +170,8 @@ export type Intent = Readonly<{
     operationId: string;
     outcome: "known" | "unknown";
   }>;
+  /** When a start refused for the number made lately is admitted again. */
+  retryAtMillis?: string;
 }>;
 export type ActivityEntry = Readonly<{
   /** Current host writer still owns this exact lifecycle; not durable proof. */

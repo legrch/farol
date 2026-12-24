@@ -22,6 +22,8 @@ type hostSessions struct {
 	verify *session.VerifyOriginalCloseResult
 	// onClose runs inside Close, before it answers.
 	onClose func(session.CloseCommand) error
+	// limit answers OpenLimit where a test has something to say of it.
+	limit func(context.Context) (*session.OpenLimitResult, error)
 }
 
 func (s *hostSessions) Open(_ context.Context, cmd session.OpenCommand) (*session.OpenResult, error) {
@@ -32,8 +34,18 @@ func (s *hostSessions) Open(_ context.Context, cmd session.OpenCommand) (*sessio
 	return s.open, nil
 }
 
-func (s *hostSessions) OpenLimit(context.Context, session.OpenLimitQuery) (*session.OpenLimitResult, error) {
+func (s *hostSessions) OpenLimit(ctx context.Context, _ session.OpenLimitQuery) (*session.OpenLimitResult, error) {
+	if s.limit != nil {
+		return s.limit(ctx)
+	}
 	return &session.OpenLimitResult{}, nil
+}
+func (s *hostSessions) Settle(_ context.Context, cmd session.SettleCommand) (*session.SettleResult, error) {
+	s.got = append(s.got, cmd)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &session.SettleResult{}, nil
 }
 func (s *hostSessions) Close(_ context.Context, cmd session.CloseCommand) (*session.CloseResult, error) {
 	s.got = append(s.got, cmd)

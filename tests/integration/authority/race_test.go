@@ -74,7 +74,7 @@ func (r *racing) Binding() (connector.Binding, bool) {
 	}
 	return *r.binding, true
 }
-func (r *racing) LimitReached(context.Context) bool { return false }
+func (r *racing) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (r *racing) Last() connector.Session {
 	binding, open := r.Binding()
 	return connector.Session{Binding: binding, Open: open}
@@ -208,7 +208,8 @@ type approval struct {
 	withdrawn, published int
 }
 
-func (*approval) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (*approval) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (*approval) Hold(context.Context) error { return nil }
 func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	a.withdrawn++
 	if a.withdrawing != nil {

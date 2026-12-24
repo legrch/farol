@@ -58,6 +58,9 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 			original, exists = held.Attempt(operation)
 			switch {
 			case !exists:
+			case held.Entry(operation).Rested && held.Failure(operation) != nil:
+				// Refused before the engine: the journal has nothing of it.
+				err = held.Failure(operation)
 			case held.Entry(operation).Earlier:
 				// The journal's record answers, as for a cold owner.
 				repeat = true

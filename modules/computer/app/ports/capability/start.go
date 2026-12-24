@@ -71,8 +71,9 @@ type StartRevision struct {
 }
 
 // CodeStartLimit refuses a start for the number of them made lately: time alone
-// helps. It is no rule's answer of domain/connector, whose codes replay what the
-// desktop answered.
+// helps. A recovery it refuses has already stopped and recorded the lost
+// connector: only the new start is not sent. It is no rule's answer of
+// domain/connector, whose codes replay what the desktop answered.
 const CodeStartLimit = "CONNECTOR_START_LIMIT"
 
 // StartLifecycle is the owner of the processes that execute Computer calls. A
@@ -122,6 +123,9 @@ type SessionClosure struct {
 type CloseOrder struct {
 	Ended              connector.SessionEnd
 	OriginalStopParent string
+	// ClientGone: the members have left and the tunnel's client is proven
+	// gone, so nothing reads the endpoint's files again.
+	ClientGone bool
 }
 
 // StartSession is the connector session of the Go backend.
@@ -130,8 +134,9 @@ type StartSession interface {
 	// other error may have published.
 	Open(context.Context, OpenRequest) (Opened, error)
 	// LimitReached reports that an Open would be refused for the number made
-	// already: nothing is stopped or written for a start then.
-	LimitReached(context.Context) bool
+	// already, and when one is admitted again: nothing is stopped or written for
+	// a start then.
+	LimitReached(context.Context) (reopens time.Time, reached bool)
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
 	// Last is the open session or the last one closed, from memory.

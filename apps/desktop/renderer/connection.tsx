@@ -13,8 +13,12 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
-import { retainedSetupIntents, useSettingsFeedback } from "./intents";
-import { Command, type PageProps } from "./page";
+import {
+  actionFeedback,
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "./intents";
+import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
 export function Connection(props: PageProps) {
@@ -393,7 +397,19 @@ function ConnectMac({
   );
 }
 function SignInStep({ snapshot, facade, actions }: PageProps) {
+  const opened = snapshot.intents["settings:chatgpt.open-browser:"];
   const signIn = signInPresentation(snapshot);
+  const order = (id: string) => snapshot.setupCheckOrder?.[id] ?? 0;
+  const later = snapshot.intents["settings:chatgpt.open-sign-in:"];
+  // An opening refused is old news once ChatGPT was reached since.
+  const refused =
+    opened?.state === "refused" &&
+    !opened.cancelled &&
+    !signIn.signedIn &&
+    !signIn.pending &&
+    !(later?.state === "applied" && order(later.id) > order(opened.id))
+      ? opened
+      : null;
   const verified = setupStepCheck(
     snapshot,
     "signin",
@@ -428,6 +444,16 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
                 ? "Open ChatGPT"
                 : "Sign in"}
           </Command>
+          {/* The step's gate reads checks and sign-ins, not this opening. */}
+          {refused && (
+            <GateNotice
+              facade={facade}
+              failures={[`${refused.id}#${order(refused.id)}`]}
+              className="description"
+            >
+              {actionFeedback(refused)}
+            </GateNotice>
+          )}
         </>
       )}
     </section>

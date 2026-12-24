@@ -217,7 +217,12 @@ describe("Setup Connect this Mac page", () => {
     expect(h.gate().querySelector("strong")?.textContent).toBe(
       "Connection needs attention",
     );
-    expect(h.gate().textContent).not.toContain("This Mac is connected");
+    expect(h.gate().querySelector("p")?.textContent).toBe(
+      "The connection is saved, but Farol cannot confirm that it is live. The current connection is unavailable.",
+    );
+    expect(h.host.textContent).not.toContain("This Mac is connected");
+    expect(h.host.textContent).not.toContain("Ready to continue");
+    expect(h.button("Refresh status")).toBeTruthy();
     expect(h.button("Continue")!.disabled).toBe(false);
   });
 
@@ -445,7 +450,7 @@ describe("Setup Connect this Mac page", () => {
       "This step needs attention",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "Connection could not be checked. Review this step before continuing.",
+      "The connection helper stopped or did not become ready. Try Connect again; if it keeps failing, restart Farol.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(hint(h.host)).toBeUndefined();

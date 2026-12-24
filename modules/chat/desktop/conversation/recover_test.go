@@ -28,6 +28,15 @@ type shelf struct {
 
 func (s *shelf) Load(context.Context) (*conversation.Record, error) { return s.record, s.err }
 
+func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
+	s.record, s.err = nil, nil
+	return s.answer
+}
+
+func (s *shelf) Untold(context.Context) (bool, error) { return false, nil }
+
+func (s *shelf) Told(context.Context) repo.SavedConversationWrite { return s.answer }
+
 func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
 	s.record = &record
 	return s.answer
@@ -108,8 +117,14 @@ func TestRecoverAnswersTheViewAndTheAddress(t *testing.T) {
 	if status != "ok" || data != `{"view":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
 		t.Error(status, data)
 	}
-	status, code, _ = ask(t, savedMethods(t, &shelf{err: repo.ErrSavedConversationCorrupt}), "recover", `{}`)
+	stuck := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationRefused}
+	status, code, _ = ask(t, savedMethods(t, stuck), "recover", `{}`)
 	if status != "refused" || code != "CHATGPT_CONVERSATION_STATE_CORRUPT" {
 		t.Error(status, code)
+	}
+	damaged := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationWritten}
+	status, _, data = ask(t, savedMethods(t, damaged), "recover", `{}`)
+	if status != "ok" || data != `{"view":"new","continuity":"not_observed","setAside":true}` {
+		t.Error(status, data)
 	}
 }

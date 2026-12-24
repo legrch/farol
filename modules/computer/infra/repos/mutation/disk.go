@@ -29,6 +29,8 @@ type disk struct {
 	root         Root
 	dir, lock    int
 	lockIdentity unix.Stat_t
+	// opened is a private test seam that counts the records a start opens.
+	opened func(key string)
 }
 
 func (d *disk) add(parent int, name string) error {

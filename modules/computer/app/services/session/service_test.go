@@ -46,6 +46,10 @@ type rootDouble struct {
 	claimErr    error
 	resumable   bool
 	withdrawErr error
+	// onWithdraw is what a revocation does to the journal.
+	onWithdraw func()
+	// hangs: a revocation ends only with its context.
+	hangs bool
 }
 
 func (r *rootDouble) Claim(operation string) error {
@@ -54,8 +58,17 @@ func (r *rootDouble) Claim(operation string) error {
 }
 func (r *rootDouble) DetachRenewal(a parts) { r.calls.add("detach %s", a.name) }
 func (r *rootDouble) Resumable() bool       { return r.resumable }
-func (r *rootDouble) WithdrawConnector(_ context.Context, id string) error {
+func (r *rootDouble) WithdrawConnector(ctx context.Context, id string) error {
 	r.calls.add("withdraw retained %s", id)
+	if r.hangs {
+		<-ctx.Done()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if r.onWithdraw != nil {
+		r.onWithdraw()
+	}
 	return r.withdrawErr
 }
 
@@ -67,13 +80,19 @@ type transportDouble struct {
 	calls    *calls
 	endpoint connector.Endpoint
 	closeErr error
+	// onClose is what happens while a Close is awaited.
+	onClose func()
 }
 
 func (t *transportDouble) Endpoint() connector.Endpoint { return t.endpoint }
 func (t *transportDouble) Close(context.Context) error {
 	t.calls.add("transport close")
+	if t.onClose != nil {
+		t.onClose()
+	}
 	return t.closeErr
 }
+func (t *transportDouble) Retire() { t.calls.add("transport retire") }
 func (t *transportDouble) PublishLaunch(context.Context, []byte) (string, string, error) {
 	return "", "", errUnavailable
 }

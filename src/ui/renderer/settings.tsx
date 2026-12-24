@@ -434,6 +434,9 @@ export function Settings({
     gate?.state === "success" &&
     connectionPresentation(snapshot, retainedSetupIntents(facade, snapshot))
       .transportNeedsAttention;
+  const stepAction = notLive
+    ? ({ kind: "refresh", label: "Refresh status" } as const)
+    : gate?.action;
   // On the overview the step's panel is mounted and hidden.
   const hidden = snapshot.destination.setupStep !== setupStep;
   // The folder change whose reason nothing else on the page says.
@@ -486,38 +489,42 @@ export function Settings({
               <strong>
                 {notLive
                   ? connectionWords["needs-attention"]
-                  : gate.state === "success"
-                    ? setupStep === "signin"
-                      ? "✓ Sign-in checked"
-                      : "Ready to continue"
-                    : gate.state === "pending"
-                      ? "Checking…"
-                      : gate.state === "unknown" && gate.action
-                        ? "Check the last result"
-                        : gate.state === "refused"
-                          ? "This step needs attention"
-                          : "Your next step"}
+                  : gate.state === "success" &&
+                      (gate.actionError || refusedChange)
+                    ? // The saved step still passes; an action over it did not.
+                      "An action was refused"
+                    : gate.state === "success"
+                      ? setupStep === "signin"
+                        ? "✓ Sign-in checked"
+                        : "Ready to continue"
+                      : gate.state === "pending"
+                        ? "Checking…"
+                        : gate.state === "unknown" && gate.action
+                          ? "Check the last result"
+                          : gate.state === "refused"
+                            ? "This step needs attention"
+                            : "Your next step"}
               </strong>
               <p id="setup-gate-cause">
                 {notLive
-                  ? "The connection is saved, but Farol cannot confirm that it is live."
+                  ? `The connection is saved, but Farol cannot confirm that it is live. ${snapshot.connectionStatus?.detail ?? ""}`
                   : gate.cause}
               </p>
-              {gate.action && (
+              {stepAction && (
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => {
-                    if (gate.action?.kind === "refresh") void actions.refresh();
-                    else if (gate.action?.kind === "chatgpt") openChatGpt();
+                    if (stepAction.kind === "refresh") void actions.refresh();
+                    else if (stepAction.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
-                        destination: gate.action?.destination ?? "setup-guide",
+                        destination: stepAction.destination ?? "setup-guide",
                       });
                   }}
                 >
-                  {gate.action.label}
+                  {stepAction.label}
                 </button>
               )}
             </GateNotice>

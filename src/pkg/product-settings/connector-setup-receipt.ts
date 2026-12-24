@@ -6,7 +6,9 @@ export const connectorSetupCodes = [
   "SETTINGS_READ_FAILED",
   "SETTINGS_NOT_SAVED",
   "SETTINGS_NOT_SAVED_KEY_SAVED",
+  "SETTINGS_SAVED_ACCESS_UNPROVEN",
   "AUTHORITY_CHANGE_IN_PROGRESS",
+  "AUTHORITY_STOP_UNFINISHED",
   "CONNECTOR_ALREADY_RUNNING",
   "CONNECTOR_STOP_REQUIRED",
   "CONNECTOR_STOP_UNCONFIRMED",
@@ -21,6 +23,7 @@ export const connectorSetupCodes = [
   "CONNECTOR_DOCTOR_FAILED",
   "CONNECTOR_START_FAILED",
   "CONNECTOR_START_LIMIT",
+  "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
   "CONNECTOR_RUNTIME_UNREACHABLE",
   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   "COMPUTER_FENCE_UNHELD",
@@ -74,7 +77,7 @@ export type ConnectorSetupReceipt = Readonly<{
 }>;
 
 const codes = new Set<string>(connectorSetupCodes);
-const uncertainCodes = new Set<ConnectorSetupCode>([
+export const uncertainCodes = new Set<ConnectorSetupCode>([
   "SETTINGS_WRITE_FAILED",
   "CONNECTOR_STOP_UNCONFIRMED",
   "CONNECTOR_EARLIER_CLIENT_ENDING",

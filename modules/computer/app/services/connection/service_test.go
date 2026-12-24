@@ -52,6 +52,8 @@ type world struct {
 	resumeHeld bool
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
+	// haltTaken says that a Stop has taken the two.
+	haltTaken bool
 	// withheld counts the Stops that let no check begin.
 	withheld int
 	run      string
@@ -161,7 +163,12 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 	default:
 		s.note("stop")
 	}
-	if s.halting != nil {
+	s.mu.Lock()
+	waits := s.halting != nil && !s.haltTaken
+	s.haltTaken = true
+	s.mu.Unlock()
+	// Only the first of two Stops waits.
+	if waits {
 		close(s.halting)
 		<-s.halted
 	}

@@ -318,6 +318,27 @@ func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
 	})
 }
 
+// The update's Stop answers after the owner's which joined it: the debt stays
+// the owner's.
+func TestAnUpdatesLateAnswerKeepsTheOwnersDebt(t *testing.T) {
+	w := held(func(w *world) { w.halting, w.halted = make(chan struct{}), make(chan struct{}) })
+	s := serve(t, w)
+	halting, updated := w.halting, make(chan struct{})
+	go func() {
+		defer close(updated)
+		_, _ = s.Stop(context.Background(), StopCommand{By: Update})
+	}()
+	<-halting
+	stopBy(t, s, Owner)
+	close(w.halted)
+	<-updated
+	w.set(func() { w.earlier = false })
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
+}
+
 // An attempt under way at the question may yet do nothing: the Stop stays owed.
 func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 	w := held(func(w *world) {
@@ -384,4 +405,50 @@ func TestAStartOfFarolsOwnThatMetAnEarlierClientIsSettled(t *testing.T) {
 	w.set(func() { w.waited, w.stop = 7, capability.ConnectionAnswer{Status: Done} })
 	stopBy(t, s, Owner)
 	w.stays(t, len(w.noted()))
+}
+
+// A recovery that met the client is taken up with its check, and is owed the
+// same settling.
+func TestARecoveryThatMetAnEarlierClientIsSettled(t *testing.T) {
+	w := held(func(w *world) { w.document, w.earlier = unknownRuntime(), false })
+	s := serve(t, w)
+	w.set(func() { w.waited = 7 })
+	if _, err := s.Signal(context.Background(), SignalCommand{Event: Network}); err != nil {
+		t.Fatal(err)
+	}
+	w.reports <- nil
+	says(t, s, connector.EarlierClosing)
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, "lock", "resume stop", "stop again owner=false since=7", "settle", "resume stopped")
+}
+
+// Quit records the owner's Stop that is still owed where its own halt is
+// confirmed: the client is gone by then. Otherwise it records nothing.
+func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
+	done := capability.ConnectionAnswer{Status: Done}
+	waits := capability.ConnectionAnswer{Status: Unknown, Code: client.TunnelEarlierClient, Begun: 7}
+	for name, one := range map[string]struct {
+		by      Stopper
+		quit    capability.ConnectionAnswer
+		records bool
+	}{
+		"the owner's, closed by then": {Owner, done, true},
+		"the owner's, still held":     {Owner, waits, false},
+		"an update's":                 {Update, done, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := held(func(w *world) { w.document = unknownRuntime() })
+			s := serve(t, w)
+			stopBy(t, s, one.by)
+			w.set(func() { w.stop = one.quit })
+			from := len(w.noted())
+			stopBy(t, s, Quit)
+			asked := w.since(from)
+			if slices.Contains(asked, "settle") != one.records || slices.Contains(asked, "receipt") != one.records {
+				t.Fatal(asked)
+			}
+		})
+	}
 }

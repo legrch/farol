@@ -14,10 +14,14 @@ import {
 } from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
+  everyStepRefusal,
   setupStepCheck,
+  heldSaid,
   setupProves,
   unknownOwner,
 } from "./setup-gate";
+import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
+import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
@@ -210,7 +214,11 @@ export function Home({ snapshot, facade }: Props) {
         !(
           checklist.completed &&
           computer.localConnectionCurrent &&
-          item.step === "attachment"
+          (item.step === "attachment" ||
+            // The connection's own card says what the server answers it.
+            (item.step === "connection" &&
+              item.liveState === "needed" &&
+              connection.transportNeedsAttention))
         ),
     );
   const working =
@@ -359,7 +367,7 @@ export function Home({ snapshot, facade }: Props) {
   const progress =
     !down &&
     !snapshot.independentSession &&
-    (passing || checkingFolders || connection.restoring);
+    (passing || connection.restoring || checkingFolders);
   const [progressTitle, progressDetail] = updating
     ? ["Restarting to update…", "Your saved setup stays in place."]
     : restoring
@@ -410,12 +418,15 @@ export function Home({ snapshot, facade }: Props) {
           ? `Connection check finished at ${new Date().toLocaleTimeString()}.`
           : result.state === "unknown"
             ? "The check has no confirmed result. Review Unresolved actions."
-            : "The check could not finish. Review Setup.",
+            : (everyStepRefusal(result) ??
+              writtenRefusal(result) ??
+              "The check could not finish. Review Setup."),
       );
     } finally {
       setChecking(false);
     }
   }
+  const held = heldSaid(snapshot);
   const [connecting, setConnecting] = useState(false);
   // The one step where Farol will not connect by itself: a repair of what was
   // saved. A step that cannot be taken here opens the page that says why.
@@ -447,6 +458,18 @@ export function Home({ snapshot, facade }: Props) {
   return (
     <div className="home-candidate" data-home-view="overview">
       <h1>Home</h1>
+      {held ? (
+        <section
+          className="home-status-card home-health-warning"
+          role="status"
+          aria-label="Access change not recorded"
+        >
+          <div>
+            <h2>Restart Farol</h2>
+            <p>{held}</p>
+          </div>
+        </section>
+      ) : null}
       {snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
@@ -491,7 +514,7 @@ export function Home({ snapshot, facade }: Props) {
           }
           appChecking={appChecking}
           checking={checking}
-          waits={connection.restoring}
+          waits={connection.restoring && !updating && !restoring}
           facade={facade}
         />
       ) : !down && problem && !checking && !snapshot.independentSession ? (
@@ -512,14 +535,9 @@ export function Home({ snapshot, facade }: Props) {
         >
           <div>
             <h2>
-              {connection.notConnected ? (
-                "Not connected"
-              ) : (
-                <>
-                  {connection.connected ? "Connected" : "Setup complete"}
-                  {` · ${problemNames[problem]} needs attention`}
-                </>
-              )}
+              {connection.notConnected
+                ? "Not connected"
+                : `${connection.connected ? "Connected" : "Setup complete"} · ${problemNames[problem]} needs attention`}
             </h2>
             <p>
               {connection.notConnected ? (
@@ -828,11 +846,14 @@ export function Home({ snapshot, facade }: Props) {
                     <small>
                       {ping
                         ? pingRefusalText(intent.code)
-                        : keySaved
-                          ? "The key is saved, but Farol did not connect."
-                          : action
+                        : (everyStepRefusal(intent) ??
+                          (keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : null) ??
+                          connectorRefusal(intent.code) ??
+                          (action
                             ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
-                            : "Review setup before trying again"}
+                            : "Review setup before trying again"))}
                     </small>
                   </span>
                   <span className="home-link">Review</span>
