@@ -1167,9 +1167,32 @@ const noClientId = (root: string) =>
       delete variant.properties.clientId;
   });
 
-/** A follow-up host that also takes a client message ID and gives it back. */
+const noItemOrder = async (root: string) => {
+  await changeSchema(root, "v2/ThreadItemsListParams.json", (schema) => {
+    delete schema.properties.sortDirection;
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    delete schema.definitions.ThreadItemsListParams.properties.sortDirection;
+  });
+};
+
+/**
+ * A follow-up host that also takes a client message ID, gives it back and lists
+ * a turn's items oldest first.
+ */
 async function messageSchemaRoot(): Promise<string> {
   const root = await followupSchemaRoot();
+  await changeSchema(root, "v2/ThreadItemsListParams.json", (schema) => {
+    schema.properties.sortDirection = nullableRef("SortDirection");
+    schema.definitions = {
+      ...schema.definitions,
+      SortDirection: { type: "string", enum: ["asc", "desc"] },
+    };
+  });
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    schema.definitions.ThreadItemsListParams.properties.sortDirection =
+      nullableRef("SortDirection");
+  });
   await changeSchema(root, "v2/TurnStartParams.json", (schema) => {
     schema.properties.clientUserMessageId = optional("string");
   });
@@ -1215,6 +1238,7 @@ describe("independent lost-start message schema witness", () => {
     ["neither field", [noClientMessageId, noClientId]],
     ["a turn start that takes no client message ID", [noClientMessageId]],
     ["a user message that gives none back", [noClientId]],
+    ["an item list that takes no order", [noItemOrder]],
   ])(
     "keeps handoff and follow-up and refuses only itself for %s",
     async (_name, without) => {
