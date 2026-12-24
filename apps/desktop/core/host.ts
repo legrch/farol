@@ -1,6 +1,7 @@
 import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { unlessAbandoned } from "../bridge/abandon.ts";
 import { AttestedCore } from "../bridge/attested.ts";
 import {
   desktopCoreExpectation,
@@ -120,6 +121,8 @@ export type DesktopCoreSelection = Readonly<{
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   onQualificationObservation?: QualificationObserver;
+  /** Fires when the start is no longer wanted; see StartAbandoned. */
+  abandon?: AbortSignal | undefined;
 }>;
 
 // The rejection a cleanup gives for an engine whose exit was observed and was
@@ -761,21 +764,27 @@ export async function startDesktopGoCore(
     selection.compiledResources !== undefined &&
     selection.compiledResources !== null
   )
-    await verifyCoreResources(
-      selection.artifactRoot,
-      selection.compiledResources,
-      expected,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    await unlessAbandoned(
+      verifyCoreResources(
+        selection.artifactRoot,
+        selection.compiledResources,
+        expected,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
   let shellBundle: Awaited<ReturnType<typeof attestShellRuntime>> | undefined;
   if (shell) {
     const appRoot = shellAppRoot(selection.artifactRoot);
-    shellBundle = await attestShellRuntime(
-      appRoot,
-      shell.support,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    shellBundle = await unlessAbandoned(
+      attestShellRuntime(
+        appRoot,
+        shell.support,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
     if (shellBundle.path !== appRoot)
       throw new BridgeError("refused", "shell_host_layout_mismatch");
@@ -844,6 +853,7 @@ export async function startDesktopGoCore(
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }
         : {}),
+      ...(selection.abandon ? { abandon: selection.abandon } : {}),
     });
   } catch (error) {
     if (!handedToClient && !released) {

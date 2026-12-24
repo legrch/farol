@@ -492,6 +492,20 @@ PID, uint64 counters and sequences use canonical decimal strings (0..18446744073
 
 K0 events admit only `changed` and `gap`, binding context, stream and decimal sequence. Authoritative snapshot events are unsupported until the owning module defines the complete snapshot/acknowledgement contract; a generic payload cannot clear staleness. The client rejects old incarnations/regressions and marks gaps stale; an event cannot change its trusted incarnation. A throwing event observer is unsubscribed; remaining observers and frame parsing continue without changing transport or pending outcomes. No event-producing business service is enabled in K0. Authoritative resnapshot/retention, cancellation, durable operation binding and delivery acknowledgement remain module-owned integration work.
 
+## Quit while the engine starts
+
+A start can take long: a large store, a volume that answers late, a predecessor
+that still holds the store. Quit ends it instead of waiting it out. While the
+desktop checks its own resources nothing was written and nothing was spawned, so
+the start ends at once ([`abandon.ts`](../apps/desktop/bridge/abandon.ts)). A
+spawned engine that has not answered the handshake is sent SIGTERM, which the
+engine does not handle: it ends where it is. Nothing was asked of it, and what
+its start had written the next start finishes or removes, as after any kill,
+also on a profile no engine served yet. So Quit's receipt and the run marker say
+what they said before the start. An engine that had failed by itself, or had to
+be killed after the ordinary close's five seconds, leaves the start unconfirmed.
+Once the handshake answered, Quit drains the engine as before.
+
 ## Composition and next read slice
 
 The optional desktop `Outcome.nativeRefusalReason` carries only a closed native

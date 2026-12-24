@@ -69,6 +69,8 @@ export interface NativeCoreLaunch {
   readonly onLifecycleObservation?: (
     observation: BackendLifecycleObservation,
   ) => void;
+  // Fires when the start is no longer wanted; see StartAbandoned.
+  readonly abandon?: AbortSignal | undefined;
 }
 
 // Startup checks that need nothing but the launcher input. Their order
