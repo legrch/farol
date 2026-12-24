@@ -854,6 +854,26 @@ describe("layout channel", () => {
     h.invoke(channels.layout, h.trusted(), {});
     expect(h.calls.applyRendererLayout).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["stopped", true, 1],
+    ["stopped", false, 0],
+    ["restarting", true, 0],
+    ["running", true, 0],
+  ] as const)(
+    "once admission is closed, with a %s engine and a page hidden %s, applies %i",
+    (engine, setupOpen, times) => {
+      const h = harness({ engine, closed: true });
+      h.invoke(channels.layout, h.trusted(), {
+        section: "browser",
+        taskId: "",
+        setupOpen,
+        sidebar: "full",
+        overlay: "none",
+      });
+      expect(h.calls.applyRendererLayout).toHaveBeenCalledTimes(times);
+    },
+  );
 });
 
 describe("the engine's two actions", () => {

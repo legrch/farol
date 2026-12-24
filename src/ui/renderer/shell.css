@@ -806,6 +806,18 @@ kbd {
 .notice button {
   margin-left: 12px;
 }
+.engine-stopped p {
+  margin: 0 0 8px;
+}
+.engine-stopped button {
+  margin: 0 12px 0 0;
+}
+.engine-stopped p:last-child {
+  margin: 8px 0 0;
+}
+.engine-stopped p:empty {
+  margin: 0;
+}
 .field {
   display: flex;
   flex-direction: column;

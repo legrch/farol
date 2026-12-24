@@ -13,7 +13,11 @@ import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
 } from "../../../src/pkg/ipc/shortcuts";
-import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
+import {
+  ShellLayoutSchema,
+  type ShellOverlay,
+  type SurfaceSection,
+} from "../../../src/pkg/ipc/shell";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
@@ -351,7 +355,16 @@ export function createIpc(ports: IpcPorts) {
       };
     });
     ipcMain.on(channels.layout, (event, value: unknown) => {
-      if (desktopAdmission.closed() || !isTrustedIpcSender(event, window()))
+      if (!isTrustedIpcSender(event, window())) return;
+      // Once admission is closed the window moves nothing, except that the
+      // page leaves the message of an engine that keeps stopping.
+      if (
+        desktopAdmission.closed() &&
+        !(
+          engine.state() === "stopped" &&
+          ShellLayoutSchema.safeParse(value).data?.setupOpen
+        )
+      )
         return;
       applyRendererLayout(value);
     });

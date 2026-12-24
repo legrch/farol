@@ -82,7 +82,9 @@ async function window_(engine: EngineState, restarts = 0) {
     );
   const press = async (label: string) =>
     act(async () => buttons(label)[0]!.click());
-  return { f, c, host, ask, become, said, buttons, press };
+  // All that the message of a stopped engine holds.
+  const message = () => said(stopped)[0]!.parentElement!.textContent;
+  return { f, c, host, ask, become, said, buttons, press, message };
 }
 
 const changes = (c: WindowController) =>
@@ -177,12 +179,12 @@ describe("what the window shows of the engine", () => {
       );
     });
     await w.become("stopped");
-    expect(w.said(stopped)[0]!.textContent).not.toContain("Cancelled.");
+    expect(w.message()).not.toContain("Cancelled.");
     await w.press("Save support file…");
-    expect(w.said(stopped)[0]!.textContent).toContain("Cancelled.");
+    expect(w.message()).toContain("Cancelled.");
     await w.become("restarting");
     await w.become("stopped");
-    expect(w.said(stopped)[0]!.textContent).not.toContain("Cancelled.");
+    expect(w.message()).not.toContain("Cancelled.");
   });
 
   it("offers each action of one that keeps stopping once", async () => {
@@ -237,5 +239,52 @@ describe("what the window shows of the engine", () => {
     expect(hidden()).toBe(true);
     await w.become("restarting");
     expect(hidden()).toBe(false);
+  });
+
+  it("takes the page from over the message while an update is applied", async () => {
+    const w = await window_("running");
+    await act(async () => w.c.navigate({ area: "chatgpt" }));
+    await act(async () =>
+      w.f.emit("update", { phase: "applying", version: "0.1.9" }),
+    );
+    await w.become("stopped");
+    expect(vi.mocked(w.f.api.layout).mock.lastCall![2]).toBe(true);
+  });
+
+  it("is reached from the keyboard in order and takes no focus", async () => {
+    const w = await window_("running");
+    await act(async () =>
+      w.c.navigate({ area: "settings", page: "shortcuts" }),
+    );
+    const typing = w.host.querySelector("select")!;
+    typing.focus();
+    await w.become("stopped");
+    expect(document.activeElement).toBe(typing);
+    // First in the page, in the order they are offered, none of them out of
+    // the tab order or focused by itself.
+    const inPage = [...w.host.querySelectorAll("main button")].slice(0, 3);
+    expect(inPage.map((button) => button.textContent)).toEqual(actions);
+    for (const button of inPage) {
+      expect(button.getAttribute("tabindex")).toBeNull();
+      expect(button.hasAttribute("autofocus")).toBe(false);
+    }
+  });
+
+  it("announces the message once, whatever is read or asked afterwards", async () => {
+    const w = await window_("stopped");
+    const alert = w.said(stopped)[0]!;
+    const announced = alert.textContent;
+    vi.mocked(w.f.api.configure).mockResolvedValue({
+      ok: false,
+      error: "SUPPORT_EXPORT_CANCELLED",
+      snapshot: bootstrap().configuration,
+    });
+    await w.press("Save support file…");
+    await w.become("stopped");
+    await act(async () => w.c.navigate({ area: "activity" }));
+    expect(w.said(stopped)).toEqual([alert]);
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toBe(announced);
+    expect(announced).toBe(stopped);
   });
 });

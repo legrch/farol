@@ -166,8 +166,9 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
     }
   }
   return (
-    <div className="notice" role="alert">
-      Farol's engine keeps stopping.
+    <div className="notice engine-stopped">
+      {/* The sentence alone is the alert, so it is announced once. */}
+      <p role="alert">Farol's engine keeps stopping.</p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>
       <button
@@ -180,7 +181,7 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
       >
         Save support file…
       </button>
-      {saved && <p>{actionFeedback(saved)}</p>}
+      <p role="status">{saved && actionFeedback(saved)}</p>
     </div>
   );
 }
