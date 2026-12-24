@@ -1,6 +1,6 @@
 import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
@@ -206,5 +206,26 @@ describe("what is said without sight", () => {
     expect(described(add)).toBe(
       "Farol could not read the current status. Refresh it before continuing.",
     );
+  });
+
+  it("announces an update notice once", async () => {
+    const h = await mount({ shell: true });
+    await act(async () => h.c.navigate({ area: "home" }));
+    await act(async () =>
+      h.f.emit("update", {
+        phase: "available",
+        version: "1.0",
+        deferred: false,
+        notice: { key: "version:1.0", seen: false, blockedBy: null },
+      }),
+    );
+    const notice = () => h.host.querySelector(".update-notice");
+    expect(notice()?.getAttribute("role")).toBe("status");
+    await act(async () => h.c.overlay("search"));
+    expect(notice()).toBeNull();
+    await act(async () => h.c.overlay("none"));
+    expect(notice()).not.toBeNull();
+    expect(notice()?.getAttribute("role")).toBeNull();
+    vi.restoreAllMocks();
   });
 });
