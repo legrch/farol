@@ -640,6 +640,43 @@ describe("Setup Folders page", () => {
     );
   });
 
+  const notSaved = "This change was not saved. Make it again.";
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (["confirmed", "unconfirmed"] as const).flatMap((step) =>
+        (
+          [
+            ["SETTINGS_CHANGE_NOT_SAVED", notSaved],
+            [
+              "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+              "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+            ],
+          ] as const
+        ).map(([code, said]) => [change_, step, code, said] as const),
+      ),
+    ),
+  )(
+    "says of a refused %s on a %s folder step that it was not saved (%s)",
+    async (change_, step, code, said) => {
+      const value = reducible();
+      if (step === "unconfirmed")
+        value.computer.workspaces[0]!.accessCheck = null;
+      const h = await folders(value);
+      const ready = "All listed workspaces passed their access checks.";
+      expect(h.host.textContent!.includes(ready)).toBe(step === "confirmed");
+      h.reply(async () => ({
+        ok: false,
+        error: code,
+        snapshot: h.configuration(),
+      }));
+      if (change_ === "read only") await change(controls(h).readOnly, "read");
+      else await h.click("Remove scratch");
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({
@@ -704,6 +741,18 @@ describe("Setup Folders page", () => {
       ]?.state,
     ).toBe("unknown");
     expect(disabled(h)).toEqual(takingOnly);
+    // It is an alert when it happens, and a status when the owner comes back.
+    const role = () =>
+      [...h.host.querySelectorAll(".setup-result")]
+        .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
+        ?.getAttribute("role");
+    expect(role()).toBe("alert");
+    expect(
+      h.host.querySelector(".setup-gate-status")?.getAttribute("role"),
+    ).toBe("status");
+    await h.navigate("connection");
+    await h.navigate("folders");
+    expect(role()).toBe("status");
   });
 
   it("ends the hold of an undelivered edit with its folder", async () => {

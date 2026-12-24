@@ -16,10 +16,64 @@ owner-owned, and mode 0700. `Binding` supplies the exact profile, owner and
 Computer identities from trusted host state. None comes from a workspace body.
 
 `Create` is an explicit new-state operation: it writes an empty current view and
-never replaces an existing file. It does not fabricate approval or participants.
-`Open` restores an existing protected view; missing, unsafe or corrupt state is
+never replaces a file. It does not fabricate approval or participants. `Open`
+restores an existing protected view; missing, unsafe or corrupt state is
 unavailable. Do not turn an `Open` failure into a `Create` fallback. A possibly
-published creation is observed through `Open`, not repeated.
+published creation is observed through `Open`, or through another `Create`, which
+accepts a store that is byte for byte the empty first snapshot of the same binding
+and refuses every other one. That is what a core that outlived its desktop made
+while the next desktop was choosing to create. Where there is no store, `Create`
+writes nothing if the lock holds a transition mark, or a journal or a witness of
+one stands: only a served profile leaves those.
+
+`Create` writes the first snapshot under the private name
+`.computer-access-first.tmp`, syncs it and renames it into place without
+replacing, so no part of a store is ever at the store's name: a creation that was
+killed or met a full disk published nothing and can be run again.
+
+The desktop asks its core to create until the store is published, and only over a
+profile holding no more than what is made before that, all of it the user's own
+and private, the lock still empty (`apps/desktop/bridge/storage.ts`). Anything
+else there is a former life, and a missing store stays refused. A lock that holds
+the transition mark is such a sign. The rest is judged from which files are
+there, so a served profile that never journalled a transition, stripped back to
+exactly the first files (an interrupted restore, a cleaner), is taken for a new
+one and gets an empty store under the same `profileId`. Nothing stored beside
+`go-core` tells the two apart: releases before the core wrote the settings
+document and the launch root's lifecycle markers. The new store holds nothing;
+what is served from then on is what the settings document says, and what only the
+lost files restricted is gone with them.
+
+Every other write of the store makes its file under a private name too
+(`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
+next opening, alone under the lock, removes the private files of exactly those
+names. Anything else stays, for the chat recovery's exact inventory to refuse.
+The exception is the first write of the transition journal, which no product code
+asks for yet: it is made at the journal's own name, and one that was cut short
+refuses the store.
+
+The original Stop ledger and the connection-check history have a permanent
+witness of their first presence, and a witness without its journal refuses the
+store. Their first write therefore goes in this order: the bytes, synced, under
+`.computer-<journal>-first.tmp`; the witness, published whole; the journal's own
+name. A kill or a full disk before the witness leaves a journal that was never
+there. From the moment the witness may be published the bytes stay: after a kill,
+or a failure that the write reports as unknown and after which the store takes
+nothing more, the next opening names them. It does so only for bytes it reads as
+a whole first journal of this binding, a ledger whose newest entry is at
+admission or a check history whose last entry is a claim.
+
+0.5.34 neither reads nor removes those bytes, so a witness left without its
+journal stays refused there until this release has opened the store. The other
+way round: if this release is killed before the witness, and 0.5.34 then makes
+that journal itself before this release opens the store again, the old bytes are
+still there. Were the journal lost after that with its witness standing, they
+would be named in its place, as a Stop at admission or a claimed check, both of
+which restrict.
+
+A profile an earlier release already left broken is not repaired: a store cut
+short at its own name, or anything the desktop does not know beside a missing
+store (a Finder `.DS_Store` included), stays refused.
 
 The owner holds an exclusive native `flock` on its private lock file until
 `Close`. A second owner, including another process, cannot acquire this state.

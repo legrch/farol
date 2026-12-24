@@ -12,6 +12,7 @@ import {
   WARM_JOB,
 } from "./reviewed-ci-steps.mjs";
 import { coreParts } from "./core-test-plan.mjs";
+import { portableParts } from "./portable-test-plan.mjs";
 
 export function readWorkflow(file) {
   const document = parseDocument(fs.readFileSync(file, "utf8"), {
@@ -36,14 +37,28 @@ const IDENTITY_STEP = {
 };
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
-// `portable_core` itself holds no work: it succeeds when every part did.
+// `portable` and `portable_core` hold no work: each succeeds when every part
+// of it did.
 const CORE_PARTS = Object.keys(coreParts);
 const CORE_JOBS = CORE_PARTS.map((part) => `portable_core_${part}`);
-const HEAVY_JOBS = ["portable", ...CORE_JOBS, "native"];
+const PORTABLE_PARTS = Array.from({ length: portableParts }, (_, i) => i + 1);
+const PORTABLE_JOBS = PORTABLE_PARTS.map((n) => `portable_tests_${n}`);
+const AGGREGATES = { portable: PORTABLE_JOBS, portable_core: CORE_JOBS };
+const HEAVY_JOBS = [...PORTABLE_JOBS, ...CORE_JOBS, "native"];
 // `internal` only hides a task from the command line.
 const TASK_KEYS = ["desc", "cmds", "platforms", "internal"];
 const CORE_GATE =
   "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs";
+const share = (number) =>
+  `npm run test:cloud -- --part=${number}/${portableParts}`;
+// What each part of the portable tests runs, its share of the files first of
+// all. With `checks` they run everything of `ci:cloud:portable`.
+const portableTask = (number) => [
+  ...(number === 1 ? [{ task: "release:preflight" }] : []),
+  `/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- ${share(number)}`,
+  ...(number === 1 ? [{ task: "test:tooling" }] : []),
+  ...(number === 2 ? [{ task: "vm:test" }] : []),
+];
 const CHECKOUT_USES =
   "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";
 const WORKFLOW_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
@@ -131,6 +146,7 @@ export function assertDeliveryPolicy(
   release,
   setup,
   taskfile = readWorkflow("Taskfile.yml"),
+  scripts = JSON.parse(fs.readFileSync("package.json", "utf8")).scripts,
 ) {
   assert.deepEqual(policy, {
     schema: 1,
@@ -161,12 +177,10 @@ export function assertDeliveryPolicy(
     "reopened",
     "ready_for_review",
   ]);
-  // The required names, and before `portable_core` the parts it stands for.
+  // The required names, and before each aggregate the parts it stands for.
   assert.deepEqual(
     Object.keys(pr.jobs),
-    policy.requiredChecks.flatMap((id) =>
-      id === "portable_core" ? [...CORE_JOBS, id] : [id],
-    ),
+    policy.requiredChecks.flatMap((id) => [...(AGGREGATES[id] ?? []), id]),
   );
   assert.deepEqual(Object.keys(release.on), ["push", "workflow_dispatch"]);
   assert.deepEqual(release.on.push, { tags: [policy.tagPattern] });
@@ -276,6 +290,7 @@ export function assertDeliveryPolicy(
   }
   assert.match(commands(pr.jobs.checks), /delivery-policy\.test\.mjs/u);
   assertPullRequestGraph(pr, taskfile, setup);
+  assertPortableGate(policy, pr, setup, taskfile, scripts);
   assert.equal(release.jobs.build["runs-on"], "macos-26");
   assert.equal(
     release.jobs.build.if,
@@ -362,12 +377,66 @@ function assertFullMacGate(workflow, job, { run, env }, taskfile) {
   );
 }
 
-// The pull request graph: the heavy jobs run in parallel, `portable_core`
-// gates the parts of the core and `required` gates everything. Together they
-// must run exactly what the single portable and native jobs ran;
-// tests/tooling/delivery-policy.test.mjs compares the expanded command lists
-// with the reviewed pre-split fixture, and tooling/core-test-plan.mjs divides
-// the core gate over its parts.
+// The parts of `portable` repeat nothing that `checks` runs on the same commit:
+// the static checks and the secret scan of the whole portable gate are only
+// there. So every command of `ci:cloud:portable` must run in a part or in
+// `checks`, its setup included, and `checks` must stay a required job that
+// nothing skips.
+export function assertPortableGate(policy, pr, setup, taskfile, scripts) {
+  assert.ok(policy.requiredChecks.includes("checks"), "checks is required");
+  const { required } = pr.jobs;
+  assert.ok(required.needs.includes("checks"), "required waits for checks");
+  assert.equal(required.steps[0].env.CHECKS, "${{ needs.checks.result }}");
+  assert.match(
+    required.steps[0].run,
+    /^test "\$CHECKS" = success$/mu,
+    "required holds checks",
+  );
+  assert.equal(pr.jobs.checks.if, undefined, "checks condition");
+  const unguarded = (line) =>
+    line.replace(/^.*scripts\/assert-owner-untouched\.py -- /u, "");
+  const work = (job) =>
+    jobCommands(job, taskfile).map((line) =>
+      unguarded(line.slice(line.indexOf("\t") + 1)),
+    );
+  const setupLines = setup.runs.steps
+    .filter((step) => step.if === undefined)
+    .flatMap((step) => (step.run ?? "").split("\n"))
+    .map((line) => line.trim());
+  const parts = PORTABLE_JOBS.map((id) => work(pr.jobs[id]));
+  // The test files are covered only when every share of them runs.
+  const tests = parts.every((lines, index) => lines.includes(share(index + 1)));
+  assert.equal(
+    scripts["test:cloud"],
+    "node tooling/test-scopes.mjs --scope=cloud",
+    "test:cloud script",
+  );
+  const covered = new Set([
+    ...work(pr.jobs.checks),
+    ...setupLines,
+    ...parts.flat(),
+    ...(tests ? ["npm run test:cloud"] : []),
+  ]);
+  assert.doesNotMatch(scripts["ci:cloud"], /[|;]/u, "ci:cloud is a chain");
+  const whole = taskCommands(taskfile, "ci:cloud:portable", "linux")
+    .map(unguarded)
+    .flatMap((line) =>
+      line === "npm run ci:cloud" ? scripts["ci:cloud"].split(" && ") : [line],
+    );
+  assert.deepEqual(
+    whole.filter((line) => !covered.has(line)),
+    [],
+    "a command of ci:cloud:portable that no required job runs",
+  );
+}
+
+// The pull request graph: the heavy jobs run in parallel, `portable` and
+// `portable_core` gate their parts and `required` gates everything. Together
+// they must run exactly what the single portable and native jobs ran, each
+// static check once; tests/tooling/delivery-policy.test.mjs compares the
+// expanded command lists with the reviewed pre-split fixture,
+// tooling/portable-test-plan.mjs divides the test files and
+// tooling/core-test-plan.mjs the core gate.
 function assertPullRequestGraph(pr, taskfile, setupAction) {
   const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
   // Execution semantics, not only command text. Nothing may change how a job
@@ -389,14 +458,14 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       // Only the failed-scope print may be conditional, and only on failure.
       if (step.if !== undefined)
         assert.ok(
-          step.if === "failure()" && ["portable", "native"].includes(id),
+          step.if === "failure()" && [...PORTABLE_JOBS, "native"].includes(id),
           `${id}: step condition ${step.if}`,
         );
       // Environment is reviewed only where a step reads job results.
       if (step.env)
         assert.ok(
           (id === "changes" && step.id === "paths") ||
-            id === "portable_core" ||
+            Object.hasOwn(AGGREGATES, id) ||
             id === "required",
           `${id}: step env`,
         );
@@ -423,7 +492,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       `${id}: checkout inputs`,
     );
   }
-  for (const id of ["portable_core", "required"])
+  for (const id of [...Object.keys(AGGREGATES), "required"])
     assert.ok(
       !pr.jobs[id].steps.some((step) => step.uses),
       `${id} uses no action`,
@@ -470,7 +539,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     pr.jobs[id].steps.flatMap((step, index) => (step.uses ? [index] : []));
   assert.deepEqual(usesAt("changes"), [0], "changes actions");
   assert.deepEqual(usesAt("required"), [], "required actions");
-  assert.deepEqual(usesAt("portable_core"), [], "portable_core actions");
+  for (const id of Object.keys(AGGREGATES))
+    assert.deepEqual(usesAt(id), [], `${id} actions`);
   for (const id of ["checks", ...HEAVY_JOBS]) {
     assert.deepEqual(usesAt(id), [0, 1], `${id} actions`);
     assert.equal(
@@ -512,6 +582,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
   const runners = {
     changes: "ubuntu-24.04",
     checks: "ubuntu-24.04",
+    ...Object.fromEntries(PORTABLE_JOBS.map((id) => [id, "ubuntu-24.04"])),
     portable: "ubuntu-24.04",
     ...Object.fromEntries(CORE_JOBS.map((id) => [id, "ubuntu-24.04"])),
     portable_core: "ubuntu-24.04",
@@ -548,7 +619,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     );
   }
   // Failure diagnostics for the jobs that write test-scope evidence.
-  for (const name of ["portable", "native"]) {
+  for (const name of [...PORTABLE_JOBS, "native"]) {
     const print = pr.jobs[name].steps.filter((step) => step.if === "failure()");
     assert.equal(print.length, 1, `${name} failed-scope print`);
     assert.equal(print[0].run, FAILED_SCOPE_PRINT);
@@ -556,58 +627,66 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
   for (const id of CORE_JOBS)
     assert.ok(!commands(pr.jobs[id]).includes("failed-scope"), id);
   const work = (name) => jobCommands(pr.jobs[name], taskfile);
-  assert.deepEqual(
-    pr.jobs.portable.steps
+  const runs = (id) =>
+    pr.jobs[id].steps
       .filter((step) => step.run && !step.if)
-      .map((s) => s.run),
-    [IDENTITY_STEP.run, "task ci:cloud:portable", CLEAN_TREE_GUARD],
-  );
-  // Each part of the core has its job and its task, and the aggregate waits for
-  // all of them and accepts nothing but success.
+      .map((step) => step.run);
+  const split = (id, job, task) => {
+    assert.deepEqual(runs(job), [
+      IDENTITY_STEP.run,
+      `task ${task}`,
+      CLEAN_TREE_GUARD,
+    ]);
+    assert.equal(taskfile.tasks[task].platforms, undefined, `${id} platforms`);
+  };
+  // Each part has its job and its task.
+  for (const [index, number] of PORTABLE_PARTS.entries()) {
+    const task = `ci:portable:${number}`;
+    split("portable", PORTABLE_JOBS[index], task);
+    assert.deepEqual(taskfile.tasks[task].cmds, portableTask(number), task);
+  }
   for (const [index, part] of CORE_PARTS.entries()) {
-    assert.deepEqual(
-      pr.jobs[CORE_JOBS[index]].steps
-        .filter((step) => step.run)
-        .map((s) => s.run),
-      [IDENTITY_STEP.run, `task test:core:${part}`, CLEAN_TREE_GUARD],
-    );
-    assert.deepEqual(taskfile.tasks[`test:core:${part}`].cmds, [
+    const task = `test:core:${part}`;
+    split("portable_core", CORE_JOBS[index], task);
+    assert.deepEqual(taskfile.tasks[task].cmds, [
       `${CORE_GATE} --part=${part}`,
     ]);
-    assert.equal(taskfile.tasks[`test:core:${part}`].platforms, undefined);
   }
-  const aggregate = pr.jobs.portable_core;
-  const awaited = ["changes", ...CORE_JOBS];
-  const variables = [
-    "CHANGES",
-    ...CORE_PARTS.map((part) => part.toUpperCase()),
-  ];
-  assert.deepEqual(aggregate.needs, awaited, "portable_core needs");
-  assert.equal(
-    aggregate.if,
-    "always() && needs.changes.outputs.docs_only != 'true'",
-    "portable_core if",
-  );
-  assert.equal(aggregate.steps.length, 1);
-  assert.deepEqual(
-    Object.keys(aggregate.steps[0]).sort(),
-    ["env", "name", "run"],
-    "portable_core step keys",
-  );
-  assert.deepEqual(
-    aggregate.steps[0].env,
-    Object.fromEntries(
-      variables.map((name, index) => [
-        name,
-        `\${{ needs.${awaited[index]}.result }}`,
-      ]),
-    ),
-  );
-  assert.equal(
-    aggregate.steps[0].run,
-    variables.map((name) => `test "$${name}" = success\n`).join(""),
-    "portable_core script",
-  );
+  // An aggregate waits for all of its parts and accepts nothing but success.
+  for (const [id, jobs] of Object.entries(AGGREGATES)) {
+    const aggregate = pr.jobs[id];
+    const awaited = ["changes", ...jobs];
+    const variables = [
+      "CHANGES",
+      ...jobs.map((job) => job.slice(id.length + 1).toUpperCase()),
+    ];
+    assert.deepEqual(aggregate.needs, awaited, `${id} needs`);
+    assert.equal(
+      aggregate.if,
+      "always() && needs.changes.outputs.docs_only != 'true'",
+      `${id} if`,
+    );
+    assert.equal(aggregate.steps.length, 1, `${id} steps`);
+    assert.deepEqual(
+      Object.keys(aggregate.steps[0]).sort(),
+      ["env", "name", "run"],
+      `${id} step keys`,
+    );
+    assert.deepEqual(
+      aggregate.steps[0].env,
+      Object.fromEntries(
+        variables.map((name, index) => [
+          name,
+          `\${{ needs.${awaited[index]}.result }}`,
+        ]),
+      ),
+    );
+    assert.equal(
+      aggregate.steps[0].run,
+      variables.map((name) => `test "$${name}" = success\n`).join(""),
+      `${id} script`,
+    );
+  }
   assert.deepEqual(
     pr.jobs.native.steps
       .filter((step) => step.run && !step.if)
@@ -777,12 +856,23 @@ printf 'source gate (task ci)\\t%s\\n' "$(( $(date +%s) - start ))" >> "$DURATIO
 // the Electron job is reviewed on its own.
 // Job id to its choice input, its name and the pull request job it repeats.
 const LINUX_JOBS = {
-  linux_dev_checks: { scope: "checks", title: "checks", source: "checks" },
-  linux_dev_portable: {
-    scope: "portable",
-    title: "portable",
-    source: "portable",
+  // The static checks are only in `checks`, so the `portable` scope runs it too.
+  linux_dev_checks: {
+    scope: "checks",
+    also: ["portable"],
+    title: "checks",
+    source: "checks",
   },
+  ...Object.fromEntries(
+    PORTABLE_PARTS.map((number) => [
+      `linux_dev_portable_${number}`,
+      {
+        scope: "portable",
+        title: `portable ${number}`,
+        source: `portable_tests_${number}`,
+      },
+    ]),
+  ),
   ...Object.fromEntries(
     CORE_PARTS.map((part) => [
       `linux_dev_core_${part}`,
@@ -829,7 +919,9 @@ export function assertLinuxPolicy(linux) {
     LINUX_ELECTRON_JOB,
     "linux_dev_electron definition",
   );
-  for (const [id, { scope, title, source }] of Object.entries(LINUX_JOBS)) {
+  for (const [id, { scope, also = [], title, source }] of Object.entries(
+    LINUX_JOBS,
+  )) {
     const reviewed = { ...REVIEWED_JOBS[source] };
     delete reviewed.needs;
     assert.deepEqual(
@@ -837,7 +929,9 @@ export function assertLinuxPolicy(linux) {
       {
         ...reviewed,
         name: `linux-dev ${title}`,
-        if: `inputs.scope == 'all' || inputs.scope == '${scope}'`,
+        if: ["all", scope, ...also]
+          .map((value) => `inputs.scope == '${value}'`)
+          .join(" || "),
       },
       `${id} definition`,
     );

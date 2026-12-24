@@ -11,6 +11,10 @@ that the sources can answer with, so a new code without an answer fails there.
 ID is never sent again. A read that got no result can be called again, and its
 message says so.
 
+An argument that a tool's schema refuses never reaches Farol. Such an answer has
+no status: it is the MCP SDK's error text, which names the argument and the rule
+it broke.
+
 ## What each status leaves open
 
 `refused`, `unavailable` and `unsupported` mean that this call did nothing.

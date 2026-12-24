@@ -122,6 +122,7 @@ describe("host cells", () => {
     const cells = hostCells("task-1");
     expect(cells.view.window.get()).toBeNull();
     expect(cells.view.presentationReady.get()).toBe(false);
+    expect(cells.view.openedAtStartup.get()).toBe(false);
     expect(cells.run.state.get()).toBe("starting");
     expect(cells.run.stopping.get()).toBe(false);
     expect(cells.surface.section.get()).toBe("browser");

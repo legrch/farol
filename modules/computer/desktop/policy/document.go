@@ -41,6 +41,10 @@ type Document struct {
 	// Changing reports a change under way that writes the settings later than it
 	// began; nil where nothing does.
 	Changing func() bool
+	// Hold takes the authority for a publication the desktop asks for, or answers
+	// the code of what refuses it. What the owner publishes with a write of his
+	// own is made under the rules of that write.
+	Hold func(context.Context) (release func(), refused string)
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -124,13 +128,14 @@ func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error)
 	return state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil
 }
 
-// refused answers an input no change could be read from.
-func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
+// refused answers what never reached the owner: an input no change could be read
+// from, or a publication that may not be made now.
+func (d Document) refused(ctx context.Context, code string) (*desktop.Outcome, error) {
 	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
 	if err != nil {
 		return nil, err
 	}
-	return answer(service.Outcome{Status: service.Refused, Code: codeInput, Document: shown.Document, Sequence: shown.Sequence,
+	return answer(service.Outcome{Status: service.Refused, Code: code, Document: shown.Document, Sequence: shown.Sequence,
 		Error: shown.Error, Served: shown.Served})
 }
 
@@ -181,7 +186,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	}
 	run, err := Command(asked)
 	if err != nil || !recordable[asked.Kind] {
-		return d.refused(ctx)
+		return d.refused(ctx, codeInput)
 	}
 	outcome, err := run(ctx, d.Owner)
 	if err != nil {
@@ -195,6 +200,11 @@ func (d Document) publish(ctx context.Context, request desktop.Request) (*deskto
 	if !effected(request, "Empty", &body) {
 		return desktop.InvalidRequest()
 	}
+	release, code := d.Hold(ctx)
+	if release == nil {
+		return d.refused(ctx, code)
+	}
+	defer release()
 	result, err := d.Owner.Publish(ctx, service.PublishCommand{})
 	if err != nil {
 		return nil, err

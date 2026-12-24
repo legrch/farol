@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -71,7 +70,7 @@ func TestWhatIsRefusedAndWhatIsUnknown(t *testing.T) {
 // doubt.
 func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	s, w := open(t, verified(t))
-	w.publish, w.restricted = failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), true
+	w.publish, w.restricted = errStop, true
 	got, err := s.Publish(t.Context(), PublishCommand{})
 	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != peer.ServedNone {
 		t.Fatalf("%+v %v", got, err)
@@ -929,7 +928,7 @@ func route(t *testing.T, project string) *document.Object {
 func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	saved := verified(t)
 	s, w := open(t, saved)
-	w.withdraw, w.restricted = errPort, true
+	w.withdraw, w.restricted = errStop, true
 	refusedPublication := func() {
 		t.Helper()
 		got, err := s.Publish(t.Context(), PublishCommand{})
@@ -955,7 +954,8 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 }
 
 // Each kind of write that a Stop refuses holds what it was to take away, by
-// itself: the other ones do not run here.
+// itself: the other ones do not run here. The refusal names the Stop, so one
+// that is over before the refusal is judged changes nothing.
 func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 	for name, write := range map[string]func(*testing.T, *Service){
 		"a change": func(t *testing.T, s *Service) {
@@ -968,17 +968,22 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 			}
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			s, w := open(t, verified(t))
-			w.withdraw, w.restricted = errPort, true
-			write(t, s)
-			w.withdraw, w.restricted, w.asked = nil, false, nil
-			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.served {
-				t.Fatal("served what the refused write was to take away", got, err)
-			}
-			w.asked = nil
-			owners(t, s, w)
-		})
+		for when, pendingStill := range map[string]bool{"the Stop pending": true, "the Stop over since": false} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.withdraw, w.restricted = errStop, pendingStill
+				write(t, s)
+				if w.fenced.Load() {
+					t.Fatal("a refusal by a Stop fenced the writer")
+				}
+				w.withdraw, w.restricted, w.asked = nil, false, nil
+				if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.served {
+					t.Fatal("served what the refused write was to take away", got, err)
+				}
+				w.asked = nil
+				owners(t, s, w)
+			})
+		}
 	}
 }
 
@@ -987,13 +992,16 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {
 	for name, row := range map[string]struct {
 		withdraw, publish error
+		pending           bool
 	}{
-		"the withdrawal refused":  {withdraw: errPort},
-		"the publication refused": {publish: failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
+		"the withdrawal refused":                       {withdraw: errStop, pending: true},
+		"the publication refused":                      {publish: errStop, pending: true},
+		"the withdrawal refused, the Stop over since":  {withdraw: errStop},
+		"the publication refused, the Stop over since": {publish: errStop},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
-			w.withdraw, w.publish, w.restricted = row.withdraw, row.publish, true
+			w.withdraw, w.publish, w.restricted = row.withdraw, row.publish, row.pending
 			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Code != codeAuthority {
 				t.Fatalf("%+v %v", got, err)
 			}
@@ -1003,6 +1011,22 @@ func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {
 				t.Fatal("not published", w.order())
 			}
 		})
+	}
+}
+
+// A Stop can restrict for as long as this core lives, and the window asks all
+// the time: the volume is not written while one is pending.
+func TestNoVolumeIsAskedWhileAStopRestricts(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	w.restricted, w.asked = true, nil
+	w.on = map[string]func(){"room": func() { t.Error("the volume was written") }}
+	outcome(t, restore(t, s, &holds{taken: true}), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
+	w.restricted, w.on = false, nil
+	w.now = w.now.Add(roomRetry)
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" {
+		t.Fatal("not published once the Stop was over")
 	}
 }
 
@@ -1016,7 +1040,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, w := open(t, written)
-	w.withdraw, w.restricted = errPort, true
+	w.withdraw, w.restricted = errStop, true
 	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
 	if err != nil {
 		t.Fatal(err)
@@ -1064,7 +1088,7 @@ func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.workspaces", []any{held.With("excludedPaths", []any{"/a/b"})}), nil
 	}}), Refused, "SETTINGS_WRITE_FAILED")
-	w.save, w.withdraw, w.restricted = nil, errPort, true
+	w.save, w.withdraw, w.restricted = nil, errStop, true
 	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
 	if err != nil || got.Status != Done {
 		t.Fatal(got, err)

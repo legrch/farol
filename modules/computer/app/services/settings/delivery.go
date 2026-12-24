@@ -124,7 +124,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		defer func() { s.owe(publisher, s.floored(original), candidate) }()
 		if changed && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
-				if s.restricted(ctx) {
+				if refusedByStop(err) {
 					s.keep(s.floored(original), candidate)
 					return publication(repo.DocumentNotWritten), nil
 				}
@@ -165,7 +165,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			asked := s.asked
 			s.serving()
 			if err := publisher.Publish(ctx, written.Document); err != nil {
-				if s.unwritten(ctx, err) {
+				if s.unwritten(err) {
 					s.asked = asked
 					s.adopt(written.Document)
 				} else {
