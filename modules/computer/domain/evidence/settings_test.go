@@ -1,6 +1,9 @@
 package evidence
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -67,5 +70,128 @@ func TestVerificationWithoutAProof(t *testing.T) {
 		if got := (Settings{Document: d}).verification().Text("status"); got != status {
 			t.Fatal(status, got)
 		}
+	}
+}
+
+// canary stands for what must not leave: a path, a command line, a token and an
+// account, each of which the shape of a closed field refuses.
+const canary = "CANARY /Users/owner/notes --token sk-live-1 owner@example.test"
+
+func input(t *testing.T, name string) recorded {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name+".input.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in recorded
+	if err := json.Unmarshal(raw, &in); err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+// spots lists the places of value: each string, and each object to add to.
+func spots(value any, at []any) (out [][]any) {
+	switch v := value.(type) {
+	case map[string]any:
+		out = append(out, append(append([]any{}, at...), "planted"))
+		for key := range v {
+			out = append(out, spots(v[key], append(append([]any{}, at...), key))...)
+		}
+	case []any:
+		for n := range v {
+			out = append(out, spots(v[n], append(append([]any{}, at...), n))...)
+		}
+	case string:
+		out = append(out, at)
+	}
+	return out
+}
+
+func set(value any, spot []any, text string) {
+	for _, step := range spot[:len(spot)-1] {
+		switch key := step.(type) {
+		case string:
+			value = value.(map[string]any)[key]
+		case int:
+			value = value.([]any)[key]
+		}
+	}
+	switch key := spot[len(spot)-1].(type) {
+	case string:
+		value.(map[string]any)[key] = text
+	case int:
+		value.([]any)[key] = text
+	}
+}
+
+// leaks names the members of value that hold the canary.
+func leaks(value any, at string) (out []string) {
+	switch v := value.(type) {
+	case map[string]any:
+		for key := range v {
+			if strings.Contains(key, "CANARY") {
+				out = append(out, at+"."+key)
+			}
+			out = append(out, leaks(v[key], at+"."+key)...)
+		}
+	case []any:
+		for _, each := range v {
+			out = append(out, leaks(each, at+"[]")...)
+		}
+	case string:
+		if strings.Contains(v, "CANARY") {
+			out = append(out, at)
+		}
+	}
+	return out
+}
+
+func reported(t *testing.T, operations *Operations, settings Settings) []string {
+	t.Helper()
+	content, err := Report(Facts{}, operations, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report any
+	if err := json.Unmarshal(content, &report); err != nil {
+		t.Fatal(err)
+	}
+	return leaks(report, "")
+}
+
+// Settings are a file a person can edit. Their schema takes free text for
+// names, labels, roles and paths, and none of those are in the report.
+func TestNothingPlantedInTheSettingsLeaves(t *testing.T) {
+	in := input(t, "verified")
+	var shape any
+	if err := json.Unmarshal(in.Settings, &shape); err != nil {
+		t.Fatal(err)
+	}
+	taken := 0
+	// The second form passes for a path where one is wanted.
+	for _, text := range []string{canary, "/" + canary} {
+		for _, spot := range spots(shape, nil) {
+			var mutated any
+			if err := json.Unmarshal(in.Settings, &mutated); err != nil {
+				t.Fatal(err)
+			}
+			set(mutated, spot, text)
+			raw, err := json.Marshal(mutated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := document.Read(raw)
+			if err != nil {
+				continue
+			}
+			taken++
+			if got := reported(t, nil, Settings{Document: read}); len(got) != 0 {
+				t.Error(spot, got)
+			}
+		}
+	}
+	if taken == 0 {
+		t.Fatal("no planted settings were read")
 	}
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import { commandAllowed } from "./command-eligibility";
 import { actionFeedback } from "../../../apps/desktop/renderer/intents";
@@ -31,6 +31,36 @@ export function acknowledgeUpdateNotice(facade: RendererFacade): void {
   )
     return;
   void facade.update("notice-seen", update.notice.key);
+}
+
+// The notices this window has read out: shown again, one stays quiet.
+const announcedByFacade = new WeakMap<RendererFacade, Set<string>>();
+
+function Popup({
+  facade,
+  noticeKey,
+  children,
+}: {
+  facade: RendererFacade;
+  noticeKey: string;
+  children: ReactNode;
+}) {
+  const [quiet] = useState(
+    () => announcedByFacade.get(facade)?.has(noticeKey) ?? false,
+  );
+  useEffect(() => {
+    const announced = announcedByFacade.get(facade) ?? new Set<string>();
+    announcedByFacade.set(facade, announced.add(noticeKey));
+  }, [facade, noticeKey]);
+  return (
+    <section
+      className="update-notice"
+      aria-label="Update notice"
+      role={quiet ? undefined : "status"}
+    >
+      {children}
+    </section>
+  );
 }
 
 /** Local dismissal only hides the popup; Release still owns saved state. */
@@ -66,7 +96,12 @@ export function UpdateNotice({
     (update.phase === "ready" &&
       Boolean(updateOutcomeUnresolved(update.blockedBy)));
   return (
-    <section className="update-notice" aria-label="Update notice" role="status">
+    <Popup
+      // One version is told twice: available, then downloaded.
+      key={`${update.notice.key}:${update.phase}`}
+      facade={facade}
+      noticeKey={`${update.notice.key}:${update.phase}`}
+    >
       <div>
         <strong>
           {update.phase === "failed"
@@ -109,7 +144,7 @@ export function UpdateNotice({
       >
         ×
       </button>
-    </section>
+    </Popup>
   );
 }
 
@@ -141,7 +176,7 @@ export function EngineLine({
   }, [news, restarts]);
   if (state !== "restarting" && !news) return null;
   return (
-    <small className="engine-line" role="status">
+    <small className="engine-line" id="engine-notice" role="status">
       {state === "restarting"
         ? "Farol's engine stopped. Starting it again."
         : "The engine runs again. Work under way then has an unknown result."}
@@ -178,7 +213,9 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
   return (
     <div className="notice engine-stopped">
       {/* The sentence alone is the alert, so it is announced once. */}
-      <p role="alert">Farol's engine keeps stopping.</p>
+      <p id="engine-notice" role="alert">
+        Farol's engine keeps stopping.
+      </p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>
       <button

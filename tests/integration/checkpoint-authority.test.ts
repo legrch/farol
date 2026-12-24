@@ -24,7 +24,7 @@ import {
   type ComputerApproval,
   type TaskAdmission,
 } from "../../src/modules/computer/domain/authority";
-import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
+import { ReadonlyComputerContractHandler } from "../support/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";

@@ -31,6 +31,9 @@ type ConnectionAnswer struct {
 	Code     string
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
+	// takes it.
+	Begun uint64
 }
 
 // ConnectionState is the connector process as this process holds it.
@@ -44,8 +47,13 @@ type ConnectionState struct {
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
-// Quit where neither is set.
-type ConnectionStop struct{ Owner, Update bool }
+// Quit where neither is set. Since, where set, finishes an earlier answer: the
+// Stop is refused while a start or a Stop is under way, and for good where a
+// start begun after that answer sent or wrote something.
+type ConnectionStop struct {
+	Owner, Update bool
+	Since         *uint64
+}
 
 // ConnectionReport is the content-free account of one recovery.
 type ConnectionReport struct {
@@ -82,6 +90,9 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
+	// Waited takes the Begun of a start of Farol's own that only waited for an
+	// earlier client, 0 where there was none since the last call.
+	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
 	Signal(context.Context, ConnectionEvent)

@@ -28,7 +28,7 @@ var (
 	errAlreadyRunning    = failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING")
 	// A client this process does not own holds the lock: nothing is run, and
 	// whether that client ever ends is not known.
-	errClientHeld = failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+	errClientHeld = failure.New(failure.Unknown, client.TunnelEarlierClient)
 )
 
 var digestText = regexp.MustCompile(`^[a-f0-9]{64}$`)

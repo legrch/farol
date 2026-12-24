@@ -532,7 +532,7 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	// detector the stand-in ends a second after it answers.
 	fx.asks(t, "doctor", 1)
 	time.Sleep(3 * time.Second)
-	if got := e.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+	if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
 		t.Fatal("the stop beside the client:", got)
 	}
 	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status == "done" {
@@ -552,6 +552,107 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	e.end(t)
 }
 
+// leftBehind is the next engine after a kill, beside a client that was left and
+// holds the lock until the returned file is closed.
+func leftBehind(t *testing.T) (*fixture, *engine, *os.File) {
+	t.Helper()
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	held := fx.left(t)
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	return fx, next, held
+}
+
+// A Stop that only waits for a left client says so, and Farol asks by itself:
+// once the client is gone it finishes the Stop, tells the window and starts
+// nothing. The period is the product's own, half a minute.
+func TestFarolFinishesAStopOnceALeftClientClosed(t *testing.T) {
+	t.Parallel()
+	fx, e, held := leftBehind(t)
+	if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+		t.Fatal("the stop beside the client:", got)
+	}
+	if told := value(e.connection().EarlierClient); told != "closing" {
+		t.Fatal("the window is told:", told)
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(90 * time.Second); value(e.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not finish the stop:", value(e.connection().EarlierClient))
+		}
+	}
+	if len(fx.runs(t)) != 1 {
+		t.Fatal("a client was started by itself:", fx.runs(t))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("a start after it:", got)
+	}
+	e.end(t)
+}
+
+// A launch that resumes beside a left client gets the same settling: Farol asks
+// by itself, and the owner's start then works without a restart.
+func TestALaunchResumeThatMetALeftClientIsSettled(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	// Only a verified folder is given back without the owner.
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	held := fx.left(t)
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	successor := true
+	got := next.launches("launch", wire.ComputerResumeLaunch{Successor: &successor})
+	if value(got.Outcome) != "unknown" || value(next.connection().EarlierClient) != "closing" {
+		t.Fatalf("the launch beside the client: %s %s, told %q", got.Status, value(got.Outcome), value(next.connection().EarlierClient))
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(45 * time.Second); value(next.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not settle it:", value(next.connection().EarlierClient))
+		}
+	}
+	if len(fx.runs(t)) != 1 {
+		t.Fatal("a client was started by itself:", fx.runs(t))
+	}
+	if got := next.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	next.end(t)
+}
+
+// Quit beside a left client costs the one wait for its lock, five seconds, and
+// the engine then ends.
+func TestAQuitBesideALeftClientWaitsForItsLockOnce(t *testing.T) {
+	t.Parallel()
+	_, e, held := leftBehind(t)
+	defer held.Close()
+	until := soon(30 * time.Second)
+	began := time.Now()
+	halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+	stopped := time.Since(began)
+	began = time.Now()
+	e.end(t)
+	ended := time.Since(began)
+	t.Logf("quit beside a left client: the stop %v, the engine's end %v", stopped, ended)
+	if halted.Status != "unknown" || value(halted.Code) != "CONNECTOR_EARLIER_CLIENT_ENDING" || stopped > 9*time.Second || ended > 9*time.Second {
+		t.Fatal(halted.Status, value(halted.Code), stopped, ended)
+	}
+}
+
 // The next engine after a kill owns no tunnel and has tried no start. While a
 // client that was left holds the lock its Stop is unknown, and no restart is
 // needed for the next one to be done.
@@ -564,7 +665,7 @@ func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
 	next := fx.start(t)
 	next.publish("publish-next")
 	next.push(client, false)
-	if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+	if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
 		t.Fatal("the stop beside the client:", got)
 	}
 	must(t, held.Close())

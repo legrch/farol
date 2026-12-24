@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   recoverChat,
   recoverEngineContext,
@@ -8,6 +8,18 @@ import {
 // The order of startup's recovery over scripted owners: each step, and each
 // point where a Quit can end startup, is recorded as it is reached. No core,
 // window or route exists here.
+
+// The order is that of a model route that is on; the switch is off in a build.
+const modelRoute = vi.hoisted(() => ({ on: true }));
+vi.mock("../../apps/desktop/host/features", async (original) => ({
+  ...(await original<typeof import("../../apps/desktop/host/features")>()),
+  get FAROL_MODEL_ENABLED() {
+    return modelRoute.on;
+  },
+}));
+afterEach(() => {
+  modelRoute.on = true;
+});
 
 type Args = Parameters<typeof recoverChat>;
 
@@ -68,6 +80,8 @@ function setup({
     initializeLiveTaskState: later("tasks.live", undefined),
     recoverProductAgentExpiry: later("agent.expiry", undefined),
     contextHost: {
+      fenceRecorded: later("context.fence", false),
+      leaveContextStore: () => step("context.leave"),
       initializeCodexContextController: later("context.controller", undefined),
       reconcileContextAfterRestart: later("context.reconcile", undefined),
       initializeRouteBRuntime: later("routeb.runtime", undefined),
@@ -141,6 +155,24 @@ describe("startup recovery", () => {
       "context.reconcile",
       "proceed",
     ]);
+  });
+
+  it("starts nothing of the model route while it is off, in any engine", async () => {
+    modelRoute.on = false;
+    const { log, args, run } = setup();
+    await run();
+    expect(log).toEqual([
+      ...records,
+      ...route,
+      ...owners.slice(0, owners.indexOf("context.controller")),
+      "context.fence",
+      "proceed",
+      "context.leave",
+    ]);
+    log.length = 0;
+    const [, done, , , proceed] = args;
+    await recoverEngineContext(done, proceed);
+    expect(log).toEqual(["context.fence", "proceed", "context.leave"]);
   });
 
   it("opens the route at home when nothing is retained", async () => {
