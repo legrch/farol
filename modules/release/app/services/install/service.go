@@ -15,6 +15,10 @@ import (
 // Timeout bounds one swap. The command creates it when it starts the swap.
 const Timeout = 45 * time.Second
 
+// WriteAheadTimeout bounds writing the staged tree to the disk before the swap
+// starts. It is generous: the tree may be 1 GiB and nothing has moved yet.
+const WriteAheadTimeout = 10 * time.Minute
+
 // Dependencies are the swap's effects.
 type Dependencies struct {
 	Host      client.InstallHost
