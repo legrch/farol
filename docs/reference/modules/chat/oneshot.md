@@ -33,6 +33,13 @@ steps marked `prepare` are one command, `chat.readonly.prepare`.
 | on any failure after the admission: withdraw the intent              | Go `prepare` | an intent withdrawn, or an admitted one that was never sent      |
 | confirm the account the owner was shown (`chat.readonly.approve`)    | Go           | the same admitted intent; the approval is gone                   |
 
+A new preview is refused with `CONNECTOR_STOP_REQUIRED` while a connector runs or
+starts, before the picker and again after it; a preview that still stands is shown
+as before. The publication is a new approval, and the connector's core serves only
+the one it began with. The desktop's look is the early answer. Go decides: the
+publication takes the reservation that a start takes, so that neither begins under
+the other, and a refused one has withdrawn nothing.
+
 After a failure whose intent was withdrawn the answer is a refusal with the reason
 of that failure, and another file may be previewed. An intent that could not be
 withdrawn is answered as unknown. Go keeps it and

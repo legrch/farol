@@ -53,14 +53,17 @@ export function taskReason(code: string) {
   return reasons.find((reason) => reason === code) ?? FAILED;
 }
 
-// What Go's owner of the read-only task answers beside those.
+// What Go's owner of the read-only task answers beside those, and why the
+// publication its preview needs is refused.
 const readonlyReasons = [
   ...reasons,
+  "AUTHORITY_CHANGE_IN_PROGRESS",
   "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
   "CHATGPT_CONVERSATION_BUSY",
   "CHATGPT_CONVERSATION_REFUSED",
   "CHATGPT_PROMPT_TOO_LARGE",
   "CHATGPT_TASK_IN_PROGRESS",
+  "CONNECTOR_STOP_REQUIRED",
 ] as const;
 
 /** What the owner is told of a code of the read-only task; null for others. */

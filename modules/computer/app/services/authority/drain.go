@@ -57,13 +57,7 @@ func (s *Service) drained(
 		return s.refused(ctx, codeTransition)
 	}
 	requested, named := command.Member("workspaceId")
-	var target *document.Object
-	for _, member := range saved.List("computer.workspaces") {
-		if workspace, _ := member.(*document.Object); workspace.Text("workspaceId") == requested {
-			target = workspace
-			break
-		}
-	}
+	target := folder(saved, requested)
 	binding, bound := s.deps.Connector.Binding()
 	if named && target == nil || !bound || !s.deps.Connector.Running() {
 		return s.refused(ctx, codeTransition)
@@ -89,6 +83,16 @@ func (s *Service) drained(
 		d.request.WorkspaceID, d.request.Root = target.Text("workspaceId"), target.Text("root")
 	}
 	return d.run(ctx, apply)
+}
+
+// folder is the saved folder of that identity, nil where there is none.
+func folder(saved *document.Object, id any) *document.Object {
+	for _, member := range saved.List("computer.workspaces") {
+		if workspace, _ := member.(*document.Object); workspace.Text("workspaceId") == id {
+			return workspace
+		}
+	}
+	return nil
 }
 
 // run asks current before the drain, before and after each phase, and before

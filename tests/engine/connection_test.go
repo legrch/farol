@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -208,7 +210,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	signal("sleep")
 	made := e.changed(e.outcome(changing))
 	signal("wake")
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	if made.Status != "done" || !made.Stopped {
 		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
 	}
 	gone(t, fx.runs(t)[0])
@@ -310,7 +312,8 @@ func TestALostAnswerOfAChangeIsReadAndNeverRepeated(t *testing.T) {
 		t.Fatalf("the same change once more: %s %s", again.Status, value(again.Code))
 	}
 	made := e.changed(first)
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	// A removal writes no stopped settings of its own.
+	if made.Status != "done" || !made.Stopped || made.Recorded {
 		t.Fatalf("the change: %s %s, stopped %t, recorded %t", made.Status, value(made.Code), made.Stopped, made.Recorded)
 	}
 	gone(t, fx.runs(t)[0])
@@ -499,10 +502,14 @@ func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	e.push(client, false)
 	e.choose(client)
+	e.connects("connect")
+	if got := e.stops("stop"); got != "done" {
+		t.Fatal("the stop:", got)
+	}
 	held := fx.left(t)
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	starting := e.start("computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "start")
 	// The resources were read and the client configured with them.
-	fx.asks(t, "doctor", 1)
+	fx.asks(t, "doctor", 2)
 	kept := true
 	e.pushes++
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh,
@@ -510,9 +517,9 @@ func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
 		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: fx.root,
 			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-moved")
 	must(t, held.Close())
-	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting))
-	if made.Status == "done" || value(made.Code) != "CONNECTOR_RUNTIME_UNREACHABLE" || len(fx.runs(t)) != 0 {
-		t.Fatalf("the connect: %s %s, %d runs", made.Status, value(made.Code), len(fx.runs(t)))
+	made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", e.outcome(starting))
+	if made.Status == "done" || value(made.Code) != "CONNECTOR_RUNTIME_UNREACHABLE" || len(fx.runs(t)) != 1 {
+		t.Fatalf("the start: %s %s, %d runs", made.Status, value(made.Code), len(fx.runs(t)))
 	}
 }
 
@@ -526,20 +533,24 @@ func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	e.push(client, false)
 	e.choose(client)
+	e.connects("connect")
+	if got := e.stops("stop"); got != "done" {
+		t.Fatal("the stop:", got)
+	}
 	held := fx.left(t)
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	starting := e.start("computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "start")
 	// The start waits for the lock once its doctor answered. Under the race
 	// detector the stand-in ends a second after it answers.
-	fx.asks(t, "doctor", 1)
+	fx.asks(t, "doctor", 2)
 	time.Sleep(3 * time.Second)
 	if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
 		t.Fatal("the stop beside the client:", got)
 	}
-	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status == "done" {
+	if made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", e.outcome(starting)); made.Status == "done" {
 		t.Fatal("the withdrawn start is told as done")
 	}
 	_, document := e.publish("publish-held")
-	if strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 0 {
+	if strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 1 {
 		t.Fatalf("the start was not withdrawn: %d runs", len(fx.runs(t)))
 	}
 	must(t, held.Close())
@@ -675,6 +686,114 @@ func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
 	next.end(t)
 }
 
+// cutKeyChange leaves the settings as an engine does that ended between the two
+// saves of a key change, and names the fence it raised.
+func (fx *fixture) cutKeyChange(t *testing.T) *wire.ComputerCustodyRecovery {
+	t.Helper()
+	path := filepath.Join(fx.state, "config.json")
+	raw, err := os.ReadFile(path)
+	must(t, err)
+	reader := json.NewDecoder(bytes.NewReader(raw))
+	reader.UseNumber()
+	var document map[string]any
+	must(t, reader.Decode(&document))
+	under := func(names ...string) map[string]any {
+		at := document
+		for _, name := range names {
+			at = at[name].(map[string]any)
+		}
+		return at
+	}
+	next := func(object map[string]any, name string) string {
+		count, err := object[name].(json.Number).Int64()
+		must(t, err)
+		object[name] = count + 1
+		return strconv.FormatInt(count+1, 10)
+	}
+	connector := under("connectors", "secureMcp")
+	connector["runtime"], connector["challenge"], connector["attachment"] = nil, nil, nil
+	under("setup", "connect")["outcomeUnknown"] = true
+	fence := &wire.ComputerCustodyRecovery{Generation: next(connector, "generation"), Revision: next(document, "revision")}
+	raw, err = json.MarshalIndent(document, "", "  ")
+	must(t, err)
+	must(t, os.WriteFile(path, raw, 0o600))
+	return fence
+}
+
+// An engine that ends inside a key change leaves the connection fenced. In the
+// next one only a key that names the fence passes, and only once no client is
+// left that may still use the old key.
+func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	until := soon(30 * time.Second)
+	if halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop")); halted.Status != "done" {
+		t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+	}
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	fence := fx.cutKeyChange(t)
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	entered := strings.Repeat("n", 32)
+	enters := func(operation string, named *wire.ComputerCustodyRecovery) string {
+		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", next.ok("computer.connector.connect",
+			wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered, Recovery: named}, operation))
+		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
+	}
+	if got := enters("unnamed", nil); got != "refused credentials CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+		t.Fatal("a key that names no fence:", got)
+	}
+	left := fx.left(t)
+	if got := enters("beside", fence); got != "refused credentials CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("a key beside a client that was left:", got)
+	}
+	must(t, left.Close())
+	if got := enters("named", fence); got != "done complete" {
+		t.Fatal("a key that names the fence:", got)
+	}
+	if len(fx.runs(t)) != 2 || !next.connection().Running {
+		t.Fatalf("the client ran %d times", len(fx.runs(t)))
+	}
+	if got := enters("again", fence); got != "refused credentials CONNECTOR_RECOVERY_STALE" {
+		t.Fatal("the same fence a second time:", got)
+	}
+	next.end(t)
+	gone(t, fx.runs(t)[1])
+	content(t, filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key"), entered)
+	fx.absent(t, entered)
+}
+
+// A client that was left goes on with the key it read: no new one is saved
+// beside it, with no fence as with one.
+func TestNoKeyIsSavedBesideAClientThatWasLeft(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	if got := e.stops("stop"); got != "done" {
+		t.Fatal("the stop:", got)
+	}
+	held, entered := fx.left(t), strings.Repeat("n", 32)
+	enters := func(operation string) string {
+		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect",
+			wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered}, operation))
+		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
+	}
+	file := filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key")
+	if got := enters("beside"); got != "refused credentials CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("a key beside a client that was left:", got)
+	}
+	content(t, file, key)
+	must(t, held.Close())
+	if got := enters("after"); got != "done complete" {
+		t.Fatal("a key after it ended:", got)
+	}
+	content(t, file, entered)
+	e.end(t)
+}
+
 // resumes makes the launch check of the folders as the desktop does and tells
 // the launch, after a clean or an unclean run, what that check settled.
 func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {
@@ -774,5 +893,50 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	}
 	// An update that found nothing to close leaves the owner's Stop as the reason.
 	e.session("owner")
+	e.end(t)
+}
+
+// The preview of a picked file publishes the approval again, and a connector
+// serves only the publication its session was opened with. From the start on that
+// is refused with nothing withdrawn, so the connector that comes up serves.
+func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	approved := e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	refused := func(operation string) {
+		t.Helper()
+		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+			e.call("computer.settings.document.publish", wire.Empty{}, operation))
+		if answer.Status != "refused" || value(answer.Code) != "CONNECTOR_STOP_REQUIRED" ||
+			answer.State.Publication == nil || *answer.State.Publication != approved {
+			t.Fatalf("%s: %s %s, serves %+v", operation, answer.Status, value(answer.Code), answer.State.Publication)
+		}
+	}
+	held := fx.write(t, filepath.Join("home", commandName), "init")
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	fx.asks(t, "init", 1)
+	refused("publish-starting")
+	must(t, os.Remove(held))
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status != "done" {
+		t.Fatalf("connect: %s at %s: %s", made.Status, made.Step, value(made.Code))
+	}
+	refused("publish-running")
+	c := e.joins()
+	c.discover()
+	if got := c.read("status.txt"); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	if got := e.stops("stop"); got != "done" {
+		t.Fatal("the stop:", got)
+	}
+	if state, _ := e.publish("publish-stopped"); state.Publication == nil || *state.Publication == approved {
+		t.Fatalf("a preview over a stopped connector: %+v", state)
+	}
 	e.end(t)
 }

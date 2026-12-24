@@ -102,8 +102,9 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     buildId: Sha256Schema,
     tunnelId: ConnectorTunnelIdSchema,
     runtimeKey: ConnectorRuntimeKeySchema,
-    // Present only on a retry that recovers a fence main holds; it names that
-    // fence. Main admits it solely over exactly that retained recovery.
+    // Present only on a key that settles the fence of an earlier key change: the
+    // one Go retains, with its tunnel, or the bare one the settings show. Go
+    // admits the key solely over exactly that fence.
     recovery: z
       .strictObject({
         generation: z.number().int().positive(),

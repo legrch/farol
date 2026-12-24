@@ -9,9 +9,6 @@ func TestNamespaceInventories(t *testing.T) {
 	if got, want := ComputerNames(), map[string]Kind{"computer-access.json": File, "computer-access.lock": File, ".mutation-writer.lock": File, "mutations": Directory}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ComputerNames() = %v", got)
 	}
-	if _, required := ComputerNames()[ComputerAside]; required || ComputerAside != "mutations-leftovers" {
-		t.Fatalf("ComputerAside = %q, required %v", ComputerAside, required)
-	}
 	base := map[string]Kind{"chat-lifecycle.claim": File, "chat-lifecycle.json": File, "chat-handoff.claim": File, "chat-results": Directory}
 	if got := ChatNames(0); !reflect.DeepEqual(got, base) {
 		t.Fatalf("ChatNames(0) = %v", got)

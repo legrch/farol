@@ -344,7 +344,7 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   await capture(page, "b3-add-to-chatgpt-reduced");
   await page
     .locator(".setup-wizard-footer")
-    .getByRole("button", { name: "Back", exact: true })
+    .getByRole("button", { name: "Previous step", exact: true })
     .click();
   await capture(page, "b3-connect-this-mac-reduced");
   await app.evaluate(({ BrowserWindow }) =>
