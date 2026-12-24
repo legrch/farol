@@ -68,7 +68,11 @@ import {
 import { textDeltaSchema, visibleItemSchema } from "./stream.ts";
 import { modelCatalogue } from "./catalogue.ts";
 export { modelCatalogue };
-import { MAX_PROMPT_CHARACTERS, promptFromInput } from "./prompt.ts";
+import {
+  MAX_PROMPT_CHARACTERS,
+  promptFromInput,
+  TypedMessages,
+} from "./prompt.ts";
 export { MAX_PROMPT_CHARACTERS };
 import {
   compactionMarkerKind,
@@ -281,6 +285,8 @@ class ActiveProviderTurn {
     private readonly onToolCallObserved: () => void,
     private readonly onTerminal: () => void,
     private readonly acknowledge: () => void,
+    // The page proved that the prompt reached the conversation.
+    private readonly reached: () => void,
   ) {
     this.tag = turnTag(input.identity);
     this.registry = CodexNativeToolRegistry.parse(data.tools);
@@ -509,6 +515,7 @@ class ActiveProviderTurn {
       this.hear(this.refused);
       return;
     }
+    if (result.state === "completed") this.reached();
     await this.settle(
       result.state === "failed_before_submit"
         ? "not_submitted"
@@ -682,6 +689,7 @@ class ActiveProviderTurn {
     const parsed = textDeltaSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const delta = parsed.data;
+    this.reached();
     if (
       this.state !== "running" ||
       this.streamMode === "visible" ||
@@ -741,6 +749,7 @@ class ActiveProviderTurn {
     if (this.state !== "running" || this.awaited || this.ending) {
       throw new Error("FAROL_TOOL_CALL_STATE_INVALID");
     }
+    this.reached();
     let resolved: ResolvedCodexNativeToolCall;
     try {
       resolved = this.registry.resolve(request);
@@ -821,6 +830,7 @@ async function handleResponses(
   response: ServerResponse,
   options: ProviderOptions,
   turns: Map<TurnRef, ActiveProviderTurn>,
+  typed: TypedMessages,
   onToolCallObserved: () => void,
   onRefusal: (code: string) => void,
 ): Promise<void> {
@@ -889,6 +899,7 @@ async function handleResponses(
       response,
       options,
       turns,
+      typed,
       onToolCallObserved,
       onRefusal,
     );
@@ -923,13 +934,18 @@ async function prepareInput(
   raw: unknown,
   data: ResponseRequest,
   options: Pick<ProviderOptions, "compaction">,
+  held: ReadonlySet<string>,
   onRefusal: (code: string) => void,
   refuse: (
     status: number,
     code: string,
     message?: string,
   ) => void | Promise<void>,
-): Promise<Readonly<{ prompt: string; completed?: () => void }> | null> {
+): Promise<Readonly<{
+  prompt: string;
+  carried: readonly string[];
+  completed?: () => void;
+}> | null> {
   let trustedContext: string | null = null;
   let contextDelivered: (() => void) | undefined;
   if (options.compaction?.prepareTurn) {
@@ -943,10 +959,17 @@ async function prepareInput(
     trustedContext = prepared.value.trustedContext;
     contextDelivered = prepared.value.delivered;
   }
+  let carried: readonly string[] = [];
   const prompt = promptFromInput(
     data.input,
     trustedContext,
     HOST_CHECKPOINT_PREFIX,
+    {
+      held,
+      carries: (ids) => {
+        carried = ids;
+      },
+    },
   );
   if (prompt === null) {
     await refuse(
@@ -965,6 +988,7 @@ async function prepareInput(
   }
   return {
     prompt,
+    carried,
     ...(contextDelivered ? { completed: contextDelivered } : {}),
   };
 }
@@ -994,6 +1018,7 @@ async function serveInitialRequest(
   response: ServerResponse,
   options: ProviderOptions,
   turns: Map<TurnRef, ActiveProviderTurn>,
+  typed: TypedMessages,
   onToolCallObserved: () => void,
   onRefusal: (code: string) => void,
 ): Promise<void> {
@@ -1013,7 +1038,14 @@ async function serveInitialRequest(
   }
   let prepared;
   try {
-    prepared = await prepareInput(raw, data, options, onRefusal, refuse);
+    prepared = await prepareInput(
+      raw,
+      data,
+      options,
+      typed.of(identity.threadId),
+      onRefusal,
+      refuse,
+    );
   } catch (error) {
     await abandon();
     throw error;
@@ -1055,7 +1087,7 @@ async function serveInitialRequest(
     await ask(owner.end(ref, "unstarted", round), answerMs);
     return;
   }
-  const { prompt, completed } = prepared;
+  const { prompt, carried, completed } = prepared;
   let turn: ActiveProviderTurn;
   try {
     turn = new ActiveProviderTurn(
@@ -1074,6 +1106,7 @@ async function serveInitialRequest(
       onToolCallObserved,
       () => turns.delete(ref),
       () => completed?.(),
+      () => typed.confirm(identity.threadId, carried),
     );
   } catch (error) {
     onRefusal(toolCatalogueCode(error));
@@ -1224,6 +1257,7 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
+  const typed = new TypedMessages();
   options.owner.watch((ref, round, code) => turns.get(ref)?.ended(round, code));
   // Turn requests being handled; those without a response yet are refused by
   // a close.
@@ -1322,6 +1356,7 @@ export async function startCodexChatGptProvider(
             response,
             options,
             turns,
+            typed,
             () => {
               toolCalls += 1;
             },

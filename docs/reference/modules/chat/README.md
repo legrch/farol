@@ -180,6 +180,13 @@ The source boundary is still the digest of the history as sent. The summary
 prompt takes the newest items that fit, and a bounded tail where the
 conversation already holds the history.
 
+Codex sends the message of a failed turn again, under the same item id. The
+provider keeps, in memory and per thread, the ids of the messages a page proved
+it received (an answer's text, a tool call or a completed turn) and leaves them
+out of the next prompt; the newest is still typed when nothing else is left. A
+message whose submission is not proven, and every message after a restart, is
+typed again.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port

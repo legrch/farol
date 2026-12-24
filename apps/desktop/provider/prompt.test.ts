@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PROMPT_CHARACTERS, promptFromInput } from "./prompt";
+import {
+  MAX_PROMPT_CHARACTERS,
+  promptFromInput,
+  TypedMessages,
+} from "./prompt";
 
 const CHECKPOINT = "<checkpoint>";
 
@@ -108,5 +112,41 @@ describe("provider prompt", () => {
     expect(
       promptFromInput([user("a"), user(long)], null, CHECKPOINT),
     ).toBeNull();
+  });
+
+  const sent = (id: string, text: string) => ({
+    ...(user(text) as object),
+    id,
+  });
+
+  it("types a message that comes again once, and says what it carries", () => {
+    const carries: (readonly string[])[] = [];
+    const typed = {
+      held: new Set(["msg_1"]),
+      carries: (ids: readonly string[]) => carries.push(ids),
+    };
+    expect(
+      promptFromInput(
+        [sent("msg_1", "first"), sent("msg_2", "second")],
+        null,
+        CHECKPOINT,
+        typed,
+      ),
+    ).toBe("second");
+    // Nothing else left: the newest is still sent.
+    expect(
+      promptFromInput([sent("msg_1", "first")], null, CHECKPOINT, typed),
+    ).toBe("first");
+    expect(carries).toEqual([["msg_2"], ["msg_1"]]);
+  });
+
+  it("remembers a bounded number of messages and threads", () => {
+    const typed = new TypedMessages();
+    for (let n = 0; n <= 64; n += 1) typed.confirm("thread", [`msg_${n}`]);
+    expect(typed.of("thread").has("msg_0")).toBe(false);
+    expect(typed.of("thread").has("msg_64")).toBe(true);
+    for (let n = 0; n < 256; n += 1) typed.confirm(`other-${n}`, ["msg"]);
+    expect(typed.of("thread").size).toBe(0);
+    expect(typed.of("other-255").size).toBe(1);
   });
 });

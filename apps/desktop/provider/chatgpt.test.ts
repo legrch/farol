@@ -143,6 +143,75 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ["answered before it failed", true, "second"],
+    ["failed before it was typed", false, "first\n\nsecond"],
+  ])(
+    "types the message of a turn that %s as often as it must",
+    async (_name, answered, expected) => {
+      const prompts: string[] = [];
+      const message = (id: string, text: string) => ({
+        type: "message",
+        role: "user",
+        id,
+        content: [{ type: "input_text", text }],
+      });
+      runtime = await startCodexChatGptProvider({
+        ready: () => true,
+        model: "chatgpt",
+        token: "bounded-request-test-token",
+        owner: localOwner({ journal: memoryJournal() }),
+        conversation: {
+          run: async (input, observer) => {
+            prompts.push(input.prompt);
+            if (answered) {
+              await observer.onTextDelta({
+                sequence: 1,
+                delta: "Half",
+                text: "Half",
+                observedCharacters: 4,
+              });
+            }
+            return {
+              state: answered ? "outcome_unknown" : "failed_before_submit",
+              code: "CHATGPT_TASK_ERROR",
+              outputText: answered ? "Half" : "",
+              observedProvider: "farol",
+              observedModel: "chatgpt",
+              observedMode: null,
+            };
+          },
+        },
+      });
+      const send = async (turn: string, input: unknown[]) => {
+        const body = requestBody("chatgpt");
+        const response = await fetch(`${runtime!.baseUrl}/v1/responses`, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer bounded-request-test-token",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            ...body,
+            input,
+            client_metadata: {
+              ...body.client_metadata,
+              turn_id: turn,
+              root_turn_id: turn,
+            },
+          }),
+        });
+        await response.text();
+      };
+      await send("turn-1", [message("msg_1", "first")]);
+      await send("turn-2", [
+        message("msg_1", "first"),
+        message("msg_2", "second"),
+      ]);
+      expect(prompts).toEqual(["first", expected]);
+    },
+  );
+
   it("retains coalesced SSE frames between sequential expectations", async () => {
     const payload = [
       'event: first\ndata: {"type":"first"}\n\n',
