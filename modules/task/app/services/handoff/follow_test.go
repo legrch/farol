@@ -77,6 +77,56 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 	}
 }
 
+// The caller fails one question before its message or stop is stored. Another call
+// is another caller, and the turn keeps its steering.
+func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
+	// Two are asked by the service, the others where the intent is stored. There a
+	// stop that was refused is tried once more, and its caller asked again.
+	for action, least := range map[task.Action]int{task.Message: 3, task.Cancel: 2} {
+		refusals := 0
+		for at, stored := 0, false; !stored; at++ {
+			e := start(t)
+			id := e.created("op")
+			asked := 0
+			caller := func(context.Context) error {
+				if asked++; asked == at+1 {
+					return task.ErrState
+				}
+				return nil
+			}
+			var err error
+			if action == task.Message {
+				command := following(id, "op", "gone")
+				command.Caller = caller
+				_, err = e.Message(context.Background(), command)
+			} else {
+				command := stopping(id, "op", "gone")
+				command.Caller = caller
+				_, err = e.Stop(context.Background(), command)
+			}
+			op, lookup := e.store.Lookup(context.Background(), "gone")
+			if lookup != nil {
+				t.Fatal(lookup)
+			}
+			if stored = op != nil; stored {
+				continue
+			}
+			if refusals++; !errors.Is(err, task.ErrState) || e.codex.sent() != 1 {
+				t.Fatal(action, at, err)
+			}
+			if s := e.status(id); !s.Capabilities.Message || !s.Capabilities.Cancel {
+				t.Fatal(action, at, "the turn lost its control", s)
+			}
+			if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+				t.Fatal(action, at, "the next message is refused", out, err)
+			}
+		}
+		if refusals < least {
+			t.Fatal(action, "never refused late", refusals)
+		}
+	}
+}
+
 // The approval changed and nothing else: the task stays the caller's.
 func TestAFollowUpUnderARenewedGrantUsesANewClient(t *testing.T) {
 	e := start(t)

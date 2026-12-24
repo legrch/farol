@@ -139,12 +139,9 @@ func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.
 	return s.executeWithDispatch(ctx, req, intent, before, "")
 }
 func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot, expectedDispatchID string) (*mutationResult, error) {
-	if err := s.recheck(ctx, intent.Binding); err != nil {
-		return nil, err
-	}
-	// Resolve/Supports may await external work. Recheck the original parent
-	// again before publishing any new launch/control intention.
-	if err := s.recheckParent(ctx, intent.Parent); err != nil {
+	// Resolve/Supports may await external work. Recheck the authority and the
+	// original parent again before publishing any new launch/control intention.
+	if err := s.admissible(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		return nil, err
 	}
 	prepared, err := s.prepareAdmission(before.Task, &intent)
@@ -324,15 +321,33 @@ func classifiedRead(err error) error {
 }
 
 func (s *Service) recheck(ctx context.Context, binding task.Binding) error {
-	if err := ctx.Err(); err != nil {
-		s.fence()
-		return err
-	}
-	err := s.authority.Recheck(ctx, binding)
+	err := s.authorized(ctx, binding)
 	if err != nil {
 		s.fence()
 	}
 	return err
+}
+
+// authorized is recheck without its fence.
+func (s *Service) authorized(ctx context.Context, binding task.Binding) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.authority.Recheck(ctx, binding)
+}
+
+// admissible asks both authorities before an intent is stored. A refusal fences
+// the route, except for a control of a task without a parent: its caller is
+// another one each time, and one that is gone must not cost the running turn its
+// control. The write boundary asks again.
+func (s *Service) admissible(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
+	if parent == (task.Parent{}) && (action == task.Message || action == task.Cancel) {
+		return s.authorized(ctx, binding)
+	}
+	if err := s.recheck(ctx, binding); err != nil {
+		return err
+	}
+	return s.recheckParent(ctx, parent)
 }
 
 // recheckParent is a negative fence for new effects and mutation acknowledgements,

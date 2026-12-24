@@ -151,10 +151,7 @@ func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expect
 	if before.Pending != "" {
 		return nil, task.ErrUnknown
 	}
-	if err := s.recheck(ctx, before.Task.Binding); err != nil {
-		return nil, err
-	}
-	if err := s.recheckParent(ctx, before.Task.Parent); err != nil {
+	if err := s.admissible(ctx, req.Action, before.Task.Binding, before.Task.Parent); err != nil {
 		return nil, err
 	}
 	provider := s.providers[before.Task.Binding.Provider]
