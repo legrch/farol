@@ -174,38 +174,54 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     const route =
       routeTaskId === "" ? chatGptRoute() : liveTaskRoutes.get(routeTaskId);
     const binding = core?.currentComputerConnectorBinding();
+    // Each cause answers as itself, so that the owner is told the one thing to
+    // do about it. Other work comes first: it ends by itself.
+    const refuse = (
+      code: Extract<ProductConfigurationResult, { ok: false }>["error"],
+    ): ProductConfigurationResult => {
+      console.error(
+        `FAROL_DEEP_TEST_REFUSED ${code} chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
+      );
+      return configurationFailure(code);
+    };
     if (
-      routeTaskId !== expectedTaskId ||
-      !owner ||
-      !core ||
-      !core.backendAvailable ||
-      !connector ||
-      !route ||
-      route !== originalRoute ||
-      !targetCurrent() ||
-      !binding ||
-      snapshot?.status !== "ready" ||
-      !deepTestRecoveryReady() ||
       desktopAdmission.closed() ||
       desktopAdmission.occupied("chatgpt-task") ||
       desktopAdmission.occupied("connector-task") ||
       pendingChatGptReadonlyTask() !== null ||
       pendingChatGptAttachmentTask() !== null ||
       recoverableChatGptTask() !== null ||
-      connectorStartInFlight() !== null ||
+      connectorStartInFlight() !== null
+    )
+      return refuse("CHATGPT_TASK_IN_PROGRESS");
+    if (
+      !owner ||
+      !core ||
+      !core.backendAvailable ||
+      snapshot?.status !== "ready"
+    )
+      return refuse("SETTINGS_UNAVAILABLE");
+    if (!deepTestRecoveryReady()) return refuse("CHATGPT_TASK_JOURNAL_FAILED");
+    if (
+      !connector ||
+      !binding ||
       !connector.isRunning() ||
-      connector.getTunnelObservation() !== null ||
-      connector.hasUnresolvedEffect() ||
+      connector.getTunnelObservation() !== null
+    )
+      return refuse("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
+    if (connector.hasUnresolvedEffect())
+      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
+    if (
+      routeTaskId !== expectedTaskId ||
+      !route ||
+      route !== originalRoute ||
+      !targetCurrent() ||
       !currentSurfaceLayout()?.pageVisible ||
       section() !== "browser" ||
       shellOverlay() !== "none" ||
       (routeTaskId === "" && !browserHomeSurfaceOpen())
-    ) {
-      console.error(
-        `FAROL_DEEP_TEST_REFUSED chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
-      );
-      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-    }
+    )
+      return refuse("CHATGPT_ROUTE_UNAVAILABLE");
     const conversationFailure = chatGptConversationAdmissionFailure();
     if (conversationFailure) return conversationFailure;
     const settings = snapshot.settings;
@@ -215,7 +231,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       connectorRuntimeUncertain(settings) ||
       !computerConnectorAdmission(summaryFenceRecovery()).admissible
     )
-      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
     const selected = settings.connectors.secureMcp;
     const attachment = currentConnectorAttachment(
       settings,
@@ -233,26 +249,19 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       challenge.buildId === runtime.buildId &&
       challenge.runtimeGeneration === runtime.runtimeGeneration &&
       challenge.computerGeneration === runtime.computerGeneration;
+    if (!appName) return refuse("CONNECTOR_APP_TARGET_REQUIRED");
+    if (!selected.tunnelId)
+      return refuse("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP");
+    if (selected.appVerificationPending === true)
+      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
     if (
-      !appName ||
       !runtime ||
       runtime.state !== "ready" ||
-      !selected.tunnelId ||
-      selected.appVerificationPending === true ||
       binding.buildId !== buildIdentity.buildId ||
-      binding.connectorGeneration !== String(selected.generation) ||
-      (!attachment && !challengeCurrent)
-    ) {
-      if (
-        !appName ||
-        !runtime ||
-        runtime.state !== "ready" ||
-        !selected.tunnelId ||
-        selected.appVerificationPending === true ||
-        binding.buildId !== buildIdentity.buildId ||
-        binding.connectorGeneration !== String(selected.generation)
-      )
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
+      binding.connectorGeneration !== String(selected.generation)
+    )
+      return refuse("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
+    if (!attachment && !challengeCurrent) {
       const issued = await owner.recordSecureMcpChallenge({
         challenge: randomUUID(),
         runtimeGeneration: runtime.runtimeGeneration,
@@ -270,8 +279,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       )
         return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
     }
-    if (!appName || !runtime || runtime.state !== "ready" || !selected.tunnelId)
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
     let workspaceId =
       attachment?.workspaceId ?? connectorWorkspaceSelection(settings);
     if (workspaceId === undefined) {
@@ -352,7 +359,9 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       if (refused) return configurationFailure(refused);
       covered = await authority.hold("check");
       if (!covered.held) return configurationFailure(authorityFailure(covered));
-      if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+      // Nothing is stored yet, so a change seen here is only a refusal.
+      if (!isCurrent())
+        return refuse("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
       const begun = await operationLedger.begin(operationId, test, appName);
       // An unknown answer may have stored the attempt: it is not a refusal.
       prepared = begun.status !== "refused";
