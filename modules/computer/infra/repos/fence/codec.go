@@ -119,7 +119,8 @@ func (r *Repo) create(dir int, name string, raw []byte) (made bool, err error) {
 }
 
 // Write publishes a record by rename, so a reader never sees half of it. A
-// temporary that a crash leaves fences nothing and goes at the next start.
+// temporary that a crash leaves fences nothing and goes at the next fence
+// reconciliation.
 func (r *Repo) Write(record domain.Record) error {
 	raw, err := encode(record)
 	if err != nil {
