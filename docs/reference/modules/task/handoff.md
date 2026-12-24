@@ -57,12 +57,12 @@ read answers `TASK_OUTCOME_UNKNOWN`, and so does the repeat of a stored operatio
 that cannot be checked or shown because Codex or the grant has changed, or the
 grant is over.
 
-Farol asks the caller and the grant once more right before it writes to Codex. A
-create or a continue that it keeps back there is refused with `TASK_NOT_SENT`: no
-byte of the turn left, so the folder and the task are free again. A create may
+Farol asks the caller and the grant once more right before it writes to Codex. An
+effect that it keeps back there is refused with `TASK_NOT_SENT`: no byte of it
+left. After a create or a continue the folder and the task are free again, and
+after a message or a stop the turn runs on and takes another one. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
-an answer that does not come is unknown. A message or a stop that is kept back
-there is unknown too.
+an answer that does not come is unknown.
 
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. The reading ends with

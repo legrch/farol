@@ -23,9 +23,8 @@ and makes attempted mutations sticky unknown without launching qualification.
 Hook failure/cancellation after a durable intent remains unknown without Send
 or retry; if thread creation already happened, its partial lineage is retained
 and the later turn start is prevented. A handed off task, which has an admission
-and no Chat parent, is told more: its create or follow-up whose `thread/start` or
-`turn/start` was kept back before the first byte is refused with `TASK_NOT_SENT`,
-also when the connection was lost by then. Reads do not invoke this mutation hook.
+and no Chat parent, is told more: its mutation that was kept back before the first
+byte is refused with `TASK_NOT_SENT`, also when the connection was lost by then. Reads do not invoke this mutation hook.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`
@@ -268,7 +267,7 @@ requested and acknowledged, and only a later observation says how the turn
 ended, which may be `completed`. A refusal before the write is a known no-effect
 receipt. A lost reply, an RPC error, a failed persistence callback or a
 post-reply grant/account change is unknown and fences all later mutations, and
-so does a refusal at the write boundary. A client already fenced by an earlier
+so does a refusal at the write boundary, except for a handed off task. A client already fenced by an earlier
 uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
 turn keeps its original event sink.
 

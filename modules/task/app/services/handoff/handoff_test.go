@@ -83,17 +83,14 @@ func (c *codexClient) Supports(context.Context, task.Binding) (task.Capabilities
 
 // Dispatch records a thread before it starts a turn in it, and a control only
 // once it was taken, as the real one does. It asks before each write, and one that
-// it kept back is a refusal of a start only.
+// it kept back is a refusal.
 func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
-	kept := func(err error) (task.Receipt, error) {
+	kept := func() (task.Receipt, error) {
 		c.blocked.Store(true)
-		if d.Intent.Action == task.Create || d.Intent.Action == task.Continue {
-			return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
-		}
-		return task.Receipt{}, err
+		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
 	}
-	if err := c.dispatch(ctx, d.Intent); err != nil {
-		return kept(err)
+	if c.dispatch(ctx, d.Intent) != nil {
+		return kept()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -117,8 +114,8 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 		return unknown, nil
 	}
 	if i.Action == task.Create {
-		if err := c.dispatch(ctx, i); err != nil {
-			return kept(err)
+		if c.dispatch(ctx, i) != nil {
+			return kept()
 		}
 	}
 	if i.Action == task.Create || i.Action == task.Continue {

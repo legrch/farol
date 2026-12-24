@@ -189,8 +189,8 @@ type Receipt struct {
 // one settled form without evidence, and told as Told says.
 const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
 
-// NotSent is the code of a create or a continue that Farol itself kept back
-// before its first byte: Codex was never asked for the turn.
+// NotSent is the code of an effect that Farol itself kept back before its first
+// byte: Codex was never asked for it.
 const NotSent = "TASK_NOT_SENT"
 
 // RefusesAfter says whether a refusal can settle an effect that recorded at. What

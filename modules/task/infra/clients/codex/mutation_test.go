@@ -637,6 +637,52 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 	}
 }
 
+// The same of a control of a running turn.
+func TestAHandedOffControlThatWasKeptBackIsRefused(t *testing.T) {
+	for _, method := range []string{"turn/steer", "turn/interrupt"} {
+		for _, cause := range []string{"withdrawn", "connection lost", "time out", "answer lost"} {
+			t.Run(method+"/"+cause, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				c, f := newMessageFixture(t)
+				d, noRetry := messageDispatch(c.selection, "kept-back"), requireNoMessageRetry
+				if method == "turn/interrupt" {
+					c, f = newCancelFixture(t)
+					d, noRetry = cancelDispatch(c.selection, "kept-back"), requireNoCancelRetry
+				}
+				d.Intent.Parent = task.Parent{}
+				c.dispatchRecheck = func(context.Context, task.Intent) error {
+					switch cause {
+					case "withdrawn":
+						return task.ErrState
+					case "connection lost":
+						c.connection.fail()
+					case "time out":
+						cancel()
+					}
+					return nil
+				}
+				respond := f.handle
+				f.handle = func(q fixtureRequest) (any, bool) {
+					if q.method == method && cause == "answer lost" {
+						return nil, true
+					}
+					return respond(q)
+				}
+				r, err := c.Dispatch(ctx, d, func(task.Reference) error { return nil })
+				sent, want := 0, refused(task.NotSent)
+				if cause == "answer lost" {
+					sent, want = 1, unknown(d.Intent.Expected)
+				}
+				if err != nil || r != want || len(f.seen(method)) != sent {
+					t.Fatal(r, err, len(f.seen(method)))
+				}
+				noRetry(t, c, f, d)
+			})
+		}
+	}
+}
+
 // The thread is there and the turn was not asked for: whatever changed between the
 // two, there is no worker.
 func TestAHandedOffCreateThatStopsAtItsThreadIsRefused(t *testing.T) {
