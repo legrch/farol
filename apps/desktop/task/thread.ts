@@ -99,6 +99,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const routeTurns = createRouteTurns({
     connect: ports.connectRouteTurns,
     closeUnderWay: (thread) => routeBTaskLifecycle.closeUnderWay(thread),
+    leftSummary: (thread) => contextHost.leftSummary(thread),
     desktop: {
       stop: async (thread, epoch, bound) =>
         (await liveTaskRoutes
@@ -131,5 +132,12 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     startRouteBRuntime,
   });
 
-  return { contextHost, routeBTaskLifecycle, routeTurns };
+  return {
+    // Main also moves the turns to a Go core that replaced another, once the
+    // context controller is that core's; the runtime keeps its address and
+    // token.
+    contextHost: { ...contextHost, replaceRouteTurns: routeTurns.replace },
+    routeBTaskLifecycle,
+    routeTurns,
+  };
 }
