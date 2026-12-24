@@ -53,7 +53,7 @@ func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeRes
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.lost() {
-		return &ChangeResult{s.missed(s.change(ctx, command))}, nil
+		return &ChangeResult{s.missed(ctx, s.change(ctx, command))}, nil
 	}
 	return &ChangeResult{s.change(ctx, command)}, nil
 }
@@ -226,7 +226,7 @@ func (s *Service) Route(ctx context.Context, command RouteCommand) (*RouteResult
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.lost() {
-		return &RouteResult{s.missed(s.refused(codeUnavailable))}, nil
+		return &RouteResult{s.missed(ctx, s.refused(codeUnavailable))}, nil
 	}
 	// A revision captured from a document never read back names nothing.
 	recapture := command.Revision == nil && s.unread
@@ -258,7 +258,7 @@ func (s *Service) Clear(ctx context.Context, command ClearCommand) (*ClearResult
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.lost() {
-		return &ClearResult{s.missed(s.refused(codeUnavailable))}, nil
+		return &ClearResult{s.missed(ctx, s.refused(codeUnavailable))}, nil
 	}
 	if !s.readable() {
 		return &ClearResult{s.refused(codeReadFailed)}, nil

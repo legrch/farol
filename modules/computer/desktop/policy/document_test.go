@@ -29,6 +29,8 @@ type owner struct {
 	outcome service.Outcome
 	quiet   bool
 	unread  bool
+	// left is what the last engine left open.
+	left service.WithholdCommand
 }
 
 func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.SettledResult, error) {
@@ -50,8 +52,8 @@ func (o *owner) Publish(context.Context, service.PublishCommand) (*service.Publi
 	return &service.PublishResult{Outcome: o.outcome}, nil
 }
 
-func (o *owner) Withhold(context.Context, service.WithholdCommand) (*service.WithholdResult, error) {
-	o.asked = append(o.asked, "withhold")
+func (o *owner) Withhold(_ context.Context, command service.WithholdCommand) (*service.WithholdResult, error) {
+	o.asked, o.left = append(o.asked, "withhold"), command
 	return &service.WithholdResult{}, nil
 }
 
@@ -137,6 +139,20 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	if _, answer = call(t, d, "computer.settings.document.publish", "op-withheld", `{"withheld":true}`); answer.Status != "refused" ||
 		!slices.Equal(o.asked, []string{"withhold"}) {
 		t.Fatalf("a withheld publication: %+v, asked %v", answer, o.asked)
+	}
+	// A change without an answer comes as itself, and one that is none of the
+	// owner's as a change nobody can name.
+	o.asked = nil
+	call(t, d, "computer.settings.document.publish", "op-unanswered", `{"unanswered":[
+		{"kind":"commands","now":"","revision":"1","input":"{\"commands\":\"none\"}"},
+		{"kind":"codexRoute","now":"","input":"{}"},
+		{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}]}`)
+	if !slices.Equal(o.asked, []string{"withhold"}) || !o.left.Unknown || len(o.left.Changes) != 1 {
+		t.Fatalf("the unanswered changes: %+v, asked %v", o.left, o.asked)
+	}
+	held := kept(t, "").With("computer.commands", "verification")
+	if next, err := o.left.Changes[0](held); err != nil || next.Text("computer.commands") != "none" {
+		t.Fatal("not the change that was asked", err)
 	}
 }
 

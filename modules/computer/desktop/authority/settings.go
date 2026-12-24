@@ -28,6 +28,12 @@ func (r Records) Current(ctx context.Context) *document.Object {
 	return shown.Document
 }
 
+// Missed counts the refused command as the owner's change it would have been.
+func (r Records) Missed(ctx context.Context) {
+	// Miss answers no error: it holds what it cannot compare.
+	_, _ = r.Settings.Miss(app.ByOwner(ctx), app.MissCommand{})
+}
+
 var statuses = map[app.Status]capability.RecordStatus{
 	app.Done: capability.RecordDone, app.Refused: capability.RecordRefused, app.Unknown: capability.RecordUnknown,
 }

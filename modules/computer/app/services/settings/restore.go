@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -33,7 +34,7 @@ func (s *Service) owe(publisher peer.DocumentPublisher, before, candidate *docum
 
 // keep is owe for a write that is known to have published nothing.
 func (s *Service) keep(before, candidate *document.Object) {
-	if !settings.Covers(candidate, before) {
+	if takesAway(before, candidate) {
 		s.asked = append(s.asked, candidate)
 	}
 	s.mu.lock()
@@ -41,11 +42,12 @@ func (s *Service) keep(before, candidate *document.Object) {
 	s.mu.unlock()
 }
 
-// refrain holds what a write was to take away that is not known as saved and
-// published, over a writer that serves nothing any more. The next engine is told,
-// and nothing is published before the owner writes. The caller holds the turn.
-func (s *Service) refrain(before, candidate *document.Object) {
-	if settings.Covers(candidate, before) || slices.Contains(s.asked, candidate) {
+// refrain holds what a change of the owner was to take away that is not known as
+// saved and published, over a writer that serves nothing any more. Nothing is
+// published before the owner writes. A record that Farol makes itself, such as
+// that of an edit, is no such change. The caller holds the turn.
+func (s *Service) refrain(ctx context.Context, before, candidate *document.Object) {
+	if !byOwner(ctx) || !takesAway(before, candidate) || slices.Contains(s.asked, candidate) {
 		return
 	}
 	s.asked = append(s.asked, candidate)
@@ -55,10 +57,12 @@ func (s *Service) refrain(before, candidate *document.Object) {
 }
 
 // missed is the answer to a change that a lost writer refused. No document is
-// left to compare it with, so it counts as one that takes something away. The
-// caller holds the turn, and asked before the change ran whether it was lost.
-func (s *Service) missed(outcome Outcome) Outcome {
-	s.withhold()
+// left to compare it with, so one of the owner counts as taking something away.
+// The caller holds the turn, and asked before the change ran whether it was lost.
+func (s *Service) missed(ctx context.Context, outcome Outcome) Outcome {
+	if byOwner(ctx) {
+		s.withhold()
+	}
 	return s.judged(outcome)
 }
 
@@ -67,6 +71,7 @@ func (s *Service) withhold() {
 	if !slices.Contains(s.asked, nil) {
 		s.asked = append(s.asked, nil)
 	}
+	s.inherited = true
 	s.mu.lock()
 	s.owed, s.heldBack = true, true
 	s.mu.unlock()
@@ -76,7 +81,7 @@ func (s *Service) withhold() {
 // was to take away. The caller holds the turn.
 func (s *Service) covered(saved *document.Object) bool {
 	return !slices.ContainsFunc(s.asked, func(asked *document.Object) bool {
-		return asked == nil || !settings.Covers(asked, saved)
+		return asked == nil || takesAway(saved, asked)
 	})
 }
 
@@ -103,20 +108,72 @@ func (s *Service) judged(outcome Outcome) Outcome {
 	return outcome
 }
 
-// WithholdCommand says that the engine before this one ended while it withheld
-// the document.
-type WithholdCommand struct{}
+// MissCommand says that a command of the owner is refused before its change
+// reaches the settings.
+type MissCommand struct{}
+
+// MissResult is its answer.
+type MissResult struct{}
+
+// Miss counts it as Change would: only over a lost writer.
+func (s *Service) Miss(ctx context.Context, _ MissCommand) (*MissResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if s.lost() {
+		s.missed(ctx, Outcome{})
+	}
+	return &MissResult{}, nil
+}
+
+// WithholdCommand is what the engine before this one left open.
+type WithholdCommand struct {
+	// Changes are the owner's changes it gave no answer to, or withheld.
+	Changes []settings.Change
+	// Unknown says that it withheld a change which nobody can name.
+	Unknown bool
+}
 
 // WithholdResult is its answer.
 type WithholdResult struct{}
 
-// Withhold goes on with that: nothing is published until the owner writes.
-func (s *Service) Withhold(context.Context, WithholdCommand) (*WithholdResult, error) {
+// Withhold compares them with the saved document. A change that takes nothing
+// away from it was saved, or never took anything: nothing is held for it. Any
+// other is held until the owner writes, and nothing is written or repeated here.
+func (s *Service) Withhold(_ context.Context, command WithholdCommand) (*WithholdResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	s.withhold()
+	var saved *document.Object
+	if s.readable() {
+		saved = s.current()
+	}
+	if command.Unknown || saved == nil && len(command.Changes) > 0 {
+		s.withhold()
+	}
+	if saved != nil {
+		before := s.floored(saved)
+		for _, change := range command.Changes {
+			s.inherit(before, change)
+		}
+	}
 	s.judge()
 	return &WithholdResult{}, nil
+}
+
+// inherit holds one change of the engine before this one where it still takes
+// something away from the saved document. The caller holds the turn.
+func (s *Service) inherit(before *document.Object, change settings.Change) {
+	candidate, err := change(before)
+	switch {
+	case errors.Is(err, settings.FolderMissing):
+		// The folder is not in the document: there is nothing to take from it.
+	case err != nil:
+		s.withhold()
+	case takesAway(before, candidate):
+		s.asked, s.inherited = append(s.asked, candidate), true
+		s.mu.lock()
+		s.owed, s.heldBack = true, true
+		s.mu.unlock()
+	}
 }
 
 type ownerKey struct{}

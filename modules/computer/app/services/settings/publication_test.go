@@ -873,7 +873,7 @@ func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 	for name, on := range map[string]error{"": nil, "a Stop is pending": errStop} {
 		next, w := open(t, saved)
 		w.withdraw, w.restricted = on, on != nil
-		if _, err := next.Withhold(t.Context(), WithholdCommand{}); err != nil {
+		if _, err := next.Withhold(t.Context(), WithholdCommand{Unknown: true}); err != nil {
 			t.Fatal(err)
 		}
 		first, err := next.Publish(t.Context(), PublishCommand{})

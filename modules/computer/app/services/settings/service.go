@@ -155,9 +155,11 @@ type Service struct {
 	withdrawn bool
 	// asked are the documents that writes since the last publication asked for
 	// to take something away: until the owner writes, what is published gives no
-	// more than any of them. A nil one stands for those of the engine before this
-	// one, of which only that is known.
+	// more than any of them. A nil one stands for a change that is not known.
 	asked []*document.Object
+	// inherited says that asked holds a change of the engine before this one, or
+	// one that is not known: what is published may still be there.
+	inherited bool
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
 	unread bool

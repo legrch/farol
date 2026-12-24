@@ -3982,7 +3982,17 @@
     "SettingsDocumentPublish": {
       "type": "object",
       "fields": {
-        "withheld": { "type": "boolean", "optional": true }
+        "withheld": {
+          "type": "boolean",
+          "description": "The engine before this one withheld a change that nobody can name.",
+          "optional": true
+        },
+        "unanswered": {
+          "type": "SettingsDocumentChange[]",
+          "description": "The owner's changes that engine gave no answer to, or withheld.",
+          "maxItems": 32,
+          "optional": true
+        }
       }
     },
     "SettingsDocumentNext": {

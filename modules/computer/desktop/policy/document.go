@@ -202,6 +202,24 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	return answer(outcome)
 }
 
+// leftOpen is what the engine before this one left open. A change that cannot be
+// read counts as one that nobody can name.
+func leftOpen(body wire.SettingsDocumentPublish) service.WithholdCommand {
+	left := service.WithholdCommand{Unknown: body.Withheld != nil && *body.Withheld}
+	if body.Unanswered == nil {
+		return left
+	}
+	for _, open := range *body.Unanswered {
+		change, err := Decided(Asked{Kind: open.Kind, Now: open.Now, Input: []byte(open.Input)})
+		if err != nil || !admission.Applied(open.Kind) {
+			left.Unknown = true
+			continue
+		}
+		left.Changes = append(left.Changes, change)
+	}
+	return left
+}
+
 func (d Document) publish(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 	var body wire.SettingsDocumentPublish
 	if !effected(request, "SettingsDocumentPublish", &body) {
@@ -209,8 +227,8 @@ func (d Document) publish(ctx context.Context, request desktop.Request) (*deskto
 	}
 	// Before anything that can refuse the publication: a later one is made
 	// without it.
-	if body.Withheld != nil && *body.Withheld {
-		if _, err := d.Owner.Withhold(ctx, service.WithholdCommand{}); err != nil {
+	if left := leftOpen(body); left.Unknown || len(left.Changes) > 0 {
+		if _, err := d.Owner.Withhold(ctx, left); err != nil {
 			return nil, err
 		}
 	}

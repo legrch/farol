@@ -80,7 +80,7 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 // serving records that a publication is about to be asked: none is owed, and
 // the withdrawal before it is used up.
 func (s *Service) serving() {
-	s.withdrawn, s.asked = false, nil
+	s.withdrawn, s.asked, s.inherited = false, nil, false
 	s.mu.lock()
 	s.owed, s.heldBack = false, false
 	s.mu.unlock()
@@ -167,7 +167,7 @@ func (s *Service) serve(ctx context.Context) Outcome {
 			return s.refused(codeAuthority)
 		}
 		// What the engine before this one published may still be there.
-		if slices.Contains(s.asked, nil) && !s.withdrawn {
+		if s.inherited && !s.withdrawn {
 			switch _, err := s.withdraw(ctx); {
 			case refusedByStop(err):
 				return s.refused(codeAuthority)
@@ -224,8 +224,14 @@ func takes(before, candidate *document.Object) bool {
 	if settings.Narrows(before, candidate) {
 		return true
 	}
+	return settings.Covers(before, candidate) && takesAway(before, candidate)
+}
+
+// takesAway reports a candidate that takes something away, whatever else it
+// gives: of the approval, or the chosen Codex.
+func takesAway(before, candidate *document.Object) bool {
 	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
-	return settings.Covers(before, candidate) && (forgets || !settings.Covers(candidate, before))
+	return forgets || !settings.Covers(candidate, before)
 }
 
 // sameChoice reports that after chooses no other Codex than before: each member
@@ -270,7 +276,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	defer func() {
 		s.owe(publisher, before, candidate)
 		if !written && s.lost() {
-			s.refrain(before, candidate)
+			s.refrain(ctx, before, candidate)
 		}
 	}()
 	// called: the writer was asked. sent: the file may have been replaced.
@@ -369,7 +375,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			default:
 				attempted = calling
 				s.doubt(err)
-				s.refrain(before, candidate)
+				s.refrain(ctx, before, candidate)
 				return err
 			}
 		}
