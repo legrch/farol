@@ -127,63 +127,71 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 	}
 }
 
-// What Farol kept back at the write is refused, and the turn runs on: it takes
-// another message, and it can be stopped.
-func TestAControlThatFarolKeptBackIsRefused(t *testing.T) {
+// The caller goes once its message or stop is stored, for one question or for good.
+// Either way the turn runs on: it takes another message after a message, and after
+// a stop that was not sent another stop.
+func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) {
 	for _, action := range []task.Action{task.Message, task.Cancel} {
-		kept := 0
-		for at, asking := 0, true; asking; at++ {
-			e := start(t)
-			id := e.created("op")
-			asked := 0
-			asking = false
-			caller := func(context.Context) error {
-				if op, err := e.store.Lookup(context.Background(), "gone"); err != nil || op == nil || op.Settled {
-					return err
+		for _, lasting := range []bool{false, true} {
+			seen := map[string]bool{}
+			for at, refused := 0, true; refused; at++ {
+				e := start(t)
+				id := e.created("op")
+				asked := 0
+				refused = false
+				caller := func(context.Context) error {
+					if op, err := e.store.Lookup(context.Background(), "gone"); err != nil || op == nil {
+						return err
+					}
+					if asked++; asked == at+1 || lasting && asked > at {
+						refused = true
+						return task.ErrUnavailable
+					}
+					return nil
 				}
-				if asked++; asked > at && !asking {
-					asking = true
-					return task.ErrUnavailable
-				}
-				return nil
-			}
-			ask := func(caller func(context.Context) error, operation string) (receipt task.Receipt, err error) {
-				if action == task.Cancel {
-					command := stopping(id, "op", operation)
-					if caller != nil {
+				ask := func(caller func(context.Context) error, operation string) (task.Receipt, error) {
+					if action == task.Cancel {
+						command := stopping(id, "op", operation)
 						command.Caller = caller
+						out, err := e.Stop(context.Background(), command)
+						if err != nil {
+							return task.Receipt{}, err
+						}
+						return out.Receipt, nil
 					}
-					out, err := e.Stop(context.Background(), command)
-					if out != nil {
-						receipt = out.Receipt
-					}
-					return receipt, err
-				}
-				command := following(id, "op", operation)
-				if caller != nil {
+					command := following(id, "op", operation)
 					command.Caller = caller
+					out, err := e.Message(context.Background(), command)
+					if err != nil {
+						return task.Receipt{}, err
+					}
+					return out.Receipt, nil
 				}
-				out, err := e.Message(context.Background(), command)
-				if out != nil {
-					receipt = out.Receipt
+				told, err := ask(caller, "gone")
+				op, lookup := e.store.Lookup(context.Background(), "gone")
+				if lookup != nil || op == nil || !op.Settled || op.Receipt.State == task.Uncertain {
+					t.Fatal(action, lasting, at, op, lookup)
 				}
-				return receipt, err
+				if err != nil && !errors.Is(err, task.ErrUnknown) || err == nil && told != op.Receipt || lasting && refused && err == nil {
+					t.Fatal(action, lasting, at, "told", told, err)
+				}
+				known := op.Receipt.State == task.Known
+				if known != (e.codex.sent() == 2) {
+					t.Fatal(action, lasting, at, op.Receipt, e.codex.sent())
+				}
+				if seen[op.Receipt.Code] = true; known && action == task.Cancel {
+					continue // An acknowledged stop is the last word.
+				}
+				if s := e.status(id); s.Row.Pending != "" || !s.Capabilities.Cancel || s.Capabilities.Message != (action == task.Message) {
+					t.Fatal(action, lasting, at, op.Receipt, "the turn lost its control", s)
+				}
+				if again, err := ask(allowed, "next"); err != nil || again.State != task.Known {
+					t.Fatal(action, lasting, at, op.Receipt, "the turn takes no other one", again, err)
+				}
 			}
-			receipt, err := ask(caller, "gone")
-			known := receipt.State == task.Known
-			if err != nil || receipt.State == task.Uncertain || known != (e.codex.sent() == 2) || e.status(id).Row.Pending != "" {
-				t.Fatal(action, at, receipt, err)
+			if !seen[task.NotSent] || !seen["TASK_AUTHORITY_REFUSED"] || !seen[""] {
+				t.Fatal(action, lasting, "never kept back at each point", seen)
 			}
-			if receipt.Code != task.NotSent {
-				continue
-			}
-			kept++
-			if again, err := ask(nil, "next"); err != nil || again.State != task.Known {
-				t.Fatal(action, at, "the turn takes no other one", again, err)
-			}
-		}
-		if kept == 0 {
-			t.Fatal(action, "was never kept back at the write")
 		}
 	}
 }

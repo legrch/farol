@@ -161,7 +161,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		if !admitted.Operation.Settled {
 			receipt = task.Receipt{State: task.Uncertain}
 		}
-		err := s.recheck(ctx, intent.Binding)
+		err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
 		if err == nil {
 			err = s.recheckParent(ctx, intent.Parent)
 		}
@@ -172,7 +172,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	}
 	unknown := response(intent, task.Receipt{State: task.Uncertain})
 	// Recheck after durable admission and directly before the one effect call.
-	if err := s.recheck(ctx, intent.Binding); err != nil {
+	if err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		receipt := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
 		next := prepared
 		if req.Action == task.Create {
@@ -253,7 +253,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// Retain the actual durable provider receipt even when the original parent
 	// withdrew during dispatch/Finish. Withhold this mutation disclosure; retained
 	// query APIs remain separate and do not dispatch or deliver to that parent.
-	err = s.recheck(ctx, intent.Binding)
+	err = s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
 	if err == nil {
 		err = s.recheckParent(ctx, intent.Parent)
 	}
@@ -336,15 +336,21 @@ func (s *Service) authorized(ctx context.Context, binding task.Binding) error {
 	return s.authority.Recheck(ctx, binding)
 }
 
-// admissible asks both authorities before an intent is stored. A refusal fences
-// the route, except for a control of a task without a parent: its caller is
-// another one each time, and one that is gone must not cost the running turn its
-// control. The write boundary asks again.
-func (s *Service) admissible(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
+// permitted asks the authority of the binding for a mutation, before it is stored
+// and after. A refusal fences the route, except for a control of a task without a
+// parent: its caller is another one each time, and one that is gone must not cost
+// the running turn its control.
+func (s *Service) permitted(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
 	if parent == (task.Parent{}) && (action == task.Message || action == task.Cancel) {
 		return s.authorized(ctx, binding)
 	}
-	if err := s.recheck(ctx, binding); err != nil {
+	return s.recheck(ctx, binding)
+}
+
+// admissible asks both authorities before an intent is stored. The write boundary
+// asks again.
+func (s *Service) admissible(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
+	if err := s.permitted(ctx, action, binding, parent); err != nil {
 		return err
 	}
 	return s.recheckParent(ctx, parent)
