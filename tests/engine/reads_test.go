@@ -16,6 +16,16 @@ import (
 // gives up ends the stream, and with it every tool of the session.
 const leaseAnswer = 18 * time.Second
 
+// expired checks the answer of a search that ran to its deadline: what it has
+// proven, which in the slow file is nothing, and that it did not read all.
+func expired(t *testing.T, outcome wire.Outcome) {
+	t.Helper()
+	got := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse", outcome)
+	if outcome.Status != "ok" || !got.ScanLimited || got.ResultLimited || string(got.Matches) != "[]" {
+		t.Fatalf("a search at its deadline: %s %s %s", outcome.Status, value(outcome.Code), outcome.Data)
+	}
+}
+
 // Four searches that each run to the five seconds a search may take are twenty
 // seconds one after another, and a read sent behind them would wait for all of
 // them.
@@ -45,9 +55,7 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 		t.Errorf("a read behind four searches was answered after %s", took)
 	}
 	for _, id := range searches {
-		if got := c.outcome(id); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
-			t.Fatalf("a search: %s %s", got.Status, value(got.Code))
-		}
+		expired(t, c.outcome(id))
 	}
 	if took := time.Since(began); took > leaseAnswer {
 		t.Errorf("the last of four searches was answered after %s, past the %s the adapter waits", took, leaseAnswer)
@@ -89,17 +97,13 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 	if took := time.Since(began); took > 3*time.Second {
 		t.Errorf("a read beside a waiting search was answered after %s", took)
 	}
-	if got := other.outcome(ninth); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
-		t.Fatalf("the ninth search: %s %s", got.Status, value(got.Code))
-	}
+	expired(t, other.outcome(ninth))
 	// Alone it would have run its five seconds from here.
 	if waited := time.Since(began); waited < 7500*time.Millisecond {
 		t.Errorf("a ninth search ran beside eight others: answered after %s", waited)
 	}
 	for _, id := range held {
-		if got := c.outcome(id); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
-			t.Fatalf("a search: %s %s", got.Status, value(got.Code))
-		}
+		expired(t, c.outcome(id))
 	}
 }
 
