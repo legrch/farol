@@ -76,8 +76,9 @@ func (s *Service) Replace(ctx context.Context, command ReplaceCommand) (*Replace
 	return s.replace(ctx, command), nil
 }
 
-func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceResult {
+func (s *Service) replace(ctx context.Context, command ReplaceCommand) (result *ReplaceResult) {
 	if s.lost() {
+		s.withhold()
 		return publication(repo.DocumentUnknown)
 	}
 	if !s.readable() {
@@ -91,6 +92,12 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	if !ok {
 		return publication(repo.DocumentNotWritten)
 	}
+	before := s.floored(original)
+	defer func() {
+		if result.Publication != repo.DocumentCommitted && s.lost() {
+			s.refrain(before, candidate)
+		}
+	}()
 	beginning := original.At("computer.pendingEdit") == nil && candidate.At("computer.pendingEdit") != nil
 	var lease peer.DocumentLease
 	kept, called := false, false
@@ -122,19 +129,21 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, err
 		}
 		var publisher peer.DocumentPublisher
-		defer func() { s.owe(publisher, s.floored(original), candidate) }()
+		defer func() { s.owe(publisher, before, candidate) }()
 		if changed && s.authority != nil {
 			// A withdrawal that failed is not asked again.
 			if s.doubted != nil {
+				s.refrain(before, candidate)
 				return publication(repo.DocumentNotWritten), nil
 			}
 			if publisher, err = s.withdraw(ctx); err != nil {
 				if refusedByStop(err) {
-					s.keep(s.floored(original), candidate)
+					s.keep(before, candidate)
 					return publication(repo.DocumentNotWritten), nil
 				}
 				// The call may have completed: the uncertainty is kept, not retried.
 				s.doubt(err)
+				s.refrain(before, candidate)
 				return publication(repo.DocumentUnknown), nil
 			}
 			s.withdrawn = true

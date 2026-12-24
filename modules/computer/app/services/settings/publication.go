@@ -265,7 +265,14 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
-	defer func() { s.owe(publisher, before, candidate) }()
+	// written: the change is saved and published, or said as held.
+	written := false
+	defer func() {
+		s.owe(publisher, before, candidate)
+		if !written && s.lost() {
+			s.refrain(before, candidate)
+		}
+	}()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
@@ -362,6 +369,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			default:
 				attempted = calling
 				s.doubt(err)
+				s.refrain(before, candidate)
 				return err
 			}
 		}
@@ -407,6 +415,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		return settle(saved)
 	}()
 	saved := func() Outcome {
+		written = true
 		if held != "" {
 			// Said with every state from here on: only the next engine publishes.
 			s.mu.lock()

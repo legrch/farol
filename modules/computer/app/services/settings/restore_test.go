@@ -5,6 +5,9 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
 // A command of the owner is refused while the authority is held, so the file and
@@ -116,5 +119,88 @@ func TestNothingIsPublishedOnceTheRestoresAreStopped(t *testing.T) {
 	}
 	if w.order() != "" || w.served || w.fenced.Load() {
 		t.Fatal("published after the stop")
+	}
+}
+
+// excluding is a change to exactly these exclusions of the one folder.
+func excluding(paths ...any) func(*document.Object) (*document.Object, error) {
+	return func(d *document.Object) (*document.Object, error) {
+		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return d.With("revision", d.Count("revision")+1).
+			With("computer.workspaces", []any{folder.With("excludedPaths", append([]any{}, paths...))}), nil
+	}
+}
+
+// Whatever ended a change that takes something away, the next engine is told
+// that it is held, unless it is known as saved and published.
+func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
+	excluded := func(t *testing.T) *document.Object {
+		saved, err := excluding("/a/b")(verified(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	swap := ChangeCommand{Edit: excluding("/a/secrets")}
+	for name, row := range map[string]struct {
+		before func(*testing.T, *Service, *world)
+		change ChangeCommand
+		want   Status
+	}{
+		"a mixed change whose withdrawal failed": {func(_ *testing.T, _ *Service, w *world) { w.withdraw = errPort }, swap, Unknown},
+		"a mixed change after a failed withdrawal": {func(t *testing.T, s *Service, w *world) {
+			w.withdraw = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, codeWriteFailed)
+		}, swap, Refused},
+		"a change over a lost writer": {func(_ *testing.T, s *Service, _ *world) { s.lose() }, swap, Refused},
+		"a change over a writer lost by a publication": {func(t *testing.T, s *Service, w *world) {
+			w.publish = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, codeWriteFailed)
+		}, swap, Refused},
+		"a writer lost during the change": {func(_ *testing.T, s *Service, w *world) {
+			w.on = map[string]func(){"withdraw": s.lose}
+		}, swap, Refused},
+		"a save that failed": {func(_ *testing.T, _ *Service, w *world) { w.save = errPort }, swap, Refused},
+		"a save of unknown outcome whose file is not read": {func(_ *testing.T, _ *Service, w *world) {
+			w.submit, w.loads = errPort, 1
+		}, swap, Unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, excluded(t))
+			w.served = true
+			row.before(t, s, w)
+			got := change(t, s, row.change)
+			if got.Status != row.want || !got.Withheld {
+				t.Fatal(got.Status, got.Code, got.Withheld)
+			}
+			if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || !shown.Withheld {
+				t.Fatal("not shown", err)
+			}
+		})
+	}
+	// What gives access alone is held for nobody.
+	s, w := open(t, excluded(t))
+	w.withdraw = errPort
+	if got := change(t, s, ChangeCommand{Edit: excluding()}); got.Status != Unknown || got.Withheld {
+		t.Fatal(got.Status, got.Withheld)
+	}
+}
+
+// A guarded edit withdraws the check of the folder with its record.
+func TestWhateverEndsAGuardedReductionIsToldToTheNextEngine(t *testing.T) {
+	for name, fail := range map[string]func(*Service, *world){
+		"withdrawal":  func(_ *Service, w *world) { w.withdraw = errPort },
+		"save":        func(_ *Service, w *world) { w.save = errPort },
+		"publication": func(_ *Service, w *world) { w.publish = errPort },
+		"lost writer": func(s *Service, _ *world) { s.lose() },
+	} {
+		s, w := open(t, verified(t))
+		expected := slot(t, s)
+		fail(s, w)
+		got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true})
+		shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+		if err != nil || got.Publication == repo.DocumentCommitted || !shown.Withheld {
+			t.Error(name, got.Publication, shown.Withheld, err)
+		}
 	}
 }

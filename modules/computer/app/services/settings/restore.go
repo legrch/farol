@@ -41,6 +41,37 @@ func (s *Service) keep(before, candidate *document.Object) {
 	s.mu.unlock()
 }
 
+// refrain holds what a write was to take away that is not known as saved and
+// published, over a writer that serves nothing any more. The next engine is told,
+// and nothing is published before the owner writes. The caller holds the turn.
+func (s *Service) refrain(before, candidate *document.Object) {
+	if settings.Covers(candidate, before) || slices.Contains(s.asked, candidate) {
+		return
+	}
+	s.asked = append(s.asked, candidate)
+	s.mu.lock()
+	s.owed, s.heldBack = true, true
+	s.mu.unlock()
+}
+
+// missed is the answer to a change that a lost writer refused. No document is
+// left to compare it with, so it counts as one that takes something away. The
+// caller holds the turn, and asked before the change ran whether it was lost.
+func (s *Service) missed(outcome Outcome) Outcome {
+	s.withhold()
+	return s.judged(outcome)
+}
+
+// withhold holds everything until the owner writes. The caller holds the turn.
+func (s *Service) withhold() {
+	if !slices.Contains(s.asked, nil) {
+		s.asked = append(s.asked, nil)
+	}
+	s.mu.lock()
+	s.owed, s.heldBack = true, true
+	s.mu.unlock()
+}
+
 // covered reports that publishing saved gives back nothing that a refused write
 // was to take away. The caller holds the turn.
 func (s *Service) covered(saved *document.Object) bool {
@@ -83,10 +114,7 @@ type WithholdResult struct{}
 func (s *Service) Withhold(context.Context, WithholdCommand) (*WithholdResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	s.asked = append(s.asked, nil)
-	s.mu.lock()
-	s.owed, s.heldBack = true, true
-	s.mu.unlock()
+	s.withhold()
 	s.judge()
 	return &WithholdResult{}, nil
 }
