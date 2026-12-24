@@ -1,8 +1,10 @@
 // The support report over the real core: the desktop's own command, a real
 // `farol serve` that reads its log and its settings, and the file it writes.
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { realpathSync, watch } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -515,6 +517,74 @@ describe("content-free support export", () => {
       expect(s.sent).toHaveLength(core === "running" ? 2 : 1);
     },
   );
+
+  // The process of the running core, to end it as a crash would.
+  const engineProcess = (configuration: RuledConfigurationService) =>
+    (configuration.core!.client as unknown as { child: ChildProcess }).child;
+
+  it("gives a file through the one-shot run after the engine process died", async () => {
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    const closed = once(child, "close");
+    child.kill("SIGKILL");
+    await closed;
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+
+    const { report } = await s.written();
+    expect(report).toMatchObject({
+      build: buildIdentity,
+      operations: { readIncomplete: true },
+    });
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it("leaves the answer unknown when the engine dies in its own export, and the next save writes", async () => {
+    // The engine is killed as soon as its staged file appears. Where its
+    // answer came first all the same, another engine is tried.
+    let died: Awaited<ReturnType<typeof scene>> | undefined;
+    for (let attempt = 0; attempt < 8 && !died; attempt++) {
+      const s = await scene();
+      const child = engineProcess(s.configuration);
+      let staged = false;
+      const watcher = watch(s.root, (_event, name) => {
+        if (!String(name).startsWith(".farol-support-")) return;
+        staged = true;
+        child.kill("SIGKILL");
+      });
+      const result = await s.run();
+      watcher.close();
+      if (!result.ok && staged) {
+        expect(result).toMatchObject({
+          error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+        });
+        died = s;
+      }
+      // The engine took the request and nothing was run a second time.
+      expect(s.sent).toHaveLength(1);
+      await s.store.shutdown(100);
+      stores.splice(stores.indexOf(s.store), 1);
+    }
+    const s = died!;
+    expect(s, "no engine died before it answered").toBeDefined();
+    // The chosen file is either not there or the whole report, never a part.
+    const left = await fs.readFile(s.chosen.target, "utf8").catch(() => null);
+    if (left !== null) expect(JSON.parse(left).kind).toBe("farol_support");
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+    const { content, report } = await s.written();
+    expect(report).toMatchObject({ build: buildIdentity });
+    expect((await fs.stat(s.chosen.target)).mode & 0o777).toBe(0o600);
+    expect(content.toString("utf8")).toBe(
+      `${JSON.stringify(report, null, 2)}\n`,
+    );
+  }, 90_000);
 
   it("keeps the writer's refusals and starts nothing that fails the recheck", async () => {
     const s = await scene("none");
