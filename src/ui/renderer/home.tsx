@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { commandAllowed, refusalAnswered } from "./command-eligibility";
+import {
+  commandAllowed,
+  folderCheck,
+  onlyFileMark,
+  refusalAnswered,
+} from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
@@ -290,6 +295,13 @@ export function Home({ snapshot, facade }: Props) {
   const appChecking = connectorVerificationInFlight(snapshot, local);
   const restoring =
     snapshot.status === "starting" || snapshot.runtime === "starting";
+  const updating = snapshot.update.phase === "applying";
+  // Farol settles its own saved file mark; nothing is wrong while it looks.
+  const checkingFolders =
+    checklist.completed &&
+    !connection.transportNeedsAttention &&
+    onlyFileMark(snapshot, local) &&
+    folderCheck(snapshot) === "checking";
   const connectionPending = snapshot.activity.some(
     (entry) =>
       entry.inFlight === true &&
@@ -307,23 +319,34 @@ export function Home({ snapshot, facade }: Props) {
   const progress =
     !down &&
     !snapshot.independentSession &&
-    (restoring ||
+    (updating ||
+      restoring ||
       checking ||
+      checkingFolders ||
       snapshot.connectionChecking === true ||
       appChecking ||
       (checklist.completed && connectionPending));
-  const progressTitle = restoring
-    ? "Starting Farol…"
-    : appChecking
-      ? "Checking ChatGPT connection…"
-      : connectionPending && !computer.localConnectionCurrent
-        ? "Connecting to this Mac…"
-        : "Checking connection…";
-  const progressDetail = restoring
-    ? "Loading your saved setup and connection."
-    : appChecking
-      ? "Waiting for ChatGPT to confirm it can reach this Mac."
-      : "Checking the local connection. Your saved setup stays in place.";
+  const [progressTitle, progressDetail] = updating
+    ? ["Restarting to update…", "Your saved setup stays in place."]
+    : restoring
+      ? ["Starting Farol…", "Loading your saved setup and connection."]
+      : appChecking
+        ? [
+            "Checking ChatGPT connection…",
+            "Waiting for ChatGPT to confirm it can reach this Mac.",
+          ]
+        : [
+            connectionPending && !computer.localConnectionCurrent
+              ? "Connecting to this Mac…"
+              : checkingFolders &&
+                  !checking &&
+                  snapshot.connectionChecking !== true
+                ? "Checking workspaces…"
+                : "Checking connection…",
+            checkingFolders
+              ? "Farol is checking folder access. Your saved setup stays in place."
+              : "Checking the local connection. Your saved setup stays in place.",
+          ];
   async function checkNow() {
     const latest = facade.getSnapshot();
     if (
