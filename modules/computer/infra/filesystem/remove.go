@@ -16,25 +16,11 @@ func (m *Mutable) removeExact(ctx context.Context, request store.MutationRequest
 	if err = checkMutation(ctx, request, walk); err != nil {
 		return err
 	}
-	name, err := m.fs.name()
-	if err != nil || !stageName(name) {
-		return refusal("WORKSPACE_PATH_REFUSED")
-	}
-	if err = m.fs.mkdir(parent, name, 0700); err != nil {
-		if deterministicNoEffect(err) {
-			return refusal("WORKSPACE_PATH_REFUSED")
-		}
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
-	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	name, stage, directory, err := m.openStage(parent)
 	if err != nil {
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
+		return err
 	}
 	defer m.fs.close(stage)
-	directory, err := m.fs.stat(stage)
-	if err != nil || directory.mode&unix.S_IFMT != unix.S_IFDIR || directory.mode&0777 != 0700 || directory.uid != m.fs.uid() {
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
 	moved := false
 	cleanable := true
 	defer func() {
