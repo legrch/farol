@@ -24,7 +24,7 @@ type Fixture struct {
 
 // Attempt is a new attempt in the fixture's state.
 func (f Fixture) Attempt() *Attempt {
-	p := &Attempt{auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1)}
+	p := &Attempt{auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 	f.write(p)
 	return p
 }
@@ -73,7 +73,10 @@ func (f Fixture) write(p *Attempt) {
 	p.owner, p.generation, p.origin, p.service, p.workspace = f.Owner, f.Generation, f.Origin, f.Service, f.Workspace
 	p.capturing, p.publishAttempted, p.cancelling, p.cancelUnknown = f.Capturing, f.PublishAttempted, f.Cancelling, f.CancelUnknown
 	p.result, p.publication, p.publicationDone, p.cancelDone = f.Result, f.Publication, f.PublicationDone, f.CancelDone
-	p.collectionDone, p.collectionErr, p.auditCommand, p.auditDone = f.CollectionDone, f.CollectionErr, f.AuditCommand, f.AuditDone
+	p.collectionDone, p.collectionErr, p.auditCommand = f.CollectionDone, f.CollectionErr, f.AuditCommand
+	if f.AuditDone != nil {
+		p.auditDone = f.AuditDone
+	}
 }
 
 // Guard is a test seam: the ledger-reconciling READ authority a live read

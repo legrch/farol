@@ -121,6 +121,9 @@ type Attempt struct {
 	collectionDone   chan struct{}
 	collectionErr    error
 	auditCommand     AuditCommand
+	// released: the output is in the store only. result then holds the facts
+	// without it, and service is gone.
+	released *released
 	// earlier: the operation was recorded before this attempt, which therefore
 	// owns no child.
 	earlier bool
@@ -137,7 +140,7 @@ type Attempt struct {
 
 func newAttempt(owner capability.Slot, generation uint64, command AuditCommand) *Attempt {
 	return &Attempt{owner: owner, generation: generation, collectionDone: make(chan struct{}), auditCommand: command,
-		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1)}
+		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 }
 
 // original is the operation's attempt as the owner of a child, and whether
@@ -173,12 +176,12 @@ func (p *Attempt) Publication() string { return p.publication }
 func (p *Attempt) Result() *TerminalResult { return p.result }
 
 // HasService reports that the attempt's engine was constructed.
-func (p *Attempt) HasService() bool { return p.service != nil }
+func (p *Attempt) HasService() bool { return p.service != nil || p.released != nil }
 
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{Result: p.result != nil, Service: p.service != nil, Published: p.publication != "",
+	facts := ledger.Process{Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
 		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone
