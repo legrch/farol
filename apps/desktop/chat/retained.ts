@@ -138,6 +138,14 @@ export function createRetainedConversation(
     return answer;
   }
 
+  // Tells the owner and then asks Go once more, which is how it keeps that he
+  // was told. Nothing of the answer is shown: without it the next start says it
+  // again.
+  async function said(fixtureOrigin: string | null): Promise<void> {
+    setAside();
+    await call(ask((go) => go.recover(fixtureOrigin)));
+  }
+
   // `close` takes no more calls from the tick that saw none under way.
   async function settled(close = false): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
@@ -158,7 +166,7 @@ export function createRetainedConversation(
         false,
       );
       if (answer.status !== "done") return null;
-      if (answer.value.setAside) setAside();
+      if (answer.value.setAside) await said(fixtureOrigin);
       return answer.value.address ?? null;
     },
     reopen: async (fixtureOrigin) => {
@@ -170,7 +178,8 @@ export function createRetainedConversation(
       const read =
         answer.status === "done" && answer.value.view !== "unavailable";
       unconfirmed = answer.status === "unknown" || (!read && unconfirmed);
-      if (answer.status === "done" && answer.value.setAside) setAside();
+      if (answer.status === "done" && answer.value.setAside)
+        await said(fixtureOrigin);
       keep(answer.status === "done" ? answer.value : UNKNOWN);
     },
     // A record that was not saved leaves the conversation unavailable, also

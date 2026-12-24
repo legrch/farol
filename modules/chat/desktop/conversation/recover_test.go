@@ -33,6 +33,10 @@ func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
 	return s.answer
 }
 
+func (s *shelf) Untold(context.Context) (bool, error) { return false, nil }
+
+func (s *shelf) Told(context.Context) repo.SavedConversationWrite { return s.answer }
+
 func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
 	s.record = &record
 	return s.answer

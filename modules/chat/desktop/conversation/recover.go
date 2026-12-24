@@ -22,7 +22,8 @@ func Saved(service *saved.Service) map[string]desktop.Method {
 	}
 }
 
-// recovery is asked once, at the start of the app.
+// recovery is asked at the start of the app, and once more after the app has
+// shown that a record was set aside.
 func recovery(service *saved.Service) desktop.Method {
 	return effect("ChatSavedRecover", func(ctx context.Context, body wire.ChatSavedRecover) (*desktop.Outcome, error) {
 		var command saved.RecoverCommand

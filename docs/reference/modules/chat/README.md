@@ -313,11 +313,15 @@ earlier file stays.
 A start reads once. A file that no run could use as the record, because it is
 damaged, cut short, of another schema or too large, is not a private file of this
 user, or cannot be opened by this user, and a record whose retained address is not
-canonical, is set aside: the entry is renamed to the first free
-`chatgpt-conversation.set-aside-<n>.json` beside it, never over another, never
-read, followed or removed. The start then goes on without a record, the answer
-says `setAside`, and the window says once that the file was kept aside. What was
-set aside settles nothing: a missed task below is still kept for review. A
+canonical, is set aside: the entry is renamed to
+`chatgpt-conversation.set-aside-<n>.untold.json` beside it, under a free number,
+never over another, never read, followed or removed. The start then goes on
+without a record, the answer says `setAside`, and the window says that the file
+was kept aside. Once it does, the desktop asks to recover again, and that repeat
+renames the file to `chatgpt-conversation.set-aside-<n>.json`. A run that ended
+before that leaves the untold name, and the next one says it again. Told means
+that the window's notice was raised: an app that dies after that and before the
+owner looked does not say it again. What was set aside settles nothing: a missed task below is still kept for review. A
 failure that may pass, as of the disk, an unsafe record directory and a rename
 that was refused leave the conversation `unavailable` and the file as it is; an
 unproven rename is answered `unknown`. `Save`

@@ -59,13 +59,41 @@ func TestRecoverSetsAsideWhatItCouldNeverUse(t *testing.T) {
 		if got != (RecoverResult{Known: told("new"), SetAside: true}) || d.asides != 1 || d.saves != 0 || d.kept != record {
 			t.Error(name, got, d.asides, d.saves, d.kept)
 		}
-		// The same run says it again and moves nothing more.
-		if again, err := service.Recover(ctx, RecoverCommand{}); err != nil || *again != got || d.asides != 1 {
-			t.Error(name, again, err, d.asides)
+		// Asked again, once it is shown, the run keeps that it was.
+		for range 2 {
+			if again, err := service.Recover(ctx, RecoverCommand{}); err != nil || *again != got || d.asides != 1 || d.tellings != 1 {
+				t.Error(name, again, err, d.asides, d.tellings)
+			}
 		}
 		if _, next := recovered(t, d); next != (RecoverResult{Known: told("new")}) || d.asides != 1 {
 			t.Error(name, "the next run", next, d.asides)
 		}
+	}
+}
+
+// A run that ended before the owner was told leaves it to the next one, which
+// may have a record again by then.
+func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
+	ctx := context.Background()
+	d := written(stored())
+	d.untold = true
+	service, got := recovered(t, d)
+	if got != (RecoverResult{Known: told("retained"), Address: address, SetAside: true}) || d.asides != 0 || d.tellings != 0 {
+		t.Fatal(got, d.asides, d.tellings)
+	}
+	// What could not be kept as told is kept at the next asking.
+	d.answer = repo.SavedConversationRefused
+	if again, err := service.Recover(ctx, RecoverCommand{}); err != nil || *again != got || !d.untold {
+		t.Fatal(again, err, d.untold)
+	}
+	d.answer = repo.SavedConversationWritten
+	if _, err := service.Recover(ctx, RecoverCommand{}); err != nil || d.untold || d.tellings != 2 {
+		t.Fatal(err, d.untold, d.tellings)
+	}
+	d = written(stored())
+	d.unlisted = errors.New("input/output error")
+	if _, got := recovered(t, d); got != (RecoverResult{Known: told("retained"), Address: address}) {
+		t.Error("a listing that failed closed the start", got)
 	}
 }
 

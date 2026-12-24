@@ -53,21 +53,23 @@ describe("a record that Go set aside", () => {
   it("is told at the start and after the engine was replaced", async () => {
     let answer = done("new", { setAside: true });
     const told = vi.fn();
+    const recover = vi.fn(async () => answer);
     const owner = createRetainedConversation(
-      () => ({
-        recover: async () => answer,
-        remove: async () => done("new"),
-      }),
+      () => ({ recover, remove: async () => done("new") }),
       told,
     );
     await owner.recover(null);
     expect(told).toHaveBeenCalledTimes(1);
+    // Asked again once it was said, so that Go keeps that.
+    expect(recover).toHaveBeenCalledTimes(2);
     expect(shown(owner)).toEqual(["new", "not_observed", null]);
     await owner.reopen(null);
     expect(told).toHaveBeenCalledTimes(2);
+    expect(recover).toHaveBeenCalledTimes(4);
     answer = done("new");
     await owner.reopen(null);
     expect(told).toHaveBeenCalledTimes(2);
+    expect(recover).toHaveBeenCalledTimes(5);
   });
 });
 

@@ -35,7 +35,12 @@ type SavedConversationStore interface {
 	Load(context.Context) (*conversation.Record, error)
 	// SetAside moves whatever is at the record's name to a name of its own
 	// beside it, where no call reads it again; it never removes or replaces.
+	// The name says that the owner was not told of it.
 	SetAside(context.Context) SavedConversationWrite
+	// Untold reports whether something set aside still has such a name.
+	Untold(context.Context) (bool, error)
+	// Told takes that away from the name, once the owner was told.
+	Told(context.Context) SavedConversationWrite
 	// Save replaces the record.
 	Save(context.Context, conversation.Record) SavedConversationWrite
 	// Clear removes the record; there being none is a written answer.

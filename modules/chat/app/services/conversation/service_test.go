@@ -27,6 +27,11 @@ type disk struct {
 	// asides counts what was set aside; kept is the record of the last one.
 	asides int
 	kept   *conversation.Record
+	// untold is what was set aside and not told of; tellings counts the calls
+	// that keep it as told.
+	untold   bool
+	unlisted error
+	tellings int
 	// The ledger's shared operation beside the record.
 	shared ledger
 }
@@ -64,7 +69,17 @@ func (d *disk) Load(context.Context) (*conversation.Record, error) {
 func (d *disk) SetAside(context.Context) repo.SavedConversationWrite {
 	d.asides++
 	if d.answer != repo.SavedConversationRefused {
-		d.kept, d.record, d.failure = d.record, nil, nil
+		d.kept, d.record, d.failure, d.untold = d.record, nil, nil, true
+	}
+	return d.answer
+}
+
+func (d *disk) Untold(context.Context) (bool, error) { return d.untold, d.unlisted }
+
+func (d *disk) Told(context.Context) repo.SavedConversationWrite {
+	d.tellings++
+	if d.answer != repo.SavedConversationRefused {
+		d.untold = false
 	}
 	return d.answer
 }

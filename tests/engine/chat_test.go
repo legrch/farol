@@ -272,8 +272,9 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 }
 
 // A saved conversation that no run could use does not close the profile: the
-// start sets the file aside as it was, says so and serves a new conversation,
-// and the turns of other tasks are untouched.
+// start sets the file aside as it was, says so until the desktop has asked
+// again and serves a new conversation, and the turns of other tasks are
+// untouched.
 func TestADamagedSavedConversationIsSetAsideAndAnotherStarts(t *testing.T) {
 	t.Parallel()
 	const damaged = `{"schema":1,"state":"retained","operationId":"cut`
@@ -282,22 +283,41 @@ func TestADamagedSavedConversationIsSetAsideAndAnotherStarts(t *testing.T) {
 	must(t, os.MkdirAll(directory, 0o700))
 	must(t, os.WriteFile(filepath.Join(directory, "chatgpt-conversation.json"), []byte(damaged), 0o600))
 
-	e := fx.start(t)
-	recovered := data[wire.ChatSaved](t, "ChatSaved", e.ok("chat.conversation.recover", wire.ChatSavedRecover{}, "recover"))
-	if recovered.View != "new" || recovered.Refusal != nil || recovered.SetAside == nil || !*recovered.SetAside {
-		t.Fatalf("recovered: %+v", recovered)
+	recover := func(e *engine, operation string) wire.ChatSaved {
+		t.Helper()
+		return data[wire.ChatSaved](t, "ChatSaved", e.ok("chat.conversation.recover", wire.ChatSavedRecover{}, operation))
 	}
-	kept, err := os.ReadFile(filepath.Join(directory, "chatgpt-conversation.set-aside-1.json"))
-	if err != nil || string(kept) != damaged {
-		t.Fatalf("set aside: %q %v", kept, err)
+	told := func(saved wire.ChatSaved) bool { return saved.SetAside != nil && *saved.SetAside }
+	kept := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil || string(raw) != damaged {
+			t.Fatalf("set aside: %q %v", raw, err)
+		}
 	}
-	e.ok("chat.history.list", wire.ChatHistoryListRequest{}, "")
-	e.ok("chat.conversation.remove", wire.Empty{}, "reset")
 
-	e.stop(t)
+	// The app dies before it could show what the first answer said.
+	e := fx.start(t)
+	first := recover(e, "recover")
+	if first.View != "new" || first.Refusal != nil || !told(first) {
+		t.Fatalf("recovered: %+v", first)
+	}
+	kept("chatgpt-conversation.set-aside-1.untold.json")
+	e.ok("chat.history.list", wire.ChatHistoryListRequest{}, "")
+	e.kill(t)
+
+	// The next run says it, and keeps that it was once it is asked again.
 	next := fx.start(t)
-	again := data[wire.ChatSaved](t, "ChatSaved", next.ok("chat.conversation.recover", wire.ChatSavedRecover{}, "recover-again"))
-	if again.View != "new" || again.SetAside != nil {
-		t.Fatalf("the next start: %+v", again)
+	if again := recover(next, "recover-next"); again.View != "new" || !told(again) {
+		t.Fatalf("after the kill: %+v", again)
+	}
+	recover(next, "shown")
+	kept("chatgpt-conversation.set-aside-1.json")
+	next.ok("chat.conversation.remove", wire.Empty{}, "reset")
+	next.stop(t)
+
+	last := fx.start(t)
+	if after := recover(last, "recover-last"); after.View != "new" || told(after) {
+		t.Fatalf("told twice: %+v", after)
 	}
 }

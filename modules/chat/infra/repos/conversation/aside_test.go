@@ -43,7 +43,7 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 		if got := r.SetAside(ctx); got != repo.SavedConversationWritten {
 			t.Fatal(number, got)
 		}
-		after, err := os.Lstat(filepath.Join(records(r), asideName(number)))
+		after, err := os.Lstat(filepath.Join(records(r), untoldName(number)))
 		if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
 			t.Fatal(number, "not the entry that stood", after, err)
 		}
@@ -51,10 +51,56 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 			t.Fatal(number, record, err)
 		}
 	}
-	for aside, want := range map[string]string{asideName(1): "{cut", asideName(3): "outside"} {
+	for aside, want := range map[string]string{untoldName(1): "{cut", untoldName(3): "outside"} {
 		if raw, err := os.ReadFile(filepath.Join(records(r), aside)); err != nil || string(raw) != want {
 			t.Error(aside, string(raw), err)
 		}
+	}
+}
+
+// What was set aside is untold until the owner was told, and its number stays
+// taken after that.
+func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	said := func(want bool) {
+		t.Helper()
+		if got, err := r.Untold(ctx); got != want || err != nil {
+			t.Fatal("untold", got, err)
+		}
+	}
+	set := func(content string) {
+		t.Helper()
+		if _, err := r.Load(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(records(r), name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.SetAside(ctx); got != repo.SavedConversationWritten {
+			t.Fatal(got)
+		}
+	}
+	said(false)
+	set("first")
+	said(true)
+	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+		t.Fatal(got)
+	}
+	said(false)
+	set("second")
+	said(true)
+	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+		t.Fatal(got)
+	}
+	for aside, want := range map[string]string{asideName(1): "first", asideName(2): "second"} {
+		if raw, err := os.ReadFile(filepath.Join(records(r), aside)); err != nil || string(raw) != want {
+			t.Error(aside, string(raw), err)
+		}
+	}
+	// Nothing to tell of is told of.
+	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+		t.Error(got)
 	}
 }
 

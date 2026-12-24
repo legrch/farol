@@ -19,13 +19,15 @@ type RecoverCommand struct{ FixtureOrigin string }
 type RecoverResult struct {
 	client.Known
 	Address string
-	// SetAside says that this run found a record it could never use and set it
-	// aside: it started without one.
+	// SetAside says that a record that could never be used was set aside, by
+	// this run or by one that ended before the owner was told.
 	SetAside bool
 }
 
 // Recover reads the record, once for this run; a repeat answers what is known
-// by then. It is asked after the ledger recovered. A record that no run could
+// by then. Where the first answer says that a record was set aside, the desktop
+// asks again once it has shown that, and the repeat keeps that the owner was
+// told: until then the next run says it again. It is asked after the ledger recovered. A record that no run could
 // use is set aside and the run starts without one. It writes only when the
 // shared operation is unsettled and the record does not name it: the app ended
 // between that task and its record, so the older conversation is not the current
@@ -45,6 +47,16 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 		if err := s.caughtUp(ctx); err != nil {
 			return nil, err
 		}
+		if !s.setAside {
+			// Not knowing is not worth the start: the file stays either way.
+			untold, err := s.parts.Records.Untold(ctx)
+			if err != nil {
+				s.parts.Log.Println("saved conversation: what was set aside was not listed:", err)
+			}
+			s.setAside = untold
+		}
+	} else if s.setAside && !s.told {
+		s.told = s.parts.Records.Told(ctx) == repo.SavedConversationWritten
 	}
 	return &RecoverResult{Known: s.known(), Address: s.saved.Address(), SetAside: s.setAside}, nil
 }

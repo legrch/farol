@@ -36,8 +36,9 @@ type Service struct {
 	// fixtureOrigin is what the start named; a save is held to it too.
 	fixtureOrigin string
 	saved         conversation.Saved
-	// setAside is set where the start of this run set its record aside.
-	setAside bool
+	// setAside is set where this run has to say that a record was set aside,
+	// told once it is kept that the owner was told.
+	setAside, told bool
 }
 
 func (s *Service) known() client.Known {
