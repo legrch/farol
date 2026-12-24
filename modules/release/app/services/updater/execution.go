@@ -130,6 +130,9 @@ func (s *Service) execute(ctx context.Context, in execution) (result *capability
 	defer closeOwner(rejected.Close)
 	logTo(in.files, "rejection_opened", "")
 	err = installation.Install(ctx, nativeConfig(in, repository, rejected), func(native client.UpdaterRuntime) error {
+		if owner := in.helper.state; owner != nil {
+			native = watched{native, owner}
+		}
 		executed, e := in.milestone.Execute(ctx, native, in.readiness)
 		if e == nil {
 			result = executed
@@ -143,6 +146,33 @@ func (s *Service) execute(ctx context.Context, in execution) (result *capability
 		result = nil
 	}
 	return result, err
+}
+
+// watched records on the scope that an exchange or a launch was asked for.
+type watched struct {
+	client.UpdaterRuntime
+	owner *state
+}
+
+func (w watched) Exchange(ctx context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
+	first := w.owner.recordEffect()
+	err := w.UpdaterRuntime.Exchange(ctx, left, right, leftID, rightID)
+	// A certain refusal exchanged nothing. Only the record this call set is
+	// withdrawn: a compensation follows an exchange that did happen.
+	if refused, ok := err.(*release.HelperRecoveryFailure); first && ok && refused != nil && !refused.Uncertain {
+		w.owner.withdrawEffect()
+	}
+	return err
+}
+
+func (w watched) LaunchTarget(ctx context.Context, self release.HelperSelfIdentity) error {
+	w.owner.recordEffect()
+	return w.UpdaterRuntime.LaunchTarget(ctx, self)
+}
+
+func (w watched) LaunchPrevious(ctx context.Context) error {
+	w.owner.recordEffect()
+	return w.UpdaterRuntime.LaunchPrevious(ctx)
 }
 
 // nativeConfig is the installation runtime's configuration for one execution.

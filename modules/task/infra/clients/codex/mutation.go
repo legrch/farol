@@ -39,7 +39,8 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 		}
 		// Account notifications are consumed independently while either guard
 		// awaits. Match the same connection/epoch again, just before writing.
-		if method == "turn/steer" {
+		// Both controls of a running turn refuse one already seen to end.
+		if method == "turn/steer" || method == "turn/interrupt" {
 			if err := c.steerCurrent(intent.Expected); err != nil {
 				return err
 			}

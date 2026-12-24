@@ -200,8 +200,10 @@ func (r *Route) ReadAuthorization() desktop.Method {
 
 // Methods is explicit registration for a previously selected live route. Missing
 // legitimate state is not filled by a default participant or latest-task lookup.
+// Each is a read with its own lease, so one connection runs them beside each
+// other; Selected, the host pipe's, serves them one at a time.
 func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
-	return map[string]desktop.Method{
+	methods := map[string]desktop.Method{
 		"computer.workspace.search": desktop.SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
 		}, peer),
@@ -219,6 +221,11 @@ func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 		}, peer),
 	}
+	for name, method := range methods {
+		method.Shared = true
+		methods[name] = method
+	}
+	return methods
 }
 
 // Selected serves the workspace methods on the route selected when each call

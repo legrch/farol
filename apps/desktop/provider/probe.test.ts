@@ -10,6 +10,7 @@ import {
   inspectCodexHostContract,
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  inspectCodexMessageHostContract,
 } from "./contract";
 
 import * as hostContracts from "./contract";
@@ -198,6 +199,7 @@ async function writeTaskSchema(root: string, followup: boolean): Promise<void> {
         effort: nullable("ReasoningEffort"),
         sandboxPolicy: nullable("SandboxPolicy"),
         approvalPolicy: nullable("AskForApproval"),
+        clientUserMessageId: optional("string"),
       },
       ["threadId", "input"],
     ),
@@ -259,6 +261,7 @@ async function writeTaskSchema(root: string, followup: boolean): Promise<void> {
         turnId: optional("string"),
         cursor: optional("string"),
         limit: optional("integer"),
+        sortDirection: nullable("SortDirection"),
       },
       ["threadId"],
     ),
@@ -282,6 +285,14 @@ async function writeTaskSchema(root: string, followup: boolean): Promise<void> {
                 phase: nullable("MessagePhase"),
               },
               ["id", "text", "type"],
+            ),
+            object(
+              {
+                id: typed("string"),
+                type: { type: "string", enum: ["userMessage"] },
+                clientId: optional("string"),
+              },
+              ["id", "type"],
             ),
           ],
         },
@@ -409,6 +420,26 @@ describe("Codex host probe", () => {
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 
+  // A Codex, or a wrapper of one, that does not end on the request to end must
+  // not hold the check, and with it the owner's action, for as long as it runs.
+  it("ends a Codex that ignores the request to end", async () => {
+    const selected = await fixture();
+    const stubborn = path.join(selected.root, "bin", "stubborn");
+    await fs.writeFile(
+      stubborn,
+      "#!/bin/sh\ntrap '' TERM\ni=0\nwhile [ $i -lt 40 ]; do sleep 1; i=$((i+1)); done\n",
+      { mode: 0o700 },
+    );
+    const started = Date.now();
+    await expect(
+      probeCodexHost({
+        executablePath: stubborn,
+        scratchRoot: selected.scratchRoot,
+      }),
+    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+
   it("refuses a writable selected executable before starting it", async () => {
     const selected = await fixture();
     const target = await fs.realpath(selected.executablePath);
@@ -499,7 +530,14 @@ describe("Codex host probe", () => {
         },
         { run: runner },
       ),
-    ).rejects.toThrow("CODEX_HOST_INCOMPATIBLE");
+    ).rejects.toMatchObject({
+      message: "CODEX_HOST_INCOMPATIBLE",
+      // Which check of the baseline inspector refused, and of what version.
+      refused: {
+        code: "CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE",
+        version: "0.153.4",
+      },
+    });
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 });
@@ -539,9 +577,15 @@ describe("Task source witnesses from the original generated schema run", () => {
       await writeCompatibleSchema(root);
       base = await inspectCodexHostContract(root, "codex-cli 0.153.4");
     });
-    const { taskSource, executablePath, executableSha256, ...contract } =
-      result;
+    const {
+      taskSource,
+      handoffMessage,
+      executablePath,
+      executableSha256,
+      ...contract
+    } = result;
     expect(contract).toEqual(base);
+    expect(handoffMessage).toBeNull();
     expect(taskSource.handoff).toEqual({
       executablePath,
       executableSha256: selected.executableSha256,
@@ -592,6 +636,82 @@ describe("Task source witnesses from the original generated schema run", () => {
       expectedHandoff?.schemaSha256,
     );
   });
+
+  it.each([
+    ["with all of it", null],
+    ["without the two ID fields", "fields"],
+    ["without an item sort direction", "direction"],
+    ["without the ascending order", "order"],
+  ])(
+    "holds the message fact apart from the Task source %s",
+    async (_name, lacking) => {
+      let expected: Awaited<
+        ReturnType<typeof inspectCodexMessageHostContract>
+      > | null = null;
+      const { result } = await taskProbe(async (root) => {
+        await writeTaskSchema(root, true);
+        type Shape = { properties: Record<string, unknown> };
+        type Edited = Shape & {
+          definitions: {
+            TurnStartParams: Shape;
+            ThreadItemsListParams: Shape;
+            ThreadItem: { oneOf: Shape[] };
+            SortDirection: { enum: string[] };
+          };
+        };
+        const edit = async (
+          file: string,
+          change: (schema: Edited) => void,
+        ): Promise<void> => {
+          const target = path.join(root, file);
+          const schema = JSON.parse(
+            await fs.readFile(target, "utf8"),
+          ) as Edited;
+          change(schema);
+          await fs.writeFile(target, JSON.stringify(schema));
+        };
+        if (lacking === null) {
+          expected = await inspectCodexMessageHostContract(
+            root,
+            "codex-cli 0.153.4",
+          );
+        } else if (lacking === "fields") {
+          await edit("v2/TurnStartParams.json", (schema) => {
+            delete schema.properties.clientUserMessageId;
+          });
+          await edit("ClientRequest.json", (schema) => {
+            delete schema.definitions.TurnStartParams.properties
+              .clientUserMessageId;
+          });
+          await edit("v2/ThreadItemsListResponse.json", (schema) => {
+            for (const variant of schema.definitions.ThreadItem.oneOf)
+              delete variant.properties.clientId;
+          });
+        } else if (lacking === "direction") {
+          await edit("v2/ThreadItemsListParams.json", (schema) => {
+            delete schema.properties.sortDirection;
+          });
+          await edit("ClientRequest.json", (schema) => {
+            delete schema.definitions.ThreadItemsListParams.properties
+              .sortDirection;
+          });
+        } else {
+          for (const file of [
+            "ClientRequest.json",
+            "v2/ThreadTurnsListParams.json",
+            "v2/ThreadItemsListParams.json",
+          ])
+            await edit(file, (schema) => {
+              schema.definitions.SortDirection.enum = ["desc"];
+            });
+        }
+      });
+      expect(result.taskSource.handoff.status).toBe("supported");
+      expect(result.taskSource.followup.status).toBe("supported");
+      expect(result.handoffMessage).toEqual(expected);
+      expect(result.handoffMessage === null).toBe(lacking !== null);
+    },
+  );
 
   it("keeps create/status supported when optional completed-parent follow-up is absent", async () => {
     const { result } = await taskProbe((root) => writeTaskSchema(root, false));
@@ -651,6 +771,7 @@ describe("Task source witnesses from the original generated schema run", () => {
       });
       const result = await probeCodexHost(selected, { run: runner });
       expect(result.executableSha256).toBe(selected.executableSha256);
+      expect(result.handoffMessage).toBeNull();
       expect(result.taskSource.handoff).toMatchObject({
         status: "unavailable",
         code: "CODEX_HOST_TASK_SOURCE_CHANGED",

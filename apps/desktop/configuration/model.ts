@@ -156,6 +156,9 @@ export function createConfigurationModel(ports: ConfigurationModelPorts) {
             ...(blockPreview.status === "insecure_permissions"
               ? { providerBlockInsecureMode: blockPreview.mode }
               : {}),
+            ...(spec.remoteCompaction
+              ? {}
+              : { providerBlockCompaction: "unavailable" as const }),
             providerSelectionRequested: command.selectAsDefault,
             ...(selectionPreview
               ? {

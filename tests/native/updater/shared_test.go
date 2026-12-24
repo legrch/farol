@@ -79,6 +79,10 @@ func (r *sharedProbeRuntime) RejectTarget(context.Context, release.HelperIdentit
 }
 
 // The probe supplies no launch: any measurement or launch is a barrier effect.
+func (r *sharedProbeRuntime) LaunchPrevious(context.Context) error {
+	r.otherEffects++
+	return errSharedProbeWriteBarrier
+}
 func (r *sharedProbeRuntime) SelfIdentity(context.Context) (release.HelperSelfIdentity, error) {
 	r.otherEffects++
 	return release.HelperSelfIdentity{}, errSharedProbeWriteBarrier

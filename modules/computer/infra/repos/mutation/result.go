@@ -78,13 +78,7 @@ func processSHA256(raw []byte) string {
 	return hex.EncodeToString(d[:])
 }
 func processCanonical(value any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(value) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(value)
 	if err != nil {
 		return nil, err
 	}

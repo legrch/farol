@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"unicode/utf8"
 
@@ -221,13 +220,7 @@ func encodeSelfTestMarker(marker *domain.SelfTestMarker) ([]byte, error) {
 	}
 	i := b.Identity
 	r := selfTestMarkerRecord{Identity: ownerIdentity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, WorkspaceID: b.WorkspaceID, ComputerGeneration: b.ComputerGeneration, PlanVersion: b.Version, Phase: marker.Phase()}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(selfTestMarkerEnvelope{Version: selfTestMarkerVersion, Kind: selfTestMarkerKind, Record: r}) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(selfTestMarkerEnvelope{Version: selfTestMarkerVersion, Kind: selfTestMarkerKind, Record: r})
 	if err != nil || len(raw) > maxRecordBytes {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}

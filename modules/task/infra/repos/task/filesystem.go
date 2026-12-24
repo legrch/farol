@@ -231,6 +231,16 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			if found {
 				return false, task.ErrConflict
 			}
+			// No Chat turn waits for a task without a parent, and nobody else sees
+			// what a Chat started meanwhile: the folder is looked at in the same
+			// update that stores the intent.
+			if i.Parent == (task.Parent{}) && i.Admission != (task.AdmissionBinding{}) {
+				for _, other := range image.Tasks {
+					if other.Task.Occupies(i.Binding.Writer, other.Pending) {
+						return false, task.ErrBusy
+					}
+				}
+			}
 			if len(image.Tasks) >= filesystemMaxTasks || revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
 				return false, task.ErrInvalid
 			}

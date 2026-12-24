@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/domain/updater"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
@@ -59,9 +60,12 @@ func snapshot(pid int) (identity, error) {
 	return identity{pid: pid, parent: int(p.Eproc.Ppid), seconds: p.Proc.P_starttime.Sec, micros: p.Proc.P_starttime.Usec}, nil
 }
 
-func (p identity) start() string {
-	return time.Unix(p.seconds, int64(p.micros)*1000).Local().Format("Mon Jan _2 15:04:05 2006")
-}
+func (p identity) born() time.Time { return time.Unix(p.seconds, int64(p.micros)*1000) }
+
+// started reports whether token names this process's start. The desktop's ps
+// prints in the machine's zone, and Go loads Local once per process: after a
+// zone change the two texts differ, so the instants are compared.
+func (p identity) started(token string) bool { return updater.StartedAt(token, p.born()) }
 
 // The kernel queue observes without reaping. Only the event-loop owner may
 // signal or Wait the retained child: Go 1.26's Darwin Signal/Wait race otherwise
@@ -126,11 +130,11 @@ func parse(line []byte, desktop int, now int64, validate func(client.DesktopLife
 
 func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error {
 	current, err := snapshot(desktop.pid)
-	if err != nil || current != desktop || b.Predecessor.Start != desktop.start() {
+	if err != nil || current != desktop || !desktop.started(b.Predecessor.Start) {
 		return errPredecessorChanged
 	}
 	helper, err := snapshot(b.Helper.PID)
-	if err != nil || helper.parent != desktop.pid || helper.start() != b.Helper.Start {
+	if err != nil || helper.parent != desktop.pid || !helper.started(b.Helper.Start) {
 		return errHelperChanged
 	}
 	if err := arm(queue, helper.pid); err != nil {

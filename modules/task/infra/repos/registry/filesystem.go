@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
 )
 
@@ -135,13 +136,10 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 }
 
 func (d directoryHandle) create(name string) (file, error) {
-	created, err := d.open(name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0o600)
+	// The mask of the process must not decide the mode of the stored file.
+	created, err := durable.Create(d.descriptor(), name)
 	if err != nil {
 		return nil, err
-	}
-	// The mask of the process must not decide the mode of the stored file.
-	if err := created.Chmod(0o600); err != nil {
-		return nil, errors.Join(err, created.Close(), d.remove(name))
 	}
 	return created, nil
 }

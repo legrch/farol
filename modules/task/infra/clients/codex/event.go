@@ -28,10 +28,10 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 	if progress == nil || record == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
-	if d.Intent.Action == task.Message {
-		// Steering does not create a new execution dispatch. Preserve the
-		// original active turn's event sink and acknowledge only its exact ref.
-		return c.Message(ctx, d, progress)
+	if d.Intent.Action == task.Message || d.Intent.Action == task.Cancel {
+		// A control of the running turn creates no execution dispatch. Preserve
+		// the original turn's event sink and acknowledge only its exact ref.
+		return c.Dispatch(ctx, d, progress)
 	}
 	var route *eventRoute
 	// Callers hold eventMu; installation happens under the existing dispatch
@@ -200,25 +200,31 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 }
 
 // Caller holds eventMu. This transient value-only check does not replace or
-// retarget the original execution-event stream when Message acknowledges.
+// reassign the original execution route, and retains no more than the last
+// ended reference. Only a running control refuses a malformed report.
 func (c *Client) steerNotification(m map[string]json.RawMessage) error {
-	witness := c.steer.Load()
-	if witness == nil || !equals(m, "method", "turn/completed") {
+	if !equals(m, "method", "turn/completed") {
 		return nil
 	}
+	witness := c.steer.Load()
 	params, ok := object(m, "params")
 	if !ok {
-		return protocolError()
-	}
-	if !equals(params, "threadId", witness.ref.ThreadID) {
+		if witness != nil {
+			return protocolError()
+		}
 		return nil
 	}
+	threadID, _ := str(params, "threadId")
 	turn, ok := object(params, "turn")
 	id, haveID := str(turn, "id")
 	if !ok || !haveID || !providerID(id) {
-		return protocolError()
+		if witness != nil && threadID == witness.ref.ThreadID {
+			return protocolError()
+		}
+		return nil
 	}
-	if id == witness.ref.TurnID {
+	c.ended = task.Reference{ThreadID: threadID, TurnID: id}
+	if witness != nil && witness.ref == c.ended {
 		witness.closed.Store(true)
 	}
 	return nil

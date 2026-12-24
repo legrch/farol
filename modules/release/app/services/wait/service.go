@@ -345,6 +345,36 @@ func (Waits) New(expected string, probe client.ProcessProbe, clock client.Proces
 	return waiter{service: s}, err
 }
 
+// AwaitAbsenceCommand carries the original absolute bound.
+type AwaitAbsenceCommand struct{ Until time.Time }
+
+type AwaitAbsenceResult struct{}
+
+// AwaitAbsence asks the confirmed process's probe for the kernel's absence
+// answer until the bound. It consumes nothing and reads no ps output.
+func (s *Service) AwaitAbsence(ctx context.Context, cmd AwaitAbsenceCommand) (*AwaitAbsenceResult, error) {
+	if s == nil || s.session == nil || ctx == nil {
+		return nil, failure("process_dependency", false)
+	}
+	p := s.session
+	p.gate <- struct{}{}
+	witness := p.witness
+	<-p.gate
+	if !witness {
+		return nil, failure("process_identity", false)
+	}
+	for !p.probe.Absent() {
+		remaining := cmd.Until.Sub(p.clock.Now())
+		if ctx.Err() != nil || remaining <= 0 {
+			return nil, failure("process_running", false)
+		}
+		if err := p.clock.Sleep(ctx, min(remaining, 100*time.Millisecond)); err != nil {
+			return nil, observationError(err)
+		}
+	}
+	return &AwaitAbsenceResult{}, nil
+}
+
 // waiter is capability.ProcessWaiter over one original service.
 type waiter struct{ service *Service }
 
@@ -355,6 +385,11 @@ func (w waiter) ConfirmIdentity(ctx context.Context, until time.Time) error {
 
 func (w waiter) WaitExit(ctx context.Context, until time.Time) error {
 	_, err := w.service.WaitExit(ctx, WaitExitCommand{Until: until})
+	return err
+}
+
+func (w waiter) AwaitAbsence(ctx context.Context, until time.Time) error {
+	_, err := w.service.AwaitAbsence(ctx, AwaitAbsenceCommand{Until: until})
 	return err
 }
 

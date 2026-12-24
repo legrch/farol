@@ -1,7 +1,7 @@
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { OperationEntrySchema } from "../renderer/operations-contract";
 import { createTotalOperationsRecorder } from "../operations/recorder";
-import { recordedModelTurn } from "../operations/model-turn";
+import { recordedModelTurn } from "../operations/turn";
 import { createGoComputerMcpServer } from "../bridge/mcp";
 import { ComputerBridge } from "../bridge/computer";
 import { BridgeError } from "../bridge/client";

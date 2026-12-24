@@ -9,7 +9,9 @@ import {
   REQUIRED_RUN,
   REVIEWED_JOBS,
   SETUP_CI,
+  WARM_JOB,
 } from "./reviewed-ci-steps.mjs";
+import { coreParts } from "./core-test-plan.mjs";
 
 export function readWorkflow(file) {
   const document = parseDocument(fs.readFileSync(file, "utf8"), {
@@ -34,7 +36,10 @@ const IDENTITY_STEP = {
 };
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
-const HEAVY_JOBS = ["portable", "portable_core", "native"];
+// `portable_core` itself holds no work: it succeeds when every part did.
+const CORE_PARTS = Object.keys(coreParts);
+const CORE_JOBS = CORE_PARTS.map((part) => `portable_core_${part}`);
+const HEAVY_JOBS = ["portable", ...CORE_JOBS, "native"];
 // `internal` only hides a task from the command line.
 const TASK_KEYS = ["desc", "cmds", "platforms", "internal"];
 const CORE_GATE =
@@ -156,7 +161,13 @@ export function assertDeliveryPolicy(
     "reopened",
     "ready_for_review",
   ]);
-  assert.deepEqual(Object.keys(pr.jobs), policy.requiredChecks);
+  // The required names, and before `portable_core` the parts it stands for.
+  assert.deepEqual(
+    Object.keys(pr.jobs),
+    policy.requiredChecks.flatMap((id) =>
+      id === "portable_core" ? [...CORE_JOBS, id] : [id],
+    ),
+  );
   assert.deepEqual(Object.keys(release.on), ["push", "workflow_dispatch"]);
   assert.deepEqual(release.on.push, { tags: [policy.tagPattern] });
   const inputs = release.on.workflow_dispatch.inputs;
@@ -208,8 +219,13 @@ export function assertDeliveryPolicy(
       /secrets\.|pull_request_target|workflow_run/u,
     );
   }
+  // The setup action alone may name the two halves of the cache action.
   for (const step of setup.runs.steps)
-    if (step.uses) assert.match(step.uses, /^actions\/[a-z-]+@[a-f0-9]{40}$/u);
+    if (step.uses)
+      assert.match(
+        step.uses,
+        /^actions\/(?:[a-z-]+|cache\/(?:restore|save))@[a-f0-9]{40}$/u,
+      );
   const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
   assert.match(commands(pr.jobs.checks), /task scan:secrets/u);
   // Docs-only candidates skip only the heavy jobs, never the cheap checks.
@@ -242,9 +258,22 @@ export function assertDeliveryPolicy(
   );
   assert.match(installGo?.run ?? "", /https:\/\/go\.dev\/dl\/\$archive/u);
   assert.match(installGo?.run ?? "", /shasum -a 256 -c -/u);
-  for (const step of setup.runs.steps)
-    if (step.uses?.startsWith("actions/cache@"))
-      assert.doesNotMatch(String(step.with.path), /go-build|GOCACHE|_output/u);
+  // Only a run of main saves: a cache of a pull request or of a scratch branch
+  // serves no other pull request and pushes main's out of the quota. setup-node
+  // and the combined cache action would save in every run.
+  for (const step of setup.runs.steps) {
+    if (step.uses?.startsWith("actions/setup-node@"))
+      assert.equal(step.with.cache, undefined, "setup-node cache");
+    if (!/^actions\/cache[@/]/u.test(step.uses ?? "")) continue;
+    assert.doesNotMatch(String(step.with.path), /go-build|GOCACHE|_output/u);
+    assert.match(step.uses, /^actions\/cache\/(?:restore|save)@/u);
+    if (step.uses.startsWith("actions/cache/save@"))
+      assert.match(
+        step.if ?? "",
+        /^github\.ref == 'refs\/heads\/main' && /u,
+        "cache save outside main",
+      );
+  }
   assert.match(commands(pr.jobs.checks), /delivery-policy\.test\.mjs/u);
   assertPullRequestGraph(pr, taskfile, setup);
   assert.equal(release.jobs.build["runs-on"], "macos-26");
@@ -333,10 +362,12 @@ function assertFullMacGate(workflow, job, { run, env }, taskfile) {
   );
 }
 
-// The pull request graph: three heavy jobs run in parallel and `required`
-// gates them. Together they must run exactly what the single portable and
-// native jobs ran; tests/tooling/delivery-policy.test.mjs compares the
-// expanded command lists with the reviewed pre-split fixture.
+// The pull request graph: the heavy jobs run in parallel, `portable_core`
+// gates the parts of the core and `required` gates everything. Together they
+// must run exactly what the single portable and native jobs ran;
+// tests/tooling/delivery-policy.test.mjs compares the expanded command lists
+// with the reviewed pre-split fixture, and tooling/core-test-plan.mjs divides
+// the core gate over its parts.
 function assertPullRequestGraph(pr, taskfile, setupAction) {
   const commands = (job) => job.steps.map((step) => step.run ?? "").join("\n");
   // Execution semantics, not only command text. Nothing may change how a job
@@ -364,7 +395,9 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       // Environment is reviewed only where a step reads job results.
       if (step.env)
         assert.ok(
-          (id === "changes" && step.id === "paths") || id === "required",
+          (id === "changes" && step.id === "paths") ||
+            id === "portable_core" ||
+            id === "required",
           `${id}: step env`,
         );
     }
@@ -390,10 +423,11 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       `${id}: checkout inputs`,
     );
   }
-  assert.ok(
-    !pr.jobs.required.steps.some((step) => step.uses),
-    "required uses no action",
-  );
+  for (const id of ["portable_core", "required"])
+    assert.ok(
+      !pr.jobs[id].steps.some((step) => step.uses),
+      `${id} uses no action`,
+    );
   // The skip decision: `changes` is pinned exactly, down to the classifier
   // invocation and the output it exposes, and `checks` is pinned step by step.
   assert.deepEqual(
@@ -436,6 +470,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     pr.jobs[id].steps.flatMap((step, index) => (step.uses ? [index] : []));
   assert.deepEqual(usesAt("changes"), [0], "changes actions");
   assert.deepEqual(usesAt("required"), [], "required actions");
+  assert.deepEqual(usesAt("portable_core"), [], "portable_core actions");
   for (const id of ["checks", ...HEAVY_JOBS]) {
     assert.deepEqual(usesAt(id), [0, 1], `${id} actions`);
     assert.equal(
@@ -478,6 +513,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     changes: "ubuntu-24.04",
     checks: "ubuntu-24.04",
     portable: "ubuntu-24.04",
+    ...Object.fromEntries(CORE_JOBS.map((id) => [id, "ubuntu-24.04"])),
     portable_core: "ubuntu-24.04",
     native: "macos-26",
     required: "ubuntu-24.04",
@@ -517,10 +553,8 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     assert.equal(print.length, 1, `${name} failed-scope print`);
     assert.equal(print[0].run, FAILED_SCOPE_PRINT);
   }
-  assert.ok(
-    !commands(pr.jobs.portable_core).includes("failed-scope"),
-    "portable_core",
-  );
+  for (const id of CORE_JOBS)
+    assert.ok(!commands(pr.jobs[id]).includes("failed-scope"), id);
   const work = (name) => jobCommands(pr.jobs[name], taskfile);
   assert.deepEqual(
     pr.jobs.portable.steps
@@ -528,9 +562,51 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       .map((s) => s.run),
     [IDENTITY_STEP.run, "task ci:cloud:portable", CLEAN_TREE_GUARD],
   );
+  // Each part of the core has its job and its task, and the aggregate waits for
+  // all of them and accepts nothing but success.
+  for (const [index, part] of CORE_PARTS.entries()) {
+    assert.deepEqual(
+      pr.jobs[CORE_JOBS[index]].steps
+        .filter((step) => step.run)
+        .map((s) => s.run),
+      [IDENTITY_STEP.run, `task test:core:${part}`, CLEAN_TREE_GUARD],
+    );
+    assert.deepEqual(taskfile.tasks[`test:core:${part}`].cmds, [
+      `${CORE_GATE} --part=${part}`,
+    ]);
+    assert.equal(taskfile.tasks[`test:core:${part}`].platforms, undefined);
+  }
+  const aggregate = pr.jobs.portable_core;
+  const awaited = ["changes", ...CORE_JOBS];
+  const variables = [
+    "CHANGES",
+    ...CORE_PARTS.map((part) => part.toUpperCase()),
+  ];
+  assert.deepEqual(aggregate.needs, awaited, "portable_core needs");
+  assert.equal(
+    aggregate.if,
+    "always() && needs.changes.outputs.docs_only != 'true'",
+    "portable_core if",
+  );
+  assert.equal(aggregate.steps.length, 1);
   assert.deepEqual(
-    pr.jobs.portable_core.steps.filter((step) => step.run).map((s) => s.run),
-    [IDENTITY_STEP.run, "task test:core", CLEAN_TREE_GUARD],
+    Object.keys(aggregate.steps[0]).sort(),
+    ["env", "name", "run"],
+    "portable_core step keys",
+  );
+  assert.deepEqual(
+    aggregate.steps[0].env,
+    Object.fromEntries(
+      variables.map((name, index) => [
+        name,
+        `\${{ needs.${awaited[index]}.result }}`,
+      ]),
+    ),
+  );
+  assert.equal(
+    aggregate.steps[0].run,
+    variables.map((name) => `test "$${name}" = success\n`).join(""),
+    "portable_core script",
   );
   assert.deepEqual(
     pr.jobs.native.steps
@@ -579,7 +655,9 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
   assert.deepEqual(pr.jobs.required.needs, [
     "changes",
     "checks",
-    ...HEAVY_JOBS,
+    "portable",
+    "portable_core",
+    "native",
   ]);
   assert.equal(pr.jobs.required.steps.length, 1);
   // The aggregate step is unconditional and cannot be neutralized.
@@ -615,8 +693,9 @@ export function assertUnstablePolicy(
   assert.deepEqual(unstable.permissions, { contents: "read" });
   assert.equal(unstable.concurrency.group, "unstable-main");
   assert.equal(unstable.concurrency["cancel-in-progress"], false);
-  assert.deepEqual(Object.keys(unstable.jobs), ["decide", "build"]);
-  const { decide, build } = unstable.jobs;
+  assert.deepEqual(Object.keys(unstable.jobs), ["decide", "build", "warm"]);
+  const { decide, build, warm } = unstable.jobs;
+  assert.deepEqual(warm, WARM_JOB, "warm definition");
   assert.equal(decide.if, "github.repository == 'legrch/farol'");
   assert.deepEqual(decide.permissions, { contents: "read", actions: "read" });
   assert.equal(build.permissions, undefined);
@@ -696,11 +775,24 @@ printf 'source gate (task ci)\\t%s\\n' "$(( $(date +%s) - start ))" >> "$DURATIO
 // pull request check. Each job that repeats a pull request job is that reviewed
 // job without its place in the graph, so the two cannot run different commands;
 // the Electron job is reviewed on its own.
-// Job id to its choice input and the pull request job it repeats.
+// Job id to its choice input, its name and the pull request job it repeats.
 const LINUX_JOBS = {
-  linux_dev_checks: { scope: "checks", source: "checks" },
-  linux_dev_portable: { scope: "portable", source: "portable" },
-  linux_dev_core: { scope: "core", source: "portable_core" },
+  linux_dev_checks: { scope: "checks", title: "checks", source: "checks" },
+  linux_dev_portable: {
+    scope: "portable",
+    title: "portable",
+    source: "portable",
+  },
+  ...Object.fromEntries(
+    CORE_PARTS.map((part) => [
+      `linux_dev_core_${part}`,
+      {
+        scope: "core",
+        title: `core ${part}`,
+        source: `portable_core_${part}`,
+      },
+    ]),
+  ),
 };
 
 export function assertLinuxPolicy(linux) {
@@ -737,14 +829,14 @@ export function assertLinuxPolicy(linux) {
     LINUX_ELECTRON_JOB,
     "linux_dev_electron definition",
   );
-  for (const [id, { scope, source }] of Object.entries(LINUX_JOBS)) {
+  for (const [id, { scope, title, source }] of Object.entries(LINUX_JOBS)) {
     const reviewed = { ...REVIEWED_JOBS[source] };
     delete reviewed.needs;
     assert.deepEqual(
       linux.jobs[id],
       {
         ...reviewed,
-        name: `linux-dev ${scope}`,
+        name: `linux-dev ${title}`,
         if: `inputs.scope == 'all' || inputs.scope == '${scope}'`,
       },
       `${id} definition`,

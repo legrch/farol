@@ -83,7 +83,7 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	var workspace ObservationWorkspace
 	stored := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		attempt, exists := held.Attempt(operation)
+		attempt, exists := original(held, operation)
 		switch {
 		case !exists:
 			stored = true
@@ -195,7 +195,7 @@ type guard struct {
 // publication has a wait witness. A finished attempt without its ACK stays
 // unknown.
 func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
-	attempt, exists := held.Attempt(g.operation)
+	attempt, exists := original(held, g.operation)
 	p := g.original
 	if p == nil && exists || p != nil && (attempt != p || held.Entry(g.operation).Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
 		return nil, uncertain()

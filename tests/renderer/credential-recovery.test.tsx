@@ -72,14 +72,14 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     );
   });
 
-  it("allows only save-and-connect when the flag matches generation and revision", () => {
+  it("allows only save-and-connect, and the Stop as always, when the flag matches generation and revision", () => {
     const current = snapshot(match);
     expect(commandAllowed(current, "connector.save-and-connect")).toBe(true);
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
     for (const kind of [
       "connector.configure",
       "connector.start",
       "connector.repair",
-      "connector.stop",
       "connector.discover-client",
       "connector.select-client",
       "connector.check-health",
