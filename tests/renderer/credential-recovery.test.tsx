@@ -153,7 +153,10 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     }
     value.setup.chatgpt.outcomeUnknown = true;
     const signIn = setupStepCheck(snapshot(null, {}, value), "signin");
-    expect(signIn.cause).toContain("Refresh its saved result");
+    // The step that owns the fence comes first, and there the key is asked for.
+    expect(signIn.cause).toBe(
+      "A connection action could not be confirmed. Open Connect this Mac and refresh its status; do not repeat it.",
+    );
     expect(signIn.action?.kind).toBe("refresh");
   });
 
