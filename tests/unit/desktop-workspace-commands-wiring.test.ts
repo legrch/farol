@@ -129,7 +129,6 @@ describe("workspace commands wiring in main", () => {
       "selectedWorkspaceFile",
       "workspaceCommandFailure",
       "codexAgentCheckWorkspace",
-      "selectedChatGptAttachmentPaths",
     ]) {
       expect(lent).toContain(` ${name}: done.${name},`);
       expect(configuration).toContain(` ${name}: ports.${name},`);

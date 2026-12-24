@@ -133,7 +133,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   SecureMcpAppSelectionSchema.extend({
     kind: z.literal("connector.select-chatgpt-app"),
   }),
-  z.strictObject({ kind: z.literal("chatgpt.prepare-attachment-task") }),
   z.strictObject({ kind: z.literal("chatgpt.recover-task-result") }),
   z.strictObject({
     kind: z.literal("chatgpt.run-deep-test"),
@@ -158,14 +157,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("chatgpt.ack-task-result"),
-    operationId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("chatgpt.submit-attachment-task"),
-    operationId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("chatgpt.cancel-attachment-task"),
     operationId: IdentifierSchema,
   }),
   z.strictObject({

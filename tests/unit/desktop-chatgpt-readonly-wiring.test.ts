@@ -152,7 +152,6 @@ describe("ChatGPT read-only host wiring in main", () => {
     // The consumers still reach them by the same names: the configuration
     // ports are given the composed bindings.
     for (const lent of [
-      "chatGptAttachmentTaskPreview",
       "chatGptReadonlyTaskPreview",
       "discardPreparedReadonlyTask",
       "verificationWorkspaceAction",

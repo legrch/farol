@@ -203,9 +203,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "chatgpt.verify":
       case "chatgpt.sign-in-return":
       case "chatgpt.verification-return":
-      case "chatgpt.prepare-attachment-task":
-      case "chatgpt.submit-attachment-task":
-      case "chatgpt.cancel-attachment-task":
       case "chatgpt.prepare-readonly-task":
       case "chatgpt.inspect-readonly-account":
       case "chatgpt.approve-readonly-account":

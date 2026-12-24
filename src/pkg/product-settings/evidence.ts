@@ -343,59 +343,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     expiresAt: CanonicalTimestampSchema,
   }),
   z.strictObject({
-    kind: z.literal("chatgpt.attachment-task"),
-    operationId: IdentifierSchema,
-    state: z.enum([
-      "completed",
-      "not_authenticated",
-      "failed_before_submit",
-      "outcome_unknown",
-    ]),
-    code: z
-      .enum([
-        "CHATGPT_TASK_IN_PROGRESS",
-        "CHATGPT_PAGE_UNREACHABLE",
-        "CHATGPT_SIGN_IN_REQUIRED",
-        "CHATGPT_UI_UNRECOGNIZED",
-        "CHATGPT_COMPOSER_UNAVAILABLE",
-        "CHATGPT_SUBMIT_UNAVAILABLE",
-        "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-        "CHATGPT_APP_SELECTION_MISSING",
-        "CHATGPT_APP_SELECTION_AMBIGUOUS",
-        "CHATGPT_APP_SELECTION_CONFLICT",
-        "CHATGPT_APP_SELECTION_LOST",
-        "CHATGPT_COMPOSER_DRAFT_PRESENT",
-        "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-        "CHATGPT_INSTANT_MODEL_REQUIRED",
-        "CHATGPT_TASK_PAGE_LOST",
-        "CHATGPT_TASK_ERROR",
-        "CHATGPT_USAGE_LIMITED",
-        "CHATGPT_TASK_OUTPUT_CHANGED",
-        "CHATGPT_TASK_TIMEOUT",
-        "CHATGPT_ATTACHMENT_CONTROL_UNAVAILABLE",
-        "CHATGPT_ATTACHMENT_UPLOAD_FAILED",
-        "CHATGPT_ATTACHMENT_UPLOAD_TIMEOUT",
-      ])
-      .nullable(),
-    attachmentCount: z.number().int().min(1).max(4),
-    totalBytes: z
-      .number()
-      .int()
-      .positive()
-      .max(20 * 1_024 * 1_024),
-    deltaCount: z.number().int().nonnegative(),
-    observedCharacters: z.number().int().nonnegative(),
-    stagingCleanup: z.enum(["removed", "pending_startup_cleanup"]),
-    conversationContinuity: z.enum([
-      "retained",
-      "not_observed",
-      "review_required",
-      "unavailable",
-    ]),
-    redelivered: z.boolean(),
-    deliveryAckRequired: z.boolean(),
-  }),
-  z.strictObject({
     kind: z.literal("chatgpt.task-recovery"),
     operationId: IdentifierSchema,
     taskKind: z.enum(["readonly", "attachment"]),

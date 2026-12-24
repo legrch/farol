@@ -171,8 +171,6 @@ describe("ChatGPT session wiring in main", () => {
       "chatGptConversationAdmissionFailure",
       "retainChatGptConversation",
       "chatGptJournalObservation",
-      "chatGptAppPreSubmitObservation",
-      "selectedChatGptAttachmentPaths",
     ]) {
       expect(composition("configuration").replace(/\s+/g, " ")).toContain(
         ` ${lent}: done.${lent},`,

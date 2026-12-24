@@ -2,7 +2,6 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import { createChatgptSignin } from "./signin";
 import { createChatgptBrowser } from "./browser";
 import { createChatgptConversation } from "./conversation";
-import { createChatgptAttachment } from "./attachment";
 import { createChatgptReadonly } from "./readonly";
 import type {
   ChatgptConfigurationCommand,
@@ -22,8 +21,6 @@ export type {
 // The commands that write what Quit waits for. The previews' own two hold a file
 // picker open and write only before the claim, one call each.
 const writing: ReadonlySet<ChatgptConfigurationCommand["kind"]> = new Set([
-  "chatgpt.submit-attachment-task",
-  "chatgpt.cancel-attachment-task",
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
   "chatgpt.ack-task-result",
@@ -36,8 +33,6 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
   const browser = createChatgptBrowser(ports);
 
   const conversation = createChatgptConversation(ports);
-
-  const attachment = createChatgptAttachment(ports);
 
   const readonly = createChatgptReadonly(ports);
 
@@ -76,10 +71,6 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
       case "chatgpt.open-browser":
       case "chatgpt.toggle-sidebar":
         return browser.configureBrowser(command);
-      case "chatgpt.prepare-attachment-task":
-      case "chatgpt.submit-attachment-task":
-      case "chatgpt.cancel-attachment-task":
-        return attachment.configureAttachment(command);
       case "chatgpt.prepare-readonly-task":
       case "chatgpt.inspect-readonly-account":
       case "chatgpt.approve-readonly-account":

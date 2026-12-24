@@ -87,19 +87,15 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "setDirectChatStart"
       | "setGoReadonlyConversation"
       | "setPendingChatGptReadonlyTask"
-      | "setPendingChatGptAttachmentTask"
       | "chatGptSignInBlocked"
       | "readonlyAccountConfirmations"
       | "applyLayout"
       | "chatGptConversationContinuity"
       | "retainChatGptConversation"
       | "chatGptJournalObservation"
-      | "chatGptAppPreSubmitObservation"
-      | "chatGptAttachmentTaskPreview"
       | "chatGptReadonlyTaskPreview"
       | "discardPreparedReadonlyTask"
       | "readonlyAccountCurrent"
-      | "selectedChatGptAttachmentPaths"
       | "operationLedger"
       | "preparedTasks"
       | "retainedConversation"
@@ -491,7 +487,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       setPendingChatGptReadonlyTask: ports.setPendingChatGptReadonlyTask,
       pendingChatGptAttachmentTask: ports.pendingChatGptAttachmentTask,
-      setPendingChatGptAttachmentTask: ports.setPendingChatGptAttachmentTask,
       recoverableChatGptTask: recovery.task.get,
       setRecoverableChatGptTask: recovery.task.set,
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
@@ -525,12 +520,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         ports.chatGptConversationAdmissionFailure,
       retainChatGptConversation: ports.retainChatGptConversation,
       chatGptJournalObservation: ports.chatGptJournalObservation,
-      chatGptAppPreSubmitObservation: ports.chatGptAppPreSubmitObservation,
-      chatGptAttachmentTaskPreview: ports.chatGptAttachmentTaskPreview,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,
-      selectedChatGptAttachmentPaths: ports.selectedChatGptAttachmentPaths,
       selectedWorkspaceFile: ports.selectedWorkspaceFile,
       workspaceReadFailure: ports.workspaceReadFailure,
       captureChatStartupProfile,

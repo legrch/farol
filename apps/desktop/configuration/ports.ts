@@ -132,9 +132,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     value: PendingChatGptReadonlyTask | null,
   ) => void;
   pendingChatGptAttachmentTask: () => PendingChatGptAttachmentTask | null;
-  setPendingChatGptAttachmentTask: (
-    value: PendingChatGptAttachmentTask | null,
-  ) => void;
   recoverableChatGptTask: () => ChatGptTaskJournalRecord | null;
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;
@@ -188,10 +185,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ) => Promise<ConversationContinuity>;
   chatGptJournalObservation: (result: ChatGptTaskJournalResult) => unknown;
-  chatGptAppPreSubmitObservation: (code: string | null) => unknown;
-  chatGptAttachmentTaskPreview: (
-    pending: PendingChatGptAttachmentTask,
-  ) => Readonly<Record<string, unknown>>;
   chatGptReadonlyTaskPreview: (
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
@@ -203,9 +196,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     route: ChatGptRoute,
     core: DesktopGoCore,
   ) => Promise<boolean>;
-  selectedChatGptAttachmentPaths: () => Promise<
-    readonly string[] | "cancelled" | "invalid"
-  >;
   selectedWorkspaceFile: (
     workspace: ApprovedProductWorkspace,
     labels: Readonly<{ title: string; buttonLabel: string }>,

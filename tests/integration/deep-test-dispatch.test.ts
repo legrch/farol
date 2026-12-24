@@ -211,104 +211,92 @@ it("retains an unknown result without re-sending", async () => {
 });
 
 // The production ChatGPT command handler with a controlled refusal by Go: the
-// permit of an attachment task, the judgement of a read-only one. No Send.
-it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
-  "reserves the chat lane before Go is asked for %s",
-  async (kind) => {
-    let reached!: () => void;
-    const asked = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
-    let answer!: () => void;
-    const answered = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    const refusal = async () => {
-      reached();
-      await answered;
-      return {
-        status: "refused",
-        code: "CHATGPT_TASK_JOURNAL_FAILED",
-      } as const;
-    };
-    const pending = {
-      operationId: "controlled-operation",
-      conversationMark: 0,
-      attachments: { attachments: [] },
-    };
-    const route = { runReadonlyTask: vi.fn() };
-    const context = admissionFixture({
-      pendingChatGptAttachmentTask:
-        kind === "chatgpt.submit-attachment-task" ? pending : null,
-      pendingChatGptReadonlyTask:
-        kind === "chatgpt.submit-readonly-task" ? pending : null,
-    });
-    const operationLedger = createOperationLedger(() => ledgerBridge());
-    const go = preparedBridge(
-      kind === "chatgpt.submit-attachment-task" ? { submit: refusal } : {},
-    );
-    const profile = { snapshot: { configSHA256: "a".repeat(64) } } as never;
-    let conversation: GoReadonlyConversation | null = null;
-    const handler = createConfigurationChatgpt(
-      scriptedChatgptPorts({
-        retainedConversation: steadyRecord(),
-        chatGptConversationAdmissionFailure: () => null,
-        chatGptRoute: () => route as never,
-        desktopAdmission: context.desktopAdmission,
-        pendingChatGptAttachmentTask: () =>
-          (kind === "chatgpt.submit-attachment-task" ? pending : null) as never,
-        pendingChatGptReadonlyTask: () =>
-          (kind === "chatgpt.submit-readonly-task" ? pending : null) as never,
-        configuration: () =>
-          ({
-            snapshot: () => ({
-              status: "ready",
-              settings: guidedSettingsFixture(),
-            }),
-          }) as never,
-        chatGptE2eOrigin: () => null,
-        readonlyAccountConfirmations: new WeakMap(),
-        desktopGoCore: () =>
-          ({ chat: {}, readonlyTask: { submit: refusal } }) as never,
-        goChatStartupProfile: () => profile,
-        captureChatStartupProfile: () => profile,
-        goReadonlyConversation: () => conversation,
-        setGoReadonlyConversation: (value) => {
-          conversation = value;
-        },
-        ReadConversationClient,
-        buildIdentity: { buildId: "controlled-build" },
+// judgement of a read-only task. No Send.
+it("reserves the chat lane before Go is asked for chatgpt.submit-readonly-task", async () => {
+  const kind = "chatgpt.submit-readonly-task";
+  let reached!: () => void;
+  const asked = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const refusal = async () => {
+    reached();
+    await answered;
+    return {
+      status: "refused",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    } as const;
+  };
+  const pending = {
+    operationId: "controlled-operation",
+    conversationMark: 0,
+  };
+  const route = { runReadonlyTask: vi.fn() };
+  const context = admissionFixture({
+    pendingChatGptReadonlyTask: pending,
+  });
+  const operationLedger = createOperationLedger(() => ledgerBridge());
+  const go = preparedBridge();
+  const profile = { snapshot: { configSHA256: "a".repeat(64) } } as never;
+  let conversation: GoReadonlyConversation | null = null;
+  const handler = createConfigurationChatgpt(
+    scriptedChatgptPorts({
+      retainedConversation: steadyRecord(),
+      chatGptConversationAdmissionFailure: () => null,
+      chatGptRoute: () => route as never,
+      desktopAdmission: context.desktopAdmission,
+      pendingChatGptReadonlyTask: () => pending as never,
+      configuration: () =>
+        ({
+          snapshot: () => ({
+            status: "ready",
+            settings: guidedSettingsFixture(),
+          }),
+        }) as never,
+      chatGptE2eOrigin: () => null,
+      readonlyAccountConfirmations: new WeakMap(),
+      desktopGoCore: () =>
+        ({ chat: {}, readonlyTask: { submit: refusal } }) as never,
+      goChatStartupProfile: () => profile,
+      captureChatStartupProfile: () => profile,
+      goReadonlyConversation: () => conversation,
+      setGoReadonlyConversation: (value) => {
+        conversation = value;
+      },
+      ReadConversationClient,
+      buildIdentity: { buildId: "controlled-build" },
+      operationLedger,
+      preparedTasks: createPreparedTasks(
+        () => go,
         operationLedger,
-        preparedTasks: createPreparedTasks(
-          () => go,
-          operationLedger,
-          createCleanups(),
-        ),
-        configurationFailure: (error: string) =>
-          ({ ok: false, error }) as never,
-      }),
-    );
-    const submit = (command: { kind: string; operationId: string }) =>
-      handler.configureAdmittedChatgpt(command as never);
-    const first = submit({ kind, operationId: pending.operationId });
-    await Promise.race([
-      asked,
-      first.then(() => {
-        throw Error("Barrier not reached");
-      }),
-    ]);
-    const competingCheck = context.desktopAdmission.acquire("chatgpt-task");
-    try {
-      expect(competingCheck).toBeNull();
-    } finally {
-      competingCheck?.release();
-      answer();
-      await expect(first).resolves.toEqual({
-        ok: false,
-        error: "CHATGPT_TASK_JOURNAL_FAILED",
-      });
-    }
-    expect(route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(context.desktopAdmission.occupied("chatgpt-task")).toBe(false);
-  },
-);
+        createCleanups(),
+      ),
+      configurationFailure: (error: string) => ({ ok: false, error }) as never,
+    }),
+  );
+  const submit = (command: { kind: string; operationId: string }) =>
+    handler.configureAdmittedChatgpt(command as never);
+  const first = submit({ kind, operationId: pending.operationId });
+  await Promise.race([
+    asked,
+    first.then(() => {
+      throw Error("Barrier not reached");
+    }),
+  ]);
+  const competingCheck = context.desktopAdmission.acquire("chatgpt-task");
+  try {
+    expect(competingCheck).toBeNull();
+  } finally {
+    competingCheck?.release();
+    answer();
+    await expect(first).resolves.toEqual({
+      ok: false,
+      error: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
+  }
+  expect(route.runReadonlyTask).not.toHaveBeenCalled();
+  expect(context.desktopAdmission.occupied("chatgpt-task")).toBe(false);
+});

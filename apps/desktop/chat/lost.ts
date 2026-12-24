@@ -32,12 +32,10 @@ const naming: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
   "chatgpt.approve-readonly-account",
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
-  "chatgpt.cancel-attachment-task",
 ]);
 // What gives a preview up, which its engine did by ending.
 const giving: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
   "chatgpt.cancel-readonly-task",
-  "chatgpt.cancel-attachment-task",
 ]);
 
 export type LostChatPorts = Readonly<{
