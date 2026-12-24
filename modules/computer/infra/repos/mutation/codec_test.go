@@ -430,6 +430,32 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 	}
 }
 
+// The kind a decoder is chosen by is read off the canonical line. A line that
+// says it any other way reaches no decoder or is refused by the one it reaches.
+func TestRecordKindIsReadFromTheCanonicalLine(t *testing.T) {
+	_, _, prepared := connectorV3Fixture(t)
+	raw, err := encode(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version, kind := declared(raw); version != 3 || kind != "workspace_connector_mutation" {
+		t.Fatalf("declared %d %q", version, kind)
+	}
+	for name, respelled := range map[string][]byte{
+		"space":          bytes.Replace(raw, []byte(`{"`), []byte(`{ "`), 1),
+		"other-order":    bytes.Replace(raw, []byte(`"schemaVersion":3,"kind":"workspace_connector_mutation"`), []byte(`"kind":"workspace_connector_mutation","schemaVersion":3`), 1),
+		"padded-version": bytes.Replace(raw, []byte(`:3,`), []byte(`:03,`), 1),
+		"second-kind":    bytes.Replace(raw, []byte(`,"record":`), []byte(`,"kind":"workspace_mutation","record":`), 1),
+		"trailing":       append(bytes.Clone(raw), '{', '}'),
+		"cut":            raw[:20],
+		"empty":          nil,
+	} {
+		if state, err := decode(respelled); err == nil || state != nil {
+			t.Fatalf("%s was decoded", name)
+		}
+	}
+}
+
 // The codes a record may hold for release 0.5.34, copied from that tag:
 // git show v0.5.34:modules/computer/domain/mutation/failure.go
 var previousReleaseCodes = []string{

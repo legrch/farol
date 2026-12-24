@@ -152,12 +152,15 @@ type Outcome struct {
 	RetryAt  time.Time
 	Attempt  *capability.ConnectionAttempt
 	Evidence *capability.ConnectionEvidence
+	// Gone: the client of a start is proven gone, and that is recorded.
+	Gone bool
 }
 
 func refused(code connector.Refusal) Outcome { return Outcome{Status: Refused, Code: string(code)} }
 
 func answered(answer capability.ConnectionAnswer) Outcome {
-	return Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence}
+	return Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
+		Gone: answer.Gone}
 }
 
 // leave ends one goroutine of this service. The timer leaves only after a close,

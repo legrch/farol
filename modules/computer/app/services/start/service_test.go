@@ -421,7 +421,11 @@ func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*
 }
 func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
 func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
-	if answer := c.w.call("configure"); answer != "" {
+	switch answer := c.w.call("configure"); answer {
+	case "":
+	case "refused":
+		return failure.New(failure.Refused, string(connector.RefusedConfigure))
+	default:
 		return errors.New(answer)
 	}
 	// The owner prepares before it asks its last question, and writes after it.

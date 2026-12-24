@@ -63,6 +63,8 @@ function setup({
   testHost = false,
   testedTunnel = tunnelId,
   chosenTunnel = tunnelId,
+  earlierClient = undefined as "closing" | undefined,
+  earlier = "unknown" as "unknown" | "refused",
 }: {
   environment?: "preview" | "dev" | "owner-preview";
   tunnelId?: string | null;
@@ -72,6 +74,8 @@ function setup({
   testHost?: boolean;
   testedTunnel?: string | null;
   chosenTunnel?: string | null;
+  earlierClient?: "closing";
+  earlier?: "unknown" | "refused";
 } = {}) {
   const value = settings();
   value.connectors.secureMcp.tunnelId = tunnelId;
@@ -96,8 +100,20 @@ function setup({
     evidence: null,
     activity: [],
     update: { phase: "idle" },
-    intents: {},
-    configuration: { status: "ready", settings: value },
+    intents: earlierClient
+      ? {
+          "settings:connector.stop:": {
+            id: "settings:connector.stop:",
+            state: earlier,
+            code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+          },
+        }
+      : {},
+    configuration: {
+      status: "ready",
+      settings: value,
+      ...(earlierClient ? { earlierClient } : {}),
+    },
   };
   const facade = {
     getSnapshot: () => snapshot,
@@ -247,6 +263,35 @@ describe("AddToChatGPT", () => {
       [...host.querySelectorAll("button")].map((b) => b.textContent),
     ).toContain("Save app name");
   });
+  it("says why it waits while an earlier connection closes", () => {
+    const { host } = setup({ appName: "Farol", earlierClient: "closing" });
+    const status = host.querySelector(".setup-gate-status")!;
+    expect(status.querySelector("strong")!.textContent).toBe(
+      "Previous connection",
+    );
+    expect(status.querySelector("p")!.textContent).toBe(
+      "The previous connection is still closing. Farol checks again by itself.",
+    );
+    expect(host.querySelector("#setup-test-blocked")!.textContent).toBe(
+      "A connection test can run once this Mac is connected again.",
+    );
+  });
+
+  // A saved and tested app is not shown as passing over that wait.
+  it("marks the wait as the gate's own result, not the saved one", () => {
+    const { host } = setup({
+      dismissed: true,
+      appName: "Farol",
+      earlierClient: "closing",
+      earlier: "refused",
+    });
+    const status = host.querySelector(".setup-gate-status")!;
+    expect(status.querySelector("strong")!.textContent).toBe(
+      "Previous connection",
+    );
+    expect(status.getAttribute("data-result-state")).not.toBe("success");
+  });
+
   it("shows the saved-setup headings once Setup is completed", () => {
     const { host } = setup({ dismissed: true, appName: "Farol" });
     expect([...host.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([

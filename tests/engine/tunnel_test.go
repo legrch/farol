@@ -34,8 +34,9 @@ const standInPrefix = "stand-in-"
 
 // holdName is the file in HOME that keeps the stand-in from publishing its
 // health, unreadyName the one that keeps a published stand-in from getting
-// ready, failName the one that makes writing its profile end badly, sickName the
-// one that makes checking it end badly and deafName
+// ready, failName the one that names the client's command which ends badly, the
+// writing of its profile where it is empty, sickName the one that makes checking
+// it end badly and deafName
 // the one that makes a stand-in ignore TERM.
 const (
 	holdName    = "hold-client"
@@ -67,12 +68,17 @@ func tunnelClient() int {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if os.Args[1] != "run" {
-		for command, name := range map[string]string{"init": failName, "doctor": sickName} {
-			if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), name)); err == nil && os.Args[1] == command {
-				return 1
-			}
+	// A test makes one of the client's commands end by naming it in the first of
+	// these files, and its check by making the second.
+	if failed, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), failName)); err == nil {
+		if string(failed) == os.Args[1] || len(failed) == 0 && os.Args[1] == "init" {
+			return 1
 		}
+	}
+	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), sickName)); err == nil && os.Args[1] == "doctor" {
+		return 1
+	}
+	if os.Args[1] != "run" {
 		return 0
 	}
 	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), deafName)); err == nil {

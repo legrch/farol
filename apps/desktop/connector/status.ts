@@ -72,17 +72,20 @@ export function connectionStatusView(
       : "No successful server poll observed.";
   const reason =
     value.reason === "authorization_required"
-      ? "Check connection credentials and permissions."
+      ? "Check the tunnel, the key and its permissions."
       : value.reason === "http_unavailable"
         ? "The server returned an unavailable response."
         : value.reason === "transport_unavailable"
           ? "A transport request failed or timed out."
-          : value.reason === "waiting_without_success" ||
-              value.reason === "waiting_with_stale_success"
-            ? "Waiting for the current server poll."
-            : value.reason.startsWith("backpressured")
-              ? "Waiting for current work to drain."
-              : "";
+          : value.reason === "failure_unobserved" &&
+              value.state === "unavailable"
+            ? "The server refused the request, and Farol cannot tell why."
+            : value.reason === "waiting_without_success" ||
+                value.reason === "waiting_with_stale_success"
+              ? "Waiting for the current server poll."
+              : value.reason.startsWith("backpressured")
+                ? "Waiting for current work to drain."
+                : "";
   return {
     validUntilMillis: until,
     state: value.state,
