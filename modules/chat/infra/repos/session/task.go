@@ -99,7 +99,7 @@ func (s *Store) over(binding session.Binding) error {
 	} else if leased {
 		return refused(taskRetained)
 	}
-	traced, err := s.operations(binding)
+	traced, err := s.operations(binding, true)
 	if err != nil {
 		return err
 	}

@@ -111,8 +111,11 @@ func (s *Store) confirmed(binding session.Binding, operationID string) (bool, er
 		Digest(own[0].Value()) == proof.CheckpointSHA256), nil
 }
 
-// operations are the ids of every operation the store holds a trace of.
-func (s *Store) operations(binding session.Binding) (map[string]bool, error) {
+// operations are the ids of every operation the store holds a trace of. closing
+// says that the whole context is to go, and only then is the admission of a
+// session that was never stored no trace: until a compaction of it runs, it
+// still keeps the source of its operation.
+func (s *Store) operations(binding session.Binding, closing bool) (map[string]bool, error) {
 	ids := map[string]bool{}
 	current, stored, err := s.load(binding)
 	if err != nil {
@@ -154,6 +157,9 @@ func (s *Store) operations(binding session.Binding) (map[string]bool, error) {
 		ids[checkpoint.envelope.OperationID] = true
 	}
 	abandoned := func(admission session.Admission) (bool, error) {
+		if !stored && !closing {
+			return false, nil
+		}
 		return s.abandoned(binding, current, stored, admission)
 	}
 	return ids, s.recorded(binding, ids, abandoned)

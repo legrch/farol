@@ -411,9 +411,9 @@ func TestSummaryTurns(t *testing.T) {
 			w.traces.fail = "put possible_send"
 			w.want(w.request(), session.ReceiptUnknown, unresolved, 0, true)
 			w.traces.fail = ""
-			// The record still says nothing left. The fence waits for the
-			// restart to reconcile it, as the TypeScript driver's did.
-			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, true)
+			// The record still says nothing left, so the next ask takes the
+			// request back, fence and all.
+			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, false)
 		},
 		"a prepared attempt was never sent": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)
