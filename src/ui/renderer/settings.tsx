@@ -11,6 +11,9 @@ import {
   fencesNothing,
   folderCheck,
   onlyFileMark,
+  STOP_INTENT,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import {
   actionFeedback,
@@ -76,13 +79,15 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the support export, which holds and is
-  // held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop and the support export,
+  // which holds and is held by nothing besides its own pending run.
   const permitted = (
     current: WindowSnapshot,
     ...[kind, workspaceId]: Parameters<Actions["allowed"]>
   ) =>
-    (kind === "support.export" || !feedback.unretained) &&
+    (kind === "support.export" ||
+      kind === "connector.stop" ||
+      !feedback.unretained) &&
     commandAllowed(current, kind, workspaceId, retained(current));
   const allowed: Actions["allowed"] = (kind, workspaceId) =>
     permitted(snapshot, kind, workspaceId);
@@ -103,7 +108,11 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+          unconfirmedStop,
+        )
+        ? STOP_UNCONFIRMED
+        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -281,7 +290,7 @@ export function Settings({
         feedback.unretained ||= holds;
         feedback.intents[id] = lost;
         report(
-          holds
+          holds && id !== STOP_INTENT
             ? "Outcome unknown. Do not repeat this action; inspect the existing result."
             : actionFeedback(lost),
           lost,

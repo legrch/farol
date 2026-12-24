@@ -1,5 +1,4 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { stoppableStart } from "./cancel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
@@ -24,6 +23,17 @@ const browserCommands = new Set<Kind>([
   "chatgpt.present-browser",
   "chatgpt.toggle-sidebar",
 ]);
+
+/** The window's own Stop. Only one under way holds another. */
+export const STOP_INTENT = "settings:connector.stop:";
+export const STOP_UNCONFIRMED =
+  "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.";
+export function unconfirmedStop(intent: Intent | undefined): boolean {
+  return (
+    intent?.id === STOP_INTENT &&
+    (intent.state === "unknown" || intent.code === "SETTINGS_WRITE_FAILED")
+  );
+}
 
 /**
  * A support export changes no state of Farol, and a second one is harmless:
@@ -179,8 +189,6 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
-  // The Stop itself passes this window's pending start, and nothing else.
-  stopping = false,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -225,8 +233,6 @@ export function dependencyFences(
     // refused receipt is not proof that its publication never happened.
     if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
     if (intent.state !== "pending" && intent.state !== "unknown") return;
-    if (stopping && key === intent.id && stoppableStart(snapshot, intent))
-      return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
     // the existing writer; SETTINGS_WRITE_FAILED was fenced above. External
@@ -346,10 +352,15 @@ export function commandAllowed(
   const id = `settings:${kind}:${workspaceId ?? ""}`;
   if (
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
-      (item) => item?.state === "pending" || item?.state === "unknown",
+      (item) =>
+        item?.state === "pending" ||
+        (item?.state === "unknown" && id !== STOP_INTENT),
     )
   )
     return false;
+  // The owner's Stop always goes to Go, which takes it over whatever is
+  // uncertain or under way; a second press waits for the first.
+  if (kind === "connector.stop") return true;
   if (
     workspaceId &&
     !snapshot.configuration.settings.computer.workspaces.some(
@@ -370,9 +381,8 @@ export function commandAllowed(
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
       credentialRecoveryMatches(snapshot),
-    // The access check settles that mark, and the owner's Stop is never held.
-    kind === "computer.verify-workspace" || kind === "connector.stop",
-    kind === "connector.stop",
+    // The access check settles that mark.
+    kind === "computer.verify-workspace",
   );
   return !fences.pending && !fences.unknown;
 }

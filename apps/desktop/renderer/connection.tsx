@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
-import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
+import {
+  credentialRecoveryMatches,
+  STOP_INTENT,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
@@ -64,6 +68,8 @@ function ConnectMac({
   ).allowed;
   const starting =
     pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
+  // A Stop nobody confirmed stays offered, whatever the saved runtime says.
+  const stopUnconfirmed = unconfirmedStop(snapshot.intents[STOP_INTENT]);
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const transportConnected = connectionPresentation(snapshot).connected;
@@ -278,12 +284,13 @@ function ConnectMac({
               {transportConnected ? "✓ Connected" : "Connection saved"}
             </span>
           )}
-          {(starting || connector.runtime !== null) && (
+          {(starting || connector.runtime !== null || stopUnconfirmed) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
               disabled={busy && !starting}
               admit={(current) =>
+                unconfirmedStop(current.intents[STOP_INTENT]) ||
                 pendingStarts(current, retainedSetupIntents(facade, current))
                   .length > 0 ||
                 (current.configuration?.status === "ready" &&

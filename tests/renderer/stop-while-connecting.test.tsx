@@ -99,9 +99,10 @@ describe("Stop while connecting", () => {
     ).not.toHaveProperty("cancelled");
     expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
     expect(h.button("Connect")!.disabled).toBe(true);
+    expect(h.button("Disconnect")!.disabled).toBe(false);
   });
 
-  it("enables Cancel once the new key is written, not before", async () => {
+  it("offers Cancel while the new key is still being written, because the owner's Stop always goes to Go", async () => {
     const value = saved();
     const h = await connecting(value);
     await change(
@@ -111,17 +112,12 @@ describe("Stop while connecting", () => {
       key,
     );
     await h.click("Connect");
-    expect(h.button("Cancel")!.disabled).toBe(true);
+    expect(h.button("Cancel")!.disabled).toBe(false);
     const fenced = structuredClone(value);
     fenced.revision += 1;
     fenced.connectors.secureMcp.generation += 1;
     fenced.setup.connect.outcomeUnknown = true;
     await h.publish(fenced);
-    expect(h.button("Cancel")!.disabled).toBe(true);
-    const written = structuredClone(fenced);
-    written.revision += 1;
-    written.setup.connect.outcomeUnknown = false;
-    await h.publish(written);
     expect(h.button("Cancel")!.disabled).toBe(false);
     await h.click("Cancel");
     expect(h.sent().map((command) => command.kind)).toEqual([
@@ -148,8 +144,6 @@ describe("Stop while connecting", () => {
       });
     });
     expect(h.sent()).toHaveLength(2);
-    expect(h.actions()).toEqual(["Connect"]);
-    expect(h.gate().getAttribute("data-result-state")).toBe("missing");
   });
 
   it("offers Cancel after the page is opened again", async () => {

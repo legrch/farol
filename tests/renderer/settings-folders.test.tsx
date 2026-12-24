@@ -541,11 +541,11 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     return { h, workspaceId, delivered, allowed, acknowledge };
   }
 
-  it("fences everything until the result is delivered", async () => {
+  it("fences all but the Stop until the result is delivered, because the owner's Stop always goes to Go", async () => {
     const e = await unconfirmed("checking");
     expect(e.h.c.getSnapshot().workspaceEditDelivery).toBe(operationId);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("asks nothing once it is delivered, and nothing after a passed check", async () => {
@@ -593,13 +593,13 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     });
   });
 
-  it("keeps the fence over a lost acknowledgement", async () => {
+  it("keeps the fence over a lost acknowledgement, but not on the Stop, which always goes to Go", async () => {
     const e = await unconfirmed("checking");
     await e.acknowledge(true);
     await e.h.publish(e.delivered);
     expect(e.h.host.textContent).toContain(fenced);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("keeps the fence when the edit left the document unacknowledged", async () => {

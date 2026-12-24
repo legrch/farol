@@ -2,44 +2,13 @@ import type { ProductConfigurationCommand } from "../../pkg/product-settings/con
 import type { Intent, WindowSnapshot } from "./contract";
 
 /*
- * The owner's Stop over a start that is still under way. It passes this
- * window's pending start and nothing else: an unknown outcome and every other
- * pending command keep their fence.
+ * What the window remembers of the starts a Stop overtakes.
  */
 
 const startIntent =
   /^settings:connector\.(?:start:|repair:|save-and-connect:[^:]+)$/u;
-const saveIntent = /^settings:connector\.save-and-connect:/u;
 
-/**
- * Whether the window's document says that the key of this save is written. A
- * Stop before that would meet the key fence and could not be confirmed.
- */
-function keySaved(snapshot: WindowSnapshot, id: string): boolean {
-  const before = snapshot.keySaves?.[id];
-  if (before === undefined || snapshot.configuration?.status !== "ready")
-    return false;
-  const { setup, connectors } = snapshot.configuration.settings;
-  return (
-    !setup.connect.outcomeUnknown &&
-    connectors.secureMcp.credential === "stored" &&
-    connectors.secureMcp.generation > before
-  );
-}
-
-/** A pending start that a Stop may pass. */
-export function stoppableStart(
-  snapshot: WindowSnapshot,
-  intent: Intent,
-): boolean {
-  return (
-    intent.state === "pending" &&
-    startIntent.test(intent.id) &&
-    (!saveIntent.test(intent.id) || keySaved(snapshot, intent.id))
-  );
-}
-
-/** The starts this window still waits for, whether or not one can be stopped yet. */
+/** The starts this window still waits for. */
 export function pendingStarts(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],

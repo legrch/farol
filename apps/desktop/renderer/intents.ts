@@ -3,7 +3,11 @@ import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
-import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
+import {
+  fencesNothing,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type {
   Destination,
   Intent,
@@ -132,6 +136,7 @@ export function actionFeedback(result: Intent): string {
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
+  if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   if (result.state === "refused")

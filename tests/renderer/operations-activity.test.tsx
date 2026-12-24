@@ -475,6 +475,41 @@ it("shows actionable uncertainty without exposing unmapped codes in the status",
     c.dispose();
   }
 });
+it("says on an unconfirmed Stop that it may be pressed again", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const stop: ActivityEntry = {
+    ...entries[1]!,
+    id: "stop",
+    kind: "connection.stop",
+    label: "connection stop",
+    target: {},
+    operation: null,
+    code: "CONNECTOR_STOP_UNCONFIRMED",
+  };
+  const snapshot = { ...c.getSnapshot(), activity: [stop] };
+  try {
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={snapshot}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("You may press Disconnect again");
+    expect(host.textContent).not.toContain("Do not repeat the action");
+    expect(unresolvedActions(snapshot).map((row) => row.cause)).toContain(
+      "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
 it("shows the time first and searches recorded workspace metadata", async () => {
   const f = fixture(),
     c = new WindowController(f.api);
