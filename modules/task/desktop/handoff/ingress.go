@@ -203,6 +203,11 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			}
 			defer cancel()
 			ctx = bounded
+			// Reading the grant may make the scratch folder, which only a
+			// publication that still names a task may cause.
+			if slot.Published(ctx) != nil {
+				return failure(task.ErrUnavailable)
+			}
 			if g.writes(ctx) {
 				admit = slot.Write
 			}

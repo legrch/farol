@@ -93,9 +93,11 @@ func (s *scripted) Create(_ context.Context, c handoffsvc.CreateCommand) (*hando
 type granting struct {
 	sandbox string
 	err     error
+	asked   int
 }
 
 func (g *granting) Current(context.Context) (*capability.HandoffGrant, error) {
+	g.asked++
 	if g.err != nil {
 		return nil, g.err
 	}
@@ -278,6 +280,17 @@ func TestACallNeedsItsLeaseAndItsPublication(t *testing.T) {
 		if r.opened != 0 || r.tasks.called != 0 {
 			t.Fatal(name, "reached the lifetime", r.opened, r.tasks.called)
 		}
+	}
+}
+
+// Reading the grant may make the scratch folder, so a change asks first whether
+// its publication still names a task.
+func TestAChangeAsksThePublicationBeforeItReadsTheGrant(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	r.slot.withdrawn.Store(true)
+	said(t, call(t, r.methods(), "task.handoff.create", "operation", creation(), nil), "unavailable", "TASK_UNAVAILABLE")
+	if r.grants.asked != 0 || len(r.slot.kinds) != 0 || r.opened != 0 {
+		t.Fatal("a withdrawn publication was followed by", r.grants.asked, r.slot.kinds, r.opened)
 	}
 }
 
