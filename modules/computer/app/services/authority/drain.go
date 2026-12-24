@@ -45,7 +45,12 @@ func (s *Service) drained(
 	ctx context.Context, command *document.Object, result *ChangeResult, apply func() Outcome,
 ) Outcome {
 	saved := s.deps.Records.Current(ctx)
-	if saved == nil || s.deps.Connector.Busy() || s.deps.Connector.Starting() {
+	// Settings that cannot be read are no change under way: the owner is told
+	// that they cannot, and nothing is drained over them.
+	if saved == nil {
+		return s.refused(ctx, codeUnavailable)
+	}
+	if s.deps.Connector.Busy() || s.deps.Connector.Starting() {
 		return s.refused(ctx, codeTransition)
 	}
 	free, claimed := s.deps.Connector.Claim()
@@ -53,7 +58,13 @@ func (s *Service) drained(
 		return s.refused(ctx, codeTransition)
 	}
 	defer free()
-	if pending, err := s.deps.Continuity.Pending(ctx); err != nil || pending {
+	// A record that cannot be read, as behind an Access Store left unread by a
+	// write of unknown end, is no change under way either.
+	pending, err := s.deps.Continuity.Pending(ctx)
+	if err != nil {
+		return s.refused(ctx, codeUnavailable)
+	}
+	if pending {
 		return s.refused(ctx, codeTransition)
 	}
 	requested, named := command.Member("workspaceId")

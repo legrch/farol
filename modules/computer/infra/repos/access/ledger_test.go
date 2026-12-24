@@ -252,9 +252,6 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seed canonical retained history through the protected disk publication.
-	if err := f.store.disk.markStopWitness(); err != nil {
-		t.Fatal(err)
-	}
 	if err := f.store.disk.beginStopLedger(historyRaw); err != nil {
 		t.Fatal(err)
 	}
