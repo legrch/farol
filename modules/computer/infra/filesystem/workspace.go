@@ -47,6 +47,9 @@ func refusal(code string) error {
 	return &authority.Failure{Code: code, Source: "native-workspace", Retry: "never"}
 }
 
+// permissionDenied is the category of a path the operating system refused.
+const permissionDenied = "os_permission_denied"
+
 // pathRefusal records only fixed categories, never native error text or paths.
 func pathRefusal(stage, reason string) error {
 	return &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: stage, Reason: reason}
@@ -178,7 +181,7 @@ func openError(err error) error {
 }
 func openAtError(err error, stage string) error {
 	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
-		return pathRefusal(stage, "os_permission_denied")
+		return pathRefusal(stage, permissionDenied)
 	}
 	return openError(err)
 }
