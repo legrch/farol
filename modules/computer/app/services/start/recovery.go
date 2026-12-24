@@ -73,6 +73,7 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 	defer release()
 	result := &RecoverResult{}
 	result.Outcome = run.recover(original, observed, command.Resumed, &result.Disposition)
+	s.waits(run.nth, result.Code)
 	return result, nil
 }
 
@@ -99,6 +100,9 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	a.effected = true
 	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
+		if end == haltHeld {
+			s.doubt(a.kept)
+		}
 		return a.unknown(end.unconfirmed())
 	}
 	*disposition = closure.Recovery

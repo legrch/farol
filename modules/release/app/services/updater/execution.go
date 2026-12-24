@@ -163,7 +163,13 @@ func (w watched) Exchange(ctx context.Context, left, right client.HelperRecovery
 
 func (w watched) WritePhase(ctx context.Context, phase string) error {
 	err := w.UpdaterRuntime.WritePhase(ctx, phase)
-	w.owner.recordPhase(err)
+	w.owner.recordWrite(err)
+	return err
+}
+
+func (w watched) RejectTarget(ctx context.Context, target release.HelperIdentity) error {
+	err := w.UpdaterRuntime.RejectTarget(ctx, target)
+	w.owner.recordWrite(err)
 	return err
 }
 

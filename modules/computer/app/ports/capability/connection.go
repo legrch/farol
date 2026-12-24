@@ -90,8 +90,8 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
-	// Waited takes the Begun of a start of Farol's own that only waited for an
-	// earlier client, 0 where there was none since the last call.
+	// Waited takes the Begun of a resume's start or a recovery that only waited
+	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport

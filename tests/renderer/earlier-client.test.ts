@@ -8,6 +8,7 @@ import {
   earlierClientSentence,
 } from "../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 
@@ -95,6 +96,14 @@ describe("the sentence over an earlier client", () => {
   it("is silent for another code and where Go says nothing", () => {
     expect(said(undefined, true)).toBeNull();
     expect(said("closing", true, "CONNECTOR_STOP_UNCONFIRMED")).toBeNull();
+  });
+});
+
+describe("the ChatGPT app step over an earlier client", () => {
+  it.each(["closing", "open"] as const)("says it while %s", (phase) => {
+    expect(setupStepCheck(snapshot(stop, phase), "attachment").cause).toBe(
+      earlierClientSentence(code, true, snapshot(stop, phase)),
+    );
   });
 });
 

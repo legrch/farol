@@ -75,6 +75,7 @@ type KnownFailure = Readonly<{
   ok: false;
   code: string;
   recoveryRequired?: boolean;
+  retryAt?: number;
 }>;
 export type UpdateHandoff =
   | Readonly<{ status: "accepted" }>
@@ -160,6 +161,9 @@ export type InstalledUpdaterPorts = Readonly<{
   ): Promise<UpdateHandoff>;
   restore(action: "recover" | "rollback"): Promise<UpdateHandoff>;
   publish(view: UpdateView): void;
+  // The window is told when the timer installs a Ready by itself. A caller
+  // that does not ask keeps the view without it.
+  reportsSelfInstall?: boolean;
 }>;
 
 /** One installed updater lifetime. It owns update progress, never task truth. */
@@ -195,6 +199,8 @@ export class InstalledUpdater {
   private automaticWakeQueued = false;
   private automaticDeferred = false;
   private lastCheck: number | null = null;
+  // GitHub's limit: nothing is asked of it before this time.
+  private limitedUntil = 0;
   private closed = false;
   private rollbackVersion: string | undefined;
   private drained: Promise<void> = Promise.resolve();
@@ -256,6 +262,7 @@ export class InstalledUpdater {
   snapshot(): UpdateView {
     return {
       ...this.view,
+      ...(this.installsByItself() ? { installsByItself: true } : {}),
       ...(this.ports.readAutomaticUpdatePreference
         ? { automaticUpdatePreference: this.automaticPreference }
         : {}),
@@ -263,6 +270,20 @@ export class InstalledUpdater {
         ? { installOnQuitPreference: this.quitPreference }
         : {}),
     };
+  }
+
+  /** What installWhenIdle will do with this Ready, for the window to say. */
+  private installsByItself(): boolean {
+    const preference = this.automaticPreference;
+    return (
+      this.ports.reportsSelfInstall === true &&
+      this.view.phase === "ready" &&
+      !this.automaticDeferred &&
+      preference.status === "confirmed" &&
+      preference.enabled &&
+      preference.scope === "download-and-install" &&
+      timerMayRetryBlock(this.view.blockedBy)
+    );
   }
 
   /** A renderer owner may change only while every updater-owned effect is quiet. */
@@ -884,6 +905,7 @@ export class InstalledUpdater {
     }
     if (!this.canPrepare()) return;
     const now = this.ports.now();
+    if (now < this.limitedUntil) return;
     if (
       !manual &&
       this.lastCheck !== null &&
@@ -899,10 +921,12 @@ export class InstalledUpdater {
       if (this.isClosing()) return;
       this.available = null;
       if (!found.ok) {
+        this.limitedUntil = found.retryAt ?? 0;
         await this.publish({
           phase: "failed",
           code: found.code,
           recoveryRequired: found.recoveryRequired ?? false,
+          ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
           // Discovery has not staged or dispatched anything. Its known failure
           // cannot revoke the independently reconciled local predecessor.
           ...(!found.recoveryRequired && this.rollbackVersion
@@ -1002,6 +1026,7 @@ export class InstalledUpdater {
         });
         return;
       }
+      if (!downloaded.ok) this.limitedUntil = downloaded.retryAt ?? 0;
       await this.retainPrepared(downloaded);
     } catch {
       if (!downloadStarted) {

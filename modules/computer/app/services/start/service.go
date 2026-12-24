@@ -127,8 +127,8 @@ type Service struct {
 	mu gate
 	// running is the start or recovery under way and stop the ordinary Stop.
 	// begun counts the attempts of the first; acted is the count of the latest
-	// that sent or wrote something. waited is the count of a launch's or another
-	// resume's start that only waited for an earlier client, until it is taken.
+	// that sent or wrote something. waited is the count of a resume's start or a
+	// recovery that only waited for an earlier client, until it is taken.
 	running              *underway
 	stop                 *stopping
 	begun, acted, waited uint64
