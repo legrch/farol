@@ -55,7 +55,7 @@ negative control proves the boundary witness detects that counterexample.
 Run the new queue with:
 
 ```sh
-go test -race ./modules/task/app/services/workflow -run '^TestTrace' -count=1
+go test -race ./apps/engine/modules/task/app/services/workflow -run '^TestTrace' -count=1
 ```
 
 The bounded trace runs passed; no owned production-consumer defect was reproduced.

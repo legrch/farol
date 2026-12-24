@@ -47,7 +47,7 @@ nonempty effort. This adapter preserves that existing boundary: it does not
 manufacture a default or broaden the producer/port to accept a no-effort model.
 
 ```sh
-go test -race -count=1 ./modules/chat/infra/model
-go vet ./modules/chat/infra/model
+go test -race -count=1 ./apps/engine/modules/chat/infra/model
+go vet ./apps/engine/modules/chat/infra/model
 node tooling/check-go-architecture.mjs
 ```

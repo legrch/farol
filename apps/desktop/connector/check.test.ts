@@ -301,7 +301,7 @@ type Json = Record<string, unknown>;
 
 // Go judges the binding of an app check before the claim; what this process
 // still asks of it for the page and the receipt has to answer the same.
-// `modules/computer/domain/settings/binding_test.go` replays these rows too.
+// `apps/engine/modules/computer/domain/settings/binding_test.go` replays these rows too.
 describe("the binding rules this process shares with Go", () => {
   const table = JSON.parse(
     readFileSync(

@@ -7,7 +7,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 )
 
 func TestPreparedEmptyCommandRefusesUnsafeScopeBeforeIO(t *testing.T) {

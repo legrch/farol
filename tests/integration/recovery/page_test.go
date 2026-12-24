@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/role"
 	"github.com/legrch/farol/transport/desktop"

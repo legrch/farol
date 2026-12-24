@@ -26,7 +26,7 @@ import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 // close lifecycles and the obligations reader are the production ones; the
 // registry is the tests' fake of the Go one, and only the window, the route,
 // the settings and the Agent run are scripted. How Go classifies a failing
-// filesystem call is `modules/task/infra/repos/registry`'s tests'.
+// filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
 
 const stamp = "2026-09-18T16:00:00.000Z";
 const points = ["not saved", "not confirmed"] as const;

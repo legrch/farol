@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 )
 

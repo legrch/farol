@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Real selection policy and original lifecycle owner; journal, native Computer

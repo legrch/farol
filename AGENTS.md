@@ -20,7 +20,10 @@ identities. See [identity cutover](docs/identity-cutover.md).
   `apps/desktop/`; existing TypeScript remains under `src/` until its owned slice
   switches. Strict checks cover both trees. Do not move backend code into desktop
   adapters to evade the cutover.
-- The Go modules are `modules/{computer,task,chat,release}`. Existing TypeScript
+- The engine's Go code lives in `apps/engine`: `cmd`, `boot`, `modules` and
+  `kernel`. The root holds one `go.mod`, `api`, `gen`, the kits in `pkg`, `transport`
+  and `tests`; no second root of modules is admitted.
+- The Go modules are `apps/engine/modules/{computer,task,chat,release}`. Existing TypeScript
   `agent` behavior moves to `task` only where it represents coding-task delegation.
   `Turn` belongs to `chat`; Browser, Responses/SSE, IPC, and MCP are adapters.
 - Canonical module specifications and indexes are under
@@ -32,20 +35,21 @@ identities. See [identity cutover](docs/identity-cutover.md).
   documentation or path changes; new module Markdown requires a documented
   machine requirement, not another canonical copy.
 - Pure `domain` and `app` depend on values and consumer-owned ports, without host
-  APIs, networking, filesystem, ambient clocks, or concrete infrastructure. Root
-  `boot/` composes Go; `src/boot/` composes the remaining TypeScript slices.
+  APIs, networking, filesystem, ambient clocks, or concrete infrastructure. `apps/engine/boot/`
+  composes Go; `src/boot/` composes the remaining TypeScript slices.
 - A neighbor is visible only through its published Go `contracts` or TypeScript
   `contract`, adapted by the consumer's `infra/peer`. Never import neighbor
   domain/app/infra. Go contracts delegate to their own app with independent DTOs
   and explicit mapping; TypeScript contracts retain their documented DTO surface.
-- Shared Go code lives in `pkg/`: `pkg/kernel/domain` values and
-  `pkg/kernel/app/port` shared peer ports that modules include, flat
+- Shared Go code lives in the root `pkg/` and in the engine's kernel:
+  `apps/engine/kernel/domain` values and
+  `apps/engine/kernel/app/port` shared peer ports that modules include, flat
   `pkg/<word>` kits for module `infra`, adapters and boot, and
-  `pkg/kernel/infra/peer`, which no module imports and boot builds over the
+  `apps/engine/kernel/infra/peer`, which no module imports and boot builds over the
   owner's contract. Every shared package needs at least two real consumers with
   identical semantics and no business type. Shared implementations own no
   mutable cross-consumer singleton state.
-- Go names, test pairing, the `boot/` shape, module desktop adapters and
+- Go names, test pairing, the shape of `boot`, module desktop adapters and
   operation shapes follow
   [ADR-0002](docs/decisions/0002-uniform-names-tests-composition.md); its
   checker rules block per migrated module.

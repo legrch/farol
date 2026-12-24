@@ -69,7 +69,7 @@ catch (error) { process.stdout.write(JSON.stringify({ error: error.message })); 
 }
 
 const MODULE = "github.com/legrch/farol";
-const SYMBOL = `${MODULE}/boot.BuildID`;
+const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const platform = { goos: "darwin", goarch: "arm64" };
 const owned = [];
 const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
@@ -240,7 +240,7 @@ async function moduleFixture(base, options = {}) {
 function binaryInfo(overrides = {}) {
   return {
     GoVersion: "go1.27.3",
-    Path: `${MODULE}/cmd/farol`,
+    Path: `${MODULE}/apps/engine/cmd/farol`,
     Main: { Path: MODULE, Version: "(devel)" },
     Settings: [
       { Key: "-compiler", Value: "gc" },
@@ -259,7 +259,7 @@ function binaryInfo(overrides = {}) {
 // environment, snapshots and refusal/cleanup paths without building/executing
 // Farol. No injected production runner or authentication bypass is exported.
 async function fixture(options = {}) {
-  const entry = options.devControl ? "cmd/dev" : "cmd/farol";
+  const entry = options.devControl ? "cmd/dev" : "apps/engine/cmd/farol";
   const base = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-go-builder-")),
   );
@@ -267,8 +267,8 @@ async function fixture(options = {}) {
   const root = path.join(base, "repository");
   const sdk = path.join(base, "sdk");
   const log = path.join(base, "commands");
-  await fs.mkdir(path.join(root, "cmd/farol"), { recursive: true });
-  await fs.mkdir(path.dirname(path.join(root, "boot/boot.go")));
+  await fs.mkdir(path.join(root, "apps/engine/cmd/farol"), { recursive: true });
+  await fs.mkdir(path.dirname(path.join(root, "apps/engine/boot/boot.go")));
   await fs.mkdir(path.join(sdk, "bin"), { recursive: true });
   await fs.mkdir(path.join(sdk, "pkg/tool"), { recursive: true });
   await fs.writeFile(path.join(root, ".gitignore"), "_output/\nignored.go\n");
@@ -277,7 +277,7 @@ async function fixture(options = {}) {
     `module ${MODULE}\n\ngo 1.27.3\n\nrequire (\n${moduleVersions.map(([modulePath, version]) => `\t${modulePath} ${version}\n`).join("")})\n`,
   );
   await fs.writeFile(
-    path.join(root, "cmd/farol/main.go"),
+    path.join(root, "apps/engine/cmd/farol/main.go"),
     "package main\n// committed production entry\n",
   );
   if (options.devControl) {
@@ -288,7 +288,7 @@ async function fixture(options = {}) {
     );
   }
   await fs.writeFile(
-    path.join(root, "boot/boot.go"),
+    path.join(root, "apps/engine/boot/boot.go"),
     'package boot\nvar BuildID = "development"\n',
   );
   await fs.writeFile(path.join(root, "README.md"), "whole HEAD input\n");
@@ -474,7 +474,7 @@ describe("candidate-local Go backend build contract", () => {
       sourceCommit: f.identity.sourceCommit,
       sourceTreeDigest: f.identity.sourceTreeDigest,
       inputExact: true,
-      entry: "./cmd/farol",
+      entry: "./apps/engine/cmd/farol",
       goVersion: "go1.27.3",
       goToolchainSha256: f.toolchain.treeSha256,
       ...platform,
@@ -610,13 +610,15 @@ describe("candidate-local Go backend build contract", () => {
   it("refuses mutated source snapshot bytes even after compiler success", async () => {
     const f = await fixture({
       buildAction:
-        "chmod 600 cmd/farol/main.go; printf 'changed' >> cmd/farol/main.go",
+        "chmod 600 apps/engine/cmd/farol/main.go; printf 'changed' >> apps/engine/cmd/farol/main.go",
     });
     await refuses(f, "GO_BACKEND_SOURCE_SNAPSHOT_MOVED");
   });
 
   it("refuses additional snapshot files that could change compilation", async () => {
-    const f = await fixture({ buildAction: "printf 'new' > cmd/farol/new.go" });
+    const f = await fixture({
+      buildAction: "printf 'new' > apps/engine/cmd/farol/new.go",
+    });
     await refuses(f, "GO_BACKEND_SOURCE_SNAPSHOT_MOVED");
   });
 

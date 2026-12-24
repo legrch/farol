@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 

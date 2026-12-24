@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	registryrepo "github.com/legrch/farol/modules/task/infra/repos/registry"
+	"github.com/legrch/farol/apps/engine/boot"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/transport/desktop"
 )
 

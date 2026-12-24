@@ -4,7 +4,7 @@
 //
 // A file offends when code that it executes derives, by data flow inside the
 // file, from an fs read (or a bundler `?raw` import) of a production file: a
-// .ts/.tsx/.mts/.js/.mjs/.cjs/.go file under src/, apps/, boot/, modules/,
+// .ts/.tsx/.mts/.js/.mjs/.cjs/.go file under src/, apps/,
 // pkg/, transport/, cmd/ or tooling/. The path is evaluated as a bounded set
 // of candidate strings (one per binding alternative, callee names skipped);
 // any candidate counts unless it reaches the production match through a

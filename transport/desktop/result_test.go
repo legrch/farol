@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func TestShapedResult(t *testing.T) {

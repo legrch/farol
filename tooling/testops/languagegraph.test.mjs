@@ -243,8 +243,8 @@ test("runtime package discovery uses source-owned directories and respects neste
   const files = {
     "go.mod": digest,
     "main.go": digest,
-    "modules/chat/policy.go": digest,
-    "modules/chat/policy_test.go": digest,
+    "apps/engine/modules/chat/policy.go": digest,
+    "apps/engine/modules/chat/policy_test.go": digest,
     "deleted/old.go": null,
     "resources/native/go/go.mod": digest,
     "resources/native/go/policy.go": digest,
@@ -252,7 +252,7 @@ test("runtime package discovery uses source-owned directories and respects neste
   };
   assert.deepEqual(goRuntimePatterns({ files }, "go.mod"), [
     ".",
-    "./modules/chat",
+    "./apps/engine/modules/chat",
   ]);
   assert.deepEqual(goRuntimePatterns({ files }, "resources/native/go/go.mod"), [
     ".",
@@ -282,10 +282,11 @@ test("runtime package discovery uses source-owned directories and respects neste
 function runtimeFixture(action) {
   const files = {
     "go.mod": "module github.com/legrch/farol\n\ngo 1.27.3\n",
-    "modules/chat/domain/budget/policy.go": "package budget\n",
-    "modules/chat/domain/budget/policy_test.go": "package budget\n",
-    "modules/chat/domain/budget/platform_darwin_test.go": "package budget\n",
-    "modules/chat/domain/budget/schema.json": '{"version":1}\n',
+    "apps/engine/modules/chat/domain/budget/policy.go": "package budget\n",
+    "apps/engine/modules/chat/domain/budget/policy_test.go": "package budget\n",
+    "apps/engine/modules/chat/domain/budget/platform_darwin_test.go":
+      "package budget\n",
+    "apps/engine/modules/chat/domain/budget/schema.json": '{"version":1}\n',
   };
   fixture(files, (root) => {
     const source = {
@@ -297,8 +298,9 @@ function runtimeFixture(action) {
       ),
     };
     const record = {
-      ImportPath: "github.com/legrch/farol/modules/chat/domain/budget",
-      Dir: path.join(root, "modules/chat/domain/budget"),
+      ImportPath:
+        "github.com/legrch/farol/apps/engine/modules/chat/domain/budget",
+      Dir: path.join(root, "apps/engine/modules/chat/domain/budget"),
       Module: {
         Path: "github.com/legrch/farol",
         Main: true,
@@ -318,10 +320,10 @@ test("default race membership records ignored native files without executing or 
     const result = goRuntimeGraph([record], root, source, "go.mod");
     assert.deepEqual(result.gaps, []);
     assert.deepEqual(result.packages[0].testFiles, [
-      "modules/chat/domain/budget/policy_test.go",
+      "apps/engine/modules/chat/domain/budget/policy_test.go",
     ]);
     assert.deepEqual(result.packages[0].ignoredFiles, [
-      "modules/chat/domain/budget/platform_darwin_test.go",
+      "apps/engine/modules/chat/domain/budget/platform_darwin_test.go",
     ]);
     assert.equal(
       result.packages[0].files.includes(result.packages[0].ignoredFiles[0]),
@@ -332,14 +334,14 @@ test("default race membership records ignored native files without executing or 
       result.packages[0].inputs.find((item) =>
         item.path.endsWith("schema.json"),
       ).sha256,
-      source.files["modules/chat/domain/budget/schema.json"],
+      source.files["apps/engine/modules/chat/domain/budget/schema.json"],
     );
   });
 });
 
 test("default race input drift, missing provenance and source redirects refuse", () => {
   runtimeFixture((root, source, record) => {
-    const file = "modules/chat/domain/budget/policy_test.go";
+    const file = "apps/engine/modules/chat/domain/budget/policy_test.go";
     assert.throws(
       () => goRuntimeGraph([record], root, { files: {} }, "go.mod"),
       /INPUT_UNBOUND/u,
@@ -366,7 +368,7 @@ test("default race input drift, missing provenance and source redirects refuse",
     );
     fs.unlinkSync(path.join(root, file));
     fs.symlinkSync(
-      path.join(root, "modules/chat/domain/budget/policy.go"),
+      path.join(root, "apps/engine/modules/chat/domain/budget/policy.go"),
       path.join(root, file),
     );
     assert.throws(

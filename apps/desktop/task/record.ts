@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task";
 
 // The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
-// Go registry (`modules/task/infra/repos/registry`) parses and writes the
+// Go registry (`apps/engine/modules/task/infra/repos/registry`) parses and writes the
 // file; the promotion reader (`tooling/promotion-obligations.mjs`) validates
 // it against this definition before deciding whether anything is still
 // running. The two are held to one corpus

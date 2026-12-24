@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // This aggregate joins existing real owners with injected storage, endpoint and

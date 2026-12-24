@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 

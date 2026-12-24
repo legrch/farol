@@ -201,8 +201,8 @@ describe("what leaves the container", () => {
     expect(redact("refuses a token that expired")).toBe(
       "refuses a token that expired",
     );
-    expect(redact("modules/computer/infra/repos/mutation")).toBe(
-      "modules/computer/infra/repos/mutation",
+    expect(redact("apps/engine/modules/computer/infra/repos/mutation")).toBe(
+      "apps/engine/modules/computer/infra/repos/mutation",
     );
   });
 

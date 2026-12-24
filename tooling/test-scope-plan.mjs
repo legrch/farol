@@ -168,14 +168,14 @@ export function classifyTests(files) {
     } else if (file.endsWith("_test.go")) {
       const directory = path.posix.dirname(file);
       if (
-        /^modules\/[^/]+\/(app|domain)(\/|$)/u.test(directory) ||
+        /^apps\/engine\/modules\/[^/]+\/(app|domain)(\/|$)/u.test(directory) ||
         directory === "pkg/ipc"
       ) {
         goUnit.add("./" + directory);
       } else if (directory.startsWith("resources/native/go/")) {
         goRelease.add("./" + directory.slice("resources/native/go/".length));
       } else if (
-        /^(boot|gen|modules|pkg|tests\/(native|fixtures|integration|engine)|transport)(\/|$)/u.test(
+        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine)|transport)(\/|$)/u.test(
           directory,
         )
       ) {

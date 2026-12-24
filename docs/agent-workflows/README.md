@@ -4,7 +4,7 @@ This additive Go slice coordinates a finite plan through the existing Task
 owner. It does not register a shipping capability. Run the offline witness with:
 
 ```sh
-go test -race ./modules/task/domain/workflow ./modules/task/app/services/workflow
+go test -race ./apps/engine/modules/task/domain/workflow ./apps/engine/modules/task/app/services/workflow
 ```
 
 [example-plan.json](example-plan.json) is loaded and executed by
@@ -68,7 +68,7 @@ is the explicit observation-only path. Follow never changes the finite plan's or
 
 ## Composition boundary
 
-The application owns narrow consumer values in `modules/task/app/ports/capability` (`workflow.go`), rather than importing
+The application owns narrow consumer values in `apps/engine/modules/task/app/ports/capability` (`workflow.go`), rather than importing
 Task contracts or another application service. Composition tests construct the
 real selected Task service and published control DTO facade, then explicitly map
 those DTOs into the consumer. Their backing journal is the existing Task Linux

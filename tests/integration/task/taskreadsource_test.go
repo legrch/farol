@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	clientport "github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/contracts/thread"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
 
 type taskReadVerifier struct {

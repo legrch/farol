@@ -158,7 +158,7 @@ const kept = ["docs/decisions/"];
 // These stand only once another branch is merged: the engine's move, or the one
 // that takes the workspace handlers out of the folder.
 const later = {
-  "modules/computer/rpc/workspace/refusal.go": [
+  "apps/engine/modules/computer/rpc/workspace/refusal.go": [
     [
       "shared mapping of transport/desktop reads",
       "shared mapping of pkg/envelope reads",

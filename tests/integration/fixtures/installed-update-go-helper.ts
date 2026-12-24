@@ -76,7 +76,7 @@ export async function compiledGoHelper(): Promise<InstalledUpdateHelperSelection
 }
 
 /**
- * The real compiled Go entry (`go build ./cmd/farol`). Gated by callers on
+ * The real compiled Go entry (`go build ./apps/engine/cmd/farol`). Gated by callers on
  * FAROL_DESKTOP_GO_HELPER_NATIVE=1 because it compiles the backend.
  */
 export function nativeGoExecutable(): Promise<string> {
@@ -94,7 +94,7 @@ export function nativeGoExecutable(): Promise<string> {
     const output = path.join(directory, "farol-backend");
     await execFileAsync(
       "go",
-      ["build", "-trimpath", "-o", output, "./cmd/farol"],
+      ["build", "-trimpath", "-o", output, "./apps/engine/cmd/farol"],
       {
         cwd: process.cwd(),
         env: { ...process.env, CGO_ENABLED: "0" },

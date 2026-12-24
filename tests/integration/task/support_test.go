@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 

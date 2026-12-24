@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 

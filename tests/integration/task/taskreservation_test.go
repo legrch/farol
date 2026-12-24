@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/domain/task"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 type taskReservationTestMemory struct {

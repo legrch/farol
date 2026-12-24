@@ -41,10 +41,10 @@ beforeAll(() => {
     [
       "build",
       "-ldflags",
-      "-X github.com/legrch/farol/boot.BuildID=k0-test",
+      "-X github.com/legrch/farol/apps/engine/boot.BuildID=k0-test",
       "-o",
       executable,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: process.cwd() },
   );

@@ -12,14 +12,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	folderroute "github.com/legrch/farol/modules/computer/desktop/folder"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	transport "github.com/legrch/farol/transport/desktop"
 )
 

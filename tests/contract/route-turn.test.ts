@@ -320,7 +320,7 @@ describe("desktop turn bridge over the Go service", () => {
   });
 });
 
-// The table of modules/chat/desktop/route: what Go holds after an answer was
+// The table of apps/engine/modules/chat/desktop/route: what Go holds after an answer was
 // lost, and the call that frees it. The rows with nothing held are not here.
 describe("a lost answer of the Go turn service", () => {
   it("receive holds the thread for the launch", async () => {

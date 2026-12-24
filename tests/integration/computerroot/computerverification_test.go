@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	check "github.com/legrch/farol/modules/computer/domain/connector"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
 

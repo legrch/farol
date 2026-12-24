@@ -10,7 +10,7 @@ The desktop records content-free operation observations in the current profile's
 `farol-state/operations/` directory. It never uses a global state directory.
 Production, Dev, Owner Preview and disposable test profiles keep their existing
 identity isolation. The Go core of the launch is the only reader and writer of
-that directory: `modules/computer` holds the rules (`domain/audit`), the files
+that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`), the files
 (`infra/repos/audit`), the use cases (`app/services/audit`) and the pipe methods
 (`desktop/audit`). File names, bytes, modes and limits are those of the earlier
 TypeScript writer, so existing history opens and an earlier build reads what the
@@ -579,7 +579,7 @@ write is stalled does not wait for it, which can leave the staged
 
 ## Evidence limits
 
-The Go tests of `modules/computer` cover admission, names, retention, rotation,
+The Go tests of `apps/engine/modules/computer` cover admission, names, retention, rotation,
 torn and corrupt lines, unsafe files, two writers, a full disk, paging, lookup
 and process ends, with golden rows frozen from the earlier TypeScript writer
 read and written byte for byte.

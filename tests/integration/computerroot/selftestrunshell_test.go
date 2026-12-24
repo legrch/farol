@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
 func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {

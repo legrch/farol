@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 // Real ingress owner with controlled persistence and Chat/Task fixtures. No

@@ -21,7 +21,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/transport/desktop"
 )

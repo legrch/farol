@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 

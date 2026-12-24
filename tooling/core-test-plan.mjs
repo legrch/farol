@@ -33,14 +33,14 @@ const lasting = `^(${lastingEngineTests.join("|")})$`;
 export const coreParts = Object.freeze({
   computer: Object.freeze({
     steps: Object.freeze([]),
-    packages: Object.freeze(["modules/computer"]),
+    packages: Object.freeze(["apps/engine/modules/computer"]),
   }),
   modules: Object.freeze({
     steps: Object.freeze([]),
     packages: Object.freeze([
-      "modules/chat",
-      "modules/release",
-      "modules/task",
+      "apps/engine/modules/chat",
+      "apps/engine/modules/release",
+      "apps/engine/modules/task",
     ]),
   }),
   engine: Object.freeze({

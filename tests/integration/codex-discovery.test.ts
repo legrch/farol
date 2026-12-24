@@ -25,7 +25,7 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   beforeAll(async () => {
     root = await realpath(await mkdtemp(path.join(os.tmpdir(), "farol-find-")));
     const binary = path.join(root, "farol");
-    execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
+    execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: path.resolve(import.meta.dirname, "../.."),
     });
     const x64 = process.arch === "x64";

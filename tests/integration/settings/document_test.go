@@ -31,15 +31,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/admission"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 var scope = settings.Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner-desktop"}

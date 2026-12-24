@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
 // Test-only synthetic Go access owner. No live native process or Mac setup.

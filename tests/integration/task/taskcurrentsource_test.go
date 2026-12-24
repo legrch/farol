@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	sourcect "github.com/legrch/farol/modules/task/contracts/source"
-	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const sourceFixtureNow = int64(1791108000000)

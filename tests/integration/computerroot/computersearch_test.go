@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	"github.com/legrch/farol/transport/desktop"
 )
 

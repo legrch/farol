@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // ShapedResult turns a handler result into an ok outcome whose data matches the

@@ -54,7 +54,7 @@ describe("the parts of the core gate", () => {
   });
 
   it("puts every package of the root module in exactly one part, the engine in two", () => {
-    expect(packages).toContain(`${root}/boot`);
+    expect(packages).toContain(`${root}/apps/engine/boot`);
     const divided = divideCorePackages(packages);
     expect(Object.keys(divided)).toEqual(parts);
     expect(Object.values(divided).flat().sort()).toEqual(
@@ -69,7 +69,7 @@ describe("the parts of the core gate", () => {
           ),
           prefix,
         ).toBe(true);
-    const added = `${root}/modules/new/domain/thing`;
+    const added = `${root}/apps/engine/modules/new/domain/thing`;
     expect(divideCorePackages([...packages, added]).rest).toContain(added);
   });
 
@@ -136,15 +136,15 @@ describe("the parts of the core gate", () => {
       }),
     ).toThrow("CORE_STEP_NOT_IN_ONE_PART:protocol:a,b");
     const two = {
-      a: { packages: ["modules/chat"] },
-      b: { packages: ["modules/chat/app"] },
+      a: { packages: ["apps/engine/modules/chat"] },
+      b: { packages: ["apps/engine/modules/chat/app"] },
       c: { packages: null },
     };
     expect(() =>
-      divideCorePackages([`${root}/modules/chat/app/x`], two),
+      divideCorePackages([`${root}/apps/engine/modules/chat/app/x`], two),
     ).toThrow("CORE_PACKAGE_IN_TWO_PARTS");
     for (const rest of [
-      { a: { packages: ["boot"] } },
+      { a: { packages: ["apps/engine/boot"] } },
       { a: { packages: null }, b: { packages: null } },
     ])
       expect(() => divideCorePackages(packages, rest)).toThrow(
@@ -154,7 +154,7 @@ describe("the parts of the core gate", () => {
       "CORE_PACKAGE_FOREIGN",
     );
     // `go test` without a package would test one directory and pass.
-    expect(() => divideCorePackages([`${root}/boot`])).toThrow(
+    expect(() => divideCorePackages([`${root}/apps/engine/boot`])).toThrow(
       "CORE_PART_WITHOUT_PACKAGES",
     );
     expect(() => corePartSteps(whole(true), "other", () => packages)).toThrow(

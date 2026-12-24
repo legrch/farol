@@ -10,10 +10,10 @@ const roots = [
   "src/modules/computer/contract",
   "src/modules/chat/contract",
   "src/modules/release",
-  "modules/computer",
-  "modules/chat",
-  "modules/task",
-  "modules/release",
+  "apps/engine/modules/computer",
+  "apps/engine/modules/chat",
+  "apps/engine/modules/task",
+  "apps/engine/modules/release",
   "transport/desktop",
   "apps/desktop",
   "src/apps/desktop",
@@ -90,19 +90,19 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         !/(?:_test\.go|\.test\.ts)$/u.test(file) &&
         // The rules that read an answer are not a producer of codes: the errno
         // words they compare are the desktop's, as apps/desktop/operations is.
-        file !== "modules/computer/domain/audit/outcome.go"
+        file !== "apps/engine/modules/computer/domain/audit/outcome.go"
       )
         sources.add(file);
     }
   };
   roots.forEach(discover);
   // The connector process operations, which classify preparation failures,
-  // live under modules/computer and are discovered above. Scan these actual
+  // live under apps/engine/modules/computer and are discovered above. Scan these actual
   // producers as well.
   for (const file of [
     // New trusted Go ingress owners return lower-case outcome codes that
     // cannot be discovered from the module-domain error constants alone.
-    "modules/computer/desktop/check/outcome.go",
+    "apps/engine/modules/computer/desktop/check/outcome.go",
   ])
     sources.add(file);
   for (const file of sources) {
@@ -120,7 +120,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
       const uncommented = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "");
       // The public Go desktop.Outcome.Code field includes lower-case codes.
       // Scan that exact result field, not arbitrary strings or comments.
-      if (file === "modules/computer/desktop/check/outcome.go") {
+      if (file === "apps/engine/modules/computer/desktop/check/outcome.go") {
         for (const match of uncommented.matchAll(/\bCode\s*:\s*"([^"\n]+)"/gu))
           add(match[1]!, file);
       }

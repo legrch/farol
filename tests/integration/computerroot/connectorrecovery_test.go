@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/app/services/session"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 

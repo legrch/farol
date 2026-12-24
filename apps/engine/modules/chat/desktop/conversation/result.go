@@ -1,0 +1,25 @@
+package conversation
+
+import (
+	"context"
+
+	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// result is the read of one retained result by its original key. The reply
+// echoes the requested key; the facade qualifies it against current authority.
+func result(history History) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		var in wire.ChatHistoryKey
+		if !desktop.DecodeRead(request, "ChatHistoryKey", &in) {
+			return desktop.InvalidRequest()
+		}
+		value, err := history.Read(ctx, conversationct.HistoryKey{BackendGeneration: in.BackendGeneration, OperationID: in.OperationId})
+		if err != nil {
+			return outcome("", nil, err)
+		}
+		return outcome("ChatHistoryResult", wire.ChatHistoryResult{Key: in, Binding: wireBinding(value.Binding), ConversationId: value.ConversationID, UserTurnId: value.UserTurnID, ReplyId: value.ReplyID, ResultId: value.ResultID, Evidence: wireEvidence(value.Evidence), Phase: value.Phase, Outcome: value.Outcome, Code: value.Code, Text: value.Text, Complete: value.Complete, Acknowledged: value.Acknowledged}, nil)
+	}}
+}

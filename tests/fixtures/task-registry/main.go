@@ -16,11 +16,11 @@ import (
 	"sync"
 	"time"
 
-	owner "github.com/legrch/farol/modules/task/app/services/registry"
-	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
-	"github.com/legrch/farol/modules/task/infra/id"
-	"github.com/legrch/farol/modules/task/infra/lease"
-	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
+	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
+	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )

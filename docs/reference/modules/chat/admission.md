@@ -13,7 +13,7 @@ they do not prove disk durability, production admission or native lock order.
 
 The Chat application owns ordinary model turns through the existing
 `domain/turn.Queue`. It must not introduce a parallel task engine. Delegated
-Codex/Claude sessions belong to `modules/task` and use that module's own admission.
+Codex/Claude sessions belong to `apps/engine/modules/task` and use that module's own admission.
 This callback provides current membership, not Computer permission or an execution
 lease. Computer continues to own approval, capability policy and its immutable
 operation lease.

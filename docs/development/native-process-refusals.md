@@ -8,7 +8,7 @@ launch Farol, or establish the exact historical cause.
 
 ## Resolution and launch
 
-`modules/computer/infra/shell` selects the attested `/bin/bash` pin, binds the selected
+`apps/engine/modules/computer/infra/shell` selects the attested `/bin/bash` pin, binds the selected
 workspace/root identity and cwd, and supplies `--noprofile --norc -c` with the
 requested command. A tool request cannot select an executable, environment or
 root. `DiscoverInstalledHostRuntime` runs read-only discovery, without version
@@ -20,7 +20,7 @@ probes or shell startup files. Its Git candidates, in order, are:
 4. `/usr/local/bin/git`
 
 See `hostRuntimeCandidates`, `discoverHostRuntime` and `hostRuntimeLayoutFor` in
-`modules/computer/infra/process/host.go`. A qualified physical installation
+`apps/engine/modules/computer/infra/process/host.go`. A qualified physical installation
 contributes its bin directory before the fixed base executable directories in
 `seatbeltEnvironment`. Therefore ordinary `git` resolves to the first qualified
 installation, not automatically Homebrew or the `/usr/bin/git` Apple shim. If no

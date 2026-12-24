@@ -241,452 +241,452 @@
   "baseline": [
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/archivenative_test.go",
+      "file": "apps/engine/boot/container/archivenative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/chataccountsend_test.go",
+      "file": "apps/engine/boot/container/chataccountsend_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/chatcomputer_test.go",
+      "file": "apps/engine/boot/container/chatcomputer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/chatcomputermutation_test.go",
+      "file": "apps/engine/boot/container/chatcomputermutation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/chatcomputerwire_test.go",
+      "file": "apps/engine/boot/container/chatcomputerwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computer_test.go",
+      "file": "apps/engine/boot/container/computer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computeractivation_test.go",
+      "file": "apps/engine/boot/container/computeractivation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computerconnector_test.go",
+      "file": "apps/engine/boot/container/computerconnector_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computerconnectorregression_test.go",
+      "file": "apps/engine/boot/container/computerconnectorregression_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computercontinuitywithdraw_test.go",
+      "file": "apps/engine/boot/container/computercontinuitywithdraw_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computerrenewal_test.go",
+      "file": "apps/engine/boot/container/computerrenewal_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computersearch_test.go",
+      "file": "apps/engine/boot/container/computersearch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computersettings_test.go",
+      "file": "apps/engine/boot/container/computersettings_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/connectormutation_test.go",
+      "file": "apps/engine/boot/container/connectormutation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/connectormutationnative_test.go",
+      "file": "apps/engine/boot/container/connectormutationnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/connectorprocesslifecycle_test.go",
+      "file": "apps/engine/boot/container/connectorprocesslifecycle_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/freshsessionnative_test.go",
+      "file": "apps/engine/boot/container/freshsessionnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/freshsessionprocessnative_test.go",
+      "file": "apps/engine/boot/container/freshsessionprocessnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/freshshellnative_test.go",
+      "file": "apps/engine/boot/container/freshshellnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/inspectioncommand_test.go",
+      "file": "apps/engine/boot/container/inspectioncommand_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/nativecodexread_test.go",
+      "file": "apps/engine/boot/container/nativecodexread_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/nativeretirement_test.go",
+      "file": "apps/engine/boot/container/nativeretirement_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/readintent_test.go",
+      "file": "apps/engine/boot/container/readintent_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/readintentaccount_test.go",
+      "file": "apps/engine/boot/container/readintentaccount_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/readintentselection_test.go",
+      "file": "apps/engine/boot/container/readintentselection_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/recoverynative_test.go",
+      "file": "apps/engine/boot/container/recoverynative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/retirementcall_test.go",
+      "file": "apps/engine/boot/container/retirementcall_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/retirementpublication_test.go",
+      "file": "apps/engine/boot/container/retirementpublication_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selectedcodexread_test.go",
+      "file": "apps/engine/boot/container/selectedcodexread_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selftestfactory_test.go",
+      "file": "apps/engine/boot/container/selftestfactory_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selftestparentgate_test.go",
+      "file": "apps/engine/boot/container/selftestparentgate_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selftestshellnative_test.go",
+      "file": "apps/engine/boot/container/selftestshellnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selfteststagegate_test.go",
+      "file": "apps/engine/boot/container/selfteststagegate_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selfteststageownernative_test.go",
+      "file": "apps/engine/boot/container/selfteststageownernative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/selfteststageworkspacenative_test.go",
+      "file": "apps/engine/boot/container/selfteststageworkspacenative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/serve_test.go",
+      "file": "apps/engine/boot/container/serve_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/settingsdelivery_test.go",
+      "file": "apps/engine/boot/container/settingsdelivery_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/settingsmutation_test.go",
+      "file": "apps/engine/boot/container/settingsmutation_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/settingsmutationnative_test.go",
+      "file": "apps/engine/boot/container/settingsmutationnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskingress_test.go",
+      "file": "apps/engine/boot/container/taskingress_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskprofile_test.go",
+      "file": "apps/engine/boot/container/taskprofile_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskprogress_test.go",
+      "file": "apps/engine/boot/container/taskprogress_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskpublication_test.go",
+      "file": "apps/engine/boot/container/taskpublication_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskreadpublication_test.go",
+      "file": "apps/engine/boot/container/taskreadpublication_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskreadsource_test.go",
+      "file": "apps/engine/boot/container/taskreadsource_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskruntime_test.go",
+      "file": "apps/engine/boot/container/taskruntime_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskselector_test.go",
+      "file": "apps/engine/boot/container/taskselector_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/tasksurface_test.go",
+      "file": "apps/engine/boot/container/tasksurface_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/taskwire_test.go",
+      "file": "apps/engine/boot/container/taskwire_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/audit.go",
+      "file": "apps/engine/modules/computer/infra/process/audit.go",
       "detail": "errors.New(\"audit_filter_invalid\")"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/ipc.go",
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"crossed watchdog observation\")"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/ipc.go",
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"fenced watchdog\")"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/ipc.go",
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"invalid watchdog observation\")"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/ipc.go",
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"unknown watchdog observation\")"
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/computer/infra/process/ipc.go",
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"watchdog output unavailable\")"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/cancel.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/cancel.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/confinement.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/confinement.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/git.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/git.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/git_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/git_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/ipc.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/ipc.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/measure.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/measure.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/measure_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/measure_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/mount.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/mount.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/observe.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/observe.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/path_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/path_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/platform.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/platform.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/platform_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/platform_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/prepare.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/prepare.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/process.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/process.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/read.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/read.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/scope.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/scope.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/spawn_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/spawn_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/unsupported.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/unsupported.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/watchdog.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/watchdog.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/process/watchdog_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+      "file": "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
+      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/process/port.go",
+      "file": "apps/engine/modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/computer/infra/process/unsupported.go",
+      "file": "apps/engine/modules/computer/infra/process/unsupported.go",
       "detail": "Behavior without unsupported_test.go"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/confinementnative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/confinementnative_test.go",
       "detail": "No confinementnative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/drainnative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/drainnative_test.go",
       "detail": "No drainnative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/launchernative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/launchernative_test.go",
       "detail": "No launchernative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/mountboundariesnative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/mountboundariesnative_test.go",
       "detail": "No mountboundariesnative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/observenative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/observenative_test.go",
       "detail": "No observenative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/rootscopednative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/rootscopednative_test.go",
       "detail": "No rootscopednative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/supervisedrootscopednative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/supervisedrootscopednative_test.go",
       "detail": "No supervisedrootscopednative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdogcancelnative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdogcancelnative_test.go",
       "detail": "No watchdogcancelnative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdogdiagnostic_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdogdiagnostic_test.go",
       "detail": "No watchdogdiagnostic.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdoggroupcancelnative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdoggroupcancelnative_test.go",
       "detail": "No watchdoggroupcancelnative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdoggroupcleannative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdoggroupcleannative_test.go",
       "detail": "No watchdoggroupcleannative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdognative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdognative_test.go",
       "detail": "No watchdognative.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/computer/infra/process/watchdogownedtreenative_test.go",
+      "file": "apps/engine/modules/computer/infra/process/watchdogownedtreenative_test.go",
       "detail": "No watchdogownedtreenative.go beside this test"
     },
     {

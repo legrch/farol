@@ -2,7 +2,7 @@
 
 // Package role runs a role of the core inside the test's own process, through
 // the constructors the product uses: boot.NewNativeRuntime for serve, the
-// inspection role of boot/container for the terminal record. The profile and its
+// inspection role of apps/engine/boot/container for the terminal record. The profile and its
 // stores are real files in a private directory. No desktop, browser, network,
 // account or installed state takes part, and the end of a host process is what
 // the test says it was.
@@ -24,16 +24,16 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	"github.com/legrch/farol/modules/chat/app/services/inspection"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
-	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
-	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )

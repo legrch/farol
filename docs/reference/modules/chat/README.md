@@ -642,7 +642,7 @@ answer announced: after the write of a Cancel, after an owed write, and after an
 task write that outlasted its bound. At most one is queued.
 
 The turn service lives over the live task service of the run, through
-`modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
+`apps/engine/modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
 call five seconds. A Begin still waiting when they pass is refused and never
 writes; one already writing is unproven and finishes on its own. The records are
 in `provider-turns` below the launch's state directory, where the desktop app's
@@ -1101,8 +1101,8 @@ HTTP, native host or filesystem durability observation. It is not live acceptanc
 Use Core's root module and the installed toolchain; do not create a nested module:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off go test -race -cover ./modules/chat/...
-GOTOOLCHAIN=local GOPROXY=off go vet ./modules/chat/...
+GOTOOLCHAIN=local GOPROXY=off go test -race -cover ./apps/engine/modules/chat/...
+GOTOOLCHAIN=local GOPROXY=off go vet ./apps/engine/modules/chat/...
 node tooling/check-go-architecture.mjs
 ```
 

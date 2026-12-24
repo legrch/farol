@@ -1,5 +1,5 @@
 // The facts a saved settings document says to Task, as the Go owner derives
-// them (modules/computer/domain/settings/task.go). Test input only: it builds
+// them (apps/engine/modules/computer/domain/settings/task.go). Test input only: it builds
 // the facts the Go current source is asked over, and grants no authority.
 import { parseJSON } from "../../apps/desktop/bridge/frame.ts";
 import type { Json } from "../../apps/desktop/bridge/wire.ts";

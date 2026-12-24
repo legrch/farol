@@ -170,7 +170,7 @@ describe("readonly slice", () => {
 
 // The observed entry over the real transport of the read-only commands and the
 // conversation client. Go and the browser are scripted replies; no real Send
-// happens. What Go judges and sends is modules/chat/app/services/read's.
+// happens. What Go judges and sends is apps/engine/modules/chat/app/services/read's.
 const busyCode = "CHATGPT_CONVERSATION_BUSY";
 const attempt = (n: number) => `00000000-0000-4000-8000-00000000001${n}`;
 const context = { profileId: "profile", backendGeneration: "backend" };

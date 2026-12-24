@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )

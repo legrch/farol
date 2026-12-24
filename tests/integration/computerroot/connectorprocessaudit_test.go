@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 )
 
 func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {

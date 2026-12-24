@@ -10,7 +10,7 @@ import { createCleanups } from "../../apps/desktop/host/cleanups";
 
 // Test-only. A scripted Go owner of the prepared task: every call answers done
 // unless the test says otherwise. It holds nothing and judges nothing; the
-// rules are the Go tests' (modules/chat/domain/task, app and desktop).
+// rules are the Go tests' (apps/engine/modules/chat/domain/task, app and desktop).
 
 export const done = <T>(value: T): LedgerAnswer<T> => ({
   status: "done",

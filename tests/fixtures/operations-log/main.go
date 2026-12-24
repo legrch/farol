@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	service "github.com/legrch/farol/modules/computer/app/services/audit"
-	desktopadapter "github.com/legrch/farol/modules/computer/desktop/audit"
-	"github.com/legrch/farol/modules/computer/domain/audit"
-	repository "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )

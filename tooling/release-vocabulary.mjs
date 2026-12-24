@@ -25,7 +25,7 @@ const folders = (modules) => ({
   release: `${modules}/release`,
 });
 const was = folders("modules");
-const now = folders("modules");
+const now = folders("apps/engine/modules");
 const desktop = "apps/desktop";
 const oldDesktop = "src/apps/desktop";
 // A store is read from the sources that write and decode it. A path is a file or
@@ -187,7 +187,7 @@ export const stores = {
   "file-names": {
     rewritten: true,
     release: ["apps", "boot", "modules", "pkg", "src"],
-    current: ["apps/desktop", "boot", "modules", "pkg", "src"],
+    current: ["apps/desktop", "apps/engine", "pkg", "src"],
     names: true,
   },
 };

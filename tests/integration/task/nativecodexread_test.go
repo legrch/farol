@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	storeport "github.com/legrch/farol/modules/task/app/ports/store"
-	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
-	"github.com/legrch/farol/modules/task/contracts/thread"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/modules/task/infra/scratch"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	"github.com/legrch/farol/pkg/profile"
 )
 

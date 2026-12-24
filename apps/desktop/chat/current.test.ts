@@ -7,7 +7,7 @@ import { createPreparedTasks } from "./prepared";
 
 // The pending read-only task's currency check: it holds only while the same
 // pending task, route and core are current and Go says the held task may still
-// be asked about. What Go compares is in modules/chat/domain/task.
+// be asked about. What Go compares is in apps/engine/modules/chat/domain/task.
 
 const pending = { operationId: "operation-1" } as never;
 const route = {} as never;

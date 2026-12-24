@@ -9,7 +9,7 @@ import { OperationsStore } from "./store";
 
 // An in-memory log and a status-port double; no process, provider or recovery.
 // That the notice is written once, and only over a whole read, is the log
-// owner's rule (modules/computer, `audit` packages).
+// owner's rule (apps/engine/modules/computer, `audit` packages).
 
 function ports(
   interrupted: () => Promise<boolean>,

@@ -79,8 +79,8 @@ func run(m *testing.M) int {
 			return 1
 		}
 	}
-	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
-	build := exec.Command("go", append(arguments, "./cmd/farol")...)
+	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/apps/engine/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
+	build := exec.Command("go", append(arguments, "./apps/engine/cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build the engine: %v\n%s", err, out)

@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
-	store "github.com/legrch/farol/modules/chat/infra/repos/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
 
 const (

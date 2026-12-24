@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 )
 
 func TestChatSubmissionWireObservationDoesNotWithdrawOrAuthorizeRetry(t *testing.T) {

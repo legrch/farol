@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	checkadapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	checkadapter "github.com/legrch/farol/modules/computer/desktop/check"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	check "github.com/legrch/farol/modules/computer/domain/connector"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
 

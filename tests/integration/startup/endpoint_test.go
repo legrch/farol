@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/composed"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// An endpoint over the launch root of boot/container admits its members only: a call of
+// An endpoint over the launch root of apps/engine/boot/container admits its members only: a call of
 // a connection is refused until it joined with a prepared digest.
 func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	directory, err := filepath.EvalSymlinks(t.TempDir())

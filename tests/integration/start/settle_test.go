@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/services/connection"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
-	adapter "github.com/legrch/farol/modules/computer/desktop/start"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const uncertain = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"

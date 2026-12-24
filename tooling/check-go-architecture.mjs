@@ -8,8 +8,8 @@ import { enforcementSwitch } from "./architecture-enforcement.mjs";
 const modulePath = "github.com/legrch/farol";
 const modules = new Set(["computer", "task", "chat", "release"]);
 // Where the engine's cmd, boot and modules live, and where its kernel lives.
-const engineRoot = "";
-const kernelRoot = "pkg/kernel";
+const engineRoot = "apps/engine";
+const kernelRoot = "apps/engine/kernel";
 const inEngine = (name) => path.posix.relative(engineRoot, name);
 // No kernel-to-module peer dependency is approved at K0. Add exact contract
 // package paths here only with a deliberate ownership decision.
@@ -2107,7 +2107,7 @@ export function checkGoArchitecture(root, options = {}) {
       if (!entry.isDirectory())
         for (const folder of transportRoots)
           if (name.startsWith(`${folder}/`)) held.push(name);
-      if (engineRoot && entry.isFile()) placeReport(name, add);
+      if (entry.isFile()) placeReport(name, add);
       if (entry.isDirectory()) walk(absolute, name);
       else if (entry.name === "go.mod" && relative)
         add(

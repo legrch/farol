@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // selfTestPlanFor is the self-test service's plan owner over the connector

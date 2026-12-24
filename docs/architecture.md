@@ -124,8 +124,8 @@ No new test may slice production source. `tooling/check-source-slicing.mjs`
 parses every code file under `tests/` and every co-located `*.test.*` or `*.spec.*`
 file elsewhere in the repository, and refuses one that executes code derived, by data
 flow inside the file, from an fs read (or a bundler `?raw` import) of a production
-`.ts`/`.tsx`/`.mts`/`.js`/`.mjs`/`.cjs`/`.go` file under `src/`, `apps/`, `boot/`,
-`modules/`, `pkg/`, `transport/`, `cmd/` or `tooling/`. The path is evaluated as a
+`.ts`/`.tsx`/`.mts`/`.js`/`.mjs`/`.cjs`/`.go` file under `src/`, `apps/`,
+`pkg/`, `transport/`, `cmd/` or `tooling/`. The path is evaluated as a
 bounded set of candidate strings, one per binding alternative with callee names
 skipped; any candidate counts, unless it reaches the production match through a
 `fixtures/` or `node_modules/` segment. It is followed through bindings, assignments,
@@ -168,7 +168,11 @@ segments passed as a spread array (`path.join(root, ...parts)`). The specifier o
 only as a parsed `//` line comment starting within the first 30 lines, and a legacy
 allowlisted file cannot be waived.
 
-The accepted Go layout uses `modules/<module>/contracts/<feature>` as a thin
+The engine's code lives in `apps/engine`: `cmd`, `boot`, `modules` and `kernel`.
+The root keeps one `go.mod`, `api`, `gen`, the kits in `pkg`, `transport`, `tests` and
+the development tool `cmd/dev`.
+
+The accepted Go layout uses `apps/engine/modules/<module>/contracts/<feature>` as a thin
 published in-process facade. It may import its own application/domain to delegate
 to the owner, and deliberately shared pure kernel vocabulary. Its request/response
 DTOs remain independent: no aliases to app/domain/transport types, no exposed
@@ -183,17 +187,17 @@ of implementation aliases and explicit mappings. The shared desktop server impor
 no module, not even its contracts; it uses kernel domain/app, `pkg/ipc`,
 the generated wire and flat `pkg` kits. Under
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md) each module's
-desktop handlers move into its own `modules/<module>/desktop/<feature>`
+desktop handlers move into its own `apps/engine/modules/<module>/desktop/<feature>`
 adapter, which may also use its own application services; the common transport
 remains the shared server. A call with a protobuf contract is served by
-`modules/<module>/rpc/<feature>` instead, the only module layer that may import
+`apps/engine/modules/<module>/rpc/<feature>` instead, the only module layer that may import
 the contract libraries ([Typed contracts](desktop-core.md#typed-contracts)). `boot` owns concrete composition and lifetimes and
 holds no logic.
 
-`boot/boot.go` holds the build identity, the command table and the exit code.
+`apps/engine/boot/boot.go` holds the build identity, the command table and the exit code.
 The table holds each command's name, taken from its module, and a root; the
 root builds the command's dependencies only when that command runs. Every
-composition is in `boot/container`, one area per file
+composition is in `apps/engine/boot/container`, one area per file
 ([ADR-0005](decisions/0005-assembly-container.md)): a typed getter per
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
@@ -205,9 +209,9 @@ white-box tests sit beside it until they leave for their own places.
 
 Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
-values and shared peer ports under `pkg/kernel`, flat `pkg/<word>` kits for
+values and shared peer ports under `apps/engine/kernel`, flat `pkg/<word>` kits for
 module infrastructure, adapters and boot, and a boot-built shared peer under
-`pkg/kernel/infra/peer`. The TypeScript paths below describe the current
+`apps/engine/kernel/infra/peer`. The TypeScript paths below describe the current
 TypeScript tree.
 
 `src/pkg/kernel/app/clock.ts` is the `Clock` port the Computer services consume;

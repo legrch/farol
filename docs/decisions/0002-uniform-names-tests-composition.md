@@ -189,7 +189,7 @@ Backend policy lives in Go modules: not in `boot`, not in Electron.
 
 ### 9. Failure classification
 
-[`pkg/kernel/domain/failure`](../../pkg/kernel/domain/failure/failure.go) is
+[`pkg/kernel/domain/failure`](../../apps/engine/kernel/domain/failure/failure.go) is
 the one classification of a failed operation: what the caller may assume
 about its effect.
 

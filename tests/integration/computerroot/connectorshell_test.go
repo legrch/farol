@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
-	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/transport/desktop"
 )
 

@@ -9,8 +9,8 @@ import { OWNER_FILE, writeOwner } from "./owned-scratch.mjs";
 
 const MODULE = "github.com/legrch/farol";
 const VERSION = "go1.27.3";
-const ENTRY = "./cmd/farol";
-const SYMBOL = `${MODULE}/boot.BuildID`;
+const ENTRY = "./apps/engine/cmd/farol";
+const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => {
   throw new Error(`GO_BACKEND_${code}`);
@@ -238,7 +238,7 @@ function assertSource(snapshot, identity) {
   if (
     !/^module github\.com\/legrch\/farol\s*$/mu.test(text) ||
     !/^go 1\.27\.3\s*$/mu.test(text) ||
-    !snapshot.entries.has("cmd/farol/main.go")
+    !snapshot.entries.has("apps/engine/cmd/farol/main.go")
   )
     fail("PRODUCTION_SOURCE_INVALID");
   if (/^\s*replace\b/mu.test(text)) fail("MODULE_REPLACEMENT_UNSUPPORTED");
@@ -905,7 +905,7 @@ function assertBinaryInfo(info, platform) {
   }
   if (
     info.GoVersion !== VERSION ||
-    info.Path !== `${MODULE}/cmd/farol` ||
+    info.Path !== `${MODULE}/apps/engine/cmd/farol` ||
     info.Main?.Path !== MODULE ||
     info.Main?.Version !== "(devel)" ||
     info.Main?.Replace ||

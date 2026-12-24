@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
 // Controlled native callback and in-memory ledger only; not a filesystem,

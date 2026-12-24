@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
-	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/boot"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )

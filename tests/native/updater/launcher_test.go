@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf16"
 
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	"golang.org/x/sys/unix"
 )
 

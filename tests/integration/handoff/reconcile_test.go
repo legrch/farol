@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/domain/task"
-	"github.com/legrch/farol/modules/task/infra/clients/codex"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // handed is a dispatch of a handed off task: an admission and no Chat parent.

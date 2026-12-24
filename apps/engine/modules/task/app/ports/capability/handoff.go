@@ -1,0 +1,94 @@
+package capability
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// ErrHandoffHeld answers for an operation that another call is still running.
+// Its outcome is not known yet, so it is never a refusal.
+var ErrHandoffHeld = errors.New("TASK_OPERATION_IN_PROGRESS")
+
+// HandoffCaller asks whether the participant that made a call may still make it:
+// the publication of its slot and the lease of the call. Nil means it may. It
+// waits for no task, journal or provider.
+type HandoffCaller func(context.Context) error
+
+// HandoffGrant is what one read of the live publication found. The owner issues
+// it; the caller of a task method is another party and can change none of it.
+type HandoffGrant struct {
+	Origin    client.ProfileOrigin
+	Selection client.ProfileSelection
+	// Authority rechecks exactly this read against the live publication.
+	Authority               client.ProfileAuthority
+	Sandbox, ApprovalPolicy string
+	ExpiresAt               time.Time
+	// See and Control are separate rights. A route that names no right gives
+	// neither.
+	See, Control bool
+	// Capabilities are the actions qualified for the selected host.
+	Capabilities task.Capabilities
+}
+
+// HandoffGrants reads the live publication on every call. Without a current
+// route it answers task.ErrUnavailable.
+type HandoffGrants interface {
+	Current(context.Context) (*HandoffGrant, error)
+}
+
+// HandoffEffect is one change of one task. DispatchID is the turn the caller saw;
+// Selection belongs to a create and Expected to a cancel.
+type HandoffEffect struct {
+	Action                                   task.Action
+	OperationID, TaskID, DispatchID, Message string
+	Selection                                task.Selection
+	Expected                                 task.Reference
+}
+
+// HandoffTurn is the Task service of one turn over one client.
+type HandoffTurn interface {
+	// Apply runs the effect, or answers a stored one with its receipt.
+	Apply(context.Context, HandoffEffect) (task.Receipt, error)
+	// Observe reads one exact turn. A reference without a turn names the only
+	// turn of its thread: with none or several the answer is an error.
+	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+}
+
+// HandoffBuild composes a turn. Over an effect client the service owns the
+// route's admission; over the observing client it only reads and replays.
+type HandoffBuild func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+
+// HandoffScope is the turn a call is about, under the grant it was read with.
+type HandoffScope struct {
+	Grant *HandoffGrant
+	Turn  task.CurrentBinding
+}
+
+// HandoffLifetime serves tasks that no Chat turn started, over the one journal
+// and the one set of clients of a profile lifetime.
+type HandoffLifetime interface {
+	// Claim takes an operation for one call and keeps its caller for the check
+	// before the provider is written to. It refuses with ErrHandoffHeld.
+	Claim(operationID string, caller HandoffCaller) (release func(), err error)
+	// Hold lets one change or observation in at a time, so that what was read
+	// from the journal still holds when the next intent is stored.
+	Hold(context.Context) (release func(), err error)
+	// TryHold is Hold without the wait: nil while another call is inside.
+	TryHold(context.Context) (release func())
+	// Dispatch runs a claimed effect once, to its end also when the call that
+	// asked is gone: a write the journal cannot finish fences it. An answer means the intent is in the
+	// journal; an error other than task.ErrUnknown means nothing happened.
+	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
+	// Read runs read over the observing client, which cannot change a task, with
+	// a context that outlives the call for the same reason.
+	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
+	// Standing says whether this run still holds the turn's admission, and
+	// whether an unknown outcome ended the task's control for this run.
+	Standing(context.Context, task.CurrentBinding) (live, fenced bool)
+}

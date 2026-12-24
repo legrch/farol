@@ -40,7 +40,7 @@ const platformPackage = (directory, name) => ({
 const ROOT = "github.com/legrch/farol";
 const base = {
   "go.mod": `module ${ROOT}\n\ngo 1.27.3\n`,
-  "boot/container/container.go": source("container"),
+  "apps/engine/boot/container/container.go": source("container"),
   "plain/plain.go": source("plain"),
   "plain/plain_test.go": source("plain"),
 };
@@ -107,7 +107,7 @@ describe("Darwin Go package selection", () => {
         {
           dir: ".",
           selected: {
-            "boot/container": "always",
+            "apps/engine/boot/container": "always",
             dotted: "goos",
             host: "goos",
             importer: "imports",
@@ -262,7 +262,10 @@ describe("Darwin core steps", () => {
   const selected = (...rels) => rels.map((rel) => ({ rel }));
   const both = {
     modules: [
-      { dir: ".", selected: selected("boot/container", "pkg/profile") },
+      {
+        dir: ".",
+        selected: selected("apps/engine/boot/container", "pkg/profile"),
+      },
       {
         dir: "resources/native/go",
         selected: selected("internal/releasearchive"),
@@ -278,7 +281,7 @@ describe("Darwin core steps", () => {
     ).toEqual([
       [
         "go",
-        "test -p=2 -race -timeout=20m ./boot/container ./pkg/profile",
+        "test -p=2 -race -timeout=20m ./apps/engine/boot/container ./pkg/profile",
         ".",
       ],
       ["go", "vet ./...", "."],
@@ -315,17 +318,17 @@ describe("Darwin selection of this repository", () => {
       const names = root.selected.map(({ rel }) => rel);
       expect(names).toEqual(
         expect.arrayContaining([
-          "boot/container",
-          "modules/computer/infra/process",
-          "modules/computer/infra/repos/mutation",
-          "modules/release/infra/native/lock",
+          "apps/engine/boot/container",
+          "apps/engine/modules/computer/infra/process",
+          "apps/engine/modules/computer/infra/repos/mutation",
+          "apps/engine/modules/release/infra/native/lock",
           "pkg/descriptor",
           "pkg/profile",
           "transport/desktop",
         ]),
       );
-      expect(names).not.toContain("modules/chat/domain/turn");
-      expect(names).not.toContain("pkg/kernel/domain/fence");
+      expect(names).not.toContain("apps/engine/modules/chat/domain/turn");
+      expect(names).not.toContain("apps/engine/kernel/domain/fence");
       expect(release.dir).toBe("resources/native/go");
       expect(release.selected.map(({ rel }) => rel)).toContain(
         "internal/releasearchive",

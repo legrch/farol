@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -109,7 +109,7 @@ func taskSurfaceWaitForSelectionGate() error {
 	for time.Now().Before(deadline) {
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
 			if strings.Contains(stack, "delegation.(*Surface[...]).SelectCodex") &&
-				strings.Contains(stack, "modules/chat/infra/gate.(*Mutex).Lock") &&
+				strings.Contains(stack, "apps/engine/modules/chat/infra/gate.(*Mutex).Lock") &&
 				strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return nil
 			}

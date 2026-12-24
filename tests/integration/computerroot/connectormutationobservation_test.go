@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Real connector/execution/read policy with injected journal, clock and endpoint.

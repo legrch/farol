@@ -9,9 +9,9 @@ import (
 	"errors"
 	"testing"
 
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/task/domain/task"
-	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 )
 
 func selectedTaskParent(h turndesktop.Handle) parentpeer.Selection {

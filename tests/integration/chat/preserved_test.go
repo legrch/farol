@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
-	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 type preservedProfileInspectionInput = store.PreservedRecoveryInput

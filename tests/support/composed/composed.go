@@ -1,7 +1,7 @@
 // Package composed builds the owners of a Computer root for the tests that
-// compose such a root themselves, over doubles that boot/container does not
+// compose such a root themselves, over doubles that apps/engine/boot/container does not
 // take. It is the one copy of those parts of boot's wiring. A test in
-// boot/container compares the two and fails where one binds what the other does
+// apps/engine/boot/container compares the two and fails where one binds what the other does
 // not.
 package composed
 
@@ -10,29 +10,29 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	execution "github.com/legrch/farol/modules/computer/app/services/execution"
-	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	workspacerpc "github.com/legrch/farol/modules/computer/rpc/workspace"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 	"github.com/legrch/netgex/rpc"

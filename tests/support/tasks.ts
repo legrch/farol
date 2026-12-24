@@ -33,7 +33,7 @@ import {
 
 // A fake of the Go task registry for tests of the desktop side: the same
 // answers, refusals, revision steps and commit-after-save as
-// `modules/task/{domain,app,desktop}/registry`. `tests/contract/task-registry`
+// `apps/engine/modules/task/{domain,app,desktop}/registry`. `tests/contract/task-registry`
 // runs one script over it and over the built Go service and compares them.
 
 // A turn of this run; it is never stored.

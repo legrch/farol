@@ -13,8 +13,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/services/handoff"
-	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/profile"
 )
 

@@ -11,7 +11,7 @@ import {
 // The operations log as the recording client sees it, held in memory. It keeps
 // entries and answers reads, with deltas and names resolved as the core does;
 // it is not the log's rules. Those live in Go and are
-// tested there (modules/computer, `audit` packages). A row here holds what a
+// tested there (apps/engine/modules/computer, `audit` packages). A row here holds what a
 // sender stated; a row of a report says only that no statement was made.
 
 export type FakeLogCall = Readonly<{ method: string; body: any }>;

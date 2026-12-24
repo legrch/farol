@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
 
 // currentCodexPublication reads both projections of the root's publication in

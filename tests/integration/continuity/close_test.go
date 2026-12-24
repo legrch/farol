@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
-	"github.com/legrch/farol/modules/chat/domain/session"
-	store "github.com/legrch/farol/modules/chat/infra/repos/session"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/transport/desktop"
 )
 
