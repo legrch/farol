@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { setupStepCheck } from "./setup-gate";
+import { folderRefusal, setupStepCheck } from "./setup-gate";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -14,6 +14,7 @@ import {
   onlyFileMark,
   STOP_INTENT,
   STOP_UNCONFIRMED,
+  takesAway,
   unconfirmedStop,
 } from "./command-eligibility";
 import {
@@ -81,18 +82,24 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the owner's Stop and the support export,
-  // which holds and is held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop, what takes access away
+  // and the support export, which holds and is held by nothing besides its own
+  // pending run.
   const permitted = (
     current: WindowSnapshot,
-    ...[kind, workspaceId]: Parameters<Actions["allowed"]>
+    ...[
+      kind,
+      workspaceId,
+      reduces = kind === "computer.remove-workspace",
+    ]: Parameters<Actions["allowed"]>
   ) =>
     (kind === "support.export" ||
       kind === "connector.stop" ||
+      reduces ||
       !feedback.unretained) &&
-    commandAllowed(current, kind, workspaceId, retained(current));
-  const allowed: Actions["allowed"] = (kind, workspaceId) =>
-    permitted(snapshot, kind, workspaceId);
+    commandAllowed(current, kind, workspaceId, retained(current), reduces);
+  const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
+    permitted(snapshot, kind, workspaceId, reduces);
   const computerFences = dependencyFences(
     snapshot,
     "computer",
@@ -136,6 +143,15 @@ export function Settings({
       const destination = facade.getSnapshot().destination;
       const flow = folderSetupByWindow.get(facade);
       const pending = flow?.access.pendingReadback();
+      // A change of the folders that the settings show is answered by any read.
+      const held = pending
+        ? intention(
+            pending.command.kind,
+            "workspaceId" in pending.command
+              ? pending.command.workspaceId
+              : undefined,
+          )
+        : null;
       if (
         !flow ||
         !pending ||
@@ -143,6 +159,8 @@ export function Settings({
         !facade.reconcileWorkspaceReadback
       ) {
         await facade.refresh();
+        if (held && facade.getSnapshot().intents[held]?.savedValueRead)
+          flow?.access.answeredByRead();
         if (setupStep === "signin") {
           facade.refreshSignInStatus?.();
         } else if (
@@ -157,6 +175,11 @@ export function Settings({
         return null;
       }
       const receipt = await facade.refreshReadback();
+      if (held && facade.getSnapshot().intents[held]?.savedValueRead) {
+        flow.access.answeredByRead();
+        feedback.changed();
+        return null;
+      }
       if (
         !owner.mounted ||
         owner.generation !== generation ||
@@ -237,6 +260,7 @@ export function Settings({
           current,
           command.kind,
           "workspaceId" in command ? command.workspaceId : undefined,
+          takesAway(command),
         )
       ) {
         feedback.pages[page] = {
@@ -384,6 +408,9 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
+  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
+  const folderReason =
+    setupStep === "folders" ? folderRefusal(pageFeedback?.result) : null;
   const gate =
     setupStep && !down
       ? setupStepCheck(
@@ -436,7 +463,7 @@ export function Settings({
                     : "Ready to continue"
                   : gate.state === "pending"
                     ? "Checking…"
-                    : gate.state === "unknown"
+                    : gate.state === "unknown" && gate.action
                       ? "Check the last result"
                       : gate.state === "refused"
                         ? "This step needs attention"
@@ -462,6 +489,15 @@ export function Settings({
               )}
             </div>
           )}
+          {/* Over a result that is still unknown the gate cannot say why the
+              owner's next change was refused. */}
+          {folderReason &&
+            gate?.cause !== folderReason &&
+            gate?.actionError?.cause !== folderReason && (
+              <p className="setup-result" role="alert">
+                {folderReason}
+              </p>
+            )}
           {gate?.actionError && (
             <div className="setup-result setup-action-error" role="alert">
               <p>{gate.actionError.cause}</p>

@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -208,7 +210,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	signal("sleep")
 	made := e.changed(e.outcome(changing))
 	signal("wake")
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	if made.Status != "done" || !made.Stopped {
 		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
 	}
 	gone(t, fx.runs(t)[0])
@@ -310,7 +312,8 @@ func TestALostAnswerOfAChangeIsReadAndNeverRepeated(t *testing.T) {
 		t.Fatalf("the same change once more: %s %s", again.Status, value(again.Code))
 	}
 	made := e.changed(first)
-	if made.Status != "done" || !made.Stopped || !made.Recorded {
+	// A removal writes no stopped settings of its own.
+	if made.Status != "done" || !made.Stopped || made.Recorded {
 		t.Fatalf("the change: %s %s, stopped %t, recorded %t", made.Status, value(made.Code), made.Stopped, made.Recorded)
 	}
 	gone(t, fx.runs(t)[0])
@@ -673,6 +676,87 @@ func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
 		t.Fatal("the stop after the client ended:", got)
 	}
 	next.end(t)
+}
+
+// cutKeyChange leaves the settings as an engine does that ended between the two
+// saves of a key change, and names the fence it raised.
+func (fx *fixture) cutKeyChange(t *testing.T) *wire.ComputerCustodyRecovery {
+	t.Helper()
+	path := filepath.Join(fx.state, "config.json")
+	raw, err := os.ReadFile(path)
+	must(t, err)
+	reader := json.NewDecoder(bytes.NewReader(raw))
+	reader.UseNumber()
+	var document map[string]any
+	must(t, reader.Decode(&document))
+	under := func(names ...string) map[string]any {
+		at := document
+		for _, name := range names {
+			at = at[name].(map[string]any)
+		}
+		return at
+	}
+	next := func(object map[string]any, name string) string {
+		count, err := object[name].(json.Number).Int64()
+		must(t, err)
+		object[name] = count + 1
+		return strconv.FormatInt(count+1, 10)
+	}
+	connector := under("connectors", "secureMcp")
+	connector["runtime"], connector["challenge"], connector["attachment"] = nil, nil, nil
+	under("setup", "connect")["outcomeUnknown"] = true
+	fence := &wire.ComputerCustodyRecovery{Generation: next(connector, "generation"), Revision: next(document, "revision")}
+	raw, err = json.MarshalIndent(document, "", "  ")
+	must(t, err)
+	must(t, os.WriteFile(path, raw, 0o600))
+	return fence
+}
+
+// An engine that ends inside a key change leaves the connection fenced. In the
+// next one only a key that names the fence passes, and only once no client is
+// left that may still use the old key.
+func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	until := soon(30 * time.Second)
+	if halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop")); halted.Status != "done" {
+		t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+	}
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	fence := fx.cutKeyChange(t)
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	entered := strings.Repeat("n", 32)
+	enters := func(operation string, named *wire.ComputerCustodyRecovery) string {
+		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", next.ok("computer.connector.connect",
+			wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered, Recovery: named}, operation))
+		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
+	}
+	if got := enters("unnamed", nil); got != "refused credentials CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+		t.Fatal("a key that names no fence:", got)
+	}
+	left := fx.left(t)
+	if got := enters("beside", fence); got != "refused credentials CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("a key beside a client that was left:", got)
+	}
+	must(t, left.Close())
+	if got := enters("named", fence); got != "done complete" {
+		t.Fatal("a key that names the fence:", got)
+	}
+	if len(fx.runs(t)) != 2 || !next.connection().Running {
+		t.Fatalf("the client ran %d times", len(fx.runs(t)))
+	}
+	if got := enters("again", fence); got != "refused credentials CONNECTOR_RECOVERY_STALE" {
+		t.Fatal("the same fence a second time:", got)
+	}
+	next.end(t)
+	gone(t, fx.runs(t)[1])
+	content(t, filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key"), entered)
+	fx.absent(t, entered)
 }
 
 // resumes makes the launch check of the folders as the desktop does and tells

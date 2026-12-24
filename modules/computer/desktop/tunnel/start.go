@@ -135,6 +135,16 @@ func (c Client) Stop() error {
 	return nil
 }
 
+// Left proves that no client of an earlier owner runs. A host nobody named yet
+// proves nothing.
+func (c Client) Left(ctx context.Context) error {
+	owner, err := c.owner()
+	if err != nil {
+		return err
+	}
+	return owner.Left(ctx)
+}
+
 // Closing says that the tunnel is about to be ended, or is not after all.
 func (c Client) Closing(closing bool) {
 	adapter := c.Adapter()
