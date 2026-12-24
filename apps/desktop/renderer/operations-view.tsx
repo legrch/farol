@@ -179,8 +179,9 @@ export function OperationsActivity({
       )}
       {row.outcome === "pending" && (
         <p role="status">
-          Waiting for the result. This entry updates when the operation
-          finishes.
+          {row.inFlight
+            ? "Waiting for the result. This entry updates when the operation finishes."
+            : "No final result is recorded in this entry. Check what the operation did before repeating it."}
         </p>
       )}
       {row.outcome === "unknown" && (

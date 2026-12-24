@@ -988,3 +988,30 @@ it("retains historical shell observations without hiding unknown command outcome
     c.dispose();
   }
 });
+it("promises a later result only for work that is still running", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const show = (row: ActivityEntry) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{ ...c.getSnapshot(), activity: [row] }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  try {
+    await show({ ...entries[2]!, inFlight: true });
+    expect(host.textContent).toContain("Waiting for the result");
+    // A start whose end a crash, a Quit or a lost answer took.
+    await show(entries[2]!);
+    expect(host.textContent).not.toContain("Waiting for the result");
+    expect(host.textContent).toContain("No final result is recorded");
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
