@@ -276,3 +276,49 @@ it.each(["before", "during", "stop"])(
     expect(observe).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
   },
 );
+// A closing process answers a call it did not see the end of. A verification
+// may have been recorded by then, so it is not known; a passive check read
+// nothing.
+const cut = {
+  enterHandler: () => () => {},
+  isStopping: async () => false,
+  onOverdue: (late: () => void) => {
+    setImmediate(late);
+    return () => {};
+  },
+  closing: true,
+};
+const checkId = "00000000-0000-4000-8000-000000000001";
+const challenge = "challenge";
+it.each([
+  ["farol_connector_verify", { challenge, workspaceId: "w" }, "unknown"],
+  ["farol_connector_verify_catalogue", { challenge }, "unknown"],
+  ["computer_connection_status", { checkId }, "unknown"],
+  ["computer_connection_status", {}, "unavailable"],
+])("answers a cut %s %j as %s", async (name, args, status) => {
+  const never = () => new Promise<never>(() => {});
+  const f = await connect({
+    lifecycle: cut,
+    verification: { verify: never, verifyCatalogue: never },
+    connectionStatus: { observe: never },
+  });
+  const result = await f.client.callTool({ name, arguments: args });
+  expect(result.structuredContent).toMatchObject({
+    status,
+    code: "COMPUTER_MCP_STOPPING",
+  });
+});
+it("keeps a verification the closing connection lost unknown", async () => {
+  const lost = async (): Promise<never> => {
+    throw new BridgeError("unknown", "connector_unavailable");
+  };
+  const f = await connect({
+    lifecycle: { ...cut, onOverdue: () => () => {} },
+    verification: { verify: lost, verifyCatalogue: lost },
+  });
+  const result = await f.client.callTool({
+    name: "farol_connector_verify_catalogue",
+    arguments: { challenge },
+  });
+  expect(result.structuredContent).toMatchObject({ status: "unknown" });
+});

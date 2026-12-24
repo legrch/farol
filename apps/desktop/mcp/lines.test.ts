@@ -26,8 +26,20 @@ it.each([
   [`{"jsonrpc":"2.0","id":7,"params":{"a":"${long}"}}\n`, 7],
   [`{"params":{"a":"${long}","id":9},"jsonrpc":"2.0","id":7}\n`, 7],
   [`{"method":"m","params":{"a":"${long}"},"id":"a-7"}\r\n`, "a-7"],
-  // Nested: the request's own id cannot be told.
+  // Spaced as some writers space it.
+  [`{ "jsonrpc": "2.0", "id" : 7 , "params": { "a": "${long}" } }\n`, 7],
+  [
+    `{"params":{"a":["}\\"{",{"id":9}],"b":"${long}"},"id":-7,"jsonrpc":"2.0"}\n`,
+    -7,
+  ],
+  // An id only inside the request's parameters is not the request's.
   [`{"params":{"id":9,"a":"${long}"},"jsonrpc":"2.0"}\n`, undefined],
+  // Ids and lines that are not well formed.
+  [`{"id":007,"params":"${long}"}\n`, undefined],
+  [`{"id":"a\u0001","params":"${long}"}\n`, undefined],
+  [`{"id":{"id":1},"params":"${long}"}\n`, undefined],
+  [`{"id":7,"params":"${long}"\n`, undefined],
+  [`[{"id":7,"params":"${long}"}]\n`, undefined],
 ])("drops a line past the bound and names its id: %#", async (line, id) => {
   const chunks = [line.slice(0, 40), line.slice(40, 90), line.slice(90) + next];
   expect(await passed(chunks)).toEqual({ out: next, ids: [id] });

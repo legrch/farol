@@ -1,3 +1,7 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
   bundleComputerMcp,
@@ -80,6 +84,80 @@ it("answers the calls under way when a Stop closes the process", async () => {
   expect(read).toMatchObject({ status: "unavailable", code });
   expect(written).toMatchObject({ status: "unknown", code });
   await model.ended;
+}, 20_000);
+
+it("answers a read still asking for workspace names when a Stop arrives", async () => {
+  const { engine, model } = await chat(() => "hold");
+  engine.holdLabels(() => engine.stop());
+  expect(await model.call("computer_workspace_read", file)).toMatchObject({
+    status: "refused",
+    code: "COMPUTER_MCP_STOPPING",
+  });
+  await model.ended;
+}, 20_000);
+
+it("writes a large answer out whole to a slow reader before it ends", async () => {
+  const text = "x".repeat(256 * 1024);
+  let asked = () => {};
+  const arrived = new Promise<void>((resolve) => (asked = resolve));
+  const { engine, launch } = await connectorRoot(
+    cleanup,
+    (path, binding, token) =>
+      serveConnector(path, binding, token, methods, (_method, body) => {
+        asked();
+        return {
+          data: {
+            ...body,
+            text,
+            bytes: String(text.length),
+            sha256: createHash("sha256").update(text).digest("hex"),
+          },
+        };
+      }),
+  );
+  // Its own pipes: the SDK's client takes what is written as it comes.
+  const child = spawn(
+    process.execPath,
+    [adapter.bundle, "--launch-contract", launch],
+    { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "ignore"] },
+  );
+  cleanup.push(() => child.kill("SIGKILL"));
+  let out = "";
+  let answered = () => {};
+  const initialized = new Promise<void>((resolve) => (answered = resolve));
+  child.stdout.on("data", (bytes) => {
+    out += String(bytes);
+    if (out.includes("\n")) answered();
+  });
+  const send = (message: object) =>
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+  send({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "slow-reader", version: "1" },
+    },
+  });
+  await initialized;
+  child.stdout.pause();
+  send({ method: "notifications/initialized" });
+  send({
+    id: 2,
+    method: "tools/call",
+    params: { name: "computer_workspace_read", arguments: file },
+  });
+  await arrived;
+  await sleep(200);
+  const closed = once(child, "close");
+  engine.stop();
+  await sleep(300);
+  child.stdout.resume();
+  await closed;
+  const answer = JSON.parse(out.trim().split("\n").at(-1)!);
+  expect(answer.id).toBe(2);
+  expect(answer.result.structuredContent.data.text).toHaveLength(text.length);
 }, 20_000);
 
 it("answers a call whose line is over 10 MiB and serves the next one", async () => {

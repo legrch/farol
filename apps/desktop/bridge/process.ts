@@ -2,7 +2,8 @@ import {
   nativeRefusalReason,
   type NativeRefusalReason,
 } from "../renderer/native-refusal";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {
@@ -516,8 +517,6 @@ export class ConnectorProcessBridge {
       // Once handed to the selected transport, a thrown/refused/malformed reply
       // cannot establish that an effect did not happen. Never resend.
       let code = "invalid_connector_process_response";
-      // Refused before a byte was written, or nothing to write to.
-      let unsent = error instanceof RequestNotSentError;
       // Exception metadata is another untrusted boundary; do not read getters.
       try {
         if (error instanceof BridgeError) {
@@ -528,15 +527,11 @@ export class ConnectorProcessBridge {
             safeCode(descriptor.value)
           )
             code = descriptor.value;
-          unsent ||=
-            code === "connector_unavailable" &&
-            Object.getOwnPropertyDescriptor(error, "state")?.value ===
-              "unavailable";
         }
       } catch {
         code = "invalid_connector_process_response";
       }
-      if (unsent)
+      if (neverWritten(error))
         return failure(kind === "read" ? "unavailable" : "refused", code);
       return failure("unknown", code);
     }

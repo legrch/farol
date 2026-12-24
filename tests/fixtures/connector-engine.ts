@@ -27,6 +27,8 @@ export type ConnectorEngine = Readonly<{
   connections(): number;
   /** A Stop: the waiting read of every member says so. */
   stop(): void;
+  /** From here on no read of the workspace names is answered. */
+  holdLabels(arrived: () => void): void;
   close(): Promise<void>;
 }>;
 
@@ -45,6 +47,7 @@ export async function serveConnector(
   const sockets = new Set<net.Socket>();
   let admitted = 0;
   let stopping = false;
+  let held: (() => void) | undefined;
   const observing = new Set<() => void>();
 
   function serve(socket: net.Socket): void {
@@ -123,7 +126,7 @@ export async function serveConnector(
       }
       if (method.startsWith("computer.member.")) return reply({ data: {} });
       if (method === "operation.log.labels")
-        return reply({ data: { workspaces: [], saved: true } });
+        return held ? held() : reply({ data: { workspaces: [], saved: true } });
       if (method === "operation.log.flush")
         return reply({ data: { saved: true, drained: true } });
       if (method === "operation.log.append") {
@@ -157,6 +160,9 @@ export async function serveConnector(
     stop: () => {
       stopping = true;
       for (const say of [...observing]) say();
+    },
+    holdLabels: (arrived) => {
+      held = arrived;
     },
     close: () =>
       new Promise<void>((resolve) => {

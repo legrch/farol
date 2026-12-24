@@ -142,6 +142,8 @@ export function createGoComputerMcpServer(
     operationId?: string,
     cancelOperationId?: string,
     effect = false,
+    // The call may have recorded something, so one that was cut is not known.
+    changes = effect,
   ): Promise<CallToolResult> => {
     const started = performance.now();
     const origin = options.executionOrigin;
@@ -184,10 +186,13 @@ export function createGoComputerMcpServer(
       metadata.kind.startsWith("coding_")
     )
       metadata.requestId = call.requestId;
+    // Under way from its first wait, so that a closing process answers it.
+    let release = lifecycle?.enterHandler();
     if (
       (metadata.kind === "computer_workspace_read" ||
         metadata.kind === "computer_workspace_diagnostic_read") &&
       !signal.aborted &&
+      release !== null &&
       options.refreshWorkspaceLabels
     ) {
       try {
@@ -223,15 +228,14 @@ export function createGoComputerMcpServer(
         "computer_mcp_aborted_before_dispatch",
         performance.now() - started,
       );
+      release?.();
       return failure("refused", "computer_mcp_aborted_before_dispatch");
     }
-    let release: (() => void) | null | undefined;
     let dispatched = false;
     // Answered by a closing process while the engine still had the call.
     let cut = false;
     let result: CallToolResult;
     try {
-      release = lifecycle?.enterHandler();
       if ((lifecycle && !release) || (await stopping())) {
         result = failure("refused", "COMPUTER_MCP_STOPPING");
       } else if (signal.aborted) {
@@ -250,7 +254,7 @@ export function createGoComputerMcpServer(
           release = undefined;
           void working.then(done, done);
           result = failure(
-            effect ? "unknown" : "unavailable",
+            changes ? "unknown" : "unavailable",
             "COMPUTER_MCP_STOPPING",
           );
         }
@@ -301,7 +305,7 @@ export function createGoComputerMcpServer(
         );
       // A closing process that got no outcome of a read has read nothing.
       if (
-        !effect &&
+        !changes &&
         dispatched &&
         lifecycle?.closing &&
         said()?.status === "unknown" &&
@@ -413,6 +417,10 @@ export function createGoComputerMcpServer(
             context: call.context,
             data: await observeConnectionStatus(observation, exposure, checkId),
           }),
+          undefined,
+          undefined,
+          false,
+          checkId !== undefined,
         ),
     );
   }
@@ -443,6 +451,10 @@ export function createGoComputerMcpServer(
             context: call.context,
             data: await verification.verifyCatalogue(challenge, call.requestId),
           }),
+          undefined,
+          undefined,
+          false,
+          true,
         ),
     );
     server.registerTool(
@@ -475,6 +487,10 @@ export function createGoComputerMcpServer(
               call.requestId,
             ),
           }),
+          undefined,
+          undefined,
+          false,
+          true,
         ),
     );
   }
