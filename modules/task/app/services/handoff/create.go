@@ -58,12 +58,14 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
 		return none, task.ErrInvalid
 	}
-	grant, err := s.enter(ctx, caller)
-	if err != nil {
+	if caller == nil {
+		return none, task.ErrUnavailable
+	}
+	if err := caller(ctx); err != nil {
 		return none, err
 	}
-	// Asked before anything is refused: a stored change is never told as one that
-	// was not, whatever the grant has become since.
+	// The journal is asked before the grant: a stored change is never told as one
+	// that was not, whatever became of the grant since.
 	release, err := s.d.Lifetime.Claim(effect.OperationID, caller)
 	if err != nil {
 		return none, err
@@ -74,7 +76,11 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		return none, task.ErrUnknown // An unreadable journal is never an empty one.
 	}
 	var receipt task.Receipt
+	var grant *capability.HandoffGrant
 	if stored != nil {
+		if grant, err = s.granted(ctx); err != nil {
+			return none, task.ErrUnknown
+		}
 		receipt, err = s.replay(ctx, grant, stored, effect)
 	} else {
 		receipt, grant, err = s.launch(ctx, caller, effect, admit)

@@ -54,7 +54,8 @@ An operation is claimed for one call at a time; a second call meanwhile gets
 this engine run or a later one, and is never sent again. The same ID with another
 project, task or message is `TASK_OPERATION_CONFLICT`. A journal that cannot be
 read answers `TASK_OUTCOME_UNKNOWN`, and so does the repeat of a stored operation
-that cannot be checked or shown because the grant or Codex has changed.
+that cannot be checked or shown because Codex or the grant has changed, or the
+grant is over.
 
 Farol asks the caller and the grant once more right before it writes to Codex. A
 create or a continue that it keeps back there is refused with `TASK_NOT_SENT`: no
