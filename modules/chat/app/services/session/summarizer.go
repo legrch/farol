@@ -224,19 +224,19 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	if dispatched {
 		return s.observe(ctx, original)
 	}
+	// Until the send nothing was typed, so what fails before it leaves the
+	// summary unsent and not refused: a refusal is stored for good.
 	_, stored, err := s.deps.Traces.Summary(record, binding, operation)
 	if err != nil {
-		return blocked(summaryStoreFailed)
+		return unsent(summaryStoreFailed)
 	}
 	_, recorded, err := s.deps.Traces.Attempt(record, binding, operation)
 	if err != nil {
-		return blocked(summaryStoreFailed)
+		return unsent(summaryStoreFailed)
 	}
 	if stored || recorded {
 		return s.observe(ctx, original)
 	}
-	// Until the send nothing was typed, so an ask that got no answer leaves
-	// the summary unsent and not refused.
 	switch refusal, err := s.deps.Pages.Check(ctx, original); {
 	case err != nil:
 		return unsent(summarySourceAbsent)
@@ -252,20 +252,14 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		}
 	}
 	view, found, err := s.deps.Pages.Open(ctx, held.ref)
-	switch {
-	case err != nil:
+	if err != nil || !found {
 		return unsent(summarySourceAbsent)
-	case !found:
-		return blocked(summarySourceAbsent)
 	}
 	s.hold(key, held)
 	prepared := shownURL(view)
 	attempt := session.Attempt{
 		OperationID: operation, Binding: binding, Source: original.Source,
 		SourceBoundary: original.SourceBoundary, Phase: session.Prepared, ConversationURL: text(prepared),
-	}
-	if s.deps.Traces.PutAttempt(record, attempt) != nil {
-		return blocked(summaryStoreFailed)
 	}
 	// withdraw takes back a request of which nothing left.
 	withdraw := func(receipt session.SummaryReceipt) (session.SummaryReceipt, error) {
@@ -279,6 +273,11 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		delete(s.dispatched, key)
 		release()
 		return receipt, nil
+	}
+	// A write that was not proven may have left the record.
+	if s.deps.Traces.PutAttempt(record, attempt) != nil {
+		receipt, _ := unsent(summaryStoreFailed)
+		return withdraw(receipt)
 	}
 	// The raise keeps the caller's context too: it may wait for another raise.
 	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {

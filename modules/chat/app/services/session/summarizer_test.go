@@ -436,14 +436,19 @@ func TestSummaryTurns(t *testing.T) {
 			}
 		},
 		"nothing is sent without a prompt, a page, a record or a fence": func(t *testing.T) {
-			for code, arrange := range map[string]func(*turns){
-				"HOST_CHECKPOINT_INVALID": func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" },
-				summarySourceAbsent:       func(w *turns) { w.pages.gone = true },
-				summaryStoreFailed:        func(w *turns) { w.traces.fail = "put prepared" },
+			for code, arranged := range map[string]struct {
+				outcome session.Outcome
+				arrange func(*turns)
+			}{
+				// Only the check refuses; a page or a record that is not there
+				// now may be there for the next request.
+				"HOST_CHECKPOINT_INVALID": {session.ReceiptBlocked, func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" }},
+				summarySourceAbsent:       {session.ReceiptNotSubmitted, func(w *turns) { w.pages.gone = true }},
+				summaryStoreFailed:        {session.ReceiptNotSubmitted, func(w *turns) { w.traces.fail = "put prepared" }},
 			} {
 				w := newTurns(t, session.RetainedAgent)
-				arrange(w)
-				w.want(w.request(), session.ReceiptBlocked, code, 0, false)
+				arranged.arrange(w)
+				w.want(w.request(), arranged.outcome, code, 0, false)
 				if len(w.traces.attempts) != 0 {
 					t.Fatal(code, w.traces.attempts)
 				}
