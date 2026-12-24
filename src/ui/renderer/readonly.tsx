@@ -129,6 +129,7 @@ function boundPreview(snapshot: WindowSnapshot) {
 }
 function feedback(result: Intent, action: "Prepare" | "Discard"): string {
   if (result.state === "unknown") return UNKNOWN;
+  if (result.cancelled) return "Cancelled.";
   if (result.code === "CHATGPT_PROMPT_TOO_LARGE")
     return "The file and its context exceed the 8192-byte message limit. Choose a smaller text file.";
   if (result.state !== "applied")
