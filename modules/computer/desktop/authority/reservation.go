@@ -28,6 +28,27 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.R
 	return result.Release, capability.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
 }
 
+// HoldSettled takes the reservation and the connector's slot, as a change of
+// the key does, and answers no document. False where a change, a start, an
+// unfinished original stop, a Quit or an update holds them.
+func (r Reservation) HoldSettled(ctx context.Context) (func(), bool) {
+	release, _ := r.ReserveKeyChange(ctx)
+	return release, release != nil
+}
+
+// HoldPublication takes the reservation for a publication the desktop asked for,
+// or answers the code of what refuses it.
+func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
+	if r.Authority == nil {
+		return nil, codeTransition
+	}
+	result, err := r.Authority.ReservePublication(ctx, service.ReservePublicationCommand{})
+	if err != nil {
+		return nil, codeTransition
+	}
+	return result.Release, result.Code
+}
+
 // HoldChange takes the reservation for one change that its own owner makes and
 // stops nothing. False where another holds it.
 func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {

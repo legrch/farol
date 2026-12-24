@@ -8,7 +8,9 @@ import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
 import {
   commandAllowed,
   dependencyFences,
+  recoverableKeyFence,
 } from "../../src/ui/renderer/command-eligibility";
+import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
 import { openAdmission } from "../support/desktop-admission";
@@ -16,7 +18,8 @@ import { deferred } from "./fixture";
 import { buildId, change, mount, readySettings } from "./setup-fixture";
 
 // The Setup form may send its one retry only while main says it holds the
-// recovery for the exact fenced document. These tests pin that the renderer's
+// recovery for the exact fenced document, or while the document shows the bare
+// fence of a key change and nothing else. These tests pin that the renderer's
 // copy of that statement is advisory and narrow: one command, one exact match.
 // Scripted replies only; main still re-validates, which its own tests pin.
 // Failed and refused replies are built by the real commands owner from Go's
@@ -28,7 +31,12 @@ const tunnelId = "synthetic-tunnel";
 
 function document(at: number, fence: boolean, runtime = false) {
   const value = readySettings();
-  if (!runtime) value.connectors.secureMcp.runtime = null;
+  // Go withdraws the challenge with the runtime it was given to.
+  if (!runtime)
+    Object.assign(value.connectors.secureMcp, {
+      runtime: null,
+      challenge: null,
+    });
   else value.connectors.secureMcp.runtime!.connectorGeneration = generation;
   value.connectors.secureMcp.generation = generation;
   value.revision = at;
@@ -63,23 +71,55 @@ const later = `settings:connector.save-and-connect:${"2".repeat(36)}`;
 const match = { generation, revision, tunnelId };
 
 describe("save-and-connect eligibility over a recoverable credential fence", () => {
-  it("refuses with no recovery flag", () => {
+  // Main retains nothing after a relaunch: a new key may still name the fence
+  // the document shows, and Go judges the name.
+  it.each([undefined, null])(
+    "allows only a new key over a fence with recovery flag %s",
+    (flag) => {
+      const current = snapshot(flag);
+      expect(commandAllowed(current, "connector.save-and-connect")).toBe(true);
+      for (const kind of ["connector.start", "connector.configure"] as const)
+        expect(commandAllowed(current, kind), kind).toBe(false);
+    },
+  );
+
+  it.each([
+    [
+      "a pending app check of the same document",
+      (value: ReturnType<typeof document>) => {
+        value.connectors.secureMcp.appVerificationPending = true;
+        value.setup.hosts.outcomeUnknown = true;
+      },
+    ],
+    [
+      "a saved runtime",
+      (value: ReturnType<typeof document>) => {
+        value.connectors.secureMcp.runtime = {
+          state: "ready",
+          connectorGeneration: generation,
+          computerGeneration: 1,
+          runtimeGeneration: "a".repeat(64),
+          buildId,
+          observedAt: "2026-10-02T20:00:00.000Z",
+        };
+      },
+    ],
+  ])("refuses with no recovery flag beside %s", (_name, spoil) => {
+    const value = fenced();
+    spoil(value);
     expect(
-      commandAllowed(snapshot(undefined), "connector.save-and-connect"),
+      commandAllowed(snapshot(null, {}, value), "connector.save-and-connect"),
     ).toBe(false);
-    expect(commandAllowed(snapshot(null), "connector.save-and-connect")).toBe(
-      false,
-    );
   });
 
-  it("allows only save-and-connect when the flag matches generation and revision", () => {
+  it("allows only save-and-connect, and the Stop as always, when the flag matches generation and revision", () => {
     const current = snapshot(match);
     expect(commandAllowed(current, "connector.save-and-connect")).toBe(true);
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
     for (const kind of [
       "connector.configure",
       "connector.start",
       "connector.repair",
-      "connector.stop",
       "connector.discover-client",
       "connector.select-client",
       "connector.check-health",
@@ -92,10 +132,32 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     ["generation", { ...match, generation: generation + 1 }],
     ["revision", { ...match, revision: revision + 1 }],
     ["both", { ...match, generation: generation - 1, revision: revision - 1 }],
-  ])("refuses a stale flag that names another %s", (_name, stale) => {
-    expect(commandAllowed(snapshot(stale), "connector.save-and-connect")).toBe(
-      false,
+  ])("names no stale flag of another %s", (_name, stale) => {
+    expect(recoverableKeyFence(snapshot(stale))).toEqual({
+      generation,
+      revision,
+      tunnelId: null,
+    });
+    expect(recoverableKeyFence(snapshot(match))).toEqual(match);
+  });
+
+  it("points every held step to the key, unless its own result is unknown", () => {
+    const value = fenced();
+    value.setup.journey.dismissed = false;
+    const steps = ["signin", "folders", "connection", "attachment"] as const;
+    for (const step of steps) {
+      const check = setupStepCheck(snapshot(null, {}, value), step);
+      expect(check.state, step).toBe("unknown");
+      expect(check.cause, step).toContain("Enter the key again");
+      expect(check.action, step).toBeNull();
+    }
+    value.setup.chatgpt.outcomeUnknown = true;
+    const signIn = setupStepCheck(snapshot(null, {}, value), "signin");
+    // The step that owns the fence comes first, and there the key is asked for.
+    expect(signIn.cause).toBe(
+      "A connection action could not be confirmed. Open Connect this Mac and refresh its status; do not repeat it.",
     );
+    expect(signIn.action?.kind).toBe("refresh");
   });
 
   it("keeps an uncertain runtime refused even with a matching flag", () => {
@@ -130,7 +192,7 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
         snapshot(null, { [attempt]: failed }),
         "connector.save-and-connect",
       ),
-    ).toBe(false);
+    ).toBe(true);
     // An unrelated uncertain write still fences the retry.
     const other: Intent = {
       id: "settings:general.update:",
@@ -366,7 +428,9 @@ async function setup(
     h.host
       .querySelector<HTMLElement>(".setup-gate-status")!
       .getAttribute("data-result-state");
-  return { ...h, inputs, sent, hintText, gate };
+  const gateText = () =>
+    h.host.querySelector<HTMLElement>(".setup-gate-status")!.textContent;
+  return { ...h, inputs, sent, hintText, gate, gateText };
 }
 
 // The reply the window really receives: the commands owner maps the step Go's
@@ -416,7 +480,7 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     await change(h.inputs()[1]!, key);
     expect(h.button("Connect")!.disabled).toBe(false);
     expect(h.hintText()).toBe(
-      "The last key change for tunnel synthetic-tunnel did not finish saving. Enter the same key for that tunnel again to complete it.",
+      "The last key change for tunnel synthetic-tunnel did not finish saving. Enter that key again to complete it, or connect with a new one.",
     );
   });
 
@@ -430,9 +494,7 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
 
   it("keeps the generic hint when the recovery names no tunnel", async () => {
     const h = await setup(fenced(), { ...match, tunnelId: null });
-    expect(h.hintText()).toBe(
-      "The last key change did not finish saving. Enter the same key again to complete it.",
-    );
+    expect(h.hintText()).toBe("The last key change did not finish.");
   });
 
   it("keeps Connect disabled until a key is entered, even with a stored key", async () => {
@@ -445,18 +507,100 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     expect(h.button("Connect")!.disabled).toBe(true);
   });
 
-  it("keeps Connect disabled and silent for a stale flag", async () => {
-    const h = await setup(fenced(), { ...match, revision: revision + 1 });
-    await change(h.inputs()[1]!, key);
+  it.each([
+    ["no flag", undefined],
+    ["a stale flag", { ...match, revision: revision + 1 }],
+  ])("asks for the key again with %s and names the fence", async (_n, flag) => {
+    const h = await setup(fenced(), flag);
+    expect(h.hintText()).toBe("The last key change did not finish.");
+    expect(h.gateText()).toBe(
+      "Your next stepEnter the key again to connect this Mac.",
+    );
     expect(h.button("Connect")!.disabled).toBe(true);
-    expect(h.hintText()).toBeUndefined();
+    h.reply(async (command) =>
+      command.kind === "connector.save-and-connect"
+        ? setupReply(command, {
+            status: "refused",
+            step: "credentials",
+            code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+            snapshot: ready(fenced()),
+          })
+        : { ok: true, snapshot: h.configuration() },
+    );
+    await change(h.inputs()[1]!, key);
+    await h.click("Connect");
+    expect(h.sent()).toMatchObject([
+      {
+        kind: "connector.save-and-connect",
+        recovery: { generation, revision, tunnelId: null },
+      },
+    ]);
+    // The refusal wrote nothing: the same step is offered again.
+    await change(h.inputs()[1]!, key);
+    expect(h.button("Connect")!.disabled).toBe(false);
   });
 
-  it("keeps Connect disabled and silent with no flag", async () => {
+  it.each([
+    [
+      "CONNECTOR_CREDENTIAL_STORE_FAILED",
+      "Farol could not use the key storage on this Mac.",
+    ],
+    [
+      "CONNECTOR_ALREADY_RUNNING",
+      "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac.",
+    ],
+    ["CONNECTOR_RECOVERY_STALE", "Farol did not take the last key."],
+    // The app's own refusal beside its running Stop or check names no client.
+    [
+      "CONNECTOR_ALREADY_RUNNING",
+      "Farol did not take the last key.",
+      "credential-admission" as const,
+    ],
+  ])("says why a key over the fence was refused: %s, %s", async (...row) => {
+    const [code, why, step = "credentials"] = row;
     const h = await setup(fenced());
+    let reply: "refused" | "unknown" = "refused";
+    h.reply(async (command) =>
+      command.kind === "connector.save-and-connect"
+        ? setupReply(command, {
+            status: reply,
+            step: reply === "refused" ? step : "credentials",
+            code: reply === "refused" ? code : "SETTINGS_WRITE_FAILED",
+            snapshot: ready(fenced()),
+          })
+        : { ok: true, snapshot: h.configuration() },
+    );
     await change(h.inputs()[1]!, key);
-    expect(h.button("Connect")!.disabled).toBe(true);
+    await h.click("Connect");
+    expect(h.gateText()).toBe(
+      `Your next step${why} Enter the key again to connect this Mac.`,
+    );
+    // The owner has not been told of this refusal before.
+    expect(
+      h.host.querySelector(".setup-gate-status")!.getAttribute("role"),
+    ).toBe("alert");
+    // A later key of unknown outcome was not refused.
+    reply = "unknown";
+    await change(h.inputs()[1]!, key);
+    await h.click("Connect");
+    expect(h.gateText()).not.toContain(why);
+  });
+
+  it("keeps Connect disabled and silent beside an unknown runtime", async () => {
+    const value = fenced();
+    value.connectors.secureMcp.runtime = {
+      state: "outcome_unknown",
+      connectorGeneration: generation,
+      computerGeneration: 1,
+      runtimeGeneration: "a".repeat(64),
+      buildId,
+      observedAt: "2026-10-02T20:00:00.000Z",
+    };
+    const h = await setup(value);
+    await change(h.inputs()[1]!, key);
+    expect(h.button("Save and connect")!.disabled).toBe(true);
     expect(h.hintText()).toBeUndefined();
+    expect(h.gateText()).toContain("Refresh status");
   });
 
   // First attempt: the credential owner reports that the completion save
@@ -573,9 +717,11 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
       revision: revision + 3,
     });
     expect(h.c.getSnapshot().credentialRecovery).toBeNull();
-    expect(
-      commandAllowed(h.c.getSnapshot(), "connector.save-and-connect"),
-    ).toBe(false);
+    expect(recoverableKeyFence(h.c.getSnapshot())).toEqual({
+      generation,
+      revision: revision + 4,
+      tunnelId: null,
+    });
   });
 
   it("sends the recovery retry first when the document has no tunnel client", async () => {

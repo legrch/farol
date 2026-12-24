@@ -70,8 +70,9 @@ and it is not independent of the account that published the download. Adoption
 detects a corrupt or partial copy, the wrong version and later drift; it does not
 detect a deliberately tampered download.
 
-The shared slot adopts at startup, before `app.whenReady()` and before any backend
-binary exists, because the immutable-tree contract needs the baseline first. When
+The shared slot adopts in startup admission, after Electron is ready and before
+any backend binary exists, because the immutable-tree contract needs the baseline
+first. When
 the receipt, update receipt, repair evidence and any earlier record are truly
 absent, startup looks up the manifest for the running version, requires it to
 describe the running build, requires the in-process tree digest to equal its

@@ -44,15 +44,25 @@ function harness() {
     connect: vi.fn(),
   };
   const busy = () => false;
-  const desktopAdmission = openAdmission({
-    chatGptReadonlyTask: busy,
-    directChatStart: busy,
-    chatGptAttachmentTask: busy,
-    workspaceEdit: busy,
-    codexAgent: busy,
-    hostCheck: busy,
-    connectorStart: busy,
-  });
+  const hurried = { count: 0 };
+  const desktopAdmission = openAdmission(
+    {
+      chatGptReadonlyTask: busy,
+      directChatStart: busy,
+      chatGptAttachmentTask: busy,
+      workspaceEdit: busy,
+      codexAgent: busy,
+      hostCheck: busy,
+      connectorStart: busy,
+    },
+    undefined,
+    () => {
+      hurried.count += 1;
+      return () => {
+        hurried.count -= 1;
+      };
+    },
+  );
   const inFlight: boolean[] = [];
   const observed: string[] = [];
   let core: ConnectorCommandPorts["connection"] = () => link;
@@ -74,6 +84,7 @@ function harness() {
     link,
     shown,
     desktopAdmission,
+    hurried,
     inFlight,
     observed,
     gone: () => (core = () => null),
@@ -90,6 +101,24 @@ const failure = (result: ProductConfigurationResult) =>
   result.ok ? "done" : result.error;
 
 describe("the owner's connector commands", () => {
+  it("hurries slow effects while a Stop runs, and for nothing else", async () => {
+    const h = harness();
+    // Counted here and judged below: a Stop keeps what its link throws.
+    const during: number[] = [];
+    h.link.start.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      return { status: "refused" };
+    });
+    await h.commands.start(false);
+    h.link.stop.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      throw new Error("lost");
+    });
+    await h.commands.stop().catch(() => undefined);
+    expect(during).toEqual([0, 1]);
+    expect(h.hurried.count).toBe(0);
+  });
+
   it("asks one start, holds the window's admission and tells the runtime", async () => {
     const h = harness();
     h.link.start.mockImplementation(async () => {
@@ -203,6 +232,15 @@ describe("the owner's connector commands", () => {
       expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
     });
 
+    it("settles a start that only waited for an earlier client", async () => {
+      const waited = {
+        status: "unknown",
+        code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      };
+      const { start } = await overtaken(waited, { status: "done" });
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
+    });
+
     // Cancelled before the client was sent, after a record or the session.
     const written = { status: "unknown", code: "CONNECTOR_START_FAILED" };
 
@@ -260,6 +298,15 @@ describe("the owner's connector commands", () => {
     h.link.start.mockResolvedValue({ status: "unknown", code });
     expect(failure(await h.commands.start(false))).toBe(shown);
     expect(h.link.start).toHaveBeenCalledOnce();
+  });
+
+  it("reads a start whose record Go refused as not saved", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+    });
+    expect(failure(await h.commands.start(false))).toBe("SETTINGS_NOT_SAVED");
   });
 
   it("carries the identities of an open whose answer Go lost", async () => {
@@ -327,6 +374,22 @@ describe("save and connect as one command of Go", () => {
     expect(recovered.mock.calls).toEqual([[null]]);
   });
 
+  it.each([
+    ["connection", "SETTINGS_NOT_SAVED_KEY_SAVED"],
+    ["credentials", "SETTINGS_NOT_SAVED"],
+  ])("says what a write refused at %s had saved", async (step, shown) => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("refused", step, { code: "SETTINGS_WRITE_FAILED" }),
+    );
+    const result = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(result)).toBe(shown);
+    expect(result.connectorSetup).toMatchObject({
+      stoppedAt: step,
+      code: shown,
+    });
+  });
+
   it("names the key change it means to settle", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(answered("done", "complete"));
@@ -352,6 +415,12 @@ describe("save and connect as one command of Go", () => {
       ["not-started", "not-started"],
     ],
     [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_STOP_UNFINISHED",
+      ["not-started", "not-started"],
+    ],
+    [
       "unknown",
       "credentials",
       "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
@@ -364,6 +433,12 @@ describe("save and connect as one command of Go", () => {
       ["saved", "not-started"],
     ],
     ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
+    [
+      "refused",
+      "connection",
+      "CONNECTOR_RUNTIME_UNREACHABLE",
+      ["saved", "refused"],
+    ],
     [
       "unknown",
       "connection",

@@ -18,6 +18,7 @@ type Starts interface {
 	State(context.Context, app.StateQuery) (*app.StateResult, error)
 	Halt(context.Context, app.HaltCommand) (*app.HaltResult, error)
 	StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleResult, error)
+	HoldResume(context.Context, app.HoldResumeCommand) (*app.HoldResumeResult, error)
 }
 
 // Connector is the connector as a change of the authority asks about it, over
@@ -76,6 +77,15 @@ func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capa
 	return capability.Halted{Revision: result.Revision, Closure: capability.Closure{Closed: closed.Closed,
 		OperationID: closed.OperationID, Digest: closed.Digest,
 		BackendGeneration: closed.Binding.BackendGeneration, RuntimeID: closed.Binding.RuntimeID}}, nil
+}
+
+// HoldResume keeps Farol's own starts off until it is released.
+func (c Connector) HoldResume(ctx context.Context) func(context.Context) {
+	held, err := c.Starts.HoldResume(ctx, app.HoldResumeCommand{})
+	if err != nil {
+		return func(context.Context) {}
+	}
+	return held.Release
 }
 
 // StopIdle asks the start owner for the lifecycle's Stop of an idle connector.

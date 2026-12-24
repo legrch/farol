@@ -31,6 +31,7 @@ type SearchResponse struct {
 	CallID, WorkspaceID, RelativePath string
 	Matches                           []SearchMatch
 	ResultLimited, ScanLimited        bool
+	Unshown                           Unshown
 }
 
 func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchResponse, error) {
@@ -51,5 +52,5 @@ func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchRe
 	for i, m := range out.Matches {
 		matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
 	}
-	return &SearchResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited}, nil
+	return &SearchResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: Unshown(out.Unshown)}, nil
 }

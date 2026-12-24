@@ -30,6 +30,10 @@ type ProcessObservation struct {
 // pure app constructors do not inspect runtime object identity.
 type ProcessProbe interface {
 	Observe(context.Context, time.Time) (ProcessObservation, error)
+	// Absent reports that the kernel answered "no such process" for the bound
+	// PID just now. It does not depend on an earlier observation having
+	// succeeded; false proves nothing.
+	Absent() bool
 }
 
 // UpdaterProbe observes one process and joins that original observation.

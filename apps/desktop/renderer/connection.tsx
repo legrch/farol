@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
-import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
+import {
+  recoverableKeyFence,
+  STOP_INTENT,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
-import { retainedSetupIntents, useSettingsFeedback } from "./intents";
-import { Command, type PageProps } from "./page";
+import {
+  actionFeedback,
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "./intents";
+import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
 export function Connection(props: PageProps) {
@@ -17,12 +26,11 @@ export function Connection(props: PageProps) {
   if (props.setupStep === "attachment") return <AddToChatGPT {...props} />;
   return <ConnectMac {...props} />;
 }
-// The fence identity a retry names, read at the moment of sending.
+// The fence the key settles, retained by Go or only shown by the settings, read
+// at the moment of sending. Go judges it.
 function recoveryClaim(snapshot: WindowSnapshot) {
-  const recovery = snapshot.credentialRecovery;
-  return recovery && credentialRecoveryMatches(snapshot)
-    ? ({ recovery } as const)
-    : {};
+  const recovery = recoverableKeyFence(snapshot);
+  return recovery ? ({ recovery } as const) : {};
 }
 function ConnectMac({
   settings,
@@ -53,9 +61,7 @@ function ConnectMac({
   useEffect(() => {
     onSetupInputsChange?.(draftChanged);
   }, [draftChanged, onSetupInputsChange]);
-  const recovering = credentialRecoveryMatches(snapshot)
-    ? (snapshot.credentialRecovery ?? null)
-    : null;
+  const recovering = recoverableKeyFence(snapshot);
   const connected = setupStepCheck(
     snapshot,
     "connection",
@@ -64,6 +70,8 @@ function ConnectMac({
   ).allowed;
   const starting =
     pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
+  // A Stop nobody confirmed stays offered, whatever the saved runtime says.
+  const stopUnconfirmed = unconfirmedStop(snapshot.intents[STOP_INTENT]);
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const transportConnected = connectionPresentation(snapshot).connected;
@@ -75,13 +83,20 @@ function ConnectMac({
           runtimeKey: key,
         }).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
+  // A connect under way has cleared the key it was given; nothing is wrong.
+  const invalidField =
+    busy || valid || (tunnelId.length === 0 && key.length === 0)
+      ? null
+      : !ProductConfigurationCommandSchema.safeParse({
+            kind: "connector.configure",
+            tunnelId,
+            runtimeKey: null,
+          }).success
+        ? "tunnel"
+        : "key";
   const fieldError =
-    !valid && (tunnelId.length > 0 || key.length > 0)
-      ? !ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId,
-          runtimeKey: null,
-        }).success
+    invalidField !== null
+      ? invalidField === "tunnel"
         ? "Copy the complete tunnel ID from OpenAI Tunnels, without spaces."
         : key.length === 0
           ? "Paste the key shown when you created it in OpenAI."
@@ -105,13 +120,17 @@ function ConnectMac({
     };
     const secret = key;
     setKey("");
+    // A Stop the owner sends from here on ends the flow before its next step,
+    // so that no start follows it.
+    let stop = facade.getSnapshot().intents[STOP_INTENT];
+    const stopped = () => facade.getSnapshot().intents[STOP_INTENT] !== stop;
     try {
       let current = facade.getSnapshot();
       if (current.configuration?.status !== "ready") return;
       // A recovery retry settles the credential fence first. Discovery is
       // refused over that fence, and the save step does not need the client;
       // the Start step reports a missing one as an ordinary known refusal.
-      const recovering = secret !== "" && credentialRecoveryMatches(current);
+      const recovering = secret !== "" && recoverableKeyFence(current) !== null;
       if (
         !recovering &&
         !current.configuration.settings.connectors.secureMcp.tunnelClient
@@ -124,6 +143,7 @@ function ConnectMac({
         current = facade.getSnapshot();
         if (
           !stillHere() ||
+          stopped() ||
           current.configuration?.status !== "ready" ||
           !current.configuration.settings.connectors.secureMcp.tunnelClient
         )
@@ -131,11 +151,12 @@ function ConnectMac({
       }
       if (secret) {
         if (
-          current.configuration.settings.connectors.secureMcp.runtime !==
-            null &&
-          (await actions.run({ kind: "connector.stop" }))?.state !== "applied"
-        )
-          return;
+          current.configuration.settings.connectors.secureMcp.runtime !== null
+        ) {
+          const own = await actions.run({ kind: "connector.stop" });
+          if (own?.state !== "applied") return;
+          stop = facade.getSnapshot().intents[STOP_INTENT];
+        }
         if (!stillHere()) return;
         const saved = await actions.run({
           kind: "connector.save-and-connect",
@@ -143,8 +164,7 @@ function ConnectMac({
           buildId: current.buildId ?? "",
           tunnelId,
           runtimeKey: secret,
-          // Only a retry under a matching flag names the fence it recovers;
-          // main admits it solely over exactly that retained recovery.
+          // Only a key entered over a standing fence names one.
           ...recoveryClaim(facade.getSnapshot()),
         });
         if (saved?.state !== "applied" || saved.cancelled) return;
@@ -156,7 +176,8 @@ function ConnectMac({
         const started = await actions.run({ kind });
         if (started?.state !== "applied" || started.cancelled) return;
       }
-      if (stillHere()) await actions.run({ kind: "connector.check-health" });
+      if (stillHere() && !stopped())
+        await actions.run({ kind: "connector.check-health" });
     } finally {
       running.current = false;
       setBusy(false);
@@ -164,6 +185,33 @@ function ConnectMac({
   }
   const helperMissing =
     Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
+  const down = engineDown(snapshot.engine);
+  // A key change under way raises the same fence: it is not left yet.
+  const recoveryHint =
+    !connected && !busy && !starting && recovering !== null && !down;
+  const nextHint =
+    !connected && !failed && !helperMissing && !busy && !recovering && !down;
+  const allowed = actions.allowed("connector.save-and-connect");
+  // What holds Connect, said once: the first that applies, and only by an id
+  // that is on the page. The gate's cause stands where nothing closer does.
+  const pause = allowed ? null : actions.computerPauseReason;
+  const reason = busy
+    ? undefined
+    : fieldError
+      ? "connection-field-error"
+      : down
+        ? "engine-notice"
+        : recoveryHint && key.length === 0
+          ? "connection-recovery"
+          : !allowed
+            ? pause
+              ? "connection-blocked"
+              : "setup-gate-cause"
+            : valid
+              ? undefined
+              : nextHint
+                ? "connection-next"
+                : "setup-gate-cause";
   return (
     <>
       <section aria-label="Create a tunnel and a key">
@@ -209,6 +257,10 @@ function ConnectMac({
             }}
             required
             disabled={busy}
+            aria-invalid={invalidField === "tunnel" || undefined}
+            aria-describedby={
+              invalidField === "tunnel" ? "connection-field-error" : undefined
+            }
           />
         </label>
         <label className="setting-row">
@@ -231,7 +283,12 @@ function ConnectMac({
               );
             }}
             disabled={busy}
-            aria-describedby="connection-key-hint"
+            aria-invalid={invalidField === "key" || undefined}
+            aria-describedby={
+              invalidField === "key"
+                ? "connection-key-hint connection-field-error"
+                : "connection-key-hint"
+            }
           />
         </label>
         <p className="description connection-key-hint" id="connection-key-hint">
@@ -239,24 +296,29 @@ function ConnectMac({
             ? "Key saved on this Mac. Paste a new key only to replace it."
             : "Your key is saved privately on this Mac."}
         </p>
-        {!connected && recovering && (
-          <p className="description connection-recovery-hint" role="status">
+        {recoveryHint && recovering && (
+          <p
+            className="description connection-recovery-hint"
+            id="connection-recovery"
+            role="status"
+          >
             {recovering.tunnelId === null
-              ? "The last key change did not finish saving. Enter the same key again to complete it."
-              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
+              ? "The last key change did not finish."
+              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter that key again to complete it, or connect with a new one.`}
           </p>
         )}
         <div className="connection-actions">
           {!connected && (
             <button
               className="primary"
+              aria-describedby={reason}
               disabled={
                 busy ||
                 connected ||
                 !valid ||
                 // The retry is the key's own: nothing else can complete it.
                 (recovering !== null && key.length === 0) ||
-                !actions.allowed("connector.save-and-connect")
+                !allowed
               }
             >
               {busy
@@ -278,12 +340,12 @@ function ConnectMac({
               {transportConnected ? "✓ Connected" : "Connection saved"}
             </span>
           )}
-          {(starting || connector.runtime !== null) && (
+          {(starting || connector.runtime !== null || stopUnconfirmed) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
-              disabled={busy && !starting}
               admit={(current) =>
+                unconfirmedStop(current.intents[STOP_INTENT]) ||
                 pendingStarts(current, retainedSetupIntents(facade, current))
                   .length > 0 ||
                 (current.configuration?.status === "ready" &&
@@ -297,13 +359,18 @@ function ConnectMac({
         </div>
       </form>
       {fieldError && (
-        <p className="description" role="status">
+        <p className="description" id="connection-field-error" role="status">
           {fieldError}
         </p>
       )}
 
-      {!connected && !failed && !helperMissing && !busy && (
-        <p className="description">
+      {reason === "connection-blocked" && (
+        <p className="description" id="connection-blocked">
+          {pause}
+        </p>
+      )}
+      {nextHint && (
+        <p className="description" id="connection-next">
           Enter your tunnel ID and key, then connect.
         </p>
       )}
@@ -311,7 +378,19 @@ function ConnectMac({
   );
 }
 function SignInStep({ snapshot, facade, actions }: PageProps) {
+  const opened = snapshot.intents["settings:chatgpt.open-browser:"];
   const signIn = signInPresentation(snapshot);
+  const order = (id: string) => snapshot.setupCheckOrder?.[id] ?? 0;
+  const later = snapshot.intents["settings:chatgpt.open-sign-in:"];
+  // An opening refused is old news once ChatGPT was reached since.
+  const refused =
+    opened?.state === "refused" &&
+    !opened.cancelled &&
+    !signIn.signedIn &&
+    !signIn.pending &&
+    !(later?.state === "applied" && order(later.id) > order(opened.id))
+      ? opened
+      : null;
   const verified = setupStepCheck(
     snapshot,
     "signin",
@@ -320,7 +399,7 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
   ).allowed;
   return (
     <section aria-label="ChatGPT sign-in">
-      {verified ? null : (
+      {verified || engineDown(snapshot.engine) ? null : (
         <>
           <p className="description">
             {signIn.pending
@@ -346,6 +425,16 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
                 ? "Open ChatGPT"
                 : "Sign in"}
           </Command>
+          {/* The step's gate reads checks and sign-ins, not this opening. */}
+          {refused && (
+            <GateNotice
+              facade={facade}
+              failures={[`${refused.id}#${order(refused.id)}`]}
+              className="description"
+            >
+              {actionFeedback(refused)}
+            </GateNotice>
+          )}
         </>
       )}
     </section>

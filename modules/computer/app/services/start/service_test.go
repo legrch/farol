@@ -1,6 +1,7 @@
 package start
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,8 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// entry is where the app now has what the client runs, /entry where empty.
+	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -79,6 +82,35 @@ type world struct {
 	orders     []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
+	// mark is the held resume as it is kept on disk.
+	mark bool
+}
+
+func (w *world) HoldResume(context.Context) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.answers["mark"] != "" {
+		return false, errors.New("synthetic")
+	}
+	made := !w.mark
+	w.mark = true
+	return made, nil
+}
+
+func (w *world) ReleaseResume(context.Context) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.mark = false
+	return nil
+}
+
+func (w *world) ResumeHeld(context.Context) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.answers["read-mark"] != "" {
+		return false, errors.New("synthetic")
+	}
+	return w.mark, nil
 }
 
 func newWorld(t *testing.T, name string) (*world, *Service) {
@@ -144,11 +176,19 @@ func (w *world) call(event string) string {
 	return answer
 }
 
+// held is the tunnel owner's word for a client it does not own.
+func held() error {
+	return failure.New(failure.Unknown, client.TunnelEarlierClient)
+}
+
 func (w *world) port(event string) error {
-	if w.call(event) != "" {
-		return errors.New("synthetic")
+	switch w.call(event) {
+	case "":
+		return nil
+	case "held":
+		return held()
 	}
-	return nil
+	return errors.New("synthetic")
 }
 
 func (w *world) calls() []string {
@@ -259,24 +299,14 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 		return journal.StopLedger{}, nil
 	case "restricted":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	case "poisoned":
+		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, errors.New("unreadable")
 	case "released":
 		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
 	}
 	return journal.StopLedger{}, errors.New("unreadable")
 }
 func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
-
-func (w *world) OwnerStopStands(context.Context) (bool, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	switch w.answers["owner-stop"] {
-	case "":
-		return false, nil
-	case "stands":
-		return true, nil
-	}
-	return false, errors.New("unreadable")
-}
 
 func (w *world) revision() capability.StartRevision {
 	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
@@ -406,7 +436,11 @@ func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*
 }
 func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
 func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
-	if answer := c.w.call("configure"); answer != "" {
+	switch answer := c.w.call("configure"); answer {
+	case "":
+	case "refused":
+		return failure.New(failure.Refused, string(connector.RefusedConfigure))
+	default:
 		return errors.New(answer)
 	}
 	// The owner prepares before it asks its last question, and writes after it.
@@ -445,11 +479,18 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 			select {
 			case <-bound:
 				c.w.call("waited-out")
-				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+				return nil, held()
 			case <-time.After(time.Millisecond):
 			}
 		}
 		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+	}
+	// The owner reads again what the client runs from, after its wait.
+	if start.Recheck != nil && start.Recheck(ctx) != nil {
+		if start.Wait != nil && start.Wait(ctx) != nil {
+			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+		}
+		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
@@ -459,6 +500,9 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	switch answer {
 	case "lost":
 		return nil, errors.New("no answer")
+	case "held":
+		c.w.running = false
+		return nil, held()
 	case "unknown":
 		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}
@@ -525,7 +569,7 @@ func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
+	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

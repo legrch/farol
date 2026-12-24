@@ -40,12 +40,34 @@ export type FarolModelProviderSelection = Readonly<{
   model: string;
 }>;
 
+// Declared in a provider table, it makes Codex ask for a compaction whose
+// answer Farol can give; without it Codex takes only assistant text. The
+// managed block and the host Farol launches declare the same line.
+export const REMOTE_COMPACTION_CAPABILITY =
+  'capabilities = { remote_compaction = "v2" }';
+
+const FIRST_MEASURED = [0, 177, 4] as const;
+
+// Whether a verified Codex of this version is known to take the capability. An
+// older one may refuse to start over a key it does not know.
+export function takesRemoteCompaction(version: string | undefined): boolean {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/u.exec(version ?? "");
+  if (!parts) return false;
+  for (const [index, floor] of FIRST_MEASURED.entries()) {
+    const part = Number(parts[index + 1]);
+    if (part !== floor) return part > floor;
+  }
+  return true;
+}
+
 export type FarolModelProviderSpec = FarolModelProviderSelection &
   Readonly<{
     displayName: string;
     baseUrl: string;
     wireApi: "responses";
     delivery: FarolModelDelivery;
+    // The selected Codex host is known to take the capability.
+    remoteCompaction?: boolean;
   }>;
 
 export function tomlString(value: string): string {
@@ -67,6 +89,7 @@ export function buildProviderBlockBody(spec: FarolModelProviderSpec): string {
     `request_max_retries = ${String(FAROL_MODEL_HOST_TUNING.requestMaxRetries)}`,
     `stream_max_retries = ${String(FAROL_MODEL_HOST_TUNING.streamMaxRetries)}`,
     `stream_idle_timeout_ms = ${String(FAROL_MODEL_HOST_TUNING.streamIdleTimeoutMs)}`,
+    ...(spec.remoteCompaction ? [REMOTE_COMPACTION_CAPABILITY] : []),
     BLOCK_END_MARKER,
   ].join("\n");
 }

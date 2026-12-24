@@ -81,8 +81,12 @@ type StartLifecycle interface {
 	Prepare(ctx context.Context, digest string, seen StartRevision) error
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
-	// OwnerStopStands reports a Stop of the owner without its saved answer.
-	OwnerStopStands(context.Context) (bool, error)
+	// HoldResume marks, on disk, that Farol connects nothing by itself, and says
+	// whether this call made the mark.
+	HoldResume(context.Context) (made bool, err error)
+	// ReleaseResume removes the mark; ResumeHeld reports one that stands.
+	ReleaseResume(context.Context) error
+	ResumeHeld(context.Context) (bool, error)
 	// BeginStop answers the revision of its Stop.
 	BeginStop(context.Context) (StartRevision, error)
 	WaitForStop(context.Context) error

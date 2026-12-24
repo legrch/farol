@@ -235,7 +235,7 @@ func (s *Store) observe(binding session.Binding, operationID string) (Observatio
 		return none, err
 	}
 	if !found {
-		recorded, err := s.operations(binding)
+		recorded, err := s.operations(binding, false)
 		switch {
 		case err != nil:
 			return none, err

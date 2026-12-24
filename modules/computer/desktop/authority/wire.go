@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	folder "github.com/legrch/farol/modules/computer/app/services/folder"
+	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -226,6 +227,14 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	}
 	c.Commanded(ctx, false)
 	defer c.Commanded(ctx, true)
+	// The change itself is the owner's write: only such a write ends what the
+	// settings hold back after a refused one. A check of a folder also writes
+	// when it fails and before it has succeeded, and the record of a failed
+	// Codex check is a failure too, so neither is such a write.
+	if body.Verify == nil && (body.Change == nil || body.Change.Kind != "codexHostFailure") {
+		apply := read.command.Apply
+		read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
+	}
 	result, err := c.Authority.Change(ctx, read.command)
 	if err != nil {
 		return nil, err
@@ -233,6 +242,9 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	answer := read.answer
 	answer.Status, answer.Code = names[result.Status], optional(result.Code)
 	answer.Stopped, answer.Recorded = result.ConnectorStopped, result.SettingsStopped
+	if result.Unconfirmed {
+		answer.Unconfirmed = &result.Unconfirmed
+	}
 	answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
 	return c.changed(ctx, answer)
 }

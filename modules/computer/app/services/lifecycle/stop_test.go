@@ -441,27 +441,32 @@ func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
 	}
 }
 
-// The mark of the owner's Stop outlives its owner and every halt, preparation
-// and fresh start, and goes only when it is cleared.
-func TestTheOwnersStopStandsUntilItIsCleared(t *testing.T) {
+// The mark that holds the resume outlives its owner and every halt, preparation
+// and fresh start, is made once, and goes only when it is released.
+func TestTheHeldResumeStandsUntilItIsReleased(t *testing.T) {
 	s, _, root := fixture(t)
-	standing := func(s *Service) bool {
+	held := func(s *Service) bool {
 		t.Helper()
-		out, err := s.OwnerStop(ctx, OwnerStopQuery{})
+		out, err := s.ResumeHeld(ctx, ResumeHeldQuery{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out.Standing
+		return out.Held
 	}
-	if standing(s) {
+	release := func(s *Service) {
+		t.Helper()
+		if _, err := s.ReleaseResume(ctx, ReleaseResumeCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if held(s) {
 		t.Fatal("marked before anyone asked")
 	}
-	if _, err := s.ClearOwnerStop(ctx, ClearOwnerStopCommand{}); err != nil {
-		t.Fatal("cleared where nothing was marked:", err)
-	}
-	for range 2 {
-		if _, err := s.MarkOwnerStop(ctx, MarkOwnerStopCommand{}); err != nil {
-			t.Fatal(err)
+	release(s)
+	for _, made := range []bool{true, false} {
+		out, err := s.HoldResume(ctx, HoldResumeCommand{})
+		if err != nil || out.Made != made {
+			t.Fatal("made the mark:", made, out, err)
 		}
 	}
 	stop(t, s)
@@ -472,13 +477,23 @@ func TestTheOwnersStopStandsUntilItIsCleared(t *testing.T) {
 	if err := prepare(next, a); err != nil {
 		t.Fatal(err)
 	}
-	if !standing(next) {
+	if !held(next) {
 		t.Fatal("the mark was lost")
 	}
-	if _, err := next.ClearOwnerStop(ctx, ClearOwnerStopCommand{}); err != nil {
+	release(next)
+	if held(next) || held(s) {
+		t.Fatal("the mark stayed")
+	}
+	// What cannot be read holds, and is removed as a whole one is.
+	mark := filepath.Join(root, domain.Directory, domain.ResumeHeld)
+	if err := os.WriteFile(mark, []byte("foreign\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if standing(next) || standing(s) {
-		t.Fatal("the mark stayed")
+	if _, err := s.ResumeHeld(ctx, ResumeHeldQuery{}); err == nil {
+		t.Fatal("a foreign mark was read")
+	}
+	release(s)
+	if held(s) {
+		t.Fatal("a foreign mark stayed")
 	}
 }

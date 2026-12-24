@@ -56,6 +56,43 @@ baseline before Go starts. The Go artifact and Shell support roots come from
 this owner-private immutable image, satisfying attestation through the child
 lifetime even if the public app pathname is replaced after this trusted startup.
 
+The first installer records its one placement in
+`~/Library/Application Support/io.github.legrch.farol-installer/current.json`:
+`pending` before it, then `completed`, or `refused` when nothing moved. Every
+shared-slot startup reads the record, and a `pending` one refuses the startup
+with `UPDATE_INSTALLER_CUSTODY_UNCONFIRMED`. Startup settles one such state
+itself: a `farol.bootstrap-install/2` record of this profile and of the running
+build, while no installer holds the custody `lock` and the slot's tree is exactly
+the recorded digest. It then writes `completed` under that lock, in the same file
+and schema. Every other pending or unreadable record stays refused. The notice
+names what ends it: moving that folder aside, after which this copy is checked
+against the published releases as a manually placed one is. Both readers take at
+most 4096 bytes, so a record that would pass that size once `completed` stays
+`pending`. A disk with no room for the settled record is its own notice,
+`UPDATE_INSTALLER_RECORD_DISK_FULL`: free space and open Farol again.
+
+The installer command writes over a consistent pending record, of either schema,
+only when it holds the custody lock and sees the slot empty: no installer is then
+left to make that move, and nothing it would have placed is there. So after an
+installer that stopped before the move, or after the owner removes the app, the
+command can be run again. With anything in the slot it refuses as before, and an
+unreadable or inconsistent record is never written over.
+
+Before the move the installer writes the staged tree to the disk, so a power loss
+after it cannot leave the slot with empty files. It writes the tree once before
+the swap's 45 second limit starts, since a copy just made can take most of it,
+and flushes again before the move. That first write has a limit of ten minutes,
+checked between files, and either it or a failed write ends the installation with
+`INSTALL_SWAP_UNAVAILABLE` before anything has moved or been recorded. A profile that a launch created
+is admitted over the empty slot when its `installed-updates` exists and is empty:
+every update, repair and adoption writes there, so none ever ran. That also
+admits a profile with no `farol-state` and so no promotion lease. One entry is
+not evidence: a private `installed-execution` directory, the running app's cache
+of its own image, which a first start on a full disk leaves half copied. Anything
+else in the directory, or an `installed-updates-quarantine-*` beside it, leaves the
+completed-update conditions in force, and a profile that does not meet them is
+refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
+
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before
 Farol can capture the private image. Snapshot authentication covers the resources
@@ -78,7 +115,10 @@ pending operation or closed-repair generation supplies the expected full tree
 digest. A private complete image under `installed-updates/installed-execution/`
 binds the executable and scripts; physical ASAR copying and hashing use
 `original-fs`. Invalid, displaced or incomplete images never fall back to public
-slot code. A target generation can authenticate from its pending operation
+slot code. A copy in progress is `.capture-<pid>-<uuid>` beside the images. One
+that was not published is never used; the next capture removes it once that
+process has ended. A directory that names no process, from an earlier version,
+is left alone. A target generation can authenticate from its pending operation
 before recovery writes its new settled receipt.
 
 For new shared-slot updates the helper verifies the accepted target tree in
@@ -95,6 +135,30 @@ own 600 seconds. Each observation has 180 seconds for reading and hashing, whole
 again after every poll, and the later recheck under the startup lease refuses a
 running helper. If either bound runs out the app does not start and says so in a
 native notice (`UPDATE_RELAUNCH_TIMEOUT`).
+
+While this lasts, up to the helper's 600 seconds and then 180 for measuring and
+the recheck under the startup lease, the reopened app has no main window. The
+"Farol is starting" splash is its first window: it opens as soon as Electron is
+ready, before the startup lease is asked for, stays through admission and
+closes when the main window is shown. A second copy of the same build is told
+after 5 seconds that Farol is still starting, and exits without a notice; the
+window opens in the running one when it can. A copy that hears nothing for 10
+seconds asks for the instance lock again and looks at the startup lease: it
+says that Farol is already running only if the lock is still taken and the
+lease is free. A copy of another build is answered at once: its notice says
+that a different version of Farol is running and must be quit first, unless the
+running one is quitting or being updated. A launch that finds the startup lease
+held by an update or by maintenance is still refused without a notice, because
+it must leave at once. No notice is shown to a background-only, hidden or
+non-interactive launch, or by Dev.
+
+Either second-copy notice is modal and keeps its process alive until it is
+dismissed. It does not stand in the way of an update: every launch a helper or
+the installer makes passes `-n`, so it starts a new process, and the copy showing
+the notice holds no instance lock. A startup refused beside an update is the
+first instance and holds that lock, which is why it shows no notice. It does show
+the splash, from its launch until it is refused, because whether it is refused is
+known only once the lease has been asked for.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
@@ -264,10 +328,11 @@ manifest comes from the same account and channel that served the download.
 
 A recipient who drags Farol into `/Applications/Farol.app` has no promotion
 receipt, so the ordinary shared-slot startup (`observeSharedSlotStartup`, run
-before `app.whenReady()` and before any backend binary is spawned) used to find no
-accepted baseline and exit with `DESKTOP_STARTUP_FAILED`, showing the user nothing.
-AttestedCore's immutable-tree contract needs the baseline before the private
-resource image is captured, so this slot adopts at startup, not at the first check.
+in admission, after Electron is ready and before any backend binary is spawned)
+used to find no accepted baseline and exit with `DESKTOP_STARTUP_FAILED`,
+showing the user nothing. AttestedCore's immutable-tree contract needs the
+baseline before the private resource image is captured, so this slot adopts at
+startup, not at the first check.
 
 Ordinary startup enters adoption inside the final branch that reads
 `/Applications/Farol.app.receipt.json`, after the `ready.json`, `last-update.json`
@@ -326,12 +391,23 @@ failure is logged and does not change the independently verified OTA outcome.
    another writer published meanwhile must describe this build, else startup
    fails. A failed write is the closed failure `UPDATE_ADOPTION_RECORD_UNWRITTEN`.
 
-Any failure writes nothing. The four user-actionable failures (network, release not
-found, tree mismatch, release mismatch) are also shown in a native error box, since
-the process has no window yet, then the process exits 1; there is no retry loop.
-The box is modal, so a non-interactive launch (`FAROL_E2E=1`, a set `CI`,
-or `FAROL_NONINTERACTIVE=1`) gets no box and exits at once, with the same
-stderr report.
+Any failure writes nothing. Every startup failure is shown natively with its
+code, since the process has no main window yet, then the process exits 1; there
+is no retry loop. Admission runs after Electron is ready, so its failure is a
+message box that does not hold the process: a second launch is still answered,
+and the exit follows its dismissal. On macOS the splash closes before the box
+opens. Only a failure before Electron is ready is the modal error box. These four (network, release not found, tree mismatch,
+release mismatch) and a few others have their own words; any other code gets a
+general text, and the developer's remedy stays on stderr. A window that fails to
+open after startup is said the same way, with its code, and Farol keeps running. A launch beside a running
+update (`STARTUP_PROMOTION_BUSY`, `UPDATE_HELPER_EXIT_UNCONFIRMED`) shows nothing
+and leaves at once, so that it does not stand in the way of the new version. A
+second launch of the app says why it left, as described above, unless the running
+one answered `reopen-failed`.
+Either waits for a person, so a non-interactive launch (`FAROL_E2E=1`, a set
+`CI`, `FAROL_NONINTERACTIVE=1`, `--owner-background-only` or
+`--preview-window-mode=hidden`) gets none and exits at once, with the same stderr
+report.
 Once the app is running, the shared-slot updater accepts the same valid record in
 `readAcceptedSource()` and reports no `UPDATE_SOURCE_IDENTITY_UNCONFIRMED`.
 
@@ -505,6 +581,35 @@ proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
 configuration preservation or rollback on the owner's live installation. Those
 require separate release/update receipts from the accepted packaged candidate.
 
+## Why a check or a download stopped
+
+A check or a download that ends without a result to recover says its cause and
+one next step. Nothing was installed by it.
+
+| Code                        | Cause                                               |
+| --------------------------- | --------------------------------------------------- |
+| `UPDATE_NETWORK_FAILURE`    | GitHub could not be reached or answered an error    |
+| `UPDATE_INTERRUPTED`        | the connection stopped before everything arrived    |
+| `UPDATE_DOWNLOAD_TIMED_OUT` | the download passed its 15 minute limit             |
+| `UPDATE_RATE_LIMITED`       | GitHub's 429, or its 403, limit                     |
+| `UPDATE_RELEASE_WITHDRAWN`  | 404 for a release file the catalogue named          |
+| `UPDATE_CHECKSUM_MISMATCH`  | the bytes differ from the manifest; removed         |
+| `UPDATE_DISK_FULL`          | no room in the transfer, extraction or saved record |
+| `UPDATE_STAGE_UNAVAILABLE`  | this Mac's update folder or a record in it failed   |
+
+The limit's end comes from `Retry-After`, or `X-RateLimit-Reset` when nothing
+remains; without either it is one minute, and never more than one hour. The
+updater asks GitHub nothing before it, for an explicit check too. It is held in
+memory: a restarted Farol asks again. The extractor reports only that it could
+not read or write and removes what it wrote, so that failure with less free space
+than four times the archive is taken for a full disk.
+
+A ready update that a full disk stops at Restart, in its check or in the copy
+beside the slot, is kept and says `UPDATE_DISK_FULL`; it is checked again after
+Farol is reopened. A startup that a full disk stops shows the full-disk notice
+(`DESKTOP_DISK_FULL`), also when it was recording the adopted copy. The window says that Farol installs a
+ready update by itself only while the updater's timer will.
+
 ## Prepared external transition
 
 `tooling/supervised-update.mjs` is an external owner-transition entry, composed
@@ -526,7 +631,10 @@ identity and readback checks. A capacity estimate precedes copying; it reserves
 no disk space. The private `preservation.json` identifies the source build,
 closed lifetime and pair digests without an entry inventory or profile contents.
 Receipt presence alone proves neither completed capture nor permission to restore.
-Partial copies and uncertain writes stay retained. ACLs, extended attributes,
+Partial copies and uncertain writes stay retained. The copy holds the profile's
+connector key and model token on purpose, since a restored profile needs them:
+nothing changes it later, and a key replaced since then has to be revoked at
+OpenAI. ACLs, extended attributes,
 timestamps and real installed-profile recovery are not qualified by these tests.
 
 The existing updater imports the selected archive, retains its ready intent and

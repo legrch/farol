@@ -28,7 +28,7 @@ var (
 	errAlreadyRunning    = failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING")
 	// A client this process does not own holds the lock: nothing is run, and
 	// whether that client ever ends is not known.
-	errClientHeld = failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+	errClientHeld = failure.New(failure.Unknown, client.TunnelEarlierClient)
 )
 
 var digestText = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -137,7 +137,11 @@ func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.Tunn
 	}
 	// What the client runs from is checked after that wait, right before the
 	// spawn.
-	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
+	if !admitted(ctx, start.Recheck) {
+		// A read that the start's withdrawal ended says nothing of the resources.
+		if !admitted(ctx, start.Wait) {
+			return nil, nil, errWithdrawn
+		}
 		return attempt, nil, nil
 	}
 	if err := verifyExecutable(start.Executable); err != nil {

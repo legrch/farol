@@ -562,11 +562,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File name is not one lowercase word: saved-chat-page-scripts"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File name is not one lowercase word: surface-layout"
     },
@@ -654,11 +649,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File name is not one lowercase word: authority-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File name is not one lowercase word: readonly-contract-handler"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1067,11 +1057,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-page-scripts.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File with behavior has no co-located test: surface-layout.test.ts"
     },
@@ -1132,11 +1117,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/turn.ts",
-      "detail": "File with behavior has no co-located test: turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
       "detail": "File with behavior has no co-located test: sha256-handoff-request-digester.test.ts"
     },
@@ -1154,11 +1134,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File with behavior has no co-located test: readonly-contract-handler.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

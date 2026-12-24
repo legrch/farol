@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -39,20 +40,24 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
-	// The first write of the owner's Stop: until its answer is saved, Farol
-	// starts nothing by itself, whatever becomes of this core. Ending a connector
-	// is never held back, so the Stop goes on where the mark cannot be written.
-	s.marking.lock()
-	if command.By == Owner {
-		_ = s.deps.Marks.MarkOwnerStop(kept)
-	}
+	// What a start of Farol's own left to settle, this Stop speaks for.
+	s.deps.Starts.Waited()
 	s.mu.lock()
-	s.stops++
 	s.stopping++
 	s.withdraw()
+	// This Stop speaks for itself, whatever an earlier answer still owed; only
+	// what the owner's Stop is owed stays his under an update's and Quit's.
+	owners := command.By == Owner || s.owed != nil && s.owed.owner
+	s.owed = nil
 	s.mu.unlock()
-	s.marking.unlock()
 	s.move()
+	// The owner's Disconnect is marked before anything ends: until the settings
+	// say it, nothing of Farol's own connects, whatever becomes of this core.
+	// Ending a connector is never held back by the mark.
+	release := func(context.Context) {}
+	if command.By == Owner {
+		release = s.deps.Starts.HoldResume(kept)
+	}
 	defer func() {
 		s.mu.lock()
 		s.stopping--
@@ -72,11 +77,24 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
 	result := &StopResult{Outcome: answered(halted)}
-	if halted.Status != Done || command.By == Quit {
+	if command.By != Quit {
+		s.mu.lock()
+		switch {
+		case halted.Code == client.TunnelEarlierClient, halted.Status != Done && command.By == Update && owners:
+			s.owe(owners, halted.Begun)
+		case halted.Status == Done:
+			// A confirmed halt asked the lock: a client waited for before is gone.
+			s.earlierClosed = s.waited
+		}
+		s.mu.unlock()
+	}
+	// Quit records only the owner's Stop that was still owed: its own halt has
+	// now found the client gone.
+	if halted.Status != Done || command.By == Quit && !owners {
 		return result, nil
 	}
 	purpose := connector.StopRequested
-	if command.By == Update {
+	if !owners {
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -97,16 +115,13 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
 		return result, nil
 	}
-	// Saved: the owner has his answer.
-	if command.By == Owner {
-		_ = s.deps.Marks.ClearOwnerStop(kept)
-	}
+	// Saved: the settings say what the owner took back.
+	release(kept)
 	if command.By == Update {
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
-		return result, nil
 	}
-	if s.deps.Receipts.Clear(kept) != nil {
+	if owners && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil

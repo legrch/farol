@@ -3,7 +3,8 @@
 // tests/integration/connector-start-cases.test.ts: every command must answer the
 // same code, send and record in the same order and leave the same settings
 // bytes. The settings owner and its file are the real ones; every other port is
-// scripted by the row.
+// scripted by the row. One row was since edited by hand: the owner's start over
+// an original stop is answered AUTHORITY_STOP_UNFINISHED.
 package start_test
 
 import (
@@ -307,9 +308,9 @@ func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
 	return d.note("unconfirmed", "") == "pending", nil
 }
 
-func (d *desktop) OwnerStopStands(context.Context) (bool, error) { return false, nil }
-func (d *desktop) MarkOwnerStop(context.Context) error           { return nil }
-func (d *desktop) ClearOwnerStop(context.Context) error          { return nil }
+func (d *desktop) HoldResume(context.Context) (bool, error) { return false, nil }
+func (d *desktop) ReleaseResume(context.Context) error      { return nil }
+func (d *desktop) ResumeHeld(context.Context) (bool, error) { return false, nil }
 func (d *desktop) BeginStop(ctx context.Context) (capability.StartRevision, error) {
 	d.stops++
 	revision, _ := d.Revision(ctx)

@@ -71,6 +71,7 @@ func (q quiet) Claim() (func(), bool)       { return q.slot.Claim() }
 func (q quiet) EndChecks()                  { q.slot.EndChecks() }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
+func (quiet) HoldResume(context.Context)                       {}
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil

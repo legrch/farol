@@ -61,6 +61,10 @@ function setup({
   dismissed = false,
   allowed = true,
   testHost = false,
+  testedTunnel = tunnelId,
+  chosenTunnel = tunnelId,
+  earlierClient = undefined as "closing" | undefined,
+  earlier = "unknown" as "unknown" | "refused",
 }: {
   environment?: "preview" | "dev" | "owner-preview";
   tunnelId?: string | null;
@@ -68,15 +72,24 @@ function setup({
   dismissed?: boolean;
   allowed?: boolean;
   testHost?: boolean;
+  testedTunnel?: string | null;
+  chosenTunnel?: string | null;
+  earlierClient?: "closing";
+  earlier?: "unknown" | "refused";
 } = {}) {
   const value = settings();
   value.connectors.secureMcp.tunnelId = tunnelId;
-  if (appName && tunnelId)
+  if (appName && chosenTunnel)
     value.connectors.secureMcp.chatgptApp = {
       name: appName,
-      tunnelId,
+      tunnelId: chosenTunnel,
       connectorGeneration: 1,
     };
+  // A finished Setup left the proof of one tunnel behind.
+  if (dismissed && testedTunnel)
+    Object.assign(value.connectors.secureMcp, {
+      lastVerifiedAttachment: { tunnelId: testedTunnel },
+    });
   value.setup.journey.dismissed = dismissed;
   const snapshot = {
     environment,
@@ -87,8 +100,20 @@ function setup({
     evidence: null,
     activity: [],
     update: { phase: "idle" },
-    intents: {},
-    configuration: { status: "ready", settings: value },
+    intents: earlierClient
+      ? {
+          "settings:connector.stop:": {
+            id: "settings:connector.stop:",
+            state: earlier,
+            code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+          },
+        }
+      : {},
+    configuration: {
+      status: "ready",
+      settings: value,
+      ...(earlierClient ? { earlierClient } : {}),
+    },
   };
   const facade = {
     getSnapshot: () => snapshot,
@@ -163,7 +188,7 @@ describe("AddToChatGPT", () => {
     expect(field(setup({ appName: "Farol Dev" }).host).value).toBe("Farol Dev");
   });
   it("reports an edited name and sends the selection from Save app name", async () => {
-    const { host, run, inputsChanged } = setup();
+    const { host, run, inputsChanged } = setup({ appName: "Farol" });
     expect(button(host, "Save app name")).toBeUndefined();
     await type(field(host), "Farol Dev");
     expect(inputsChanged).toHaveBeenLastCalledWith(true);
@@ -207,6 +232,66 @@ describe("AddToChatGPT", () => {
     expect(field(host).disabled).toBe(true);
     expect(button(testActionHost, "Test in ChatGPT")!.disabled).toBe(true);
   });
+  it.each([
+    ["only the tunnel it replaced was tested", { testedTunnel: "earlier" }],
+    ["the app was chosen for another tunnel", { chosenTunnel: "earlier" }],
+  ])("does not call the app tested when %s", (_case, made) => {
+    const { host } = setup({ dismissed: true, appName: "Farol", ...made });
+    expect(host.textContent).not.toContain("App added and tested");
+    expect(host.textContent).not.toContain("was added and tested");
+  });
+
+  // Go drops the proof when the app is renamed: no mismatch is left to see.
+  it("says an app without a proof is added, with the test as the step", () => {
+    const { host } = setup({
+      dismissed: true,
+      appName: "Farol Next",
+      testedTunnel: null,
+    });
+    expect(host.textContent).not.toContain("tested during setup");
+    expect(host.textContent).not.toContain("App added and tested");
+    expect(host.textContent).toContain("App added");
+    expect(host.textContent).toContain(
+      "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac.",
+    );
+  });
+
+  // F6. A prefilled name is not a saved choice.
+  it("offers to save the app name while no app is chosen", () => {
+    const { host } = setup({ appName: null });
+    expect(
+      [...host.querySelectorAll("button")].map((b) => b.textContent),
+    ).toContain("Save app name");
+  });
+  it("says why it waits while an earlier connection closes", () => {
+    const { host } = setup({ appName: "Farol", earlierClient: "closing" });
+    const status = host.querySelector(".setup-gate-status")!;
+    expect(status.querySelector("strong")!.textContent).toBe(
+      "Previous connection",
+    );
+    expect(status.querySelector("p")!.textContent).toBe(
+      "The previous connection is still closing. Farol checks again by itself.",
+    );
+    expect(host.querySelector("#setup-test-blocked")!.textContent).toBe(
+      "A connection test can run once this Mac is connected again.",
+    );
+  });
+
+  // A saved and tested app is not shown as passing over that wait.
+  it("marks the wait as the gate's own result, not the saved one", () => {
+    const { host } = setup({
+      dismissed: true,
+      appName: "Farol",
+      earlierClient: "closing",
+      earlier: "refused",
+    });
+    const status = host.querySelector(".setup-gate-status")!;
+    expect(status.querySelector("strong")!.textContent).toBe(
+      "Previous connection",
+    );
+    expect(status.getAttribute("data-result-state")).not.toBe("success");
+  });
+
   it("shows the saved-setup headings once Setup is completed", () => {
     const { host } = setup({ dismissed: true, appName: "Farol" });
     expect([...host.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([

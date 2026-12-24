@@ -26,7 +26,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge"}
+		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready", "challenge"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -74,50 +74,22 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 // that he is connected; a write that fails changes nothing about the refusal.
 func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 	const state = "connectors.secureMcp.runtime.state"
-	for name, left := range map[string]struct{ question, answer, write string }{
-		"a released Stop":                     {"original-stop", "released", ""},
-		"a write that fails":                  {"original-stop", "released", "fail"},
-		"the owner's Stop without its answer": {"owner-stop", "stands", ""},
-	} {
+	for name, failing := range map[string]string{"written": "", "a write that fails": "fail"} {
 		w, first := newWorld(t, "stopped")
 		if outcome := run(t, first, StartCommand{}); outcome.Status != Done || w.document.Text(state) != "ready" {
 			t.Fatal(name, "nothing was saved as running:", outcome.Status, outcome.Code)
 		}
-		// The next lifetime: nothing runs, and a Stop of the last one is left.
+		// The next lifetime: nothing runs, and a Stop of the last one is released.
 		w.running, w.opened = false, nil
-		w.answers[left.question], w.answers["stopped"] = left.answer, left.write
+		w.answers["original-stop"], w.answers["stopped"] = "released", failing
 		outcome := run(t, w.service(), StartCommand{Resume: true, Repair: true})
 		want := ""
-		if left.write != "" {
+		if failing != "" {
 			want = "ready"
 		}
 		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
 			len(w.opened) != 0 || w.document.Text(state) != want {
 			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
-		}
-	}
-}
-
-// While the owner's own Stop has no saved answer, or that cannot be read, Farol
-// starts nothing by itself; the owner does.
-func TestFarolStartsNothingOverAnOwnersStopWithoutItsAnswer(t *testing.T) {
-	for _, mark := range []string{"stands", "unreadable"} {
-		w, s := newWorld(t, "stopped")
-		w.answers["owner-stop"] = mark
-		outcome := run(t, s, StartCommand{Resume: true})
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
-			t.Fatal(mark, outcome.Status, outcome.Code, w.calls())
-		}
-		w, s, original := lost(t)
-		w.answers["owner-stop"] = mark
-		recovered := recovery(t, s, RecoverCommand{Original: original})
-		if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
-			t.Fatal(mark, recovered.Status, recovered.Code, w.calls())
-		}
-		w, s = newWorld(t, "stopped")
-		w.answers["owner-stop"] = mark
-		if outcome = run(t, s, StartCommand{}); outcome.Status != Done {
-			t.Fatal(mark, "the owner's own start:", outcome.Status, outcome.Code)
 		}
 	}
 }
@@ -257,6 +229,22 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	abandon(s)
 	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("open") || w.called("configure") {
 		t.Fatal(outcome.Status, w.calls())
+	}
+}
+
+// What the client runs from is read again after the tunnel's wait: where it
+// cannot be confirmed, or is somewhere else, nothing is spawned.
+func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
+	for name, change := range map[string]func(*world){
+		"changed": func(w *world) { w.answers["resources"] = "fail" },
+		"moved":   func(w *world) { w.entry = "/other" },
+	} {
+		w, s := newWorld(t, "stopped")
+		w.hooks["preparing"] = func() { change(w) }
+		outcome := run(t, s, StartCommand{})
+		if outcome.Status == Done || outcome.Code != string(connector.RefusedUnreachable) || w.called("start") {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
 	}
 }
 
@@ -481,6 +469,18 @@ func TestALostDoctorAnswerIsNotAnUnknownRuntime(t *testing.T) {
 	}
 }
 
+// A step that failed before the client was started leaves no client: the start
+// says so beside its answer, which is unknown after the open.
+func TestAFailedStepBeforeTheClientSaysItIsGone(t *testing.T) {
+	for step, code := range map[string]connector.Refusal{"configure": connector.RefusedConfigure, "doctor": connector.RefusedDoctor} {
+		w, s := newWorld(t, "stopped")
+		w.answers[step] = "refused"
+		if outcome := run(t, s, StartCommand{}); outcome.Status != Unknown || outcome.Code != string(code) || !outcome.Gone {
+			t.Fatal(step, outcome.Status, outcome.Code, outcome.Gone, w.calls())
+		}
+	}
+}
+
 func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 	for _, answer := range []string{"bare", "crossed"} {
 		w, s := newWorld(t, "stopped")
@@ -586,6 +586,116 @@ func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 	for _, status := range []Status{Refused, Unknown} {
 		if end := startEnd(Outcome{Status: status}); end.Code != string(connector.RefusedStart) {
 			t.Fatal(status, end)
+		}
+	}
+}
+
+// held takes a hold of the resume and answers its release.
+func hold(t *testing.T, s *Service) func(context.Context) {
+	t.Helper()
+	got, err := s.HoldResume(context.Background(), HoldResumeCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Release
+}
+
+// What the owner took back and the settings do not say keeps every start but his
+// own off, in this process and the next, until a start of his is done.
+func TestOnlyTheOwnersStartConnectsOverAHeldResume(t *testing.T) {
+	const state = "connectors.secureMcp.runtime.state"
+	for name, row := range map[string]struct {
+		given     func(*world)
+		restarted bool
+	}{
+		"in this process":     {func(*world) {}, false},
+		"after a restart":     {func(*world) {}, true},
+		"without a mark":      {func(w *world) { w.answers["mark"] = "lost" }, false},
+		"a mark that is lost": {func(w *world) { w.answers["read-mark"] = "lost" }, true},
+	} {
+		w, s := newWorld(t, "stopped")
+		if outcome := run(t, s, StartCommand{}); outcome.Status != Done {
+			t.Fatal(name, "nothing was connected:", outcome.Status, outcome.Code)
+		}
+		w.running, w.opened = false, nil
+		row.given(w)
+		hold(t, s)
+		if row.restarted {
+			s = w.service()
+		}
+		outcome := run(t, s, StartCommand{Resume: true, Repair: true})
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+			len(w.opened) != 0 || w.document.Text(state) != "" {
+			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
+		}
+		if outcome = run(t, s, StartCommand{}); outcome.Status != Done || s.resumeHeld() || w.mark {
+			t.Fatal(name, "the owner's own start:", outcome.Status, outcome.Code, s.resumeHeld(), w.mark)
+		}
+	}
+	w, s, original := lost(t)
+	hold(t, s)
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
+	}
+}
+
+// A release removes what its own hold alone put there.
+func TestAHoldIsTakenBackOnlyWhereItStandsAlone(t *testing.T) {
+	ctx := context.Background()
+	w, s := newWorld(t, "stopped")
+	check := func(when string, held, mark bool) {
+		t.Helper()
+		if s.resumeHeld() != held || w.mark != mark {
+			t.Fatal(when, s.resumeHeld(), w.mark)
+		}
+	}
+	hold(t, s)(ctx)
+	check("alone", false, false)
+	first, second := hold(t, s), hold(t, s)
+	first(ctx)
+	check("an earlier one", true, true)
+	second(ctx)
+	check("one that did not make the mark", true, true)
+	s = w.service()
+	hold(t, s)(ctx)
+	check("over a mark from before this process", false, true)
+	w.mark, w.answers["mark"] = false, "lost"
+	release := hold(t, s)
+	check("without a mark", true, false)
+	release(ctx)
+	check("without a mark, taken back", false, false)
+}
+
+// The owner's start ends the holds taken before it, never one taken while it
+// ran.
+func TestAHoldTakenWhileTheOwnersStartRunsStays(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.hooks["start"] = func() { hold(t, s) }
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code)
+	}
+	if !s.resumeHeld() || !w.mark {
+		t.Fatal("the later hold was lost:", s.resumeHeld(), w.mark)
+	}
+}
+
+// Over a pending original stop the owner is told what ends it; a start of
+// Farol's own is told that a change holds.
+func TestAPendingOriginalStopRefusesEveryStart(t *testing.T) {
+	for name, row := range map[string]struct {
+		command StartCommand
+		code    string
+	}{
+		"the owner's": {StartCommand{}, codeStopUnfinished},
+		"a repair":    {StartCommand{Repair: true}, codeStopUnfinished},
+		"of a launch": {StartCommand{Resume: true}, string(connector.RefusedAuthority)},
+	} {
+		w, s := newWorld(t, "stopped")
+		w.foreign()
+		outcome := run(t, s, row.command)
+		if outcome.Status != Refused || outcome.Code != row.code || len(w.opened) != 0 {
+			t.Error(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}
 }

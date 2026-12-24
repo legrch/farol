@@ -13,6 +13,7 @@ import (
 // settle, publish, acknowledge, cancel or retry anything.
 type RetainedObserver struct {
 	result    TerminalResult
+	state     State
 	current   observationGuard
 	workspace ObservationWorkspace
 }
@@ -33,6 +34,15 @@ func NewRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 	// actually retain before consulting any selected authority value methods.
 	result = result.Clone()
 	if !ValidTerminalResult(result) {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	return newRetained(result, ResultState(result), current, workspace, clock)
+}
+
+// newRetained holds a result its caller has proven, with or without its output, to
+// the current READ authority.
+func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+	if current == nil || workspace == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()
@@ -57,7 +67,7 @@ func NewRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 	if err := guard.selected(now); err != nil {
 		return nil, err
 	}
-	return &RetainedObserver{result: result, current: guard, workspace: workspace}, nil
+	return &RetainedObserver{result: result, state: state, current: guard, workspace: workspace}, nil
 }
 
 // Read returns only the existing bounded windows and completion metadata, after
@@ -67,28 +77,43 @@ func (o *RetainedObserver) Read(ctx context.Context, request OutputCommand) (*Ou
 	if o == nil || o.current.current == nil || o.workspace == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
+	if err := o.selects(request); err != nil {
+		return nil, err
+	}
+	window := func(data []byte, offset uint64) []byte {
+		return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
+	}
+	observed := o.result.Observation
+	return o.answer(ctx, request, window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset))
+}
+
+// selects refuses a request that names no part of this result.
+func (o *RetainedObserver) selects(request OutputCommand) error {
 	observed := o.result.Observation
 	if request.Handle == "" || request.Handle != observed.Handle {
-		return nil, fail("PROCESS_HANDLE_MISMATCH", false)
+		return fail("PROCESS_HANDLE_MISMATCH", false)
 	}
 	if request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput ||
 		request.StdoutOffset > observed.StdoutBytes || request.StderrOffset > observed.StderrBytes {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+		return fail("PROCESS_INPUT_INVALID", false)
 	}
+	return nil
+}
+
+// answer discloses one selected window of each stream under the current
+// authority.
+func (o *RetainedObserver) answer(ctx context.Context, request OutputCommand, stdout, stderr []byte) (*OutputResult, error) {
 	var response *OutputResult
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
-		window := func(data []byte, offset uint64) []byte {
-			return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
-		}
-		out := observed
-		out.Stdout, out.Stderr = window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset)
+		out := o.result.Observation
+		out.Stdout, out.Stderr = stdout, stderr
 		out.StdoutOffset, out.StderrOffset = request.StdoutOffset, request.StderrOffset
-		out.StdoutNext, out.StderrNext = request.StdoutOffset+uint64(len(out.Stdout)), request.StderrOffset+uint64(len(out.Stderr))
-		if observed.ExitCode != nil {
-			code := *observed.ExitCode
+		out.StdoutNext, out.StderrNext = request.StdoutOffset+uint64(len(stdout)), request.StderrOffset+uint64(len(stderr))
+		if out.ExitCode != nil {
+			code := *out.ExitCode
 			out.ExitCode = &code
 		}
-		response = &OutputResult{State: ResultState(o.result), Observation: out}
+		response = &OutputResult{State: o.state, Observation: out}
 		return nil
 	})
 	if err != nil {

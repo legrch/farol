@@ -65,6 +65,13 @@ func (c *Continuity) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 // host that kept its confirmation to itself, or a turn after one that was
 // refused before submission. Nothing older or looser is ever chosen.
 func (c *Continuity) unmarked(ctx context.Context, binding session.Binding) (*PrepareResult, error) {
+	c.settle(ctx, binding)
+	// A compaction the host confirmed is finished here too: a turn after it
+	// need not carry its marker. What cannot be finished is judged as it is.
+	if current, found, err := c.deps.Store.Load(ctx, binding); err == nil && found &&
+		current.Binding == binding && confirmedByHost(current) {
+		_ = c.finish(ctx, current, "")
+	}
 	current, found, err := c.deps.Store.Load(ctx, binding)
 	switch {
 	case err != nil:
@@ -77,7 +84,9 @@ func (c *Continuity) unmarked(ctx context.Context, binding session.Binding) (*Pr
 	if code := classified(current); code != "" {
 		return nil, code
 	}
-	if current.Phase != session.Active {
+	// A compaction the host was never heard to take changed nothing it holds:
+	// the thread goes on as it stood.
+	if current.Phase != session.Active && !current.Unconfirmed() {
 		return nil, ReconciliationFailed
 	}
 	if current.LastCheckpointID == nil {
@@ -101,6 +110,7 @@ func (c *Continuity) transported(ctx context.Context, cmd PrepareCommand, bindin
 	if sent.Binding != binding {
 		return nil, ForeignBinding
 	}
+	c.settle(ctx, binding)
 	current, found, err := c.deps.Store.Load(ctx, binding)
 	if err != nil {
 		return nil, ReconciliationFailed
@@ -117,7 +127,7 @@ func (c *Continuity) transported(ctx context.Context, cmd PrepareCommand, bindin
 	// Every later turn of the epoch still carries the compaction in the host's
 	// history. It is admitted, and the context goes with it until one turn has
 	// completed with it.
-	if exact && current.Phase == session.Active && is(current.LastCheckpointID, sent.CheckpointID) &&
+	if exact && (current.Phase == session.Active || current.Unconfirmed()) && is(current.LastCheckpointID, sent.CheckpointID) &&
 		is(current.LastCompletedOperationID, sent.OperationID) {
 		return c.deliverable(checkpoint), nil
 	}

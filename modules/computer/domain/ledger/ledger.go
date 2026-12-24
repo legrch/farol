@@ -110,6 +110,9 @@ type Entry struct {
 	Process *Process
 	// Failed: the record keeps an error.
 	Failed bool
+	// Earlier: the journal held the operation before the record's attempt,
+	// which therefore owns nothing of it.
+	Earlier bool
 	// Edit is the identity of a Settings edit record, nil for every
 	// connector-scoped record.
 	Edit *Edit

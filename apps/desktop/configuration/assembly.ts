@@ -18,6 +18,7 @@ import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
 import { runCodexChatGptHostRoute } from "../provider/route";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
@@ -172,6 +173,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "deepTestAcknowledgements"
       | "deepTestRequests"
       | "readonlyAccountCommands"
+      | "lostChat"
     > & {
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
@@ -184,6 +186,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
       supportWithoutCore: Support["supportWithoutCore"];
+      supportHostFacts: Support["hostFacts"];
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
@@ -325,6 +328,15 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationConnector
   > | null = null;
 
+  const connectorRunning = () =>
+    secureMcpConnectorRuntime()?.isRunning() === true;
+  // From its start on a connector serves the publication it began with. A start
+  // of this window is in flight; one that Go runs by itself is seen.
+  const connectorServing = () =>
+    connectorRunning() ||
+    connectorStartInFlight() !== null ||
+    desktopGoCore()?.connection.seen?.starting === true;
+
   function configurationHost() {
     return (configurationHostCache ??= createConfigurationHost({
       configuration,
@@ -340,7 +352,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       authority: ports.desktopAuthority,
       authorityCommands: ports.authorityCommands,
-      connectorRunning: () => secureMcpConnectorRuntime()?.isRunning() === true,
+      connectorRunning,
       configurationFailure,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
@@ -348,7 +360,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       verifyCodexExecutable: ports.verifyCodexExecutable,
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(operationsStore, probeCodexHost),
       statePaths,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       runRouteBHostCheck,
@@ -406,6 +418,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       operationsStore,
       desktopGoCore,
       supportWithoutCore: ports.supportWithoutCore,
+      hostFacts: ports.supportHostFacts,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,
@@ -467,6 +480,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationChatgptCache ??= createConfigurationChatgpt({
       configuration,
       chatGptRoute: ports.chatGptRoute,
+      connectorServing,
       chatGptE2eOrigin: ports.chatGptE2eOrigin,
       desktopGoCore,
       goChatStartupProfile: ports.goChatStartupProfile,
@@ -547,6 +561,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       goReadonlyConversation: ports.goReadonlyConversation,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       readonlyAccountCommands: ports.readonlyAccountCommands,
+      lostChat: ports.lostChat,
     }));
   }
   let configurationObservedCache: ReturnType<

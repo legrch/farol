@@ -71,3 +71,38 @@ func TestWhatTheEntriesAllow(t *testing.T) {
 		t.Fatal("digest")
 	}
 }
+
+// What a write cut short left counts only where it can admit nobody and hide no
+// living member: a Stop, a revocation, a member's marker.
+func TestWhatStandsCutShort(t *testing.T) {
+	digest, member := strings.Repeat("a", 64), Instance("00000000-0000-4000-8000-000000000001")
+	standing := []string{Stopping, Revoked(digest), member}
+	for _, content := range []string{"", "1", "1\n"} {
+		for _, name := range standing {
+			if !Stands(name, content) {
+				t.Errorf("%s holding %q does not stand", name, content)
+			}
+		}
+		// A preparation admits, and a name that only looks like a member's says nothing.
+		for _, name := range []string{Prepared(digest), Instance("a")} {
+			if Stands(name, content) != (content == Content) {
+				t.Errorf("%s holding %q", name, content)
+			}
+		}
+	}
+	for _, content := range []string{"", "1", "1\n"} {
+		if !Revocable(content) {
+			t.Errorf("a preparation holding %q cannot be revoked", content)
+		}
+	}
+	for _, content := range []string{"2", "\n", "1\n\n", "1 "} {
+		if Revocable(content) {
+			t.Errorf("a preparation holding %q can be revoked", content)
+		}
+		for _, name := range append(standing, Prepared(digest)) {
+			if Stands(name, content) {
+				t.Errorf("%s holding %q stands", name, content)
+			}
+		}
+	}
+}

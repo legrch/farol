@@ -225,7 +225,7 @@ it.each([
 it.each([
   [
     "CHATGPT_COMPOSER_UNAVAILABLE",
-    "Could not send: Farol found no ChatGPT composer to type the ping into. Nothing was sent. Open a chat in the ChatGPT page, then try again.",
+    "Could not send: Farol found no ChatGPT composer to type the message into. Nothing was sent. Open a chat in the ChatGPT page, then try again.",
   ],
   [
     "CHATGPT_UI_UNRECOGNIZED",
@@ -483,6 +483,55 @@ it("retains the selected task when testing from completed Setup", async () => {
       taskId: "selected-task",
     });
   } finally {
+    h.cleanup();
+  }
+});
+
+// A success is about the connection it was made on.
+it.each([
+  "another tunnel",
+  "a reconnected runtime",
+  "a stopped connection",
+  "a changed folder",
+])("drops the Ping success after %s", async (change) => {
+  const h = await setup();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = () =>
+    act(async () => {
+      root.render(
+        createElement(ConnectionTestButton, {
+          facade: h.facade,
+          toolbar: true,
+        }),
+      );
+    });
+  try {
+    await render();
+    await act(async () => {
+      await runFreshConnectionTest(h.facade);
+    });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "ChatGPT reached this Mac.",
+    );
+    const next = structuredClone(h.settings);
+    const connector = next.connectors.secureMcp;
+    if (change === "another tunnel")
+      connector.tunnelId = `tunnel_${"9".repeat(32)}`;
+    if (change === "a reconnected runtime")
+      connector.runtime!.runtimeGeneration = "9".repeat(64);
+    if (change === "a stopped connection") connector.runtime = null;
+    if (change === "a changed folder") next.computer.generation += 1;
+    h.set({
+      ...h.snapshot,
+      configuration: { status: "ready", settings: next },
+    });
+    await render();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
     h.cleanup();
   }
 });

@@ -110,7 +110,10 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
 	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
-		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout})
+		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
+		// An owed publication is made under the reservation, which the owner of
+		// the authority takes once it is composed; before that it is refused.
+		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
@@ -120,7 +123,8 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
+	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(),
+		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) }}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }
@@ -140,8 +144,9 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	}
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting},
-		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
+		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,
+			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
+		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
 	return nil
 }

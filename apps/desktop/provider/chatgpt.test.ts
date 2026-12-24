@@ -10,6 +10,8 @@ import {
   type CodexChatGptConversation,
   type CodexChatGptProviderRuntime,
 } from "./chatgpt";
+import { failure } from "../../../src/pkg/kernel/domain/result";
+import { CodexContextContinuity } from "./continuity";
 import { turnKey, turnTag } from "./identity";
 import { canonicalJson } from "./registry";
 import records from "../../../tests/fixtures/provider-turn-records.json" with { type: "json" };
@@ -143,6 +145,193 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ["answered before it failed", true, "c/a", "second"],
+    ["failed before it was typed", false, "c/a", "first\n\nsecond"],
+    ["answered in a conversation now gone", true, "c/b", "first\n\nsecond"],
+    [
+      "answered before the page lost its address",
+      true,
+      null,
+      "first\n\nsecond",
+    ],
+    ["showed an answer item", "item", "c/a", "second"],
+  ])(
+    "types the message of a turn that %s as often as it must",
+    async (_name, answered, next, expected) => {
+      const prompts: string[] = [];
+      const message = (id: string, text: string) => ({
+        type: "message",
+        role: "user",
+        id,
+        content: [{ type: "input_text", text }],
+      });
+      runtime = await startCodexChatGptProvider({
+        ready: () => true,
+        model: "chatgpt",
+        token: "bounded-request-test-token",
+        owner: localOwner({ journal: memoryJournal() }),
+        conversation: {
+          run: async (input, observer) => {
+            const open = prompts.length === 0 ? "c/a" : next;
+            prompts.push(observer.promptFor?.(open).prompt ?? input.prompt);
+            if (answered === "item") {
+              await observer.onVisibleItem!({
+                sequence: 1,
+                id: "answer-1",
+                channel: "answer",
+                text: "Half",
+              });
+            } else if (answered) {
+              await observer.onTextDelta({
+                sequence: 1,
+                delta: "Half",
+                text: "Half",
+                observedCharacters: 4,
+              });
+            }
+            return {
+              state: answered ? "outcome_unknown" : "failed_before_submit",
+              code: "CHATGPT_TASK_ERROR",
+              outputText: answered ? "Half" : "",
+              observedProvider: "farol",
+              observedModel: "chatgpt",
+              observedMode: null,
+              conversation: "c/a",
+            };
+          },
+        },
+      });
+      const send = async (turn: string, input: unknown[]) => {
+        const body = requestBody("chatgpt");
+        const response = await fetch(`${runtime!.baseUrl}/v1/responses`, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer bounded-request-test-token",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            ...body,
+            input,
+            client_metadata: {
+              ...body.client_metadata,
+              turn_id: turn,
+              root_turn_id: turn,
+            },
+          }),
+        });
+        await response.text();
+      };
+      await send("turn-1", [message("msg_1", "first")]);
+      await send("turn-2", [
+        message("msg_1", "first"),
+        message("msg_2", "second"),
+      ]);
+      expect(prompts).toEqual(["first", expected]);
+    },
+  );
+
+  const compactionPost = async (
+    base: string,
+    headers: Record<string, string>,
+    body: unknown,
+    signal?: AbortSignal,
+  ) =>
+    fetch(`${base}/v1/responses`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer bounded-request-test-token",
+        "content-type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    });
+  const compacting = {
+    "x-codex-turn-metadata": JSON.stringify({
+      thread_id: "thread-route-b",
+      turn_id: "turn-compact-1",
+      request_kind: "compaction",
+      compaction: {
+        implementation: "responses",
+        phase: "standalone_turn",
+        reason: "user_requested",
+        strategy: "memento",
+        trigger: "manual",
+      },
+    }),
+  };
+
+  it.each([
+    ["has read it", true, 422],
+    ["still holds it", false, 503],
+  ])(
+    "takes the next large compaction once the first %s, whatever its client did",
+    async (_name, reads, status) => {
+      let calls = 0;
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => (release = resolve));
+      runtime = await startCodexChatGptProvider({
+        ready: () => true,
+        model: "chatgpt",
+        token: "bounded-request-test-token",
+        owner: localOwner({ journal: memoryJournal() }),
+        conversation: completes,
+        compaction: {
+          compact: async (input) => {
+            calls += 1;
+            if (reads) input.parsed?.();
+            if (calls === 1) await pending;
+            return failure("HOST_COMPACTION_OPAQUE");
+          },
+        },
+      });
+      const client = new AbortController();
+      const large = sized(5 * 1_024 * 1_024);
+      const first = compactionPost(
+        runtime.baseUrl,
+        compacting,
+        large,
+        client.signal,
+      ).catch(() => null);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      // One client stays, the other leaves: only the body decides.
+      if (!reads) {
+        client.abort();
+        await first;
+      }
+      const second = compactionPost(runtime.baseUrl, compacting, large);
+      if (reads) await vi.waitFor(() => expect(calls).toBe(2));
+      expect((await second).status).toBe(status);
+      release();
+    },
+  );
+
+  it("tells the owner of an old block to apply the updated settings", async () => {
+    runtime = await startCodexChatGptProvider({
+      ready: () => true,
+      model: "chatgpt",
+      token: "bounded-request-test-token",
+      owner: localOwner({ journal: memoryJournal() }),
+      conversation: completes,
+      compaction: new CodexContextContinuity({
+        session: {} as never,
+        limits: {} as never,
+      }),
+    });
+    const response = await compactionPost(runtime.baseUrl, compacting, {
+      ...requestBody("chatgpt"),
+      client_metadata: undefined,
+    });
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "HOST_COMPACTION_LOCAL_UNSUPPORTED",
+        message: expect.stringContaining("Apply the updated provider settings"),
+      },
+    });
+  });
+
   it("retains coalesced SSE frames between sequential expectations", async () => {
     const payload = [
       'event: first\ndata: {"type":"first"}\n\n',
@@ -227,15 +416,28 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     );
   });
 
-  it("answers an oversized unary compaction with the same code", async () => {
+  it("reads a compaction past the bound of a turn", async () => {
     const response = await post(
       completes,
       sized(5 * 1_024 * 1_024),
       "responses/compact",
     );
-    expect(response.status).toBe(400);
+    // No context owner is wired here, so reading it is all there is to see.
+    expect(response.status).toBe(501);
+  });
+
+  it("says what to do when a history is past the compaction bound too", async () => {
+    const response = await post(
+      completes,
+      sized(17 * 1_024 * 1_024),
+      "responses/compact",
+    );
+    expect(response.status).toBe(422);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "context_length_exceeded" },
+      error: {
+        code: "FAROL_COMPACTION_HISTORY_TOO_LARGE",
+        message: expect.stringContaining("Start a new thread."),
+      },
     });
   });
 
@@ -1205,7 +1407,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       thread_id: "thread-route-b",
       turn_id: "turn-compact-installed",
       compaction: {
-        implementation: "responses",
+        implementation: "responses_compaction_v2",
         phase: "standalone_turn",
         reason: "user_requested",
         strategy: "memento",
@@ -1216,7 +1418,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     const installedBody = {
       model: "legacy-route/mind",
       stream: true,
-      input: compactionHistory(),
+      input: [...compactionHistory(), { type: "compaction_trigger" }],
       tools: [],
       client_metadata: {
         session_id: "session-route-b",
@@ -1249,7 +1451,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       thread_id: "thread-route-b",
       turn_id: "turn-compact-unsupported",
       compaction: {
-        implementation: "responses",
+        implementation: "responses_compaction_v2",
         phase: "standalone_turn",
         reason: "user_requested",
         strategy: "memento",
@@ -1282,21 +1484,25 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       endpoint: "responses_compact",
       body: unaryBody,
       metadataHeader: compactionMetadata(),
+      parsed: expect.any(Function),
     });
     expect(compact).toHaveBeenNthCalledWith(2, {
       endpoint: "responses",
       body: streamedBody,
       metadataHeader: compactionMetadata(),
+      parsed: expect.any(Function),
     });
     expect(compact).toHaveBeenNthCalledWith(3, {
       endpoint: "responses",
       body: installedBody,
       metadataHeader: undefined,
+      parsed: expect.any(Function),
     });
     expect(compact).toHaveBeenNthCalledWith(4, {
       endpoint: "responses",
       body: unsupportedBody,
       metadataHeader: undefined,
+      parsed: expect.any(Function),
     });
     expect(conversation.run).not.toHaveBeenCalled();
   });

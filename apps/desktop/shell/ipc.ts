@@ -13,11 +13,18 @@ import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
 } from "../../../src/pkg/ipc/shortcuts";
-import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
+import {
+  ShellLayoutSchema,
+  type ShellOverlay,
+  type SurfaceSection,
+} from "../../../src/pkg/ipc/shell";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
+import type { EnginePort } from "../runtime/status";
+import { revisions } from "../operations/revision";
 import type { OperationsStore } from "../operations/store";
+import type { OperationsSnapshot } from "../renderer/operations-contract";
 import { updatesChannels } from "../renderer/updates/contract";
 import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
@@ -79,7 +86,10 @@ export type IpcPorts = Readonly<{
   selectedVisibleTestPlacement: (
     size: typeof UpdatesPanelSize,
   ) => Readonly<{ bounds: Rectangle }>;
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
+  configuration: () => Pick<
+    ProductConfigurationService,
+    "snapshot" | "settled"
+  > | null;
   operationsStore: () => Pick<
     OperationsStore,
     "setWorkspaceLabels" | "snapshot"
@@ -96,6 +106,9 @@ export type IpcPorts = Readonly<{
       | Readonly<{ success: false }>;
   }>;
   bootstrap: () => unknown;
+  engine: EnginePort;
+  /** The ordinary Quit, as the menu asks it. */
+  quit: () => void;
   configureProduct: (value: unknown) => unknown;
   configurationFailure: (error: "SETTINGS_UNAVAILABLE") => unknown;
   readChatHistoryView: typeof readChatHistoryView;
@@ -128,6 +141,7 @@ export type IpcPorts = Readonly<{
     "get"
   >;
   applyRendererLayout: (value: unknown) => void;
+  pageNotice: (request: unknown) => unknown;
 }>;
 
 export function createIpc(ports: IpcPorts) {
@@ -148,6 +162,8 @@ export function createIpc(ports: IpcPorts) {
     desktopGoCore,
     installedUpdateCommandSchema,
     bootstrap,
+    engine,
+    quit,
     configureProduct,
     configurationFailure,
     readChatHistoryView,
@@ -165,6 +181,7 @@ export function createIpc(ports: IpcPorts) {
     chatGptRoute,
     liveTaskRoutes,
     applyRendererLayout,
+    pageNotice,
   } = ports;
 
   function install(): void {
@@ -217,15 +234,19 @@ export function createIpc(ports: IpcPorts) {
       operationsStore().setWorkspaceLabels(
         settings.settings.computer.workspaces,
       );
-    ipcMain.handle(channels.operations, async (event) => {
+    const toldOperations = revisions<OperationsSnapshot>();
+    ipcMain.handle(channels.operations, async (event, known: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { entries: [], corruptLines: 0, writeFailures: 1 };
       const snapshot = await operationsStore().snapshot();
-      return {
-        ...snapshot,
-        connectionChecking:
-          startupConnectionChecking() || connectionAdmissionInProgress(),
-      };
+      return toldOperations(
+        {
+          ...snapshot,
+          connectionChecking:
+            startupConnectionChecking() || connectionAdmissionInProgress(),
+        },
+        known,
+      );
     });
     ipcMain.handle(channels.selfTest, (event, value: unknown) =>
       isTrustedIpcSender(event, window()) &&
@@ -262,11 +283,25 @@ export function createIpc(ports: IpcPorts) {
         }
       },
     );
-    ipcMain.handle(channels.bootstrap, (event) =>
-      isTrustedIpcSender(event, window())
-        ? bootstrap()
-        : { error: "IPC_SENDER_DENIED" },
-    );
+    ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
+      if (!isTrustedIpcSender(event, window()))
+        return { error: "IPC_SENDER_DENIED" };
+      if (settle !== true) return bootstrap();
+      // Read behind every change under way, so that what it shows answers a
+      // write nobody confirmed.
+      return (configuration()?.settled() ?? Promise.resolve(false)).then(
+        (settled) => ({ ...(bootstrap() as object), settled }),
+      );
+    });
+    ipcMain.handle(channels.engine, (event, action: unknown) => {
+      if (!isTrustedIpcSender(event, window())) return { ok: false };
+      if (action === "quit") quit();
+      // Only an engine that was given up on is asked for again.
+      else if (action === "retry" && engine.state() === "stopped")
+        engine.retry();
+      else return { ok: false };
+      return { ok: true };
+    });
     ipcMain.handle(channels.configuration, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? configureProduct(value)
@@ -335,8 +370,22 @@ export function createIpc(ports: IpcPorts) {
         ...route?.navigationHistory(),
       };
     });
+    ipcMain.handle(channels.pageNotice, (event, value: unknown) =>
+      desktopAdmission.closed() || !isTrustedIpcSender(event, window())
+        ? null
+        : pageNotice(value),
+    );
     ipcMain.on(channels.layout, (event, value: unknown) => {
-      if (desktopAdmission.closed() || !isTrustedIpcSender(event, window()))
+      if (!isTrustedIpcSender(event, window())) return;
+      // Once admission is closed the window moves nothing, except that the
+      // page leaves the message of an engine that keeps stopping.
+      if (
+        desktopAdmission.closed() &&
+        !(
+          engine.state() === "stopped" &&
+          ShellLayoutSchema.safeParse(value).data?.setupOpen
+        )
+      )
         return;
       applyRendererLayout(value);
     });

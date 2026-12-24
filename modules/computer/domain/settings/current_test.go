@@ -12,7 +12,7 @@ func TestNothingIsStaleInACurrentDocument(t *testing.T) {
 		t.Fatal("a current record was withdrawn")
 	}
 	for name, step := range map[string]func() (*document.Object, error){
-		"carried":  func() (*document.Object, error) { return carried(d, d) },
+		"carried":  func() (*document.Object, error) { return carried(d, d, false) },
 		"stale":    func() (*document.Object, error) { return stale(d) },
 		"retained": func() (*document.Object, error) { return retained(d, d) },
 	} {
@@ -74,7 +74,7 @@ func TestAnAgentProofFollowsItsEvidence(t *testing.T) {
 func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
 	d := rich(t)
 	marked := d.With("computer.generation", uint64(5)).With("setup.computer.outcomeUnknown", true)
-	next, err := carried(d, marked)
+	next, err := carried(d, marked, false)
 	if err != nil || next.Count("connectors.secureMcp.runtime.computerGeneration") != 5 ||
 		next.Get("connectors.secureMcp.challenge") != nil || next.Get("connectors.secureMcp.attachment") != nil {
 		t.Fatal(err, string(document.Compact(next.At("connectors"))))
@@ -84,7 +84,7 @@ func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
 	}
 	// The owner's own choice does not carry: the runtime is stale and dropped.
 	chosen := marked.With("computer.name", "Desk")
-	if same, err := carried(d, chosen); err != nil || same != chosen {
+	if same, err := carried(d, chosen, false); err != nil || same != chosen {
 		t.Fatal(err)
 	}
 	dropped, err := stale(chosen)
@@ -141,5 +141,33 @@ func TestAMarkThatChangesTheApprovalMovesTheGeneration(t *testing.T) {
 	quiet := d.With("computer.commands", "none")
 	if same, err := Marked(quiet, quiet.With("setup.computer.visited", false)); err != nil || same.Count("computer.generation") != 4 {
 		t.Fatal("an unchanged approval keeps its generation", err)
+	}
+}
+
+// A publication gives Task beside the approval the route, and the verification
+// and the read the route stands on.
+func TestCoversCountsWhatTaskIsGiven(t *testing.T) {
+	d := rich(t)
+	bare := d.With("nativeHosts.taskRoute", nil)
+	// Without commands no verification is Shell's evidence: the approval of
+	// these stays the same.
+	plain := d.With("computer.commands", "none")
+	for name, row := range map[string]struct {
+		a, b *document.Object
+		want bool
+	}{
+		"the same":                {d, d, true},
+		"no route to give":        {d, bare, true},
+		"a route gone":            {bare, d, false},
+		"another route":           {d.With("nativeHosts.taskRoute.projectId", "x"), d, false},
+		"a verification gone":     {plain.With("setup.computer.verified", nil), plain, false},
+		"another folder verified": {plain.With("setup.computer.verified.workspaceId", "x"), plain, false},
+		"a renewed verification":  {plain.With("setup.computer.verified.verifiedAt", "x"), plain, true},
+		"a mark":                  {plain.With("setup.computer.outcomeUnknown", true), plain, false},
+		"unreachable":             {plain.With("setup.computer.reachable", "unknown"), plain, false},
+	} {
+		if got := Covers(row.a, row.b); got != row.want {
+			t.Error(name, got)
+		}
 	}
 }

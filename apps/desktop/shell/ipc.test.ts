@@ -39,6 +39,7 @@ function harness(
     startupConnectionChecking: boolean;
     connectionAdmission: boolean;
     controlData: unknown;
+    engine: "running" | "restarting" | "restarted" | "stopped";
   }> = {},
 ) {
   const registered: Registration[] = [];
@@ -73,11 +74,13 @@ function harness(
     beginDirect: vi.fn(() => true),
     endDirect: vi.fn(),
   };
+  // As the store does: a row that has not changed is the same object.
+  const rows = [{ id: 1 }];
   const operations = {
     setWorkspaceLabels: vi.fn(() => {
       order.push("labels");
     }),
-    snapshot: vi.fn(async () => ({ entries: [{ id: 1 }], corruptLines: 2 })),
+    snapshot: vi.fn(async () => ({ entries: rows, corruptLines: 2 })),
   };
   const calls = {
     runSelfTestCommand: vi.fn(
@@ -94,6 +97,8 @@ function harness(
       async (_core: () => unknown, _value: unknown) => "retired",
     ),
     bootstrap: vi.fn(() => "bootstrap"),
+    retry: vi.fn(),
+    quit: vi.fn(),
     configureProduct: vi.fn((_value: unknown) => "configured"),
     configurationFailure: vi.fn((code: string) => ({ failure: code })),
     runProductTaskCommand: vi.fn((_value: unknown) => "task-run"),
@@ -102,6 +107,7 @@ function harness(
     installApplicationMenu: vi.fn(),
     runContextFixtureControl: vi.fn(async (..._args: unknown[]) => "fixture"),
     applyRendererLayout: vi.fn(),
+    pageNotice: vi.fn((_request: unknown) => null),
     connectionAdmissionInProgress: vi.fn(() => state.connectionAdmission),
     selectedVisibleTestPlacement: vi.fn((_size: unknown) => ({
       bounds: { x: 1, y: 2, width: 3, height: 4 },
@@ -147,7 +153,10 @@ function harness(
     configuration: () =>
       overrides.snapshot === undefined
         ? null
-        : fake({ snapshot: () => overrides.snapshot }),
+        : fake({
+            snapshot: () => overrides.snapshot,
+            settled: async () => true,
+          }),
     operationsStore: () => fake(operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
@@ -160,6 +169,12 @@ function harness(
           : { success: false },
     },
     bootstrap: calls.bootstrap,
+    engine: {
+      state: () => overrides.engine ?? "stopped",
+      restarts: () => 0,
+      retry: calls.retry,
+    },
+    quit: calls.quit,
     configureProduct: calls.configureProduct,
     configurationFailure: calls.configurationFailure,
     readChatHistoryView: calls.readChatHistoryView,
@@ -182,6 +197,7 @@ function harness(
     chatGptRoute: () => fake(chatGptRoute),
     liveTaskRoutes: { get: fake(liveRouteLookup) },
     applyRendererLayout: calls.applyRendererLayout,
+    pageNotice: calls.pageNotice,
   };
   createIpc(ports).install();
   const find = (channel: string): Registration => {
@@ -230,6 +246,7 @@ describe("IPC table registration", () => {
       `handle:${channels.selfTest}`,
       `handle:${channels.installedUpdate}`,
       `handle:${channels.bootstrap}`,
+      `handle:${channels.engine}`,
       `handle:${channels.configuration}`,
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
@@ -237,6 +254,7 @@ describe("IPC table registration", () => {
       `handle:${channels.navigationShortcuts}`,
       `handle:${channels.control}`,
       `handle:${channels.browserHistory}`,
+      `handle:${channels.pageNotice}`,
       `on:${channels.layout}`,
     ]);
   });
@@ -308,6 +326,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.bootstrap,
     },
     {
+      channel: channels.engine,
+      args: ["quit"],
+      answer: { ok: false },
+      untouched: (h) => h.calls.quit,
+    },
+    {
       channel: channels.configuration,
       args: [{}],
       answer: { failure: "SETTINGS_UNAVAILABLE" },
@@ -350,6 +374,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.travelHistory,
     },
     {
+      channel: channels.pageNotice,
+      args: [{ action: "read" }],
+      answer: null,
+      untouched: (h) => h.calls.pageNotice,
+    },
+    {
       channel: channels.layout,
       args: [{}],
       answer: undefined,
@@ -357,7 +387,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the twelve product channels the contract names", () => {
+  it("covers exactly the fourteen product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)
@@ -568,6 +598,27 @@ describe("product channels route to their ports for the owned window", () => {
     ).toMatchObject({ connectionChecking: true });
   });
 
+  it("operations answers from the revision the window names", async () => {
+    const h = harness();
+    const ask = (known: string) =>
+      h.invoke(channels.operations, h.trusted(), known) as Promise<{
+        revision: string;
+      }>;
+    const first = await ask("");
+    expect(first).toMatchObject({ entries: [{ id: 1 }] });
+    expect(await ask(first.revision)).toEqual({
+      unchanged: true,
+      revision: first.revision,
+    });
+    h.state.startupConnectionChecking = true;
+    const next = await ask(first.revision);
+    expect(next.revision).not.toBe(first.revision);
+    expect(next).toMatchObject({
+      entries: [{ id: 1 }],
+      connectionChecking: true,
+    });
+  });
+
   it("selfTest reads the core and the admission when the command runs", async () => {
     const h = harness();
     const main = { id: "m" };
@@ -653,6 +704,20 @@ describe("product channels route to their ports for the owned window", () => {
     expect(h.calls.configureProduct).toHaveBeenCalledWith({ a: 1 });
     expect(h.invoke(channels.task, h.trusted(), { b: 2 })).toBe("task-run");
     expect(h.calls.runProductTaskCommand).toHaveBeenCalledWith({ b: 2 });
+  });
+
+  it("reads behind every change before a settled bootstrap", async () => {
+    const h = harness();
+    h.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    // Without a configuration nothing can have been read.
+    await expect(
+      h.invoke(channels.bootstrap, h.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: false });
+    const attached = harness({ snapshot: {} });
+    attached.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    await expect(
+      attached.invoke(channels.bootstrap, attached.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: true });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {
@@ -838,4 +903,62 @@ describe("layout channel", () => {
     h.invoke(channels.layout, h.trusted(), {});
     expect(h.calls.applyRendererLayout).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["stopped", true, 1],
+    ["stopped", false, 0],
+    ["restarting", true, 0],
+    ["running", true, 0],
+  ] as const)(
+    "once admission is closed, with a %s engine and a page hidden %s, applies %i",
+    (engine, setupOpen, times) => {
+      const h = harness({ engine, closed: true });
+      h.invoke(channels.layout, h.trusted(), {
+        section: "browser",
+        taskId: "",
+        setupOpen,
+        sidebar: "full",
+        overlay: "none",
+      });
+      expect(h.calls.applyRendererLayout).toHaveBeenCalledTimes(times);
+    },
+  );
+});
+
+describe("the engine's two actions", () => {
+  it.each([
+    ["retry", "retry"],
+    ["quit", "quit"],
+  ] as const)("asks the %s port once", async (action, port) => {
+    const h = harness();
+    expect(await h.invoke(channels.engine, h.trusted(), action)).toEqual({
+      ok: true,
+    });
+    expect(h.calls[port]).toHaveBeenCalledTimes(1);
+    expect(h.calls.retry.mock.calls.length).toBe(port === "retry" ? 1 : 0);
+    expect(h.calls.quit.mock.calls.length).toBe(port === "quit" ? 1 : 0);
+  });
+
+  it.each(["running", "restarting", "restarted"] as const)(
+    "asks for no start of an engine that is %s",
+    async (engine) => {
+      const h = harness({ engine });
+      expect(await h.invoke(channels.engine, h.trusted(), "retry")).toEqual({
+        ok: false,
+      });
+      expect(h.calls.retry).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, "start", { action: "retry" }])(
+    "does nothing for %o",
+    async (value) => {
+      const h = harness();
+      expect(await h.invoke(channels.engine, h.trusted(), value)).toEqual({
+        ok: false,
+      });
+      expect(h.calls.retry).not.toHaveBeenCalled();
+      expect(h.calls.quit).not.toHaveBeenCalled();
+    },
+  );
 });

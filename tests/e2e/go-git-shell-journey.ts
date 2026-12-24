@@ -239,20 +239,20 @@ printf 'git-shell-accepted=%s\\n' "$head"
     const observed = result.data as Record<string, unknown>;
     assert.equal(observed.operationId, operationId);
     const page = (value: unknown, offset: number, next: unknown) => {
+      // The command writes text, so the answer carries it as text.
       assert.equal(typeof value, "string");
       assert.equal(typeof next, "string");
       assert.match(next as string, /^(?:0|[1-9][0-9]*)$/u);
-      const bytes = Buffer.from(value as string, "base64");
-      assert.equal(bytes.toString("base64"), value);
+      const text = value as string;
       const end = Number(next);
       assert.ok(Number.isSafeInteger(end) && end <= 4 * 1024 * 1024);
-      assert.equal(end - offset, bytes.length);
-      return { text: bytes.toString("utf8"), end };
+      assert.equal(end - offset, Buffer.byteLength(text, "utf8"));
+      return { text, end };
     };
     assert.equal(observed.stdoutOffset, String(stdoutOffset));
     assert.equal(observed.stderrOffset, String(stderrOffset));
-    const out = page(observed.stdoutBase64, stdoutOffset, observed.stdoutNext);
-    const err = page(observed.stderrBase64, stderrOffset, observed.stderrNext);
+    const out = page(observed.stdout, stdoutOffset, observed.stdoutNext);
+    const err = page(observed.stderr, stderrOffset, observed.stderrNext);
     stdout += out.text;
     stderr += err.text;
     stdoutOffset = out.end;
@@ -339,12 +339,8 @@ export async function runShellControlJourney(input: {
       "exited",
       "SHELL_CONTROL_EXITED_BEFORE_CANCEL",
     );
-    assert.equal(typeof observed.stdoutBase64, "string");
-    if (
-      Buffer.from(observed.stdoutBase64 as string, "base64").toString(
-        "utf8",
-      ) === "cancel-ready\n"
-    ) {
+    assert.equal(typeof observed.stdout, "string");
+    if (observed.stdout === "cancel-ready\n") {
       assert.equal(observed.state, "running");
       ready = true;
       break;

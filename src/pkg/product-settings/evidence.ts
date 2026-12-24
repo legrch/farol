@@ -565,6 +565,10 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     // The diff never carries a bearer-token literal; this says one was
     // replaced by the fixed placeholder.
     providerBlockTokenRedacted: z.boolean().optional(),
+    // Set when the block declares no compaction capability, because the
+    // selected Codex is not known to take it: long threads cannot be compacted
+    // through Farol there.
+    providerBlockCompaction: z.literal("unavailable").optional(),
     providerBlockConflicts: z
       .array(z.strictObject({ table: z.string(), line: z.string() }))
       .optional(),

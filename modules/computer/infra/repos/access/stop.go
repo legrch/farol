@@ -21,13 +21,25 @@ type StopState struct {
 
 // restoreStopLedger runs under the existing acquired access lifetime lock.
 // A permanent first-presence witness with absent bytes, or bytes without their
-// witness, is ALWAYS an error; no predecessor marker supplies a replacement.
+// witness, is ALWAYS an error; no predecessor marker supplies a replacement. The
+// one exception is no replacement: a first write killed between its witness and
+// its name left its own whole bytes, which are named then.
 func (s *Store) restoreStopLedger() error {
 	marked, err := s.disk.stopWitness()
 	if err != nil {
 		return err
 	}
 	raw, err := s.disk.readStopLedger()
+	if marked && errors.Is(err, os.ErrNotExist) {
+		if s.disk.finish(stopJournal, stopLedgerMaxBytes, func(raw []byte) bool {
+			// A first ledger has one admission and nothing after it.
+			first, e := decodeStopLedger(s.binding, raw)
+			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == stop.StopAdmissionIntent
+		}) != nil {
+			return unavailable()
+		}
+		raw, err = s.disk.readStopLedger()
+	}
 	if !marked && errors.Is(err, os.ErrNotExist) {
 		s.stops = stop.StopLedger{Entries: []stop.StopEntry{}}
 		return nil
@@ -159,13 +171,13 @@ func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (stop.StopEn
 	return entry, nil
 }
 
+// ObserveStopLedger is the ledger, and beside an error what was last known of
+// it: nothing may be admitted on that, it only says why something is refused.
 func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return stop.StopLedger{}, err
-	}
-	return s.stops.Clone(), nil
+	err := s.checkStorage(ctx)
+	return s.stops.Clone(), err
 }
 
 // admission is the ledger with request, which it does not hold yet, admitted,
@@ -228,9 +240,7 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 		return stop.StopEntry{}, false, err
 	}
 	if !s.stopPresent {
-		if err = s.disk.markStopWitness(); err == nil {
-			err = s.disk.beginStopLedger(raw)
-		}
+		err = s.disk.beginStopLedger(raw)
 	} else {
 		err = s.disk.updateStopLedger(raw, s.stopLedgerDigest)
 	}

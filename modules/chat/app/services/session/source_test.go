@@ -1,8 +1,10 @@
 package session
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -40,9 +42,11 @@ func TestAnEffectNeedsTheKeptSource(t *testing.T) {
 		OperationID: request.OperationID, Binding: thread, Source: request.Source, SourceBoundary: "other",
 	}
 	check()
+	// An original that cannot be read decides nothing.
 	w.store.fail = "source"
-	got, _ = port.Retire(bg, retirement)
-	blocked(got.Outcome, got.Code)
+	if got, err := port.Retire(bg, retirement); got.Outcome != "" || !errors.Is(err, client.ErrSummaryUnread) {
+		t.Error(got, err)
+	}
 	if len(w.engine.effects) != 0 {
 		t.Error(w.engine.effects)
 	}
@@ -68,7 +72,8 @@ func TestTheHostConfirmsNothingByItself(t *testing.T) {
 	if offered.Outcome != session.ReceiptAwaiting || reconciled.Outcome != session.ReceiptAwaiting {
 		t.Error(offered, reconciled)
 	}
-	if got, _ := port.Preflight(bg, checkpoint); got.Code != "HOST_COMPACTION_REQUEST_INVALID" {
-		t.Error(got)
+	// With no request to hand it to, the checkpoint is not judged.
+	if got, err := port.Preflight(bg, checkpoint); err == nil || got.Outcome != "" {
+		t.Error(got, err)
 	}
 }

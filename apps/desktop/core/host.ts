@@ -122,8 +122,20 @@ export type DesktopCoreSelection = Readonly<{
   onQualificationObservation?: QualificationObserver;
 }>;
 
+// The rejection a cleanup gives for an engine whose exit was observed and was
+// not a clean one.
+const uncleanExit = (error: unknown): boolean =>
+  error instanceof BridgeError &&
+  error.code === "fresh_session_terminal_unconfirmed";
+
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
+
+// Why Go makes no publication now that it could make later.
+const withheld: ReadonlySet<string> = new Set([
+  "AUTHORITY_CHANGE_IN_PROGRESS",
+  "CONNECTOR_STOP_REQUIRED",
+]);
 
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
@@ -320,8 +332,11 @@ export class DesktopGoCore {
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
-    const reply = await this.documents.publish();
-    if (reply.status !== "done") throw unpublished(reply.status);
+    const { status, code } = await this.documents.publish();
+    if (status === "done") return;
+    if (status === "refused" && code !== undefined && withheld.has(code))
+      throw new BridgeError(status, code);
+    throw unpublished(status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
   // nothing, and so does a Stop left unfinished; neither ends the app. An
@@ -342,7 +357,19 @@ export class DesktopGoCore {
   async prepareReadonlyTask(
     command: Omit<ChatReadonlyPrepare, "publication" | "sessionId" | "turnId">,
   ) {
-    await this.publishCurrent();
+    try {
+      await this.publishCurrent();
+    } catch (error) {
+      // Go publishes nothing beside a connector that runs or starts, nor beside
+      // a change of the authority. No intent was admitted, and the owner is told.
+      if (
+        error instanceof BridgeError &&
+        error.state === "refused" &&
+        withheld.has(error.code)
+      )
+        return { status: "refused" as const, code: error.code };
+      throw error;
+    }
     return this.authority.spend((publication) =>
       this.readonlyTasks.prepare({
         ...command,
@@ -424,6 +451,10 @@ export class DesktopGoCore {
    */
   onEnded(listener: (end: ClientEnd) => void): () => void {
     return this.client.onEnded(listener);
+  }
+  /** Until the release nothing waits for a slow effect past its limit. */
+  hurry(): () => void {
+    return this.client.hurry();
   }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable
@@ -836,7 +867,16 @@ export async function startDesktopGoCore(
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {
-    await host.abortStartup();
+    // A refusal an engine that is still there gave stays one, also where the
+    // cleanup then had to kill it. Of an engine already gone the refusal only
+    // says that nothing was sent, and the cleanup says how it ended.
+    const refused =
+      host.backendAvailable &&
+      error instanceof BridgeError &&
+      error.state === "refused";
+    await host.abortStartup().catch((cleanup: unknown) => {
+      if (!refused || !uncleanExit(cleanup)) throw cleanup;
+    });
     throw error;
   }
 }

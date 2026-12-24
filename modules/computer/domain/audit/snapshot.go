@@ -136,6 +136,24 @@ func Unfit(event Observation) Counters {
 	return out
 }
 
+// Undamaged names the entries from position cut on, in the order they were
+// written, without those of a lifecycle that began before it.
+func Undamaged(entries []Entry, cut int) map[string]bool {
+	earlier := map[string]bool{}
+	for _, entry := range entries[:cut] {
+		if entry.Lifecycle != nil {
+			earlier[entry.Lifecycle.ID] = true
+		}
+	}
+	whole := map[string]bool{}
+	for _, entry := range entries[cut:] {
+		if entry.Lifecycle == nil || !earlier[entry.Lifecycle.ID] {
+			whole[entry.ID] = true
+		}
+	}
+	return whole
+}
+
 // Settle orders the entries oldest first, drops a start whose observation is
 // among them and keeps the newest limit.
 func Settle(entries []Entry, limit int) []Entry {

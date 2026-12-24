@@ -8,25 +8,29 @@ import {
   recoveredOperations,
 } from "../chat/recover";
 import { startupRouteOptions } from "../chat/route";
+import { startEngineContext, startModelRoute } from "../task/launch";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
 // What the previous run left is read back before the retained ChatGPT route
-// opens, and the task and context owners start over it.
+// opens, and the task and context owners start over it. What an engine needs
+// is apart from what an app run does once: a later engine of the same run is
+// given the first without the second.
 
-export async function recoverChat(
+/**
+ * Once for an engine: Go's records are read back. Answers the address of the
+ * retained conversation.
+ */
+export async function recoverEngineRecords(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
   configuration: ProductConfigurationService,
   proceed: () => void,
-): Promise<void> {
+): Promise<string | null> {
   const { cells } = base;
-  const { runtimeEnvironment } = base.environment;
   const { freshStartup } = admission;
-  const chatGptUrl = cells.chat.homeUrl.get();
-  const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
   // Go records whether a connector key is saved, before any start or resume. A
   // key file it cannot read records nothing and does not stop the launch.
   await configuration.custody("settle", {});
@@ -56,8 +60,32 @@ export async function recoverChat(
   await done.preparedTasks.recover();
   proceed();
   // Go reads the retained conversation: the route opens it, or home.
-  const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);
+  const retainedUrl = await done.retainedConversation.recover(
+    cells.chat.e2eOrigin.get(),
+  );
   proceed();
+  return retainedUrl;
+}
+
+/** Once for an engine: the context owner starts over it and settles the last. */
+export async function recoverEngineContext(
+  done: DesktopSteps,
+  proceed: () => void,
+): Promise<void> {
+  await startEngineContext(done, process.env, proceed);
+}
+
+// Once for an app run: the managed ChatGPT route, which keeps its page when the
+// engine is gone.
+function openChatRoute(
+  base: DesktopBase,
+  done: DesktopSteps,
+  retainedUrl: string | null,
+): void {
+  const { cells } = base;
+  const { runtimeEnvironment } = base.environment;
+  const chatGptUrl = cells.chat.homeUrl.get();
+  const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
   const chatGptInitialUrl = retainedUrl ?? chatGptUrl;
   cells.chat.route.set(
     done.createManagedChatGptRoute(
@@ -76,23 +104,39 @@ export async function recoverChat(
         recordSignInOutcome: done.recordChatGptSignInOutcome,
         blocked: done.chatGptSignInBlocked,
         applyLayout: done.applyLayout,
+        notice: base.pageNotice,
         writeError: (line) => console.error(line),
       }),
     ),
   );
+}
+
+export async function recoverChat(
+  base: DesktopBase,
+  done: DesktopSteps,
+  admission: Admission,
+  configuration: ProductConfigurationService,
+  proceed: () => void,
+): Promise<void> {
+  const retainedUrl = await recoverEngineRecords(
+    base,
+    done,
+    admission,
+    configuration,
+    proceed,
+  );
+  openChatRoute(base, done, retainedUrl);
   await runDesktopStartupBoundary("task-state", async () => {
+    // For each engine.
     await done.initializeLiveTaskState();
     proceed();
+    // Once for the run: the expiry timer of a product agent.
     await done.recoverProductAgentExpiry();
   });
   proceed();
   await runDesktopStartupBoundary("context", async () => {
-    await done.contextHost.initializeCodexContextController();
-    proceed();
-    await done.contextHost.reconcileContextAfterRestart();
-    proceed();
-    await done.bridge.initializeCallerRelay();
-    proceed();
-    await done.contextHost.initializeRouteBRuntime();
+    await recoverEngineContext(done, proceed);
+    // Once for the run: running Codex hosts hold what these two serve.
+    await startModelRoute(done, process.env, proceed);
   });
 }

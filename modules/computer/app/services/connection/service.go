@@ -79,14 +79,15 @@ type Dependencies struct {
 	Keys        capability.ConnectionKeys
 	Reservation capability.KeyReservation
 	Slot        Slot
-	// Marks keeps the owner's Stop until its answer is saved.
-	Marks capability.OwnerStopMarks
 	// Taken reports a holder of the reservation, Busy one of the slot.
 	Taken, Busy func() bool
-	Receipts    Receipts
-	Desktop     Desktop
-	Timers      client.Timers
-	Now         func() time.Time
+	// Earlier reports that a client this process does not own holds the client's
+	// lock.
+	Earlier  func() bool
+	Receipts Receipts
+	Desktop  Desktop
+	Timers   client.Timers
+	Now      func() time.Time
 	// NewID names one update's drain.
 	NewID func() string
 }
@@ -113,11 +114,6 @@ type Service struct {
 	jobs   int
 	// checks counts the checks under way: one runs, one more is owed.
 	checks int
-	// marking orders the mark of the owner's Stop against its removal after a
-	// start of his. It is taken before mu.
-	marking gate
-	// stops counts every Stop taken.
-	stops uint64
 	// stopping counts the Stops under way, starts holds the withdrawal of each
 	// start of the owner under way, and connecting says that one of them is a
 	// save-and-connect.
@@ -127,6 +123,10 @@ type Service struct {
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string
+	// owed is the Stop still owed over an earlier client. waited says that an
+	// answer of this run waited for one, and earlierClosed that it closed.
+	owed                  *debt
+	waited, earlierClosed bool
 	// shown is what the last look saw and sequence its number; changed is closed
 	// and replaced where something may have moved.
 	shown    look
@@ -139,7 +139,7 @@ type Service struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Dependencies) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), marking: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
 }
@@ -150,12 +150,15 @@ type Outcome struct {
 	Code     string
 	Attempt  *capability.ConnectionAttempt
 	Evidence *capability.ConnectionEvidence
+	// Gone: the client of a start is proven gone, and that is recorded.
+	Gone bool
 }
 
 func refused(code connector.Refusal) Outcome { return Outcome{Status: Refused, Code: string(code)} }
 
 func answered(answer capability.ConnectionAnswer) Outcome {
-	return Outcome{Status: answer.Status, Code: answer.Code, Attempt: answer.Attempt, Evidence: answer.Evidence}
+	return Outcome{Status: answer.Status, Code: answer.Code, Attempt: answer.Attempt, Evidence: answer.Evidence,
+		Gone: answer.Gone}
 }
 
 // leave ends one goroutine of this service. The timer leaves only after a close,

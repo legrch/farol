@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
 import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
-import { resolveOperationsSnapshot } from "./target";
+import { operationResolver } from "./target";
 import {
   OperationEntrySchema,
   OperationsDiagnosticsSchema,
@@ -148,6 +149,7 @@ export class OperationsStore implements OperationsRecorder {
     corruptLines: 0,
     ...emptyCounters(),
   };
+  private readonly resolve = operationResolver();
   private revision: string | undefined;
   private reading: Promise<LogRead> | undefined;
   private readonly recorder = createTotalOperationsRecorder(
@@ -192,7 +194,9 @@ export class OperationsStore implements OperationsRecorder {
     if (last === undefined || !same(this.named(last), labels))
       this.queue.push({ labels });
     while (this.changes().length > waitingNames) this.forgetName();
-    this.currentLabels = labels;
+    // The same names told again keep what was resolved by them.
+    if (!this.currentLabels || !same(this.currentLabels, labels))
+      this.currentLabels = labels;
     this.schedule();
   }
   /** Where the waiting name changes stand in the queue. */
@@ -243,25 +247,26 @@ export class OperationsStore implements OperationsRecorder {
     )?.label;
   }
   /** The owner index as the log holds it, for a process that does not tell it.
-   * Unanswered leaves all workspace names unresolved. */
+   * Unanswered keeps the names known, so none before the first answer. */
   async loadWorkspaceLabels(deadlineMs = 100, refresh = false): Promise<void> {
     const sequence = refresh ? ++this.labelRefreshSequence : 0;
-    const labels = await this.within(this.readLabels(), deadlineMs, []);
+    const labels = await this.within(this.readLabels(), deadlineMs, undefined);
     if (refresh) {
-      if (sequence === this.labelRefreshSequence && !this.closed)
+      if (labels && sequence === this.labelRefreshSequence && !this.closed)
         this.currentLabels = labels;
     } else this.currentLabels ??= labels;
   }
-  private async readLabels(): Promise<Labels> {
+  /** Undefined where the log did not answer: not the same as no workspaces. */
+  private async readLabels(): Promise<Labels | undefined> {
     try {
       const outcome = await this.call("operation.log.labels", {});
-      if (outcome.status !== "ok") return [];
+      if (outcome.status !== "ok") return undefined;
       const { workspaces } = outcome.data as unknown as {
         workspaces: readonly { id: string; label: string }[];
       };
       return workspaces.map(({ id, label }) => ({ workspaceId: id, label }));
     } catch {
-      return [];
+      return undefined;
     }
   }
   private async within<T>(
@@ -643,13 +648,10 @@ export class OperationsStore implements OperationsRecorder {
       readPending: true,
     });
     const diagnostics = counted(read, this.diagnostics());
+    // What runs is known here, not read from the log: a gap in the log, which
+    // the counts say, hides none of it. Rows that are not current do.
     const untrusted =
-      this.closed ||
-      read.readPending === true ||
-      read.readIncomplete === true ||
-      read.corruptLines > 0 ||
-      diagnostics.writeFailures > 0 ||
-      diagnostics.droppedEntries > 0;
+      this.closed || read.readPending === true || read.readIncomplete === true;
     const snapshot: OperationsSnapshot = {
       ...read,
       ...diagnostics,
@@ -660,7 +662,7 @@ export class OperationsStore implements OperationsRecorder {
     };
     // Names told since the read apply to it too.
     return this.currentLabels
-      ? resolveOperationsSnapshot(snapshot, this.currentLabels)
+      ? this.resolve(snapshot, this.currentLabels)
       : snapshot;
   }
   private async readLog(): Promise<LogRead> {
@@ -711,8 +713,16 @@ export class OperationsStore implements OperationsRecorder {
     if (first.unchanged) return this.cached;
     const entries: OperationEntry[] = [];
     let corruptLines = first.corruptLines;
+    // A row sent again as it was stays the row it was: it is not checked or
+    // resolved anew.
+    const kept = new Map(this.cached.entries.map((entry) => [entry.id, entry]));
     for (let page = first; ; page = await this.page(page.next)) {
       for (const value of page.entries) {
+        const before = kept.get((value as { id?: string } | null)?.id ?? "");
+        if (before && isDeepStrictEqual(before, value)) {
+          entries.push(before);
+          continue;
+        }
         const entry = OperationEntrySchema.safeParse(value);
         if (entry.success) entries.push(entry.data);
         else corruptLines++;

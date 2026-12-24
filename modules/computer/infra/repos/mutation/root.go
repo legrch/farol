@@ -21,7 +21,7 @@ func New(ctx context.Context, root Root) (*Repository, error) {
 	if ctx == nil || ctx.Err() != nil || !validRoot(root) {
 		return nil, unavailable()
 	}
-	disk, err := openNative(root)
+	disk, err := openNative(ctx, root)
 	if err != nil {
 		return nil, err
 	}

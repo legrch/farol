@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/client";
 import {
   InMemoryTransport,
   McpServer,
+  type CallToolResult,
   type RegisteredTool,
   type ServerContext,
 } from "@modelcontextprotocol/server";
@@ -133,6 +134,7 @@ async function setup(
     removal?: GoComputerMcpOptions["removal"];
     processes?: GoComputerMcpOptions["processes"];
     workspaceLabel?: GoComputerMcpOptions["workspaceLabel"];
+    refreshWorkspaceLabels?: GoComputerMcpOptions["refreshWorkspaceLabels"];
     onEffectUnknown?: () => void;
     respond?: (method: string, params: Json, id: string) => unknown;
   } = {},
@@ -175,6 +177,9 @@ async function setup(
       ...(options.processes ? { processes: options.processes } : {}),
       ...(options.workspaceLabel
         ? { workspaceLabel: options.workspaceLabel }
+        : {}),
+      ...(options.refreshWorkspaceLabels
+        ? { refreshWorkspaceLabels: options.refreshWorkspaceLabels }
         : {}),
       ...(options.onEffectUnknown
         ? { onEffectUnknown: options.onEffectUnknown }
@@ -261,6 +266,47 @@ it("withholds a previously dispatched catalogue across a controlled stop without
   expect(handlerReleased).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["COMPUTER_MCP_STOPPING", "refused"],
+  ["AUTHORITY_EXPIRED", "unknown"],
+])(
+  "answers a search refused with %s across a Stop as %s",
+  async (code, status) => {
+    const entered = deferred<void>();
+    const releaseReply = deferred<void>();
+    let stopping = false;
+    const { tools } = await setup({
+      lifecycle: {
+        enterHandler: () => () => {},
+        isStopping: async () => stopping,
+      },
+      respond: (_method, _params, id) => {
+        entered.resolve();
+        return releaseReply.promise.then(() => ({
+          status: "refused",
+          requestId: id,
+          context,
+          code,
+        }));
+      },
+    });
+    const pending = tools
+      .get("computer_workspace_search")!
+      .executor(
+        { workspaceId: "workspace", relativePath: ".", pattern: "needle" },
+        handlerContext(new AbortController().signal),
+      );
+    await entered.promise;
+    stopping = true;
+    releaseReply.resolve();
+    expect((await pending).structuredContent).toMatchObject({
+      status,
+      code: "COMPUTER_MCP_STOPPING",
+      retry: "never",
+    });
+  },
+);
 
 it("offers a bounded diagnostic lookup without dispatching a file read", async () => {
   const diagnosticLookup = vi.fn(async (requestId: string) => ({
@@ -1344,6 +1390,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
       expect(result.structuredContent).toMatchObject({
         status: "refused",
         code: "COMPUTER_MCP_STOPPING",
+        message: expect.stringMatching(/^Farol is stopping /u),
       });
       expect(request).not.toHaveBeenCalled();
       expect(release).toHaveBeenCalledTimes(mode === "no-handler" ? 0 : 1);
@@ -2228,7 +2275,8 @@ it.each(["computer_shell_read", "computer_shell_cancel"] as const)(
           stderrOffset: "0",
           stdoutNext: "0",
           stderrNext: "0",
-          stdoutBytes: "0",
+          // A page waits to be read: the answer does not wait for more.
+          stdoutBytes: "65536",
           stderrBytes: "0",
           outputLimitReached: false,
           outputDrained: false,
@@ -2373,6 +2421,33 @@ it.each([
   },
 );
 
+// A read's content must not be with ChatGPT while nothing of the call has left
+// this process: an engine that dies then would leave no trace of it.
+it("sends a call's start to the log while the engine still has the call", async () => {
+  const log = fakeOperationsLog();
+  const operations = new OperationsStore(() => log.link);
+  const held = deferred<void>();
+  const { client } = await setup({
+    operations,
+    respond: async (method, params, id) => {
+      await held.promise;
+      return wireReply(method, params, id);
+    },
+  });
+  const pending = client.callTool({
+    name: "computer_workspace_read",
+    arguments: { workspaceId: "workspace", relativePath: "note.md" },
+  });
+  await vi.waitFor(() =>
+    expect(log.sent().map(({ event }) => event.lifecycle?.phase)).toEqual([
+      "started",
+    ]),
+  );
+  held.resolve();
+  await pending;
+  await operations.shutdown(5000);
+});
+
 describe("Read only write refusal (pure/in-memory only)", () => {
   const target = {
     workspaceId: "workspace",
@@ -2407,10 +2482,16 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     const removal = {
       remove: vi.fn(refusal("AUTHORITY_PATH_DENIED", "workspace_read_only")),
     };
+    // The names are asked for by the refusal that needs one.
+    let named: string | undefined;
+    const refreshWorkspaceLabels = vi.fn(async () => {
+      named = "brain";
+    });
     const { client } = await setup({
       mutations,
       removal,
-      workspaceLabel: (id) => (id === "workspace" ? "brain" : undefined),
+      refreshWorkspaceLabels,
+      workspaceLabel: (id) => (id === "workspace" ? named : undefined),
     });
     for (const [name, args, effect] of [
       [
@@ -2440,12 +2521,38 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         refusalReason: "workspace_read_only",
         operationId: target.operationId,
         retry: "never",
-        message: `Nothing was ${effect}. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+        message: `This call ${effect === "removed" ? "removed" : "wrote"} nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
       });
     }
     expect(mutations.write).toHaveBeenCalledTimes(1);
     expect(mutations.edit).toHaveBeenCalledTimes(1);
     expect(removal.remove).toHaveBeenCalledTimes(1);
+    expect(refreshWorkspaceLabels).toHaveBeenCalledTimes(3);
+  });
+  it("keeps a proven refusal when a Stop comes while the names are asked", async () => {
+    let stopping = false;
+    const onEffectUnknown = vi.fn();
+    const { client } = await setup({
+      mutations: selected("AUTHORITY_CAPABILITY_DENIED", "workspace_read_only"),
+      lifecycle: {
+        enterHandler: () => () => {},
+        isStopping: async () => stopping,
+      },
+      refreshWorkspaceLabels: async () => {
+        stopping = true;
+      },
+      onEffectUnknown,
+    });
+    const out = await client.callTool({
+      name: "computer_workspace_write",
+      arguments: { ...target, content: "text", expectedSha256: null },
+    });
+    expect(stopping).toBe(true);
+    expect(out.structuredContent).toMatchObject({
+      status: "refused",
+      refusalReason: "workspace_read_only",
+    });
+    expect(onEffectUnknown).not.toHaveBeenCalled();
   });
   it("falls back to the workspace ID when no owner label is known", async () => {
     const { client } = await setup({
@@ -2477,7 +2584,174 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         retry: "never",
       });
       expect(JSON.stringify(out)).not.toContain("Read & write");
-      expect(out.structuredContent).not.toHaveProperty("message");
+      // What is true of every refused write, then what the code says.
+      expect(out.structuredContent).toMatchObject({
+        message: expect.stringMatching(
+          /^This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read\. .+ (?:A new attempt needs|After they change it, use) a new operationId\.$/u,
+        ),
+      });
     }
   });
 });
+
+type Processes = NonNullable<GoComputerMcpOptions["processes"]>;
+
+// One read of a command that runs, on a clock the test moves. `look` says what
+// each look at the command finds.
+async function reading(
+  look: (number: number) => { bytes?: number; status?: "unavailable" },
+  options: { stopping?: () => boolean; signal?: AbortSignal } = {},
+) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+  let looks = 0;
+  const processes = {
+    read: vi.fn(async (...[input, call]: Parameters<Processes["read"]>) => {
+      const found = look(++looks);
+      return {
+        status: found.status ?? ("ok" as const),
+        requestId: call.requestId,
+        context: call.context,
+        operationId: input.operationId,
+        ...(found.status
+          ? { code: "connector_unavailable", retry: "never" as const }
+          : {
+              data: {
+                handle: input.handle,
+                state: "running",
+                stdoutOffset: "0",
+                stderrOffset: "0",
+                stdoutNext: "0",
+                stderrNext: "0",
+                stdoutBytes: String(found.bytes ?? 0),
+                stderrBytes: "0",
+                stdoutBase64: "",
+                stderrBase64: "",
+              },
+            }),
+      };
+    }),
+  } as unknown as Processes;
+  const { tools } = await setup({
+    processes,
+    lifecycle: {
+      enterHandler: () => () => {},
+      isStopping: async () => options.stopping?.() ?? false,
+    },
+  });
+  let answered: CallToolResult | undefined;
+  void tools
+    .get("computer_shell_read")!
+    .executor(
+      { operationId: "command", handle: "handle" },
+      handlerContext(options.signal ?? new AbortController().signal),
+    )
+    .then((result) => (answered = result as CallToolResult));
+  return {
+    after: async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      return answered?.structuredContent as
+        { status: string; data?: { stdoutBytes: string } } | undefined;
+    },
+    looks: () => looks,
+  };
+}
+
+describe("a read of a running command", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("waits 8 seconds for a command that writes nothing", async () => {
+    const read = await reading(() => ({}));
+    expect(await read.after(7_700)).toBeUndefined();
+    expect(await read.after(600)).toMatchObject({ status: "ok" });
+  });
+
+  it("answers a waiting page of 64 KiB at once", async () => {
+    const read = await reading(() => ({ bytes: 65_536 }));
+    expect(await read.after(0)).toMatchObject({ status: "ok" });
+    expect(read.looks()).toBe(1);
+  });
+
+  it("answers output once it has been quiet for a second", async () => {
+    // Something more at every look until the sixth, then nothing new.
+    const read = await reading((number) => ({ bytes: Math.min(number, 6) }));
+    expect(await read.after(2_000)).toBeUndefined();
+    expect(await read.after(600)).toMatchObject({ data: { stdoutBytes: "6" } });
+  });
+
+  it("stops waiting when a Stop arrives", async () => {
+    let stopping = false;
+    const read = await reading(() => ({}), { stopping: () => stopping });
+    expect(await read.after(1_000)).toBeUndefined();
+    stopping = true;
+    expect(await read.after(300)).toMatchObject({ status: "unknown" });
+    expect(read.looks()).toBeLessThan(6);
+  });
+
+  it("stops looking when the call is aborted", async () => {
+    const abort = new AbortController();
+    const read = await reading(() => ({}), { signal: abort.signal });
+    expect(await read.after(1_000)).toBeUndefined();
+    abort.abort();
+    expect(await read.after(300)).toBeDefined();
+    expect(read.looks()).toBeLessThan(6);
+  });
+
+  it("keeps what it holds when a later look is never served", async () => {
+    const read = await reading((number) =>
+      number === 1 ? { bytes: 3 } : { status: "unavailable" },
+    );
+    expect(await read.after(300)).toMatchObject({
+      status: "ok",
+      data: { stdoutBytes: "3" },
+    });
+  });
+});
+
+it.each([
+  ["the same request", {}, "handle-1"],
+  ["another command", { command: "other" }, undefined],
+  ["another stdin", { stdin: "other" }, undefined],
+  ["another write", { write: true }, undefined],
+])(
+  "gives a repeated start of %s its handle or none",
+  async (_, change, handle) => {
+    let sent = 0;
+    const { client } = await setup({
+      processes: {
+        start: vi.fn(
+          async (...[, operationId, call]: Parameters<Processes["start"]>) => ({
+            requestId: call.requestId,
+            context: call.context,
+            operationId,
+            ...(++sent === 1
+              ? { status: "ok" as const, data: { handle: "handle-1" } }
+              : {
+                  status: "unknown" as const,
+                  code: "PROCESS_OUTCOME_UNKNOWN",
+                  retry: "never" as const,
+                }),
+          }),
+        ),
+      } as unknown as Processes,
+    });
+    const start = {
+      operationId: "command",
+      workspaceId: "workspace",
+      relativeCwd: ".",
+      command: "true",
+      stdin: "input",
+      write: false,
+    };
+    await client.callTool({ name: "computer_shell_start", arguments: start });
+    const again = await client.callTool({
+      name: "computer_shell_start",
+      arguments: { ...start, ...change },
+    });
+    const said = again.structuredContent as {
+      status: string;
+      data?: { handle?: string };
+    };
+    expect(said.status).toBe("unknown");
+    expect(said.data?.handle).toBe(handle);
+  },
+);

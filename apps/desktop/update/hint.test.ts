@@ -118,11 +118,19 @@ describe("relaunchPhaseInvalid", () => {
     expect(relaunchPhaseInvalid({ ...hint, phase: "cancel_completed" })).toBe(
       true,
     );
+    // A rollback that exchanged nothing reopens the target it left installed.
     expect(
       relaunchPhaseInvalid({
         ...hint,
         action: "rollback",
         phase: "completed",
+      }),
+    ).toBe(false);
+    expect(
+      relaunchPhaseInvalid({
+        ...hint,
+        action: "rollback",
+        phase: "cancel_completed",
       }),
     ).toBe(true);
     expect(

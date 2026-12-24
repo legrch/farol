@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,6 +28,16 @@ type owner struct {
 	asked   []string
 	outcome service.Outcome
 	quiet   bool
+	unread  bool
+}
+
+func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.SettledResult, error) {
+	o.asked = append(o.asked, "settled")
+	if _, limited := ctx.Deadline(); !limited {
+		o.t.Error("a wait without an end")
+	}
+	return &service.SettledResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: 7,
+		Served: peer.Served{Kind: peer.ServedNone}}, Settled: !o.unread}, nil
 }
 
 func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
@@ -41,6 +52,16 @@ func (o *owner) Publish(context.Context, service.PublishCommand) (*service.Publi
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
+}
+
+func (o *owner) StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error) {
+	o.asked = append(o.asked, "restore")
+	return &service.StartRestoreResult{}, nil
+}
+
+func (o *owner) StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error) {
+	o.asked = append(o.asked, "stop restores")
+	return &service.StopRestoresResult{}, nil
 }
 
 func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
@@ -75,11 +96,43 @@ func call(t *testing.T, d Document, method, operation, body string) (*desktop.Ou
 	return outcome, answer
 }
 
+// unheld is an authority that nobody holds.
+func unheld(context.Context) (func(), string) { return func() {}, "" }
+
+// A publication asked for is made under the authority, and one that is refused
+// never reaches the owner: nothing was withdrawn.
+func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
+	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: func(context.Context) (func(), string) {
+		if refusal != "" {
+			return nil, refusal
+		}
+		held = true
+		return func() {
+			if !slices.Equal(o.asked, []string{"publish"}) {
+				t.Error("released before the publication", o.asked)
+			}
+			held = false
+		}, ""
+	}}
+	_, answer := call(t, d, "computer.settings.document.publish", "op-refused", `{}`)
+	if answer.Status != "refused" || answer.Code == nil || *answer.Code != refusal || answer.State.Sequence != "9" || len(o.asked) != 0 {
+		t.Fatalf("a refused publication: %+v, asked %v", answer, o.asked)
+	}
+	refusal = ""
+	if _, answer = call(t, d, "computer.settings.document.publish", "op-made", `{}`); answer.Status != "done" || held ||
+		!slices.Equal(o.asked, []string{"publish"}) {
+		t.Fatalf("a publication: %+v, asked %v, held %v", answer, o.asked, held)
+	}
+}
+
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime()}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -120,7 +173,8 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "publish,publish,watch 5"
+	// A wait for the next state first asks for an approval left unpublished.
+	want := "publish,publish,restore,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}
@@ -244,7 +298,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		"computer.settings.document.publish": `{}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime()}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
 	methods := d.Methods()
 	handle := func(method, operation, request string) *desktop.Outcome {
 		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
@@ -267,7 +321,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 	// The second arrives while the first is still at work.
 	held := &blocked{entered: make(chan struct{}), release: make(chan struct{})}
-	d = Document{Owner: held, Claim: Lifetime()}
+	d = Document{Owner: held, Claim: Lifetime(), Hold: unheld}
 	methods = d.Methods()
 	first := make(chan *desktop.Outcome)
 	go func() { first <- handle("computer.settings.document.publish", "once", "first") }()
@@ -281,7 +335,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 func TestRetireQuiescesTheOwner(t *testing.T) {
 	o := &owner{t: t}
-	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
+	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet || !slices.Equal(o.asked, []string{"stop restores"}) {
 		t.Fatal(err)
 	}
 }
@@ -307,6 +361,43 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	} {
 		if apply, err := d.Applied(body); err == nil || apply != nil {
 			t.Fatal(body.Kind, "is read as a change")
+		}
+	}
+}
+
+// A settled read is one behind every change: none under way before it or after
+// it, and no write that was never read back.
+func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
+	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	body := `{"after":"0","deadlineMillis":"` + deadline + `","settled":true}`
+	for name, row := range map[string]struct {
+		unread   bool
+		changing []bool
+		settled  bool
+		asked    string
+	}{
+		"quiet":            {false, []bool{false, false}, true, "settled"},
+		"a change before":  {false, []bool{true}, false, ""},
+		"a change between": {false, []bool{false, true}, false, "settled"},
+		"never read back":  {true, []bool{false}, false, "settled"},
+	} {
+		o := &owner{t: t, unread: row.unread}
+		looks := 0
+		d := Document{Owner: o, Claim: Lifetime(), Changing: func() bool {
+			looks++
+			return looks <= len(row.changing) && row.changing[looks-1]
+		}}
+		outcome, _ := call(t, d, "computer.settings.document.next", "", body)
+		if row.settled {
+			var state wire.SettingsDocumentState
+			if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "7" || state.Document == nil {
+				t.Error(name, state.Sequence, err)
+			}
+		} else if outcome.Code != "settings_document_unsettled" {
+			t.Errorf("%s: %+v", name, outcome)
+		}
+		if got := strings.Join(o.asked, ","); got != row.asked {
+			t.Error(name, "asked", got)
 		}
 	}
 }

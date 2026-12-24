@@ -4,10 +4,12 @@ package audit
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -55,5 +57,113 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 				t.Errorf("%s: %+v corrupt %d incomplete %v", name, c, read.Corrupt, read.Incomplete)
 			}
 		}
+	}
+}
+
+// A line torn by a crash is ordinary. Once its segment is written no longer it
+// is damage, not an append in flight, and what was written after it is whole.
+func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	of := func(n int, phase string) audit.Entry {
+		entry := entryAt(n, start+int64(n))
+		if phase != "" {
+			entry.Lifecycle = &audit.Lifecycle{ID: "00000000-0000-4000-8000-0000000000aa", Phase: phase}
+		}
+		return entry
+	}
+	if err := r.Append([]audit.Entry{of(1, ""), of(2, "started")}); err != nil {
+		t.Fatal(err)
+	}
+	torn := segments(t, directory)[0]
+	file, err := os.OpenFile(torn, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = file.WriteString(`{"id":`)
+	old := time.UnixMilli(start - 2*time.Minute.Milliseconds())
+	if err := errors.Join(err, file.Close(), os.Chtimes(torn, old, old)); err != nil {
+		t.Fatal(err)
+	}
+	// The core that starts after the crash writes a segment of its own.
+	later := New(directory, audit.Kept, clockAt(start+1000))
+	if err := later.Append([]audit.Entry{of(3, ""), of(4, "observed")}); err != nil {
+		t.Fatal(err)
+	}
+	read := later.Read(nil)
+	if read.Incomplete || read.Corrupt != 1 || read.Counters.WriteFailures != 0 {
+		t.Fatal(read.Incomplete, read.Corrupt, read.Counters.WriteFailures)
+	}
+	// The end of a lifecycle begun before the damage is not whole either.
+	if len(read.Undamaged) != 1 || !read.Undamaged[of(3, "").ID] {
+		t.Fatal(read.Undamaged)
+	}
+}
+
+// appendedAt writes entries the way a core started at ms does: into a segment
+// of its own.
+func appendedAt(t *testing.T, directory string, ms int64, entries ...audit.Entry) {
+	t.Helper()
+	if err := New(directory, audit.Kept, clockAt(ms)).Append(entries); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDamageInsideASegmentCutsItThere(t *testing.T) {
+	directory := private(t)
+	appendedAt(t, directory, start, entryAt(1, start+1))
+	file, err := os.OpenFile(segments(t, directory)[0], os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := append(audit.Marshal(entryAt(2, start+2)), '\n')
+	_, err = file.Write(append([]byte("{\"id\":\n"), line...))
+	if err := errors.Join(err, file.Close()); err != nil {
+		t.Fatal(err)
+	}
+	read := New(directory, audit.Kept, clockAt(start+1000)).Read(nil)
+	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(2, 0).ID] {
+		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
+	}
+}
+
+func TestASegmentThatCannotBeReadCutsWhatPrecedesIt(t *testing.T) {
+	directory := private(t)
+	for n := range 3 {
+		appendedAt(t, directory, start+int64(n)*1000, entryAt(n+1, start+int64(n)))
+	}
+	// A file that is not private is not read.
+	if err := os.Chmod(segments(t, directory)[1], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := New(directory, audit.Kept, clockAt(start+10_000)).Read(nil)
+	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(3, 0).ID] {
+		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
+	}
+}
+
+// What a file's own size or bytes settle reads the same until the file changes,
+// so the read may stand. A file that did not open may open next time.
+func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		t.Fatal(err)
+	}
+	large := filepath.Join(directory, r.name(start+1)+".jsonl")
+	err := errors.Join(
+		os.WriteFile(large, make([]byte, audit.Kept.SegmentBytes+audit.Slack+1), 0o600),
+		os.WriteFile(filepath.Join(directory, r.name(start)+".diagnostics.json"), []byte("{"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read := r.Read(nil); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
+		t.Fatal(read.Corrupt, len(read.Entries), read.Until)
+	}
+	if err := os.Chmod(large, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if read := r.Read(nil); read.Corrupt != 2 || read.Until != 0 {
+		t.Fatal(read.Corrupt, read.Until)
 	}
 }

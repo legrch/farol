@@ -20,7 +20,7 @@ export function workspaceCheckRefusalReason(
 ): string | null {
   switch (code) {
     case "WORKSPACE_NOT_FOUND":
-      return "This folder no longer exists or was moved.";
+      return "This folder no longer exists or was moved. Remove it and choose the folder again.";
     case "WORKSPACE_PATH_REFUSED":
       return "Farol could not open this folder. It may belong to another user of this Mac, be reached through a link, or macOS may be blocking access. Choose a folder you own, or allow access in System Settings › Privacy & Security.";
     default:

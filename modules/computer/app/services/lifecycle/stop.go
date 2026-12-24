@@ -32,50 +32,52 @@ func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) {
 	return &StopResult{Revision: revision}, nil
 }
 
-type MarkOwnerStopCommand struct{}
+type HoldResumeCommand struct{}
 
-type MarkOwnerStopResult struct{}
+// HoldResumeResult says whether this hold made the mark.
+type HoldResumeResult struct{ Made bool }
 
-// MarkOwnerStop records that the owner asked to stop and has no saved answer
-// yet. It is durable when it returns and outlives this owner.
-func (s *Service) MarkOwnerStop(context.Context, MarkOwnerStopCommand) (*MarkOwnerStopResult, error) {
+// HoldResume records that Farol connects nothing by itself. It is durable when
+// it returns and outlives this owner.
+func (s *Service) HoldResume(context.Context, HoldResumeCommand) (*HoldResumeResult, error) {
 	if err := s.files.Ensure(); err != nil {
 		return nil, domain.Refused(err)
 	}
-	if _, err := s.files.Mark(domain.OwnerStop); err != nil {
+	made, err := s.files.Mark(domain.ResumeHeld)
+	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	return &MarkOwnerStopResult{}, nil
+	return &HoldResumeResult{Made: made}, nil
 }
 
-type ClearOwnerStopCommand struct{}
+type ReleaseResumeCommand struct{}
 
-type ClearOwnerStopResult struct{}
+type ReleaseResumeResult struct{}
 
-// ClearOwnerStop removes that record, where there is one. Its asker knows that
-// the owner's answer is saved.
-func (s *Service) ClearOwnerStop(context.Context, ClearOwnerStopCommand) (*ClearOwnerStopResult, error) {
-	there, err := s.files.Marker(domain.OwnerStop)
-	if err == nil && there {
-		err = s.files.Unmark(domain.OwnerStop)
+// ReleaseResume removes that record, where there is one, also one that cannot be
+// read: nothing else would ever end it. Its asker knows that it may go.
+func (s *Service) ReleaseResume(context.Context, ReleaseResumeCommand) (*ReleaseResumeResult, error) {
+	there, err := s.files.Marker(domain.ResumeHeld)
+	if there || err != nil {
+		err = s.files.Unmark(domain.ResumeHeld)
 	}
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	return &ClearOwnerStopResult{}, nil
+	return &ReleaseResumeResult{}, nil
 }
 
-type OwnerStopQuery struct{}
+type ResumeHeldQuery struct{}
 
-type OwnerStopResult struct{ Standing bool }
+type ResumeHeldResult struct{ Held bool }
 
-// OwnerStop reports whether a Stop of the owner has no saved answer.
-func (s *Service) OwnerStop(context.Context, OwnerStopQuery) (*OwnerStopResult, error) {
-	there, err := s.files.Marker(domain.OwnerStop)
+// ResumeHeld reports whether the mark stands.
+func (s *Service) ResumeHeld(context.Context, ResumeHeldQuery) (*ResumeHeldResult, error) {
+	there, err := s.files.Marker(domain.ResumeHeld)
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	return &OwnerStopResult{Standing: there}, nil
+	return &ResumeHeldResult{Held: there}, nil
 }
 
 type ObserveQuery struct{}

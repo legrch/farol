@@ -66,6 +66,8 @@ type world struct {
 
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
+	holds                                              int
+	late                                               bool
 	claimed, open                                      bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
@@ -141,8 +143,11 @@ func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capabi
 }
 
 func (w *world) Running() bool { return w.running }
-func (w *world) Busy() bool    { return w.busy || w.claimed || w.checking }
-func (w *world) EndChecks()    { w.checking = false }
+func (w *world) Clear(context.Context) error {
+	return w.reached("clear")
+}
+func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
+func (w *world) EndChecks() { w.checking = false }
 
 // Starting is the last fact a look reads: what runs on "looked" comes between
 // that look and the reservation.
@@ -175,6 +180,15 @@ func (w *world) Binding() (connector.Binding, bool) {
 
 // Halt is the one owner of the connector's stops, whose order its own package
 // keeps: the stop is recorded under its turn, then it runs as one step.
+// HoldResume is counted apart from the calls: the recording has none of it.
+// holds is how many stand, late that one was taken after the connector was
+// already halted.
+func (w *world) HoldResume(context.Context) func(context.Context) {
+	w.holds++
+	w.late = w.late || slices.Contains(w.asked, "halt")
+	return func(context.Context) { w.holds-- }
+}
+
 // StopIdle stands for the owner of the stops, which begins and confirms one.
 func (w *world) StopIdle(context.Context) (bool, error) {
 	if w.failures["idle"] {
@@ -187,6 +201,10 @@ func (w *world) StopIdle(context.Context) (bool, error) {
 }
 
 func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	// The ordinary halt records no original stop.
+	if halt.Admit == nil {
+		return capability.Halted{}, w.reached("halt")
+	}
 	if !halt.Admit(ctx) {
 		return capability.Halted{}, errPort
 	}

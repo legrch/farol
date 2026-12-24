@@ -67,12 +67,13 @@ provider, packaging or installed-app evidence.
 
 ## Chat capabilities and deleted-component inventory
 
-Open **ChatGPT → Chat conversations** in the sidebar for account-confirmed
-conversation start, workspace-backed read-only conversations, saved answers and
-stored reply copies. This sheet uses the existing overlay presentation to keep
-its controls above the native ChatGPT browser. Settings remains General,
-Appearance and Keyboard shortcuts. Opening or closing the sheet does not inspect
-an account, prepare a file, read saved content or send a message. An active
+No control has opened the **Chat conversations** sheet since `75afaab42`
+removed its toolbar button. It holds account-confirmed conversation start,
+workspace-backed read-only conversations, saved answers and stored reply copies,
+and none of them can be reached from the window. The sheet uses the existing
+overlay presentation to keep its controls above the native ChatGPT browser.
+Settings remains General, Appearance and Keyboard shortcuts. Opening or closing
+the sheet does not inspect an account, prepare a file, read saved content or send a message. An active
 conversation retains its controller-owned state across sheet remounts; unknown
 outcomes remain fenced against resubmission.
 
@@ -81,12 +82,12 @@ The inventory below covers every deleted component file reported by
 All four components and their original component tests are restored from
 `6ca65fec`; the same inventory against the corrected HEAD is empty.
 
-| Deleted component at `642d4543`                          | Disposition                                                                       | Current surface                                                    |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `src/ui/renderer/chat-direct.tsx` (`ChatDirect`)         | Restored, including account confirmation and unknown-send fences                  | ChatGPT → Chat conversations: new conversation                     |
-| `src/ui/renderer/chat-readonly.tsx` (`ChatReadonly`)     | Restored, including verified read-only workspace scope and exact-operation fences | ChatGPT → Chat conversations: file preview and active conversation |
-| `src/ui/renderer/chat-history.tsx` (`ChatHistory`)       | Restored, including explicit local reads and context/epoch checks                 | ChatGPT → Chat conversations: Saved Chat answers                   |
-| `src/ui/renderer/retired-replies.tsx` (`RetiredReplies`) | Restored with its tests to preserve the related recovery reader                   | ChatGPT → Chat conversations: Stored replies                       |
+| Deleted component at `642d4543`                          | Disposition                                                                       | Where it is mounted (sheet without an opener)            |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `src/ui/renderer/chat-direct.tsx` (`ChatDirect`)         | Restored, including account confirmation and unknown-send fences                  | Chat conversations: new conversation                     |
+| `src/ui/renderer/chat-readonly.tsx` (`ChatReadonly`)     | Restored, including verified read-only workspace scope and exact-operation fences | Chat conversations: file preview and active conversation |
+| `src/ui/renderer/chat-history.tsx` (`ChatHistory`)       | Restored, including explicit local reads and context/epoch checks                 | Chat conversations: Saved Chat answers                   |
+| `src/ui/renderer/retired-replies.tsx` (`RetiredReplies`) | Restored with its tests to preserve the related recovery reader                   | Chat conversations: Stored replies                       |
 
 The intentionally removed inline Settings surfaces are outside that deleted-file
 list: Setup duplicates now live in Setup, diagnostic action readback lives in

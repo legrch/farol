@@ -2,7 +2,11 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings.
+// the same bytes and leave the same settings. Seven rows were since edited. Six
+// for a stop left unfinished: three have a new answer, three gained a read of
+// the stop journal. One for a drain over a continuity record that cannot be
+// read: the desktop said a change was in progress, and none is, so it is
+// refused as SETTINGS_UNAVAILABLE.
 package authority_test
 
 import (
@@ -227,7 +231,9 @@ func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 	return next == true, nil
 }
 
-func (d *bench) OwnerStopStands(context.Context) (bool, error) { return false, nil }
+func (d *bench) HoldResume(context.Context) (bool, error) { return false, nil }
+func (d *bench) ReleaseResume(context.Context) error      { return nil }
+func (d *bench) ResumeHeld(context.Context) (bool, error) { return false, nil }
 func (d *bench) BeginStop(context.Context) (capability.StartRevision, error) {
 	d.stops++
 	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
@@ -419,6 +425,8 @@ func (d *bench) Advance(
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
 
+func (d *bench) Clear(context.Context) error { return d.note("receipt:clear") }
+
 func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	if err := d.note("receipt:remove"); err != nil {
 		return journal.Removal{}, err
@@ -558,11 +566,13 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	}
 	// The desktop advances the journal to stop_ack once its connector is
 	// confirmed stopped, and to settings_ack once the stopped settings are
-	// written: the answer says both, whatever became of the change.
+	// written: the answer says both, whatever became of the change. A change
+	// which only takes access away journals neither, and says its halt.
 	reached := func(phase string) bool {
 		return slices.ContainsFunc(c.E, func(event string) bool { return strings.HasPrefix(event, phase) })
 	}
-	if result.ConnectorStopped != reached("phase:stop_ack") || result.SettingsStopped != reached("phase:settings_ack") {
+	halted := !slices.Contains(c.E, "admit") && slices.Contains(c.E, "connector:stop") && reached("lifecycle:confirm")
+	if result.ConnectorStopped != (halted || reached("phase:stop_ack")) || result.SettingsStopped != reached("phase:settings_ack") {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.

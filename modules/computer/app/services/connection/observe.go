@@ -20,6 +20,7 @@ type look struct {
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Earlier        connector.EarlierClient
 	reported       uint64
 }
 
@@ -27,13 +28,14 @@ type look struct {
 type WatchQuery struct{ After uint64 }
 
 // WatchResult is that state: the connector process with its session, whether
-// somebody holds its slot or the authority, what the window says about an unknown file mark, and
-// the last recoveries. The settings carry the rest.
+// somebody holds its slot or the authority, what the window says about an unknown file mark and
+// about an earlier client, and the last recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Earlier        connector.EarlierClient
 	Reports        []Report
 }
 
@@ -70,13 +72,14 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 		Folder: s.deps.Resume.View(context.WithoutCancel(ctx))}
 	s.mu.lock()
 	defer s.mu.unlock()
-	seen.reported = s.reported
+	seen.reported, seen.Earlier = s.reported, s.earlier()
 	if s.sequence == 0 || seen != s.shown {
 		s.sequence++
 		s.shown = seen
 	}
 	return &WatchResult{Sequence: s.sequence, ConnectionState: s.shown.ConnectionState, Busy: s.shown.Busy,
-		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Reports: slices.Clone(s.reports)}, changed, s.closed
+		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Earlier: s.shown.Earlier,
+		Reports: slices.Clone(s.reports)}, changed, s.closed
 }
 
 // move ends the waits: something may have changed.
@@ -133,7 +136,8 @@ func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalRes
 	return &SignalResult{}, nil
 }
 
-// supervise checks the transport on its timer until Close.
+// supervise checks the transport on its timer until Close, and asks there about
+// an earlier client that a Stop is owed over.
 func (s *Service) supervise() {
 	defer s.leave()
 	times, stop := s.deps.Timers.Ticker(supervisionPeriod)
@@ -142,6 +146,8 @@ func (s *Service) supervise() {
 		select {
 		case <-times:
 			s.check()
+			s.takeWaited()
+			s.askAgain()
 		case <-s.ctx.Done():
 			return
 		}
@@ -161,6 +167,7 @@ func (s *Service) check() {
 	go func() {
 		defer s.leave()
 		reports := s.deps.Starts.Observe(s.ctx)
+		s.takeWaited()
 		s.mu.lock()
 		s.checks--
 		for _, report := range reports {

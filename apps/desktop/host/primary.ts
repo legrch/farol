@@ -32,12 +32,12 @@ export type PrimaryStartupPorts = Readonly<{
   primaryInstanceLock: boolean;
   runtimeEnvironment: DesktopEnvironment;
   process: Pick<NodeJS.Process, "argv" | "env" | "stderr">;
-  app: Readonly<{ exit: (code: number) => void }>;
-  dialog: Pick<Dialog, "showErrorBox">;
+  app: Readonly<{ exit: (code: number) => void; isReady: () => boolean }>;
+  dialog: Pick<Dialog, "showErrorBox" | "showMessageBox">;
   startupStage: (stage: StartupStage) => void;
   instance: () => Pick<
     Instance,
-    "refuseDevReopen" | "settleSecondInstance" | "isPrimaryReady"
+    "refuseDevReopen" | "settleSecondInstance" | "isStartupComplete"
   >;
   /** Builds the quit signals and runs main's startup: called only by the primary. */
   initialize: () => Promise<void>;
@@ -68,7 +68,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
   } else {
     const initialization = ports.initialize();
     const readiness = initialization.then(() => {
-      if (!ports.instance().isPrimaryReady())
+      if (!ports.instance().isStartupComplete())
         throw new Error("PRIMARY_STARTUP_INCOMPLETE");
     });
     ports.primaryStartup.begin(readiness);
@@ -78,7 +78,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
           ports.closeStartupSplash();
           return;
         }
-        if (ports.instance().isPrimaryReady()) {
+        if (ports.instance().isStartupComplete()) {
           try {
             ports.publishInstallProof();
           } catch {
@@ -88,7 +88,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         ports.closeStartupSplash();
         ports.startupStage("startup-complete");
         process.stderr.write(
-          `${secondInstanceResultPrefix}${ports.instance().isPrimaryReady() ? "primary-started" : "reopen-failed"}\n`,
+          `${secondInstanceResultPrefix}${ports.instance().isStartupComplete() ? "primary-started" : "reopen-failed"}\n`,
         );
       })
       .catch(async (error: unknown) => {
@@ -103,7 +103,12 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         // it asks Electron to quit, which must not silence this failure. A
         // Quit that began earlier owns the exit, also one during the abort.
         const quitting = ports.quitting();
-        ports.closeStartupSplash();
+        const notice = startupNoticeAllowed(process.env, process.argv);
+        // Once ready, the failure is shown without holding the process, so a
+        // second launch is still answered. The splash then stays until the
+        // exit: closing the only window would begin a Quit under the dialog.
+        const stays = !quitting && notice && app.isReady();
+        if (!stays) ports.closeStartupSplash();
         if (quitting) {
           ports.traceStartupFailure(desktopStartupFailureCode(error));
           return;
@@ -111,13 +116,19 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         terminateDesktopStartup(error, ports.runtimeEnvironment, {
           write: (message) => process.stderr.write(message),
           exit: (code) => app.exit(code),
-          // A recipient who just opened the app sees nothing else: this is the
-          // only window-less surface Electron allows before ready. It is modal,
-          // so a non-interactive launch never gets it and exits at once.
-          ...(startupNoticeAllowed(process.env)
+          // A recipient who just opened the app sees nothing else. The error
+          // box is the only surface Electron allows before ready, and it is
+          // modal, so a non-interactive launch gets neither and exits at once.
+          ...(notice
             ? {
                 notify: (title: string, message: string) =>
-                  ports.dialog.showErrorBox(title, message),
+                  app.isReady()
+                    ? ports.dialog.showMessageBox({
+                        type: "error",
+                        message: title,
+                        detail: message,
+                      })
+                    : ports.dialog.showErrorBox(title, message),
               }
             : {}),
         });

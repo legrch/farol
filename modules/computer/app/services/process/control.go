@@ -41,7 +41,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case held.State().Frozen || held.State().Reserved || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || attempt.service == nil:
+		case held.State().Frozen || held.State().Reserved || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Host metadata is correlation, not the original connector instance.
 		// Even an identical Open cannot adopt a previous slot's retained
@@ -58,7 +58,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 		// descendant cleanup.
 		case attempt.result != nil && attempt.publication != "":
 			switch {
-			case !ValidTerminalResult(*attempt.result) || attempt.result.Scope != attempt.origin || attempt.result.Intent.OperationID != operation:
+			case attempt.released == nil && !ValidTerminalResult(*attempt.result) || attempt.result.Scope != attempt.origin || attempt.result.Intent.OperationID != operation:
 				err = uncertain()
 			case attempt.result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")

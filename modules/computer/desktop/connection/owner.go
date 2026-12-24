@@ -25,11 +25,11 @@ func (s Starts) State() capability.ConnectionState {
 		return capability.ConnectionState{Unresolved: true}
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
-		Runtime: held.RuntimeGeneration, Session: held.Session}
+		Runtime: held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
-	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code}
+	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun, Gone: outcome.Gone}
 	if attempt := outcome.Attempt; attempt != nil {
 		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}
@@ -62,6 +62,24 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 		return lost(connector.RefusedStopUnconfirmed)
 	}
 	return answered(result.Outcome)
+}
+
+// HoldResume keeps Farol's own starts off until it is released.
+func (s Starts) HoldResume(ctx context.Context) func(context.Context) {
+	held, err := s.Owner.HoldResume(ctx, start.HoldResumeCommand{})
+	if err != nil {
+		return func(context.Context) {}
+	}
+	return held.Release
+}
+
+// Waited takes what a resume's start left to settle.
+func (s Starts) Waited() uint64 {
+	result, err := s.Owner.Waited(context.Background(), start.WaitedCommand{})
+	if err != nil {
+		return 0
+	}
+	return result.Begun
 }
 
 // Observe checks the transport once.

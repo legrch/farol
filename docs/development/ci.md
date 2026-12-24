@@ -17,24 +17,36 @@ The `changes` job quickly classifies changed paths on Ubuntu. A separate
 Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
-The heavy work runs as three parallel jobs, so a pull request waits for the
-slowest one rather than their sum. Together they run every command that the
-previous single `portable` and `native` jobs ran, with two differences: the
-Linux core gate moved to its own job, and the Mac tests only the Go packages
-that differ by platform ([Go on the Mac](#go-on-the-mac)).
+The heavy work runs as parallel jobs, so a pull request waits for the slowest
+one rather than their sum: the two parts of `portable`, the three parts of the
+Linux core gate and `native`. Together they run every command that the previous single
+`portable` and `native` jobs ran, with these differences: the Linux core gate runs
+apart, in [three parts](#the-parts-of-the-core-gate); the static checks and the
+secret scan run once, in `checks`; and the Mac tests only the
+Go packages that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
 allowlist.
 
-- `portable` runs on Ubuntu and executes `task ci:cloud:portable`, which is
-  `task ci:cloud` without `task test:core`: the release preflight, toolchain and
-  type checks, lint and formatting, architecture and runtime checks,
-  documentation, Cloud-selected unit and renderer checks, tooling, VM
-  isolation tests, and secret scanning. `task ci:cloud` itself is that task
-  followed by `task test:core`, so a local run keeps its full meaning and the
-  two cannot drift.
-- `portable_core` runs on Ubuntu and executes `task test:core`: generated
-  bindings, Go import enforcement, root and nested Go race/vet, protocol tests
-  and strict desktop bridge compilation.
+- `portable_tests_1` and `portable_tests_2` run on Ubuntu and execute
+  `task ci:portable:1` and `task ci:portable:2`: each its share of the
+  Cloud-selected unit, integration and renderer files
+  ([the parts of the portable tests](#the-parts-of-the-portable-tests)), the
+  first also the release preflight and the tooling checks, the second the VM
+  isolation tests. `portable` then succeeds only when both did. Together with
+  `checks` they run every command of `task ci:cloud:portable`, which is
+  `task ci:cloud` without `task test:core`. `task ci:cloud` itself is that task
+  followed by `task test:core`, so a local run keeps its full meaning and the two
+  cannot drift. A red test group does not hide the next one: the run of a part
+  goes on through every group, fails at the end and lists the red groups, with
+  the red tests of the groups that write a Vitest report; for another group see
+  its output. It stops early only after a group that was killed for its time
+  limit or whose end is not known. The commands before and after the groups
+  still stop at their first failure, and the other part runs either way.
+- `portable_core_computer`, `portable_core_modules` and `portable_core_rest`
+  run on Ubuntu and together execute `task test:core`: generated bindings, Go
+  import enforcement, root and nested Go race/vet, protocol tests and strict
+  desktop bridge compilation. `portable_core` then succeeds only when all three
+  did.
 - `native` runs on `macos-26`. The native-selection runner in
   `tooling/ci-native.mjs` runs the union of four lists from
   `tooling/cloud-test-prerequisites.mjs`, each file once:
@@ -53,10 +65,64 @@ allowlist.
   ([Computer helper on Linux](cloud-source-integration.md#computer-helper-on-linux)),
   so only this job exercises the helper as macOS runs it.
 
+### The parts of the portable tests
+
+`tooling/portable-test-plan.mjs` divides the files that `task test:cloud` runs.
+Nothing lists the files of a part: every file of the selection goes to one of
+them, the longest first onto the lighter, by the estimates of
+`tooling/cloud-shards.mjs`; a file without an estimate, a new one included,
+counts as a short one. A part is `--scope=cloud --part=<number>/2` of the same
+entry point, with the same groups, time limits and name patterns. Before it runs,
+every part plans all of them and refuses a union that is not the whole selection,
+and `tests/tooling/portable-parts.test.mjs` asks the entry point for each part
+and requires each file once. To rebalance, correct an estimate; to change the
+number of parts, change it in the plan, and the delivery policy asks for the
+jobs, tasks and results that go with it.
+
+`checks` alone runs the type, lint, format, architecture, runtime and
+documentation checks and the secret scan, which the one `portable` job used to
+repeat on the same commit. The delivery policy holds the two together: every
+command of `ci:cloud:portable` must run in a part or in `checks`, and `checks`
+must stay a required job that nothing skips. So a check added to `ci:cloud` needs
+its line in `checks`, and one dropped there fails the policy.
+
+### The parts of the core gate
+
+`tooling/core-test-plan.mjs` is the one list of the parts. `task test:core` still
+runs every step over every package; a pull request runs `task test:core:computer`,
+`task test:core:modules` and `task test:core:rest`, each on its own machine:
+
+| Part       | What it runs                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `computer` | the root race tests of `modules/computer`                                                     |
+| `modules`  | the root race tests of `modules/chat`, `modules/release` and `modules/task`                   |
+| `rest`     | the root race tests of every other package, and every step that is not the root race test run |
+
+A package that no part names, a new one included, falls to `rest`. A step that
+no part names, or that two name, fails the run, and
+`tests/tooling/core-parts.test.mjs` runs the real entry point to show that the
+parts add up to the whole gate. Each part has 25 minutes, far above what it
+needs. `portable_core` is skipped only for a docs-only change; a part that
+failed, was cancelled, was skipped or did not run fails it. To rebalance, move a
+directory between the parts in that one file.
+
+### Downloads in the cache
+
+The setup action restores the npm, Go module and Electron downloads in every
+run, and saves them only in a run of `main`. A cache saved for a pull request
+serves no other pull request, and many of them push `main`'s entry out of the
+repository's quota. A pull request or a branch of the on-demand Linux run can
+restore only what its own branch, its base branch or `main` saved, so it hits
+only while `main` holds the entry. Nothing runs on a push to `main`, so the daily
+[unstable workflow](#dry-unstable-build) is what saves: its `warm` job for Linux,
+and its build, when `main` changed, for macOS. After a change of `go.sum` or
+`package-lock.json`, runs download again until that next daily run. Build
+outputs are never cached.
+
 ### Go on the Mac
 
-Go packages that do not differ by platform are tested on Linux only, in
-`portable_core`. `task test:core:native` (`tooling/check-core-native.mjs`) lists
+Go packages that do not differ by platform are tested on Linux only, in the
+parts of `portable_core`. `task test:core:native` (`tooling/check-core-native.mjs`) lists
 both Go modules with `go list` for Darwin and for Linux, with `-race` and cgo as
 the hosted runners build them, and selects a package when any of these holds:
 
@@ -97,18 +163,19 @@ One macOS runner is used per pull request. The Darwin core gate stays in
 because every macOS job waits for runner capacity and counts against the
 account's concurrent macOS limit.
 
-`checks` and the three heavy jobs require, right after `setup-ci`, that the
+`checks`, `portable`, the core parts and `native` require, right after `setup-ci`, that the
 checked-out `HEAD` is `GITHUB_SHA` (for a pull request, the commit the checkout
 leaves detached) and end with a guard that requires an unchanged tree and the
 same `HEAD` again. These checks detect revision drift in the working tree; they
 do not make the candidate's own code trustworthy, which still needs independent
-review. The `portable` and `native` jobs print the failed test-scope cases on
-failure.
+review. The parts of `portable` and the `native` job print the failed test-scope
+cases on failure.
 
 Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
 job's commands through `Taskfile.yml` and requires the same commands on the same
 platform as the reviewed list of the single-job graph (with `task test:core:native`
-in place of `task test:core` on the Mac), and the delivery policy
+in place of `task test:core` on the Mac, and without the second run of the static
+checks and the secret scan), and the delivery policy
 pins the job graph, runners, `needs`, guards and the `required` script, and
 compares every job of `pr.yml` with its reviewed definition in
 `tooling/reviewed-ci-steps.mjs` (steps, names, order, run text, timeouts). It also
@@ -118,8 +185,9 @@ unconditional first checkout per job with only `fetch-depth: 0` and
 `persist-credentials: false`, and only the Taskfile keys (`desc`, `cmds`,
 `platforms`) that the command expansion models. The policy also pins the
 `changes` job (the base-branch classifier and the `docs_only` output), the
-`checks` steps, the exact text of the `required` script and the `setup-ci`
-action, and allows actions in source-consuming jobs only as the checkout first
+`checks` steps, the exact text of the `portable`, `portable_core` and `required`
+scripts and
+the `setup-ci` action, and allows actions in source-consuming jobs only as the checkout first
 and `setup-ci` second; `setup-ci` may not check out or fetch other revisions.
 Moving a command between jobs is therefore a reviewed change to that list.
 Coverage by executed test is not machine-compared here: only
@@ -153,10 +221,11 @@ or unavailable/unknown result predicate. A passing isolated test is diagnostic
 evidence; only the completed aggregate gate accepts the candidate.
 
 The final Ubuntu `required` job is the stable status check. It needs `changes`,
-`checks` and the three heavy jobs and rejects any failed, cancelled, missing or unexpected result. For
-a code change `checks` and all three heavy jobs must be exactly `success`; it
-accepts skipped heavy jobs only when path classification has established that
-the change is docs-only, and then all three must be exactly `skipped`. A successful portable source
+`checks`, `portable`, `portable_core` and `native` and rejects any failed,
+cancelled, missing or unexpected result. For a code change `checks` and all
+three of the others must be exactly `success`; it accepts skipped heavy jobs only
+when path classification has established that the change is docs-only, and then
+all three must be exactly `skipped`. A successful portable source
 check is source evidence; it does not establish native qualification, package
 acceptance, installation, or live behavior.
 
@@ -171,10 +240,12 @@ gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
 `scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
-`linux-dev checks`, `linux-dev portable` and `linux-dev core` run the same steps
-as `checks`, `portable` and `portable_core` above; the delivery policy fails if
-they differ. `linux-dev electron` is described below, and the delivery policy
-pins its steps. The jobs run in parallel. A new run on the same ref cancels the
+`linux-dev checks`, the two `linux-dev portable <part>` and the three
+`linux-dev core <part>` run the same steps as `checks`, the `portable_tests` parts
+and the `portable_core` parts above; the delivery policy fails if they differ.
+Scope `portable` runs `linux-dev checks` too, where the static checks are, and
+scope `core` runs all three parts. `linux-dev electron` is described below, and
+the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.
 
@@ -258,7 +329,7 @@ which the fixtures point at a closed loopback port.
 ## Linux Go adapters
 
 Linux is a test target, not a supported product platform: some Go adapters are
-also built for Linux so that `portable_core` can test them there, and nothing
+also built for Linux so that the `portable_core_*` jobs can test them there, and nothing
 ships from that build. Where the Linux call gives less than the Darwin one, the
 adapter says so beside the call and its Darwin test remains required.
 
@@ -435,7 +506,7 @@ approval, and a hosted SDK that differs fails with `CI_GO_SDK_DIGEST_MISMATCH`.
 The declared Go inputs are ignored build outputs, never public release assets.
 
 All GitHub Actions are pinned to commit SHAs. npm, Go, and Electron downloads
-use caches. Repository contents permission is read-only by default; only the
+use caches that only runs of `main` save ([above](#downloads-in-the-cache)). Repository contents permission is read-only by default; only the
 separate release publication job receives `contents: write`. The publisher retains `actions: read` solely for run/job metadata checks.
 The workflow explicitly exports `GH_TOKEN` only for the publication step; the job-scoped
 automatic GitHub token remains governed by GitHub Actions permissions.
@@ -465,6 +536,8 @@ tag, release, draft or publication, and no installed app can see its output.
   `verify-release-assets.mjs`, the same commands as the tag build.
 - It then writes a job summary with the source commit, version, build version,
   build ID, digests and per-step durations, and stops.
+- `warm` (Ubuntu, `contents: read`, only on `main`) runs the setup action and
+  nothing else, to keep the Linux [downloads](#downloads-in-the-cache) cached.
 
 The dry build publishes nothing and uploads nothing. The tagged-release rule
 above applies unchanged: hosted rebuilds never travel through Actions

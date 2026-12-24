@@ -1,6 +1,15 @@
-import { useState } from "react";
-import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
-import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { atDeadline, wallClock } from "../../../src/pkg/deadline/deadline";
+import type {
+  ApprovedProductWorkspace,
+  ProductConfigurationCommand,
+} from "../../../src/pkg/product-settings/contract";
+import {
+  folderAccessChecked,
+  folderDisplayName,
+  folderLimitNotice,
+} from "../../../src/ui/access";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
 import type {
@@ -10,24 +19,71 @@ import type {
 import { intention, soleIntent } from "./intents";
 import type { PageProps } from "./page";
 
-export const folderSetupByWindow = new WeakMap<
-  RendererFacade,
-  { access: GuidedWorkspaceAccess; busy: boolean }
->();
+type FolderSetup = {
+  access: GuidedWorkspaceAccess;
+  busy: boolean;
+  // A folder check stopped the connection and did not put it back.
+  stopped?: boolean;
+  connectFailed?: boolean;
+  // A flow outlives the page that started it, and the window's snapshot need
+  // not change when it ends: a page hears of these fields here.
+  subscribe(listener: () => void): () => void;
+  revision(): number;
+  changed(): void;
+};
+export const folderSetupByWindow = new WeakMap<RendererFacade, FolderSetup>();
+
+// A folder check that could not be confirmed is read again after this.
+const READ_AGAIN_MS = 5_000;
+
+function connected(facade: RendererFacade): boolean {
+  const configuration = facade.getSnapshot().configuration;
+  return (
+    configuration?.status === "ready" &&
+    configuration.settings.connectors.secureMcp.runtime !== null
+  );
+}
+
+function folderSetup(facade: RendererFacade): FolderSetup {
+  const known = folderSetupByWindow.get(facade);
+  if (known) return known;
+  let revision = 0;
+  const listeners = new Set<() => void>();
+  const made: FolderSetup = {
+    access: new GuidedWorkspaceAccess(),
+    busy: false,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    revision: () => revision,
+    changed() {
+      revision++;
+      listeners.forEach((listener) => listener());
+    },
+  };
+  // Once the connection is back, a later stop is not the folder check's. The
+  // window hears of it whichever page is open.
+  facade.subscribe(() => {
+    if (!made.busy && connected(facade)) made.stopped = false;
+  });
+  folderSetupByWindow.set(facade, made);
+  return made;
+}
 
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
-  const [adding, setAdding] = useState(false);
-  let flow = folderSetupByWindow.get(facade);
-  if (!flow) {
-    flow = { access: new GuidedWorkspaceAccess(), busy: false };
-    folderSetupByWindow.set(facade, flow);
+  const folderFlow = folderSetup(facade);
+  useSyncExternalStore(folderFlow.subscribe, folderFlow.revision);
+  function hold(busy: boolean) {
+    folderFlow.busy = busy;
+    folderFlow.changed();
   }
-  const folderFlow = flow;
   async function choose() {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
-    folderFlow.busy = true;
-    setAdding(true);
+    hold(true);
     try {
       const picking = facade.getSnapshot();
       const initialFacts = onboardingFacts(
@@ -72,6 +128,10 @@ export function Folders(props: PageProps) {
         )
       )
         return;
+      const wasRunning =
+        stillOwed() ||
+        (picking.configuration?.status === "ready" &&
+          picking.configuration.settings.connectors.secureMcp.runtime !== null);
       await folderFlow.access.run(
         {
           settings: () => {
@@ -126,14 +186,15 @@ export function Folders(props: PageProps) {
         },
         onboardingFacts(current.configuration.settings, current.buildId ?? ""),
       );
+      // From before the pick: adding the folder may itself have stopped it.
+      noteStopped(wasRunning);
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
   }
 
   async function remove(workspaceId: string) {
-    if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
+    if (folderFlow.busy) return;
     const before = facade.getSnapshot();
     if (before.configuration?.status !== "ready") return;
     const initialFacts = onboardingFacts(
@@ -149,8 +210,7 @@ export function Folders(props: PageProps) {
       ),
     };
     let remaining: string | undefined;
-    folderFlow.busy = true;
-    setAdding(true);
+    hold(true);
     try {
       const result = await actions.run({
         kind: "computer.remove-workspace",
@@ -177,8 +237,7 @@ export function Folders(props: PageProps) {
           current.configuration.settings.computer.workspaces[0]?.workspaceId;
       }
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
     // The existing guarded flow checks every retained folder with its saved
     // access/commands, and keeps original unknown effects fenced.
@@ -212,15 +271,26 @@ export function Folders(props: PageProps) {
     connectWhenConfigured = false,
     previousRuntimeGeneration?: string,
   ) {
-    if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
-    folderFlow.busy = true;
-    setAdding(true);
+    // The flow holds over what is uncertain and over a Stop it could not
+    // confirm. Taking access away is sent all the same: Go judges it.
+    const reduction: ProductConfigurationCommand | null =
+      plan.access === "read"
+        ? { kind: "computer.update-access", workspaceId, access: "read" }
+        : plan.commands === "none"
+          ? { kind: "computer.update-commands", commands: "none" }
+          : null;
+    if (folderFlow.busy || (!reduction && folderFlow.access.requiresReadback()))
+      return;
+    let asked = false;
+    hold(true);
     const current = facade.getSnapshot();
     try {
       const computer =
         current.configuration?.status === "ready"
           ? current.configuration.settings.computer
           : null;
+      const wasRunning =
+        stillOwed() || connectWhenConfigured || connected(facade);
       await folderFlow.access.run(
         {
           settings: () => {
@@ -230,6 +300,7 @@ export function Folders(props: PageProps) {
           buildId: () => facade.getSnapshot().buildId ?? "",
           issueCheckId: () => crypto.randomUUID(),
           run: async (command) => {
+            asked ||= command.kind === reduction?.kind;
             const outcome = await actions.runClassified(command);
             return outcome.state === "not-sent" ||
               outcome.result?.state === "refused"
@@ -261,21 +332,99 @@ export function Folders(props: PageProps) {
           current.buildId ?? "",
         ),
       );
+      if (reduction && !asked) await actions.run(reduction);
+      noteStopped(wasRunning);
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
   }
-  const paused =
-    adding || folderFlow.busy || folderFlow.access.requiresReadback();
+  function stillOwed() {
+    return folderFlow.stopped === true && !connected(facade);
+  }
+  // The flow restarts only what it stopped itself in the same run, after a
+  // check that passed: a connection still down after it stays owed.
+  function noteStopped(wasRunning: boolean) {
+    folderFlow.stopped = wasRunning && !connected(facade);
+    folderFlow.connectFailed = false;
+  }
+  async function connect() {
+    folderFlow.connectFailed = false;
+    const result = await actions.run({ kind: "connector.start" });
+    // An unknown start says so itself, and is not called a failure here.
+    folderFlow.connectFailed = result?.state === "refused";
+    folderFlow.changed();
+  }
+  // A check whose record never came is read again once its bound has passed.
+  const lapsesAt = folderFlow.access.checkLapsesAt();
+  const refresh = useRef(actions.refresh);
+  refresh.current = actions.refresh;
+  useEffect(() => {
+    if (lapsesAt === null) return;
+    let shown = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The read releases the check by the clock, so it starts when the clock is
+    // at the bound: one started a millisecond early would release nothing.
+    const cancel = atDeadline(lapsesAt, wallClock, () => void read());
+    // Only a read, and again while it released nothing: a failed or overtaken
+    // one is not the end of it.
+    async function read() {
+      await refresh.current().catch(() => null);
+      if (shown && folderFlow.access.checkLapsesAt() === lapsesAt)
+        timer = setTimeout(read, READ_AGAIN_MS);
+    }
+    return () => {
+      shown = false;
+      cancel();
+      clearTimeout(timer);
+    };
+  }, [lapsesAt, folderFlow]);
+  // Only the window's own run under way holds what takes access away.
+  const running = folderFlow.busy;
+  const paused = running || folderFlow.access.requiresReadback();
+  const tooMany = folderLimitNotice(settings.computer.workspaces);
+  // Each row says why it is paused; with no row the add button has to.
+  const blocked =
+    settings.computer.workspaces.length === 0 &&
+    !folderFlow.busy &&
+    !engineDown(snapshot.engine)
+      ? actions.computerPauseReason
+      : null;
   const commandsReady =
     settings.computer.commands === "workspace" &&
     settings.computer.filePolicy === "approved-roots-v1" &&
     settings.computer.workspaces.every(
       (workspace) => workspace.gitHistoryApproved === true,
     );
+  const leftStopped =
+    folderFlow.stopped === true &&
+    !paused &&
+    !engineDown(snapshot.engine) &&
+    settings.connectors.secureMcp.runtime === null;
   return (
     <>
+      {folderFlow.access.checkLapsed() && (
+        <p className="description" role="status">
+          The last folder check was not confirmed. Each folder shows what is
+          saved; use Check access where it has not passed.
+        </p>
+      )}
+      {leftStopped && (
+        <div className="setup-result" role="alert">
+          <p>
+            {folderFlow.connectFailed
+              ? "Farol could not connect. Check the folder's access, then Connect again."
+              : "The connection to this Mac was stopped for the folder check and is still stopped."}
+          </p>
+          <button
+            type="button"
+            className="text-button"
+            disabled={!actions.allowed("connector.start")}
+            onClick={() => void connect()}
+          >
+            Connect
+          </button>
+        </div>
+      )}
       <div className="setup-workspaces" aria-label="Approved workspaces">
         {settings.computer.workspaces.map((workspace) => {
           const checked =
@@ -298,11 +447,19 @@ export function Folders(props: PageProps) {
                   aria-label={`Access for ${folderDisplayName(workspace)}`}
                   value={workspace.access}
                   disabled={
-                    paused ||
-                    !actions.allowed(
-                      "computer.update-access",
-                      workspace.workspaceId,
-                    )
+                    // Read only is all a writable folder offers to change to.
+                    workspace.access === "write"
+                      ? running ||
+                        !actions.allowed(
+                          "computer.update-access",
+                          workspace.workspaceId,
+                          true,
+                        )
+                      : paused ||
+                        !actions.allowed(
+                          "computer.update-access",
+                          workspace.workspaceId,
+                        )
                   }
                   onChange={(event) =>
                     void update(workspace.workspaceId, {
@@ -321,10 +478,17 @@ export function Folders(props: PageProps) {
                   aria-label={`Commands for ${folderDisplayName(workspace)}`}
                   checked={commandsReady}
                   disabled={
-                    paused ||
-                    !actions.allowed("computer.update-commands") ||
-                    (settings.computer.filePolicy !== "approved-roots-v1" &&
-                      !actions.allowed("computer.update-file-policy"))
+                    commandsReady
+                      ? running ||
+                        !actions.allowed(
+                          "computer.update-commands",
+                          undefined,
+                          true,
+                        )
+                      : paused ||
+                        !actions.allowed("computer.update-commands") ||
+                        (settings.computer.filePolicy !== "approved-roots-v1" &&
+                          !actions.allowed("computer.update-file-policy"))
                   }
                   onChange={(event) =>
                     void update(workspace.workspaceId, {
@@ -350,6 +514,7 @@ export function Folders(props: PageProps) {
                     <button
                       type="button"
                       className="text-button"
+                      aria-label={`Re-check ${folderDisplayName(workspace)}`}
                       disabled={
                         paused ||
                         !actions.allowed(
@@ -364,13 +529,16 @@ export function Folders(props: PageProps) {
                   </>
                 ) : (
                   <>
-                    <span>
-                      {actions.computerPauseReason ??
-                        "Workspace access has not passed its check."}
-                    </span>
+                    {!engineDown(snapshot.engine) && (
+                      <span>
+                        {actions.computerPauseReason ??
+                          "Workspace access has not passed its check."}
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="text-button"
+                      aria-label={`Check access to ${folderDisplayName(workspace)}`}
                       disabled={
                         paused ||
                         !actions.allowed(
@@ -396,7 +564,7 @@ export function Folders(props: PageProps) {
                 type="button"
                 className="text-button"
                 disabled={
-                  paused ||
+                  running ||
                   !actions.allowed(
                     "computer.remove-workspace",
                     workspace.workspaceId,
@@ -410,16 +578,27 @@ export function Folders(props: PageProps) {
           );
         })}
       </div>
+      {tooMany && (
+        <p className="description" role="status">
+          {tooMany}
+        </p>
+      )}
       <button
         type="button"
         className={
           settings.computer.workspaces.length === 0 ? "primary" : "subtle"
         }
         disabled={paused || !actions.allowed("computer.choose-workspace")}
+        aria-describedby={blocked ? "workspace-add-blocked" : undefined}
         onClick={() => void choose()}
       >
-        {adding ? "Checking workspace…" : "+ Add workspace"}
+        {folderFlow.busy ? "Checking workspace…" : "+ Add workspace"}
       </button>
+      {blocked && (
+        <p className="description" id="workspace-add-blocked">
+          {blocked}
+        </p>
+      )}
       <p className="description">
         Commands lets ChatGPT run Git, tests and builds in approved workspaces,
         including Git history, hooks and your Git configuration. ChatGPT manages

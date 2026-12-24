@@ -58,7 +58,9 @@ func (o *outside) Revision(context.Context) (capability.StartRevision, error) {
 }
 func (o *outside) Prepare(context.Context, string, capability.StartRevision) error { return nil }
 func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)                { return false, nil }
-func (o *outside) OwnerStopStands(context.Context) (bool, error)                   { return false, nil }
+func (o *outside) HoldResume(context.Context) (bool, error)                        { return false, nil }
+func (o *outside) ReleaseResume(context.Context) error                             { return nil }
+func (o *outside) ResumeHeld(context.Context) (bool, error)                        { return false, nil }
 func (o *outside) BeginStop(context.Context) (capability.StartRevision, error) {
 	return capability.StartRevision{}, nil
 }

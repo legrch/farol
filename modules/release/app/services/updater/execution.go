@@ -130,6 +130,9 @@ func (s *Service) execute(ctx context.Context, in execution) (result *capability
 	defer closeOwner(rejected.Close)
 	logTo(in.files, "rejection_opened", "")
 	err = installation.Install(ctx, nativeConfig(in, repository, rejected), func(native client.UpdaterRuntime) error {
+		if owner := in.helper.state; owner != nil {
+			native = watched{native, owner}
+		}
 		executed, e := in.milestone.Execute(ctx, native, in.readiness)
 		if e == nil {
 			result = executed
@@ -143,6 +146,53 @@ func (s *Service) execute(ctx context.Context, in execution) (result *capability
 		result = nil
 	}
 	return result, err
+}
+
+// watched records on the scope what the execution asked of the slot.
+type watched struct {
+	client.UpdaterRuntime
+	owner *state
+}
+
+func (w watched) Exchange(ctx context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
+	answer := w.owner.askExchange()
+	err := w.UpdaterRuntime.Exchange(ctx, left, right, leftID, rightID)
+	answer(err)
+	return err
+}
+
+func (w watched) WritePhase(ctx context.Context, phase string) error {
+	err := w.UpdaterRuntime.WritePhase(ctx, phase)
+	w.owner.recordWrite(err)
+	return err
+}
+
+func (w watched) RejectTarget(ctx context.Context, target release.HelperIdentity) error {
+	err := w.UpdaterRuntime.RejectTarget(ctx, target)
+	w.owner.recordWrite(err)
+	return err
+}
+
+func (w watched) VerifyTree(ctx context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) error {
+	err := w.UpdaterRuntime.VerifyTree(ctx, entry, build)
+	w.owner.recordTree(err == nil)
+	return err
+}
+
+func (w watched) MatchesTree(ctx context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
+	match, err := w.UpdaterRuntime.MatchesTree(ctx, entry, build)
+	w.owner.recordTree(match && err == nil)
+	return match, err
+}
+
+func (w watched) LaunchTarget(ctx context.Context, self release.HelperSelfIdentity) error {
+	w.owner.recordLaunch()
+	return w.UpdaterRuntime.LaunchTarget(ctx, self)
+}
+
+func (w watched) LaunchPrevious(ctx context.Context) error {
+	w.owner.recordLaunch()
+	return w.UpdaterRuntime.LaunchPrevious(ctx)
 }
 
 // nativeConfig is the installation runtime's configuration for one execution.

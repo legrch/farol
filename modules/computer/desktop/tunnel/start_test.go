@@ -164,4 +164,13 @@ func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	if err := stopping.Stop(); !errors.Is(err, left) {
 		t.Fatal(err)
 	}
+	if err := stopping.Left(t.Context()); !errors.Is(err, left) {
+		t.Fatal(err)
+	}
+	// Nobody holds the client's lock: a first key is not refused for a host
+	// that the desktop has not named yet.
+	left = nil
+	if err := stopping.Left(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }

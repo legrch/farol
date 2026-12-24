@@ -1,9 +1,31 @@
 import { useSyncExternalStore } from "react";
+import { folderLimitRefusal } from "../../../src/ui/access";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+  signInOpenSaid,
+} from "../../../src/ui/remedy";
+import {
+  workspaceCheckRefusalReason,
+  workspaceRootChangeRemedy,
+} from "../../../src/ui/root";
 import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
-import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
+import {
+  everyStepRefusal,
+  folderRefusal,
+  NOT_SAVED,
+} from "../../../src/ui/renderer/setup-gate";
+import {
+  earlierClientClosed,
+  fencesNothing,
+  shownByRead,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type {
   Destination,
   Intent,
@@ -65,13 +87,12 @@ export function settledEdit(
   result: Intent | "unretained" | null,
   snapshot: WindowSnapshot,
 ) {
-  if (
-    !result ||
-    result === "unretained" ||
-    !result.id.startsWith("settings:computer.apply-workspace-edit:")
-  )
-    return null;
+  if (!result || result === "unretained") return null;
+  // A read answered this write: the window's own record says so.
   const current = snapshot.intents[result.id];
+  if (current?.savedValueRead) return current;
+  if (!result.id.startsWith("settings:computer.apply-workspace-edit:"))
+    return null;
   return current &&
     current !== result &&
     (current.state === "applied" || current.state === "refused")
@@ -112,8 +133,33 @@ export function useSettingsAttention(
       (intent) =>
         intent.state === "unknown" &&
         !fencesNothing(intent.id) &&
+        !earlierClientClosed(intent, snapshot) &&
         !settledEdit(intent, snapshot),
     ),
+  );
+}
+/** The sentence written for a refusal's code, for the command that drew it. */
+export function writtenRefusal(result: Intent): string | null {
+  if (result.state !== "refused") return null;
+  const kind = result.id.split(":")[1] ?? "";
+  if (kind === "chatgpt.open-browser") {
+    if (result.code === "CHATGPT_SIGN_IN_IN_PROGRESS")
+      return signInOpenSaid(false);
+    if (result.code === "CHATGPT_ROUTE_UNAVAILABLE")
+      return SIGN_IN_PAGE_NOT_READY;
+  }
+  return (
+    connectorRefusal(result.code) ??
+    folderLimitRefusal(result.code) ??
+    (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
+      ? workspaceRootChangeRemedy(result.code)
+      : null) ??
+    (/^computer\./u.test(kind)
+      ? workspaceCheckRefusalReason(result.code)
+      : null) ??
+    (/^connector\.(?:verify|test)/u.test(kind)
+      ? chatGptPreSubmitRemedy(result.code)
+      : null)
   );
 }
 export function actionFeedback(result: Intent): string {
@@ -125,15 +171,36 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
-  if (result.cancelled) return "Cancelled.";
+  // Closing the dialog of a support file is no failure.
+  if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
+    return "Cancelled.";
   // However an export's answer was lost, it may be saved again after a look.
   if (
     result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN" ||
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
-  if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
+  // No other try or folder makes a report smaller.
+  if (result.code === "SUPPORT_EXPORT_TOO_LARGE")
+    return "Farol cannot save a support file: the report is too large.";
+  // Of a support file nothing else needs checking before the next try.
+  if (result.state === "refused" && fencesNothing(result.id))
+    return "The support file was not saved. Try again, or choose another folder.";
+  if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
+  const always = everyStepRefusal(result);
+  if (always) return always;
+  const unsaved = NOT_SAVED[result.code ?? ""];
+  if (unsaved) return unsaved;
+  if (result.code === "SETTINGS_WRITE_FAILED")
+    return shownByRead(result)
+      ? "Farol could not confirm that this change was saved. Refresh status to see what is saved."
+      : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
+  if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
+  const kept = folderRefusal(result);
+  if (kept) return kept;
+  const own = writtenRefusal(result);
+  if (own) return own;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

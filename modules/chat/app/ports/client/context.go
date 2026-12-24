@@ -17,8 +17,9 @@ var (
 	ErrAskLost = errors.New("context_desktop_unanswered")
 )
 
-// ErrSummaryUnread: a record of the summary could not be read, so nothing is
-// concluded of it. The compaction stays as it is and is only observed.
+// ErrSummaryUnread: a local record of the compaction could not be read or
+// removed, so nothing is concluded of it. The compaction stays as it is and is
+// asked again, without a send.
 var ErrSummaryUnread = errors.New("context_summary_unread")
 
 // ContextSummarizer asks for the summary of a compaction and observes one that
@@ -27,8 +28,12 @@ type ContextSummarizer interface {
 	Request(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
 	// Observe never sends.
 	Observe(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
-	// Conclude drops what a completed turn with no usable output left, its
-	// fence last. The caller has stored that result.
+	// Known answers what is known of a summary without its page: one that is
+	// kept, or that none left. known is false when only the page could say.
+	Known(context.Context, session.SummaryAsk) (receipt session.SummaryReceipt, known bool, err error)
+	// Conclude drops what a completed turn left that nothing will use, its
+	// fence last: after the caller stored that it gave nothing usable, or
+	// before it gives the compaction up.
 	Conclude(context.Context, session.SummaryAsk) error
 }
 
@@ -54,6 +59,7 @@ type ContextEngine interface {
 	Select(ctx context.Context, binding session.Binding, variant session.Variant, history []any) (session.Source, error)
 	Request(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
 	Observe(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
+	Known(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, bool, error)
 	Conclude(context.Context, session.SummaryAsk) error
 	Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error)
 }
@@ -122,7 +128,8 @@ type ContextPages interface {
 	Open(context.Context, PageRef) (view PageView, found bool, err error)
 	// Send submits the summary prompt into the conversation of the reference
 	// and no other. It asks note before anything can leave, and again with what
-	// correlates the turn: when note fails, nothing more is submitted.
+	// correlates the turn: when note fails, nothing more is submitted, and no
+	// note is granted once Send has returned.
 	Send(ctx context.Context, page PageRef, original session.Original, note func(PageTurn) error) (PageAnswer, error)
 	// Observe reads a turn that was sent. It never submits.
 	Observe(context.Context, PageRef, session.Original, PageTurn) (PageAnswer, error)

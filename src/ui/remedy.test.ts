@@ -42,6 +42,20 @@ describe("ChatGPT pre-submit remedies for the owner-selected app", () => {
   });
 
   it.each([
+    ["CHATGPT_SIGN_IN_REQUIRED", "Sign in on the ChatGPT page"],
+    ["CHATGPT_ROUTE_UNAVAILABLE", "let it finish loading"],
+    ["CHATGPT_PAGE_UNREACHABLE", "let it finish loading"],
+    ["CHATGPT_TASK_IN_PROGRESS", "when it finishes"],
+    ["CONNECTOR_APP_TARGET_REQUIRED", "under Add to ChatGPT"],
+    ["CHATGPT_SUBMIT_UNAVAILABLE", "run the check again"],
+    ["CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT", "run the check again"],
+  ])("says nothing was sent and the one next step for %s", (code, step) => {
+    const message = chatGptPreSubmitRemedy(code);
+    expect(message).toContain("Nothing was sent");
+    expect(message).toContain(step);
+  });
+
+  it.each([
     null,
     "CHATGPT_TASK_OUTCOME_UNKNOWN",
     "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",

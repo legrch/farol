@@ -2,9 +2,11 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
+  answeredByRead,
+  outcomeUnconfirmed,
   supportExportAdmitted,
+  takesAway,
 } from "./command-eligibility";
-import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
 import {
   parseNavigationShortcuts,
@@ -27,12 +29,8 @@ import {
   type ChatHistoryContext,
 } from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
-import {
-  appendActivity,
-  eventEntry,
-  operationsPatch,
-  operationsReadFailure,
-} from "./activity";
+import { appendActivity, eventEntry } from "./activity";
+import { journalReader } from "./journal";
 import { setupCompletionKey, setupCompletionProof } from "./completion";
 import {
   chatHistoryCrossed,
@@ -53,7 +51,7 @@ import {
   keepsUnconfirmedCancel,
   settledOriginalPatch,
 } from "./latch";
-import { keySavePatch, overtakenStart, pendingStarts } from "./cancel";
+import { overtakenStart, pendingStarts } from "./cancel";
 import {
   commandOutcomeUnknown,
   displayable,
@@ -73,9 +71,11 @@ import {
   launchDestination,
   layoutArguments,
   navigatePatch,
+  selectionAfter,
   startupStatus,
   travelPatch,
   welcomeDestination,
+  withoutGoneTask,
 } from "./projection";
 import {
   validNavigation,
@@ -98,6 +98,8 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
+  PageNoticeSchema,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -198,6 +200,8 @@ export class WindowController implements RendererFacade {
   private startPromise: Promise<void> | null = null;
   private disposed = false;
   private booting = true;
+  /** The menu asked for the sidebar: the saved default does not hide it. */
+  private sidebarAsked = false;
   private readonly configOrder = new ConfigurationRequestOrder();
   private browserRouteRevision = 0;
   private browserHistoryRevision = 0;
@@ -314,6 +318,18 @@ export class WindowController implements RendererFacade {
   };
   private patch(value: Partial<WindowSnapshot>): void {
     if (this.disposed) return;
+    // main has left a chat that is gone, and so does the window: the shown
+    // history entry takes the new chat, so no entry is added.
+    const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
+    if (taskId !== null) {
+      const destination = { ...this.state.destination, taskId };
+      this.history = reduceHistory(this.history, {
+        kind: "replace",
+        destination,
+      });
+      this.draft.select(taskId);
+      value = { ...value, destination };
+    }
     // Main's recovery statement is advisory and describes one document. It is
     // dropped the moment the window's own document stops being that one.
     if (
@@ -324,6 +340,9 @@ export class WindowController implements RendererFacade {
       if (next.credentialRecovery && !credentialRecoveryMatches(next))
         value = { ...value, credentialRecovery: null };
     }
+    // The message of an engine that keeps stopping must not lie behind a sheet.
+    if (value.engine === "stopped" && this.state.engine !== "stopped")
+      value = { ...value, ...closedOverlayPatch(this.state) };
     this.signin.supersedeReturnAttempt(value);
     // General configuration publication cannot overwrite this independent read.
     // Navigation retires pending reads. A settled document sample remains visible
@@ -351,7 +370,7 @@ export class WindowController implements RendererFacade {
       return;
     this.state = immutable({ ...this.state, ...value });
     for (const listener of this.listeners) listener();
-    if (value.status !== undefined) this.presentation();
+    if (value.status !== undefined || taskId !== null) this.presentation();
   }
   /** Called exactly once by the window entrypoint, outside React. */
   start(): Promise<void> {
@@ -409,6 +428,8 @@ export class WindowController implements RendererFacade {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
         if (parsed.success && parsed.data.state === "failed") this.stale();
       }),
+      this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
+        (() => {}),
       this.api.onLayout((value) => this.hostLayout(value)),
       this.api.onShellAction((value) => this.shellAction(value)),
       this.api.onWindowState((value) => {
@@ -419,11 +440,23 @@ export class WindowController implements RendererFacade {
     const browserRouteAtStart = this.browserRouteRevision;
     const browserHistoryAtStart = this.browserHistoryRevision;
     const windowAtStart = this.state.window;
+    void this.api
+      .pageNotice?.({ action: "read" })
+      .then((value) => this.adoptPageNotice(value))
+      .catch(() => {});
     const order = this.configOrder.begin();
     if (this.api.operations) {
       void this.readOperations();
-      const timer = setInterval(() => void this.readOperations(), 1500);
-      this.disposers.push(() => clearInterval(timer));
+      // A window nobody can see needs no refresh; it reads again once shown.
+      const seen = () => {
+        if (document.visibilityState !== "hidden") void this.readOperations();
+      };
+      const timer = setInterval(seen, 1500);
+      document.addEventListener("visibilitychange", seen);
+      this.disposers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", seen);
+      });
     }
     this.startPromise = (async () => {
       try {
@@ -502,7 +535,11 @@ export class WindowController implements RendererFacade {
           this.state.configuration?.status === "ready"
         ) {
           const settings = this.state.configuration.settings;
-          this.patch({ sidebar: settings.general.sidebarDefault });
+          this.patch({
+            sidebar: this.sidebarAsked
+              ? "full"
+              : settings.general.sidebarDefault,
+          });
           if (
             !this.pendingSectionNavigation &&
             settings.setup.journey.dismissed
@@ -579,20 +616,26 @@ export class WindowController implements RendererFacade {
     this.patch({ status: "stale", evidence: null });
   }
   private operationsReading = false;
+  private readonly journal = journalReader();
   private async readOperations(): Promise<void> {
     if (!this.api.operations || this.operationsReading || this.disposed) return;
     this.operationsReading = true;
     try {
-      const result = OperationsSnapshotSchema.parse(
-        await this.api.operations(),
-      );
+      const reply = await this.api.operations(this.journal.known());
       if (this.disposed) return;
-      this.patch(operationsPatch(result));
+      const changed = this.journal.read(reply);
+      if (changed) this.patch(changed);
     } catch {
-      if (!this.disposed) this.patch(operationsReadFailure());
+      const failed = this.journal.fail();
+      if (failed) this.patch(failed);
     } finally {
       this.operationsReading = false;
     }
+  }
+  private adoptPageNotice(value: unknown): void {
+    const parsed = PageNoticeSchema.nullable().safeParse(value);
+    if (parsed.success && !this.disposed)
+      this.patch({ pageNotice: parsed.data });
   }
   private record(value: unknown): void {
     if (this.api.operations) return;
@@ -633,6 +676,13 @@ export class WindowController implements RendererFacade {
   async refresh(): Promise<void> {
     await this.refreshReadback();
   }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
+  }
+  answerPageNotice(action: "open" | "again" | "dismiss", id: number): void {
+    void this.api.pageNotice?.({ action, id }).catch(() => {});
+  }
   refreshSignInStatus(): void {
     if (
       !this.signin.observationEntry() ||
@@ -641,8 +691,35 @@ export class WindowController implements RendererFacade {
       return;
     this.signin.observe();
   }
-  refreshReadback(): Promise<NativeRefreshResult> {
-    return this.readback.refresh();
+  async refreshReadback(): Promise<NativeRefreshResult> {
+    // Taken before the read: only a write that had ended by then is answered.
+    const writes = Object.values(this.state.intents).filter(answeredByRead);
+    // A read may predate a write that is still under way: only a settled one
+    // answers it.
+    const receipt = await this.readback.refresh(writes.length > 0);
+    if (
+      receipt.status === "adopted" &&
+      receipt.settled &&
+      this.state.configuration?.status === "ready"
+    )
+      for (const write of writes) this.answerWrite(write);
+    return receipt;
+  }
+  // A folder check past its bound, which no read can confirm: the saved
+  // settings were read after it.
+  lapseFolderCheck(intention: string): void {
+    const write = this.state.intents[intention];
+    if (outcomeUnconfirmed(write)) this.answerWrite(write);
+  }
+  // The saved settings were read, so an unconfirmed write of what they show
+  // holds nothing more. Nothing is sent again, and its own outcome stays as
+  // recorded.
+  private answerWrite(write: Intent | undefined): void {
+    if (!write || this.state.intents[write.id] !== write) return;
+    this.commands.delete(write.id);
+    this.patch(
+      intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
+    );
   }
   reconcileWorkspaceReadback(
     receipt: NativeRefreshResult,
@@ -814,17 +891,7 @@ export class WindowController implements RendererFacade {
       // state once more after confirmed completion; never repeat the test.
       if (result.state === "applied" && isConnectorVerifyKey(key))
         void this.refresh();
-      // A read may have settled behind this command's pending fence (notably
-      // Back to setup). Reconsider it only after the original command settles;
-      // commandAllowed still preserves every pending/unknown writer fence.
-      // Navigation during a connector check cannot observe readiness while
-      // that route owns its task. Sample again after the original command
-      // settles; this pure query cannot replay the check or settle an effect.
-      if (isConnectorVerifyKey(key) && this.signin.observationEntry()) {
-        this.signin.resetReads();
-        this.signin.invalidate();
-        this.signin.observe();
-      }
+      this.signin.afterCommand(key, result);
       this.signin.confirm();
       this.signin.returnAfterConfirmed();
       if (result.state === "applied" && completesSetupKey(key))
@@ -855,6 +922,11 @@ export class WindowController implements RendererFacade {
     }
     const overtaken =
       command.kind === "connector.stop" ? pendingStarts(this.state) : [];
+    // Taking access away is sent again over a lost answer: the latch that
+    // holds what gives access does not hold it.
+    const earlier = this.state.intents[intention];
+    const overUnknown = takesAway(command) && earlier?.state === "unknown";
+    if (overUnknown) this.commands.delete(intention);
     const sent = this.dispatch(
       intention,
       command,
@@ -865,8 +937,6 @@ export class WindowController implements RendererFacade {
         // and never replaces an identity already recorded for the intention.
         const recorded = recoveryRetryPatch(this.state, command, intention);
         if (recorded) this.patch(recorded);
-        const saving = keySavePatch(this.state, command, intention);
-        if (saving) this.patch(saving);
         const before = this.state;
         const unbound = connectorSetupRefusal(
           command,
@@ -1103,7 +1173,13 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
-    return sent;
+    if (!overUnknown) return sent;
+    // A refusal is shown as it is and says nothing of the answer that was lost.
+    return sent.then((result) => {
+      if (result.state === "refused")
+        this.patch(intentPatch(this.state, intention, earlier));
+      return result;
+    });
   }
   markDeepTestUnconfirmed(operationId: string): void {
     if (this.disposed) return;
@@ -1259,8 +1335,11 @@ export class WindowController implements RendererFacade {
   private travelSection(direction: -1 | 1): void {
     if (this.disposed || this.state.update.phase === "applying") return;
     const wasSignIn = this.signin.onEntry();
-    const traveled = reduceHistory(this.history, { kind: "travel", direction });
+    let traveled = reduceHistory(this.history, { kind: "travel", direction });
     if (traveled === this.history) return;
+    // An earlier entry may name a chat that is gone since.
+    if (this.readback.tasksInitialized())
+      traveled = withoutGoneTask(traveled, this.state.tasks);
     this.presentationRevision++;
     const destination = currentDestination(traveled);
     if (destination.taskId !== this.state.destination.taskId)
@@ -1335,11 +1414,27 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private showSidebar(): void {
+    if (this.disposed || this.state.update.phase === "applying") return;
+    this.sidebarAsked = true;
+    this.patch({ sidebar: "full" });
+    this.presentation();
+  }
+  private sheetsHeld(): boolean {
+    return (
+      this.state.update.phase === "applying" && this.state.engine !== "stopped"
+    );
+  }
   overlay(kind: WindowSnapshot["overlay"]): void {
     if (kind !== "none" && !sheets.includes(kind)) return;
     // Applying admission owns presentation until a newer update result settles.
     // Host layout rejects these changes too; keep both owners on the same view.
-    if (this.disposed || this.state.update.phase === "applying") return;
+    // Only closing over a stopped engine passes, as it does there.
+    const held =
+      kind === "none"
+        ? this.sheetsHeld()
+        : this.state.update.phase === "applying";
+    if (this.disposed || held) return;
     if (kind === "update" && this.api.openUpdates) {
       this.api.openUpdates();
       return;
@@ -1349,7 +1444,7 @@ export class WindowController implements RendererFacade {
     this.presentation();
   }
   dismissOverlay(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
+    if (this.disposed || this.sheetsHeld()) return;
     this.presentationRevision++;
     this.patch(closedOverlayPatch(this.state));
     this.presentation();
@@ -1376,7 +1471,9 @@ export class WindowController implements RendererFacade {
   presentation(): void {
     if (this.disposed) return;
     const state = this.state;
-    if (state.update.phase === "applying") {
+    // An update being applied holds the window still, but the page must not
+    // stay over the message of an engine that keeps stopping.
+    if (state.update.phase === "applying" && state.engine !== "stopped") {
       this.presentationDeferred = true;
       return;
     }
@@ -1436,6 +1533,7 @@ export class WindowController implements RendererFacade {
         this.travel(action.action === "history-back" ? -1 : 1);
     } else if (action.action === "toggle-sidebar")
       this.toggleSidebar(this.compactViewport());
+    else if (action.action === "show-sidebar") this.showSidebar();
     else if (action.action === "open-quick-switcher") this.overlay("search");
     else if (action.action === "close-overlay") this.dismissOverlay();
     else if (action.action === "open-updates") {

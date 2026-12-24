@@ -31,6 +31,11 @@ type ConnectionAnswer struct {
 	Code     string
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
+	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
+	// takes it.
+	Begun uint64
 }
 
 // ConnectionState is the connector process as this process holds it.
@@ -41,11 +46,18 @@ type ConnectionState struct {
 	// Session is that of the running or starting connector, or the last one of
 	// this run.
 	Session connector.Session
+	// KeepsStopping: the lost connector is no longer started again by itself.
+	KeepsStopping bool
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
-// Quit where neither is set.
-type ConnectionStop struct{ Owner, Update bool }
+// Quit where neither is set. Since, where set, finishes an earlier answer: the
+// Stop is refused while a start or a Stop is under way, and for good where a
+// start begun after that answer sent or wrote something.
+type ConnectionStop struct {
+	Owner, Update bool
+	Since         *uint64
+}
 
 // ConnectionReport is the content-free account of one recovery.
 type ConnectionReport struct {
@@ -82,16 +94,15 @@ type ConnectionStarts interface {
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
+	// HoldResume keeps every start but the owner's own off, from before what he
+	// takes back is touched. release takes it back, once the settings say so.
+	HoldResume(context.Context) (release func(context.Context))
+	// Waited takes the Begun of a resume's start or a recovery that only waited
+	// for an earlier client, 0 where there was none since the last call.
+	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
 	Observe(context.Context) []ConnectionReport
 	Signal(context.Context, ConnectionEvent)
-}
-
-// OwnerStopMarks keeps, on disk, that the owner asked to stop and has no saved
-// answer yet. While it does, Farol starts no connector by itself.
-type OwnerStopMarks interface {
-	MarkOwnerStop(context.Context) error
-	ClearOwnerStop(context.Context) error
 }
 
 // ConnectionLaunch is what the desktop knows about the run that is starting.

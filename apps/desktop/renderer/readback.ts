@@ -18,6 +18,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import type { ChatHistoryContext } from "../../../src/pkg/ipc/history";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { BootstrapProjectionSchema } from "./snapshot";
 
 /*
@@ -103,8 +104,11 @@ export type Readback = Readonly<{
   bufferedEvents: (known: ReadonlySet<string>) => ActivityEntry[];
   /** Drop everything buffered before the first read. */
   discardBuffered: () => void;
-  /** One native readback of bootstrap state, with a request-owned receipt. */
-  refresh: () => Promise<NativeRefreshResult>;
+  /**
+   * One native readback of bootstrap state, with a request-owned receipt. With
+   * settle it asks for the settings behind every change under way.
+   */
+  refresh: (settle?: boolean) => Promise<NativeRefreshResult>;
   /** Settle an unknown workspace check from the exact native witness. */
   reconcileWorkspace: (
     receipt: NativeRefreshResult,
@@ -200,14 +204,16 @@ export function createReadback(ports: ReadbackPorts): Readback {
     return true;
   }
 
-  async function refresh(): Promise<NativeRefreshResult> {
+  async function refresh(settle = false): Promise<NativeRefreshResult> {
     if (ports.disposed()) return { status: "unqualified", reason: "disposed" };
     const order = counters.order.begin();
     const browserRouteRevision = counters.browserRoute();
     const staleRevision = counters.stale();
     try {
       const connectionRead = effects.connection.begin();
-      const value = await ports.api.bootstrap();
+      const value = await (settle
+        ? ports.api.bootstrap(true)
+        : ports.api.bootstrap());
       if (ports.disposed())
         return { status: "unqualified", reason: "disposed" };
       if (!counters.order.isLatest(order))
@@ -243,11 +249,13 @@ export function createReadback(ports: ReadbackPorts): Readback {
       effects.adoptHistoryContext(parsed.data.chatHistoryContext ?? null);
       if (parsed.data.connectionStatus !== undefined)
         effects.connection.adopt(parsed.data, connectionRead);
+      const engine = parsed.data.engine;
       const status =
         parsed.data.configuration.status === "ready" &&
         tasksAccepted &&
         staleRevision === counters.stale() &&
-        runtime === "ready"
+        runtime === "ready" &&
+        !engineDown(engine)
           ? "current"
           : "stale";
       // A later valid bootstrap with the same context must not revive cached
@@ -256,6 +264,10 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({
         status,
         runtime,
+        ...(engine
+          ? { engine, engineRestarts: parsed.data.engineRestarts ?? 0 }
+          : {}),
+        readFailed: false,
       });
       effects.reconcileSignIn();
       if (ports.disposed())
@@ -281,6 +293,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
         generation: adoptedConfiguration.settings.computer.generation,
         configuration: adoptedConfiguration,
         evidence: null,
+        settled: parsed.data.settled === true,
       });
       sources.set(receipt, {
         order,
@@ -295,6 +308,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
       if (!counters.order.isLatest(order))
         return { status: "unqualified", reason: "superseded" };
       effects.stale();
+      ports.patch({ readFailed: true });
       return { status: "unqualified", reason: "transport-unknown" };
     }
   }

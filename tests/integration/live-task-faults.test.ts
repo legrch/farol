@@ -192,7 +192,7 @@ async function build(seed: ProductTask[]) {
     currentWindow: () => null,
     demoMode: false,
     channels: { tasksState: "tasks" },
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, quitInProgress: false },
     owner: {
       get state() {
         return owner.state;
@@ -261,7 +261,7 @@ async function build(seed: ProductTask[]) {
     parseCommand: (value: unknown) => ({ success: true, data: value as never }),
     taskFailure: surface.taskFailure,
     taskSuccess: surface.taskSuccess,
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, hurry: () => () => undefined },
     demoMode: false,
     taskMutations: new TaskMutationGate(),
     owner,

@@ -35,7 +35,39 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning), false)}, nil
 	}
 	outcome := s.admitted(ctx, run, command)
+	outcome.Begun = run.nth
+	if command.Resume {
+		s.waits(run.nth, outcome.Code)
+	}
 	return &StartResult{ended(outcome, run.left)}, nil
+}
+
+// waits keeps the count of an attempt of Farol's own that only waited for an
+// earlier client, for Waited to hand over.
+func (s *Service) waits(nth uint64, code string) {
+	if code != string(refusedEarlierClient) {
+		return
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.waited = nth
+}
+
+// WaitedCommand takes what an attempt of Farol's own left to settle.
+type WaitedCommand struct{}
+
+// WaitedResult is the Begun of a resume's start or a recovery that only waited
+// for an earlier client, 0 where there was none since the last command.
+type WaitedResult struct{ Begun uint64 }
+
+// Waited hands it over once. Such an attempt answered nobody who could stop
+// anything, and the Stop it is owed is another's.
+func (s *Service) Waited(context.Context, WaitedCommand) (*WaitedResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	begun := s.waited
+	s.waited = 0
+	return &WaitedResult{Begun: begun}, nil
 }
 
 // admitted takes the reservation and the slot, unless the caller holds them,
@@ -67,6 +99,11 @@ type attempt struct {
 	ctx, kept context.Context
 	// seen orders this start against the lifecycle's Stops.
 	seen capability.StartRevision
+	// nth is the count of the starts begun, this one included.
+	nth uint64
+	// holds is the count of the holds of the resume taken before it: the owner's
+	// start ends those, never a later one.
+	holds uint64
 	// from and observed are a recovery's: the closed binding, and whether what
 	// it saw still stands, which decides up to the launch.
 	from     *connector.Binding
@@ -93,6 +130,8 @@ func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() && !a.s.unhea
 
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }
+
+var errResourcesMoved = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
 
 func question(yes func() bool) func(context.Context) error {
 	return func(context.Context) error {
@@ -147,6 +186,19 @@ func (a *attempt) failed(recorded capability.Recorded) Outcome {
 	return a.end(connector.Refusal(recorded.Code))
 }
 
+// gone ends a start whose client is proven gone, with that recorded. It says so
+// beside the status, which is unknown after what was written: nothing of this
+// start is still open, and Connect may be pressed again.
+func (a *attempt) gone(code connector.Refusal) Outcome {
+	// Its session stays open over nothing: the next start ends it first.
+	if binding, open := a.s.deps.Session.Binding(); open {
+		a.s.spent = binding
+	}
+	answer := a.end(code)
+	answer.Gone = true
+	return answer
+}
+
 // unrecorded answers a record that could not be written after an effect:
 // unknown over the latest settings, whatever refused it. A code of its own stays
 // only where it already reads as unknown.
@@ -192,17 +244,22 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// crosses it.
 	stops, err := deps.Stops.Status(a.kept)
 	if err != nil || stops.Pending() {
+		// The owner is told what ends a pending one, as a key change tells him:
+		// the reservation is held, so no change is under way that would.
+		if stops.Pending() && !resume && a.from == nil {
+			return a.end(codeStopUnfinished)
+		}
 		return a.end(connector.RefusedAuthority)
 	}
 	// Unfinished and not pending is released: it binds no owner. The change it
 	// cut short was his, and whether the connector runs over what it left,
-	// nothing but his own start decides.
+	// nothing but his own start decides. So too where he took something back
+	// that the settings do not say (HoldResume).
 	released := stops.Unfinished()
-	if resume || a.from != nil {
-		// Nothing but the owner's own start connects over what a Stop left
-		// unfinished: a released one, or his own without its saved answer.
-		stands, err := deps.Lifecycle.OwnerStopStands(a.kept)
-		if released || err != nil || stands {
+	own := resume || a.from != nil
+	if own {
+		// A mark that cannot be read holds as one that stands.
+		if marked, err := deps.Lifecycle.ResumeHeld(a.kept); released || err != nil || marked || s.resumeHeld() {
 			a.withdrawSaved()
 			return a.end(connector.RefusedStopUnconfirmed)
 		}
@@ -227,17 +284,24 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
 	}
-	if repair {
+	// A repair ends what is there; so does a start over the session which one
+	// with a client that is gone left open.
+	binding, open := deps.Session.Binding()
+	if spent := open && binding == s.spent; repair || spent {
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		switch _, end := s.halt(a.ctx, connector.EndedByChange, &a.seen); end {
+		ended := connector.EndedByChange
+		if !repair {
+			ended = connector.EndedByLoss
+		}
+		switch _, end := s.halt(a.ctx, ended, &a.seen); end {
 		case haltConfirmed:
 			a.effected = true
 		case haltYielded:
 			return a.withdrawn()
 		default:
-			return a.unknown(connector.RefusedStopUnconfirmed)
+			return a.unknown(end.unconfirmed())
 		}
 	}
 	// A drained runtime holds no live proof, and it is what a start that is
@@ -290,6 +354,9 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if released && outcome.Status == Done {
 		// A write that fails closes the store; the entry then stays.
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
+	}
+	if !own && outcome.Status == Done {
+		s.release(a.kept, a.holds, true, true)
 	}
 	return outcome
 }
@@ -475,7 +542,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != capability.RecordDone {
 			return a.unrecorded(recorded)
 		}
-		return a.end(refusal)
+		return a.gone(refusal)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -517,12 +584,22 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	s.sending()
+	// The tunnel may wait for an earlier client first: what the client was
+	// configured to run is then read again, and has to be where it was.
+	recheck := func(context.Context) error {
+		now, err := deps.Desktop.Resources(a.ctx)
+		now.LaunchContract = mcp.LaunchContract
+		if err == nil && now != mcp {
+			return errResourcesMoved
+		}
+		return err
+	}
 	started, err := deps.Tunnel.Start(a.kept, client.TunnelStart{
 		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
 		// cancellation and an expiry; Check is asked during the wait too.
-		Check: question(a.alive), Wait: question(a.permitted), Confirm: question(a.permitted),
+		Check: question(a.alive), Wait: question(a.permitted), Recheck: recheck, Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	// A withdrawn start that did not end ready records nothing, however its end
@@ -548,13 +625,18 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	})
 	recorded := a.record(outcome.Runtime, started.RuntimeGeneration, computer)
 	if outcome.Runtime == connector.RuntimeUnknown {
+		if earlierClient(err) {
+			return a.unknown(refusedEarlierClient)
+		}
 		return a.unknown(connector.RefusedUnknown)
 	}
 	if recorded.Status != capability.RecordDone {
 		return a.unrecorded(recorded)
 	}
+	// A refusal of an observed client is of one that ended: its owner tells
+	// unreachable only with the end of its group proven.
 	if outcome.Refusal != "" {
-		return a.end(outcome.Refusal)
+		return a.gone(outcome.Refusal)
 	}
 	// The result above is kept, but a withdrawn start publishes no challenge.
 	if !a.permitted() {
@@ -570,7 +652,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		case haltYielded:
 			return a.withdrawn()
 		default:
-			return a.unknown(connector.RefusedStopUnconfirmed)
+			return a.unknown(end.unconfirmed())
 		}
 		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
 		if withdrawn.Status != capability.RecordDone {

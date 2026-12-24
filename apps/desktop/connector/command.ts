@@ -18,7 +18,7 @@ import type {
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import { unrecordedEffect } from "./unrecorded";
+import { notSaved, unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
@@ -36,7 +36,10 @@ export type SaveAndConnectCommand = Extract<
 
 export type ConnectorCommandPorts = Readonly<{
   connection: () => Pick<ConnectionBridge, "start" | "stop" | "connect"> | null;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  desktopAdmission: Pick<
+    DesktopAdmission,
+    "occupied" | "reserveAdmitted" | "hurry"
+  >;
   setStartInFlight: (value: Promise<void> | null) => void;
   operationsStore: () => OperationsStore;
   configurationFailure: (
@@ -57,7 +60,7 @@ function codeOf(
   unknown: Failure,
 ): Failure {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status === "refused") return known ?? refused;
+  if (reply.status === "refused") return notSaved(known ?? refused);
   return unrecordedEffect(known ?? unknown, unknown);
 }
 
@@ -138,10 +141,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, and a failed start where only records or the session
-  // were written. A confirmed Stop settled either: nothing runs, so the start
-  // did not succeed. Every other unknown stays one.
+  // the client was sent, a failed start where only records or the session were
+  // written, or a wait for an earlier client. A confirmed Stop settled any of
+  // them: nothing runs, so the start did not succeed. Every other stays unknown.
   const withdrawn = [
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_START_FAILED",
   ];
@@ -152,6 +156,17 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     overtaken === "stopped" &&
     reply.status === "unknown" &&
     withdrawn.includes(reply.code ?? "");
+
+  // Go says of a start it does not call refused that its client is gone and
+  // that is saved: nothing of it is open, so it reads as refused.
+  const ended = <
+    Reply extends Readonly<{
+      status: string;
+      answer?: Readonly<{ clientGone?: boolean | undefined }> | undefined;
+    }>,
+  >(
+    reply: Reply,
+  ) => (reply.answer?.clientGone ? { ...reply, status: "refused" } : reply);
 
   function start(
     repair: boolean,
@@ -180,7 +195,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               return ports.configurationFailure("CONNECTOR_START_FAILED");
             return ports.configurationFailure(
               codeOf(
-                reply,
+                ended(reply),
                 "CONNECTOR_START_FAILED",
                 "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
               ),
@@ -204,6 +219,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     const admission = ports.desktopAdmission.occupied("connector-task")
       ? null
       : ports.desktopAdmission.reserveAdmitted("connector-task");
+    const unhurried = ports.desktopAdmission.hurry();
     try {
       ports.observeStatus("stopping");
       return await observeOperation(
@@ -225,6 +241,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       );
     } finally {
       stopping = false;
+      unhurried();
       admission?.release();
       ports.observeStatus("stopped");
     }
@@ -391,18 +408,22 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             "connection",
             false,
           );
+        const failure = codeOf(
+          ended(reply),
+          "CONNECTOR_START_FAILED",
+          "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+        );
         return receipted(
           identity,
           ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
-            ),
+            // The first step is done: what was typed is saved.
+            failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
+              ? "SETTINGS_NOT_SAVED_KEY_SAVED"
+              : failure,
             attemptOf(answer.attempt),
           ),
           answer.step,
-          reply.status === "unknown",
+          ended(reply).status === "unknown",
         );
       }),
     );

@@ -50,6 +50,22 @@ describe("primary startup coordination", () => {
     await expect(startup.whenReady()).rejects.toThrow("PRIMARY_STARTUP_FAILED");
   });
 
+  it("says startup succeeded only once it has", async () => {
+    for (const fails of [false, true]) {
+      const startup = new PrimaryStartup();
+      let settle!: () => void;
+      startup.begin(
+        new Promise<void>((resolve, reject) => {
+          settle = () => (fails ? reject(new Error("FAILED")) : resolve());
+        }),
+      );
+      expect(startup.succeeded).toBe(false);
+      settle();
+      await startup.whenReady().catch(() => undefined);
+      expect(startup.succeeded).toBe(!fails);
+    }
+  });
+
   it("requires a ready runtime, window, and every task view", () => {
     expect(
       primaryStartupReady({

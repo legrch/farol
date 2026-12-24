@@ -30,7 +30,7 @@ export type WindowAdmissionPorts = Readonly<{
   coordinator: Pick<WindowOpenCoordinator, "ensure">;
   createWindow(): Promise<void>;
   revealWindow(): void;
-  recoverWindowOpenFailure(): void;
+  recoverWindowOpenFailure(error: unknown): void;
 }>;
 export function windowAdmission(host: WindowAdmissionPorts) {
   function ensureWindow(): Promise<void> {
@@ -103,6 +103,8 @@ export type MainWindowPorts = Readonly<{
   focusForLayoutAfterRendererCommit(): void;
   openLiveTaskSurface(taskId: string): Promise<unknown>;
   closeStartupSplash(): void;
+  /** Says that the window did not open, and why. */
+  reportWindowFailure(error: unknown): void;
 }>;
 export function mainWindow(host: MainWindowPorts) {
   function currentWindowState(): WindowState {
@@ -218,24 +220,32 @@ export function mainWindow(host: MainWindowPorts) {
     if (!startupIsCurrent()) return;
     await host.surfaces.createTaskViews();
     if (!startupIsCurrent()) return;
-    if (!host.demoMode && host.state.selectedTaskId) {
-      await host.openLiveTaskSurface(host.state.selectedTaskId);
-      if (!startupIsCurrent()) return;
-      // Restore the other retained ChatGPT views behind the selected one. A
-      // tab switch can then show its already loaded page in the same frame;
-      // embedded surfaces only focus when they are actually visible.
-      void Promise.allSettled(
-        [...host.liveTaskRoutes.entries()]
-          .filter(([taskId]) => taskId !== host.state.selectedTaskId)
-          .map(([, route]) => {
-            if (!startupIsCurrent()) return;
-            return route.open();
-          }),
-      );
-    }
-    if (!startupIsCurrent()) return;
-    host.state.windowPresentationReady = true;
+    // Opening ends with the window shown. The task pages come from the network
+    // and may take their whole deadline: nothing waits for them, so the window,
+    // its menus, the rest of startup and a Quit go on meanwhile.
     revealWindow();
+    host.state.windowPresentationReady = true;
+    if (!host.demoMode && host.state.selectedTaskId) {
+      // The surface records its own failure; this settles nothing.
+      void openTaskPages(startupIsCurrent).catch(() => undefined);
+    }
+  }
+
+  /** The selected task's page first, then the others, for the window that asked. */
+  async function openTaskPages(current: () => boolean): Promise<void> {
+    await host.openLiveTaskSurface(host.state.selectedTaskId);
+    if (!current()) return;
+    // Restore the other retained ChatGPT views behind the selected one. A tab
+    // switch can then show its already loaded page in the same frame; embedded
+    // surfaces only focus when they are actually visible.
+    await Promise.allSettled(
+      [...host.liveTaskRoutes.entries()]
+        .filter(([taskId]) => taskId !== host.state.selectedTaskId)
+        .map(([, route]) => {
+          if (!current()) return;
+          return route.open();
+        }),
+    );
   }
 
   function bindWindowLifetime(taskViewHost: BrowserWindow): void {
@@ -345,13 +355,20 @@ export function mainWindow(host: MainWindowPorts) {
     }
   }
 
-  function recoverWindowOpenFailure(): void {
-    host.surfaces.disposeTaskViews("runtime");
-    host.surfaces.detachTaskViews();
-    host.taskSurfaceFailures.clear();
-    const failedWindow = host.state.window;
-    host.state.window = null;
-    if (failedWindow && !failedWindow.isDestroyed()) failedWindow.destroy();
+  // The window is gone before anything is said about it, and it is said even
+  // when the cleanup fails.
+  function recoverWindowOpenFailure(error?: unknown): void {
+    try {
+      host.surfaces.disposeTaskViews("runtime");
+      host.surfaces.detachTaskViews();
+      host.taskSurfaceFailures.clear();
+      const failedWindow = host.state.window;
+      host.state.window = null;
+      host.state.windowPresentationReady = false;
+      if (failedWindow && !failedWindow.isDestroyed()) failedWindow.destroy();
+    } finally {
+      host.reportWindowFailure(error);
+    }
   }
   return {
     currentWindowState,

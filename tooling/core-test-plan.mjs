@@ -6,6 +6,107 @@ export const coreProtocolFiles = Object.freeze([
   "tests/architecture/ts-architecture.test.ts",
 ]);
 
+// The one list of the parts of the core gate. A pull request runs each part on
+// its own machine; without a part `task test:core` runs every step over every
+// package. Each step belongs to exactly one part, except the root race run:
+// the parts divide its packages by directory, and the one part with
+// `packages: null` takes every package the others do not name, a new one
+// included.
+export const dividedStep = "root-go-race";
+export const coreParts = Object.freeze({
+  computer: Object.freeze({
+    steps: Object.freeze([]),
+    packages: Object.freeze(["modules/computer"]),
+  }),
+  modules: Object.freeze({
+    steps: Object.freeze([]),
+    packages: Object.freeze([
+      "modules/chat",
+      "modules/release",
+      "modules/task",
+    ]),
+  }),
+  rest: Object.freeze({
+    steps: Object.freeze([
+      "generated-wire",
+      "go-imports",
+      "ts-architecture",
+      "root-go-vet",
+      "ingress-native",
+      "nested-go-race",
+      "nested-go-vet",
+      "nested-go-absent",
+      "protocol",
+      "desktop-types",
+      "all-types",
+    ]),
+    packages: null,
+  }),
+});
+
+const rootModule = "github.com/legrch/farol";
+const under = (directory, prefix) =>
+  directory === prefix || directory.startsWith(prefix + "/");
+
+/** The part that runs each step; refuses a step of no part or of two. */
+export function assignCoreSteps(ids, parts = coreParts) {
+  return new Map(
+    ids
+      .filter((id) => id !== dividedStep)
+      .map((id) => {
+        const owners = Object.keys(parts).filter((name) =>
+          parts[name].steps.includes(id),
+        );
+        if (owners.length !== 1)
+          throw Error(`CORE_STEP_NOT_IN_ONE_PART:${id}:${owners.join(",")}`);
+        return [id, owners[0]];
+      }),
+  );
+}
+
+/**
+ * The packages of the root module, divided over the parts: each exactly once,
+ * and no part without one, because `go test` without a package tests only the
+ * current directory.
+ */
+export function divideCorePackages(packages, parts = coreParts) {
+  const names = Object.keys(parts);
+  const rest = names.filter((name) => parts[name].packages === null);
+  if (rest.length !== 1) throw Error("CORE_REST_PART_NOT_ONE");
+  const divided = Object.fromEntries(names.map((name) => [name, []]));
+  for (const entry of packages) {
+    if (!under(entry, rootModule)) throw Error("CORE_PACKAGE_FOREIGN:" + entry);
+    const directory = entry.slice(rootModule.length + 1);
+    const owners = names.filter((name) =>
+      parts[name].packages?.some((prefix) => under(directory, prefix)),
+    );
+    if (owners.length > 1)
+      throw Error(`CORE_PACKAGE_IN_TWO_PARTS:${entry}:${owners.join(",")}`);
+    divided[owners[0] ?? rest[0]].push(entry);
+  }
+  for (const name of names)
+    if (!divided[name].length)
+      throw Error("CORE_PART_WITHOUT_PACKAGES:" + name);
+  return divided;
+}
+
+/**
+ * The steps of one part, in the order of the whole gate, with the root race run
+ * narrowed from `./...` to the part's own packages.
+ */
+export function corePartSteps(steps, part, listPackages) {
+  if (!Object.hasOwn(coreParts, part)) throw Error("CORE_PART_UNKNOWN:" + part);
+  const owners = assignCoreSteps(steps.map((step) => step.id));
+  const own = divideCorePackages(listPackages())[part];
+  return steps
+    .filter((step) => step.id === dividedStep || owners.get(step.id) === part)
+    .map((step) => {
+      if (step.id !== dividedStep) return step;
+      if (step.args.at(-1) !== "./...") throw Error("CORE_RACE_STEP_CHANGED");
+      return { ...step, args: [...step.args.slice(0, -1), ...own] };
+    });
+}
+
 export function coreTestSteps({ nested, node, go }) {
   return [
     {

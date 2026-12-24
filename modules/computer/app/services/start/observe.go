@@ -79,6 +79,14 @@ func (s *Service) spend(key string) bool {
 	return s.supervision.Spend(key)
 }
 
+func (s *Service) restart() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	allowed := s.supervision.Restart(s.deps.Now())
+	s.gaveUp = !allowed
+	return allowed
+}
+
 // check is one capture with its samples.
 func (s *Service) check(ctx context.Context, result *ObserveResult) {
 	s.mu.lock()
@@ -186,10 +194,10 @@ func (s *Service) uncertain(ctx context.Context, original Transport, epoch conne
 		!s.claim(epoch, original.key()) {
 		return false
 	}
-	recorded := s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
+	recorded := run.note(s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
 		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
-	}, s.deps.Now())
+	}, s.deps.Now()))
 	if recorded.Status != Done {
 		s.lose()
 		return false

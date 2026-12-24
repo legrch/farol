@@ -57,24 +57,6 @@ describe("the launch resume", () => {
     expect(h.events).toContain("checked");
   });
 
-  it("can say that this core takes the place of a lost one", async () => {
-    const h = harness("done", "started");
-    Object.assign(h.ports.launch, {
-      previousRunClean: false,
-      successor: true,
-    });
-    await h.run();
-    expect(h.resume.mock.calls).toEqual([
-      [{ kind: "launch", launch: h.ports.launch }],
-    ]);
-    expect(
-      validate("ComputerResumeSignal", {
-        kind: "launch",
-        launch: h.ports.launch,
-      }),
-    ).toBe(true);
-  });
-
   // An owner's Connect or Stop during the start takes the connector over. Go
   // still has to hear of the launch: it looks after a file mark only from then.
   // One call says both, so the takeover cannot be lost on its way.
@@ -94,6 +76,24 @@ describe("the launch resume", () => {
     await h.run();
     expect(h.resume).not.toHaveBeenCalled();
     expect(h.stages).toEqual(["connector-resume-skipped"]);
+  });
+
+  it("can say that this core takes the place of a lost one", async () => {
+    const h = harness("done", "started");
+    Object.assign(h.ports.launch, {
+      previousRunClean: false,
+      successor: true,
+    });
+    await h.run();
+    expect(h.resume.mock.calls).toEqual([
+      [{ kind: "launch", launch: h.ports.launch }],
+    ]);
+    expect(
+      validate("ComputerResumeSignal", {
+        kind: "launch",
+        launch: h.ports.launch,
+      }),
+    ).toBe(true);
   });
 
   it("always ends the startup connection check, without a core too", async () => {
@@ -127,6 +127,32 @@ describe("an answered command", () => {
       [{ kind: "answered" }],
       [{ kind: "answered" }],
     ]);
+  });
+
+  it("says what Go says of an earlier connection's client", async () => {
+    const around = answeredCommands(
+      () =>
+        ({
+          resume: async () => ({ status: "done" }),
+          seen: { earlierClient: "closing" },
+        }) as never,
+    );
+    expect(
+      (await around(async () => ({ snapshot: ready(false) }))).snapshot,
+    ).toMatchObject({ earlierClient: "closing" });
+  });
+
+  it("says that Go stopped restarting the connection", async () => {
+    const around = answeredCommands(
+      () =>
+        ({
+          resume: async () => ({ status: "done" }),
+          seen: { keepsStopping: true },
+        }) as never,
+    );
+    expect(
+      (await around(async () => ({ snapshot: ready(false) }))).snapshot,
+    ).toMatchObject({ keepsStopping: true });
   });
 
   it.each([

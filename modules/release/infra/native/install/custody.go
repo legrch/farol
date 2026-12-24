@@ -13,13 +13,14 @@ import (
 
 // custody is the installer custody directory with its exclusive lock held.
 type custody struct {
-	dir  string
-	lock *os.File
+	dir   string
+	lock  *os.File
+	flush func(*os.File) error
 }
 
 // OpenCustody creates or reuses the private custody directory and takes its
 // lock without waiting. A held lock is INSTALL_BUSY.
-func (Files) OpenCustody(dir string) (client.InstallCustody, error) {
+func (f Files) OpenCustody(dir string) (client.InstallCustody, error) {
 	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, installdomain.New(installdomain.CustodyUnavailable)
 	}
@@ -45,7 +46,11 @@ func (Files) OpenCustody(dir string) (client.InstallCustody, error) {
 		lock.Close()
 		return nil, installdomain.New(installdomain.Busy)
 	}
-	return &custody{dir: dir, lock: lock}, nil
+	flush := f.flush
+	if flush == nil {
+		flush = (*os.File).Sync
+	}
+	return &custody{dir: dir, lock: lock, flush: flush}, nil
 }
 
 // Previous reads current.json: absent, or a private regular file of this
@@ -79,25 +84,28 @@ func (c *custody) Previous() ([]byte, bool, error) {
 
 // Write replaces current.json with record through a fresh synced temporary
 // file and syncs the directory. A failure before the rename changed nothing;
-// a failure from the rename on leaves the replacement unknown.
+// a failure from the rename on leaves the replacement unknown. Neither leaves
+// the temporary: after a rename that did take effect the name is already gone.
 func (c *custody) Write(id string, record []byte) error {
 	tmp := filepath.Join(c.dir, "."+id+".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return installdomain.New(installdomain.CustodyUnavailable)
 	}
-	if _, err = f.Write(record); err != nil {
-		f.Close()
-		return installdomain.New(installdomain.CustodyUnavailable)
+	_, err = f.Write(record)
+	if err == nil {
+		err = c.flush(f)
 	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		return installdomain.New(installdomain.CustodyUnavailable)
+	if closed := f.Close(); err == nil {
+		err = closed
 	}
-	if err = f.Close(); err != nil {
+	if err != nil {
+		// This call made the file, and nothing else names it.
+		os.Remove(tmp)
 		return installdomain.New(installdomain.CustodyUnavailable)
 	}
 	if err = os.Rename(tmp, filepath.Join(c.dir, "current.json")); err != nil {
+		os.Remove(tmp)
 		return installdomain.New(installdomain.CustodyOutcomeUnknown)
 	}
 	d, err := os.Open(c.dir)

@@ -58,6 +58,8 @@ const (
 	codeWrite        = "SETTINGS_WRITE_FAILED"
 	codeAppUnknown   = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
 	codeStopRequired = "CONNECTOR_STOP_REQUIRED"
+	// The authority's word for an original stop that this core cannot finish.
+	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
 )
 
 // gate is a lock held by filling it.
@@ -87,6 +89,11 @@ type Outcome struct {
 	Document *document.Object
 	Attempt  *Attempt
 	Evidence *Evidence
+	// Gone: the client of this start is proven gone, and that is recorded.
+	Gone bool
+	// Begun is how many starts and recoveries had been begun at this answer of a
+	// start or a Stop. StopCommand.Since takes it.
+	Begun uint64
 }
 
 // Dependencies are the owners around a start.
@@ -122,15 +129,31 @@ type Service struct {
 	deps Dependencies
 	// mu guards the rest.
 	mu gate
-	// running is the start or recovery under way, stop the ordinary Stop.
-	running *underway
-	stop    *stopping
+	// running is the start or recovery under way and stop the ordinary Stop.
+	// begun counts the attempts of the first; acted is the count of the latest
+	// that sent or wrote something. waited is the count of a resume's start or a
+	// recovery that only waited for an earlier client, until it is taken.
+	running              *underway
+	stop                 *stopping
+	begun, acted, waited uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
+	// spent is the session which a start left open over a client that is gone.
+	// Only the attempt under way reads and writes it.
+	spent connector.Binding
+	// gaveUp says that the last lost connector was not started again, having
+	// been lost too often. A start or a Stop asked since speaks for itself.
+	gaveUp bool
 	// abandoned says that the pipe to the desktop ended, with or without a Quit
 	// before it.
 	abandoned bool
+	// heldResume keeps Farol's own starts off (HoldResume) where the mark could
+	// not be written, and holds counts the holds taken. marking orders one hold
+	// or release against another.
+	heldResume bool
+	holds      uint64
+	marking    gate
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
 	// the signals which closed this service.
 	left   []func(halting)
@@ -159,7 +182,7 @@ type underway struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{})}
+	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), marking: make(gate, 1), wake: make(chan struct{})}
 }
 
 // WithdrawCommand ends the waiting of what is under way: a Quit, or the owner's
@@ -197,9 +220,15 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	own, cancel := context.WithCancel(ctx)
 	run := &underway{cancel: cancel, done: make(chan struct{})}
 	s.running = run
-	return &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx)}, func() {
+	s.gaveUp = false
+	s.begun++
+	begun := &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun, holds: s.holds}
+	return begun, func() {
 		s.mu.lock()
 		s.running = nil
+		if begun.effected {
+			s.acted = begun.nth
+		}
 		s.mu.unlock()
 		cancel()
 		close(run.done)
@@ -217,6 +246,12 @@ func (s *Service) starting() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil
+}
+
+func (s *Service) keepsStopping() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.gaveUp
 }
 
 func (s *Service) lose() {

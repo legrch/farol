@@ -1,6 +1,7 @@
 package custody
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -63,7 +64,11 @@ func runtimeUnknown(record connector.Settings) bool {
 }
 
 func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outcome {
-	held := s.owned(ctx)
+	held, left := s.owned(ctx), (*retained)(nil)
+	// Only a key that names the fence may take over one nobody retained.
+	if setup := command.Setup; held == nil && command.Key != nil && setup != nil && setup.Recovery != nil {
+		left = s.standing(ctx)
+	}
 	if setup := command.Setup; setup != nil {
 		// The identity is checked at the effect itself: a request that names
 		// none never settles a retained fence, and one that names a fence is
@@ -71,7 +76,7 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		switch {
 		case setup.Recovery == nil && held != nil:
 			return s.refused(ctx, codeRuntime)
-		case setup.Recovery != nil && !setup.Recovery.same(held.recovery()):
+		case setup.Recovery != nil && !setup.Recovery.same(cmp.Or(held, left).recovery()):
 			return s.refused(ctx, codeStale)
 		}
 	}
@@ -80,7 +85,7 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		if err != nil {
 			return s.refused(ctx, codeUnavailable)
 		}
-		if runtimeUnknown(record) || record.Connect.OutcomeUnknown && held == nil {
+		if runtimeUnknown(record) || record.Connect.OutcomeUnknown && held == nil && left == nil {
 			return s.refused(ctx, codeRuntime)
 		}
 	}
@@ -89,6 +94,12 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		return s.refused(ctx, codeRuntime)
 	case s.deps.Process.Running(ctx):
 		return s.refused(ctx, codeRunning)
+	case command.Key != nil && !s.deps.Process.Absent(ctx):
+		// A client an earlier core left would go on with the old key.
+		return s.refused(ctx, codeBusy)
+	}
+	if left != nil {
+		return s.adopt(ctx, *left, command.TunnelID, *command.Key)
 	}
 	if held != nil && held.complete {
 		return s.complete(ctx, *held, command)
@@ -118,20 +129,20 @@ func (s *Service) release(ctx context.Context, generation, revision uint64) capa
 	return released
 }
 
-// complete retries the settlement of a key that is known to be saved. The
-// retry must repeat the change that was fenced: the same key and the same
-// tunnel, and the file must still hold that key. Anything else is refused and
-// the fence stays.
+// complete retries the settlement of a key that is known to be saved, where the
+// change that was fenced is repeated: the same key and the same tunnel, and the
+// file still holds that key. Any other key takes the fence over, if it names it;
+// otherwise it is refused and the fence stays.
 func (s *Service) complete(ctx context.Context, held retained, command ConfigureCommand) Outcome {
 	if command.Key == nil || command.TunnelID != held.tunnelID || command.Key.Digest() != held.digest {
-		return s.refused(ctx, codeRuntime)
+		return s.supersede(ctx, held, command)
 	}
 	digest, stored, err := s.deps.Keys.Digest()
 	if err != nil {
 		return s.refused(ctx, codeStore)
 	}
 	if !stored || digest != held.digest {
-		return s.refused(ctx, codeRuntime)
+		return s.supersede(ctx, held, command)
 	}
 	completed := s.deps.Records.CompleteCredential(ctx, held.tunnelID, held.generation, held.revision)
 	if completed.Status == Done || completed.SourceChanged {
@@ -140,6 +151,15 @@ func (s *Service) complete(ctx context.Context, held retained, command Configure
 		s.owned(ctx)
 	}
 	return s.unrecorded(ctx, completed)
+}
+
+// supersede puts a new key in the place of the retained one, as adopt does over a
+// fence that nobody retains. A setup command here has named the fence.
+func (s *Service) supersede(ctx context.Context, held retained, command ConfigureCommand) Outcome {
+	if command.Setup == nil || command.Key == nil {
+		return s.refused(ctx, codeRuntime)
+	}
+	return s.adopt(ctx, retained{generation: held.generation, revision: held.revision}, command.TunnelID, *command.Key)
 }
 
 // retunnel saves the tunnel beside the key that is already there.
@@ -161,8 +181,9 @@ func (s *Service) retunnel(ctx context.Context, tunnelID string) Outcome {
 }
 
 // replace writes a new key behind the fence. The settings own that admission
-// fence before the file can be replaced: a failed sync after the rename is an
-// uncertain effect, not a known refusal or permission to submit the key again.
+// fence before the file can be replaced: a failure that the file's own bytes do
+// not settle is an uncertain effect, not a known refusal or permission to submit
+// the key again.
 func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Secret) Outcome {
 	before := s.deps.Records.Current(ctx)
 	begun := s.deps.Records.BeginCredential(ctx)
@@ -182,8 +203,8 @@ func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Se
 	generation, revision := begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
 	switch err := s.deps.Keys.Store(key); {
 	case errors.Is(err, repo.CredentialKept):
-		// Only a failure the file proves happened before its rename leaves the
-		// old key in place.
+		// Only a failure over which the file provably holds the old key leaves
+		// that key in place.
 		if released := s.release(ctx, generation, revision); released.Status != Done {
 			return s.unrecorded(ctx, released)
 		}
@@ -191,8 +212,13 @@ func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Se
 	case err != nil:
 		return s.unknown(ctx, codeCredential)
 	}
-	s.retain(&retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
-	completed := s.deps.Records.CompleteCredential(ctx, tunnelID, generation, revision)
+	return s.settle(ctx, retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
+}
+
+// settle completes the fence over a stored key, which is retained until then.
+func (s *Service) settle(ctx context.Context, stored retained) Outcome {
+	s.retain(&stored)
+	completed := s.deps.Records.CompleteCredential(ctx, stored.tunnelID, stored.generation, stored.revision)
 	if completed.Status == Done || completed.SourceChanged {
 		s.retain(nil)
 	}

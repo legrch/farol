@@ -102,6 +102,7 @@ const seen = (
   starting: false,
   busy: false,
   reserved: false,
+  keepsStopping: false,
   reports: [],
   ...over,
 });
@@ -254,6 +255,30 @@ describe("the connection client", () => {
     h.calls[1]!.answer({ status: "done" });
     await expect(slept).resolves.toMatchObject({ status: "done" });
     await expect(woke).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("sends an event that never left again, before the next one", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const h = harness();
+    const woke = h.connection.signal("wake");
+    const slept = h.connection.signal("sleep");
+    await vi.advanceTimersByTimeAsync(0);
+    h.calls[0]!.fail(new RequestNotSentError());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.calls.map((item) => item.body)).toEqual([
+      { kind: "wake" },
+      { kind: "wake" },
+    ]);
+    h.calls[1]!.answer({ status: "done" });
+    await expect(woke).resolves.toMatchObject({ status: "done" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.calls[2]!.body).toEqual({ kind: "sleep" });
+    // An ended core is asked nothing more.
+    h.end();
+    h.calls[2]!.fail(new RequestNotSentError());
+    await expect(slept).resolves.toMatchObject({ unrun: true, gone: true });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.calls).toHaveLength(3);
   });
 
   it("holds the newest state and gives each report once", async () => {

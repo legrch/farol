@@ -6,6 +6,7 @@ import {
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
 import { Folders, folderSetupByWindow } from "./folders";
+import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import type { RendererFacade } from "../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "./page";
 
@@ -88,11 +89,13 @@ function setup({
   allowed = true,
   pauseReason = null as string | null,
   commands,
+  refresh = async () => null,
 }: {
   workspaces?: ReturnType<typeof workspace>[];
   allowed?: boolean;
   pauseReason?: string | null;
   commands?: Record<string, unknown>;
+  refresh?: () => Promise<null>;
 } = {}) {
   const value = settings();
   Object.assign(value.computer, { workspaces, ...commands });
@@ -108,6 +111,7 @@ function setup({
   };
   const facade = {
     getSnapshot: () => snapshot,
+    subscribe: () => () => {},
   } as unknown as RendererFacade;
   const run = vi.fn(async (_command: ProductConfigurationCommand) => null);
   const runClassified = vi.fn(
@@ -120,24 +124,27 @@ function setup({
     run,
     runClassified,
     computerPauseReason: pauseReason,
-    refresh: async () => null,
+    refresh,
     disabled: false,
   } as unknown as Actions;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  act(() =>
-    root.render(
-      createElement(Folders, {
-        snapshot,
-        facade,
-        settings: value,
-        actions,
-      } as unknown as PageProps),
-    ),
-  );
-  hosts.push({ unmount: () => root.unmount(), host });
-  return { host, facade, run, runClassified };
+  const mount = () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(Folders, {
+          snapshot,
+          facade,
+          settings: value,
+          actions,
+        } as unknown as PageProps),
+      ),
+    );
+    hosts.push({ unmount: () => root.unmount(), host });
+    return host;
+  };
+  return { host: mount(), mount, facade, run, runClassified };
 }
 const button = (host: ParentNode, text: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -171,6 +178,36 @@ describe("Folders", () => {
     expect(button(host, "+ Add workspace").className).toBe("primary");
     expect(host.textContent).toContain("Add a workspace to continue.");
   });
+  it("says why nothing is shared where the list is too long", () => {
+    const many = (length: number, over: Record<string, unknown> = {}) =>
+      Array.from({ length }, (_, index) =>
+        workspace(`w${index}`, `/work/w${index}`, over),
+      );
+    const excluded = (length: number) =>
+      Array.from({ length }, (_, index) => `/work/x/${index}`);
+    const text = (workspaces: ReturnType<typeof many>) =>
+      setup({ workspaces }).host.textContent;
+
+    expect(text(many(32))).not.toContain("Farol can hold");
+    expect(text(many(33))).toContain("Remove one first.");
+    expect(text(many(34))).toContain(
+      "Farol can hold 32 folders and shares none while there are more. Remove 2 first.",
+    );
+    // A folder without its identity is not part of what is shared.
+    expect(
+      text([
+        ...many(32),
+        workspace("legacy", "/work/legacy", { rootIdentity: undefined }),
+      ]),
+    ).not.toContain("Farol can hold");
+    expect(text(many(2, { excludedPaths: excluded(16) }))).not.toContain(
+      "Farol can hold",
+    );
+    expect(text(many(2, { excludedPaths: excluded(17) }))).toContain(
+      "Farol can hold 32 excluded paths in all and shares no folder while there are more.",
+    );
+  });
+
   it("shows the writable-by-others note only on a checked folder", () => {
     const flagged = workspace(projectId, "/approved/project");
     Object.assign(flagged.accessCheck!, { writableByOthers: true });
@@ -221,6 +258,53 @@ describe("Folders", () => {
       kind: "computer.verify-workspace",
       workspaceId: projectId,
     });
+  });
+  it("reads a lapsed check once its bound has passed, however early the timer", async () => {
+    vi.useFakeTimers();
+    try {
+      const armed = globalThis.setTimeout;
+      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+        armed(run, ms > 1 ? ms - 1 : ms),
+      );
+      const at = Date.now() + 60_000;
+      vi.spyOn(
+        GuidedWorkspaceAccess.prototype,
+        "checkLapsesAt",
+      ).mockReturnValue(at);
+      const readAt: number[] = [];
+      setup({
+        refresh: async () => {
+          readAt.push(Date.now());
+          return null;
+        },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(readAt).toEqual([at]);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+  // Nothing else redraws a page: the window's snapshot need not change when
+  // the flow ends.
+  it("frees a page mounted again while a folder flow ran", async () => {
+    const { mount, host, run } = setup();
+    let end = (_value: null) => {};
+    run.mockImplementation(
+      () => new Promise<null>((resolve) => (end = resolve)),
+    );
+    await act(async () => button(host, "Remove scratch").click());
+    const first = hosts.pop()!;
+    act(() => first.unmount());
+    first.host.remove();
+    const again = mount();
+    expect(button(again, "Remove scratch").disabled).toBe(true);
+    await act(async () => end(null));
+    expect(button(again, "Remove scratch").disabled).toBe(false);
+    expect(button(again, "+ Add workspace").disabled).toBe(false);
   });
   it("keeps one guided flow per window", () => {
     const { facade } = setup();

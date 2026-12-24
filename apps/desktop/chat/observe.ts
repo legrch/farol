@@ -5,7 +5,7 @@ import {
 } from "../../../src/apps/desktop/chatgpt/policy";
 import { readinessProbe } from "../../../src/apps/desktop/chatgpt/scripts";
 import { boundedProbe } from "./bounded";
-import { raceDeadline } from "./deadline";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 import { probeSchema } from "./probe";
 import type { SignInRead } from "./signin";
 

@@ -16,7 +16,6 @@ type Owner struct{ Custody Custody }
 var (
 	_ capability.StartLifecycle     = Owner{}
 	_ capability.ExecutionLifecycle = Owner{}
-	_ capability.OwnerStopMarks     = Owner{}
 )
 
 func revisionOf(r app.Revision) capability.StartRevision {
@@ -51,25 +50,28 @@ func (o Owner) HasUnconfirmedStop(ctx context.Context) (bool, error) {
 	return now.Unconfirmed, nil
 }
 
-// MarkOwnerStop records the owner's Stop until its answer is saved.
-func (o Owner) MarkOwnerStop(ctx context.Context) error {
-	_, err := o.Custody.MarkOwnerStop(ctx, app.MarkOwnerStopCommand{})
-	return err
-}
-
-// ClearOwnerStop removes that record.
-func (o Owner) ClearOwnerStop(ctx context.Context) error {
-	_, err := o.Custody.ClearOwnerStop(ctx, app.ClearOwnerStopCommand{})
-	return err
-}
-
-// OwnerStopStands reports a Stop of the owner without its saved answer.
-func (o Owner) OwnerStopStands(ctx context.Context) (bool, error) {
-	now, err := o.Custody.OwnerStop(ctx, app.OwnerStopQuery{})
+// HoldResume marks that Farol connects nothing by itself.
+func (o Owner) HoldResume(ctx context.Context) (bool, error) {
+	held, err := o.Custody.HoldResume(ctx, app.HoldResumeCommand{})
 	if err != nil {
 		return false, err
 	}
-	return now.Standing, nil
+	return held.Made, nil
+}
+
+// ReleaseResume removes that mark.
+func (o Owner) ReleaseResume(ctx context.Context) error {
+	_, err := o.Custody.ReleaseResume(ctx, app.ReleaseResumeCommand{})
+	return err
+}
+
+// ResumeHeld reports a mark that stands.
+func (o Owner) ResumeHeld(ctx context.Context) (bool, error) {
+	now, err := o.Custody.ResumeHeld(ctx, app.ResumeHeldQuery{})
+	if err != nil {
+		return false, err
+	}
+	return now.Held, nil
 }
 
 // BeginStop closes admission and answers the revision of this Stop.

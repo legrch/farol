@@ -424,9 +424,7 @@ it.each([
       "Outcome unknown",
     );
     expect(host.textContent).toContain(
-      code.startsWith("UPDATE_DOWNLOAD_")
-        ? "Review Diagnostics before updating again"
-        : "needs recovery",
+      code.startsWith("UPDATE_DOWNLOAD_") ? "Farol checks" : "needs recovery",
     );
     await act(async () => root.unmount());
   },

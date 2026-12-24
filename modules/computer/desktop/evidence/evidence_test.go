@@ -12,6 +12,7 @@ import (
 	settings "github.com/legrch/farol/modules/computer/app/services/settings"
 	log "github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/evidence"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -160,5 +161,57 @@ func TestAnUnavailableLogIsAnError(t *testing.T) {
 	read, err := Log{}.Retained(context.Background(), writer, nil)
 	if err == nil || read.Entries != nil {
 		t.Fatal(read, err)
+	}
+}
+
+// The desktop alone knows what ended and why, where the updater and the tunnel
+// stand and what Farol runs on. A core that is gone left none of it in the log.
+func TestTheReportSaysWhatEndedAndWhatItRunsOn(t *testing.T) {
+	cmd, ok := Read(body(func(in map[string]any) {
+		in["osVersion"] = "15.1.0"
+		in["engineSha256"] = strings.Repeat("d", 64)
+		in["update"] = map[string]any{"phase": "failed", "code": "UPDATE_NETWORK_FAILURE"}
+		in["tunnel"] = map[string]any{"current": false, "wasRunning": true, "unresolved": true, "exited": true, "exitCode": 1}
+		in["ends"] = []any{map[string]any{"at": "2026-12-23T10:00:00.000Z", "source": "go-backend", "phase": "active",
+			"event": "child-close", "code": "backend_child_closed", "state": "observed", "signal": "SIGKILL", "forced": false}}
+	}))
+	if !ok {
+		t.Fatal("refused")
+	}
+	content, err := evidence.Report(cmd.Facts, nil, evidence.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(content, &report); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]any{
+		"system": map[string]any{"osVersion": "15.1.0"},
+		"engine": map[string]any{"sha256": strings.Repeat("d", 64)},
+		"update": map[string]any{"phase": "failed", "code": "UPDATE_NETWORK_FAILURE"},
+		"tunnel": map[string]any{"current": false, "wasRunning": true, "unresolved": true, "exited": true, "exitCode": 1.0},
+		"ends": []any{map[string]any{"at": "2026-12-23T10:00:00.000Z", "source": "go-backend", "phase": "active",
+			"event": "child-close", "code": "backend_child_closed", "state": "observed", "signal": "SIGKILL", "forced": false}},
+	} {
+		if !reflect.DeepEqual(report[key], want) {
+			t.Error(key, report[key])
+		}
+	}
+}
+
+// What is not a closed word refuses the request whole, whoever sends it.
+func TestPlantedFactsAreNoRequest(t *testing.T) {
+	const canary = "CANARY /Users/owner --token x"
+	end := map[string]any{"at": "2026-12-23T10:00:00.000Z", "source": "go-backend", "phase": "active",
+		"event": "child-close", "code": canary, "state": "observed", "forced": false}
+	for key, value := range map[string]any{
+		"osVersion": canary, "engineSha256": canary, "ends": []any{end},
+		"update": map[string]any{"phase": "failed", "code": canary},
+		"tunnel": map[string]any{"current": true, "running": false, "unresolved": false, "signal": canary},
+	} {
+		if _, ok := Read(body(func(in map[string]any) { in[key] = value })); ok {
+			t.Error(key)
+		}
 	}
 }

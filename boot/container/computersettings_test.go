@@ -20,14 +20,18 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	authoritysvc "github.com/legrch/farol/modules/computer/app/services/authority"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	authoritydesktop "github.com/legrch/farol/modules/computer/desktop/authority"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -845,6 +849,15 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 	return ingress, store, directory, chat
 }
 
+// unconnected is the owner of the authority over a connector that neither runs
+// nor starts.
+var unconnected = authoritydesktop.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+
+type idleConnector struct{ capability.ExecutionConnector }
+
+func (idleConnector) Running() bool  { return false }
+func (idleConnector) Starting() bool { return false }
+
 // The composed writer's withdrawal lets the admission under way finish: while
 // the effects gate is held, a publication of the settings leaves the fence
 // where it is.
@@ -852,7 +865,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
 	runtime := &nativeRuntime{}
-	runtime.ingress, runtime.store = ingress, store
+	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
@@ -909,7 +922,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
 	methods := owned.Methods()
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
@@ -1031,7 +1044,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
 	methods := owned.Methods()
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, desktop.Request{OperationID: operation, Body: body})
@@ -1178,7 +1191,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 	start := func() *nativeRuntime {
 		t.Helper()
 		runtime := &nativeRuntime{}
-		runtime.ingress, runtime.store = ingress, store
+		runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 		if err := runtime.startDocument(ctx, area, state); err != nil {
 			t.Fatal(err)
 		}
@@ -1218,5 +1231,86 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 		if after, err := store.Status(ctx); err != nil || after != before {
 			t.Fatal("the store moved", before, after, err)
 		}
+	}
+}
+
+// owedApproval is a native runtime with one published folder and a write that
+// the disk refused after the approval was withdrawn for it.
+func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
+	t.Helper()
+	ctx := context.Background()
+	launch, runtime := retirementStorageFixtureAs(t, true, false, "owner-desktop", false, func(l *NativeLaunch) { l.StateDirectory = launchState(t) })
+	prepareNativeLaunch(t, runtime)
+	// The authority is refused until the desktop said what only it knows.
+	offered, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed, err := offered["computer.desktop.facts"].Handle(ctx, desktop.Request{OperationID: "facts",
+		Body: []byte(`{"counter":"1","quit":false,"update":false,"agent":false,"configuring":false,"fresh":false}`)})
+	if err != nil || pushed.Status != "ok" {
+		t.Fatal(pushed, err)
+	}
+	writer, ok := runtime.document.Owner.(*settingssvc.Service)
+	if !ok {
+		t.Fatal("another writer")
+	}
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := folderrepo.Roots{}.Identity(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-4000-8000-000000000003"
+	change := func(rule func(settings.State) (settings.Delta, error)) settingssvc.Outcome {
+		result, err := writer.Change(ctx, settingssvc.ChangeCommand{Rule: settings.Ruled(rule)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Outcome
+	}
+	added := change(func(s settings.State) (settings.Delta, error) {
+		return settings.Add(s, settings.AddCommand{WorkspaceID: id, Root: folder, Label: "Work", Home: "/nonexistent-home",
+			Access: authority.ReadAccess, RootIdentity: &identity})
+	})
+	if added.Status != settingssvc.Done || added.Served.Kind != "granted" {
+		t.Fatal("not published", added.Status, added.Code, added.Served.Kind)
+	}
+	if err := os.Chmod(launch.StateDirectory, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	refused := change(func(s settings.State) (settings.Delta, error) {
+		return settings.SetAccess(s, id, authority.WriteAccess)
+	})
+	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if refused.Status != settingssvc.Refused || refused.Served.Kind != "none" {
+		t.Fatal("not withdrawn", refused.Status, refused.Code, refused.Served.Kind)
+	}
+	return runtime, writer
+}
+
+// Retirement closes the publication before it quiets the document. An owed
+// approval must not be tried in between: a publication that is refused there
+// would lose the writer. The window's asking over the real engine is
+// tests/engine's.
+func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	ctx := context.Background()
+	runtime, writer := owedApproval(t)
+	if err := runtime.closeOwnWork(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := writer.Restore(ctx, settingssvc.RestoreCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !restored.Owed || restored.Served.Kind != "none" {
+		t.Fatal("tried in the gap of a retirement", restored.Status, restored.Code, restored.Served.Kind, restored.Owed)
 	}
 }

@@ -99,7 +99,11 @@ type world struct {
 	missing bool
 	// unmeasured: the folder is not measured within the bound.
 	unmeasured bool
-	inode      string
+	// unreadable: the file cannot be read anew.
+	unreadable bool
+	// unpublished: an approval that a write left is still owed.
+	unpublished bool
+	inode       string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
@@ -178,6 +182,27 @@ func (w *world) Current(context.Context) *document.Object {
 		reading()
 	}
 	return w.document()
+}
+
+// Reread answers the file, which here is what is held.
+func (w *world) Reread(context.Context) *document.Object {
+	w.note("reread")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unreadable {
+		return nil
+	}
+	return w.held
+}
+
+// Owed notes only an approval that is owed: none is, by default.
+func (w *world) Owed(context.Context) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unpublished {
+		w.log = append(w.log, "owed")
+	}
+	return w.unpublished
 }
 
 // RecordDrained writes what Go's stop rule publishes for a drain.
@@ -445,10 +470,35 @@ func until(t *testing.T, met func() bool) {
 	}
 }
 
+// idle returns once every run queued so far has ended and a wait that they
+// leave due is armed. The service arms that wait only after its last queued run,
+// so Idle alone can return before it, and the event would then land in whatever
+// is read next.
 func (w *world) idle() {
 	w.t.Helper()
-	if _, err := w.service.Idle(deadline(w.t), IdleQuery{}); err != nil {
+	s, due, armed := w.service, false, 0
+	s.mu.lock()
+	// A run of its own, so that it reads on the service's goroutine what the
+	// loop reads right after it.
+	turn := s.enqueue(func(uint64) Outcome {
+		s.mu.lock()
+		suspended, stale := s.suspended, s.armed != s.suspensions
+		s.mu.unlock()
+		due = !suspended && (s.due == nil || stale) &&
+			(s.owed != nil || s.mark != nil && s.mark.pause != nil)
+		w.set(func() { armed = len(w.waits) })
+		return Skipped
+	})
+	s.mu.unlock()
+	if _, err := await(deadline(w.t), turn); err != nil {
 		w.t.Fatal(err)
+	}
+	if due {
+		until(w.t, func() bool {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return len(w.waits) > armed
+		})
 	}
 }
 

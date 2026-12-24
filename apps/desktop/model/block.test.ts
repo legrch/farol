@@ -256,6 +256,19 @@ describe("Farol Model managed provider block", () => {
     expect(contents.match(/BEGIN FAROL MANAGED BLOCK/gu)?.length).toBe(1);
   });
 
+  it("previews a block written without the compaction capability as an update", async () => {
+    const configPath = await disposableConfig("");
+    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    const preview = await previewFarolModelConfigBlock(configPath, {
+      ...envKeySpec,
+      remoteCompaction: true,
+    });
+    expect(preview).toMatchObject({
+      status: "update",
+      diff: expect.stringContaining("remote_compaction"),
+    });
+  });
+
   it("rotating the token (bearer-token delivery) rewrites the block and is still idempotent", async () => {
     const configPath = path.join(await disposableRoot(), "config.toml");
 
@@ -526,6 +539,146 @@ describe("Farol Model managed provider block", () => {
     );
     expect(leftovers).toEqual([]);
   });
+
+  // A file that a write left whose process died a while ago.
+  async function leave(target: string, contents: string, secondsAgo = 61) {
+    await fs.writeFile(target, contents, { mode: 0o600 });
+    const then = Date.now() / 1000 - secondsAgo;
+    await fs.utimes(target, then, then);
+  }
+
+  it("leaves a write of another Farol alone and says that a copy stays", async () => {
+    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
+    await fs.chmod(configPath, 0o600);
+    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    const written = path.join(
+      path.dirname(configPath),
+      ".config.toml.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
+    );
+    await leave(written, "s3cr3t-token", 0);
+    // An apply beside it goes on and does not take it away.
+    expect(
+      (await applyFarolModelProviderSelection(configPath, selection)).status,
+    ).toBe("applied");
+    expect(await exists(written)).toBe(true);
+    await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
+      "may still be in use",
+    );
+    expect(await exists(written)).toBe(true);
+    expect(await fs.readFile(configPath, "utf8")).not.toContain("s3cr3t-token");
+
+    await leave(written, "s3cr3t-token");
+    expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
+      "not_present",
+    );
+    expect(await exists(written)).toBe(false);
+  });
+
+  it("removes every other copy of the token when one stays", async () => {
+    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
+    await fs.chmod(configPath, 0o600);
+    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    const held = await fs.readFile(configPath, "utf8");
+    const beside = (name: string) => path.join(path.dirname(configPath), name);
+    // The first look meets a file it may not touch, and one backup is no file.
+    await leave(
+      beside(".config.toml.0f8fad5b-d9cb-469f-a165-70867728950e.tmp"),
+      held,
+      0,
+    );
+    const later = beside(
+      ".config.toml.7c9e6679-7425-40de-944b-e07fc1f90ae7.tmp",
+    );
+    await leave(later, held);
+    await fs.rm(`${configPath}.farol-backup`);
+    await fs.mkdir(`${configPath}.farol-backup`);
+    const backup = `${configPath}.farol-selection-backup`;
+    await fs.writeFile(backup, held, { mode: 0o600 });
+
+    await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
+      "may still be in use",
+    );
+    expect(await exists(later)).toBe(false);
+    expect(await fs.readFile(backup, "utf8")).not.toContain("s3cr3t-token");
+  });
+
+  it("keeps no copy of the token in a backup", async () => {
+    const before =
+      '[model_providers.mine]\nexperimental_bearer_token = "my-own"\n';
+    const configPath = await disposableConfig(before);
+    await fs.chmod(configPath, 0o600);
+    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    await applyFarolModelProviderSelection(configPath, selection);
+    await applyFarolModelConfigBlock(configPath, {
+      ...bearerTokenSpec,
+      delivery: { mode: "bearer-token", token: "n3xt-token" },
+    });
+    for (const suffix of [".farol-backup", ".farol-selection-backup"]) {
+      const backup = await fs.readFile(`${configPath}${suffix}`, "utf8");
+      expect(backup).toContain(FAROL_MODEL_TOKEN_PLACEHOLDER);
+      expect(backup).not.toContain("s3cr3t-token");
+      // The rest is the owner's own text, as it stood.
+      expect(backup).toContain(before);
+    }
+  });
+
+  it("removes the copies of the token that earlier writes left when it is rolled back", async () => {
+    const before = "[unrelated]\nfoo = 1\n";
+    const configPath = await disposableConfig(before);
+    await fs.chmod(configPath, 0o600);
+    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    const root = path.dirname(configPath);
+    const held = await fs.readFile(configPath, "utf8");
+    const died = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const left = ["config.toml", "config.toml.farol-backup"].map((name) =>
+      path.join(root, `.${name}.${died}.tmp`),
+    );
+    const foreign = path.join(root, `.other.toml.${died}.tmp`);
+    for (const target of [...left, foreign]) await leave(target, held);
+    // As a version before this one wrote it.
+    await fs.writeFile(`${configPath}.farol-selection-backup`, held, {
+      mode: 0o600,
+    });
+
+    expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
+      "restored",
+    );
+    expect(await fs.readFile(configPath, "utf8")).toBe(before);
+    const holding = [];
+    for (const name of await fs.readdir(root))
+      if (
+        (await fs.readFile(path.join(root, name), "utf8")).includes(
+          "s3cr3t-token",
+        )
+      )
+        holding.push(name);
+    expect(holding).toEqual([path.basename(foreign)]);
+  });
+
+  it.skipIf(process.geteuid?.() === 0)(
+    "does not call the block removed while a copy of the token stays",
+    async () => {
+      const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
+      const root = path.dirname(configPath);
+      const stays = path.join(
+        root,
+        ".config.toml.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
+      );
+      await leave(stays, "s3cr3t-token");
+      await fs.chmod(root, 0o500);
+      try {
+        await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
+          /EACCES|EPERM/u,
+        );
+      } finally {
+        await fs.chmod(root, 0o700);
+      }
+      expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
+        "not_present",
+      );
+      expect(await exists(stays)).toBe(false);
+    },
+  );
 
   it("rollback restores the exact previous bytes and mode", async () => {
     const before = "[unrelated]\nfoo = 1\n";

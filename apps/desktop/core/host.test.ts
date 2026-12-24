@@ -1214,6 +1214,40 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  // Go knows a connector that began after the desktop's look, and refuses before
+  // it withdraws anything. Another refusal stays a failure of the publication.
+  it.each([
+    ["CONNECTOR_STOP_REQUIRED", true],
+    ["AUTHORITY_CHANGE_IN_PROGRESS", true],
+    ["SETTINGS_UNAVAILABLE", false],
+  ])(
+    "prepares nothing over a publication refused as %s",
+    async (code, told) => {
+      const f = transport((method, outcome) =>
+        method === methods[0]
+          ? {
+              ...outcome,
+              data: {
+                status: "refused",
+                code,
+                state: { sequence: "1", served: "none" },
+              },
+            }
+          : outcome,
+      );
+      const host = new DesktopGoCore(f.client, () => settings);
+      const asked = host.prepareReadonlyTask(picked);
+      if (told)
+        await expect(asked).resolves.toEqual({ status: "refused", code });
+      else
+        await expect(asked).rejects.toMatchObject({
+          state: "refused",
+          code: "computer_publication_failed",
+        });
+      expect(f.events).toEqual([methods[0]]);
+    },
+  );
+
   it.each(methods)(
     "does not replay or continue after unknown %s",
     async (failed) => {
@@ -1346,6 +1380,54 @@ describe("normal host Go Settings mutation route", () => {
     await host.close();
   });
 });
+
+// A first publication that fails ends the start. The kill of an engine that
+// does not exit by itself must not turn its refusal into something else, and a
+// publication an engine that had died never got is no refusal.
+it.each([
+  [
+    "an engine that refused it",
+    false,
+    { state: "refused", code: "computer_publication_failed" },
+  ],
+  [
+    "an engine that had died",
+    true,
+    { state: "unknown", code: "fresh_session_terminal_unconfirmed" },
+  ],
+] as const)(
+  "says what ended a publication of %s",
+  async (_name, died, expected) => {
+    let gone = false;
+    const f = transport((method, outcome) => {
+      if (method !== methods[0]) return outcome;
+      gone = died;
+      throw died
+        ? new BridgeError("unavailable", "backend_unavailable")
+        : new BridgeError("refused", "publication_refused");
+    });
+    Object.defineProperty(f.client, "verifiedContext", {
+      get: () => {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+    });
+    start.mockResolvedValueOnce(f.client);
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: true,
+    });
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        startupPurpose: "fresh",
+        previousHostDrainConfirmed: false,
+      }),
+    ).rejects.toMatchObject(expected);
+    expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  },
+);
 
 // Fresh admission has its own current-session drain, never a previous ACK.
 it("starts a fresh session with the qualified mutation storage", async () => {
