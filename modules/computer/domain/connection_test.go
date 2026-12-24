@@ -303,7 +303,10 @@ func TestObserveConnectionLatestFailure(t *testing.T) {
 		{"request error", connectionTestString("request_error"), nil, ConnectionStateUnobserved, ConnectionReasonRequestUnobserved},
 		{"unknown category", connectionTestString("raw-provider-error"), connectionTestMillis(503), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 		{"a tunnel the server does not know", connectionTestString("http_error"), connectionTestMillis(404), ConnectionStateActionRequired, ConnectionReasonAuthorizationRequired},
-		{"unclassified HTTP", connectionTestString("http_error"), connectionTestMillis(418), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
+		// A refusal whose cause Farol does not know never reads as connected.
+		{"unclassified HTTP", connectionTestString("http_error"), connectionTestMillis(418), ConnectionStateUnavailable, ConnectionReasonFailureUnobserved},
+		{"a bad request", connectionTestString("http_error"), connectionTestMillis(400), ConnectionStateUnavailable, ConnectionReasonFailureUnobserved},
+		{"a refusal without category", nil, connectionTestMillis(409), ConnectionStateUnavailable, ConnectionReasonFailureUnobserved},
 		{"no failure detail", nil, nil, ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 		{"HTTP 200 is not connected", connectionTestString("http_error"), connectionTestMillis(200), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 	}
