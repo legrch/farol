@@ -169,3 +169,29 @@ func TestAnUncertainEndIsReadAfreshAndNotWrittenAgain(t *testing.T) {
 		}
 	}
 }
+
+// A damaged line can hold the end only of a process started before it.
+func TestADamagedLineDoesNotStopTheEndsOfLaterStarts(t *testing.T) {
+	s, store, _ := composed(t)
+	s.Ends = &ends{fact: ended(), found: true}
+	appended(t, s, startedEntry(t, 1))
+	store.corrupt = 1
+	store.undamaged = map[string]bool{store.entries[0].ID: true}
+	if got := observe(t, s, context.Background()); got != "recorded" || len(store.entries) != 2 {
+		t.Fatal(got, len(store.entries))
+	}
+}
+
+// Where no start is proven later than the damage, no process is even asked for
+// its end.
+func TestADamagedLineStopsTheObservationOfEarlierStarts(t *testing.T) {
+	s, store, _ := composed(t)
+	source := &ends{fact: ended(), found: true}
+	s.Ends = source
+	appended(t, s, startedEntry(t, 1))
+	store.corrupt = 1
+	store.undamaged = map[string]bool{}
+	if got := observe(t, s, context.Background()); got != "" || len(store.entries) != 1 || source.reads != 0 {
+		t.Fatal(got, len(store.entries), source.reads)
+	}
+}

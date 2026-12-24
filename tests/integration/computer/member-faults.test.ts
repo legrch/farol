@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
   bundleComputerMcp,
   computerMcp,
@@ -13,6 +13,9 @@ import {
   type Fields,
   type Scripted,
 } from "../../fixtures/connector-engine.ts";
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 
 // What a caller gets when the process or its engine fails under a call: the
 // bundled Computer MCP process over stdio, its real socket client and framing,
@@ -86,15 +89,17 @@ it("answers the calls under way when a Stop closes the process", async () => {
   await model.ended;
 }, 20_000);
 
-it("answers a read still asking for workspace names when a Stop arrives", async () => {
-  const { engine, model } = await chat(() => "hold");
-  engine.holdLabels(() => engine.stop());
-  expect(await model.call("computer_workspace_read", file)).toMatchObject({
-    status: "refused",
-    code: "COMPUTER_MCP_STOPPING",
-  });
-  await model.ended;
-}, 20_000);
+it("asks the engine for the read and nothing else beside its log rows", async () => {
+  const { engine, model } = await chat((_method, body) => ({
+    data: { ...body, text: "", bytes: "0", sha256: sha256("") },
+  }));
+  const from = engine.asked.length;
+  await model.call("computer_workspace_read", file);
+  await vi.waitFor(() => expect(engine.rows).toHaveLength(2));
+  expect(
+    engine.asked.slice(from).filter((m) => m !== "operation.log.append"),
+  ).toEqual(["computer.workspace.read"]);
+});
 
 it("writes a large answer out whole to a slow reader before it ends", async () => {
   const text = "x".repeat(256 * 1024);
@@ -110,7 +115,7 @@ it("writes a large answer out whole to a slow reader before it ends", async () =
             ...body,
             text,
             bytes: String(text.length),
-            sha256: createHash("sha256").update(text).digest("hex"),
+            sha256: sha256(text),
           },
         };
       }),

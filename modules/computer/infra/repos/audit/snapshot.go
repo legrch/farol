@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -18,10 +19,16 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
 
+// abandoned is how long a segment stays unwritten before an unterminated last
+// line of it is a torn one: no append takes this long.
+const abandoned = time.Minute
+
 // segmentRead is one segment as it was read under one owner index.
 type segmentRead struct {
 	stamp  stamp
 	labels string
+	// before is how many entries precede the last damaged line, -1 without one.
+	before int
 	repo.AuditRead
 }
 
@@ -41,11 +48,13 @@ func (r *Repository) tail(file *os.File, data []byte, size int64) ([]byte, bool)
 	return audit.Completed(again[:read], data[offset:], length)
 }
 
-// segmentEntries reads one segment. Only an unterminated last fragment can be an
-// append still in flight; every other line that does not read is damage.
-func (r *Repository) segmentEntries(file *os.File, data []byte, size int64, labels []audit.Label) (read repo.AuditRead) {
+// segmentEntries reads one segment. Only an unterminated last fragment of a
+// segment just written can be an append still in flight; every other line that
+// does not read is damage.
+func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte, labels []audit.Label) (read segmentRead) {
 	completed := false
-	if record, ok := r.tail(file, data, size); ok {
+	read.before = -1
+	if record, ok := r.tail(file, data, info.Size()); ok {
 		_, completed = audit.Stored(record, labels)
 	}
 	split := bytes.Split(data, []byte{'\n'})
@@ -57,20 +66,24 @@ func (r *Repository) segmentEntries(file *os.File, data []byte, size int64, labe
 		switch {
 		case ok:
 			read.Entries = append(read.Entries, entry)
-		case n < len(split)-1:
+			continue
+		case n < len(split)-1 || !completed && r.now().Sub(info.ModTime()) > abandoned:
 			read.Corrupt++
 		case !completed:
 			read.Counters.WriteFailures++
 			read.Incomplete = true
+		default:
+			continue
 		}
+		read.before = len(read.Entries)
 	}
 	return read
 }
 
 // readFile reads one file. It reports false for one that gave nothing and may
 // give something another time, with its name and size unchanged.
-func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (repo.AuditRead, bool) {
-	damaged := repo.AuditRead{Corrupt: 1}
+func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
+	damaged := segmentRead{AuditRead: repo.AuditRead{Corrupt: 1}}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
 		return damaged, false
@@ -81,7 +94,7 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (r
 	}
 	segment := audit.Segment(name)
 	if known, ok := r.reads[name]; segment && ok && known.stamp == stampOf(info) && known.labels == fingerprint {
-		return known.AuditRead, true
+		return known, true
 	}
 	data, err := content(file, info.Size())
 	if err != nil {
@@ -92,13 +105,14 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (r
 		if !ok {
 			return damaged, false
 		}
-		return repo.AuditRead{Counters: counters}, true
+		return segmentRead{before: -1, AuditRead: repo.AuditRead{Counters: counters}}, true
 	}
-	read := r.segmentEntries(file, data, info.Size(), labels)
+	read := r.segmentEntries(file, info, data, labels)
 	// A read that saw damage at the tail is read again: it may have been an
 	// append in flight.
 	if !read.Incomplete {
-		r.reads[name] = segmentRead{stamp: stampOf(info), labels: fingerprint, AuditRead: read}
+		read.stamp, read.labels = stampOf(info), fingerprint
+		r.reads[name] = read
 	}
 	return read, true
 }
@@ -164,6 +178,9 @@ func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRea
 	cutoff := r.limits.Cutoff(now)
 	fingerprint := string(audit.Marshal(labels))
 	until, whole := int64(math.MaxInt64), true
+	// Segment names are in the order of writing, so what follows the last
+	// damage was written after it.
+	cut := 0
 	for _, name := range names {
 		if !r.listed(name, now, exclude) {
 			continue
@@ -173,15 +190,25 @@ func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRea
 		}
 		read, opened := r.readFile(name, fingerprint, labels)
 		whole = whole && opened
-		for _, entry := range read.Entries {
+		for n, entry := range read.Entries {
+			if n == read.before {
+				cut = len(out.Entries)
+			}
 			if entry.At >= cutoff {
 				out.Entries = append(out.Entries, entry)
 				until = min(until, r.limits.Leaves(entry.At))
 			}
 		}
+		// A segment that did not read at all is damage with nothing before it.
+		if audit.Segment(name) && read.before == len(read.Entries) {
+			cut = len(out.Entries)
+		}
 		out.Counters.Add(read.Counters)
 		out.Corrupt += read.Corrupt
 		out.Incomplete = out.Incomplete || read.Incomplete
+	}
+	if out.Corrupt > 0 || out.Incomplete {
+		out.Undamaged = audit.Undamaged(out.Entries, cut)
 	}
 	if whole && !out.Incomplete {
 		out.Until = until

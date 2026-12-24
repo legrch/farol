@@ -394,7 +394,12 @@ export function AddToChatGPT({
               <input
                 className="field"
                 aria-label="ChatGPT app name"
-                aria-describedby="chatgpt-app-name-hint"
+                aria-invalid={!nameValid || undefined}
+                aria-describedby={
+                  nameValid
+                    ? "chatgpt-app-name-hint"
+                    : "chatgpt-app-name-hint chatgpt-app-name-error"
+                }
                 value={appName}
                 maxLength={64}
                 disabled={
@@ -423,7 +428,11 @@ export function AddToChatGPT({
                 </button>
               )}
               {!nameValid && (
-                <p className="description" role="status">
+                <p
+                  className="description"
+                  id="chatgpt-app-name-error"
+                  role="status"
+                >
                   Enter 1–64 letters, numbers, spaces, periods, underscores or
                   hyphens. Start with a letter or number.
                 </p>

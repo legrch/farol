@@ -255,8 +255,11 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		file, err := os.OpenFile(segment(0), os.O_APPEND|os.O_WRONLY, 0o600)
 		must(err)
 		_, err = file.WriteString(`{"id":`)
-		must(err, file.Close())
+		// Written now, so that it may still be an append in flight.
+		must(err, file.Close(), os.Chtimes(segment(0), now, now))
 	})
+	// Nothing touches the file: a minute later the same bytes are damage.
+	step("a torn line left alone", true, func() { now = now.Add(2 * time.Minute) })
 	step("a repaired line", true, appended)
 	step("a rotation", true, func() {
 		now = now.Add(audit.Day)

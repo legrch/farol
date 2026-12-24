@@ -342,7 +342,11 @@ export function Settings({
         {!setupStep && <h2>Settings</h2>}
         {!down && (
           <>
-            <p className="notice">
+            {/* In Setup this is why Continue is dimmed. */}
+            <p
+              className="notice"
+              id={setupStep ? "setup-gate-cause" : undefined}
+            >
               Settings are unavailable. Refresh the current state before making
               changes.
             </p>
@@ -433,7 +437,7 @@ export function Settings({
                         ? "This step needs attention"
                         : "Your next step"}
               </strong>
-              <p>{gate.cause}</p>
+              <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
                 <button
                   type="button"

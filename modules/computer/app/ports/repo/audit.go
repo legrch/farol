@@ -10,6 +10,10 @@ type AuditRead struct {
 	Corrupt  int64
 	// Incomplete means a current segment could not be read to its end.
 	Incomplete bool
+	// Undamaged names, where lines cannot be read, the entries written after
+	// the last of them: nothing written later about one of these is in such a
+	// line.
+	Undamaged map[string]bool
 	// Until is the time from which the same files read differently, because
 	// something in them ages out. Zero where this read stands for no later one:
 	// a file did not open, or an append may be in flight.
