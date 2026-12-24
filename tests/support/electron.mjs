@@ -22,6 +22,15 @@ export function keepDictionaryLocal(app, platform = process.platform) {
   );
 }
 
+// A lane passes on the hosted runner with only its `LINUX_ELECTRON_` lines
+// kept, so what did not run there is named on one of those.
+export function notRunLine(rows) {
+  const absent = rows.map(({ name, reason }) => ({ name, reason }));
+  return absent.length
+    ? `LINUX_ELECTRON_NOT_RUN ${JSON.stringify(absent)}\n`
+    : "";
+}
+
 // A cancelled run stops the child it owns and lets the fixture reach its own
 // cleanup, instead of dying with the child and its profile left behind.
 export function cancellable(source = process) {

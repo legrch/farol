@@ -4,6 +4,7 @@ vi.mock("electron", () => ({
   BrowserWindow: class {},
   session: { fromPartition: vi.fn() },
 }));
+import { session } from "electron";
 import { ChatGptRoute } from "./route";
 import type { PhysicalBinding } from "../../../../apps/desktop/physical/api";
 import * as pageScripts from "./page";
@@ -265,5 +266,79 @@ describe("ChatGptRoute physical mechanics wiring (mock native port)", () => {
     ).toMatchObject({ state: "unconfirmed" });
     expect(h.contents.listenerCount("destroyed")).toBe(0);
     expect(h.surface.destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe("closing a route's window", () => {
+  const HOME = "https://chatgpt.com/";
+  const CONVERSATION = "https://chatgpt.com/c/abcdef123456";
+
+  // What the route says of its conversation when the owner closes the window.
+  function closedOn(initialUrl: string, page: string): (string | null)[] {
+    const told: (string | null)[] = [];
+    const nativeSession = {};
+    vi.mocked(session.fromPartition).mockReturnValue(nativeSession as never);
+    let url = initialUrl;
+    const contents = Object.assign(new EventEmitter(), {
+      id: 73,
+      session: nativeSession,
+      getURL: () => url,
+      isDestroyed: () => false,
+      setWindowOpenHandler: vi.fn(),
+    });
+    let closing = () => {};
+    let closed = () => {};
+    const route = new ChatGptRoute({
+      homeUrl: HOME,
+      initialUrl,
+      e2eOrigin: null,
+      parent: () => null,
+      partition: "persist:farol-dev-chatgpt",
+      onClosed: (conversationUrl) => told.push(conversationUrl),
+      surfaceFactory: () =>
+        ({
+          kind: "window",
+          webContents: contents,
+          isDestroyed: () => false,
+          onPageTitleUpdated: () => {},
+          onClosing: (listener: () => void) => (closing = listener),
+          onClosed: (listener: () => void) => (closed = listener),
+          // The load is left pending: only the window's end matters here.
+          loadURL: () => new Promise<void>(() => {}),
+        }) as never,
+    });
+    Reflect.set(route, "routeSession", nativeSession);
+    void (
+      Reflect.get(route, "openRouteWindow") as (
+        reveal: boolean,
+      ) => Promise<unknown>
+    ).call(route, false);
+    url = page;
+    closing();
+    closed();
+    return told;
+  }
+
+  it.each([
+    "https://chatgpt.com/auth/login",
+    "https://chatgpt.com/gpts",
+    "about:blank",
+  ])("leaves the conversation it had where the page is %s", (page) => {
+    vi.useFakeTimers();
+    try {
+      expect(closedOn(CONVERSATION, page)).toEqual([CONVERSATION]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells the conversation the page shows, and none where it had none", () => {
+    vi.useFakeTimers();
+    try {
+      expect(closedOn(HOME, CONVERSATION)).toEqual([CONVERSATION]);
+      expect(closedOn(HOME, "https://chatgpt.com/gpts")).toEqual([null]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

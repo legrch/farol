@@ -1083,6 +1083,23 @@ describe("an end Go decided", () => {
     expect(owner.held("thread")).toBe(false);
   });
 
+  it("ends every open host side as unknown once another process decides", async () => {
+    const { owner, bridge } = remote();
+    const { turn } = await started(owner);
+    const { turn: ended } = await started(owner, "b", "other");
+    bridge.callbacks().ended(ended, 1, "FAROL_TURN_EXPIRED");
+    const heard: unknown[][] = [];
+    owner.watch((...end) => heard.push(end));
+    const before = bridge.sent.length;
+    owner.retire();
+    owner.retire();
+    expect(heard).toEqual([[turn, 1, "FAROL_TURN_STATE_UNKNOWN"]]);
+    await expect(owner.receive(request("c"))).rejects.toThrow(
+      "FAROL_TURN_STATE_UNKNOWN",
+    );
+    expect(bridge.sent).toHaveLength(before);
+  });
+
   it("passes a changed task file on", () => {
     const tasksChanged = vi.fn();
     const { bridge } = remote({ tasksChanged });

@@ -288,7 +288,7 @@ async function build(
   const epochs = new Map<string, number>();
   const turnEpoch = (taskId: string) => epochs.get(taskId) ?? 0;
   // What Go runs for each thread, and its Cancel of one.
-  const threads = new Map<string, "admitting" | number>();
+  const threads = new Map<string, "admitting" | "left" | number>();
   const goCancel = vi.fn(
     async (_taskId: string, _epoch: number): Promise<RouteCancellation> =>
       "cancelled",
@@ -1193,6 +1193,35 @@ describe("task.cancel", () => {
     expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
     expect(h.gate.inFlight()).toBe(false);
   });
+
+  it.each([
+    ["cancelled", null],
+    ["not_running", "TASK_NOT_RUNNING"],
+    ["outcome_unknown", "TASK_CANCEL_FAILED"],
+  ] as const)(
+    "stops the page a Go core that is gone left, answered %s, and writes nothing",
+    async (stopped, error) => {
+      const only = task(1, { lifecycle: "outcome_unknown" });
+      const h = await build({ tasks: [only] });
+      const cancelActiveTask = vi.fn(async () => stopped);
+      h.routes.set(only.taskId, {
+        setTitle: () => undefined,
+        holdSend,
+        cancelActiveTask,
+      });
+      h.epochs.set(only.taskId, 3);
+      h.threads.set(only.taskId, "left");
+      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+        error === null
+          ? { ok: true, selectedTaskId: only.taskId }
+          : h.failure(error),
+      );
+      expect(cancelActiveTask).toHaveBeenCalledExactlyOnceWith(3);
+      expect(h.goCancel).not.toHaveBeenCalled();
+      expect(h.events).toEqual(["admission"]);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
+    },
+  );
 
   it("refuses a second Cancel of the same task at once, cancelling once", async () => {
     const only = task(1, { lifecycle: "running" });

@@ -7,7 +7,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { desktopCoreArtifactRoot } from "../dev-core-layout.ts";
+import { desktopCoreArtifactRoot } from "./layout.ts";
 import {
   DesktopGoCore,
   startDesktopGoCore,
