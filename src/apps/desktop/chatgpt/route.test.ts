@@ -460,4 +460,16 @@ describe("the embedded page when something goes wrong", () => {
     await expect(again(h.route)).resolves.toEqual({ status: "opened" });
   });
 
+  it("is told and reloadable while it does not respond", async () => {
+    const h = embeddedPage();
+    await h.route.open();
+    h.page().webContents.emit("unresponsive");
+    expect([h.route.pageLost(), h.states.at(-1)]).toEqual([true, "failed"]);
+    h.page().webContents.emit("responsive");
+    expect([h.route.pageLost(), h.states.at(-1)]).toEqual([false, "loaded"]);
+    h.page().webContents.emit("unresponsive");
+    await h.route.retryFailedOpen();
+    expect(h.surfaces).toHaveLength(2);
+    expect(h.route.pageLost()).toBe(false);
+  });
 });

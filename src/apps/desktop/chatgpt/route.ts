@@ -470,6 +470,7 @@ export class ChatGptRoute {
   private routeSession: Session | null = null;
   private load: "failed" | "loaded" = "failed";
   private routeDocumentLoadFailed = false;
+  private unresponsive = false;
   private routeDocumentAwaitingCommit = false;
   private routeDocumentGeneration = 0;
   private disposing = false;
@@ -758,6 +759,7 @@ export class ChatGptRoute {
     if (!surface || surface.isDestroyed()) return false;
     const contents = surface.webContents;
     return (
+      this.unresponsive ||
       this.routeDocumentLoadFailed ||
       contents.isCrashed?.() === true ||
       // The first load ended with nothing committed: a redirect was refused.
@@ -786,8 +788,15 @@ export class ChatGptRoute {
     }
   }
 
+  private setUnresponsive(surface: ChatGptRouteSurface, value: boolean): void {
+    if (this.routeWindow !== surface || this.unresponsive === value) return;
+    this.unresponsive = value;
+    this.options.onLoadStateChanged?.(value ? "failed" : this.load);
+  }
+
   /** Current presentation state, also available if a renderer missed the load event. */
   loadState(): "loading" | "loaded" | "failed" {
+    if (this.unresponsive) return "failed";
     return this.opening !== null && this.load !== "loaded"
       ? "loading"
       : this.load;
@@ -1102,7 +1111,8 @@ export class ChatGptRoute {
       signInMode: this.signInMode && !this.signInReported,
       opening: this.opening !== null,
       failedSurface:
-        this.load === "failed" && Boolean(this.routeWindow),
+        (this.load === "failed" || this.unresponsive) &&
+        Boolean(this.routeWindow),
     });
     if (plan === "refuse") return { status: "unreachable" };
     const joined = this.opening;
@@ -1272,7 +1282,14 @@ export class ChatGptRoute {
     this.routeDocumentAwaitingCommit = false;
     this.routeWindow = candidate;
     this.disposing = false;
+    this.unresponsive = false;
     this.hardenContents(candidate.webContents, true);
+    candidate.webContents.on("unresponsive", () =>
+      this.setUnresponsive(candidate, true),
+    );
+    candidate.webContents.on("responsive", () =>
+      this.setUnresponsive(candidate, false),
+    );
     let closingConversationUrl: string | null = null;
     let closingTaskRunning = false;
     candidate.onPageTitleUpdated((event) => {
