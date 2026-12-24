@@ -291,6 +291,36 @@ const scenes: readonly Scene[] = [
     says: /Open Connect this Mac and choose Disconnect/u,
     never: /Workspace access result could not be confirmed/u,
   },
+  // An action of another step that nobody confirmed.
+  {
+    name: "Sign in behind an unconfirmed connect",
+    step: "signin",
+    owner: "new",
+    settings: disconnected,
+    intent: { id: connect, state: "unknown" },
+    offers: "Refresh status",
+    says: /Open Connect this Mac/u,
+    never: /Sign-in result could not be confirmed/u,
+  },
+  {
+    name: "Workspaces behind an unconfirmed connect",
+    step: "folders",
+    owner: "new",
+    settings: disconnected,
+    intent: { id: connect, state: "unknown" },
+    offers: "Refresh status",
+    says: /Open Connect this Mac/u,
+    never: /Workspace access result could not be confirmed/u,
+  },
+  {
+    name: "Sign in behind an unconfirmed folder change",
+    step: "signin",
+    owner: "new",
+    intent: { id: folder, state: "unknown" },
+    offers: "Refresh status",
+    says: /Open Workspaces/u,
+    never: /Sign-in result could not be confirmed/u,
+  },
   // Add to ChatGPT.
   {
     name: "a connected Mac and an untested app",
@@ -334,6 +364,19 @@ const scenes: readonly Scene[] = [
     },
     offers: "Open Connect this Mac",
     says: /Finish Connect this Mac first/u,
+  },
+  {
+    name: "a test behind an unconfirmed connect",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      disconnected(settings);
+    },
+    intent: { id: connect, state: "unknown" },
+    offers: "Open Connect this Mac",
+    says: /Finish Connect this Mac first/u,
+    never: /Finish Sign in/u,
   },
   {
     name: "a test blocked by both sign-in and workspaces",

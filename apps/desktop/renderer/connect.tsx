@@ -20,7 +20,10 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { setupSections } from "../../../src/ui/renderer/setup-checklist";
-import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
+import {
+  setupStepCheck,
+  unknownOwner,
+} from "../../../src/ui/renderer/setup-gate";
 import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
   intention,
@@ -334,15 +337,13 @@ export function AddToChatGPT({
     !unconfirmedTest &&
     gate.state !== "refused" &&
     gate.state !== "unknown";
-  // The earlier step that keeps a new owner from the test, or from finishing
-  // after it passed. A test that still has to be prepared says so itself.
-  // A connection of unknown outcome holds every step; only its own ends it.
-  const earlierSteps =
-    connector.runtime?.state === "outcome_unknown"
-      ? (["connection"] as const)
-      : (["signin", "folders", "connection"] as const);
+  const owner = unknownOwner(snapshot, retainedSetupIntents(facade, snapshot));
+  const dismissed = settings.setup.journey.dismissed;
+  // The step that keeps the test from running, or a new owner from finishing
+  // after it passed. A finished setup is led only to a step that holds an
+  // unconfirmed action. A test that has to be prepared says so itself.
   const earlierStep =
-    !settings.setup.journey.dismissed &&
+    !dismissed &&
     // A window that is not current cannot tell which step is unfinished.
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
@@ -353,7 +354,7 @@ export function AddToChatGPT({
     !(waitingForConfirmation && unconfirmedTest) &&
     gate.state !== "pending" &&
     (gate.allowed || (testDisabled && !needsNewTest))
-      ? earlierSteps.find(
+      ? (owner ? [owner] : (["signin", "folders", "connection"] as const)).find(
           (step) =>
             !setupStepCheck(
               snapshot,
@@ -558,7 +559,9 @@ export function AddToChatGPT({
                   : waitingForConfirmation
                     ? unconfirmedTest
                       ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
-                      : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
+                      : owner
+                        ? gate.cause
+                        : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
                     : gate.cause}
             </p>
             {gate.action && gate.state !== "missing" && !showSavedSetup && (

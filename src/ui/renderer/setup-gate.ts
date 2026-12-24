@@ -1,4 +1,5 @@
 import { folderLimitRefusal } from "../access";
+import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -13,12 +14,13 @@ import {
   earlierClientSaid,
   folderCheck,
   onlyFileMark,
+  outcomeUnconfirmed,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import { signInPresentation } from "./sign-in-presentation";
-import type { SetupCheckpoint } from "./setup-checklist";
+import { setupSections, type SetupCheckpoint } from "./setup-checklist";
 
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
@@ -123,6 +125,52 @@ export function connectorVerificationInFlight(
     )
   );
 }
+
+/**
+ * The step that owns what nobody confirmed. One unconfirmed action holds every
+ * step, and only its own step can say or end it.
+ */
+export function unknownOwner(
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): Exclude<SetupCheckpoint, "attachment"> | null {
+  const settings =
+    snapshot.configuration?.status === "ready"
+      ? snapshot.configuration.settings
+      : null;
+  const unconfirmed = (action: RegExp) =>
+    [...Object.values(snapshot.intents), ...local].some(
+      (intent) =>
+        action.test(intent.id) &&
+        outcomeUnconfirmed(intent) &&
+        !intent.savedValueRead &&
+        !attemptOutgrown(intent, snapshot, local) &&
+        !deliveredUnknownEdit(intent, snapshot),
+    );
+  if (
+    (settings && connectorRuntimeUncertain(settings)) ||
+    unconfirmed(
+      /^settings:connector\.(?:save-and-connect|configure|start|stop|repair|check-health|discover-client):/u,
+    )
+  )
+    return "connection";
+  if (
+    settings?.computer.pendingEdit ||
+    (settings?.setup.computer.outcomeUnknown &&
+      !onlyFileMark(snapshot, local)) ||
+    unconfirmed(/^(?:settings:computer\.|observe:)/u)
+  )
+    return "folders";
+  return settings?.setup.chatgpt.outcomeUnknown ||
+    unconfirmed(/^settings:chatgpt\.(?:verify|open-sign-in):/u)
+    ? "signin"
+    : null;
+}
+const unconfirmedElsewhere = {
+  signin: "A sign-in action",
+  folders: "A workspace change",
+  connection: "A connection action",
+};
 
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
@@ -373,6 +421,17 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
+  const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
+  const ownerName = setupSections.find(([key]) => key === owner)?.[1];
+  const unknownCause = [...Object.values(snapshot.intents), ...local].some(
+    unconfirmedStop,
+  )
+    ? STOP_UNCONFIRMED
+    : connector?.runtime?.state === "outcome_unknown"
+      ? `Farol cannot tell whether the last connection is still running. ${step === "connection" ? "Choose Disconnect to end it, then connect again." : "Open Connect this Mac and choose Disconnect."}`
+      : owner && owner !== step
+        ? `${unconfirmedElsewhere[owner]} has no confirmed result. Open ${ownerName} and refresh its status; do not repeat it.`
+        : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`;
   const cause = marked
     ? checking
       ? "Farol is checking folder access."
@@ -380,11 +439,7 @@ export function setupStepCheck(
     : state === "success"
       ? successCopy[step]
       : state === "unknown"
-        ? intents.some(unconfirmedStop)
-          ? STOP_UNCONFIRMED
-          : connector?.runtime?.state === "outcome_unknown"
-            ? `Farol cannot tell whether the last connection is still running. ${step === "connection" ? "Choose Disconnect to end it, then connect again." : "Open Connect this Mac and choose Disconnect."}`
-            : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+        ? unknownCause
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
