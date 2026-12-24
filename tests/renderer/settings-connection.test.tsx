@@ -2,7 +2,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
-import { deferred, settings } from "./fixture";
+import { bootstrap, deferred, settings } from "./fixture";
 import { change, mount, readySettings } from "./setup-fixture";
 
 // Pins the Setup "Connect this Mac" page (ConnectMac) and "Sign in" page
@@ -475,9 +475,8 @@ describe("Setup Connect this Mac page", () => {
     );
     expect(h.button("Connect")!.disabled).toBe(true);
     // The notice only asks the window to read the bootstrap again.
-    const read = vi.mocked(h.f.api.bootstrap).getMockImplementation()!;
     vi.mocked(h.f.api.bootstrap).mockImplementation(async () => ({
-      ...(await read()),
+      ...bootstrap(),
       configuration: told("closed"),
     }));
     await act(async () => h.f.emit("configuration", told("closed")));
