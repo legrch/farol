@@ -89,3 +89,79 @@ export function assertPreservedEntries(
     assert.deepEqual(current[name], value, `ORIGINAL_CHANGED:${name}`);
   }
 }
+
+const formerName = /^(chat\/fresh-[a-f0-9]{64})(?:\/(.+))?$/u;
+const emptyDigest = createHash("sha256").update("").digest("hex");
+// Whether these bytes are the journal of a session in which nothing was said: a
+// first record with no write, also one that a Quit retired without a turn.
+export function journalSaysNothing(name: string, bytes: Uint8Array) {
+  let value;
+  try {
+    value = JSON.parse(Buffer.from(bytes).toString("utf8"));
+  } catch {
+    return false;
+  }
+  const generation = value?.scope?.BackendGeneration;
+  const none = (list: unknown) => Array.isArray(list) && list.length === 0;
+  return (
+    typeof generation === "string" &&
+    name === `fresh-${createHash("sha256").update(generation).digest("hex")}` &&
+    Object.keys(value).sort().join() ===
+      "incarnations,retirement,root,scope,version,writes" &&
+    value.version === 3 &&
+    none(value.writes) &&
+    Array.isArray(value.incarnations) &&
+    value.incarnations.length === 1 &&
+    value.incarnations[0] === generation &&
+    (value.retirement === null ||
+      (value.retirement.PreviousRevision === 0 &&
+        value.retirement.Revision === 1 &&
+        none(value.retirement.Turns)))
+  );
+}
+// The custody entries of a Chat root that a later start keeps, and the sessions
+// it removes: exactly those that hold nothing but what their owners write before
+// the first message. A custody entry of a journal says so in saysNothing.
+export function custodyAfterStart(original: Record<string, unknown>) {
+  const holdsNothing = new Map<string, boolean>();
+  for (const [label, value] of Object.entries(original)) {
+    const [, session, inside = ""] = formerName.exec(label) ?? [];
+    if (!session) continue;
+    const { sha256, saysNothing } = value as {
+      sha256?: string;
+      saysNothing?: boolean;
+    };
+    const directory = sha256 === undefined;
+    const nothing =
+      inside === "" || inside === "chat" || inside === "chat/chat-results"
+        ? directory
+        : inside === "chat/chat-handoff.claim" ||
+            inside === "chat/chat-lifecycle.claim"
+          ? sha256 === emptyDigest
+          : inside === "chat/chat-lifecycle.json"
+            ? sha256 === emptyDigest || saysNothing === true
+            : inside === "chat/chat-results/chat-results.claim" && !directory;
+    holdsNothing.set(session, nothing && (holdsNothing.get(session) ?? true));
+  }
+  const removed = [...holdsNothing.keys()].filter((s) => holdsNothing.get(s));
+  const kept = Object.fromEntries(
+    Object.entries(original).filter(
+      ([label]) => !removed.includes(formerName.exec(label)?.[1] ?? ""),
+    ),
+  );
+  return { kept, removed };
+}
+// What a start leaves of the custody before it: every entry unchanged, but for
+// the sessions in which nothing was said, of which nothing is left.
+export function assertPreservedAcrossStart(
+  original: Record<string, unknown>,
+  current: Record<string, unknown>,
+) {
+  const { kept, removed } = custodyAfterStart(original);
+  assertPreservedEntries(kept, current);
+  for (const label of Object.keys(current))
+    assert.ok(
+      !removed.includes(formerName.exec(label)?.[1] ?? ""),
+      `EMPTY_SESSION_STAYED:${label}`,
+    );
+}

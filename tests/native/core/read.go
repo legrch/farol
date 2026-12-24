@@ -111,7 +111,7 @@ func run() error {
 		return err
 	}
 	read := workspacerpc.Read(opened)
-	only := func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) { return contract, nil }
+	only := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
 	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
 	server, err := desktop.New(desktop.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]desktop.Method{"computer.workspace.read": read(only, peer)}})
 	if err != nil {

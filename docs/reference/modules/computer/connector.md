@@ -1335,8 +1335,9 @@ was lost. A Stop whose answer was lost is not sent again: what became of it is
 read. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
-Whether a launch resumes, and which folders it checks first, is the
-`computer.settings.policy` command `resume`; after the check of an unknown file
-mark's folder it names only the other folders still checked by another build.
-Before Farol stops a running connector for that check, the command `resumable`
-says whether the saved connection could be given back.
+Whether a launch resumes, and which folders it checks first, is `Plan` of
+`domain/connector`; after the check of an unknown file mark's folder it names only
+the other folders still checked by another build. Before Farol stops a running
+connector for that check, `Resumable` says whether the saved connection could be
+given back. Go asks both itself; the `computer.settings.policy` commands `resume`
+and `resumable` put the same two questions for the tests.

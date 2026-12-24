@@ -8,8 +8,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/pkg/progress"
 )
 
 // occurrences stands for the Task module's counting flag value.
@@ -191,4 +194,24 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		}
 		_ = syscall.Close(descriptor)
 	}
+}
+
+// The server gets a context whose long reads are told on the diagnostics, which
+// is where the desktop looks for them.
+func TestTheServerContextReportsReadsOnTheDiagnostics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &spy{}
+		var diagnostics bytes.Buffer
+		told := telling(s.dependencies(), &diagnostics)
+		if err := told.Serve(context.Background(), "p", nil, &stream{"in"}, &stream{"out"}); err != nil || s.serves != 1 || s.profile != "p" {
+			t.Fatal(err, s.serves, s.profile)
+		}
+		stop := progress.Report(s.ctx)
+		progress.Add(s.ctx, 3)
+		time.Sleep(1500 * time.Millisecond)
+		stop()
+		if got := diagnostics.String(); got != "farol-reading 3\n" {
+			t.Fatalf("%q", got)
+		}
+	})
 }

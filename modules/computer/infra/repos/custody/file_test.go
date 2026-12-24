@@ -187,14 +187,35 @@ func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, folder), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A third copy's name in upper case: a volume may not tell case apart.
+	const another = "3d6f0a12-5b7c-4e8d-9a1b-2c3d4e5f6a7b"
 	kept := []string{link, folder, "control-plane-api-key", "control-plane-api-key." + died + ".tmp", ".control-plane-api-key.tmp",
-		".control-plane-api-key." + strings.ToUpper(died) + ".tmp", ".control-plane-api-key." + died + ".tmp.bak", ".other." + died + ".tmp",
+		".control-plane-api-key." + strings.ToUpper(another) + ".tmp", ".control-plane-api-key." + died + ".tmp.bak", ".other." + died + ".tmp",
 		".control-plane-api-key." + strings.Replace(died, "-469f", "-169f", 1) + ".tmp"}
+	folded := map[string]bool{}
+	for _, other := range kept {
+		if folded[strings.ToLower(other)] {
+			t.Fatal("two names are one without regard to case:", other)
+		}
+		folded[strings.ToLower(other)] = true
+	}
 	for _, other := range kept[3:] {
-		if err := os.WriteFile(filepath.Join(root, other), []byte("other"), 0o600); err != nil {
+		written, err := os.OpenFile(filepath.Join(root, other), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = written.WriteString("other")
+		if err := errors.Join(err, written.Close()); err != nil {
 			t.Fatal(err)
 		}
 	}
+	untouched := func() {
+		t.Helper()
+		if raw, err := os.ReadFile(outside); err != nil || string(raw) != "outside" {
+			t.Fatal("the link's target changed", string(raw), err)
+		}
+	}
+	untouched()
 	if err := file.Sweep(); err != nil {
 		t.Fatal(err)
 	}
@@ -203,9 +224,7 @@ func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
 			t.Error("removed", other)
 		}
 	}
-	if raw, err := os.ReadFile(outside); err != nil || string(raw) != "outside" {
-		t.Fatal(string(raw), err)
-	}
+	untouched()
 }
 
 func TestACopyThatStaysIsSaid(t *testing.T) {

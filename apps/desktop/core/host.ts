@@ -1,6 +1,7 @@
 import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { unlessAbandoned } from "../bridge/abandon.ts";
 import { AttestedCore } from "../bridge/attested.ts";
 import {
   desktopCoreExpectation,
@@ -37,7 +38,7 @@ import {
   type ContextSessionCallbacks,
 } from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
+import { SettingsDocuments } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
@@ -112,6 +113,8 @@ export type DesktopCoreSelection = Readonly<{
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
   startupPurpose?: "fresh";
+  /** Told while the engine's start still reads what it retains. */
+  onStartReading?: () => void;
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -120,6 +123,8 @@ export type DesktopCoreSelection = Readonly<{
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   onQualificationObservation?: QualificationObserver;
+  /** Fires when the start is no longer wanted; see StartAbandoned. */
+  abandon?: AbortSignal | undefined;
 }>;
 
 // The rejection a cleanup gives for an engine whose exit was observed and was
@@ -151,7 +156,6 @@ export class DesktopGoCore {
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
-  private readonly settingsPolicy: SettingsPolicyBridge;
   // Go's settings document: the changes asked of it and the states it shows.
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
@@ -213,7 +217,6 @@ export class DesktopGoCore {
       client.verifiedContext,
       "chat.retired",
     );
-    this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
@@ -421,11 +424,6 @@ export class DesktopGoCore {
       harness,
       catalogue,
     );
-  }
-  ruleSettings(revision: number, facts: string, command: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
-    return this.settingsPolicy.decide(revision, facts, command);
   }
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;
@@ -761,21 +759,27 @@ export async function startDesktopGoCore(
     selection.compiledResources !== undefined &&
     selection.compiledResources !== null
   )
-    await verifyCoreResources(
-      selection.artifactRoot,
-      selection.compiledResources,
-      expected,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    await unlessAbandoned(
+      verifyCoreResources(
+        selection.artifactRoot,
+        selection.compiledResources,
+        expected,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
   let shellBundle: Awaited<ReturnType<typeof attestShellRuntime>> | undefined;
   if (shell) {
     const appRoot = shellAppRoot(selection.artifactRoot);
-    shellBundle = await attestShellRuntime(
-      appRoot,
-      shell.support,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    shellBundle = await unlessAbandoned(
+      attestShellRuntime(
+        appRoot,
+        shell.support,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
     if (shellBundle.path !== appRoot)
       throw new BridgeError("refused", "shell_host_layout_mismatch");
@@ -838,12 +842,16 @@ export async function startDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
+      ...(selection.onStartReading
+        ? { onStartReading: selection.onStartReading }
+        : {}),
       // Go owns the settings document and the live tasks of this directory.
       stateDirectory: selection.stateRoot,
       ...(shellMetadata ? { shellMetadata } : {}),
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }
         : {}),
+      ...(selection.abandon ? { abandon: selection.abandon } : {}),
     });
   } catch (error) {
     if (!handedToClient && !released) {

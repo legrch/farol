@@ -492,6 +492,23 @@ PID, uint64 counters and sequences use canonical decimal strings (0..18446744073
 
 K0 events admit only `changed` and `gap`, binding context, stream and decimal sequence. Authoritative snapshot events are unsupported until the owning module defines the complete snapshot/acknowledgement contract; a generic payload cannot clear staleness. The client rejects old incarnations/regressions and marks gaps stale; an event cannot change its trusted incarnation. A throwing event observer is unsubscribed; remaining observers and frame parsing continue without changing transport or pending outcomes. No event-producing business service is enabled in K0. Authoritative resnapshot/retention, cancellation, durable operation binding and delivery acknowledgement remain module-owned integration work.
 
+## Quit while the engine starts
+
+A start can take long: a large store, a volume that answers late, a predecessor
+that still holds the store. Quit ends it instead of waiting it out. While the
+desktop checks its own resources nothing was written and nothing was spawned, so
+the start ends at once ([`abandon.ts`](../apps/desktop/bridge/abandon.ts)). A
+spawned engine that has not answered the handshake is sent SIGTERM, also while it
+still reads or has not taken its Shell metadata. The engine does not handle that
+signal: it ends where it is. Nothing was asked of it, and what
+its start had written the next start finishes or removes, as after any kill,
+also on a profile no engine served yet. So Quit's receipt and the run marker say
+what they said before the start. An engine that had failed by itself, or had to
+be killed after the ordinary close's five seconds, leaves the start unconfirmed,
+and the trace of the Quit names why: the engine's own failure code, or
+one that says that the cleanup is unconfirmed.
+Once the handshake answered, Quit drains the engine as before.
+
 ## Composition and next read slice
 
 The optional desktop `Outcome.nativeRefusalReason` carries only a closed native
@@ -688,9 +705,11 @@ not used by the app yet; it needs a new driver for each engine once it is.
 
 ## Typed contracts
 
-`computer.workspace.read` is a method of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `modules/computer/rpc/workspace` registers it on a `connect.Server` that has no listener, and `boot` opens it there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method is its name on the desktop wire; two opened methods with one name fail the start.
+The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and `bootstrap` are methods of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `modules/computer/rpc/workspace` registers them on a `connect.Server` that has no listener, and `boot` opens them there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method is its name on the desktop wire; two opened methods with one name fail the start.
 
-`api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `transport/desktop.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown.
+`api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `transport/desktop.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown. A caller that left is refused until the factory is asked for a lease, also when an interceptor waited in between.
+
+The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` and `complete`. The contract has fields for them, and the adapter checks each value before it is written: an entry by its rules, a match, a workspace and an instruction by its own shape in the schema.
 
 Run `node tooling/generate-rpc.mjs` after a change of a contract. It needs `buf` and builds the two plugins from the versions in `go.mod`; `--check` compares the committed code with the digests in `api/proto/generated.json` and needs neither. Only `modules/*/rpc`, `boot` and generated code may import these libraries.
 

@@ -177,6 +177,22 @@ async function readPrivate(
   }
 }
 
+/** When an entry of the journal, or anything in it, was last written. */
+async function lastWritten(entry: string): Promise<number> {
+  const stat = await fs.lstat(entry);
+  if (stat.isSymbolicLink()) throw new Error("HANDOFF_JOURNAL_UNSAFE");
+  let newest = stat.mtimeMs;
+  if (!stat.isDirectory()) return newest;
+  let files = 0;
+  for await (const file of await fs.opendir(entry)) {
+    if (++files > MAX_DISPATCH_FILES)
+      throw new Error("HANDOFF_JOURNAL_SCAN_LIMIT");
+    const { mtimeMs } = await fs.lstat(path.join(entry, file.name));
+    newest = Math.max(newest, mtimeMs);
+  }
+  return newest;
+}
+
 export class PrivateCodexHandoffJournal implements HandoffJournal {
   constructor(private readonly root: string) {
     if (!path.isAbsolute(root)) throw new Error("HANDOFF_JOURNAL_ROOT_INVALID");
@@ -245,6 +261,28 @@ export class PrivateCodexHandoffJournal implements HandoffJournal {
       !(await this.verifyRoot())
     )
       throw new Error("HANDOFF_JOURNAL_CHANGED");
+    return keys;
+  }
+
+  /** Read only, under the same fence: every task whose newest record is younger
+   * than `lifetimeMs`. Only times are read, so a damaged record ages like any
+   * other. A time that cannot be read, or lies in the future, counts as young. */
+  async youngTaskKeys(
+    lifetimeMs: number,
+    now: number,
+  ): Promise<readonly string[]> {
+    if (!(await this.verifyRoot())) return [];
+    const keys: string[] = [];
+    let count = 0;
+    for await (const entry of await fs.opendir(this.root)) {
+      if (++count > MAX_ROOT_ENTRIES)
+        throw new Error("HANDOFF_JOURNAL_SCAN_LIMIT");
+      if (isPreferenceRootEntry(entry.name)) continue;
+      const newest = await lastWritten(path.join(this.root, entry.name)).catch(
+        () => Number.POSITIVE_INFINITY,
+      );
+      if (!(now - newest >= lifetimeMs)) keys.push(entry.name);
+    }
     return keys;
   }
 

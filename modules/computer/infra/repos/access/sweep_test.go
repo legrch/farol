@@ -22,7 +22,8 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 	}
 	kept := []string{
 		".computer-access-" + nonce[1:] + ".tmp",
-		".computer-access-" + strings.ToUpper(nonce) + ".tmp",
+		// The case rule, on a nonce of its own: a volume may not tell case apart.
+		".computer-access-" + strings.Repeat("E", 32) + ".tmp",
 		".computer-access-" + nonce,
 		".computer-other-" + nonce + ".tmp",
 		"computer-access-" + nonce + ".tmp",
@@ -38,17 +39,24 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	public := ".computer-access-" + strings.Repeat("b", 32) + ".tmp"
+	link := ".computer-access-" + strings.Repeat("c", 32) + ".tmp"
+	twice := ".computer-access-" + strings.Repeat("d", 32) + ".tmp"
+	folded := map[string]bool{}
+	for _, name := range slices.Concat(left, kept, []string{public, link, twice, stateName, lockName}) {
+		if folded[strings.ToLower(name)] {
+			t.Fatal("two names are one without regard to case:", name)
+		}
+		folded[strings.ToLower(name)] = true
+	}
 	for _, name := range slices.Concat(left, kept) {
 		write(name, 0600)
 	}
 	// Of such a name, yet not a private file of the store's own making.
-	public := ".computer-access-" + strings.Repeat("b", 32) + ".tmp"
 	write(public, 0640)
-	link := ".computer-access-" + strings.Repeat("c", 32) + ".tmp"
 	if err := os.Symlink(filepath.Join(f.root, stateName), filepath.Join(f.root, link)); err != nil {
 		t.Fatal(err)
 	}
-	twice := ".computer-access-" + strings.Repeat("d", 32) + ".tmp"
 	if err := os.Link(filepath.Join(f.root, "unknown.tmp"), filepath.Join(f.root, twice)); err != nil {
 		t.Fatal(err)
 	}

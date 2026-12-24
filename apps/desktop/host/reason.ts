@@ -3,6 +3,7 @@ import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./single";
 import { limitEndTime } from "../../../src/ui/update-block-message";
+import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/client";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
@@ -282,6 +283,8 @@ export function desktopStartupFailureCode(error: unknown): string {
         return "GO_CORE_FAILURE";
     }
   }
+  if (error instanceof StartAbandoned)
+    return "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED";
   const errno = (error as NodeJS.ErrnoException | null | undefined)?.code;
   const disk =
     typeof errno === "string" ? DISK_FAILURE_CODES[errno] : undefined;
