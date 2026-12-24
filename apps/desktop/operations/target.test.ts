@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { serialize } from "node:v8";
 import { describe, expect, it } from "vitest";
 import {
   OperationEntrySchema,
@@ -204,9 +203,11 @@ const told = (entries: readonly OperationEntry[]) =>
     activeLifecycleIds: [uuid(901)],
     readIncomplete: true,
   }) as unknown as OperationsSnapshot;
-const bytes = (value: unknown) => [
+// The text holds every key in its order; the copy, as the window receives it,
+// also holds what text leaves out, such as a key that is set to nothing.
+const reading = (value: unknown) => [
   JSON.stringify(value),
-  serialize(value).toString("base64"),
+  structuredClone(value),
 ];
 
 describe("resolved rows that are kept", () => {
@@ -221,17 +222,17 @@ describe("resolved rows that are kept", () => {
     const resolve = operationResolver();
     const rows = everyKind();
     const snapshot = told(rows);
-    const expected = bytes(rowByRow(snapshot, labels));
-    expect(bytes(resolve(snapshot, labels))).toEqual(expected);
-    expect(bytes(resolve(snapshot, labels))).toEqual(expected);
+    const expected = reading(rowByRow(snapshot, labels));
+    expect(reading(resolve(snapshot, labels))).toStrictEqual(expected);
+    expect(reading(resolve(snapshot, labels))).toStrictEqual(expected);
     // Other labels, then rows of which some are new and some are gone.
     const renamed = [{ workspaceId: "w1", label: "Renamed" }];
-    expect(bytes(resolve(snapshot, renamed))).toEqual(
-      bytes(rowByRow(snapshot, renamed)),
+    expect(reading(resolve(snapshot, renamed))).toStrictEqual(
+      reading(rowByRow(snapshot, renamed)),
     );
     const later = told([...rows.slice(2), { ...rows[1]!, id: uuid(500) }]);
-    expect(bytes(resolve(later, renamed))).toEqual(
-      bytes(rowByRow(later, renamed)),
+    expect(reading(resolve(later, renamed))).toStrictEqual(
+      reading(rowByRow(later, renamed)),
     );
   });
 
