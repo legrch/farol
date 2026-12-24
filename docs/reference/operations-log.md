@@ -117,7 +117,8 @@ segment and one without valid record times cannot establish age expiry. Readers
 filter individual valid records against the 30-day cutoff, including in legacy
 segments spanning that cutoff; a record exactly at the cutoff stays visible.
 Future records do not advance the cutoff, and backwards clocks do not lower a
-segment's maximum record time.
+segment's maximum record time. A temporary file that a crash left in the middle
+of a replacement is deleted once it is a day old.
 
 The independent 8 MiB (including indexes) and 20,000 raw-record caps still delete
 whole segments, ordered by newest record time rather than creation name.
