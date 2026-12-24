@@ -125,8 +125,9 @@ func Names(labels []Label) string {
 	for n, label := range labels {
 		parts[n] = Identity(label.WorkspaceID) + "\x00" + label.Label + "\x00"
 	}
-	// By identity alone: two names of one workspace stay as they stand.
-	slices.SortStableFunc(parts, func(a, b string) int { return strings.Compare(a[:sha256.Size*2], b[:sha256.Size*2]) })
+	// By identity alone, the 64 characters in front: two names of one workspace
+	// stay as they stand.
+	slices.SortStableFunc(parts, func(a, b string) int { return strings.Compare(a[:64], b[:64]) })
 	sum := sha256.Sum256([]byte(strings.Join(parts, "")))
 	return hex.EncodeToString(sum[:])
 }
