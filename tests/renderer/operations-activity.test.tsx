@@ -710,6 +710,42 @@ it("loads durable operations independently of the empty runtime tasks and refres
   }
 });
 
+it("reads the operations log only while the window can be seen", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get");
+  visibility.mockReturnValue("visible");
+  const operations = vi.fn(async () => ({
+    entries: [],
+    corruptLines: 0,
+    writeFailures: 0,
+    unmappedCodes: 0,
+  }));
+  const c = new WindowController({ ...fixture().api, operations });
+  const turned = (to: "visible" | "hidden") => {
+    visibility.mockReturnValue(to);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    await c.start();
+    operations.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).toHaveBeenCalledTimes(2400);
+    operations.mockClear();
+    turned("hidden");
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).not.toHaveBeenCalled();
+    turned("visible");
+    expect(operations).toHaveBeenCalledTimes(1);
+  } finally {
+    c.dispose();
+    vi.useRealTimers();
+    visibility.mockRestore();
+  }
+  operations.mockClear();
+  turned("visible");
+  expect(operations).not.toHaveBeenCalled();
+});
+
 it("Home shows the same recorded operations while Setup is unfinished", async () => {
   const f = fixture(),
     c = new WindowController(f.api);
