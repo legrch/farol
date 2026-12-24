@@ -39,6 +39,17 @@ func TestTreeEndsWhatAFinishedCommandLeft(t *testing.T) {
 	if got := (&tree{exited: true}).next(now, true); got != clean {
 		t.Fatal(got)
 	}
+	if !x.left {
+		t.Fatal("what the command left was not noted")
+	}
+	// What an ordered stop ends was not left by the command.
+	stopped := tree{}
+	stopped.stop(now)
+	stopped.exited = true
+	stopped.next(now, false)
+	if stopped.left {
+		t.Fatal("a stopped command left nothing")
+	}
 }
 
 func TestParentOf(t *testing.T) {

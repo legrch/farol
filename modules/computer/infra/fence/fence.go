@@ -55,4 +55,7 @@ type Result struct {
 	// Supervised reports a supervisor that finished its own work, which is a
 	// clean tree: one that still has processes to end goes on without the engine.
 	Supervised bool
+	// Left reports that the command ended by itself and left processes behind,
+	// which were ended with it. It is told of a clean tree only.
+	Left bool
 }

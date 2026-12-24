@@ -135,7 +135,7 @@ func (p *Process) receive(reports *os.File) {
 		case reportExited:
 			p.result.Exited, p.result.Code, p.result.Signal = true, r.Code, r.Signal
 		case reportSettled:
-			p.settled, p.result.Clean = true, r.Clean
+			p.settled, p.result.Clean, p.result.Left = true, r.Clean, r.Left
 			return
 		case reportStopping:
 			if !stopping {

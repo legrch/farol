@@ -37,6 +37,7 @@ type child struct {
 	stopEnded, stopUnknown                                bool
 	finished, waited, drained                             bool
 	outputLimit, cancelRequested, timedOut, authorityLost bool
+	endedLeftRunning                                      bool
 	supervisor                                            process.SupervisorState
 	root                                                  process.RootState
 	group, descendants                                    process.Cleanup
@@ -187,6 +188,7 @@ func (c *child) wait() {
 	// not exited, however well the command's own end is known.
 	if result.Exited && result.Drained && result.Supervised && result.Clean && !c.stopUnknown {
 		c.supervisor, c.group = process.SupervisorExited, process.CleanupConfirmed
+		c.endedLeftRunning = result.Left
 	} else {
 		c.supervisor = process.SupervisorUnknown
 	}
@@ -230,7 +232,8 @@ func (c *child) Read(ctx context.Context, request client.Window) (*process.Obser
 		StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset,
 		StdoutNext: request.StdoutOffset + uint64(len(stdout)), StderrNext: request.StderrOffset + uint64(len(stderr)),
 		StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr)),
-		OutputLimitReached: c.outputLimit, OutputDrained: c.drained, CancelRequested: c.cancelRequested, TimedOut: c.timedOut, AuthorityLost: c.authorityLost}, nil
+		OutputLimitReached: c.outputLimit, OutputDrained: c.drained, CancelRequested: c.cancelRequested, TimedOut: c.timedOut, AuthorityLost: c.authorityLost,
+		EndedLeftRunning: c.endedLeftRunning}, nil
 }
 
 func window(data []byte, offset uint64) ([]byte, bool) {

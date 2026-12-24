@@ -170,7 +170,7 @@ func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, r
 		switch t.next(time.Now(), alone) {
 		case clean:
 			if !t.told {
-				send(report{State: reportSettled, Clean: true})
+				send(report{State: reportSettled, Clean: true, Left: t.left})
 			}
 			return 0
 		case abandoned:

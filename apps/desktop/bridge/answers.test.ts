@@ -526,6 +526,22 @@ it("reads a recorded change back as not made, or as not known", () => {
   );
 });
 
+it("says of a command's folder that it is not one", () => {
+  const said = (reason?: string) =>
+    explainFailure(
+      "computer_shell_start",
+      "refused",
+      "PROCESS_NATIVE_REFUSED",
+      {
+        reason,
+      },
+    );
+  expect(said("cwd_fence")).toContain("relativeCwd is not a folder");
+  expect(said("cwd_fence")).toContain("A new attempt needs a new operationId.");
+  for (const other of [said("confinement_policy"), said()])
+    expect(other).toContain("The system did not let the command run");
+});
+
 it("gives the caller's page the sentences the tools say", () => {
   const page = source("docs/reference/tool-answers.md");
   for (const tool of effects)

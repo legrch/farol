@@ -268,7 +268,7 @@ const causes = table([
   ],
   [
     "PROCESS_NATIVE_REFUSED PROCESS_NATIVE_UNAVAILABLE",
-    "macOS did not let the command run (see nativeRefusalReason): tell the owner.",
+    "The system did not let the command run (see nativeRefusalReason): tell the owner.",
   ],
   [
     "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
@@ -377,7 +377,17 @@ const readOnlyStart = new Set([
   "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
 ]);
 
-function cause(tool: string, code: string, write: boolean): string | undefined {
+// relativeCwd is what a command's folder is held to on both systems.
+const noFolder =
+  'relativeCwd is not a folder a command can start in: it is missing, is a file or is reached through a link. Use "." or a folder computer_workspace_list shows.';
+
+function cause(
+  tool: string,
+  code: string,
+  { write = false, reason }: { write?: boolean; reason?: string | undefined },
+): string | undefined {
+  if (code === "PROCESS_NATIVE_REFUSED" && reason === "cwd_fence")
+    return noFolder;
   if (tool === "computer_shell_start" && write && readOnlyStart.has(code))
     return "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces.";
   const key = `${tool} ${code}`;
@@ -387,16 +397,25 @@ function cause(tool: string, code: string, write: boolean): string | undefined {
 }
 
 /** The words for an answer of `tool` that is not ok. `write` is what a command
- * start asked for; `recorded` says that the answer carries what Farol holds. */
+ * start asked for; `recorded` says that the answer carries what Farol holds;
+ * `reason` is why the system refused a command. */
 export function explainFailure(
   tool: string,
   status: string,
   code: string,
-  { write = false, recorded = false } = {},
+  {
+    write = false,
+    recorded = false,
+    reason,
+  }: {
+    write?: boolean;
+    recorded?: boolean;
+    reason?: string | undefined;
+  } = {},
 ): string {
   // A tool that is not listed is taken for the one that can leave most open.
   const kind = Object.hasOwn(toolKinds, tool) ? toolKinds[tool]! : "change";
-  const why = cause(tool, code, write);
+  const why = cause(tool, code, { write, reason });
   const join = (...parts: (string | undefined)[]) =>
     parts.filter(Boolean).join(" ");
   // Said first: it holds whatever the step is.

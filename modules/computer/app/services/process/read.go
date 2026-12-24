@@ -24,6 +24,9 @@ func validObservation(o *Observation, handle string, w Window) bool {
 	if o.Supervisor == SupervisorExited && (o.Root != RootExited || !o.Waited || !o.OutputDrained) {
 		return false
 	}
+	if o.EndedLeftRunning && o.Supervisor != SupervisorExited {
+		return false
+	}
 	validCleanup := func(v Cleanup) bool { return v == CleanupPending || v == CleanupConfirmed || v == CleanupUnverified }
 	if !validCleanup(o.GroupCleanup) || !validCleanup(o.DescendantCleanup) {
 		return false

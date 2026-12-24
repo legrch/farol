@@ -265,3 +265,44 @@ it.each([
     "message",
   );
 });
+
+it("says that Farol ended what a command left running", () => {
+  const data = {
+    state: "exited",
+    rootState: "exited",
+    stdoutBase64: "",
+    stdoutOffset: "0",
+    stdoutNext: "0",
+    stdoutBytes: "0",
+    stderrBase64: "",
+    stderrOffset: "0",
+    stderrNext: "0",
+    stderrBytes: "0",
+  };
+  const message = (more: object) =>
+    (
+      explainAnswer("computer_shell_read", {
+        status: "ok",
+        data: { ...data, ...more },
+      }) as { message?: string }
+    ).message;
+  expect(message({ endedLeftRunning: true })).toContain("Farol ended them");
+  expect(message({})).toBeUndefined();
+});
+
+it.each([
+  "fatal: gitfile does not point to a valid repository: /w/tree/.git\n",
+  "warning: x\nfatal: not a git repository: /elsewhere/.git/worktrees/tree\n",
+])("says why Git may not open a repository named by a .git file", (said) => {
+  const answer = read([...Buffer.from(said)]);
+  expect(answer.message).toContain("the .git file is not broken");
+});
+
+it("says nothing of a .git file where Git found no repository at all", () => {
+  const answer = read([
+    ...Buffer.from(
+      "fatal: not a git repository (or any of the parent directories): .git\n",
+    ),
+  ]);
+  expect(answer.message).toBeUndefined();
+});

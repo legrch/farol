@@ -194,6 +194,8 @@ The command gets the soft limit of open files that the engine was started with. 
 
 The supervisor is the reaper of the whole tree. A stop, the end of the engine, the end of the command and the time limit take the same path: TERM, half a second, then KILL to every direct child until none is left. No child left proves that no descendant is left, `setsid` and double forks included; the group cleanup is then `confirmed`. The public descendant fact stays `unverified`, because the process contract reports it so on every platform. While it kills it does not pause as long as it still finds a child that it has not signalled, so a tree that keeps forking does not outrun it.
 
+A command that ends by itself and leaves processes running is told apart from one that was stopped: a read of it carries `endedLeftRunning`, and the tool answer says that Farol ended them. It is said of a clean tree only and is not stored with the result, so its absence proves nothing. macOS does not say it: its pinned watchdog reports no such fact, and a process that leaves the watchdog's group can stay there.
+
 If a process will not go within five seconds, the supervisor says so once and the engine stops waiting: the supervisor fact and the operation are `unknown` and the group cleanup is `unverified`, although the command's own exit may be known. On macOS the operation is `exited` there. The supervisor stays and goes on until no child is left, also after the end of the engine.
 
 The command's exit is recorded before its private directory is removed. A stop, a deadline or a lost authority after it changes nothing about the command.

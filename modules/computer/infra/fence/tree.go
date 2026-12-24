@@ -34,7 +34,9 @@ const (
 // child left proves that nothing of the command is left.
 type tree struct {
 	exited, stopping, asked, told bool
-	since                         time.Time
+	// left is a command that ended by itself and left processes behind.
+	left  bool
+	since time.Time
 }
 
 // stop begins the one stop; a second request joins it.
@@ -51,6 +53,7 @@ func (t *tree) next(now time.Time, alone bool) verdict {
 	}
 	if t.exited {
 		// The command ended and left processes behind; they end with it.
+		t.left = t.left || !t.stopping
 		t.stop(now)
 	}
 	switch {

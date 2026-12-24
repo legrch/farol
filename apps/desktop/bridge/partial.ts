@@ -10,6 +10,7 @@ type Answer = {
   readonly code?: unknown;
   readonly message?: unknown;
   readonly data?: unknown;
+  readonly nativeRefusalReason?: unknown;
 };
 
 // One window of a command's stream. It is cut at a character's edge, as text
@@ -42,6 +43,11 @@ function readWindow(
 
 const streams = ["stdout", "stderr"] as const;
 
+// What Git says of a .git file whose repository it cannot open, which is what
+// one outside the approved folders looks like to a command.
+const repositoryElsewhere =
+  /^fatal: (?:gitfile does not point to a valid repository|not a git repository): /mu;
+
 function commandOutput(source: Fields): { data: Fields; notes: string[] } {
   const data: Fields = { ...source };
   const notes: string[] = [];
@@ -72,6 +78,18 @@ function commandOutput(source: Fields): { data: Fields; notes: string[] } {
     if (more)
       unread.push(`${total - offset - window.length} more bytes of ${stream}`);
   }
+  if (
+    streams.some((stream) =>
+      repositoryElsewhere.test(String(data[stream] ?? "")),
+    )
+  )
+    notes.push(
+      "Git could not open the repository that a .git file names. Farol reads only approved folders: if that repository is outside them, the .git file is not broken, so change nothing in it. The owner can add the repository's folder in Setup → Workspaces and check access to it; committing needs Read & write there.",
+    );
+  if (source.endedLeftRunning)
+    notes.push(
+      "The command ended with processes of its own still running, and Farol ended them: none of them runs now.",
+    );
   if (unread.length)
     notes.unshift(
       `Partial: ${unread.join(" and ")} are not here (64 KiB of each a call). Read on from stdoutNext and stderrNext before saying how the command went.`,
@@ -190,6 +208,10 @@ export function explainAnswer<T extends Answer>(
       explainFailure(tool, answer.status, String(answer.code), {
         write,
         recorded: data !== undefined,
+        reason:
+          answer.nativeRefusalReason === undefined
+            ? undefined
+            : String(answer.nativeRefusalReason),
       }),
     ];
   else if (data) notes = limits(tool, data);
