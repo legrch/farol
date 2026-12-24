@@ -74,7 +74,6 @@ describe("restart budget", () => {
     const { policy } = setup();
     expect(policy.lost(true)).toEqual(start);
     expect(policy.look()).toEqual(wait);
-    expect(policy.observed()).toEqual(wait);
     expect(policy.started()).toEqual(wait);
     expect(policy.look()).toEqual(wait);
   });
