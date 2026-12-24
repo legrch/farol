@@ -122,7 +122,8 @@ type ContextPages interface {
 	Open(context.Context, PageRef) (view PageView, found bool, err error)
 	// Send submits the summary prompt into the conversation of the reference
 	// and no other. It asks note before anything can leave, and again with what
-	// correlates the turn: when note fails, nothing more is submitted.
+	// correlates the turn: when note fails, nothing more is submitted, and no
+	// note is granted once Send has returned.
 	Send(ctx context.Context, page PageRef, original session.Original, note func(PageTurn) error) (PageAnswer, error)
 	// Observe reads a turn that was sent. It never submits.
 	Observe(context.Context, PageRef, session.Original, PageTurn) (PageAnswer, error)

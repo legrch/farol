@@ -311,9 +311,10 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		}
 	}
 	if err != nil {
-		// A submit the desktop never took typed nothing. Anything else may
-		// still be running on the page: the fence stays up.
-		if errors.Is(err, client.ErrAskUntaken) && attempt.Phase == session.Prepared {
+		// The page presses Send only after a note is granted, and none is once
+		// Send has returned: with the attempt still prepared nothing was
+		// submitted. Past that it may still be running: the fence stays up.
+		if (errors.Is(err, client.ErrAskUntaken) || errors.Is(err, client.ErrAskLost)) && attempt.Phase == session.Prepared {
 			return withdraw(summaryNotSubmitted)
 		}
 		return unsettled(unresolved)

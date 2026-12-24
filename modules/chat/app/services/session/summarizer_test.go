@@ -569,7 +569,7 @@ func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
 		"the page":                  {func(w *turns) { w.pages.openErr = client.ErrAskLost }, unsentThen},
 		"the raise of the fence":    {func(w *turns) { w.fence.unheard = true }, unsentThen},
 		"a submit never taken":      {func(w *turns) { w.pages.sendErr = client.ErrAskUntaken }, unsentThen},
-		"a submit taken and lost":   {func(w *turns) { w.pages.sendErr = client.ErrAskLost }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 0}},
+		"a submit taken and lost":   {func(w *turns) { w.pages.sendErr = client.ErrAskLost }, unsentThen},
 		"a submit lost once noted":  {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskLost, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
 		"an untaken one once noted": {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskUntaken, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
 	}

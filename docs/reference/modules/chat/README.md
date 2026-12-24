@@ -94,8 +94,10 @@ address the attempt was prepared from and the turn it already recorded, and the
 page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, any lost before the submit, a page that cannot be had and a record
-that cannot be written before it leave the summary unsent and the session open;
-a submit it took stays unknown. Such a session holds no compaction, so the
+that cannot be written before it leave the summary unsent and the session open.
+A submit that ends without a granted note is one of them, as the page presses
+Send only after one and none is granted once the ask has ended; after a granted
+note it stays unknown. Such a session holds no compaction, so the
 admission of that epoch holds nothing either: the next one the host asks for,
 under its new turn, withdraws the two records and the kept history and is
 admitted, and the task can be closed. The same holds for a first compaction that ended before its session
