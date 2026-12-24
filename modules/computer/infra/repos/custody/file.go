@@ -36,10 +36,11 @@ var (
 // File is the key file of one private folder.
 type File struct {
 	root string
-	// commit is asked once the new bytes are durable beside the file, synced
-	// once the replacement must be durable, and looked between the look at a
-	// saved file and its open.
+	// commit is asked once the new bytes are durable beside the file, rename puts
+	// them in its place, synced is asked once the replacement must be durable, and
+	// looked between the look at a saved file and its open.
 	commit func() error
+	rename func(from, to string) error
 	synced func(string) error
 	looked func()
 }
@@ -51,7 +52,7 @@ func Open(root string) (*File, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root), commit: func() error { return nil }, synced: durable.Directory, looked: func() {}}, nil
+	return &File{root: filepath.Clean(root), commit: func() error { return nil }, rename: os.Rename, synced: durable.Directory, looked: func() {}}, nil
 }
 
 func (f *File) path() string { return filepath.Join(f.root, name) }
@@ -214,15 +215,17 @@ func (f *File) sweep() error {
 }
 
 // Store replaces the key through a synced sibling. A failure before the rename
-// is repo.CredentialKept; from the rename on it is unknown which key is saved.
+// is repo.CredentialKept. After one from the rename on the file is read back
+// once: the key it held before is a kept one, and the new one is saved once the
+// folder is synced. Over anything else it is unknown which key is saved.
 func (f *File) Store(value connector.Secret) (err error) {
-	renaming := false
+	unsure := false
 	var temporary string
 	defer func() {
 		if temporary != "" {
 			_ = os.Remove(temporary)
 		}
-		if err != nil && !renaming {
+		if err != nil && !unsure {
 			err = fmt.Errorf("%w: %w", repo.CredentialKept, err)
 		}
 	}()
@@ -238,6 +241,7 @@ func (f *File) Store(value connector.Secret) (err error) {
 	// A copy that stays is tried again by the next look. It does not keep the
 	// owner from replacing a key.
 	_ = f.Sweep()
+	before, held, unread := f.Digest()
 	var id [16]byte
 	if _, err = rand.Read(id[:]); err != nil {
 		return err
@@ -254,13 +258,29 @@ func (f *File) Store(value connector.Secret) (err error) {
 	if err = f.commit(); err != nil {
 		return err
 	}
-	// From here the file may have been replaced. A rename that fails is still
-	// unknown rather than assumed to have changed nothing.
-	renaming = true
-	if err = os.Rename(temporary, f.path()); err != nil {
+	// From here the file may have been replaced. A rename that fails is not
+	// assumed to have changed nothing.
+	if err = f.replace(temporary); err == nil {
+		return nil
+	}
+	unsure = true
+	switch now, stored, failed := f.Digest(); {
+	case failed != nil:
+	case stored && now == value.Digest():
+		if f.synced(f.root) == nil {
+			return nil
+		}
+	case unread == nil && stored == held && now == before:
+		unsure = false
+	}
+	return err
+}
+
+func (f *File) replace(temporary string) error {
+	if err := f.rename(temporary, f.path()); err != nil {
 		return err
 	}
-	if err = os.Chmod(f.path(), 0o600); err != nil {
+	if err := os.Chmod(f.path(), 0o600); err != nil {
 		return err
 	}
 	return f.synced(f.root)
