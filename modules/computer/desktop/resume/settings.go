@@ -44,6 +44,13 @@ func (r Records) Reread(ctx context.Context) *document.Object {
 	return read.Document
 }
 
+// Owed publishes an approval that a write left unpublished, where it may, and
+// reports whether one still is.
+func (r Records) Owed(ctx context.Context) bool {
+	restored, err := r.Settings.Restore(ctx, app.RestoreCommand{})
+	return err != nil || restored.Owed
+}
+
 var statuses = map[app.Status]capability.RecordStatus{
 	app.Done: capability.RecordDone, app.Refused: capability.RecordRefused, app.Unknown: capability.RecordUnknown,
 }

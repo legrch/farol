@@ -38,11 +38,11 @@ The desktop writes nothing and judges nothing about the file.
 
 `desktop/policy.Document` is the wire surface: `computer.settings.document.` +
 
-| Method    | What it asks                                                                                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.                                                                                 |
-| `publish` | Serve the approval of the saved document anew.                                                                                                                          |
-| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). It first publishes an approval [left unpublished](#the-owner-of-the-document). |
+| Method    | What it asks                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.                                                                                                |
+| `publish` | Serve the approval of the saved document anew.                                                                                                                                         |
+| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). It also starts the publication of an approval [left unpublished](#the-owner-of-the-document). |
 
 Acknowledging an older delivery's pending edit and giving up a guarded edit have
 no method: the [folder commands](folder.md) do both in Go. The
@@ -144,7 +144,9 @@ nothing and is a failed check for the owner.
 - A running connector is stopped through the confirmed drain first, and the
   drained runtime is saved as owed. A passed check goes on to the ordinary resume,
   which starts it. The debt is the saved runtime, so it outlives a cleared mark, a
-  refused start and a restart of the app.
+  refused start and a restart of the app. No connector is started while an
+  approval is owed or held back: the start is kept and asked again after 30
+  seconds or a command.
 - The owner's Stop is taken at once: it cancels an automatic start and then ends
   what was started. An unconfirmed stop is not tried again.
 - A failed check is tried once more after 30 seconds. After the second failure,
@@ -209,15 +211,26 @@ again.
 
 A write that withdrew the approval and published none, whether it was not read
 back, the file refused it or a check stopped it before it was sent, leaves the
-approval owed. It is published again by the first reading of the file that
-succeeds, and says what that file says: where nothing was written that is what
-was served before, a right that the write would have taken away included. No
-timer is added: the window's `next`, which it asks without pause, and the
-resume's reading of an unknown check make it. Each takes the authority first, as
-a key change does, so nothing is published beside a change, a start, an
-unfinished original stop, Quit or an update. It is not tried while the volume
-takes no write as large as the publication's state, because a publication that
-cannot be stored ends publishing until a restart.
+approval owed. It is published again from the first reading of the file that
+succeeds and says what that file says, unless the file would give back a right
+that the write was to take away: what the write asked for must grant at least as
+much as the file (`authority.Covers`). A folder removed or changed, read in place
+of write, a new excluded path, lost Shell evidence, Git history or commands
+turned off and another file mode all keep the approval withdrawn, also over
+later refused writes, until a write succeeds, `publish` is asked or the core
+starts anew.
+
+No timer is added. The window's `next`, which it asks without pause, starts one
+restore beside itself and answers in its own time; what comes of it is a later
+state. The resume restores before it starts a connector and when it reads the
+file again. A restore reads the file and writes a test file as large as the
+publication's state before it takes the authority, as a key change does, so that
+no command of the owner is refused over a slow or full disk; nothing is published
+beside a change, a start, an unfinished original stop, Quit or an update. A
+volume that took no test write is asked again after 30 seconds, because a
+publication that cannot be stored ends publishing until a restart. Retirement and
+close stop the restores and join the one under way before the publication is
+closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again. A

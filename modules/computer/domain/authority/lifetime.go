@@ -88,6 +88,27 @@ func (a Approval) Clone() Approval {
 	return a
 }
 
+// Covers reports that a grants at least everything b does. What it cannot show
+// to be covered is not: file modes are not ordered, and another folder object,
+// root or Git metadata is another grant.
+func Covers(a, b Approval) bool {
+	narrow := approvalPolicy(b)
+	out, err := Narrow(Grant{Policy: approvalPolicy(a)}, Narrowing{Workspaces: narrow.Workspaces, ExcludedPaths: narrow.ExcludedPaths,
+		Capabilities: narrow.Capabilities, Network: narrow.Network, Commands: narrow.Commands})
+	// Narrowing keeps what a excludes: a path that b does not exclude is one more.
+	if err != nil || len(out.ExcludedPaths) != len(narrow.ExcludedPaths) || a.OwnerID != b.OwnerID || a.ComputerID != b.ComputerID ||
+		a.FilePolicy != b.FilePolicy || a.ExpiresAt.Before(b.ExpiresAt) {
+		return false
+	}
+	return !slices.ContainsFunc(b.Workspaces, func(folder ApprovedWorkspace) bool {
+		had, found := FindApproved(a, folder.WorkspaceID)
+		sameMetadata := had.GitMetadata == nil && folder.GitMetadata == nil ||
+			had.GitMetadata != nil && folder.GitMetadata != nil && *had.GitMetadata == *folder.GitMetadata
+		return !found || had.Root != folder.Root || had.RootIdentity != folder.RootIdentity || !sameMetadata ||
+			folder.GitHistoryApproved && !had.GitHistoryApproved || folder.ShellVerified && !had.ShellVerified
+	})
+}
+
 // Policy comparisons ignore expiry alone. Ordering and restriction provenance
 // remain part of the sealed ceiling; nil and empty collections are equivalent.
 func SameApprovalPolicy(a, b Approval) bool {

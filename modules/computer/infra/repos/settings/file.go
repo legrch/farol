@@ -349,20 +349,29 @@ func (f *File) stage(raw []byte) (string, error) {
 // The publication's state beside the settings may grow this large.
 const room = 1 << 20
 
-// Room writes and syncs a private sibling of that size that has no name left
-// when it is written, so a process that ends meanwhile leaves nothing.
+// Room writes and syncs a private sibling of that size.
 func (f *File) Room() error {
 	if err := f.prepare(); err != nil {
 		return err
 	}
-	file, err := f.sibling()
+	file, err := f.nameless()
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(file.Name()); err != nil {
-		return errors.Join(err, file.Close())
-	}
 	return written(file, make([]byte, room))
+}
+
+// nameless is an open sibling that no name leads to any more, so a process that
+// ends while it is written leaves nothing behind.
+func (f *File) nameless() (*os.File, error) {
+	file, err := f.sibling()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(file.Name()); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
 }
 
 func (f *File) sync() error {

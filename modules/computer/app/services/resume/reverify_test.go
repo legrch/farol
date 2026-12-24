@@ -445,3 +445,55 @@ func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {
 		t.Fatal(events)
 	}
 }
+
+// No connector is started while the approval it serves is owed: the start is
+// kept and made once the approval is published.
+func TestNoConnectorIsStartedWhileTheApprovalIsOwed(t *testing.T) {
+	for name, held := range map[string]*document.Object{"the plain resume": ready(), "after a file mark": marked(ready())} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, held)
+			w.unpublished = true
+			if got := w.launch(); got != Waiting {
+				t.Fatal(got)
+			}
+			w.fire()
+			if events := w.events(); strings.Contains(events, "start") || strings.Count(events, "owed") != 2 {
+				t.Fatal(events)
+			}
+			w.set(func() { w.unpublished = false })
+			w.fire()
+			w.expect("start")
+		})
+	}
+}
+
+// A check of unknown outcome in the plain resume is settled by the file: the
+// resume goes on only where it shows exactly this check, and never sends it
+// again.
+func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
+	for name, row := range map[string]struct {
+		written, unreadable bool
+		want                Outcome
+	}{
+		"written and unanswered": {written: true, want: Started},
+		"not written":            {want: Unknown},
+		"unreadable":             {written: true, unreadable: true, want: Unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, older(ready()))
+			w.unreadable = row.unreadable
+			w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+				if row.written {
+					w.passes(check)
+				}
+				return unanswered(ctx, check)
+			}
+			got := w.launch()
+			events := w.events()
+			if got != row.want || strings.Contains(events, "start") != (row.want == Started) || !strings.Contains(events, "reread") ||
+				strings.Count(events, "verify:other") > 1 || strings.Count(events, "verify:written") > 1 {
+				t.Fatal(got, events)
+			}
+		})
+	}
+}

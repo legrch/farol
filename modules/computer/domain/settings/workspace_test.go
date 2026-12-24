@@ -113,3 +113,44 @@ func TestExclusionsAreBoundedInAll(t *testing.T) {
 		}
 	}
 }
+
+// An older profile may hold a folder without its identity. Binding it, by a
+// bind or by the owner's verification, adds it to what is served, so both are
+// held to the limits of a publication.
+func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
+	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	paths := func(n int) []string {
+		return slices.Repeat([]string{"/p"}, n)
+	}
+	for name, row := range map[string]struct {
+		// bound folders, the excluded paths of the first, and those of the
+		// folder without identity.
+		bound, others, own int
+		want               error
+	}{
+		"the last place":                     {31, 0, 0, nil},
+		"a full list":                        {32, 0, 0, FoldersFull},
+		"an over-long list":                  {40, 0, 0, FoldersFull},
+		"exclusions up to the limit":         {1, 30, 2, nil},
+		"exclusions past the limit":          {1, 30, 3, InputInvalid},
+		"a folder that adds none while over": {1, 40, 0, nil},
+		"a folder that adds some while over": {1, 40, 1, InputInvalid},
+	} {
+		folders := make([]snapshot.Workspace, row.bound)
+		for i := range folders {
+			folders[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i), RootIdentity: &identity}
+		}
+		folders[0].ExcludedPaths = paths(row.others)
+		folders = append(folders, snapshot.Workspace{WorkspaceID: "old", Root: "/old", ExcludedPaths: paths(row.own)})
+		state := State{Computer: snapshot.Computer{Workspaces: folders}}
+		_, bind := Bind(state, BindCommand{WorkspaceID: "old", ExpectedRoot: "/old", RootIdentity: identity})
+		_, verify := Verify(state, VerifyCommand{WorkspaceID: "old", RootIdentity: identity})
+		if bind != row.want || verify != row.want {
+			t.Error(name, bind, verify)
+		}
+		// A folder that is bound already is judged as before.
+		if _, err := Verify(state, VerifyCommand{WorkspaceID: "w0", RootIdentity: identity}); err != nil {
+			t.Error(name, "a bound folder", err)
+		}
+	}
+}

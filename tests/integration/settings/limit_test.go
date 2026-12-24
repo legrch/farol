@@ -218,3 +218,48 @@ func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 		t.Fatal("not served again", state.Served)
 	}
 }
+
+// verify is the window checking one folder.
+func (c *composed) verify(operation, id string) wire.ComputerAuthorityChanged {
+	c.t.Helper()
+	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.verify-workspace","workspaceId":"` + id + `"}`,
+		"verify": map[string]any{"workspaceId": id}})
+	must(c.t, err)
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+		transport.Request{OperationID: operation, Body: body})
+	must(c.t, err)
+	var changed wire.ComputerAuthorityChanged
+	must(c.t, json.Unmarshal(outcome.Data, &changed))
+	return changed
+}
+
+// An older profile holds as many folders as are served and one more without its
+// identity, which is not served. Checking that one would bind it.
+func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
+	ctx := context.Background()
+	c, base := full(t)
+	root, _ := another(t, base, 33)
+	const extra = "00000000-0000-4000-8000-000000000999"
+	older := answered(c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read","excludedPaths":[]}`))
+		if err != nil {
+			return nil, err
+		}
+		return d.With("revision", d.Count("revision")+1).
+			With("computer.generation", d.Count("computer.generation")+1).
+			With("computer.workspaces", append(append([]any{}, d.List("computer.workspaces")...), folder)), nil
+	}}))
+	if older.Status != service.Done {
+		t.Fatal(older.Status, older.Code)
+	}
+	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done || opened.Served.Kind != "granted" {
+		t.Fatal(opened.Status, opened.Code, opened.Served.Kind)
+	}
+	got := c.verify("check-the-extra-one", extra)
+	if got.Status != "refused" || got.Code == nil || *got.Code != "WORKSPACE_LIMIT_REACHED" {
+		t.Fatalf("%s %v", got.Status, got.Code)
+	}
+	if state := c.next(); !c.served(state) || !c.readable() {
+		t.Fatal("the refused check took something away", state.Served)
+	}
+}

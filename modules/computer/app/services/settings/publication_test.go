@@ -423,7 +423,8 @@ func TestAnApprovalLeftByAFailedReadbackIsPublishedByTheNextRead(t *testing.T) {
 			// Nothing is owed any more: the file is not read and nothing is asked.
 			w.on = map[string]func(){"load": func() { t.Error("read again") }}
 			outcome(t, restore(t, s, h), Done, "")
-			if w.order() != "" || h.asking != 2 {
+			// Only the restore that found the file readable took the authority.
+			if w.order() != "" || h.asking != 1 {
 				t.Fatal("asked again", h.asking)
 			}
 		})
@@ -535,15 +536,13 @@ func TestWhatLeavesNoApprovalOwed(t *testing.T) {
 	}
 }
 
-// A change that withdrew and then wrote nothing changed no right either: the
-// approval stays owed.
+// A change that withdrew, wrote nothing and would have taken no right away
+// leaves the approval that was owed still owed.
 func TestARefusedChangeKeepsTheApprovalOwed(t *testing.T) {
 	s, w := open(t, verified(t))
 	unreadBack(t, s, w, 1)
 	w.save = errPort
-	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-		return d.With("revision", d.Count("revision")+1).With("computer.commands", "none"), nil
-	}}), Refused, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.asked = nil, nil
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "withdraw publish" || !excludes(w.published) {
@@ -594,7 +593,7 @@ func TestAFailedRestoreIsNotMadeAgain(t *testing.T) {
 // one, the next reading of the file publishes what the file holds.
 func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 	refused := func(t *testing.T, s *Service, w *world, command ChangeCommand) {
-		command.Edit = narrow
+		command.Edit = access("write")
 		outcome(t, change(t, s, command), Refused, "SETTINGS_WRITE_FAILED")
 	}
 	for name, write := range map[string]func(*testing.T, *Service, *world){
@@ -611,16 +610,17 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 		},
 		"a replacement the file refused": func(t *testing.T, s *Service, w *world) {
 			expected := slot(t, s)
-			w.save = errPort
-			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != repo.DocumentNotWritten {
+			w.save, w.moved = errPort, true
+			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending()}); got.Publication != repo.DocumentNotWritten {
 				t.Fatal(got.Publication)
 			}
 		},
 		"a replacement whose caller left": func(t *testing.T, s *Service, w *world) {
 			expected := slot(t, s)
 			ctx, leave := context.WithCancel(context.Background())
+			w.moved = true
 			w.on = map[string]func(){"withdraw": leave}
-			got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending(), Invalidate: true})
+			got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending()})
 			if err != nil || got.Publication != repo.DocumentNotWritten {
 				t.Fatal(got, err)
 			}
@@ -647,7 +647,7 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
-	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.full, w.asked = nil, errPort, nil
 	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
 	outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
@@ -667,5 +667,96 @@ func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "withdraw publish" || !w.served {
 		t.Fatal("not published once there was room")
+	}
+}
+
+// access sets what the one folder allows.
+func access(allowed string) func(*document.Object) (*document.Object, error) {
+	return func(d *document.Object) (*document.Object, error) {
+		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder.With("access", allowed)}), nil
+	}
+}
+
+// A refused change that would have taken a right away is not undone by serving
+// what the file still holds: the approval stays withdrawn, also over a later
+// refused change, until a write succeeds or the approval is asked for.
+func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
+	folder := func(path string, value any) func(*document.Object) (*document.Object, error) {
+		return func(d *document.Object) (*document.Object, error) {
+			held, _ := d.List("computer.workspaces")[0].(*document.Object)
+			return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{held.With(path, value)}), nil
+		}
+	}
+	at := func(path string, value any) func(*document.Object) (*document.Object, error) {
+		return func(d *document.Object) (*document.Object, error) {
+			return d.With("revision", d.Count("revision")+1).With(path, value), nil
+		}
+	}
+	writable := verified(t)
+	written, err := access("write")(writable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, row := range map[string]struct {
+		saved  *document.Object
+		change func(*document.Object) (*document.Object, error)
+	}{
+		"a folder gone": {verified(t), func(d *document.Object) (*document.Object, error) {
+			return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{}).
+				With("setup.computer.verified", nil).With("setup.computer.reachable", "unknown"), nil
+		}},
+		"read for write":   {written, access("read")},
+		"a new exclusion":  {verified(t), folder("excludedPaths", []any{"/a/b"})},
+		"an unknown mark":  {verified(t), at("setup.computer.outcomeUnknown", true)},
+		"a changed folder": {verified(t), folder("accessCheck", nil)},
+		"commands off":     {verified(t), at("computer.commands", "none")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, row.saved)
+			w.save = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: row.change}), Refused, "SETTINGS_WRITE_FAILED")
+			w.save, w.asked = nil, nil
+			// It stays unpublished, so no connector is started over it, and the
+			// file is not read again for it.
+			if got, err := s.Restore(t.Context(), RestoreCommand{}); err != nil || got.Status != Done || !got.Owed || w.order() != "" || w.served {
+				t.Fatal("served what the refused change would have taken away", got, err)
+			}
+			w.on = map[string]func(){"load": func() { t.Error("read again") }}
+			outcome(t, restore(t, s, &holds{}), Done, "")
+			w.on = nil
+			// A change that widens, refused too, does not bring it back.
+			w.save = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Refused, "SETTINGS_WRITE_FAILED")
+			w.moved = true
+			outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) { return d, nil }}), Refused, "SETTINGS_WRITE_FAILED")
+			w.save, w.moved, w.asked = nil, false, nil
+			outcome(t, restore(t, s, &holds{}), Done, "")
+			if w.order() != "" || w.served {
+				t.Fatal("served after a later refused change")
+			}
+			// The same change once the disk takes it.
+			outcome(t, change(t, s, ChangeCommand{Edit: row.change}), Done, "")
+			if w.order() != "withdraw save publish" || !w.served {
+				t.Fatal("not published by the write that succeeded")
+			}
+		})
+	}
+}
+
+// The publication that is asked for ends what was held back.
+func TestAnAskedPublicationServesAfterARefusedNarrowing(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || !w.served {
+		t.Fatal(got, err)
+	}
+	// And a refused widening after it is served again.
+	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	w.save, w.asked = nil, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" || !w.served {
+		t.Fatal("not published")
 	}
 }

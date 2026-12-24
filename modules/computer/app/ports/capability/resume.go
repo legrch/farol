@@ -18,6 +18,9 @@ type ResumeRecords interface {
 	// what a write of unknown outcome left there; nil where it cannot be read.
 	// An approval that such a write left unpublished is published with it.
 	Reread(context.Context) *document.Object
+	// Owed publishes such an approval where it may now, and reports whether one
+	// stays unpublished: nothing would serve a connector that started then.
+	Owed(context.Context) bool
 	// RecordDrained publishes a confirmed stop Farol made itself: the runtime
 	// stays saved, unreachable and owed back.
 	RecordDrained(context.Context) Recorded

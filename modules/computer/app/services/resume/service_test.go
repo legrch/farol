@@ -101,7 +101,9 @@ type world struct {
 	unmeasured bool
 	// unreadable: the file cannot be read anew.
 	unreadable bool
-	inode      string
+	// unpublished: an approval that a write left is still owed.
+	unpublished bool
+	inode       string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
@@ -191,6 +193,16 @@ func (w *world) Reread(context.Context) *document.Object {
 		return nil
 	}
 	return w.held
+}
+
+// Owed notes only an approval that is owed: none is, by default.
+func (w *world) Owed(context.Context) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unpublished {
+		w.log = append(w.log, "owed")
+	}
+	return w.unpublished
 }
 
 // RecordDrained writes what Go's stop rule publishes for a drain.

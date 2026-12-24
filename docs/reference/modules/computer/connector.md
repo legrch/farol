@@ -666,7 +666,11 @@ update that was called off.
   The caller runs the ordinary Stop and then says `Stopped`.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
-  resume.
+  resume. A check of unknown outcome is settled by reading the file: it goes on
+  where the file shows that one write, and is not sent again elsewhere.
+- No connector is started while an approval that a write
+  [left unpublished](settings.md#the-owner-of-the-document) is not published: the
+  start is kept and made once it is.
 - After the check of an unknown file mark the saved drained runtime decides
   instead: the connection comes back only while the document still says that
   Farol drained it, under the present connector and Computer generations. A

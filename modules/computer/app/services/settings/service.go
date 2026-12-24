@@ -127,9 +127,11 @@ type Service struct {
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not
-	// tried before retry, one Restore of it at a time runs beside a caller
+	// tried while heldBack, as the file would give back what a write was to take
+	// away, nor before retry. One Restore of it at a time runs beside a caller
 	// (restoring, closed as it ends), and none once stopped.
 	owed      bool
+	heldBack  bool
 	retry     time.Time
 	restoring chan struct{}
 	stopped   bool
@@ -137,6 +139,9 @@ type Service struct {
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
+	// asked is the document that the writes since the last publication asked
+	// for and that may not be in the file: what is restored grants no more.
+	asked *document.Object
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
 	unread bool

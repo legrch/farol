@@ -237,6 +237,16 @@ func SameApproval(a, b *document.Object) (bool, error) {
 	return true, nil
 }
 
+// Covers reports that document a approves at least what document b does.
+func Covers(a, b *document.Object) bool {
+	wide, err := Approval(a)
+	if err != nil {
+		return false
+	}
+	narrow, err := Approval(b)
+	return err == nil && authority.Covers(wide, narrow)
+}
+
 // Marked advances the generation when recording an unknown file effect changes
 // the approval: the mark may take Shell away, and a changed approval may not be
 // published twice under one generation.

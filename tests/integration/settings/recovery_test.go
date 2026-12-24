@@ -56,12 +56,13 @@ const (
 // unreadable is the real file with the readings that follow one write failing.
 type unreadable struct {
 	*store.File
+	// mu guards the rest: the writer restores beside the test.
+	mu sync.Mutex
 	// armed readings fail after the next write; failing are those still to fail.
 	armed, failing int
 	// full refuses every write before anything is sent, as a full disk does.
 	full bool
 	// stalls holds the next arrival at a point until its channel closes.
-	mu     sync.Mutex
 	stalls map[string]chan struct{}
 }
 
@@ -92,8 +93,7 @@ func (u *unreadable) at(point string) {
 
 func (u *unreadable) Load() (*document.Object, error) {
 	u.at("load")
-	if u.failing > 0 {
-		u.failing--
+	if u.fails() {
 		return nil, errSynthetic
 	}
 	return u.File.Load()
@@ -101,21 +101,47 @@ func (u *unreadable) Load() (*document.Object, error) {
 
 func (u *unreadable) Room() error {
 	u.at("room")
-	if u.full {
+	if u.isFull() {
 		return errSynthetic
 	}
 	return u.File.Room()
 }
 
 func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
-	if u.full {
+	if u.isFull() {
 		return false, errSynthetic
 	}
 	attempted, err := u.File.Save(next, fence)
 	if attempted && err == nil {
-		u.failing, u.armed = u.armed, 0
+		u.set(func() { u.failing, u.armed = u.armed, 0 })
 	}
 	return attempted, err
+}
+
+func (u *unreadable) set(change func()) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	change()
+}
+
+// fails takes one of the readings that are to fail.
+func (u *unreadable) fails() (failing bool) {
+	u.set(func() {
+		if failing = u.failing > 0; failing {
+			u.failing--
+		}
+	})
+	return failing
+}
+
+func (u *unreadable) isFull() (full bool) {
+	u.set(func() { full = u.full })
+	return full
+}
+
+func (u *unreadable) unarmed() (armed int) {
+	u.set(func() { armed = u.armed })
+	return armed
 }
 
 // around is everything no readback concerns: no connector, no Agent, no Quit and
@@ -302,11 +328,16 @@ func (c *composed) next() wire.SettingsDocumentState {
 	return c.ask("0", 5*time.Second)
 }
 
-// stays asks once and says that no approval came by itself.
+// stays asks on for a while and says that no approval came by itself. A restore
+// shows its reading of the file before its publication, so one later state is
+// not enough.
 func (c *composed) stays() bool {
 	c.t.Helper()
 	state := c.next()
-	return state.Served == "none" && c.ask(state.Sequence, 200*time.Millisecond).Served == "none"
+	for until := time.Now().Add(300 * time.Millisecond); state.Served == "none" && time.Now().Before(until); {
+		state = c.ask(state.Sequence, 50*time.Millisecond)
+	}
+	return state.Served == "none"
 }
 
 // restored is the window asking on until an approval is served, as far as it is.
@@ -349,7 +380,7 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				t.Fatal("the folder is not read before the change")
 			}
 			before := c.saved().Count("revision")
-			c.file.armed = failures
+			c.file.set(func() { c.file.armed = failures })
 			body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
 				"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
@@ -372,10 +403,11 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 			}
 			held.Release(authoritysvc.Released{})
 			// The file still cannot be read: nothing is served.
-			c.file.failing = 1
+			c.file.set(func() { c.file.failing = 1 << 20 })
 			if !c.stays() {
 				t.Fatal("published over a file that was not read")
 			}
+			c.file.set(func() { c.file.failing = 0 })
 			// The window asks for a state, and nobody has to do anything else.
 			if state := c.restored(); !c.served(state) {
 				t.Fatalf("not published: %+v", state.Publication)
@@ -398,16 +430,16 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 			if marked.Status != capability.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
 				t.Fatal(marked.Status, marked.Code)
 			}
-			c.file.armed = failures
+			c.file.set(func() { c.file.armed = failures })
 			launched, err := c.resume.Launch(ctx, resumesvc.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			must(t, err)
 			view, err := c.resume.View(ctx, resumesvc.ViewQuery{})
 			must(t, err)
 			saved := c.saved()
-			if launched.Outcome != resumesvc.Passed || view.Check != "" || c.file.armed != 0 ||
+			if launched.Outcome != resumesvc.Passed || view.Check != "" || c.file.unarmed() != 0 ||
 				saved.Flag("setup.computer.outcomeUnknown") || !strings.Contains(string(document.Compact(saved)), `"accessCheck":{"buildId":"`+composedBuild) {
-				t.Fatal(launched.Outcome, view.Check, c.file.armed)
+				t.Fatal(launched.Outcome, view.Check, c.file.unarmed())
 			}
 			// Its reading published the approval, before any window asked.
 			if !c.readable() {
@@ -436,7 +468,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	before := c.saved().Count("revision")
 	access := filepath.Join(c.base, "access")
 	full := func(is bool) {
-		c.file.full = is
+		c.file.set(func() { c.file.full = is })
 		mode := os.FileMode(0o700)
 		if is {
 			mode = 0o500
@@ -444,7 +476,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 		must(t, os.Chmod(access, mode))
 	}
 	defer full(false)
-	c.file.full = true
+	c.file.set(func() { c.file.full = true })
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
 		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
@@ -457,8 +489,10 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 		t.Fatalf("%+v", changed)
 	}
 	full(true)
+	// The resume is told that it may not start a connector yet.
+	records := resumeroute.Records{Settings: c.owner, Now: time.Now}
 	for range 2 {
-		if !c.stays() {
+		if !c.stays() || !records.Owed(ctx) {
 			t.Fatal("published on a full volume")
 		}
 	}
@@ -468,7 +502,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	if state := c.restored(); !c.served(state) || c.saved().Count("revision") != before {
 		t.Fatalf("not published: %s %+v", state.Served, state.Publication)
 	}
-	if !c.readable() {
+	if !c.readable() || records.Owed(ctx) {
 		t.Fatal("the folder is not read again")
 	}
 }
@@ -477,8 +511,8 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 // approval it withdrew is owed.
 func (c *composed) refused(operation string) {
 	c.t.Helper()
-	c.file.full = true
-	defer func() { c.file.full = false }()
+	c.file.set(func() { c.file.full = true })
+	defer c.file.set(func() { c.file.full = false })
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
 		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
@@ -553,5 +587,29 @@ func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
 				t.Fatal("the folder is not read again")
 			}
 		})
+	}
+}
+
+// A removal that the disk refused does not hand the folder out again.
+func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
+	ctx := context.Background()
+	c := compose(t)
+	c.file.set(func() { c.file.full = true })
+	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.remove-workspace","workspaceId":"` + composedFolder + `"}`,
+		"change": map[string]any{"kind": "remove", "now": "2026-12-24T09:00:00.000Z", "input": `{"workspaceId":"` + composedFolder + `"}`}})
+	must(t, err)
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "remove", Body: body})
+	must(t, err)
+	var changed wire.ComputerAuthorityChanged
+	must(t, json.Unmarshal(outcome.Data, &changed))
+	if changed.Status != "refused" || changed.State.Served != "none" {
+		t.Fatalf("%+v", changed)
+	}
+	c.file.set(func() { c.file.full = false })
+	c.later += time.Minute
+	for range 2 {
+		if !c.stays() || c.readable() {
+			t.Fatal("the folder is handed out again")
+		}
 	}
 }

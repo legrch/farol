@@ -68,9 +68,9 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 // serving records that a publication is about to be asked: none is owed, and
 // the withdrawal before it is used up.
 func (s *Service) serving() {
-	s.withdrawn = false
+	s.withdrawn, s.asked = false, nil
 	s.mu.lock()
-	s.owed = false
+	s.owed, s.heldBack = false, false
 	s.mu.unlock()
 }
 
@@ -142,7 +142,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
-	defer func() { s.owe(publisher) }()
+	defer func() { s.owe(publisher, before, candidate) }()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool

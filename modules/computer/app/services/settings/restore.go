@@ -5,25 +5,33 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // An approval that a write withdrew and did not publish is owed. The next
-// successful reading of the file publishes it (Restore).
+// successful reading of the file publishes it (Restore), unless that would give
+// back a right that the write was to take away.
 
 // How long after a volume took no write as large as a publication it is asked
 // again.
 const roomRetry = 30 * time.Second
 
 // owe records that a write withdrew the approval and published none, whatever
-// ended it. A publication that was asked used the withdrawal up, a withdrawal
-// that failed gave no publisher, and a lost writer publishes nothing. The
-// caller holds the turn.
-func (s *Service) owe(publisher peer.DocumentPublisher) {
+// ended it, and what it asked for over the document before it. A publication
+// that was asked used the withdrawal up, a withdrawal that failed gave no
+// publisher, and a lost writer publishes nothing. The caller holds the turn.
+func (s *Service) owe(publisher peer.DocumentPublisher, before, candidate *document.Object) {
 	if publisher == nil || !s.withdrawn {
 		return
 	}
+	// An earlier write that would have taken a right away from this one's
+	// document stays the one judged.
+	if s.asked == nil || settings.Covers(s.asked, before) {
+		s.asked = candidate
+	}
 	s.mu.lock()
-	s.owed = true
+	s.owed, s.heldBack = true, false
 	s.mu.unlock()
 }
 
@@ -36,29 +44,41 @@ func (s *Service) owes() bool {
 
 // due is owes for a caller that holds mu.
 func (s *Service) due() bool {
-	return s.owed && !s.fenced && !s.quiet && !s.stopped && (s.retry.IsZero() || !s.deps.Now().Before(s.retry))
+	return s.owed && !s.heldBack && !s.fenced && !s.quiet && !s.stopped && (s.retry.IsZero() || !s.deps.Now().Before(s.retry))
 }
 
 // RestoreCommand publishes the approval that a write left unpublished.
 type RestoreCommand struct{}
 
-// RestoreResult is its answer: done where nothing is due.
-type RestoreResult struct{ Outcome }
+// RestoreResult is its answer: done where nothing is due. Owed says that an
+// approval is still unpublished after it.
+type RestoreResult struct {
+	Outcome
+	Owed bool
+}
 
 // Restore reads the document again after a write that left the approval
 // unpublished and publishes what that reading shows. Nothing is served or
 // written before the file was read, and where nothing is due nothing is asked.
 func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult, error) {
+	outcome := s.restore(ctx)
+	s.mu.lock()
+	defer s.mu.unlock()
+	return &RestoreResult{Outcome: outcome, Owed: s.owed}, nil
+}
+
+// restore is Restore's one try.
+func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.owes() {
-		return &RestoreResult{s.done()}, nil
+		return s.done()
 	}
 	if s.deps.Hold == nil {
-		return &RestoreResult{s.refused(codeAuthority)}, nil
+		return s.refused(codeAuthority)
 	}
 	// The file and the volume are asked first, outside the authority, so that no
 	// command of the owner is refused while a disk is slow or full.
 	if saved, err := s.deps.Documents.Load(); err != nil || saved == nil {
-		return &RestoreResult{s.refused(codeReadFailed)}, nil
+		return s.refused(codeReadFailed)
 	}
 	// A publication that the volume does not take ends publishing until a
 	// restart, so none is tried then: it stays owed, and nothing is adopted.
@@ -66,32 +86,39 @@ func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult
 		s.mu.lock()
 		s.retry = s.deps.Now().Add(roomRetry)
 		s.mu.unlock()
-		return &RestoreResult{s.refused(codeWriteFailed)}, nil
+		return s.refused(codeWriteFailed)
 	}
 	// The authority is taken before the turn, as every change takes them.
 	release, held := s.deps.Hold(ctx)
 	if !held {
-		return &RestoreResult{s.refused(codeAuthority)}, nil
+		return s.refused(codeAuthority)
 	}
 	defer release()
 	s.turn.lock()
 	defer s.turn.unlock()
 	// Another publication may have been made while the turn was waited for.
 	if !s.owes() {
-		return &RestoreResult{s.done()}, nil
+		return s.done()
 	}
 	if !s.again() {
-		return &RestoreResult{s.refused(codeReadFailed)}, nil
+		return s.refused(codeReadFailed)
 	}
-	// One attempt: whatever becomes of it is not owed, so no asking repeats it.
+	// The file as it was would give back what the write was to take away: the
+	// approval stays unpublished until a write or a publication that is asked for.
+	withheld := s.asked != nil && !settings.Covers(s.asked, s.floored(s.current()))
+	// Otherwise one attempt: whatever becomes of it is not owed, so no asking
+	// repeats it.
 	s.mu.lock()
-	s.owed = false
+	s.owed, s.heldBack = withheld, withheld
 	s.mu.unlock()
+	if withheld {
+		return s.done()
+	}
 	// A serving call that ends with its caller reads as a failed one, which is
 	// never made again: it has its own limit instead.
 	bounded, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
-	return &RestoreResult{s.serve(bounded)}, nil
+	return s.serve(bounded)
 }
 
 // StartRestoreCommand asks for a Restore that the caller does not wait for.
