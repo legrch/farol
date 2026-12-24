@@ -5573,6 +5573,10 @@
         },
         "authorityLost": {
           "type": "boolean"
+        },
+        "endedLeftRunning": {
+          "type": "boolean",
+          "optional": true
         }
       }
     },

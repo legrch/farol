@@ -291,11 +291,18 @@ func TestAnEndThatWaitsForItsStopHasNothingPending(t *testing.T) {
 
 // The command ended by itself while the stop was on its way.
 func TestAStopThatCameTooLateIsNoCancellation(t *testing.T) {
-	double := &fencedDouble{result: ended(), kill: os.ErrProcessDone, ended: make(chan struct{})}
-	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
-	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now(), Check: func(context.Context) error { return nil }})
-	<-c.done
-	if out := observed(t, c); out.CancelRequested || out.TimedOut || out.Completed() != process.Exited {
-		t.Fatalf("%+v", out)
+	for name, request := range map[string]client.Spawn{
+		"deadline":  {Deadline: time.Now(), Check: func(context.Context) error { return nil }},
+		"authority": {Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return errors.New("revoked") }},
+	} {
+		result := ended()
+		result.Left = true
+		double := &fencedDouble{result: result, kill: os.ErrProcessDone, ended: make(chan struct{})}
+		c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+		c.own(double, context.Background(), systemClock{}, request)
+		<-c.done
+		if out := observed(t, c); out.CancelRequested || out.TimedOut || out.AuthorityLost || !out.EndedLeftRunning || out.Completed() != process.Exited {
+			t.Fatalf("%s: %+v", name, out)
+		}
 	}
 }

@@ -29,7 +29,8 @@ func TestTreeStopsOnceThenKillsUntilNothingIsLeft(t *testing.T) {
 
 func TestTreeEndsWhatAFinishedCommandLeft(t *testing.T) {
 	now := time.Unix(100, 0)
-	x := tree{exited: true}
+	var x tree
+	x.end()
 	if got := x.next(now, false); got != terminate {
 		t.Fatal(got)
 	}
@@ -38,6 +39,27 @@ func TestTreeEndsWhatAFinishedCommandLeft(t *testing.T) {
 	}
 	if got := (&tree{exited: true}).next(now, true); got != clean {
 		t.Fatal(got)
+	}
+	if !x.left {
+		t.Fatal("what the command left was not noted")
+	}
+	// A stop that comes now stops nothing, and the leftovers end as before.
+	if x.stop(now.Add(grace)) || !x.left {
+		t.Fatal("a finished command was stopped", x)
+	}
+	if got := x.next(now.Add(grace), false); got != kill {
+		t.Fatal(got)
+	}
+	if got := x.next(now.Add(patience), false); got != abandoned {
+		t.Fatal("a late stop moved the patience", got)
+	}
+	// What an ordered stop ends was not left by the command.
+	stopped := tree{}
+	stopped.stop(now)
+	stopped.end()
+	stopped.next(now, false)
+	if stopped.left || !stopped.stop(now) {
+		t.Fatal("a stopped command left nothing, and a second stop joins the first")
 	}
 }
 
