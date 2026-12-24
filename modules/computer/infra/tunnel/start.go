@@ -56,7 +56,7 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 	}
 	// The gate opens only after what this start came to is recorded.
 	defer s.release(held)
-	attempt, lock, err := s.prepare(preparation, start)
+	attempt, lock, err := s.prepare(preparation, held, start)
 	// The spawned client has its own copy. Ours is closed, never unlocked, so
 	// that the lock ends with the last of the client's.
 	if lock != nil {
@@ -101,7 +101,7 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 // so it holds the claim and no mutex, and it touches nothing a later start owns.
 // It permits the attempt by handing over the client's taken lock; without one,
 // its other two results are the start's answer.
-func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
+func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
@@ -132,6 +132,9 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 			_ = taken.Close()
 		}
 	}()
+	if !s.keep(held, taken) {
+		return nil, nil, errWithdrawn
+	}
 	// What the client runs from is checked after that wait, right before the
 	// spawn.
 	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {

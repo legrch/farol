@@ -212,6 +212,10 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 			started := later(func() (err error) { result, err = h.run(); return err })
 			<-entered
 			must(t, within(t, "stop", later(h.supervisor.Stop)))
+			// The first question comes before the lock is taken.
+			if step != "check" && h.locked() {
+				t.Fatal("a withdrawn preparation keeps the lock")
+			}
 			release()
 			refusal(t, "withdrawn start", within(t, "start", started), withdrawn)
 			if result != nil || h.spawned() != 0 {
