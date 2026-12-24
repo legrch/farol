@@ -769,6 +769,23 @@ func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
 	}
 }
 
+// A Chat of another backend holds the right profile, owner and turn, and still
+// selects nothing.
+func TestTaskProfileRefusesAChatOfAnotherBackend(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	peer := f.profile.peer
+	peer.BackendGeneration = "other-backend"
+	crossed := newTaskProfile(peer, f.profile.owner, f.profile.chat, f.task.store, f.profile.journal.Retire, f.profile.clients)
+	g, err := crossed.SelectCodex(context.Background(), f.input.turn())
+	if g != nil {
+		t.Fatal("a crossed Chat selected a turn")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
+	if len(crossed.ownedClients()) != 0 || f.task.pipe.launches.Load() != 0 {
+		t.Fatal("a refused selection built a client")
+	}
+}
+
 // An absent lifetime refuses every entry without a panic, and closing one is
 // a no-op; a zero value was never composed and stays unavailable.
 func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
