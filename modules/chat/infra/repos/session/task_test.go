@@ -130,6 +130,16 @@ func TestListsEveryTaskDirectory(t *testing.T) {
 	if len(got) != 3 || got[0].Readable || got[0].Key != broken || got[1].Readable {
 		t.Fatalf("%+v", got)
 	}
+	// Without a session record and a summary request nothing was asked there;
+	// with a request, its owner is unknown and it stays unreadable.
+	if !got[0].Unstored || got[1].Unstored {
+		t.Fatalf("%+v", got)
+	}
+	check(t, os.Mkdir(s.layout.Tasks()+"/"+broken+"/summary-attempts", 0o700))
+	put(t, s.layout.Tasks()+"/"+broken+"/summary-attempts/request.json", "{}", 0o600)
+	if got, err := s.Tasks(ctx); err != nil || got[0].Unstored || got[0].Readable {
+		t.Fatalf("%+v %v", got, err)
+	}
 	if !got[2].Readable || got[2].Binding != binding {
 		t.Errorf("%+v", got[2])
 	}

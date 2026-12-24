@@ -66,6 +66,10 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 	// read it all changes nothing.
 	var unproven []unfinished
 	for _, task := range tasks {
+		// A session is stored before anything is asked.
+		if task.Unstored {
+			continue
+		}
 		if !task.Readable {
 			return kept(taskUnreadable)
 		}
@@ -113,15 +117,20 @@ type unfinished struct {
 	stored    *session.Session
 }
 
-// concluded finishes what a process left between storing a compaction blocked
-// by its completed turn and dropping the attempt of that turn.
+// concluded reports a send that is over, so that no fence is owed to it. One
+// whose completed turn blocked the compaction is finished here, where a process
+// left it before dropping the attempt. One whose result the session holds keeps
+// its attempt until the compaction's retirement, give-up or task takes it.
 func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bool {
 	current := one.stored
-	if current == nil || current.Phase != session.Blocked || current.BlockedCode == nil || !turnOver(*current.BlockedCode) {
+	if current == nil || current.Operation == nil || current.Operation.OperationID != one.operation {
 		return false
 	}
-	ask, ok := summaryAsk(*current)
-	return ok && ask.Request.OperationID == one.operation && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
+	if current.Phase == session.Blocked && current.BlockedCode != nil && turnOver(*current.BlockedCode) {
+		ask, ok := summaryAsk(*current)
+		return ok && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
+	}
+	return current.Operation.SummaryDispatch == session.ResultReceived
 }
 
 // View is what a task shows of its context. An empty Source is none.
@@ -192,6 +201,7 @@ type RestoreResult struct {
 // removes what closed tasks left, only when the registry was read, and then
 // reconciles the fence with what is left.
 func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
+	c.settleAll(ctx, cmd)
 	result := &RestoreResult{}
 	for _, task := range cmd.Tasks {
 		if view, found := Shown(ctx, c.deps.Store, c.binding(task, cmd.ModelID)); found {
@@ -217,6 +227,50 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	result.Fence = *fence
 	c.recorded(ctx, *fence)
 	return result, nil
+}
+
+// settleAll settles what earlier processes left, before anything is read of it:
+// the turn that asked ended with its process. A closed task's compaction is
+// ended, so that the sweep can take its context. A start never sends.
+func (c *Continuity) settleAll(ctx context.Context, cmd RestoreCommand) {
+	tasks, err := c.deps.Tasks.Tasks(ctx)
+	if err != nil {
+		return
+	}
+	for _, task := range tasks {
+		if !task.Readable {
+			continue
+		}
+		if end, idle := c.idle(task.Binding.TaskID); idle {
+			id := task.Binding.TaskID
+			if cmd.Loaded && !slices.Contains(cmd.Tasks, id) && task.Binding == c.binding(id, cmd.ModelID) {
+				c.closed(ctx, task.Binding)
+			} else {
+				c.settle(ctx, task.Binding)
+			}
+			end()
+		}
+	}
+}
+
+// closed ends what the compaction of a closed task left, before its context is
+// deleted. No host is left to confirm or to be offered anything, and nothing is
+// sent: one of which nothing was asked is taken back, one never confirmed is
+// given up, and a confirmed one counts as retired. What cannot be ended is
+// answered by the deletion.
+func (c *Continuity) closed(ctx context.Context, binding session.Binding) {
+	c.settle(ctx, binding)
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	if err != nil || !found || current.Binding != binding || current.Operation == nil {
+		return
+	}
+	cmd := CompactCommand{Binding: binding, Request: current.Operation.Request}
+	switch {
+	case current.Unconfirmed():
+		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), cmd)
+	case confirmedByHost(current):
+		_ = c.compaction.Retired(context.WithoutCancel(ctx), cmd)
+	}
 }
 
 // recorded keeps what a start concluded, after the fence follows it. A record
@@ -252,7 +306,9 @@ func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResu
 		return nil, err
 	}
 	defer end()
-	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), c.binding(cmd.TaskID, cmd.ModelID)); err != nil {
+	binding := c.binding(cmd.TaskID, cmd.ModelID)
+	c.closed(ctx, binding)
+	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), binding); err != nil {
 		return nil, err
 	}
 	_ = c.deps.Fences.Release(context.WithoutCancel(ctx), cmd.TaskID)
