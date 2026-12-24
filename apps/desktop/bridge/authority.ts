@@ -40,8 +40,7 @@ export type NotHeld = Readonly<{
   running?: string;
 }>;
 
-// A change lasts as long as a stop. Past this its answer is unknown here, and
-// the settings it leaves still arrive.
+// A change lasts as long as a stop.
 const changeMillis = 30_000;
 const holdMillis = 15_000;
 // A release that never reached the core is asked again after this long.
@@ -63,7 +62,7 @@ export async function changeAuthority(
     "computer.authority.change",
     body as unknown as Json,
     { body: "ComputerAuthorityChange", answer: "ComputerAuthorityChanged" },
-    { effect: true, timeoutMs: changeMillis, late: true },
+    { effect: true, timeoutMs: changeMillis },
   );
 }
 
@@ -94,7 +93,19 @@ export async function holdAuthority(
         "computer.authority.hold",
         { kind },
         { body: "ComputerAuthorityHold", answer: "ComputerAuthorityHeld" },
-        { effect: true, timeoutMs: holdMillis },
+        {
+          effect: true,
+          timeoutMs: holdMillis,
+          // Nobody waits for a hold that came late, and one left taken refuses
+          // every change. No Agent was admitted under it.
+          late: ({ id }) => {
+            if (id !== undefined)
+              void released(link, {
+                id,
+                ...(kind === "agent" ? { agentRunning: false } : {}),
+              });
+          },
+        },
       )
     : { ...noCore, answer: undefined };
   const { answer } = reply;
