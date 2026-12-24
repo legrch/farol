@@ -223,6 +223,11 @@ func (c *codexClient) Steered(ctx context.Context, binding task.Binding, at task
 	return slices.Contains(c.steered[at.TurnID], messageID), nil
 }
 
+func (c *codexClient) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	seen, err := c.Observe(ctx, binding, at)
+	return seen.Lifecycle, err
+}
+
 // NewTurn finds the one turn after the known one, if that opens with the message.
 func (c *codexClient) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()
@@ -328,6 +333,9 @@ type adapter struct {
 
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
+}
+func (a adapter) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	return a.client.Lifecycle(ctx, binding, at)
 }
 func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	return a.client.NewTurn(ctx, binding, known, messageID)

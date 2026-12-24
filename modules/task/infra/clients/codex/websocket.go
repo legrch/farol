@@ -180,7 +180,7 @@ func (w *websocket) receive() ([]byte, error) {
 		if op >= 8 && (!fin || size > 125) {
 			return nil, protocolError()
 		}
-		if size > maxMessageBytes || size+uint64(message.Len()) > maxMessageBytes {
+		if size > maxMessageBytes || op < 8 && size+uint64(message.Len()) > maxMessageBytes {
 			return nil, errOversize
 		}
 		data := make([]byte, int(size))

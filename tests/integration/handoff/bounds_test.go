@@ -52,3 +52,22 @@ func TestALostCorrectionInATurnLongerThanTheBoundIsNeverKnown(t *testing.T) {
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
 	m.reached(1, 2, 0, 0)
 }
+
+// A lost correction is searched for also beside a final answer that is too large
+// to be read, on a later page of the same turn.
+func TestALostCorrectionBesideAnUnreadableAnswerIsFound(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.drop("turn/steer")
+	if lost := m.mutation("task.handoff.message", following(made, "create-1", "correction"), "message-1", "unknown"); !lost.Accepted {
+		t.Fatalf("lost %+v", lost)
+	}
+	m.codex.grow(t, threadOf(made), 10)
+	m.codex.finish(t, threadOf(made), strings.Repeat("x", 9<<20))
+	m.is(made, "create-1", "completed")
+	if stored := m.operation("message-1"); stored.Receipt.State != "known" {
+		t.Fatalf("operation %+v", stored)
+	}
+	m.reached(1, 1, 1, 0)
+}

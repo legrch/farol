@@ -85,7 +85,7 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req thread.Request) (*t
 		return nil, selectedReadFailure(err)
 	}
 	ref := selectedReference(r.selected.Reference)
-	out, err := r.client.observe(ctx, selectedBinding(r.selected.Binding), ref, r.check)
+	out, err := r.client.observe(ctx, selectedBinding(r.selected.Binding), ref, r.check, true)
 	if err != nil {
 		var failure *thread.Failure
 		if errors.As(err, &failure) {

@@ -52,7 +52,12 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 		if at == i.Expected {
 			return taken, false, nil // Recorded only once Codex had taken it.
 		}
-		seen, err := look(ctx, turn, binding, i.Expected)
+		// The text of the turn is not wanted, and a turn too large to tell it
+		// must still be searched.
+		lifecycle, err := turn.Lifecycle(ctx, binding, i.Expected)
+		if err == nil && lifecycle != task.Running && !lifecycle.Terminal() {
+			err = task.ErrIdentity
+		}
 		if err != nil {
 			return unknown, false, err
 		}
@@ -68,11 +73,11 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			}
 		}
 		switch {
-		case seen.Lifecycle == task.Running:
+		case lifecycle == task.Running:
 			return unknown, true, nil
 		case unread != nil:
 			return unknown, false, unread
-		case i.Action == task.Cancel && seen.Lifecycle == task.Interrupted:
+		case i.Action == task.Cancel && lifecycle == task.Interrupted:
 			return taken, false, nil
 		}
 		// Codex may have taken a stop too, and the turn have ended before it acted.

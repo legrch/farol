@@ -99,6 +99,12 @@ func (t turn) Observe(ctx context.Context, binding task.Binding, at task.Referen
 	return t.client.Observe(execution, binding, at)
 }
 
+func (t turn) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	execution, cancel := t.budget.Execution(ctx)
+	defer cancel()
+	return t.client.Lifecycle(execution, binding, at)
+}
+
 func (t turn) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	execution, cancel := t.budget.Execution(ctx)
 	defer cancel()

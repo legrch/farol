@@ -109,6 +109,10 @@ func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Refe
 	c.until["observe"], _ = ctx.Deadline()
 	return c.turns[at.TurnID], nil
 }
+func (c *providerStub) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	seen, err := c.Observe(ctx, binding, at)
+	return seen.Lifecycle, err
+}
 func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

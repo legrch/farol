@@ -58,6 +58,9 @@ type HandoffTurn interface {
 	// Observe reads one exact turn. It, NewTurn and Steered leave their call the
 	// time to settle and to answer.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	// Lifecycle reads where one exact turn stands and nothing it holds. It is
+	// what a lost message or stop is judged by before the turn is searched.
+	Lifecycle(context.Context, task.Binding, task.Reference) (task.Lifecycle, error)
 	// NewTurn looks for the turn that a send without an answer started after
 	// known, which names no turn when its thread was new. MessageID is what that
 	// send named its message, its operation ID. Not found says that the thread was

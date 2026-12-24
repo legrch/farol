@@ -68,6 +68,10 @@ and a delegation's status keep that turn unknown, as before. Requests retain the
 existing 8 KiB message limit. Duplicate identities, malformed data, cursor
 cycles, failed reads and changed grant/connection epoch are unknown. Observation
 never settles a pending mutation or issues admission.
+
+`Lifecycle` is the same read without the items. A lost message or stop is judged
+by it, so that a page too large for the transport does not end the connection
+the search for the message needs.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
 `Evidence` reads what the same stored items show of the work of one exact ended

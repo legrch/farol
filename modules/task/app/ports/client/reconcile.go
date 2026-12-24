@@ -26,10 +26,15 @@ import (
 // task.ErrUnknown, and so is the look of a selection that was never measured. A
 // selection measured as unable to name a message is task.ErrUnsupported.
 //
+// Lifecycle reads where one exact turn stands and none of its items. A look for
+// a message of a turn follows it over the same connection, which a turn whose
+// items are too large to be read must not have ended first.
+//
 // messageID is the client message ID the lost send was made with: the operation
 // ID, which the journal stores before the send. Only a task without a Chat parent
 // carries one.
 type TurnFinder interface {
+	Lifecycle(ctx context.Context, binding task.Binding, turn task.Reference) (task.Lifecycle, error)
 	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
 	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }

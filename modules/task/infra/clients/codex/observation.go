@@ -10,13 +10,21 @@ import (
 )
 
 func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
-	return c.observe(parent, b, ref, nil)
+	return c.observe(parent, b, ref, nil, true)
+}
+
+// Lifecycle answers with the client.TurnFinder contract: Observe without a read
+// of the turn's items.
+func (c *Client) Lifecycle(parent context.Context, b task.Binding, ref task.Reference) (task.Lifecycle, error) {
+	seen, err := c.observe(parent, b, ref, nil, false)
+	return seen.Lifecycle, err
 }
 
 // observe keeps an optional sealed read selection inside the original Client
 // gate/budget and carries one connection witness through the last awaited check.
 // Public Observe retains its existing producer port and binding-only authority.
-func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error) (client.Observation, error) {
+// The final text of a completed turn is read only where final asks for it.
+func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error, final bool) (client.Observation, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return client.Observation{}, task.ErrUnknown
@@ -61,7 +69,7 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 		return client.Observation{}, task.ErrUnknown
 	}
 	text, unreadable := "", false
-	if lifecycle == task.Completed {
+	if lifecycle == task.Completed && final {
 		text, err = readFinal(ctx, read, ref)
 		switch {
 		case errors.Is(err, errFinalUnreadable):
