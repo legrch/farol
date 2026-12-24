@@ -132,6 +132,8 @@ describe.each(Object.entries(answers))(
             codexAgent: () => false,
             hostCheck: () => false,
             connectorStart: () => false,
+            engineRestart: () => false,
+            engineDown: () => false,
           }),
           setStartInFlight: () => {},
           operationsStore: () => ({ record() {} }) as never,

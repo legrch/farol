@@ -107,7 +107,7 @@ describe("a record that Go set aside", () => {
     const h = setAside();
     await h.owner.recover(null);
     await h.owner.told();
-    await h.owner.reopen(null);
+    await h.owner.reopen(null, () => undefined);
     expect(h.raised).toHaveBeenCalledTimes(2);
     let release = (_: RetainedAnswer) => {};
     h.answers(new Promise<RetainedAnswer>((resolve) => (release = resolve)));
