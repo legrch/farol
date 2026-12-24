@@ -37,11 +37,6 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 	return s.find(ctx, grant, before.Task.ID)
 }
 
-// never gives up on an unknown message or stop of a turn that is to be stopped.
-func never(context.Context, capability.HandoffTurn, *repo.Operation) (task.Receipt, error) {
-	return task.Receipt{State: task.Rejected, Code: task.NeverKnown}, nil
-}
-
 // learn reads what became of a lost answer. Running says that a message or a stop
 // stays unknown because its turn was just seen to run.
 func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation) (receipt task.Receipt, running bool, err error) {
