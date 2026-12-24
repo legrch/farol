@@ -243,6 +243,16 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.pendingAttachment = { pending: true }),
       ],
       [
+        "a direct chat starting",
+        inProgress,
+        (f) => void (f.state.directStart = { starting: true }),
+      ],
+      [
+        "a conversation running",
+        inProgress,
+        (f) => void (f.state.readonlyConversation = { running: true }),
+      ],
+      [
         "recoverable task",
         refusal("CHATGPT_TASK_RESULT_UNREAD"),
         (f) => void (f.state.recoverableTask = { recoverable: true }),
@@ -354,22 +364,11 @@ describe("runManualDeepTest", () => {
       expect(f.send).toHaveBeenCalledOnce();
     });
 
-    it("returns the conversation admission failure unchanged", async () => {
-      const f = await deepFixture();
-      const failure = {
-        ok: false,
-        error: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
-      };
-      f.state.conversationFailure = failure;
-      expect(await f.run(randomUUID(), "")).toBe(failure);
-      expectNoSend(f);
-    });
-
     it("asks again for a conversation started while the challenge was stored", async () => {
       const f = await deepFixture();
       f.state.attachment = null;
       f.recordSecureMcpChallenge.mockImplementationOnce(async () => {
-        f.state.conversationFailure = inProgress;
+        f.state.readonlyConversation = { running: true };
         return {
           ok: true,
           snapshot: {
@@ -396,7 +395,7 @@ describe("runManualDeepTest", () => {
           },
         };
       });
-      expect(await f.run(randomUUID(), "")).toBe(inProgress);
+      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
       expectNoSend(f);
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
       expect(f.admission.occupied("connector-task")).toBe(false);
