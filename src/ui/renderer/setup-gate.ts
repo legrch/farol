@@ -182,8 +182,12 @@ export function setupStepCheck(
   const live =
     (step !== "connection" && step !== "attachment") ||
     snapshot.connectionRuntime === "running";
-  const idle = !live && connector?.runtime != null;
-  const restoring = idle && snapshot.connectionRuntime === "restoring";
+  const held = connector?.runtime != null;
+  const restoring =
+    !live &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
+  const idle = !live && (held || restoring);
   const confirmed =
     live &&
     setupCompletionChecks(settings, {

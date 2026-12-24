@@ -6,21 +6,25 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// linked compares what the core observes of the connector at one step with the
-// case that the window's test reads for the same step, so that what the window
-// says rests on what this engine really answers.
+// linked compares what the core saves and observes of the connector at one step
+// with the case that the window's test reads for the same step, so that what the
+// window says rests on what this engine really answers.
 func (e *engine) linked(step string) {
 	e.t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connection-link-cases.json"))
 	must(e.t, err)
 	var cases []struct {
 		Step     string
+		Saved    *string
 		Observed struct{ Running, Starting, Restoring bool }
 	}
 	must(e.t, json.Unmarshal(raw, &cases))
@@ -30,8 +34,21 @@ func (e *engine) linked(step string) {
 		}
 		seen := e.connection()
 		got := struct{ Running, Starting, Restoring bool }{seen.Running, seen.Starting, seen.Restoring}
-		if got != row.Observed {
-			e.t.Fatalf("%s: observed %+v, the window is told %+v", step, got, row.Observed)
+		_, document := e.publish("link-" + step)
+		var held struct {
+			Connectors struct {
+				SecureMcp struct {
+					Runtime *struct{ State string }
+				}
+			}
+		}
+		must(e.t, json.Unmarshal(document, &held))
+		saved := ""
+		if runtime := held.Connectors.SecureMcp.Runtime; runtime != nil {
+			saved = runtime.State
+		}
+		if got != row.Observed || saved != value(row.Saved) {
+			e.t.Fatalf("%s: saved %q and observed %+v, the window is told %q and %+v", step, saved, got, value(row.Saved), row.Observed)
 		}
 		return
 	}
@@ -47,9 +64,28 @@ func (fx *fixture) next(t *testing.T, client tunnel) *engine {
 	return e
 }
 
-// What the window may say of the connection, step by step: the saved runtime
-// stays ready through every one of them, and only one is a connection. A
-// refused resume is observed over a Stop nobody finished, in stuck_test.go.
+// resumes asks for the launch's resume after a clean run and does not wait for
+// it.
+func (e *engine) resumes() string {
+	e.t.Helper()
+	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check"))
+	return e.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
+		Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, Settled: checked.Settled}}, "launch")
+}
+
+// runsOn waits until the connector runs and nothing is under way or owed.
+func (e *engine) runsOn() {
+	e.t.Helper()
+	until(e.t, "the connector runs", func() bool {
+		seen := e.connection()
+		return seen.Running && !seen.Starting && !seen.Restoring
+	})
+}
+
+// What the window may say of the connection, step by step: what is saved as
+// ready is what Farol wants to restore, a start clears it before it starts, and
+// only a runtime observed running is a connection. A refused resume is observed
+// over a Stop nobody finished, in stuck_test.go.
 func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
@@ -58,13 +94,70 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	e.publish("publish")
-	e.connects("connect")
-	e.linked("resumed")
+	// A file holds each client before it reports, so that the start is looked
+	// at while it is under way.
+	hold := func() (release func()) {
+		held := fx.write(t, filepath.Join("home", holdName), "")
+		return func() { must(t, os.Remove(held)) }
+	}
+
+	release := hold()
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	fx.begun(t, 1)
+	e.linked("first-connect")
+	release()
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status != "done" {
+		t.Fatalf("connect: %s at %s: %s", made.Status, made.Step, value(made.Code))
+	}
+	e.linked("connected")
 	e.quits(client)
 
-	clean := wire.ComputerResumeLaunch{PreviousRunClean: true}
+	restarted := fx.next(t, client)
+	restarted.linked("restarted")
+	release = hold()
+	resuming := restarted.resumes()
+	fx.begun(t, 2)
+	restarted.linked("resuming")
+	release()
+	if got := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", restarted.outcome(resuming)); value(got.Outcome) != "started" {
+		t.Fatalf("the resume: %s %s", got.Status, value(got.Outcome))
+	}
+	restarted.linked("resumed")
+
+	health, _ := restarted.reads(restarted.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	release = hold()
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	gone(t, fx.runs(t)[1])
+	number := 0
+	until(t, "the recovery's client", func() bool {
+		number++
+		restarted.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		time.Sleep(20 * time.Millisecond)
+		return len(fx.runs(t)) >= 3
+	})
+	restarted.linked("recovering")
+	release()
+	restarted.runsOn()
+	restarted.linked("recovered")
+	restarted.quits(client)
+
+	stopped := fx.next(t, client)
+	release = hold()
+	resuming = stopped.resumes()
+	fx.begun(t, 4)
+	if got := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		stopped.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")); got.Status != "done" {
+		t.Fatalf("the owner's Stop: %s %s", got.Status, value(got.Code))
+	}
+	stopped.outcome(resuming)
+	release()
+	stopped.linked("stopped-during-resume")
+	stopped.connects("connect-again")
+	stopped.quits(client)
+
 	held := fx.next(t, client)
-	held.linked("restarted")
 	// The launch's folder check ends before the update takes the authority.
 	checked := data[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer",
 		held.ok("computer.folder.withdraw", wire.Empty{}, "check-held"))
@@ -73,8 +166,8 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	if update.Status != "done" {
 		t.Fatalf("the hold: %s %s", update.Status, value(update.Code))
 	}
-	launch := clean
-	launch.Environment, launch.BuildEnvironment, launch.Settled = "installed", "installed", checked.Settled
+	launch := wire.ComputerResumeLaunch{PreviousRunClean: true,
+		Environment: "installed", BuildEnvironment: "installed", Settled: checked.Settled}
 	got := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", held.ok("computer.resume.signal",
 		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, "launch"))
 	if value(got.Outcome) != "waiting" {
@@ -84,20 +177,13 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	held.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *update.Id}, "release")
 	// An answered command has the owed start asked again without its delay.
 	held.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "answered"}, "answered")
-	// The client runs before the start's own turn has ended.
-	for deadline := time.Now().Add(answerBound); ; time.Sleep(50 * time.Millisecond) {
-		if seen := held.connection(); seen.Running && !seen.Starting && !seen.Restoring {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the owed start was never made")
-		}
-	}
+	held.runsOn()
 	held.linked("resumed")
 
 	// A force quit is the end of the engine with nothing asked of it.
 	held.kill(t)
-	gone(t, fx.runs(t)[1])
+	ran := fx.runs(t)
+	gone(t, ran[len(ran)-1])
 	crashed := fx.next(t, client)
 	if got := crashed.launches("launch", wire.ComputerResumeLaunch{}); value(got.Outcome) != "skipped" {
 		t.Fatalf("the launch after a force quit: %s %s", got.Status, value(got.Outcome))

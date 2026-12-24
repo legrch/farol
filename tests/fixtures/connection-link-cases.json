@@ -1,42 +1,156 @@
 [
   {
+    "step": "first-connect",
+    "about": "The owner's first Connect, before its client reports",
+    "startupChecking": false,
+    "saved": null,
+    "observed": {
+      "running": false,
+      "starting": true,
+      "restoring": false
+    },
+    "link": "restoring",
+    "says": "Not connected yet",
+    "disconnect": false
+  },
+  {
+    "step": "connected",
+    "about": "The owner's first Connect ran to its end",
+    "startupChecking": false,
+    "saved": "ready",
+    "observed": {
+      "running": true,
+      "starting": false,
+      "restoring": false
+    },
+    "link": "running",
+    "says": "Connected",
+    "disconnect": true
+  },
+  {
     "step": "restarted",
     "about": "An ordinary restart, before the launch has asked Go to resume",
     "startupChecking": true,
-    "observed": { "running": false, "starting": false, "restoring": false },
+    "saved": "ready",
+    "observed": {
+      "running": false,
+      "starting": false,
+      "restoring": false
+    },
     "link": "restoring",
-    "says": "Connecting again…"
+    "says": "Connecting again…",
+    "disconnect": true
   },
   {
-    "step": "held",
-    "about": "The resume is held: something else has the connector for now",
-    "startupChecking": false,
-    "observed": { "running": false, "starting": false, "restoring": true },
-    "link": "restoring",
-    "says": "Connecting again…"
+    "step": "resuming",
+    "about": "The resume's start is under way, which cleared what was saved",
+    "startupChecking": true,
+    "saved": null,
+    "observed": {
+      "running": false,
+      "starting": true,
+      "restoring": true
+    },
+    "link": "resuming",
+    "says": "Connecting again…",
+    "disconnect": true
   },
   {
     "step": "resumed",
     "about": "The saved connection was given back",
     "startupChecking": false,
-    "observed": { "running": true, "starting": false, "restoring": false },
+    "saved": "ready",
+    "observed": {
+      "running": true,
+      "starting": false,
+      "restoring": false
+    },
     "link": "running",
-    "says": "Connected"
+    "says": "Connected",
+    "disconnect": true
+  },
+  {
+    "step": "recovering",
+    "about": "The client died and its recovery starts, which cleared what was saved",
+    "startupChecking": false,
+    "saved": null,
+    "observed": {
+      "running": false,
+      "starting": true,
+      "restoring": true
+    },
+    "link": "resuming",
+    "says": "Connecting again…",
+    "disconnect": true
+  },
+  {
+    "step": "recovered",
+    "about": "The recovery ran to its end",
+    "startupChecking": false,
+    "saved": "ready",
+    "observed": {
+      "running": true,
+      "starting": false,
+      "restoring": false
+    },
+    "link": "running",
+    "says": "Connected",
+    "disconnect": true
+  },
+  {
+    "step": "stopped-during-resume",
+    "about": "The owner stopped the connection while the resume started it",
+    "startupChecking": false,
+    "saved": null,
+    "observed": {
+      "running": false,
+      "starting": false,
+      "restoring": false
+    },
+    "link": "stopped",
+    "says": "Not connected yet",
+    "disconnect": false
+  },
+  {
+    "step": "held",
+    "about": "The resume is held: something else has the connector for now",
+    "startupChecking": false,
+    "saved": "ready",
+    "observed": {
+      "running": false,
+      "starting": false,
+      "restoring": true
+    },
+    "link": "resuming",
+    "says": "Connecting again…",
+    "disconnect": true
   },
   {
     "step": "force-quit",
     "about": "A start after a force quit: nothing is resumed by itself",
     "startupChecking": false,
-    "observed": { "running": false, "starting": false, "restoring": false },
+    "saved": "ready",
+    "observed": {
+      "running": false,
+      "starting": false,
+      "restoring": false
+    },
     "link": "stopped",
-    "says": "Not connected"
+    "says": "Not connected",
+    "disconnect": false
   },
   {
     "step": "refused",
     "about": "The resume was refused: a Stop nobody finished",
     "startupChecking": false,
-    "observed": { "running": false, "starting": false, "restoring": false },
+    "saved": null,
+    "observed": {
+      "running": false,
+      "starting": false,
+      "restoring": false
+    },
     "link": "stopped",
-    "says": "Not connected"
+    "says": "Not connected yet",
+    "disconnect": false
   }
 ]

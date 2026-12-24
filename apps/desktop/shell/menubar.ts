@@ -27,7 +27,7 @@ export function menuBarConnection(
     (view.state !== "unobserved" && view.state !== "unavailable")
   )
     return view;
-  return runtime === "restoring"
+  return runtime === "restoring" || runtime === "resuming"
     ? { state: "reconnecting", label: "Connecting again…" }
     : { state: view.state, label: "Not connected" };
 }

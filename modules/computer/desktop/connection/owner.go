@@ -25,7 +25,8 @@ func (s Starts) State() capability.ConnectionState {
 		return capability.ConnectionState{Unresolved: true}
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
-		Runtime: held.RuntimeGeneration, Session: held.Session}
+		Recovering: held.Recovering,
+		Runtime:    held.RuntimeGeneration, Session: held.Session}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {

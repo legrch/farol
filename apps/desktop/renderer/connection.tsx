@@ -190,7 +190,8 @@ function ConnectMac({
     Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
   const down = engineDown(snapshot.engine);
   const recoveryHint = !connected && recovering !== null && !down;
-  const nextHint = !connected && !failed && !helperMissing && !busy && !down;
+  const nextHint =
+    !connected && !failed && !helperMissing && !busy && !down && !restoring;
   const allowed = actions.allowed("connector.save-and-connect");
   // What holds Connect, said once: the first that applies, and only by an id
   // that is on the page. The gate's cause stands where nothing closer does.
@@ -345,12 +346,17 @@ function ConnectMac({
           )}
           {(starting ||
             stopUnconfirmed ||
+            presentation.restoring ||
             (connector.runtime !== null && !presentation.notConnected)) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
               admit={(current) =>
                 unconfirmedStop(current.intents[STOP_INTENT]) ||
+                connectionPresentation(
+                  current,
+                  retainedSetupIntents(facade, current),
+                ).restoring ||
                 pendingStarts(current, retainedSetupIntents(facade, current))
                   .length > 0 ||
                 (current.configuration?.status === "ready" &&

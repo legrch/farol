@@ -95,10 +95,11 @@ describe("menuBarConnection", () => {
   const unseen = { state: "unobserved", label: "No observation" } as const;
 
   it("says of a connector that does not run what the window says", () => {
-    expect(menuBarConnection(unseen, "restoring")).toEqual({
-      state: "reconnecting",
-      label: "Connecting again…",
-    });
+    for (const link of ["restoring", "resuming"] as const)
+      expect(menuBarConnection(unseen, link)).toEqual({
+        state: "reconnecting",
+        label: "Connecting again…",
+      });
     expect(menuBarConnection(unseen, "stopped")).toEqual({
       state: "unobserved",
       label: "Not connected",

@@ -163,6 +163,8 @@ type Service struct {
 type underway struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// recovers says that this attempt is the recovery of a lost transport.
+	recovers bool
 	// halted is what the latest halt since the client was sent came to, none as 0.
 	halted halting
 }
@@ -232,6 +234,19 @@ func (s *Service) starting() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil
+}
+
+// recovery marks the attempt under way, its caller's own, as a recovery.
+func (s *Service) recovery() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.running.recovers = true
+}
+
+func (s *Service) recovering() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.running != nil && s.running.recovers && s.stop == nil
 }
 
 func (s *Service) lose() {

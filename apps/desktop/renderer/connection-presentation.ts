@@ -49,8 +49,11 @@ export function connectionPresentation(
   const held =
     connector?.runtime?.state === "ready" ||
     connector?.runtime?.state === "unreachable";
+  // While Go gives it back nothing may be saved: the start clears that first.
   const restoring =
-    windowCurrent && held && snapshot.connectionRuntime === "restoring";
+    windowCurrent &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
   const notConnected =
     windowCurrent &&
     held &&

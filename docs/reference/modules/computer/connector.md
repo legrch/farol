@@ -850,13 +850,20 @@ A runtime saved as `ready` is what Farol wants to restore, no more: it stays
 saved across a force quit, a skipped or held resume and a restart. The window,
 the sidebar, the setup pages and the menu bar say "Connected" only of a runtime
 that this core observes running. The observation carries `running`, `starting`
-and `restoring`, and the desktop reads them as one of three:
+and `restoring`, and the desktop reads them as one of four. `restoring` is true
+from before the resume starts anything until it ends, and while a lost connector
+is recovered; a Stop of the owner ends it.
 
-| The desktop reads | When                                                                     | The window                                                           |
-| ----------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| `running`         | the core observes the tunnel client running                              | "Connected", as the transport observation allows                     |
-| `restoring`       | the launch has not yet asked for the resume, or Go starts or `restoring` | "Connecting again…", and nothing is asked of the owner               |
-| `stopped`         | anything else, a core that is gone included                              | "Not connected", with Connect as the one step: a repair of the saved |
+| The desktop reads | When                                                      | The window                                                                                                |
+| ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `running`         | the core observes the tunnel client running               | "Connected", as the transport observation allows                                                          |
+| `resuming`        | Go says `restoring`                                       | "Connecting again…" with Disconnect, and nothing is asked of the owner, whatever is saved                 |
+| `restoring`       | the launch has not yet asked for the resume, or Go starts | the same over a saved runtime, which is about to be given back; over none, the start's own command speaks |
+| `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
+
+The saved runtime cannot tell this by itself: the start that the resume or a
+recovery makes clears it first, and it is saved again only once the connector
+runs. A core that ends tells the window to read again.
 
 After a crash of the whole app the launch does not resume, so it writes nothing:
 the saved runtime reads `stopped`. Nothing new is stored for any of this.

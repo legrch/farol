@@ -34,6 +34,14 @@ describe("connectionRuntime", () => {
     );
   });
 
+  it("is resuming while Go gives the connection back, whatever else holds", () => {
+    const seen = { starting: true, restoring: true };
+    expect(connectionRuntime(core(seen), true)).toBe("resuming");
+    expect(connectionRuntime(core({ ...seen, running: true }), false)).toBe(
+      "running",
+    );
+  });
+
   it("never says running of a core that is gone or was never seen", () => {
     expect(connectionRuntime(core({ running: true }, false), false)).toBe(
       "stopped",

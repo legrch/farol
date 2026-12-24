@@ -44,6 +44,7 @@ export const unavailableConnectionStatus: ConnectionStatusView = Object.freeze({
 // restores or waits to, the window says that it is connecting again.
 export const ConnectionRuntimeSchema = z.enum([
   "running",
+  "resuming",
   "restoring",
   "stopped",
 ]);

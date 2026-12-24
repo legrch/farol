@@ -71,6 +71,7 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 		return busy()
 	}
 	defer release()
+	s.recovery()
 	result := &RecoverResult{}
 	result.Outcome = run.recover(original, observed, command.Resumed, &result.Disposition)
 	return result, nil

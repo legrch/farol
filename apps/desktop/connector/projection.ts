@@ -8,7 +8,7 @@ export function statusBody(view: object): string {
 
 /**
  * A core that is gone or was never observed runs nothing that can be said. Until
- * the launch has asked Go to resume, the saved connection is still being
+ * the launch has asked Go to resume, the saved connection is still to be
  * restored.
  */
 export function connectionRuntime(
@@ -20,7 +20,7 @@ export function connectionRuntime(
 ): ConnectionRuntime {
   const seen = core?.backendAvailable ? core.connection.seen : undefined;
   if (seen?.running) return "running";
-  return startupChecking || seen?.starting || seen?.restoring
-    ? "restoring"
-    : "stopped";
+  // Go gives the connection back, which clears the saved runtime meanwhile.
+  if (seen?.restoring) return "resuming";
+  return startupChecking || seen?.starting ? "restoring" : "stopped";
 }

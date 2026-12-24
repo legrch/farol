@@ -76,6 +76,8 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 	s.mu.lock()
 	defer s.mu.unlock()
 	seen.reported, seen.Earlier = s.reported, s.earlier()
+	// A recovery gives the connection back by itself too.
+	seen.Restoring = seen.Restoring || seen.Recovering && s.stopping == 0
 	if s.sequence == 0 || seen != s.shown {
 		s.sequence++
 		s.shown = seen
