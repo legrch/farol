@@ -94,7 +94,10 @@ address the attempt was prepared from and the turn it already recorded, and the
 page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, and any lost before the submit, leaves the summary unsent and the
-session open; a submit it took stays unknown. A completed turn with no usable
+session open; a submit it took stays unknown. Such a session holds no
+compaction, so the admission of that epoch holds nothing either: the next one the
+host asks for, under its new turn, withdraws the two records and is admitted, and
+the task can be closed. A completed turn with no usable
 output is stored blocked first, then its attempt goes, then its fence. Only a
 completed turn stores a code that says so: the desktop's check of a history sees
 no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored

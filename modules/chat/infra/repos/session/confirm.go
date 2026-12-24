@@ -114,11 +114,11 @@ func (s *Store) confirmed(binding session.Binding, operationID string) (bool, er
 // operations are the ids of every operation the store holds a trace of.
 func (s *Store) operations(binding session.Binding) (map[string]bool, error) {
 	ids := map[string]bool{}
-	current, found, err := s.load(binding)
+	current, stored, err := s.load(binding)
 	if err != nil {
 		return nil, err
 	}
-	if found {
+	if stored {
 		if current.Binding != binding {
 			return nil, refused(publicationBinding)
 		}
@@ -146,14 +146,15 @@ func (s *Store) operations(binding session.Binding) (map[string]bool, error) {
 	for _, attempt := range attempts {
 		ids[attempt.OperationID] = true
 	}
-	stored, err := s.checkpoints(binding)
+	checkpoints, err := s.checkpoints(binding)
 	if err != nil {
 		return nil, err
 	}
-	for _, checkpoint := range stored {
+	for _, checkpoint := range checkpoints {
 		ids[checkpoint.envelope.OperationID] = true
 	}
-	return ids, s.recorded(binding, ids)
+	abandoned := func(admission session.Admission) bool { return stored && current.Abandoned(admission) }
+	return ids, s.recorded(binding, ids, abandoned)
 }
 
 // completed adds the operations that have completion evidence.
@@ -185,8 +186,9 @@ func (s *Store) completed(binding session.Binding, ids map[string]bool) error {
 	return nil
 }
 
-// recorded adds the operations named by summaries and admissions.
-func (s *Store) recorded(binding session.Binding, ids map[string]bool) error {
+// recorded adds the operations named by summaries and admissions. An abandoned
+// admission is no operation: there is nothing of it to prove.
+func (s *Store) recorded(binding session.Binding, ids map[string]bool, abandoned func(session.Admission) bool) error {
 	for _, directory := range []string{s.layout.Summaries(binding), s.layout.Epochs(binding), s.layout.Boundaries(binding)} {
 		entries, err := names(directory)
 		if err != nil {
@@ -214,7 +216,7 @@ func (s *Store) recorded(binding session.Binding, ids map[string]bool) error {
 			if found && admission.Binding != binding {
 				return refused(publicationBinding)
 			}
-			if found {
+			if found && !abandoned(admission) {
 				ids[admission.Request.OperationID] = true
 			}
 		}
