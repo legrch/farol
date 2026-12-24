@@ -710,6 +710,9 @@ describe("Setup Folders page", () => {
         .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
         ?.getAttribute("role");
     expect(role()).toBe("alert");
+    expect(
+      h.host.querySelector(".setup-gate-status")?.getAttribute("role"),
+    ).toBe("status");
     await h.navigate("connection");
     await h.navigate("folders");
     expect(role()).toBe("status");

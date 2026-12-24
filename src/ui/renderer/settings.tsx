@@ -464,8 +464,9 @@ export function Settings({
             <GateNotice
               key={snapshot.destination.setupStep}
               facade={facade}
-              // A passing step's refusal is the other notice's to say.
-              failures={gate.actionError ? [] : gate.failures}
+              // A passing step's refusal, or why a change was refused, is
+              // another notice's to say: one action makes one alert.
+              failures={gate.actionError || refusedChange ? [] : gate.failures}
               unseen={hidden}
               className="setup-gate-status setup-result"
               state={gate.state}
@@ -511,7 +512,8 @@ export function Settings({
             failures={
               refusedChange
                 ? [
-                    `${refusedChange.id}#${snapshot.setupCheckOrder?.[refusedChange.id] ?? 0}`,
+                    // Apart from the gate's own name for the same attempt.
+                    `folder:${refusedChange.id}#${snapshot.setupCheckOrder?.[refusedChange.id] ?? 0}`,
                   ]
                 : []
             }
