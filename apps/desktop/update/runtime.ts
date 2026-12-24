@@ -2018,6 +2018,22 @@ async function createRuntime(
       await parent.close();
     }
   };
+  // An allocation that nothing used yet: an empty stage, and the pending record
+  // if it is this one.
+  const removeAllocation = async (id: string) => {
+    try {
+      await fs.rmdir(downloadDirectory(id));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const raw = await readDownloadPending(
+      pendingDownloadFile,
+      readRecord,
+      recordAbsent,
+    );
+    if (raw !== null && DownloadIntent.parse(raw).download?.id === id)
+      await fs.unlink(pendingDownloadFile);
+  };
   const stageSelectedUpdate = async (
     manifest: ReleaseManifest,
     produce: (
@@ -2035,17 +2051,28 @@ async function createRuntime(
       { pid: process.pid, processStart },
     );
     const intent = downloadIntentFor(manifest, download);
+    const directory = downloadDirectory(download.id);
     // Bind allocation and the original process before any request or extraction.
     // A crash can reconcile this exact directory without touching older rollback.
-    await writeRecord(pendingDownloadFile, intent);
-    const directory = downloadDirectory(download.id);
-    await fs.mkdir(directory, { mode: 0o700 });
-    await canonicalOwnedDirectory(directory, true);
-    const metadata = await fs.lstat(directory, { bigint: true });
-    download.identity = stageIdentityOf(metadata);
-    await writeRecord(pendingDownloadFile, intent);
-    createdStages.add(download.id);
-    await selectDownload(download.id);
+    try {
+      await writeRecord(pendingDownloadFile, intent);
+      await fs.mkdir(directory, { mode: 0o700 });
+      await canonicalOwnedDirectory(directory, true);
+      const metadata = await fs.lstat(directory, { bigint: true });
+      download.identity = stageIdentityOf(metadata);
+      await writeRecord(pendingDownloadFile, intent);
+      createdStages.add(download.id);
+      await selectDownload(download.id);
+    } catch {
+      // Nothing was requested and no child started, so what a full disk left
+      // of this allocation is this call's own: take it back.
+      try {
+        await removeAllocation(download.id);
+      } catch {
+        return stagingUnknown();
+      }
+      return known(downloadFailureCode("interrupted"));
+    }
     if (downloadsCancelled) {
       // No request or extraction has begun. Do not revive a cancelled lifetime
       // by replacing its transport after Quit raced durable allocation.
@@ -2059,7 +2086,17 @@ async function createRuntime(
         // Native verification may have its own child lifetime. A lost
         // result must not be treated as an interrupted HTTP-only stage.
         download.phase = "verifying";
-        await writeRecord(pendingDownloadFile, intent);
+        try {
+          await writeRecord(pendingDownloadFile, intent);
+        } catch {
+          // The verifier was never called: a known failure of this download.
+          return {
+            ok: false,
+            kind: "interrupted",
+            reason: "private_state",
+            certainty: "known",
+          };
+        }
         return checkedTransport.verifyPackage(handle, expectedManifest);
       });
     } catch {

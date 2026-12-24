@@ -1619,6 +1619,61 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(await fs.readFile(history.receiptFile)).toEqual(history.receipt);
     await reopened.close();
   });
+  it.each([
+    ["before the first request", 1],
+    ["while the download is allocated", 2],
+    ["before the verification", 3],
+  ])(
+    "keeps a disk that is full %s a known failed download",
+    async (_name, refused) => {
+      // The producer as the real one goes: request, then verification.
+      mocks.download.mockImplementation(async (_candidate, ports) => {
+        const archive = await ports.download("fixture", manifest.archiveSize);
+        const checked = await ports.verifyPackage(
+          archive.value.handle,
+          manifest,
+        );
+        return checked.ok
+          ? {
+              ok: true,
+              value: {
+                handle: archive.value.handle,
+                manifest,
+                ...checked.value,
+              },
+            }
+          : { ok: false, code: checked.kind };
+      });
+      const open = fs.open.bind(fs);
+      let writes = 0;
+      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (
+          String(args[0]).includes("/download-pending.json.") &&
+          ++writes === refused
+        )
+          throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+        return open(...args);
+      });
+      const controller = (await createInstalledUpdateRuntime(options()))!;
+      await controller.initialize();
+      await controller.check();
+      await controller.download();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_INTERRUPTED",
+        recoveryRequired: false,
+      });
+      expect(mocks.verify).not.toHaveBeenCalled();
+      const left = await fs.readdir(path.join(userData, "installed-updates"));
+      expect(left.filter((name) => name.startsWith("download-"))).toEqual([]);
+      // The next check starts clean.
+      await controller.check(true);
+      await controller.download();
+      expect(controller.snapshot()).toMatchObject({ phase: "ready" });
+      await controller.close();
+    },
+  );
+
   it("retains bounded release notes with the verified archive across a new lifetime", async () => {
     mocks.discover.mockResolvedValue({
       ok: true,
