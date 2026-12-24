@@ -60,7 +60,7 @@ describe("ChatBrowser", () => {
   it("explains a failed page and offers the Connection step", () => {
     const { host, facade } = mount("failed");
     expect(host.querySelector(".notice")?.textContent).toContain(
-      "The page failed to load.",
+      "The page failed to load. Check Connection in Setup;",
     );
     act(() => host.querySelector("button")?.click());
     expect(facade.navigate).toHaveBeenCalledWith({
