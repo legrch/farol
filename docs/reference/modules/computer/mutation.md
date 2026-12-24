@@ -203,6 +203,13 @@ A file with more than 64 extended attributes, or more than 1 MiB of values, is
 refused. A change of any of this after it was read changes the old file's status
 time, which the recheck before the exchange reports as a conflict.
 
+The release before this one does not know `WORKSPACE_METADATA_NOT_KEPT` and
+refuses to start over a record that holds it, so this release reads the code and
+never stores it: the journal gets `WORKSPACE_PATH_REFUSED`, which that release
+reads. The answer to the edit keeps the exact code; an observation or a replay
+from the record shows the stored one until the next release stores the code
+itself. The first record format, the task one, never holds it.
+
 macOS has no interface for access lists without cgo, so the adapter reads and
 writes the `ATTR_CMN_EXTENDED_SECURITY` attribute through
 `fgetattrlist`/`fsetattrlist`, reads the list back and refuses on any

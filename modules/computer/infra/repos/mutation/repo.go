@@ -171,6 +171,10 @@ func (r *Repository) Load(ctx context.Context, id domain.Identity) (*domain.Stat
 // Save preserves the TS store's exact no-op and prepared-to-terminal rule.
 // One failed publication attempt fences the whole writer; no Save is retried.
 func (r *Repository) Save(ctx context.Context, state *domain.State) error {
+	state, err := durable(state)
+	if err != nil {
+		return err
+	}
 	raw, err := encode(state)
 	if err != nil {
 		return err
