@@ -69,16 +69,17 @@ func TestRelaunchChecksKeepTheHelpersBound(t *testing.T) {
 }
 
 // The child alone has the ten seconds, inside the helper's bound, and both
-// checks get exactly that bound. A test binary that runs nothing stands in for
-// the child, so no app is ever opened.
+// checks get exactly that bound. This test binary, running nothing, stands in
+// for the child, so no app is ever opened.
 func TestRelaunchChildAloneHasTenSeconds(t *testing.T) {
 	args := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
 	var child time.Time
-	previous := command
-	t.Cleanup(func() { command = previous })
-	command = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+	previous := start
+	t.Cleanup(func() { start = previous })
+	start = func(ctx context.Context, cmd *exec.Cmd) error {
 		child, _ = ctx.Deadline()
-		return exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
+		cmd.Path, cmd.Args = os.Args[0], []string{os.Args[0], "-test.run=^$"}
+		return cmd.Start()
 	}
 	for _, left := range []time.Duration{time.Minute, 5 * time.Second} {
 		before := time.Now()

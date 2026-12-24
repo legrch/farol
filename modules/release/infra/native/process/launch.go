@@ -81,8 +81,9 @@ func ValidOpenArguments(arguments []string) bool {
 // openLimit is the reference's cap on the /usr/bin/open child.
 const openLimit = 10 * time.Second
 
-// command builds that child; a test reads its bound here without opening an app.
-var command = exec.CommandContext
+// start starts that child. A test reads the child's bound here and puts a
+// harmless program in its place, so no app is opened.
+var start = func(_ context.Context, cmd *exec.Cmd) error { return cmd.Start() }
 
 // Open receives only arguments built by the existing helper protocol owner.
 // A failed launch is never retried or compensated. The fences measure the whole
@@ -118,7 +119,7 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	}
 	opening, stop := context.WithTimeout(bounded, openLimit)
 	defer stop()
-	cmd := command(opening, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
+	cmd := exec.CommandContext(opening, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
 	cmd.Dir, cmd.Env = "/", []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
 	stdout, stderr := &drain{}, &drain{}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -128,7 +129,7 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	if err := check(); err != nil {
 		return fail(false, err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := start(opening, cmd); err != nil {
 		return fail(true, errors.Join(err, check()))
 	}
 	err := cmd.Wait()
