@@ -7585,7 +7585,15 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
           vi.spyOn(Date, "now").mockReturnValue(original.deadlineAt - 1);
         await vi.advanceTimersByTimeAsync(251);
         const receipt = await pending;
-        expect(receipt.status).toBe("unknown");
+        // The code of an expired quit, not the one an ordinary failure of the
+        // step would give.
+        expect(receipt).toMatchObject({
+          status: "unknown",
+          code:
+            boundary === "admission"
+              ? "UPDATE_QUIT_ADMISSION_UNKNOWN"
+              : "UPDATE_QUIT_OUTCOME_UNKNOWN",
+        });
         expect(
           controller.applyOnNormalQuit(request(Date.now() + 100_000)),
         ).toBe(pending);
