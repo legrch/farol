@@ -24,6 +24,10 @@ export type RouteBConversationSurface = Readonly<{
     attachments: readonly [],
     observer: ChatGptTaskObserver,
   ): Promise<ChatGptReadonlyTaskResult>;
+  // The conversation the next prompt goes into: the one shown, or the one the
+  // page will open again. Null for a new one.
+  currentConversationUrl?(): string | null;
+  retainedConversationUrl?(): string | null;
 }>;
 
 export type RouteBSurfaceAdmission =
@@ -110,6 +114,7 @@ function conversationResult(
             ? "CHATGPT_SIGN_IN_REQUIRED"
             : "CHATGPT_TASK_ERROR")),
     outputText: result.outputText ?? "",
+    conversation: result.conversationUrl ?? null,
     observedProvider: "chatgpt-web",
     // The page does not report the model or mode it used for this turn.
     observedModel: null,
@@ -262,7 +267,11 @@ async function runStarted(
   observer: Parameters<CodexChatGptConversation["run"]>[1],
 ): Promise<CodexChatGptConversationResult> {
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
-  let prompt = input.prompt;
+  const conversation =
+    surface.currentConversationUrl?.() ??
+    surface.retainedConversationUrl?.() ??
+    null;
+  let prompt = observer.promptFor?.(conversation) ?? input.prompt;
   if (input.tools.length > 0 && relay) {
     try {
       toolTurn = relay.openTurn({

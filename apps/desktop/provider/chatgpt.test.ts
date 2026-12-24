@@ -144,11 +144,12 @@ describe("Farol Codex to ChatGPT provider transport", () => {
   });
 
   it.each([
-    ["answered before it failed", true, "second"],
-    ["failed before it was typed", false, "first\n\nsecond"],
+    ["answered before it failed", true, "c/a", "second"],
+    ["failed before it was typed", false, "c/a", "first\n\nsecond"],
+    ["answered in a conversation now gone", true, "c/b", "first\n\nsecond"],
   ])(
     "types the message of a turn that %s as often as it must",
-    async (_name, answered, expected) => {
+    async (_name, answered, next, expected) => {
       const prompts: string[] = [];
       const message = (id: string, text: string) => ({
         type: "message",
@@ -163,7 +164,8 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         owner: localOwner({ journal: memoryJournal() }),
         conversation: {
           run: async (input, observer) => {
-            prompts.push(input.prompt);
+            const open = prompts.length === 0 ? "c/a" : next;
+            prompts.push(observer.promptFor?.(open) ?? input.prompt);
             if (answered) {
               await observer.onTextDelta({
                 sequence: 1,
@@ -179,6 +181,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
               observedProvider: "farol",
               observedModel: "chatgpt",
               observedMode: null,
+              conversation: "c/a",
             };
           },
         },

@@ -182,10 +182,12 @@ conversation already holds the history.
 
 Codex sends the message of a failed turn again, under the same item id. The
 provider keeps, in memory and per thread, the ids of the messages a page proved
-it received (an answer's text, a tool call or a completed turn) and leaves them
-out of the next prompt; the newest is still typed when nothing else is left. A
-message whose submission is not proven, and every message after a restart, is
-typed again.
+it received (an answer's text, a tool call or a completed turn) together with
+the conversation that holds them, and leaves them out of a prompt that goes into
+that same conversation; the newest is still typed when nothing else is left. In
+any other conversation, when the proof or the conversation's address is missing,
+and after a restart, the message is typed again. A message left out of a prompt
+for its length is not marked.
 
 ## Route B turn records
 

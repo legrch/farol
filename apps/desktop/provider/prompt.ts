@@ -17,26 +17,39 @@ const LEFT_OUT =
 const TYPED_THREADS = 256;
 const TYPED_PER_THREAD = 64;
 
-// The user messages, by the host's item id, that a thread's conversation is
-// known to hold. In memory: after a restart a message the host sends again is
+// The user messages, by the host's item id, that the ChatGPT conversation of a
+// thread is known to hold. They belong to that conversation: in another one
+// nothing is held. In memory: after a restart a message the host sends again is
 // typed again.
 export class TypedMessages {
-  private readonly threads = new Map<string, Set<string>>();
+  private readonly threads = new Map<
+    string,
+    Readonly<{ conversation: string; ids: Set<string> }>
+  >();
 
-  of(thread: string): ReadonlySet<string> {
-    return this.threads.get(thread) ?? new Set();
+  of(thread: string, conversation: string | null): ReadonlySet<string> {
+    const held = this.threads.get(thread);
+    return held && held.conversation === conversation ? held.ids : new Set();
   }
 
-  confirm(thread: string, ids: readonly string[]): void {
-    if (ids.length === 0) return;
-    const held = this.threads.get(thread) ?? new Set<string>();
+  confirm(
+    thread: string,
+    conversation: string | null,
+    ids: readonly string[],
+  ): void {
+    if (conversation === null || ids.length === 0) return;
+    const before = this.threads.get(thread);
+    const held =
+      before?.conversation === conversation
+        ? before
+        : { conversation, ids: new Set<string>() };
     // The least recently confirmed thread and message make room.
     this.threads.delete(thread);
     this.threads.set(thread, held);
-    for (const id of ids) held.add(id);
-    for (const id of held) {
-      if (held.size <= TYPED_PER_THREAD) break;
-      held.delete(id);
+    for (const id of ids) held.ids.add(id);
+    for (const id of held.ids) {
+      if (held.ids.size <= TYPED_PER_THREAD) break;
+      held.ids.delete(id);
     }
     for (const name of this.threads.keys()) {
       if (this.threads.size <= TYPED_THREADS) break;

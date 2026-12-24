@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_PROMPT_CHARACTERS,
   promptFromInput,
@@ -140,13 +140,42 @@ describe("provider prompt", () => {
     expect(carries).toEqual([["msg_2"], ["msg_1"]]);
   });
 
+  it("does not say it carries a message it left out for its length", () => {
+    const carries = vi.fn();
+    promptFromInput(
+      [
+        sent("msg_1", "rules"),
+        sent("msg_2", "x".repeat(MAX_PROMPT_CHARACTERS)),
+        sent("msg_3", "short"),
+      ],
+      null,
+      CHECKPOINT,
+      { carries },
+    );
+    expect(carries).toHaveBeenCalledExactlyOnceWith(["msg_1", "msg_3"]);
+  });
+
+  it("holds messages for the one conversation that has them", () => {
+    const typed = new TypedMessages();
+    typed.confirm("thread", "c/a", ["msg_1"]);
+    expect(typed.of("thread", "c/a").has("msg_1")).toBe(true);
+    expect(typed.of("thread", "c/b").size).toBe(0);
+    expect(typed.of("thread", null).size).toBe(0);
+    typed.confirm("thread", "c/b", ["msg_2"]);
+    expect(typed.of("thread", "c/a").size).toBe(0);
+  });
+
   it("remembers a bounded number of messages and threads", () => {
     const typed = new TypedMessages();
-    for (let n = 0; n <= 64; n += 1) typed.confirm("thread", [`msg_${n}`]);
-    expect(typed.of("thread").has("msg_0")).toBe(false);
-    expect(typed.of("thread").has("msg_64")).toBe(true);
-    for (let n = 0; n < 256; n += 1) typed.confirm(`other-${n}`, ["msg"]);
-    expect(typed.of("thread").size).toBe(0);
-    expect(typed.of("other-255").size).toBe(1);
+    for (let n = 0; n <= 64; n += 1) {
+      typed.confirm("thread", "c/a", [`msg_${n}`]);
+    }
+    expect(typed.of("thread", "c/a").has("msg_0")).toBe(false);
+    expect(typed.of("thread", "c/a").has("msg_64")).toBe(true);
+    for (let n = 0; n < 256; n += 1) {
+      typed.confirm(`other-${n}`, "c/a", ["msg"]);
+    }
+    expect(typed.of("thread", "c/a").size).toBe(0);
+    expect(typed.of("other-255", "c/a").size).toBe(1);
   });
 });

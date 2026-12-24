@@ -128,6 +128,8 @@ export type CodexChatGptConversationResult = Readonly<{
   observedProvider: string | null;
   observedModel: string | null;
   observedMode: string | null;
+  // The conversation the turn ended in, when the page named it.
+  conversation?: string | null;
 }>;
 
 export type CodexChatGptConversation = Readonly<{
@@ -137,6 +139,9 @@ export type CodexChatGptConversation = Readonly<{
       onTextDelta(delta: CodexChatGptTextDelta): void | Promise<void>;
       onVisibleItem?(item: VisibleOutputItem): void | Promise<void>;
       onToolCall(request: CodexNativeToolRequest): Promise<string>;
+      // The prompt to type into the conversation the page has open, when it can
+      // say which: what that conversation already holds is left out.
+      promptFor?(conversation: string | null): string;
       // The turn's place on its thread, taken around the task's admission.
       turn: RouteTurnSteps;
     }>,
@@ -250,6 +255,8 @@ class ActiveProviderTurn {
   private answering = false;
   private sequence = 0;
   private text = "";
+  // The page answered or called a tool, so the prompt is in its conversation.
+  private proven = false;
   private streamMode: "unset" | "text" | "visible" = "unset";
   private readonly visibleIds = new Set<string>();
   private readonly visibleDeliveries = new Set<Deferred<void>>();
@@ -285,8 +292,9 @@ class ActiveProviderTurn {
     private readonly onToolCallObserved: () => void,
     private readonly onTerminal: () => void,
     private readonly acknowledge: () => void,
-    // The page proved that the prompt reached the conversation.
-    private readonly reached: () => void,
+    private readonly promptFor: (conversation: string | null) => string,
+    // The page proved that the prompt reached a conversation.
+    private readonly reached: (conversation: string | null) => void,
   ) {
     this.tag = turnTag(input.identity);
     this.registry = CodexNativeToolRegistry.parse(data.tools);
@@ -314,6 +322,7 @@ class ActiveProviderTurn {
           onTextDelta: (delta) => this.observeDelta(delta),
           onVisibleItem: (item) => this.observeVisibleItem(item),
           onToolCall: (request) => this.requestTool(request),
+          promptFor: this.promptFor,
           turn: this.steps(),
         }),
       )
@@ -515,7 +524,9 @@ class ActiveProviderTurn {
       this.hear(this.refused);
       return;
     }
-    if (result.state === "completed") this.reached();
+    if (this.proven || result.state === "completed") {
+      this.reached(result.conversation ?? null);
+    }
     await this.settle(
       result.state === "failed_before_submit"
         ? "not_submitted"
@@ -689,7 +700,7 @@ class ActiveProviderTurn {
     const parsed = textDeltaSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const delta = parsed.data;
-    this.reached();
+    this.proven = true;
     if (
       this.state !== "running" ||
       this.streamMode === "visible" ||
@@ -749,7 +760,7 @@ class ActiveProviderTurn {
     if (this.state !== "running" || this.awaited || this.ending) {
       throw new Error("FAROL_TOOL_CALL_STATE_INVALID");
     }
-    this.reached();
+    this.proven = true;
     let resolved: ResolvedCodexNativeToolCall;
     try {
       resolved = this.registry.resolve(request);
@@ -934,7 +945,6 @@ async function prepareInput(
   raw: unknown,
   data: ResponseRequest,
   options: Pick<ProviderOptions, "compaction">,
-  held: ReadonlySet<string>,
   onRefusal: (code: string) => void,
   refuse: (
     status: number,
@@ -943,7 +953,10 @@ async function prepareInput(
   ) => void | Promise<void>,
 ): Promise<Readonly<{
   prompt: string;
-  carried: readonly string[];
+  // The ids of the messages the last composed prompt carries.
+  carried: () => readonly string[];
+  // The prompt for a conversation that holds `held`.
+  promptWithout: (held: ReadonlySet<string>) => string;
   completed?: () => void;
 }> | null> {
   let trustedContext: string | null = null;
@@ -960,17 +973,14 @@ async function prepareInput(
     contextDelivered = prepared.value.delivered;
   }
   let carried: readonly string[] = [];
-  const prompt = promptFromInput(
-    data.input,
-    trustedContext,
-    HOST_CHECKPOINT_PREFIX,
-    {
-      held,
+  const compose = (held?: ReadonlySet<string>) =>
+    promptFromInput(data.input, trustedContext, HOST_CHECKPOINT_PREFIX, {
+      ...(held ? { held } : {}),
       carries: (ids) => {
         carried = ids;
       },
-    },
-  );
+    });
+  const prompt = compose();
   if (prompt === null) {
     await refuse(
       422,
@@ -988,7 +998,8 @@ async function prepareInput(
   }
   return {
     prompt,
-    carried,
+    carried: () => carried,
+    promptWithout: (held) => compose(held) ?? prompt,
     ...(contextDelivered ? { completed: contextDelivered } : {}),
   };
 }
@@ -1038,14 +1049,7 @@ async function serveInitialRequest(
   }
   let prepared;
   try {
-    prepared = await prepareInput(
-      raw,
-      data,
-      options,
-      typed.of(identity.threadId),
-      onRefusal,
-      refuse,
-    );
+    prepared = await prepareInput(raw, data, options, onRefusal, refuse);
   } catch (error) {
     await abandon();
     throw error;
@@ -1087,7 +1091,9 @@ async function serveInitialRequest(
     await ask(owner.end(ref, "unstarted", round), answerMs);
     return;
   }
-  const { prompt, carried, completed } = prepared;
+  const { prompt, carried, promptWithout, completed } = prepared;
+  // The conversation the page had open when it asked for its prompt.
+  let into: string | null = null;
   let turn: ActiveProviderTurn;
   try {
     turn = new ActiveProviderTurn(
@@ -1106,7 +1112,12 @@ async function serveInitialRequest(
       onToolCallObserved,
       () => turns.delete(ref),
       () => completed?.(),
-      () => typed.confirm(identity.threadId, carried),
+      (conversation) => {
+        into = conversation;
+        return promptWithout(typed.of(identity.threadId, conversation));
+      },
+      (conversation) =>
+        typed.confirm(identity.threadId, conversation ?? into, carried()),
     );
   } catch (error) {
     onRefusal(toolCatalogueCode(error));
