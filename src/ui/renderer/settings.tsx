@@ -475,17 +475,20 @@ export function Settings({
               state={gate.state}
             >
               <strong>
-                {gate.state === "success"
-                  ? setupStep === "signin"
-                    ? "✓ Sign-in checked"
-                    : "Ready to continue"
-                  : gate.state === "pending"
-                    ? "Checking…"
-                    : gate.state === "unknown" && gate.action
-                      ? "Check the last result"
-                      : gate.state === "refused"
-                        ? "This step needs attention"
-                        : "Your next step"}
+                {gate.state === "success" && (gate.actionError || refusedChange)
+                  ? // The saved step still passes; the last action did not.
+                    "Your last action was refused"
+                  : gate.state === "success"
+                    ? setupStep === "signin"
+                      ? "✓ Sign-in checked"
+                      : "Ready to continue"
+                    : gate.state === "pending"
+                      ? "Checking…"
+                      : gate.state === "unknown" && gate.action
+                        ? "Check the last result"
+                        : gate.state === "refused"
+                          ? "This step needs attention"
+                          : "Your next step"}
               </strong>
               <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
