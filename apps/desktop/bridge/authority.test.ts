@@ -190,6 +190,35 @@ describe("a hold of the authority on the pipe", () => {
     });
   });
 
+  // The caller was told it holds nothing, so nobody else would end it, and a
+  // hold left taken refuses every change.
+  it.each([
+    ["agent", { id: "hold-1", agentRunning: false }],
+    ["check", { id: "hold-1" }],
+  ] as const)(
+    "ends a %s hold that was granted too late",
+    async (kind, sent) => {
+      let late: ((value: Outcome) => void) | undefined;
+      let asked: Asked | undefined;
+      const h = harness((options) => {
+        asked = options;
+        late = options.late;
+        throw new ReadExpiredError();
+      }, freed);
+      await expect(holdAuthority(h.link, kind)).resolves.toMatchObject({
+        held: false,
+        status: "unknown",
+      });
+      late!(outcome(asked!, { data: granted as unknown as Json }));
+      await Promise.resolve();
+      expect(h.calls.at(-1)).toEqual({
+        method: "computer.authority.release",
+        body: sent,
+      });
+      expect(h.calls).toHaveLength(2);
+    },
+  );
+
   it("asks a release again only while it provably never ran", async () => {
     vi.useFakeTimers();
     const h = harness(answers(granted), crowded, freed);
