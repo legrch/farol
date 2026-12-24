@@ -320,6 +320,12 @@ async function readPresentRecord(
   }
   return raw;
 }
+/** A write found no room: the disk or the user's quota is used up. */
+export function diskFull(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOSPC" || code === "EDQUOT";
+}
+
 export async function writeRecord(
   file: string,
   value: unknown,

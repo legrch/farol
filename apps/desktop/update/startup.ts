@@ -37,6 +37,7 @@ import {
 } from "./record";
 import {
   canonicalOwnedDirectory,
+  diskFull,
   privateDirectory,
   readRecord,
   readReadyRecord,
@@ -344,7 +345,10 @@ export function createStartup(ports: StartupPorts) {
         !(await (options.observation?.recordAbsent ?? recordAbsent)(file))
       )
         throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-    } catch {
+    } catch (error) {
+      // A disk with no room for the settled record needs space, not the
+      // custody folder moved aside.
+      if (diskFull(error)) throw new Error("UPDATE_INSTALLER_RECORD_DISK_FULL");
       throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
     }
     return installerManifestForAdoption(raw, profile, build);

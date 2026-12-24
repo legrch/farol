@@ -68,7 +68,8 @@ and schema. Every other pending or unreadable record stays refused. The notice
 names what ends it: moving that folder aside, after which this copy is checked
 against the published releases as a manually placed one is. Both readers take at
 most 4096 bytes, so a record that would pass that size once `completed` stays
-`pending`.
+`pending`. A disk with no room for the settled record is its own notice,
+`UPDATE_INSTALLER_RECORD_DISK_FULL`: free space and open Farol again.
 
 The installer command writes over a consistent pending record, of either schema,
 only when it holds the custody lock and sees the slot empty: no installer is then

@@ -119,6 +119,14 @@ const USER_NOTICES: ReadonlyMap<
     },
   ],
   [
+    "UPDATE_INSTALLER_RECORD_DISK_FULL",
+    {
+      title: "Not enough disk space",
+      message:
+        "Farol could not finish recording its installation because the disk is full. Free disk space and open Farol again.",
+    },
+  ],
+  [
     "UPDATE_ADOPTION_NETWORK_FAILURE",
     {
       title: "Farol can't verify this copy yet",

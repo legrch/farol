@@ -312,4 +312,30 @@ describe("a settled installer record", () => {
       await at.dispose();
     }
   });
+
+  it("says the disk is full when the settling write finds it so", async () => {
+    const at = await installation();
+    try {
+      const before = await fs.readFile(at.file, "utf8");
+      const open = fs.open.bind(fs);
+      vi.spyOn(fs, "open").mockImplementation((async (...args: unknown[]) => {
+        const handle = await open(...(args as Parameters<typeof fs.open>));
+        if (String(args[0]).startsWith(`${at.file}.`))
+          handle.writeFile = async () => {
+            throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+          };
+        return handle;
+      }) as never);
+      await expect(at.settle()).rejects.toThrow(
+        "UPDATE_INSTALLER_RECORD_DISK_FULL",
+      );
+      expect(await fs.readFile(at.file, "utf8")).toBe(before);
+      expect((await fs.readdir(at.custody)).sort()).toEqual([
+        "current.json",
+        "lock",
+      ]);
+    } finally {
+      await at.dispose();
+    }
+  });
 });
