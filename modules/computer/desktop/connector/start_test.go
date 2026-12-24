@@ -143,6 +143,7 @@ func (t *startingTransport) Close(context.Context) error {
 	t.p.did("session closed")
 	return t.p.closeErr
 }
+func (t *startingTransport) Retire() { t.p.did("endpoint retired") }
 func (t *startingTransport) PublishLaunch(context.Context, []byte) (string, string, error) {
 	return "/launch.json", strings.Repeat("d", 64), nil
 }
@@ -213,7 +214,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if last := s.Last(); last != (domain.Session{Binding: want, Open: true}) {
 		t.Fatal(last)
 	}
-	closure, err := s.Close(ctx, capability.CloseOrder{Ended: domain.EndedByChange})
+	closure, err := s.Close(ctx, capability.CloseOrder{Ended: domain.EndedByChange, ClientGone: true})
 	if last := s.Last(); last != (domain.Session{Binding: want, Ended: domain.EndedByChange}) {
 		t.Fatal(last)
 	}
@@ -224,7 +225,8 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if closure != (capability.SessionClosure{Closed: true, Binding: want, Recovery: "settled"}) {
 		t.Fatal(closure)
 	}
-	if got := p.log[1:]; !slices.Equal(got, []string{"session closed"}) {
+	// The order's proof that the client is gone reaches the endpoint.
+	if got := p.log[1:]; !slices.Equal(got, []string{"session closed", "endpoint retired"}) {
 		t.Fatal("one close", got)
 	}
 	if _, open := s.Binding(); open {

@@ -122,6 +122,9 @@ type SessionClosure struct {
 type CloseOrder struct {
 	Ended              connector.SessionEnd
 	OriginalStopParent string
+	// ClientGone: the members have left and the tunnel's client is proven
+	// gone, so nothing reads the endpoint's files again.
+	ClientGone bool
 }
 
 // StartSession is the connector session of the Go backend.

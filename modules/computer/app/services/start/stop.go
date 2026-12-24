@@ -362,6 +362,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		if asked.ordinary {
 			left = s.deps.Tunnel.Stop()
 		}
+		session.ClientGone = asked.ordinary && left == nil
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)
 		if left != nil {
@@ -397,6 +398,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		err = s.deps.Lifecycle.WaitForStop(until)
 	}
 	stopped := s.deps.Tunnel.Stop()
+	session.ClientGone = err == nil && stopped == nil
 	closure, closed := s.deps.Session.Close(kept, session)
 	if errors.Join(err, stopped, closed, until.Err()) != nil || s.deps.Lifecycle.ConfirmStop(kept, revision) != nil {
 		s.deps.Tunnel.Closing(false)

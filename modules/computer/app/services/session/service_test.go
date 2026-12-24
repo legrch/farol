@@ -74,6 +74,7 @@ func (t *transportDouble) Close(context.Context) error {
 	t.calls.add("transport close")
 	return t.closeErr
 }
+func (t *transportDouble) Retire() { t.calls.add("transport retire") }
 func (t *transportDouble) PublishLaunch(context.Context, []byte) (string, string, error) {
 	return "", "", errUnavailable
 }

@@ -102,6 +102,30 @@ func TestCloseWithoutASlotRefuses(t *testing.T) {
 	}
 }
 
+// The endpoint's files go once the close that was told nobody reads them has
+// settled every handle; a failed close keeps them.
+func TestACloseRetiresTheEndpointOnlyWhenItsClientIsGone(t *testing.T) {
+	gone := func(cmd *CloseCommand) { cmd.ClientGone = true }
+	for name, test := range map[string]struct {
+		change func(*CloseCommand)
+		fail   error
+		want   int
+	}{
+		"gone":          {gone, nil, 1},
+		"not proven":    {nil, nil, 0},
+		"failed handle": {gone, errors.New("unsettled endpoint"), 0},
+	} {
+		h := newHarness(t)
+		h.open("first")
+		h.transport.closeErr = test.fail
+		h.calls.take()
+		_, err := h.close("close", test.change)
+		if calls := h.calls.take(); !errors.Is(err, test.fail) || countOf(calls, "transport retire") != test.want {
+			t.Fatal(name, err, calls)
+		}
+	}
+}
+
 // A failed close keeps the slot and its error; every later Close returns that
 // memoized error after its own claim, with no second close IO.
 func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {

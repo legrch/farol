@@ -11,9 +11,12 @@ import (
 // endpoint, its Close settles whatever the start left, and its PublishLaunch
 // refuses. PublishLaunch hands the one original launch publication to the
 // endpoint and returns the published file and its digest; a failure after the
-// endpoint was published is an unknown outcome for the caller.
+// endpoint was published is an unknown outcome for the caller. Retire removes
+// the files of a closed endpoint; its caller has proven that nobody reads them
+// again, and what cannot be removed stays.
 type ConnectorTransport interface {
 	Endpoint() connector.Endpoint
 	Close(context.Context) error
+	Retire()
 	PublishLaunch(context.Context, []byte) (string, string, error)
 }

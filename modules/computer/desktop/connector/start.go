@@ -281,7 +281,7 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 	digest, operation := "", s.NewID()
 	bounded, cancel := context.WithTimeout(ctx, closeBound)
 	defer cancel()
-	closed, err := s.Host.Close(bounded, operation, request)
+	closed, err := s.Host.close(bounded, operation, request, order.ClientGone)
 	if err == nil {
 		digest, err = closedDigest(closed)
 	}

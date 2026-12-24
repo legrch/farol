@@ -218,9 +218,17 @@ catalogue/bootstrap/read/search and guarded create/edit/conflict/readback eviden
 This does not qualify installed routing, shell or provider tasks.
 
 The Darwin transport uses a new private 0700 directory, same-user peer credentials
-and one random per-launch token. It does not chmod, unlink or reclaim a socket
-pathname after creation. Known Close settles exact handles and retains the small
-inert endpoint path; filesystem retirement is a separate unqualified boundary.
+and one random per-launch token. It does not chmod or reclaim a socket pathname
+after creation. Known Close settles exact handles and keeps the endpoint's two
+files: a tunnel client that still lives holds the launch file's path.
+
+The directory is removed by a confirmed halt, the one point where nothing reads
+it again: the members have left and the tunnel's owner has proven its client gone.
+The listener removes only its socket and launch file, inside the directory it
+made and holds by descriptor, and the directory only when that leaves it empty;
+another's file or a directory put in its place stays. A directory also stays
+after a halt that is not confirmed, an end of the backend without one, and a
+close that fails; the operating system clears it with its temporary files.
 
 Go publishes the launch envelope once with descriptor-relative exclusive creation
 in the captured private directory. It checks inode, ownership, mode, link count,

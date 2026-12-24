@@ -64,7 +64,7 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 			!slices.Equal(w.calls(), wholeStop) {
 			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
 		}
-		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended()}}) {
+		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended(), ClientGone: true}}) {
 			t.Fatal(owner, w.orders)
 		}
 		// Quit asks again after an owner's Stop: nothing open is no error.
@@ -380,7 +380,7 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	// The journal restricts by itself: it is not read for its own stop.
 	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
 		!slices.Equal(w.calls(), wholeStop[2:]) ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got, w.calls(), w.orders)
 	}
 }
@@ -451,6 +451,19 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 		w.fresh, w.running = true, running
 		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
+		}
+	}
+}
+
+// The close is told that the endpoint has no reader left only when the members
+// have left and the tunnel's owner has proven its client gone.
+func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
+	for _, step := range []string{"wait-stop", "tunnel-stop"} {
+		w, s := connected(t)
+		w.answers[step] = "fail"
+		unconfirmedStop(t, step, stop(t, s, context.Background(), StopCommand{Owner: true}))
+		if len(w.orders) != 1 || w.orders[0].ClientGone {
+			t.Fatal(step, w.orders)
 		}
 	}
 }
@@ -756,7 +769,7 @@ func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
 	w.fresh, w.reserved, w.claimed = true, true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got.Confirmed, w.calls(), w.orders)
 	}
 }

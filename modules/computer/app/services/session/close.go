@@ -25,10 +25,12 @@ type CloseCommand struct {
 	OriginalStopParent string
 	Ordinary           bool
 	OwnerStop          bool
-	OwnerID            string
-	ComputerID         string
-	Ledger             repo.ConnectorLedger
-	Acknowledge        func(recovery string) (digest string, err error)
+	// ClientGone: nothing reads the endpoint's files again.
+	ClientGone  bool
+	OwnerID     string
+	ComputerID  string
+	Ledger      repo.ConnectorLedger
+	Acknowledge func(recovery string) (digest string, err error)
 }
 
 // CloseResult is the recovery disposition the acknowledgement carries.
@@ -71,6 +73,10 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 	slot := s.current
 	if err := s.closeSlot(ctx, parent, parent == "" && cmd.Ordinary); err != nil {
 		return nil, err
+	}
+	// Every handle of the endpoint is settled and its last reader is gone.
+	if cmd.ClientGone && slot.transport != nil {
+		slot.transport.Retire()
 	}
 	s.closedSequence++
 	s.closed = &Closed[A]{Binding: cmd.Binding, Publication: slot.publication, OwnerID: cmd.OwnerID, ComputerID: cmd.ComputerID,

@@ -187,6 +187,7 @@ type openTransport struct {
 
 func (t *openTransport) Endpoint() connector.Endpoint { return t.endpoint }
 func (t *openTransport) Close(context.Context) error  { t.p.calls.add("transport close"); return nil }
+func (t *openTransport) Retire()                      { t.p.calls.add("transport retire") }
 func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
 	t.p.step("launch %d", len(data))
 	return "launch.json", "launch-digest", t.p.launchErr

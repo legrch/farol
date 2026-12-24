@@ -502,6 +502,7 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
 	return connectordesktop.EndpointFromWire(e.value)
 }
+func (e *connectorEndpointFixture) Retire() {}
 func (e *connectorEndpointFixture) Close(context.Context) error {
 	e.closes++
 	if e.closing != nil {
