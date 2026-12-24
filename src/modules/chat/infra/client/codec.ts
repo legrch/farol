@@ -33,6 +33,10 @@ export type HostCompactionErrorCode =
   | "HOST_COMPACTION_IDENTITY_MISMATCH"
   | "HOST_COMPACTION_VARIANT_UNSUPPORTED"
   | "HOST_COMPACTION_LOCAL_UNSUPPORTED"
+  | "HOST_COMPACTION_FORM_UNSUPPORTED"
+  | "HOST_COMPACTION_PHASE_UNSUPPORTED"
+  | "HOST_COMPACTION_TRIGGER_UNSUPPORTED"
+  | "HOST_COMPACTION_MID_TURN_UNSUPPORTED"
   | "HOST_COMPACTION_TRIGGER_MISSING"
   | "HOST_COMPACTION_TRIGGER_INVALID"
   | "HOST_COMPACTION_BINDING_MISMATCH"
@@ -84,11 +88,61 @@ const metadataSchema = z.looseObject({
   request_kind: z.string().min(1).max(80).optional(),
 });
 
-// Codex's local compaction takes the assistant text of the answer as its
-// summary and drops a compaction item, then reports success.
-const localCompactionSchema = z.looseObject({
-  compaction: z.looseObject({ implementation: z.literal("responses") }),
+// What a streamed compaction says about itself. Every field decides.
+const streamedMetadataSchema = z.looseObject({
+  request_kind: z.literal("compaction"),
+  compaction: z.looseObject({
+    implementation: z.string(),
+    phase: z.string(),
+    reason: z.string(),
+    strategy: z.string(),
+    trigger: z.string(),
+  }),
 });
+
+// The measured forms whose answer Codex takes: phase to trigger and reason.
+const PHASES: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ["standalone_turn", ["manual", "user_requested"]],
+  ["pre_turn", ["auto", "context_limit"]],
+]);
+
+type CompactionMetadata = z.infer<typeof metadataSchema>;
+
+const declaresOperation = (carrier: CompactionMetadata) =>
+  carrier.request_kind !== undefined || carrier.compaction !== undefined;
+
+function spelledOperation(carrier: CompactionMetadata): string {
+  const parsed = streamedMetadataSchema.safeParse(carrier);
+  if (!parsed.success) return JSON.stringify([carrier.request_kind]);
+  const { implementation, phase, reason, strategy, trigger } =
+    parsed.data.compaction;
+  return JSON.stringify([implementation, phase, reason, strategy, trigger]);
+}
+
+// Why this streamed form is not taken, or null for one that is.
+function streamedRefusal(
+  carrier: CompactionMetadata,
+): HostCompactionErrorCode | null {
+  const parsed = streamedMetadataSchema.safeParse(carrier);
+  if (!parsed.success) return "HOST_COMPACTION_FORM_UNSUPPORTED";
+  const { implementation, phase, reason, strategy, trigger } =
+    parsed.data.compaction;
+  // Codex's local compaction takes the assistant text of the answer as its
+  // summary and drops a compaction item, then reports success.
+  if (implementation === "responses")
+    return "HOST_COMPACTION_LOCAL_UNSUPPORTED";
+  if (implementation !== "responses_compaction_v2" || strategy !== "memento") {
+    return "HOST_COMPACTION_FORM_UNSUPPORTED";
+  }
+  // The turn waits for a tool result, which the history Codex sends after a
+  // compaction no longer holds.
+  if (phase === "mid_turn") return "HOST_COMPACTION_MID_TURN_UNSUPPORTED";
+  const expected = PHASES.get(phase);
+  if (!expected) return "HOST_COMPACTION_PHASE_UNSUPPORTED";
+  return trigger === expected[0] && reason === expected[1]
+    ? null
+    : "HOST_COMPACTION_TRIGGER_UNSUPPORTED";
+}
 
 const compactionRequestMetadataSchema = z.looseObject({
   request_kind: z.literal("compaction"),
@@ -134,6 +188,9 @@ const publicStatusSchema = z.strictObject({
     )
     .max(512),
   status: z.enum(["in_progress", "completed", "incomplete"]).optional(),
+  // Codex returns both on every reasoning item, empty.
+  content: z.null().optional(),
+  encrypted_content: z.null().optional(),
 });
 
 const customToolHistorySchema = z.discriminatedUnion("type", [
@@ -257,26 +314,21 @@ export function parseHostCompactionRequest(
     if (parsed.data.stream !== true) {
       return failure("HOST_COMPACTION_VARIANT_UNSUPPORTED");
     }
-    if (
-      [headerIdentity, embeddedIdentity].some(
-        (carrier) => localCompactionSchema.safeParse(carrier).success,
-      )
-    ) {
-      return failure("HOST_COMPACTION_LOCAL_UNSUPPORTED");
-    }
     // Both carriers may be present, but one must not contradict the other
     // about the operation this request represents.
+    const [first, second] = [headerIdentity, embeddedIdentity].filter(
+      (carrier): carrier is CompactionMetadata =>
+        carrier !== null && declaresOperation(carrier),
+    );
     if (
-      headerIdentity &&
-      embeddedIdentity &&
-      (headerIdentity.request_kind !== undefined ||
-        headerIdentity.compaction !== undefined) &&
-      (embeddedIdentity.request_kind !== undefined ||
-        embeddedIdentity.compaction !== undefined) &&
-      headerIdentity.request_kind !== embeddedIdentity.request_kind
+      first &&
+      second &&
+      spelledOperation(first) !== spelledOperation(second)
     ) {
       return failure("HOST_COMPACTION_IDENTITY_MISMATCH");
     }
+    const refused = streamedRefusal(first ?? identity);
+    if (refused) return failure(refused);
     if (!isCompactionTrigger(parsed.data.input.at(-1))) {
       return failure("HOST_COMPACTION_TRIGGER_MISSING");
     }

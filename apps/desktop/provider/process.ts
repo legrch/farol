@@ -181,26 +181,58 @@ function providerRouteValid(
   }
 }
 
-function providerArguments(baseUrl: string): string[] {
+// With the remote capability Codex takes a compaction item as the answer to a
+// compaction; without it, only assistant text.
+function providerArguments(
+  baseUrl: string,
+  remoteCompaction: boolean,
+): string[] {
+  const capability = remoteCompaction
+    ? ', capabilities = { remote_compaction = "v2" }'
+    : "";
   return [
     "-c",
     `model_provider="${FAROL_PROVIDER_ID}"`,
     "-c",
-    `model_providers.${FAROL_PROVIDER_ID}={ name = "Farol", base_url = "${baseUrl}", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000 }`,
+    `model_providers.${FAROL_PROVIDER_ID}={ name = "Farol", base_url = "${baseUrl}", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000${capability} }`,
   ];
 }
 
+type LaunchInput = Readonly<{
+  executablePath: string;
+  cwd: string;
+  homePath: string;
+  tempPath: string;
+  clientVersion: string;
+  codexHomePath?: string;
+  providerRoute?: Readonly<{ baseUrl: string; token: string }>;
+  toolProfile?: CodexAppServerToolProfile;
+}>;
+
+// A Codex that does not know the capability refuses to start over it (0.179.0
+// and later always, earlier ones under --strict-config), so a start that
+// failed is made once more without it. Farol then refuses that Codex's
+// compaction; everything else works.
 export async function launchCodexAppServer(
-  input: Readonly<{
-    executablePath: string;
-    cwd: string;
-    homePath: string;
-    tempPath: string;
-    clientVersion: string;
-    codexHomePath?: string;
-    providerRoute?: Readonly<{ baseUrl: string; token: string }>;
-    toolProfile?: CodexAppServerToolProfile;
-  }>,
+  input: LaunchInput,
+): Promise<CodexAppServerClient> {
+  try {
+    return await launch(input, true);
+  } catch (cause) {
+    if (
+      !input.providerRoute ||
+      (cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_LAUNCH_INPUT_INVALID")
+    ) {
+      throw cause;
+    }
+    return launch(input, false);
+  }
+}
+
+async function launch(
+  input: LaunchInput,
+  remoteCompaction: boolean,
 ): Promise<CodexAppServerClient> {
   if (
     !absolutePath(input.executablePath) ||
@@ -234,7 +266,7 @@ export async function launchCodexAppServer(
   }
 
   const provider = input.providerRoute
-    ? providerArguments(input.providerRoute.baseUrl)
+    ? providerArguments(input.providerRoute.baseUrl, remoteCompaction)
     : [];
   const start = (arguments_: readonly string[]): CodexAppServerClient => {
     const child = spawn(input.executablePath, [...arguments_], {

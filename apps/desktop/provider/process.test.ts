@@ -132,8 +132,49 @@ lines.on("line", (line) => {
       "-c",
       'model_provider="farol"',
       "-c",
-      'model_providers.farol={ name = "Farol", base_url = "http://127.0.0.1:43123/v1", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000 }',
+      'model_providers.farol={ name = "Farol", base_url = "http://127.0.0.1:43123/v1", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000, capabilities = { remote_compaction = "v2" } }',
     ]);
+    await client.close();
+  });
+
+  it("starts a Codex that refuses the compaction capability without it", async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "farol-codex-old-process-"),
+    );
+    roots.push(root);
+    const executablePath = path.join(root, "codex-fixture.cjs");
+    await fs.writeFile(
+      executablePath,
+      `#!${process.execPath}
+if (process.argv.join(" ").includes("remote_compaction")) process.exit(1);
+const lines = require("node:readline").createInterface({ input: process.stdin });
+lines.on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "initialize") {
+    process.stdout.write(JSON.stringify({ id: message.id, result: {} }) + "\\n");
+  } else if (message.method === "model/list") {
+    process.stdout.write(JSON.stringify({ id: message.id, result: { args: process.argv.slice(2) } }) + "\\n");
+  }
+});
+`,
+      { mode: 0o700 },
+    );
+    const client = await launchCodexAppServer({
+      executablePath,
+      cwd: root,
+      homePath: root,
+      tempPath: os.tmpdir(),
+      clientVersion: "0.1.0-preview.0",
+      providerRoute: {
+        baseUrl: "http://127.0.0.1:43123/v1",
+        token: "private-route-token",
+      },
+    });
+    const { args } = (await client.request("model/list", {})) as {
+      args: string[];
+    };
+    expect(args.join(" ")).toContain("model_providers.farol=");
+    expect(args.join(" ")).not.toContain("remote_compaction");
     await client.close();
   });
 

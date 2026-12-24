@@ -16,6 +16,27 @@ const metadata = JSON.stringify({
   turn_id: "turn-compact-1",
 });
 
+// The compaction metadata of Codex 0.177.4 to 0.180.0, identifiers replaced.
+const declared = (
+  phase: string,
+  trigger: string,
+  reason: string,
+  implementation = "responses_compaction_v2",
+) =>
+  JSON.stringify({
+    thread_id: "thread-atlantic",
+    turn_id: "turn-compact-1",
+    request_kind: "compaction",
+    compaction: {
+      implementation,
+      phase,
+      reason,
+      strategy: "memento",
+      trigger,
+    },
+  });
+const manual = declared("standalone_turn", "manual", "user_requested");
+
 const userMessage = (text: string) => ({
   type: "message",
   role: "user",
@@ -111,9 +132,32 @@ describe("native host compaction codec", () => {
     expect(parsed).toMatchObject({ ok: true, value: { history } });
   });
 
+  it("accepts a status as Codex returns it, with both its empty fields", () => {
+    const history = [
+      ...baseInput,
+      {
+        type: "reasoning",
+        id: "rs_1",
+        summary: [{ type: "summary_text", text: "status" }],
+        content: null,
+        encrypted_content: null,
+      },
+    ];
+    expect(
+      parseHostCompactionRequest(
+        "responses",
+        {
+          model: "chatgpt",
+          stream: true,
+          input: [...history, { type: "compaction_trigger" }],
+        },
+        manual,
+      ),
+    ).toMatchObject({ ok: true, value: { history } });
+  });
+
   it.each([
     { encrypted_content: "opaque" },
-    { encrypted_content: null },
     { content: [{ type: "reasoning_text", text: "private" }] },
     { call_id: "invented-effect" },
     { summary: [{ type: "output_text", text: "wrong channel" }] },
@@ -170,42 +214,71 @@ describe("native host compaction codec", () => {
     }
   });
 
-  it.each(["standalone_turn", "pre_turn", "mid_turn"])(
-    "refuses Codex's local compaction, which discards a compaction item (%s)",
-    (phase) => {
-      const declared = JSON.stringify({
-        thread_id: "thread-atlantic",
-        turn_id: "turn-compact-1",
-        request_kind: "compaction",
-        compaction: {
-          implementation: "responses",
-          phase,
-          reason: "user_requested",
-          strategy: "memento",
-          trigger: "manual",
-        },
-      });
-      const body = {
+  const triggered = [...baseInput, { type: "compaction_trigger" }];
+  const streamed = (header?: string, embedded?: string, input = triggered) =>
+    parseHostCompactionRequest(
+      "responses",
+      {
         model: "chatgpt",
         stream: true,
-        input: [...baseInput, { type: "compaction_trigger" }],
-      };
-      const embedded = {
-        ...body,
-        client_metadata: { "x-codex-turn-metadata": declared },
-      };
-      for (const parsed of [
-        parseHostCompactionRequest("responses", body, declared),
-        parseHostCompactionRequest("responses", embedded, metadata),
-        parseHostCompactionRequest("responses", embedded, undefined),
-      ]) {
-        expect(parsed).toMatchObject({
-          ok: false,
-          error: { code: "HOST_COMPACTION_LOCAL_UNSUPPORTED" },
-        });
-      }
-    },
-  );
+        input,
+        ...(embedded
+          ? { client_metadata: { "x-codex-turn-metadata": embedded } }
+          : {}),
+      },
+      header,
+    );
+
+  it.each([
+    ["standalone_turn", "manual", "user_requested"],
+    ["pre_turn", "auto", "context_limit"],
+  ])("takes the measured %s compaction", (phase, trigger, reason) => {
+    const form = declared(phase, trigger, reason);
+    for (const parsed of [
+      streamed(form, form),
+      streamed(form),
+      streamed(undefined, form),
+      streamed(metadata, form),
+    ]) {
+      expect(parsed).toMatchObject({
+        ok: true,
+        value: { variant: "streamed_compaction_item", history: baseInput },
+      });
+    }
+  });
+
+  it.each([
+    [["standalone_turn", "manual", "user_requested", "responses"], "LOCAL"],
+    [["mid_turn", "auto", "context_limit", "responses"], "LOCAL"],
+    [["mid_turn", "auto", "context_limit"], "MID_TURN"],
+    [["post_turn", "auto", "context_limit"], "PHASE"],
+    [["pre_turn", "auto", "model_downshift"], "TRIGGER"],
+    [["standalone_turn", "auto", "user_requested"], "TRIGGER"],
+    [["pre_turn", "auto", "context_limit", "responses_compaction_v3"], "FORM"],
+  ])("refuses the form %j by its own code", (form, code) => {
+    const [phase = "", trigger = "", reason = "", implementation] = form;
+    const spelled = declared(phase, trigger, reason, implementation);
+    expect(streamed(spelled, spelled)).toMatchObject({
+      ok: false,
+      error: { code: `HOST_COMPACTION_${code}_UNSUPPORTED` },
+    });
+  });
+
+  it("refuses a trigger without metadata, metadata without a trigger and two carriers that differ", () => {
+    for (const [parsed, code] of [
+      [streamed(metadata), "HOST_COMPACTION_FORM_UNSUPPORTED"],
+      [
+        streamed(manual, manual, baseInput as never),
+        "HOST_COMPACTION_TRIGGER_MISSING",
+      ],
+      [
+        streamed(manual, declared("pre_turn", "auto", "context_limit")),
+        "HOST_COMPACTION_IDENTITY_MISMATCH",
+      ],
+    ] as const) {
+      expect(parsed).toMatchObject({ ok: false, error: { code } });
+    }
+  });
 
   it("parses unary replacement-history and streamed-item variants separately", () => {
     const unary = parseHostCompactionRequest(
@@ -232,7 +305,7 @@ describe("native host compaction codec", () => {
         stream: true,
         input: [...baseInput, { type: "compaction_trigger" }],
       },
-      metadata,
+      manual,
     );
     expect(streamed).toMatchObject({
       ok: true,
@@ -246,16 +319,6 @@ describe("native host compaction codec", () => {
   });
 
   it("rejects unsupported shapes before any summarizer can run", () => {
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        { model: "chatgpt-web/high", stream: true, input: baseInput },
-        metadata,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: "HOST_COMPACTION_TRIGGER_MISSING" },
-    });
     expect(
       parseHostCompactionRequest(
         "responses_compact",
@@ -329,7 +392,7 @@ describe("native host compaction codec", () => {
           stream: true,
           input: [...baseInput, { type: "compaction_trigger" }],
         },
-        metadata,
+        manual,
       ),
     );
     const checkpoint = checkpointFor(parsed);
