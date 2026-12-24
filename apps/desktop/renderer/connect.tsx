@@ -287,7 +287,16 @@ export function AddToChatGPT({
           taskId: "",
           connectionCheckReturn: true,
         });
-      await pending;
+      const sent = await pending;
+      // The owner said no to the native question, so nothing was sent and the
+      // same test may be asked for again.
+      if (
+        sent?.code === "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED" &&
+        separateBinding
+      ) {
+        requestedSeparateTests.get(facade)?.delete(separateBinding);
+        setRequestedSeparate(null);
+      }
     } finally {
       busy.current = false;
       setChecking(false);

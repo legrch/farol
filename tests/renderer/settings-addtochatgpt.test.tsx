@@ -540,6 +540,23 @@ describe("Setup Add to ChatGPT page", () => {
     ).toHaveLength(1);
   });
 
+  it("offers the separate test again after the owner declined it", async () => {
+    const h = await attach({ value: unconfirmed() });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+      snapshot: h.configuration(),
+    }));
+    const tests = () =>
+      h.sent().filter((c) => c.kind === "connector.verify-separate-app");
+    await act(async () => h.button("Test in ChatGPT")!.click());
+    await vi.waitFor(() => expect(tests()).toHaveLength(1));
+    await h.navigate("attachment");
+    expect(h.button("Test in ChatGPT")!.disabled).toBe(false);
+    await act(async () => h.button("Test in ChatGPT")!.click());
+    await vi.waitFor(() => expect(tests()).toHaveLength(2));
+  });
+
   it("reads a pending confirmation on arrival and says what it found", async () => {
     const h = await mount({
       step: "attachment",
