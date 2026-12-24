@@ -20,7 +20,7 @@ const messages: Readonly<Record<string, string>> = {
   UPDATE_RESTORE_NOT_READY:
     "An earlier restore of the previous version is not settled, so this update cannot start yet.",
   UPDATE_DISK_FULL:
-    "The disk is full, so Farol could not check the downloaded update. Free disk space, then quit and reopen Farol.",
+    "The disk is full, so Farol could not check or prepare the downloaded update. Free disk space, then quit and reopen Farol.",
   UPDATE_WORK_DRAIN_UNCONFIRMED:
     "Farol could not confirm that local work has finished. Review its current result before restarting.",
   UPDATE_HELPER_GO_CORE_REQUIRED:

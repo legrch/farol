@@ -596,8 +596,10 @@ memory: a restarted Farol asks again. The extractor reports only that it could
 not read or write and removes what it wrote, so that failure with less free space
 than four times the archive is taken for a full disk.
 
-A ready update that a full disk stops at Restart, or at startup, is kept; it is
-checked again after Farol is reopened. The window says that Farol installs a
+A ready update that a full disk stops at Restart, in its check or in the copy
+beside the slot, is kept and says `UPDATE_DISK_FULL`; it is checked again after
+Farol is reopened. A startup that a full disk stops shows the full-disk notice
+(`DESKTOP_DISK_FULL`), also when it was recording the adopted copy. The window says that Farol installs a
 ready update by itself only while the updater's timer will.
 
 ## Prepared external transition

@@ -678,7 +678,9 @@ export function createStartup(ports: StartupPorts) {
           read,
           write: options.observation?.writeRecord ?? writeRecord,
         });
-      } catch {
+      } catch (error) {
+        // The errno goes through: the owner is told to free space.
+        if (diskFull(error)) throw error;
         throw new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN");
       }
       if (!published) {

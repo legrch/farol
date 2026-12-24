@@ -3448,6 +3448,7 @@ async function createRuntime(
             ),
           );
         let copied = false;
+        let full = false;
         try {
           await wait(() =>
             options.copyApp(
@@ -3458,6 +3459,7 @@ async function createRuntime(
           copied = true;
         } catch (error) {
           if (quitContext && expired()) throw error;
+          full = diskFull(error);
           try {
             await wait(() => removePreparedCopy(preparing, ensureActive));
             retained = { ...retained, preparation: undefined };
@@ -3490,7 +3492,10 @@ async function createRuntime(
         if (quitContext) await wait(() => fs.unlink(cleanupFile));
         if (!copied) {
           keepAdmission = false;
-          return { status: "blocked", code: "UPDATE_PREPARE_FAILED" };
+          return {
+            status: "blocked",
+            code: full ? "UPDATE_DISK_FULL" : "UPDATE_PREPARE_FAILED",
+          };
         }
         retained = {
           ...retained,

@@ -233,6 +233,12 @@ describe("what holds a ready update", () => {
     "UPDATE_DISK_FULL",
   ];
 
+  it("says a full disk stopped the check or the preparation", () => {
+    expect(updateBlockMessage("UPDATE_DISK_FULL")).toMatch(
+      /disk is full.*check or prepare/u,
+    );
+  });
+
   it("has its own sentence for each", () => {
     const messages = holds.map((code) => updateBlockMessage(code));
     expect(new Set(messages).size).toBe(holds.length);
