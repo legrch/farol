@@ -3,8 +3,10 @@
 The `handoff` application service lets the participant of a granted connector see
 the owner's coding tasks that no Chat turn started, start one, steer it, follow
 it up and stop it. It adds no store and no provider engine: tasks, operations and
-receipts are those of the Task journal. Composition builds it only where a launch
-turns it on, and no launch can yet: there is no flag and no setting for it.
+receipts are those of the Task journal. The connector's methods are registered
+only where a launch turns the rights on, which no launch can yet: there is no
+flag and no setting for it. The owner's methods come with every launch that
+carries the selected Codex read, and no desktop code calls them yet.
 
 ## Where it is composed
 
@@ -209,11 +211,14 @@ connector cannot be configured with either.
 - **List** reads the journal and asks no provider. It has every task of the owner
   that has no Chat parent, whatever folder or model is granted now, at most 50:
   those that may be at work first, then the last heard of. A row has the folder
-  the task writes to, `startedAt`, `seenAt` and `canStop`.
+  the task writes to, `startedAt`, `seenAt` and `canStop`. `reportedLifecycle`
+  is the end Codex reported of the current turn while nobody looked: the
+  `lifecycle` beside it may still read `running`, and `canStop` is false.
 - **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
   new operation ID for every press. It is the stop described above, with the same
   proofs of the task and the same rules for a lost answer. A stop that is stored
-  is never told as refused and never sent again.
+  is never sent again. It is told as refused only when its stored receipt is a
+  refusal; when the answer cannot be shown it is `TASK_OUTCOME_UNKNOWN`.
 
 `startedAt` and `seenAt` are the first and last reports of Codex that the journal
 retains. It stores no other time, so either may be missing, and rows without one
