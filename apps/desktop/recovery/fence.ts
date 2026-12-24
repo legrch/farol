@@ -2,6 +2,8 @@
 // connector's execution fence, and whether the connector may be exposed.
 
 export type SummaryFenceRecovery =
+  // This launch never opened the context store: every raised fence stays.
+  | Readonly<{ status: "untouched" }>
   | Readonly<{ status: "reconciled"; unresolved: number }>
   | Readonly<{
       status: "kept";
