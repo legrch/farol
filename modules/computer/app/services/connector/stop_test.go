@@ -67,6 +67,7 @@ func (r *originalStopRepository) RefuseStopBeforeDispatch(_ context.Context, id 
 	}
 	return err
 }
+func (r *originalStopRepository) ForgetReleasedStop(context.Context) error { return nil }
 
 type originalStopBoot struct{}
 

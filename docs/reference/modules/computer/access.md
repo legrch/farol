@@ -170,9 +170,9 @@ Proposed shared changes remain with their owners:
 The accepted-base Go read still uses its original grant expiry behavior. The
 separate [reissue and execution-lease slice](leases.md) can supply an explicit
 operation-owned repository under trusted current task admission; it does not
-activate that route or claim same-chat renewal. Current settings/launch migration,
-public trusted-ingress registration, packaging, installed state and same-chat
-Brain/code qualification remain incomplete. No active TS/Python executor is removed.
+activate that route or claim same-chat renewal. Current settings/launch
+migration, public trusted-ingress registration, packaging, installed state and
+same-chat Brain/code qualification remain incomplete.
 
 ## Evidence
 

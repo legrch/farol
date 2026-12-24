@@ -1,4 +1,11 @@
-import { BrowserWindow, screen, session, WebContentsView } from "electron";
+import { windowFailureReporter } from "../host/reason";
+import {
+  BrowserWindow,
+  screen,
+  session,
+  WebContentsView,
+  dialog,
+} from "electron";
 import { preventEmbeddedWindowDrag } from "../window/drag";
 import { WindowOpenCoordinator } from "../window/policy";
 import { observeRendererLifecycle } from "../window/lifecycle";
@@ -113,6 +120,14 @@ export function composeViews(
     focusForLayoutAfterRendererCommit: done.focusForLayoutAfterRendererCommit,
     openLiveTaskSurface: done.openLiveTaskSurface,
     closeStartupSplash: done.closeStartupSplash,
+    reportWindowFailure: windowFailureReporter({
+      env: process.env,
+      argv: process.argv,
+      stderr: process.stderr,
+      dialog,
+      startup: done.primaryStartup,
+      admission: done.desktopAdmission,
+    }),
   });
 
   return { ...windowSurfaces, startRuntime, ...mainWindows };

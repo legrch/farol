@@ -1,3 +1,4 @@
+import { folderLimitRefusal } from "../access";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -11,6 +12,8 @@ import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
@@ -18,7 +21,7 @@ import type { SetupCheckpoint } from "./setup-checklist";
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide";
+  kind: "refresh" | "guide" | "chatgpt";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -65,6 +68,37 @@ const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
     "connector.check-attachment",
   ],
 };
+
+// The actions whose goal a passing step proves. A change the owner asked for
+// is not one: the step also passes when the change did not happen.
+const provenBySetup = {
+  folders: ["computer.check-folder", "computer.verify-workspace"],
+  connection: [
+    "connector.discover-client",
+    "connector.start",
+    "connector.repair",
+    "connector.check-health",
+  ],
+  attachment: [
+    "connector.verify-app",
+    "connector.verify-separate-app",
+    "connector.check-attachment",
+  ],
+} as const;
+
+/** Whether a passing setup step proves what this action was for. */
+export function setupProves(
+  intent: Intent,
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): boolean {
+  return (["folders", "connection", "attachment"] as const).some(
+    (step) =>
+      provenBySetup[step].some((command) =>
+        intent.id.startsWith(`settings:${command}:`),
+      ) && setupStepCheck(snapshot, step, false, local).state === "success",
+  );
+}
 
 export function connectorVerificationInFlight(
   snapshot: WindowSnapshot,
@@ -173,6 +207,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(
@@ -270,6 +306,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     rootRemedy ??
+    folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
@@ -285,19 +322,23 @@ export function setupStepCheck(
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
-                  ? "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel."
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
                   : `${label} could not be checked. Review this step before continuing.`);
-  const refusalAction: SetupAction = {
-    kind: "guide",
-    label: rootRemedy
-      ? "Review workspace approval"
-      : keyRejected
-        ? "Create a new key in OpenAI Tunnels"
-        : helperMissing
-          ? "Read the installation guide"
-          : "Read the setup guide",
-    destination: keyRejected ? "tunnels" : "setup-guide",
-  };
+  // Signing in happens on the ChatGPT page: a guide is not the step.
+  const refusalAction: SetupAction =
+    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
+      ? { kind: "chatgpt", label: "Open ChatGPT" }
+      : {
+          kind: "guide",
+          label: rootRemedy
+            ? "Review workspace approval"
+            : keyRejected
+              ? "Create a new key in OpenAI Tunnels"
+              : helperMissing
+                ? "Read the installation guide"
+                : "Read the setup guide",
+          destination: keyRejected ? "tunnels" : "setup-guide",
+        };
   const successCopy: Record<SetupCheckpoint, string> = {
     signin: "Your ChatGPT sign-in is confirmed. Continue to choose workspaces.",
     folders:
@@ -323,7 +364,9 @@ export function setupStepCheck(
     : state === "success"
       ? successCopy[step]
       : state === "unknown"
-        ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+        ? intents.some(unconfirmedStop)
+          ? STOP_UNCONFIRMED
+          : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."

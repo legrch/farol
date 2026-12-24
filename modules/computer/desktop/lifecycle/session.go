@@ -24,8 +24,8 @@ import (
 const (
 	// patience is how long one waiting read is held. The member asks again.
 	patience = 5 * time.Second
-	// watch is how often a waiting read looks for a Stop that another owner of
-	// this launch root marked.
+	// watch is how often a waiting read and a search look for a Stop that another
+	// owner of this launch root marked.
 	watch = 250 * time.Millisecond
 )
 
@@ -89,10 +89,13 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 	s := &session{owners: m}
 	methods := maps.Clone(shared)
 	for name, method := range methods {
-		if records(name) {
+		switch {
+		case records(name):
 			method.Handle = s.counted(method.Handle)
-		} else {
-			method.Handle = s.counted(s.fenced(method.Handle))
+		case name == "computer.workspace.search":
+			method.Handle = s.counted(s.withdrawn(method.Handle))
+		default:
+			method.Handle = s.counted(s.fenced(method.Handle, nil))
 		}
 		methods[name] = method
 	}
@@ -134,13 +137,13 @@ func (s *session) stopping(ctx context.Context) bool {
 
 // fenced runs one call inside the execution fence. A Stop that stands before
 // it is dispatched refuses it; one that arrives while it runs leaves its
-// outcome unknown.
-func (s *session) fenced(next handler) handler {
+// outcome unknown. giveWay is set for a call that only reads.
+func (s *session) fenced(next handler, giveWay func(error)) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if s.stopping(ctx) {
 			return answer(domain.ErrStopping)
 		}
-		held, err := s.owners.Fence.Acquire(ctx, fence.AcquireCommand{})
+		held, err := s.owners.Fence.Acquire(ctx, fence.AcquireCommand{GiveWay: giveWay})
 		if err != nil {
 			return answer(err)
 		}
@@ -161,6 +164,57 @@ func (s *session) fenced(next handler) handler {
 			return answer(domain.ErrOvertaken)
 		}
 		return out, err
+	}
+}
+
+// withdrawn runs a search inside the fence and ends it at a Stop, or for
+// whoever takes the fence alone. A search may wait for its place and scans for
+// seconds, holding the fence and the membership they wait for. It reads only, so
+// they come first: the search is refused with the reason and nothing it found
+// is disclosed.
+func (s *session) withdrawn(next handler) handler {
+	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
+		if err != nil {
+			return answer(domain.ErrStopping)
+		}
+		searching, end := context.WithCancelCause(ctx)
+		defer end(nil)
+		go s.endAtStop(searching, now.Raised, func() { end(domain.ErrStopping) })
+		out, err := s.fenced(next, end)(searching, r)
+		// An admission that was not given up is said whatever else happened; it
+		// carries nothing of the search.
+		if out != nil && out.Code == execution.ErrRelease.Code() {
+			return out, err
+		}
+		if s.stopping(ctx) {
+			return answer(domain.ErrStopping)
+		}
+		var why *failure.Error
+		if errors.As(context.Cause(searching), &why) {
+			return answer(why)
+		}
+		return out, err
+	}
+}
+
+// endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
+// Stop is only its marker, so that is looked at as well.
+func (s *session) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
+	look := time.NewTicker(watch)
+	defer look.Stop()
+	for {
+		select {
+		case <-raised:
+		case <-look.C:
+			if !s.stopping(ctx) {
+				continue
+			}
+		case <-ctx.Done():
+			return
+		}
+		end()
+		return
 	}
 }
 

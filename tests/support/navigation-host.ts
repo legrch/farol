@@ -40,6 +40,7 @@ export function navigationHost(
         demoMode: fixture.demoMode,
         legacySetupTestMode: fixture.legacySetupTestMode,
       }),
+    browserPageLost: () => false,
     productTasksState: call("productTasksState"),
     attachTaskView: call("attachTaskView"),
     openLiveTaskSurface: call("openLiveTaskSurface"),

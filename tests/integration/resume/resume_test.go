@@ -89,13 +89,6 @@ var narrower = map[string]map[int]string{
 	"drain: the effect turns open behind the measurement": {0: `{"log":["measure","hold:authority","hold:slot",` +
 		`"release:slot","release:authority","changed"],"outcome":"check-failed","settings":{"revision":10,"marked":true,` +
 		`"runtime":"ready","unavailable":null,"checked":["other","written"]}}`},
-	// The answer of the check was lost, so it may have run: it is not sent again
-	// while the mark stands, and no wait is armed for it.
-	"mark: a lost check reply": {
-		0: `{"log":["measure","hold:authority","hold:slot","record-drained","release:slot","release:authority",` +
-			`"verify:other revision=11 confirms=5:98","changed"],"outcome":"unknown","settings":` + drainedAndMarked + `}`,
-		1: `{"log":[],"settings":` + drainedAndMarked + `}`,
-	},
 	// The owner said Stop while the run was under way: it starts nothing, though
 	// the Stop had nothing to write.
 	"edit: a Stop that wrote nothing, during the check": {2: `{"log":["measure","hold:authority","hold:slot","stop",` +
@@ -103,9 +96,6 @@ var narrower = map[string]map[int]string{
 		`"view":"checking","settings":{"revision":12,"marked":false,"runtime":"unreachable",` +
 		`"unavailable":"CONNECTOR_UPDATE_DRAINED","checked":["other","written"]}}`},
 }
-
-const drainedAndMarked = `{"revision":11,"marked":true,"runtime":"unreachable",` +
-	`"unavailable":"CONNECTOR_UPDATE_DRAINED","checked":["other","written"]}`
 
 func rows(t *testing.T) []row {
 	t.Helper()
@@ -394,6 +384,12 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 	d.held = next.With("setup.computer", step)
 	return capability.ResumeAnswer{Status: capability.RecordDone}
 }
+
+// Reread answers the file, which here is what is held.
+func (d *desktop) Reread(ctx context.Context) *document.Object { return d.Current(ctx) }
+
+// Owed: no write of this script left an approval unpublished.
+func (d *desktop) Owed(context.Context) bool { return false }
 
 func (d *desktop) RecordDrained(context.Context) capability.Recorded {
 	_, reply := d.answer("record", d.script.Record, "ok")

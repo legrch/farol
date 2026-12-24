@@ -397,6 +397,29 @@ describe("one explicit Setup workspace access transition", () => {
     ]);
   });
 
+  it.each([
+    ["set aside by an unsupported Codex version", 1, ["connector.start"]],
+    ["in use", 0, []],
+  ])(
+    "treats a task route %s accordingly when it connects by itself",
+    async (_name, behind, started) => {
+      const f = fixture();
+      f.settings.connectors.secureMcp.runtime = null;
+      f.settings.nativeHosts.taskRoute = {
+        hostGeneration: f.settings.nativeHosts.generation - behind,
+      } as never;
+      await f.controller.run(
+        f.port,
+        { workspaceId: fixtureWorkspaceId, connectWhenConfigured: true },
+        onboardingFacts(f.settings, fixtureBuildId),
+      );
+      expect(f.run.mock.calls.map(([command]) => command.kind)).toEqual([
+        "computer.verify-workspace",
+        ...started,
+      ]);
+    },
+  );
+
   it("does not accept the old runtime generation after a workspace change", async () => {
     const f = fixture();
     f.settings.connectors.secureMcp.runtime = null;
@@ -712,6 +735,21 @@ describe("access acknowledgement and revocation boundaries", () => {
     );
     expect(f.controller.requiresReadback()).toBe(true);
     expect(f.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a lost stop, and no other lost effect, once a later stop is confirmed", async () => {
+    const stopped = fixture();
+    stopped.run.mockResolvedValueOnce("unknown");
+    await stopped.controller.run(stopped.port, stopped.plan, stopped.consent);
+    stopped.controller.stopConfirmed();
+    expect(stopped.controller.requiresReadback()).toBe(false);
+
+    const written = fixture();
+    written.settings.connectors.secureMcp.runtime = null;
+    written.run.mockResolvedValueOnce("unknown");
+    await written.controller.run(written.port, written.plan, written.consent);
+    written.controller.stopConfirmed();
+    expect(written.controller.requiresReadback()).toBe(true);
   });
 
   it("does not replay a write failure or accept an older generation as its readback", async () => {

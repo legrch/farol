@@ -48,6 +48,7 @@ import {
   type NativeCoreLaunch,
 } from "./launch.ts";
 import {
+  answeredInOrder,
   protocolMajor,
   protocolMinor,
   validate,
@@ -77,11 +78,14 @@ export {
 // taken for silent only once it leaves the question after such an expiry
 // unanswered too, and no final call that may still hold it is within its time.
 //
+// A final call is lost at its limit, except an effect that the wire names as
+// answered in order. That one asks the question too and waits for it, for the
+// answer of one that is merely slow comes first. Not while somebody hurries.
+//
 // Go reads one request after the other, so any request may wait behind a whole
 // save. A read whose late answer nobody takes is given longer than a save is,
-// whatever less its caller asked for. A call whose loss ends the client is given
-// that time on top of its own, so that a slow save before it is not the end of
-// the engine. An absolute host deadline still holds.
+// whatever less its caller asked for. A final call is given that time on top of
+// its own. An absolute host deadline still holds, and nothing waits past it.
 export const behindSaveMillis = 15_000;
 const longestCallMillis = 30_000;
 // So many calls of one method are awaited at most that expired alone or still
@@ -111,6 +115,8 @@ type Pending = {
   }>;
   observation?: PollingObservation;
   healthObservation?: HealthObservation;
+  // Past its limit, and kept for as long as a question may be out.
+  overdue?: true;
   // Where the answer of a read goes if it comes after its deadline.
   late?: (outcome: Outcome) => void;
   operationId?: string;
@@ -155,7 +161,8 @@ export class Client {
       late?: ((outcome: Outcome) => void) | undefined;
     }>
   >();
-  private asking = false;
+  private asking: Promise<boolean> | undefined;
+  private hurried = 0;
   // Every wire request carries the next sequence of its lane under this
   // connection nonce: ordinary calls share one lane, each registered read-only
   // poll has its own. Constant state replaces a lifetime request history, so
@@ -565,21 +572,38 @@ export class Client {
       const expire = () => {
         const pending = this.pending.get(wireId);
         if (!pending) return;
+        if (
+          kind === "final" &&
+          deadlineAtMillis === undefined &&
+          this.hurried === 0 &&
+          answeredInOrder(method)
+        ) {
+          pending.overdue = true;
+          pending.timer = setTimeout(() => {
+            pending.timeoutCheck = setImmediate(() =>
+              this.fail("response_timeout"),
+            );
+          }, behindSaveMillis);
+          void this.askUntilSettled(wireId);
+          return;
+        }
         const diagnostic = diagnosticObservation(pending);
         this.pending.delete(wireId);
-        if (pending.late || kind === "read") {
+        const remember = () =>
           this.expiredCalls.set(wireId, {
             method,
             callerId: pending.callerId,
             operationId: pending.operationId,
             late: pending.late,
           });
+        if (pending.late || kind === "read") {
+          remember();
           pending.reject(
             pending.late
               ? new ReadExpiredError()
               : new BridgeError("unknown", "response_timeout"),
           );
-          this.askWhetherAlive();
+          void this.askWhetherAlive();
           return;
         }
         if (diagnostic) {
@@ -593,7 +617,9 @@ export class Client {
           kind === "question" &&
           [...this.pending.values()].some((item) => item.kind === "final")
         ) {
-          // That call may hold Go's reader. Its own expiry decides.
+          // That call may hold Go's reader. Its own expiry decides, and this
+          // answer comes after its own.
+          remember();
           pending.reject(new BridgeError("unknown", "response_timeout"));
           return;
         }
@@ -673,18 +699,49 @@ export class Client {
       }
     });
   }
+  /**
+   * Until the returned release no effect waits past its own limit: for a Quit, an
+   * update or an owner's Stop that waits behind it. One that already does is lost
+   * at once, and the client with it.
+   */
+  hurry(): () => void {
+    this.hurried += 1;
+    if ([...this.pending.values()].some((item) => item.overdue))
+      this.fail("response_timeout");
+    let held = true;
+    return () => {
+      if (held) this.hurried -= 1;
+      held = false;
+    };
+  }
   // A call that expired met a slow engine or a silent one. One bounded question
   // at a time tells which: any answer keeps the client. None ends it, unless a
-  // final call is still within its time.
-  private askWhetherAlive(): void {
-    if (this.asking) return;
-    this.asking = true;
-    const answered = (): void => {
-      this.asking = false;
+  // final call is still within its time. One that is still out was sent after any
+  // final call that expires meanwhile, since that one has waited longer than a
+  // question may. Says whether there was an answer.
+  private askWhetherAlive(): Promise<boolean> {
+    const settled = (answered: boolean): boolean => {
+      this.asking = undefined;
+      return answered;
     };
-    void this.send("core.status", {}, randomUUID(), behindSaveMillis, {
-      kind: "question",
-    }).then(answered, answered);
+    return (this.asking ??= this.send(
+      "core.status",
+      {},
+      randomUUID(),
+      behindSaveMillis,
+      { kind: "question" },
+    ).then(
+      () => settled(true),
+      (error: BridgeError) => settled(error.code !== "response_timeout"),
+    ));
+  }
+  // An answer that leaves the effect before it open is the end. The question may
+  // be one that was out already and ends sooner than the time of this effect:
+  // then another one is asked, and that time, its own timer, is the end.
+  private async askUntilSettled(wireId: string): Promise<void> {
+    while (this.pending.has(wireId))
+      if (await this.askWhetherAlive())
+        if (this.pending.has(wireId)) this.fail("response_timeout");
   }
   private receive(value: unknown): void {
     if (this.stopped) return;

@@ -20,9 +20,10 @@ const failureCodes = new Set([
   "TASK_UNAVAILABLE",
   "TASK_REQUEST_CANCELLED",
   "TASK_OBSERVATION_UNKNOWN",
-  // What Go answers around the read: a summary-only phase, a fence it cannot
-  // read or give up, and a Stop.
+  // What Go answers around the read: a summary-only phase, an update's drain, a
+  // fence it cannot read or give up, and a Stop.
   "COMPUTER_SUMMARY_PHASE_ACTIVE",
+  "COMPUTER_UPDATE_DRAIN_ACTIVE",
   "COMPUTER_EXECUTION_FENCE_UNREADABLE",
   "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
   "COMPUTER_MCP_STOPPING",
@@ -94,7 +95,7 @@ export class SelectedCodexReadBridge {
     const out = await this.client.request(
       selectedCodexReadMethod,
       body as Json,
-      { id, timeoutMs: 21000 },
+      { id },
     );
     if (
       !validate("Outcome", out) ||

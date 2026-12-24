@@ -41,7 +41,8 @@ func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) re
 	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
 }
 
-func (m *memory) Fence() {}
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
 
 // records is the adapter over the owner of one document of the recorded rows.
 func records(t *testing.T, name string) (Records, *memory) {

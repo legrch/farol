@@ -266,28 +266,78 @@ no-replay and sticky uncertainty are the closed owners'. Offline recover
 (`relaunch: false`, which has no production caller), a closed predecessor and a
 request without an install location refuse before any IO.
 
+A relaunch request that ends after the ACK with no launch asked for gets its app
+back where the helper knows from its own calls which build the slot holds. An
+attempt that asked for neither an exchange nor a launch (a journal write on a
+full disk, a `ps` that timed out, a preflight that changed its mind), or only for
+an exchange that was certainly refused, such as `exchange_unsupported`, opens the
+installed app once: the source of an apply with the hint phase
+`rollback_completed`, the target of a rollback with `completed`. An attempt that
+could not write a journal phase after a swap opens the slot's build once as well,
+when every exchange it asked for returned success: the target after an apply's
+exchange (`completed`, after its executable signatures are checked), the source
+after a compensated apply or a rollback's exchange (`rollback_completed`). A
+write that was attempted and failed leaves the runtime unable to do anything
+further; where only a check before the write failed, the compensation may still
+run. Either way startup settles by the installed content, whatever phase the
+journal kept. A phase counts
+as not written whatever stopped the write, a custody check that failed inside it
+too; custody is checked again before the open.
+
+Each of these opens happens only on certainty: the wait saw the process gone, or
+signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
+asked about until 180 s before the original bound, which leaves room for the
+lease, the digest and the open); the promotion lease and the Quit observation
+succeed; a custody check passes right before the open; and the slot's tree digest
+is the expected build's. None reads or writes the journal, so startup settles the
+operation as after any interrupted helper, and the terminal outcome is unchanged.
+Nothing is opened after a frame that could not be sent, a failed Quit, a custody
+check that fails right after the exit or right before the open, a panic while
+waiting for the exit, a recover request, a launch that was asked for, an exchange
+that did not say whether it happened, a tree that differed or could not be
+verified since the last swap that returned success (a target that did not match
+and stayed in the slot is not opened; once a compensation swaps it back, the
+restored source is judged by its own verification), or any other failure after a
+swap that left no launch behind. A panic inside the
+execution before an exchange, or a custody check that fails during it, does not
+stop the reopening by itself: custody and the digest are checked again before the
+open.
+
+Which launches are `/usr/bin/open -n`. The LaunchServices root of the desktop
+still runs while the helper does, from the bundle in the slot or the one swapped
+out of it, because it waits for this helper; without `-n` `open` may count it as
+the running app, only activate it, drop the arguments and return zero. Every
+launch that gives a build back passes `-n`: the reopenings above, and the launch
+of the restored source after a compensated apply, a rollback or a recovery that
+settled `rolled_back`. The ordinary
+first launch of a verified target does not. A second start of the root from the
+same slot neither refuses nor hands over: it holds no lock and starts its own
+Electron, and Electron's single-instance lock and the promotion lease keep a
+second app out.
+
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
 identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `recovery.Policies` adapts `recovery.ObserveCaptured`
 and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper attaches it
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
-helper still refuses recover. A recovery relaunches only when it settled `verified`
-(then it follows the relaunch contract below, with the hint action `recover` and phase
-`completed`); `cancelled` and `rolled_back` outcomes exit 0 and never launch. A live
+helper still refuses recover. A recovery relaunches when it settled `verified` or `rolled_back`
+(for `verified` it follows the relaunch contract below, with the hint action `recover` and phase
+`completed`). A `cancelled` outcome never launches; a `rolled_back` one launches
+the restored source with `-n`, as a compensated apply does. A live
 rollback gets no post-Quit reconcile: its preflight phase set plus `Readiness.Recheck`
 matches Python.
 
 Relaunch follows `update_helper.py` run() (1382-1403) through the existing
-`Milestone.Execute`: only a verified apply or recovery launches. After `verified` it verifies the
+`Milestone.Execute`. After `verified` it verifies the
 permanent installed slot, journals `launch_requested`, measures
 this helper process, builds the hint with phase `completed` and this helper's own pid
 and start, and opens the image once with `/usr/bin/open`, following the Sparkle and
 Squirrel.Mac model the owner chose (`relaunch-image-verification.md`). A zero exit
 journals `completed`; a clean nonzero launch is `launch_failed` (exit 70, phase
 `launch_requested`). The helper's open result does not prove a new GUI primary;
-native installed acceptance must observe it. A rollback that asks for relaunch
-settles `rolled_back` and never launches, exactly as Python (the desktop's Roll back
-button sends it). The live helper alone supplies the launch capabilities
+native installed acceptance must observe it. A relaunch request that settles
+`rolled_back` journals `rollback_launch_requested`, opens the restored source in
+the permanent slot and journals `rollback_completed`. The live helper alone supplies the launch capabilities
 (`RelaunchArguments` from the bound protocol, `MeasureSelf` over the native probe and
 the process-wait policy, joined before return); the closed helper supplies none and
 still refuses relaunch. A timeout or other unknown outcome of `open` keeps the
@@ -310,7 +360,14 @@ tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/u
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
-run. The former private capture witness no longer covers this path.
+run. The former private capture witness no longer covers this path. Also not
+covered: that an `open -n` of a reopening or a restore starts a new process with
+the hint while the root of the same bundle runs. The case is in the opt-in
+`TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
+Not covered either: that the opened app starts on a disk that is really full. It
+probably does not: the copy of its image into `installed-execution/.capture-*`
+fails, `DESKTOP_STARTUP_FAILED` has no notice, and the partial `.capture-*`
+stays.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then

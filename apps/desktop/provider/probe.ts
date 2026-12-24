@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
@@ -8,9 +8,12 @@ import {
   inspectCodexHostContract,
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  CODEX_VERSION_OUTPUT,
+  inspectCodexMessageHostContract,
   type CodexHostContract,
   type CodexHandoffHostContract,
   type CodexFollowupSchemaWitness,
+  type CodexMessageSchemaWitness,
 } from "./contract";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
@@ -23,6 +26,8 @@ const MAX_EXECUTABLE_BYTES = 512 * 1_024 * 1_024;
 const VERSION_TIMEOUT_MS = 5_000;
 const SCHEMA_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_BYTES = 256 * 1_024;
+// How long a probe that was asked to end has before it is killed.
+const END_GRACE_MS = 1_000;
 const SAFE_PATH = [
   "/opt/homebrew/bin",
   "/usr/local/bin",
@@ -74,12 +79,29 @@ export type CodexHostProbe = CodexHostContract &
       handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
       followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
     }>;
+    // Null leaves create and follow-up of a handed off task unproven. It is held
+    // in memory only: no saved form has a place for it.
+    handoffMessage: CodexMessageSchemaWitness | null;
   }>;
 
 type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
 
 function probeError(code: string): never {
   throw new Error(code);
+}
+
+// The one message every caller reads, with the baseline check that refused and
+// the version it refused: the support row and the owner's sentence need both.
+function incompatible(error: unknown, versionOutput: string): never {
+  const code = error instanceof Error ? error.message : "";
+  throw Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+    refused: {
+      code: /^CODEX_HOST_[A-Z_]+$/u.test(code)
+        ? code
+        : "CODEX_HOST_INCOMPATIBLE",
+      version: CODEX_VERSION_OUTPUT.exec(versionOutput)?.[1] ?? null,
+    },
+  });
 }
 
 function permittedOwner(uid: number): boolean {
@@ -174,24 +196,67 @@ async function prepareScratchRoot(root: string): Promise<void> {
   }
 }
 
+// A probe past its time or past its output is ended with everything it started:
+// the npm entry of Codex is a wrapper around the native program, and ending the
+// wrapper alone leaves that program running. The probe runs in a group of its
+// own, which is asked to end and then, what has not, is killed.
 const runCodexProbe: CodexProbeRunner = async (command) =>
   new Promise((resolve, reject) => {
-    execFile(
-      command.executablePath,
-      [...command.arguments],
-      {
-        cwd: command.cwd,
-        env: { ...command.environment },
-        encoding: "utf8",
-        maxBuffer: command.maxBufferBytes,
-        timeout: command.timeoutMs,
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        if (error) reject(error);
-        else resolve({ stdout, stderr });
-      },
-    );
+    const child = spawn(command.executablePath, [...command.arguments], {
+      cwd: command.cwd,
+      env: { ...command.environment },
+      detached: true,
+      windowsHide: true,
+    });
+    const output: Buffer[] = [];
+    const errors: Buffer[] = [];
+    let ending = false;
+    const signal = (name: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, name);
+      } catch {
+        // Nothing of the group is left.
+      }
+    };
+    const end = () => {
+      if (ending) return;
+      ending = true;
+      clearTimeout(limit);
+      signal("SIGTERM");
+      setTimeout(() => {
+        signal("SIGKILL");
+        // What left the group may still hold the pipes.
+        child.stdout.destroy();
+        child.stderr.destroy();
+        reject(new Error("CODEX_HOST_PROBE_FAILED"));
+      }, END_GRACE_MS);
+    };
+    const limit = setTimeout(end, command.timeoutMs);
+    const collect = (into: Buffer[]) => {
+      let bytes = 0;
+      return (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > command.maxBufferBytes) end();
+        else into.push(chunk);
+      };
+    };
+    child.stdout.on("data", collect(output));
+    child.stderr.on("data", collect(errors));
+    child.once("error", (error) => {
+      clearTimeout(limit);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      if (ending) return;
+      clearTimeout(limit);
+      if (code !== 0) reject(new Error("CODEX_HOST_PROBE_FAILED"));
+      else
+        resolve({
+          stdout: Buffer.concat(output).toString("utf8"),
+          stderr: Buffer.concat(errors).toString("utf8"),
+        });
+    });
   });
 
 async function inspectTaskSource<T>(
@@ -285,8 +350,8 @@ export async function probeCodexHost(
     let contract: CodexHostContract;
     try {
       contract = await inspectCodexHostContract(schemaRoot, versionOutput);
-    } catch {
-      probeError("CODEX_HOST_INCOMPATIBLE");
+    } catch (error) {
+      incompatible(error, versionOutput);
     }
     const binding: TaskSourceBinding = {
       executablePath: pinned.canonicalPath,
@@ -299,6 +364,10 @@ export async function probeCodexHost(
     let followup = await inspectTaskSource(binding, () =>
       inspectCodexFollowupHostContract(schemaRoot, versionOutput),
     );
+    let handoffMessage = await inspectCodexMessageHostContract(
+      schemaRoot,
+      versionOutput,
+    ).catch(() => null);
     // All parsers consume this one generated directory before cleanup. Retain
     // the original base result even when additional evidence is unsupported.
     // A second source read/hash is not another executable/schema invocation.
@@ -342,11 +411,17 @@ export async function probeCodexHost(
       };
       followup = { ...handoff };
     }
+    if (
+      handoff.status !== "supported" ||
+      handoffMessage?.baseSchemaSha256 !== handoff.contract.schemaSha256
+    )
+      handoffMessage = null;
     return {
       executablePath: pinned.canonicalPath,
       executableSha256: pinned.sha256,
       ...contract,
       taskSource: { handoff, followup },
+      handoffMessage,
     };
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);

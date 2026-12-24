@@ -7,9 +7,15 @@ import (
 	"errors"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	release "github.com/legrch/farol/modules/release/domain"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -100,6 +106,9 @@ func TestLaunchArgumentsMustNameTheVerifiedImage(t *testing.T) {
 				t.Fatalf("launchBound = %v, want %v", got, tc.want)
 			}
 		})
+	}
+	if launchBound(release.HelperRequest{Home: "/Users/owner"}, false, []string{"/usr/bin/open", "-n", "-a", "/Users/owner/Applications/Farol.app", "--args", hint}) {
+		t.Fatal("an ordinary relaunch asked for a second instance")
 	}
 	if launchBound(request, false, []string{"/usr/bin/open", "-a"}) {
 		t.Fatal("short argument list accepted")
@@ -233,6 +242,91 @@ func TestNativeMilestoneRelaunchEndToEnd(t *testing.T) {
 				t.Fatal("the launched process was not left running")
 			}
 			lifecycleRequireTree(t, f.app, f.target)
+		})
+	}
+}
+
+// An abandoned helper opens the app it left installed. The fixture is a
+// disposable slot and the launch is recorded, never run.
+func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
+	for _, c := range []struct {
+		name, action, phase string
+		shared              bool
+		changed             bool
+		// fresh is the target an apply put in the slot; unsigned fails its
+		// executable signatures.
+		fresh, unsigned bool
+	}{
+		{name: "apply", action: "apply", phase: "rollback_completed"},
+		{name: "rollback", action: "rollback", phase: "completed"},
+		{name: "changed app", action: "apply", changed: true},
+		{name: "changed target", action: "rollback", changed: true},
+		{name: "the target just installed", action: "apply", phase: "completed", fresh: true},
+		{name: "the target just installed, badly signed", action: "apply", fresh: true, unsigned: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newCompositionFixture(t)
+			app := filepath.Join(f.config.Files.Applications.Name(), "Farol.app")
+			writeLifecycleVector(t, app, "oracle.xml", "")
+			installed := release.HelperBuild{Digest: treeDigest(t, app), Version: "1.2.3-preview.4", BuildID: strings.Repeat("a", 64)}
+			request := f.config.Request
+			request.Schema, request.Action, request.Home = "farol.installed-update/1", c.action, f.root
+			other := request.Target
+			if c.action == "apply" && !c.fresh {
+				request.Source, request.Target = installed, other
+			} else {
+				request.Target = installed
+			}
+			request.Drain = release.HelperDrain{Status: "reconciled", AcceptedSource: request.Source.BuildID, AcceptedTarget: request.Target.BuildID}
+			request.PID, request.ProcessStart, request.WaitSeconds, request.Relaunch = 123, "symbolic-process-start", 30, true
+			f.owner.request, f.config.Request = request, request
+			bound, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocol.JSONCodec{}}.Bind(context.Background(), requestWire(t, request))
+			must(t, err)
+			if c.changed {
+				must(t, os.WriteFile(filepath.Join(app, "Contents/Resources/app/added"), []byte("x"), 0600))
+			}
+			var opened [][]string
+			var signed []string
+			f.config.verifyExecutables = func(_ context.Context, _ time.Time, slot string) error {
+				signed = append(signed, slot)
+				if c.unsigned {
+					return errors.New("bad signature")
+				}
+				return nil
+			}
+			self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}
+			f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return self, nil }
+			f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
+				return bound.BuildRelaunchArguments(ctx, "completed", self)
+			}
+			f.config.open = func(ctx context.Context, _ time.Time, arguments []string, fence func(context.Context) error) error {
+				opened = append(opened, arguments)
+				return fence(ctx)
+			}
+			err = reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
+			if c.fresh && len(signed) != 1 || !c.fresh && len(signed) != 0 {
+				t.Fatal("executable signatures", signed)
+			}
+			if c.changed || c.unsigned {
+				if err == nil || len(opened) != 0 {
+					t.Fatal("an unverified app was opened", err, opened)
+				}
+				return
+			}
+			if err != nil || len(opened) != 1 {
+				t.Fatal(err, opened)
+			}
+			hint := opened[0][len(opened[0])-1]
+			// -n: the launcher waiting for this helper runs from this same bundle.
+			if opened[0][1] != "-n" || opened[0][3] != f.root+"/Applications/Farol.app" || !strings.Contains(hint, `"phase":"`+c.phase+`"`) {
+				t.Fatal(opened)
+			}
+			if c.action == "apply" && !strings.Contains(hint, `"buildId":"`+installed.BuildID+`"`) {
+				t.Fatal("the hint does not name the opened build", hint)
+			}
+			if _, err := os.Stat(filepath.Join(f.path, "journal.json")); !os.IsNotExist(err) {
+				t.Fatal("a journal was written", err)
+			}
 		})
 	}
 }

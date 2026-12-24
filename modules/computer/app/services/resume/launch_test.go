@@ -44,6 +44,16 @@ func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
 	}
 }
 
+// The core that takes the place of a lost one resumes, although that run did
+// not end cleanly.
+func TestTheSuccessorOfALostCoreResumes(t *testing.T) {
+	w := compose(t, ready())
+	if got := w.launch(func(c *LaunchCommand) { c.PreviousRunClean, c.Successor = false, true }); got != Started {
+		t.Fatal(got)
+	}
+	w.expect("start")
+}
+
 func TestAWriteBesideTheCheckWinsOverTheResume(t *testing.T) {
 	for name, write := range map[string]func(*document.Object) *document.Object{
 		"a second write": revised,
@@ -105,7 +115,7 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 		want   Outcome
 		events string
 	}{
-		"an unknown check":   {checks(capability.RecordUnknown, ""), Unknown, "verify:other"},
+		"an unknown check":   {checks(capability.RecordUnknown, ""), Unknown, "verify:other reread"},
 		"an unknown start":   {starts(capability.RecordUnknown), Unknown, "verify:other verify:written start"},
 		"a refused start":    {starts(capability.RecordRefused), StartRefused, "verify:other verify:written start"},
 		"a recorded refusal": {checks(capability.RecordDone, "WORKSPACE_DENIED"), VerificationRefused, "verify:other"},

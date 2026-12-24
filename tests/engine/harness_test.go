@@ -335,6 +335,15 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 // start launches serve and completes the handshake.
 func (fx *fixture) start(t *testing.T) *engine {
 	t.Helper()
+	e := fx.launch(t)
+	e.hello(t)
+	return e
+}
+
+// launch starts serve and asks it nothing yet: a start that waits for the
+// engine before it answers only once that one is gone.
+func (fx *fixture) launch(t *testing.T) *engine {
+	t.Helper()
 	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
@@ -367,10 +376,23 @@ func (fx *fixture) start(t *testing.T) *engine {
 			e.end(t)
 		}
 	})
-	hello := e.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}, "")
+	return e
+}
+
+func greeting() wire.Handshake {
+	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
+}
+
+// hello completes the handshake of a launched engine.
+func (e *engine) hello(t *testing.T) {
+	t.Helper()
+	e.greeted(t, e.ok("core.handshake", greeting(), ""))
+}
+
+func (e *engine) greeted(t *testing.T, hello wire.Outcome) {
+	t.Helper()
 	e.context = &hello.Context
 	e.identity = data[wire.Identity](t, "Identity", hello)
-	return e
 }
 
 // stop is the desktop's graceful Quit: the retirement of this run and its

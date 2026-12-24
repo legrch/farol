@@ -343,6 +343,11 @@ func testGuardianActor(t *testing.T, role string) {
 	}
 }
 
+// token is the ps start of a process as read in the zone at offset from UTC.
+func token(p identity, offset int) string {
+	return p.born().In(time.FixedZone("", offset)).Format("Mon Jan _2 15:04:05 2006")
+}
+
 // framed is the record the desktop would write for a binding.
 func framed(b client.DesktopLifetimeBinding) frameBinding {
 	return frameBinding{Schema: b.Schema, OperationID: b.OperationID, Action: b.Action, Location: b.Location,
@@ -363,7 +368,7 @@ func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, client.DesktopLife
 	return desktop, client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
 		Source:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("b", 64), Digest: strings.Repeat("c", 64), Version: "0.5.2"},
 		Target:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("d", 64), Digest: strings.Repeat("e", 64), Version: "0.5.3"},
-		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: desktop.start()}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: h.start()}, Deadline: time.Now().Add(time.Second).UnixMilli()}
+		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: token(desktop, 0)}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: token(h, 0)}, Deadline: time.Now().Add(time.Second).UnixMilli()}
 }
 
 func child(t *testing.T) *exec.Cmd {
@@ -472,6 +477,26 @@ func TestLifetimeNativeEnrollmentObservesOriginalTerminal(t *testing.T) {
 	}
 }
 
+// The desktop reads its tokens after a zone change; the launcher keeps the zone
+// it started in.
+func TestLifetimeNativeEnrollmentReadsTokensOfAnotherZone(t *testing.T) {
+	c := child(t)
+	desktop, b := nativeBinding(t, c)
+	h, err := snapshot(c.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := unix.Kqueue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(queue)
+	b.Predecessor.Start, b.Helper.Start = token(desktop, -4*3600), token(h, -4*3600)
+	if err := enroll(queue, desktop, b); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLifetimeNativeEnrollmentRefusesBirthAndPredecessorDrift(t *testing.T) {
 	c := child(t)
 	desktop, b := nativeBinding(t, c)
@@ -484,7 +509,7 @@ func TestLifetimeNativeEnrollmentRefusesBirthAndPredecessorDrift(t *testing.T) {
 	if enroll(queue, desktop, b) == nil {
 		t.Fatal("helper birth drift accepted")
 	}
-	b.Helper.Start, b.Predecessor.Start = desktop.start(), "wrong"
+	b.Helper.Start, b.Predecessor.Start = token(desktop, 0), "wrong"
 	if enroll(queue, desktop, b) == nil {
 		t.Fatal("predecessor drift accepted")
 	}

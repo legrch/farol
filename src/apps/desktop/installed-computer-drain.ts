@@ -103,8 +103,10 @@ export async function drainInstalledComputer(
     path.join(input.root, "codex-task-journal"),
   );
   const mutations = new PrivateWorkspaceMutationStore({ root: input.root });
+  const hosts = input.settings.nativeHosts;
   return drainInstalledComputerWork({
-    routeConfigured: input.settings.nativeHosts.taskRoute !== null,
+    // A route set aside by an earlier host generation reads no task back.
+    routeConfigured: hosts.taskRoute?.hostGeneration === hosts.generation,
     taskReaderAvailable: input.deadlineAt === undefined,
     exclusive: (work) => input.drained(work),
     desktopWorkSettled: input.desktopWorkSettled,

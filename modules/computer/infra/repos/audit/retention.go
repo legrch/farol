@@ -67,21 +67,22 @@ func (r *Repository) settled(side string, known fs.FileInfo) bool {
 // and keeps the side file equal to it. found is the segment as this pass just
 // saw it: while it and its side file are as they were left, neither is opened.
 // Every call of a tool appends, and every append prunes, so a long log must not
-// cost a reading of it each time.
-func (r *Repository) index(name string, found fs.FileInfo) (audit.Retained, error) {
+// cost a reading of it each time. unwritten is why the side file could not be:
+// the index is good without it.
+func (r *Repository) index(name string, found fs.FileInfo) (kept audit.Retained, unwritten, err error) {
 	side := name + ".index.json"
-	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && ownPrivate(found) && r.settled(side, known.side) {
-		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil
+	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && r.settled(side, known.side) {
+		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil, nil
 	}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
-		return audit.Retained{}, err
+		return audit.Retained{}, nil, err
 	}
 	defer file.Close()
-	kept := audit.Retained{Name: name, Size: info.Size()}
+	kept = audit.Retained{Name: name, Size: info.Size()}
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
 		// Too large to be read: only its bytes are known.
-		return kept, nil
+		return kept, nil, nil
 	}
 	known, ok := r.indexes[name]
 	if !ok || known.stamp != stampOf(info) {
@@ -89,7 +90,7 @@ func (r *Repository) index(name string, found fs.FileInfo) (audit.Retained, erro
 		if err != nil {
 			// It may read well another time, so it is not ordered as holding
 			// nothing: this pass deletes nothing.
-			return audit.Retained{}, err
+			return audit.Retained{}, nil, err
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {
@@ -108,16 +109,16 @@ func (r *Repository) index(name string, found fs.FileInfo) (audit.Retained, erro
 		if bytes.Equal(held, serialized) {
 			known.side = sideInfo
 			r.indexes[name] = known
-			return kept, nil
+			return kept, nil, nil
 		}
 	}
 	if err := r.replace(side, serialized); err != nil {
-		return kept, err
+		return kept, err, nil
 	}
 	// Unseen, it is read again by the next pass.
 	known.side, _ = os.Lstat(r.path(side))
 	r.indexes[name] = known
-	return kept, nil
+	return kept, nil, nil
 }
 
 func (r *Repository) remove(name string) error {
@@ -140,18 +141,27 @@ func (r *Repository) Prune() error {
 	}
 	slices.Reverse(names)
 	var segments []audit.Retained
+	// A full disk refuses a side file, and only deleting frees it.
+	var unwritten []error
 	for _, name := range names {
 		if !audit.Segment(name) {
 			continue
 		}
+		// Not private: readers count it, and it stays. Its mode may not even
+		// let it be opened.
 		found, err := os.Lstat(r.path(name))
-		if err != nil || !owned(found) {
+		if err != nil || !ownPrivate(found) {
 			continue
 		}
-		segment, err := r.index(name, found)
+		segment, side, err := r.index(name, found)
+		if errors.Is(err, errFile) {
+			// It stopped being private since.
+			continue
+		}
 		if err != nil {
 			return err
 		}
+		unwritten = append(unwritten, side)
 		segments = append(segments, segment)
 	}
 	audit.Order(segments)
@@ -183,5 +193,5 @@ func (r *Repository) Prune() error {
 			}
 		}
 	}
-	return nil
+	return errors.Join(unwritten...)
 }

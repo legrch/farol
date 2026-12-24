@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/admission"
@@ -41,6 +42,7 @@ const workspace = "00000000-0000-4000-8000-000000000002"
 // of the folder.
 type around struct {
 	owner                   *app.Service
+	file                    *memory
 	root                    string
 	facts                   capability.ResumeFacts
 	running, agent, pending bool
@@ -152,7 +154,7 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 	if added.Status != capability.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
-	a := &around{owner: owner, root: root, measured: measured, revision: added.Document.Count("revision"),
+	a := &around{owner: owner, file: file, root: root, measured: measured, revision: added.Document.Count("revision"),
 		slot: &admission.Slot{}}
 	folders, admit := foldersOver(a)
 	return folders, a, admit
@@ -389,49 +391,164 @@ func (idle) State() capability.ResumeState { return capability.ResumeState{} }
 func (idle) Held() bool                    { return false }
 func (idle) Hold() (func(), bool)          { return func() {}, true }
 
+// manual is a timer the test fires.
+type manual struct{ fire chan time.Time }
+
+func (m manual) Timer(time.Duration) (<-chan time.Time, func() bool) {
+	return m.fire, func() bool { return true }
+}
+
+func (manual) Ticker(time.Duration) (<-chan time.Time, func()) { panic("the resume takes no ticker") }
+
 // A renewal of the approval written by the check's own read and not read back
-// reaches the resume as unknown: the check is not sent again and no evidence is
-// recorded or withdrawn.
+// reaches the resume as unknown. The file is read again: as it was, nothing was
+// recorded, so Farol looks again after its delay. Where the file cannot be read
+// the check is not sent again. Neither records or withdraws evidence by itself.
 func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
-	ctx := context.Background()
-	folders, a, _ := checking(t)
-	records := folder.Records{Settings: a.owner}
-	if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
-		t.Fatal(marked.Status, marked.Code)
+	for name, readable := range map[string]bool{"a readable file": true, "a file that cannot be read": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			folders, a, _ := checking(t)
+			records := folder.Records{Settings: a.owner}
+			if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+				t.Fatal(marked.Status, marked.Code)
+			}
+			state, err := settings.Read(a.Current(ctx))
+			if err != nil {
+				t.Fatal(err)
+			}
+			published, store := expiring(t, a, state.Computer.Generation)
+			folders.Folders = folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
+				Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout})
+			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
+			resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
+			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+			before := a.Current(ctx).Count("revision")
+			a.file.broken = !readable
+			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+				PreviousRunClean: true, Settled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := resumeapp.CheckFailed
+			if !readable {
+				want = resumeapp.Unknown
+			}
+			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != capability.RecordUnknown || store.written != 1 {
+				t.Fatal(launched.Outcome, check.answers, store.written)
+			}
+			idled := func() {
+				t.Helper()
+				if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// No command sends it again.
+			for range 2 {
+				if _, err := resume.Answered(ctx, resumeapp.AnsweredCommand{}); err != nil {
+					t.Fatal(err)
+				}
+				idled()
+			}
+			if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
+				t.Fatal(check.answers, a.Current(ctx).Count("revision"), before)
+			}
+			if !readable {
+				return
+			}
+			select {
+			case timer.fire <- time.Now():
+			case <-time.After(10 * time.Second):
+				t.Fatal("no look is waited for")
+			}
+			idled()
+			// The publication owner stays unknown after such a readback, so the
+			// second attempt is unknown too: that ends the attempts.
+			if len(check.answers) != 2 || check.answers[1].Status != capability.RecordUnknown {
+				t.Fatal(check.answers)
+			}
+			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
+			if err != nil || seen.Check != connector.FailedFolder {
+				t.Fatal(seen, err)
+			}
+			select {
+			case timer.fire <- time.Now():
+				t.Fatal("a third look is waited for")
+			case <-time.After(20 * time.Millisecond):
+			}
+		})
 	}
-	state, err := settings.Read(a.Current(ctx))
-	if err != nil {
-		t.Fatal(err)
+}
+
+// An inspection that did not reach its end records nothing, and the file says
+// so: the next look makes the check, which settles the mark. A second one that
+// does not end either withdraws nothing and is the last.
+func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
+	for name, losses := range map[string]int{"once": 1, "twice": 2} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			sound, a, _ := checking(t)
+			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != capability.RecordDone || !a.verified(t) {
+				t.Fatal(answer)
+			}
+			records := folder.Records{Settings: a.owner}
+			if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone || !a.verified(t) {
+				t.Fatal(marked.Status, marked.Code)
+			}
+			left := losses
+			folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+				deps.Browser = losing{browser{a: a}, &left}
+			})
+			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
+			resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
+			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+				PreviousRunClean: true, Settled: true})
+			if err != nil || launched.Outcome != resumeapp.CheckFailed || !a.verified(t) {
+				t.Fatal(launched, err)
+			}
+			select {
+			case timer.fire <- time.Now():
+			case <-time.After(10 * time.Second):
+				t.Fatal("no look is waited for")
+			}
+			if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+				t.Fatal(err)
+			}
+			marked := a.Current(ctx).Flag("setup.computer.outcomeUnknown")
+			if len(check.answers) != 2 || !a.verified(t) || marked != (losses == 2) {
+				t.Fatal(check.answers, a.verified(t), marked)
+			}
+			if losses == 1 {
+				return
+			}
+			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
+			if err != nil || seen.Check != connector.FailedFolder {
+				t.Fatal(seen, err)
+			}
+			select {
+			case timer.fire <- time.Now():
+				t.Fatal("a third look is waited for")
+			case <-time.After(20 * time.Millisecond):
+			}
+		})
 	}
-	published, store := expiring(t, a, state.Computer.Generation)
-	folders.Folders = folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
-		Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout})
-	check := &counted{ResumeFolders: folders}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
-		Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
-		BuildID: strings.Repeat("a", 64)})
-	t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
-	before := a.Current(ctx).Count("revision")
-	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
-		PreviousRunClean: true, Settled: true})
-	if err != nil {
-		t.Fatal(err)
+}
+
+// losing is a browser whose next inspections do not reach their end.
+type losing struct {
+	browser
+	left *int
+}
+
+func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
+	if *l.left > 0 {
+		*l.left--
+		return nil, &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}
 	}
-	if launched.Outcome != resumeapp.Unknown || len(check.answers) != 1 || check.answers[0].Status != capability.RecordUnknown || store.written != 1 {
-		t.Fatal(launched.Outcome, check.answers, store.written)
-	}
-	// A later look only reads.
-	for range 2 {
-		if _, err := resume.Answered(ctx, resumeapp.AnsweredCommand{}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
-		t.Fatal(check.answers, a.Current(ctx).Count("revision"), before)
-	}
+	return l.browser.Inspect(ctx, scope)
 }
 
 // unchecked is the folders' owner whose check reads nothing in time.

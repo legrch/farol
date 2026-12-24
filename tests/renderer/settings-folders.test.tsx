@@ -108,6 +108,10 @@ describe("Setup Folders page", () => {
     expect(result.querySelector("span")?.className).toBe("setup-success");
     expect(texts(result, "button")).toEqual(["Re-check"]);
     expect(result.querySelector("button")?.className).toBe("text-button");
+    // Every row has this button: its name says which workspace it is.
+    expect(result.querySelector("button")?.getAttribute("aria-label")).toBe(
+      "Re-check project",
+    );
     expect(row.querySelector('[role="note"]')).toBeNull();
     expect(texts(row, "button")).toEqual(["Re-check", "Remove project"]);
     expect(h.button("+ Add workspace")!.className).toBe("subtle");
@@ -135,6 +139,9 @@ describe("Setup Folders page", () => {
       "Workspace access has not passed its check.",
     ]);
     expect(texts(result, "button")).toEqual(["Check access"]);
+    expect(result.querySelector("button")?.getAttribute("aria-label")).toBe(
+      "Check access to project",
+    );
     expect(result.textContent).not.toContain("✓ Works");
     expect(h.host.textContent).not.toContain("Re-check");
   });
@@ -447,6 +454,36 @@ describe("Setup Folders page", () => {
     },
   );
 
+  it.each(["a lost reply", "a facade that threw"])(
+    "frees every folder control once a second Stop is confirmed after %s",
+    async (loss) => {
+      const h = await folders();
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop" && loss === "a lost reply")
+          throw Error("scripted lost stop");
+        return { ok: true, snapshot: h.configuration() };
+      });
+      if (loss !== "a lost reply")
+        vi.spyOn(h.c, "configure").mockRejectedValueOnce(
+          Error("scripted lost receipt"),
+        );
+      const controls = () => [
+        h.button("Re-check") ?? h.button("Check access"),
+        h.button("Remove project"),
+        h.button("+ Add workspace"),
+      ];
+      await h.click("Re-check");
+      await vi.waitFor(() =>
+        expect(controls().map((b) => b!.disabled)).toEqual([true, true, true]),
+      );
+      h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+      await h.navigate("connection");
+      await h.click("Disconnect");
+      await h.navigate("folders");
+      expect(controls().map((b) => b!.disabled)).toEqual([false, false, false]);
+    },
+  );
+
   it("says that a stop was not confirmed", async () => {
     const value = quiet();
     value.setup.computer.outcomeUnknown = true;
@@ -503,6 +540,205 @@ describe("Setup Folders page", () => {
         expect(b.disabled).toBe(true);
     }
     expect(h.button("+ Add workspace")!.disabled).toBe(true);
+  });
+});
+
+describe("Setup Folders page after a folder check nobody confirmed", () => {
+  // A read cannot show a check that recorded nothing, and Go's read of a
+  // folder ends within its own bound: past it, nothing of the check can land.
+  it.each(["a lost reply", "an unconfirmed record"])(
+    "frees the controls by itself after %s, without asking again",
+    async (ending) => {
+      vi.useFakeTimers();
+      try {
+        const h = await folders(quiet());
+        h.reply(async (command) => {
+          if (command.kind !== "computer.verify-workspace")
+            return { ok: true, snapshot: h.configuration() };
+          if (ending === "a lost reply") throw Error("scripted lost reply");
+          return {
+            ok: false,
+            error: "SETTINGS_WRITE_FAILED",
+            snapshot: h.configuration(),
+          };
+        });
+        const add = () => h.button("+ Add workspace")!;
+        await act(async () =>
+          h.row("scratch").querySelector("button")!.click(),
+        );
+        expect(add().disabled).toBe(true);
+        await act(async () => vi.advanceTimersByTimeAsync(59_000));
+        expect(add().disabled).toBe(true);
+        await act(async () => vi.advanceTimersByTimeAsync(2_000));
+        expect(add().disabled).toBe(false);
+        expect(h.row("scratch").querySelector("button")!.disabled).toBe(false);
+        expect(h.host.textContent).toContain(
+          "The last folder check was not confirmed. Each folder shows what is saved; use Check access where it has not passed.",
+        );
+        expect(h.host.textContent).not.toContain("could not be confirmed");
+        expect(
+          h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
+        ).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
+describe("Setup Folders page after a release whose first read failed", () => {
+  // These are reads only: the check itself is never sent again.
+  it("reads again until the controls are free", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = await folders(quiet());
+      h.reply(async (command) => {
+        if (command.kind === "computer.verify-workspace")
+          throw Error("scripted lost reply");
+        return { ok: true, snapshot: h.configuration() };
+      });
+      const add = () => h.button("+ Add workspace")!;
+      await act(async () => h.row("scratch").querySelector("button")!.click());
+      vi.mocked(h.f.api.bootstrap).mockRejectedValueOnce(Error("no engine"));
+      await act(async () => vi.advanceTimersByTimeAsync(61_000));
+      expect(add().disabled).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(6_000));
+      expect(add().disabled).toBe(false);
+      expect(
+        h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Setup Folders page after a failed check of a connected Mac", () => {
+  it("says the connection is still stopped and offers Connect", async () => {
+    const h = await folders(readySettings());
+    const stopped = () => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = null;
+      settings.connectors.secureMcp.challenge = null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = h.configuration();
+    h.reply(async (command) => {
+      if (command.kind === "connector.stop") {
+        saved = stopped();
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    expect(h.host.textContent).not.toContain("still stopped");
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain(
+      "The connection to this Mac was stopped for the folder check and is still stopped.",
+    );
+    await h.click("Connect");
+    expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
+  });
+
+  // The page sends the owner to check again: the connection stays owed.
+  it.each(["passes", "fails"])(
+    "still offers Connect after a second check that %s",
+    async (second) => {
+      const h = await folders(readySettings());
+      let saved = h.configuration();
+      let checks = 0;
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop") {
+          const settings = structuredClone(saved.settings);
+          settings.revision += 1;
+          settings.connectors.secureMcp.runtime = null;
+          settings.connectors.secureMcp.challenge = null;
+          saved = { status: "ready" as const, settings };
+          return { ok: true, snapshot: saved };
+        }
+        if (command.kind !== "computer.verify-workspace")
+          return { ok: true, snapshot: saved };
+        checks += 1;
+        return checks === 1 || second === "fails"
+          ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+          : { ok: true, snapshot: saved };
+      });
+      const check = () => h.row("project").querySelector("button")!;
+      await act(async () => check().click());
+      expect(h.host.textContent).toContain("still stopped");
+      await act(async () => check().click());
+      expect(checks).toBe(2);
+      expect(h.host.textContent).toContain("still stopped");
+      await h.click("Connect");
+      expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
+    },
+  );
+
+  it("forgets the folder check once the connection is back", async () => {
+    const h = await folders(readySettings());
+    const connected = h.configuration();
+    const later = (runtime: boolean) => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = runtime
+        ? connected.settings.connectors.secureMcp.runtime
+        : null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = connected;
+    h.reply(async (command) => {
+      if (
+        command.kind === "connector.stop" ||
+        command.kind === "connector.start"
+      ) {
+        saved = later(command.kind === "connector.start");
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain("still stopped");
+    await h.click("Connect");
+    expect(h.host.textContent).not.toContain("still stopped");
+    // Stopped later, by the owner: not by any folder check.
+    saved = later(false);
+    await h.publish(saved.settings);
+    expect(h.host.textContent).not.toContain("still stopped");
+  });
+
+  it("forgets it when the connection returns while the page is closed", async () => {
+    const h = await folders(readySettings());
+    const connected = h.configuration();
+    const later = (runtime: boolean) => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = runtime
+        ? connected.settings.connectors.secureMcp.runtime
+        : null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = connected;
+    h.reply(async (command) => {
+      if (command.kind === "connector.stop") {
+        saved = later(false);
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain("still stopped");
+    // Connected and later disconnected on Connect this Mac.
+    await h.navigate("connection");
+    await h.publish(later(true).settings);
+    await h.publish(later(false).settings);
+    await h.navigate("folders");
+    expect(h.host.textContent).not.toContain("still stopped");
   });
 });
 
@@ -572,11 +808,11 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     return { h, workspaceId, delivered, allowed, acknowledge };
   }
 
-  it("fences everything until the result is delivered", async () => {
+  it("fences all but the Stop until the result is delivered, because the owner's Stop always goes to Go", async () => {
     const e = await unconfirmed("checking");
     expect(e.h.c.getSnapshot().workspaceEditDelivery).toBe(operationId);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("asks nothing once it is delivered, and nothing after a passed check", async () => {
@@ -624,13 +860,13 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     });
   });
 
-  it("keeps the fence over a lost acknowledgement", async () => {
+  it("keeps the fence over a lost acknowledgement, but not on the Stop, which always goes to Go", async () => {
     const e = await unconfirmed("checking");
     await e.acknowledge(true);
     await e.h.publish(e.delivered);
     expect(e.h.host.textContent).toContain(fenced);
     expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
-    expect(e.allowed("connector.stop")).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(true);
   });
 
   it("keeps the fence when the edit left the document unacknowledged", async () => {

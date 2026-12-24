@@ -126,3 +126,20 @@ jobs:
       - name: Show the failed source gate cases
         if: failure()
         run: node tooling/print-failed-scope.mjs _output/evidence/test-scopes
+
+  # Pull requests restore the Linux downloads from main's cache scope, and only
+  # a run of main saves there. This is main's one Linux run; `build` saves the
+  # Darwin downloads when main changed. It only fills a cache: a failure must not
+  # fail the run, or the next `decide` would build an unchanged main again.
+  warm:
+    if: github.repository == 'legrch/farol' && github.ref == 'refs/heads/main'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
