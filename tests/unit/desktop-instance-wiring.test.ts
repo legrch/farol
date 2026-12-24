@@ -138,7 +138,7 @@ describe("single-instance host wiring in main", () => {
         "utf8",
       ),
     ).toContain('prependListener("before-quit"');
-    expect(listen).toBeLessThan(main.indexOf("await admitStartup("));
+    expect(listen).toBeLessThan(main.indexOf("await admitBehindSplash({"));
     expect(everyStep().match(/listenForSecondInstance/g)).toHaveLength(1);
     expect(everyStep()).not.toContain('"second-instance"');
   });

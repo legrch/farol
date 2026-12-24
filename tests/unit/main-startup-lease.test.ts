@@ -85,7 +85,9 @@ async function fixture(
 describe("main startup update ordering", () => {
   it("wires main's real observer and startup callback through the fence", () => {
     const main = source.slice(source.indexOf("async function admitStartup("));
-    expect(source).toContain("await admitStartup(");
+    expect(source).toContain(
+      "admit: () => admitStartup(base, done, primaryInstanceLock),",
+    );
     expect(main).toMatch(
       /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*startup\.admit,\s*\)/,
     );
@@ -123,7 +125,7 @@ describe("main startup update ordering", () => {
         "quitOnLastWindow(",
         "await app.whenReady();",
         "presentLaunch({",
-        "await admitStartup(",
+        "await admitBehindSplash({",
         "armQuit(",
         "await openConfiguration(",
         "await startOwners(",

@@ -7,9 +7,8 @@ import { createConfigurationService } from "../configuration/service";
 import { createSequence } from "../host/sequence";
 import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
-import { presentLaunch } from "../shell/present";
+import { admitBehindSplash, presentLaunch } from "../shell/present";
 import { quitOnLastWindow } from "../window/listen";
-import { windowAllClosedAction } from "../window/policy";
 import { withInstalledStartupFence } from "../update/host";
 import { createUpdateRelaunchObserver } from "../update/relaunch";
 import type { DesktopBase } from "./base";
@@ -109,16 +108,11 @@ export async function startDesktop(
     },
     showStartupSplash: done.showStartupSplash,
   });
-  let admission: Admission;
-  try {
-    admission = await admitStartup(base, done, primaryInstanceLock);
-  } catch (error) {
-    // A refused admission shows its failure alone. Where closing the last window
-    // quits, the splash stays, so that no Quit begins under the failure.
-    if (windowAllClosedAction(process.platform) !== "quit")
-      done.closeStartupSplash();
-    throw error;
-  }
+  const admission = await admitBehindSplash({
+    platform: process.platform,
+    admit: () => admitStartup(base, done, primaryInstanceLock),
+    closeStartupSplash: done.closeStartupSplash,
+  });
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
