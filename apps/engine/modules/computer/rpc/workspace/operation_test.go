@@ -13,6 +13,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -23,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/netgex/interceptors/deadline"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -345,50 +348,199 @@ func typedCalls() []typedCall {
 	}
 }
 
-// A caller that leaves while an interceptor waits is refused as one that left
-// before the call: no lease is taken and no use case asked.
-func TestACallerThatLeftInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
+// inBubble runs a test on a clock that moves only while the test waits.
+func inBubble(test func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) { synctest.Test(t, test) }
+}
+
+// limited is the interceptor that gives a call limit, with after inside it.
+func limited(t *testing.T, limit time.Duration, after connect.ServerInterceptor) []connect.ServerInterceptor {
+	t.Helper()
+	bounded, err := deadline.New(deadline.Policy{Default: limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []connect.ServerInterceptor{bounded, after}
+}
+
+// around is an interceptor that does one thing with a call. next goes on with
+// the call under a context.
+func around(do func(ctx context.Context, next func(context.Context) error) error) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			return do(ctx, func(ctx context.Context) error { return next(ctx, spec, stream) })
+		}
+	}
+}
+
+// kept is the answer testdata has for a case of the method named outer.
+func kept(t *testing.T, outer, name string) recorded {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/" + strings.TrimPrefix(outer, "computer.workspace.") + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden map[string]recorded
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	answer, ok := golden[name]
+	if !ok {
+		t.Fatalf("%s has no record %q", outer, name)
+	}
+	return answer
+}
+
+// A call that ends in an interceptor, before its method got the request, is
+// refused as one whose caller left before it: no lease is taken and no use case
+// asked, whoever ended it.
+func TestACallThatEndedInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
 	calls := typedCalls()
 	if len(calls) != workspaceMethods().Len() {
 		t.Fatalf("%d calls of %d methods", len(calls), workspaceMethods().Len())
 	}
-	for _, call := range calls {
-		for _, where := range []string{"the caller's context", "the method's context"} {
-			t.Run(call.name+" in "+where, func(t *testing.T) {
+	for how, interceptors := range map[string]func(leave func()) []connect.ServerInterceptor{
+		"the caller leaves": func(leave func()) []connect.ServerInterceptor {
+			return []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
+				leave()
+				return next(ctx)
+			})}
+		},
+		"the caller leaves a queue": func(leave func()) []connect.ServerInterceptor {
+			return []connect.ServerInterceptor{around(func(context.Context, func(context.Context) error) error {
+				leave()
+				return errors.New("left the queue")
+			})}
+		},
+		"the limit of deadline ends": func(func()) []connect.ServerInterceptor {
+			return limited(t, time.Second, around(func(ctx context.Context, next func(context.Context) error) error {
+				<-ctx.Done()
+				return next(ctx)
+			}))
+		},
+		"another limit ends and the interceptor gives up": func(func()) []connect.ServerInterceptor {
+			return []connect.ServerInterceptor{around(func(ctx context.Context, _ func(context.Context) error) error {
+				own, end := context.WithTimeout(ctx, 0)
+				defer end()
+				return fmt.Errorf("the queue: %w", own.Err())
+			})}
+		},
+		"another limit ends and the interceptor goes on": func(func()) []connect.ServerInterceptor {
+			return []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
+				own, end := context.WithTimeout(ctx, 0)
+				defer end()
+				return next(own)
+			})}
+		},
+		"the interceptor cancels a context of its own": func(func()) []connect.ServerInterceptor {
+			return []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
+				own, end := context.WithCancel(ctx)
+				end()
+				return next(own)
+			})}
+		},
+	} {
+		for _, call := range calls {
+			t.Run(call.name+" when "+how, inBubble(func(t *testing.T) {
 				ctx, leave := context.WithCancel(context.Background())
 				defer leave()
-				entered, admissions := 0, 0
-				methods := opened(t, func(next connect.ServerFunc) connect.ServerFunc {
-					return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-						entered++
-						if where == "the method's context" {
-							own, end := context.WithCancel(ctx)
-							end()
-							return next(own, spec, stream)
-						}
-						leave()
-						return next(ctx, spec, stream)
-					}
-				})
-				use := &useCases{}
+				admissions, use := 0, &useCases{}
 				failing(errors.New("asked"))(use)
-				method := call.serve(methods)(func(context.Context) (*workspacect.Contract, error) {
+				method := call.serve(opened(t, interceptors(leave)...))(func(context.Context) (*workspacect.Contract, error) {
 					admissions++
 					return workspacect.New(use), nil
 				}, testPeer)
-				request := envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)}
-				out, err := method.Handle(ctx, request)
-				got := outcome(t, out, err)
-				if entered != 1 || admissions != 0 || use.calls != 0 {
-					t.Fatalf("%d entries, %d admissions, %d calls", entered, admissions, use.calls)
+				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+				if admissions != 0 || use.calls != 0 {
+					t.Errorf("%d admissions, %d calls", admissions, use.calls)
 				}
-				gone, cancel := context.WithCancel(context.Background())
-				cancel()
-				out, err = method.Handle(gone, request)
-				if want := outcome(t, out, err); got != want || got.Status != "refused" || got.Code != "WORKSPACE_REQUEST_CANCELLED" || entered != 1 {
-					t.Fatalf("got  %+v\nwant %+v", got, want)
+				if got, want := outcome(t, out, err), kept(t, call.name, "cancelled before"); got != want {
+					t.Errorf("got  %+v (%v)\nwant %+v", got, err, want)
 				}
-			})
+			}))
+		}
+	}
+}
+
+// Only the end of a call is told as the caller's leaving: an interceptor that
+// fails for a reason of its own leaves the outcome unknown.
+func TestAnInterceptorsOwnFailureIsNoDeparture(t *testing.T) {
+	broken := errors.New("broken")
+	for _, call := range typedCalls() {
+		method := call.serve(opened(t, around(func(context.Context, func(context.Context) error) error { return broken })))(
+			func(context.Context) (*workspacect.Contract, error) { panic("asked") }, testPeer)
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+		if outcome(t, out, err).Status != "unknown" || !errors.Is(err, broken) {
+			t.Errorf("%s: %+v, %v", call.name, out, err)
+		}
+	}
+}
+
+// Once the method has its request, the end of a call is answered by the rule of
+// the method and never as a departure: it may have acted.
+func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
+	unknown := recorded{Status: "unknown"}
+	for _, call := range typedCalls() {
+		if call.name != "computer.workspace.read" && call.name != "computer.workspace.list" {
+			continue
+		}
+		for name, test := range map[string]struct {
+			interceptors []connect.ServerInterceptor
+			atAdmission  bool // the call ends while the lease is taken
+			stays        bool // the caller does not leave
+			calls        int
+			code         string // of an unknown outcome
+			want         recorded
+		}{
+			"the use case is cancelled": {calls: 1, want: kept(t, call.name, "use case fails without a class")},
+			"the lease is cancelled":    {atAdmission: true, code: "computer_workspace_unknown", want: unknown},
+			"the interceptor no longer waits": {calls: 1, want: unknown, interceptors: []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
+				_ = next(ctx)
+				return ctx.Err()
+			})}},
+			"the limit of deadline ends": {calls: 1, stays: true, want: unknown, interceptors: limited(t, time.Second, around(func(ctx context.Context, next func(context.Context) error) error {
+				err := next(ctx)
+				<-ctx.Done()
+				return err
+			}))},
+		} {
+			t.Run(call.name+" when "+name, inBubble(func(t *testing.T) {
+				ctx, leave := context.WithCancel(context.Background())
+				defer leave()
+				entered := func() {
+					if !test.stays {
+						leave()
+					}
+				}
+				use := &useCases{entered: entered}
+				failing(context.Canceled)(use)
+				reads := &readUse{answer: func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+					entered()
+					return nil, context.Canceled
+				}}
+				admissions := 0
+				method := call.serve(opened(t, test.interceptors...))(func(ctx context.Context) (*workspacect.Contract, error) {
+					admissions++
+					if test.atAdmission {
+						leave()
+						return nil, ctx.Err()
+					}
+					if call.name == "computer.workspace.read" {
+						return workspacect.New(reads), nil
+					}
+					return workspacect.New(use), nil
+				}, testPeer)
+				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+				if admissions != 1 || use.calls+reads.calls != test.calls {
+					t.Errorf("%d admissions, %d calls", admissions, use.calls+reads.calls)
+				}
+				if got := outcome(t, out, err); got != test.want {
+					t.Errorf("got  %+v (%v)\nwant %+v", got, err, test.want)
+				}
+				if test.code != "" && (err == nil || !strings.Contains(err.Error(), test.code)) {
+					t.Errorf("error %v, want %s", err, test.code)
+				}
+			}))
 		}
 	}
 }
