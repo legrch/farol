@@ -1085,28 +1085,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/artifact-tree-digest/digest.ts",
-      "detail": "File with behavior has no co-located test: digest.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/caller-relay/protocol.ts",
       "detail": "File with behavior has no co-located test: protocol.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/connector-app-selection.ts",
-      "detail": "File with behavior has no co-located test: connector-app-selection.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/connector-setup-receipt.ts",
-      "detail": "File with behavior has no co-located test: connector-setup-receipt.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/setup-entry.ts",
-      "detail": "File with behavior has no co-located test: setup-entry.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import {
-  guidedSetupSelected,
-  initialSetupPresentation,
-} from "../../src/pkg/product-settings/setup-entry";
-import { startupEntry } from "../../apps/desktop/shell/entry";
+import { guidedSetupSelected, initialSetupPresentation } from "./setup-entry";
+import { startupEntry } from "../../../apps/desktop/shell/entry";
 
 describe("initial setup presentation", () => {
   it("opens unfinished DEV onboarding in the Connections sidebar", () => {
@@ -86,7 +83,7 @@ describe("persisted startup entry", () => {
               },
             };
       const text = fs.readFileSync(
-        new URL("../../apps/desktop/boot/present.ts", import.meta.url),
+        new URL("../../../apps/desktop/boot/present.ts", import.meta.url),
         "utf8",
       );
       // The presentation step hands the entry its saved settings and the whole
@@ -95,7 +92,7 @@ describe("persisted startup entry", () => {
       expect(text).toMatch(/settings: initialSettings,/u);
       expect(text).toMatch(/applyStartupEntry\(cells\.surface, entry\);/u);
       const assigner = fs.readFileSync(
-        new URL("../../apps/desktop/shell/entry.ts", import.meta.url),
+        new URL("../../../apps/desktop/shell/entry.ts", import.meta.url),
         "utf8",
       );
       expect(assigner).toMatch(/surface\.section\.set\(entry\.section\);/u);

@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  ProductSettingsSchema,
-  SecureMcpAppSelectionSchema,
-} from "../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema, SecureMcpAppSelectionSchema } from "./contract";
 import {
   selectedConnectorApp,
   restartedConnectorAppSelection,
-} from "../../src/pkg/product-settings/connector-app-selection";
-import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+} from "./connector-app-selection";
+import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 
 describe("explicit NEW connector app selection", () => {
   it("carries an explicit label across a known same-tunnel restart without borrowing proof", () => {
