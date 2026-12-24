@@ -505,8 +505,8 @@ its start had written the next start finishes or removes, as after any kill,
 also on a profile no engine served yet. So Quit's receipt and the run marker say
 what they said before the start. An engine that had failed by itself, or had to
 be killed after the ordinary close's five seconds, leaves the start unconfirmed,
-and the trace of the Quit names why: the engine's own failure code, an
-unconfirmed cleanup, or `GO_CORE_START_ABANDONED`.
+and the trace of the Quit names why: the engine's own failure code, or
+one that says that the cleanup is unconfirmed.
 Once the handshake answered, Quit drains the engine as before.
 
 ## Composition and next read slice

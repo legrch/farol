@@ -342,7 +342,9 @@ describe("desktop startup failure boundary", () => {
     const failure = await runDesktopStartupBoundary("go-core", () => {
       throw new StartAbandoned(false);
     }).catch((error: unknown) => error);
-    expect(desktopStartupFailureCode(failure)).toBe("GO_CORE_START_ABANDONED");
+    expect(desktopStartupFailureCode(failure)).toBe(
+      "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED",
+    );
   });
 
   it("reports a profile from a newer build by its own code, not a generic refusal", () => {

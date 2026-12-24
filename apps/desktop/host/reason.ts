@@ -283,7 +283,8 @@ export function desktopStartupFailureCode(error: unknown): string {
         return "GO_CORE_FAILURE";
     }
   }
-  if (error instanceof StartAbandoned) return "GO_CORE_START_ABANDONED";
+  if (error instanceof StartAbandoned)
+    return "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED";
   const errno = (error as NodeJS.ErrnoException | null | undefined)?.code;
   const disk =
     typeof errno === "string" ? DISK_FAILURE_CODES[errno] : undefined;
