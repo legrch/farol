@@ -223,7 +223,9 @@ the approval stays withdrawn over later refused writes, over the writes Farol
 makes itself and over `publish`, which the desktop also asks on its own. It ends
 with a change the owner makes (`computer.authority.change`), also one that
 changes nothing served, since the file is then what they last confirmed, or when
-the core starts anew.
+the core starts anew. A check of a folder (`computer.verify-workspace`) and the
+record of a failed Codex check are no such change: they write when they fail or
+before they have succeeded.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later

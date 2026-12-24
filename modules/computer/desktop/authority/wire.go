@@ -228,9 +228,13 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	c.Commanded(ctx, false)
 	defer c.Commanded(ctx, true)
 	// The change itself is the owner's write: only such a write ends what the
-	// settings hold back after a refused one.
-	apply := read.command.Apply
-	read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
+	// settings hold back after a refused one. A check of a folder also writes
+	// when it fails and before it has succeeded, and the record of a failed
+	// Codex check is a failure too, so neither is such a write.
+	if body.Verify == nil && (body.Change == nil || body.Change.Kind != "codexHostFailure") {
+		apply := read.command.Apply
+		read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
+	}
 	result, err := c.Authority.Change(ctx, read.command)
 	if err != nil {
 		return nil, err
