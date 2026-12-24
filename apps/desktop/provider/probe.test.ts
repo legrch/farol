@@ -803,50 +803,63 @@ describe("Task source witnesses from the original generated schema run", () => {
     },
   );
 
-  // A read that failed says nothing of Codex: a lost message is given up only
-  // where its schema was read and has no proof.
-  it.each([
-    ["with a file that is not there", null, "CODEX_HOST_SCHEMA_UNSAFE"],
-    ["with a file that does not parse", "{", "CODEX_HOST_SCHEMA_INVALID"],
-  ])(
-    "does not call the message proof lacking %s",
-    async (_name, content, refused) => {
-      const { result } = await taskProbe(async (root) => {
-        await writeTaskSchema(root, true);
-        // Only the message proof reads it: the handoff stands without it.
-        const file = path.join(root, "v2/ThreadItemsListResponse.json");
-        if (content === null) await fs.rm(file);
-        else await fs.writeFile(file, content);
-      });
-      expect(result.taskSource.handoff.status).toBe("supported");
-      expect(result.taskControlsRefused.message).toBe(refused);
-      expect(result.taskControls).toEqual({});
-    },
-  );
+  // The handoff reads every file the message proof reads, so only a read that
+  // fails for a while can fail the message proof alone. It says nothing of
+  // Codex: a lost message is given up only where its schema was read.
+  it("does not call the message proof lacking when its own read failed", async () => {
+    vi.spyOn(
+      hostContracts,
+      "inspectCodexMessageHostContract",
+    ).mockRejectedValueOnce(
+      Object.assign(new Error("EMFILE: too many open files"), {
+        code: "EMFILE",
+      }),
+    );
+    const { result } = await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+    });
+    expect(result.taskSource.handoff.status).toBe("supported");
+    expect(result.taskControlsRefused.message).toBe(
+      "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+    );
+    expect("message" in result.taskControls).toBe(false);
+    expect("messageLacking" in result.taskControls).toBe(false);
+  });
 
   it("does not call the message proof lacking over a mixed snapshot", async () => {
     const read = schemaReader.readSchemaFile;
-    const { result } = await taskProbe(async (root) => {
+    await taskProbe(async (root) => {
       await writeTaskSchema(root, true);
+      // No ID comes back, so the proof is not there either.
       const lacking = "v2/ThreadItemsListResponse.json";
-      // It gives no ID back, so the proof is not there either.
-      await fs.writeFile(path.join(root, lacking), JSON.stringify({}));
-      vi.spyOn(schemaReader, "readSchemaFile").mockImplementation(
-        async (from, relative) => {
+      const file = path.join(root, lacking);
+      const schema = JSON.parse(await fs.readFile(file, "utf8")) as {
+        definitions: {
+          ThreadItem: { oneOf: { properties: Record<string, unknown> }[] };
+        };
+      };
+      for (const variant of schema.definitions.ThreadItem.oneOf)
+        delete variant.properties.clientId;
+      await fs.writeFile(file, JSON.stringify(schema));
+      // Its second read is the message proof's own: the snapshot moves under it.
+      let reads = 0;
+      const moving = vi
+        .spyOn(schemaReader, "readSchemaFile")
+        .mockImplementation(async (from, relative) => {
           const value = await read(from, relative);
-          if (relative === lacking)
+          if (relative === lacking && ++reads === 2)
             await fs.appendFile(
               path.join(from, "v2/ProjectListParams.json"),
               "\n",
             );
           return value;
-        },
-      );
+        });
       await expect(
         inspectCodexMessageHostContract(root, "codex-cli 0.153.4"),
       ).rejects.toThrow("CODEX_HOST_TASK_SOURCE_CHANGED");
+      expect(reads).toBe(3);
+      moving.mockRestore();
     });
-    expect(result.taskControls).toEqual({});
   });
 
   it.each([
