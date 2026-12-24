@@ -35,6 +35,7 @@ export class DesktopAdmission {
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
+  private readonly yielding = new WeakSet<DesktopReservation>();
   private purpose: ConnectorPurpose = null;
 
   constructor(
@@ -117,9 +118,13 @@ export class DesktopAdmission {
   // The caller has already selected its operation-specific admission/refusal
   // order. In particular combined Setup reserves dispatch before its existing
   // closed-desktop check. Holding dispatch grants no effect authority.
+  //
+  // An update does not wait for work that yields to it: work that only reads and
+  // keeps nothing of what it read once the desktop is closed.
   reserveAdmitted(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
+    yields = false,
   ): WorkReservation {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
     // The connector's task is Go's to admit where its effect is asked.
@@ -139,6 +144,7 @@ export class DesktopAdmission {
       },
     };
     this.work.set(kind, reservation);
+    if (yields) this.yielding.add(reservation);
     if (kind === "connector-task") this.purpose = purpose;
     return reservation;
   }
@@ -172,6 +178,11 @@ export class DesktopAdmission {
     }
   }
 
+  private holdsUpdateBack(kind: DesktopWork): boolean {
+    const held = this.work.get(kind);
+    return held !== undefined && !this.yielding.has(held);
+  }
+
   updateBlocker(
     admissionCurrent: boolean,
   ): "UPDATE_WORK_PENDING" | "UPDATE_CONNECTOR_ACTIVE" | null {
@@ -185,7 +196,7 @@ export class DesktopAdmission {
       this.pending.directChatStart() ||
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
-      this.occupied("codex-host-task") ||
+      this.holdsUpdateBack("codex-host-task") ||
       this.pending.codexAgent() ||
       this.pending.hostCheck()
     )

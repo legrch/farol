@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsDocuments } from "../bridge/settings";
 import type { probeCodexHost } from "../provider/probe";
-import { recheckCodexHost, startCodexRecheck } from "./recheck";
+import { openAdmission } from "../../../tests/support/desktop-admission";
+import {
+  askedCheckRunning,
+  recheckCodexHost,
+  startCodexRecheck,
+} from "./recheck";
 
 const digest = "a".repeat(64);
 const chosen = {
@@ -106,7 +111,9 @@ describe("the check of Codex nobody asked for", () => {
       return Promise.resolve({ status: "done" as const });
     });
     await run();
-    expect(reserveAdmitted.mock.calls).toEqual([["codex-host-task"]]);
+    expect(reserveAdmitted.mock.calls).toEqual([
+      ["codex-host-task", null, true],
+    ]);
     expect(prove).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
   });
@@ -135,6 +142,31 @@ describe("the check of Codex nobody asked for", () => {
     await run();
     expect(prove).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("holds no update back, where a check somebody asked for does", async () => {
+    const { probe, ports } = engine(chosen);
+    probe.mockImplementation(() => new Promise<never>(() => undefined));
+    const running = new Set<Readonly<{ close: () => Promise<void> }>>();
+    const admission = openAdmission({
+      chatGptReadonlyTask: () => false,
+      directChatStart: () => false,
+      chatGptAttachmentTask: () => false,
+      workspaceEdit: () => false,
+      codexAgent: () => false,
+      hostCheck: () => askedCheckRunning(running),
+      connectorStart: () => false,
+    });
+    startCodexRecheck({ ...ports, admission }, running);
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+    expect(running.size).toBe(1);
+    expect(admission.occupied("codex-host-task")).toBe(true);
+    expect(admission.updateBlocker(true)).toBeNull();
+    const asked = { close: async () => undefined };
+    running.add(asked);
+    expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
+    running.delete(asked);
+    expect(admission.updateBlocker(true)).toBeNull();
   });
 
   it("is given up and waited for through the running host checks", async () => {

@@ -20,7 +20,8 @@ type RecheckPorts = Readonly<{
  *
  * It is a task of the Codex host like the owner's own check, and none begins
  * beside one or once Farol is closing. Once given up it starts nothing, a running
- * command is ended and nothing is handed to the engine.
+ * command is ended and nothing is handed to the engine. It holds no update back:
+ * it only reads, and under one it hands nothing over.
  */
 export async function recheckCodexHost(
   ports: RecheckPorts,
@@ -32,7 +33,7 @@ export async function recheckCodexHost(
   const over = () => signal.aborted || admission.closed();
   if (!documents || !chosen || over()) return;
   if (admission.occupied("codex-host-task")) return;
-  const reservation = admission.reserveAdmitted("codex-host-task");
+  const reservation = admission.reserveAdmitted("codex-host-task", null, true);
   try {
     if ((await reservation.refusal()) || over()) return;
     const probe = await ports.probe({
@@ -64,17 +65,25 @@ export async function recheckCodexHost(
   }
 }
 
+type HostCheck = Readonly<{ close: () => Promise<void> }>;
+
+/** Whether a host check that somebody waits for runs: not the desktop's own. */
+export function askedCheckRunning(running: Iterable<HostCheck>): boolean {
+  return [...running].some((check) => !("yields" in check));
+}
+
 /**
  * Starts the check beside whatever is going on. It stands among the running host
  * checks until it ends, so that Quit gives it up and waits for it.
  */
 export function startCodexRecheck(
   ports: RecheckPorts,
-  running: Set<Readonly<{ close: () => Promise<void> }>>,
+  running: Set<HostCheck>,
 ): void {
   const given = new AbortController();
   const done = recheckCodexHost(ports, given.signal);
   const check = {
+    yields: true,
     close: () => {
       given.abort();
       return done;
