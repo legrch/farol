@@ -85,14 +85,16 @@ func narrows(before, after *document.Object) bool {
 // file mark moves whatever is saved; after it only a drained runtime moves,
 // because a ready one the checks made stale is restarted by their caller.
 // Where access is only taken away, an outcome that is not known moves as well:
-// it stays on record and does not hold what the owner takes back.
-func carried(before, after *document.Object) (*document.Object, error) {
+// it stays on record and does not hold what the owner takes back. So does a
+// runtime nothing confirmed to have ended (unstopped): if it read as ready, what
+// it does is now not known.
+func carried(before, after *document.Object, unstopped bool) (*document.Object, error) {
 	runtime := after.At("connectors.secureMcp.runtime")
 	connect := after.At("setup.connect")
 	drained := runtime.Text("state") == "unreachable" && connect.Text("unavailable") == "CONNECTOR_UPDATE_DRAINED"
 	previous := before.Count("computer.generation")
 	generation := after.Count("computer.generation")
-	taken := Uncertain(before) && narrows(before, after)
+	taken := (unstopped || Uncertain(before)) && narrows(before, after)
 	if !taken && (!marks(before, after) && !drained || string(choices(before)) != string(choices(after))) ||
 		generation == previous || runtime == nil || runtime.Count("computerGeneration") != previous {
 		return after, nil
@@ -100,7 +102,9 @@ func carried(before, after *document.Object) (*document.Object, error) {
 	next := after.With("connectors.secureMcp.runtime.computerGeneration", generation).
 		With("connectors.secureMcp.challenge", nil).
 		With("connectors.secureMcp.attachment", nil)
-	if runtime.Text("state") != "ready" || connect.Flag("outcomeUnknown") {
+	// A Stop that is confirmed later settles an unknown runtime, and no other.
+	lost := unstopped && taken && !Uncertain(after)
+	if runtime.Text("state") != "ready" || connect.Flag("outcomeUnknown") && !lost {
 		return next, nil
 	}
 	held, err := record(after)
@@ -108,6 +112,11 @@ func carried(before, after *document.Object) (*document.Object, error) {
 		return nil, err
 	}
 	step := connector.Pending(held)
+	if lost {
+		needs := "Inspect the connector before deliberately starting it again."
+		step.NeedsAction, step.OutcomeUnknown = &needs, true
+		next = next.With("connectors.secureMcp.runtime.state", "outcome_unknown")
+	}
 	return recorded(next, connector.Delta{Connect: &step})
 }
 

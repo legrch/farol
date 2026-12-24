@@ -29,6 +29,9 @@ type Write struct {
 	// Settling is the stop of an unknown runtime whose tunnel client is known to
 	// have ended. It admits that exact stop and nothing else.
 	Settling bool
+	// Unstopped is a change that takes access away while no stop is confirmed: a
+	// saved connector may still run.
+	Unstopped bool
 }
 
 // Publication is the document that writing change over before would save: the
@@ -56,7 +59,7 @@ func Publication(before *document.Object, change Change, write Write) (*document
 		return true
 	}
 	ok := step(unbound(candidate), nil) &&
-		step(carried(before, candidate)) &&
+		step(carried(before, candidate, write.Unstopped)) &&
 		step(stale(candidate)) &&
 		step(agent(candidate), nil) &&
 		step(source(candidate), nil) &&

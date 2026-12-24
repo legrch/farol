@@ -12,9 +12,10 @@ see [what the desktop does](#what-the-desktop-does).
   done, refused (the change is not applied and nothing of the change itself was
   written or sent) or unknown. Unknown is never retried and no step is repeated.
   A change that answers none of the three is an unknown `SETTINGS_WRITE_FAILED`.
-- The answer of a drain also says whether the connector was confirmed stopped
-  and whether the stopped settings were written. Both can be true where the
-  change was then refused or lost.
+- The answer also says whether the connector was confirmed stopped and, of a
+  drain, whether the stopped settings were written. Both can be true where the
+  change was then refused or lost: the window then says the connection was
+  stopped.
 - `domain/admission` is the table of command kinds: what refuses each one, which
   change the authority and which stop a running connector themselves.
 - One reservation has one holder: an authority change, a connector start or an
@@ -39,6 +40,9 @@ recorded from is deleted.
 
 Where Go differs, on purpose:
 
+- A change which only takes access away is no drain: a running connector is
+  stopped by the ordinary halt, and the `halt:` rows hold its calls. See
+  [taking access away](#taking-access-away).
 - A drain of a connector opened under another generation than the saved settings
   name is refused with nothing stopped. The journal could never take the
   settings of that stop, and the original-stop owner refuses the generation
@@ -58,10 +62,14 @@ Where Go differs, on purpose:
 Removing a folder, making one read only and turning commands off only take
 access away. The settings owner withdraws the approval before it writes, so such
 a change waits for no stop that cannot be confirmed: over an unconfirmed Stop,
-an effect without a known end or a saved outcome that is not known it is applied
-with nothing stopped. The unknown record of the connector stays, under the new
-generation; a change that gives access is refused over it. Where the connector
-can be stopped, a drain stops it as for any change.
+an effect without a known end or a saved outcome that is not known it is
+applied all the same. A connector that runs is stopped by the ordinary halt, as
+a Stop stops it, and not by a drain: no original stop is journaled, so nothing
+is left to finish where the halt is not confirmed, and the next such change is
+not held by this one. Where nothing confirmed the stop, the write is told so
+and keeps the connector on record as of unknown outcome, under the new
+generation, so that Disconnect stays offered and a confirmed Stop settles it; a
+change that gives access is refused over it.
 
 Two things still hold such a change. A running Agent works under the folders it
 was given, which no withdrawal reaches; it ends first. An original stop that was

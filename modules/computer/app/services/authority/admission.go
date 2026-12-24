@@ -64,9 +64,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
 	}
+	// unstopped: access is taken away with no stop confirmed, which the write is
+	// told.
+	var unstopped bool
 	apply := func() Outcome {
 		result.Applied = true
-		recorded, err := command.Apply(ctx)
+		asked := ctx
+		if unstopped {
+			asked = context.WithValue(ctx, capability.NothingStopped{}, true)
+		}
+		recorded, err := command.Apply(asked)
 		if err != nil {
 			return s.unknown(ctx, codeWrite)
 		}
@@ -105,8 +112,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if rule.Drained {
 		unconfirmed, failed = s.deps.Lifecycle.HasUnconfirmedStop(ctx)
 	}
-	unstoppable := reduces && (failed != nil || unconfirmed || s.unsettled(ctx))
-	if rule.Drained && !unstoppable {
+	if rule.Drained && !reduces {
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.
 		if failed != nil {
@@ -146,8 +152,33 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		}
 		defer free()
 	}
-	if unstoppable {
-		return apply()
+	if reduces {
+		// A connector that runs is stopped as any Stop stops it, with no
+		// original stop that would have to be finished, and the change is made
+		// whether or not the stop is confirmed.
+		unstopped = failed != nil || unconfirmed || s.unsettled(ctx)
+		switch {
+		case s.deps.Connector.Running():
+			if s.unsaved(ctx, command.Command) {
+				return s.refused(ctx, codeTransition)
+			}
+			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
+			result.ConnectorStopped = err == nil
+			unstopped = err != nil || s.deps.Connector.Unresolved()
+		case !unstopped:
+			asked, err := s.deps.Connector.StopIdle(ctx)
+			if err == nil && !asked {
+				return s.refused(ctx, codeTransition)
+			}
+			unstopped = err != nil
+		}
+		outcome := apply()
+		if result.ConnectorStopped {
+			// The proof of a connection that ended says nothing more: as after
+			// a Stop, and nothing reads one that stays.
+			_ = s.deps.Receipts.Clear(ctx)
+		}
+		return outcome
 	}
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
@@ -158,6 +189,14 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// unsaved reports a command for a folder that is not saved, which is none to
+// stop for.
+func (s *Service) unsaved(ctx context.Context, command *document.Object) bool {
+	id, named := command.Member("workspaceId")
+	saved := s.deps.Records.Current(ctx)
+	return named && saved != nil && folder(saved, id) == nil
 }
 
 // unsettled reports a connector effect without a known end, or a saved outcome

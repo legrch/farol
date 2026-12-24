@@ -356,7 +356,8 @@ func TestAPipeClosedDuringAStopFinishesIt(t *testing.T) {
 
 // A change that stops the connector waits for its members, which hear of the stop
 // on their own socket and not on the desktop's pipe. One that leaves ends the
-// wait; one that stays is waited for 5 s, and the stop stays unconfirmed.
+// wait; one that stays is waited for 5 s, and the stop stays unconfirmed. The
+// folder is taken away all the same.
 func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 	t.Parallel()
 	const patience = 5 * time.Second
@@ -372,9 +373,7 @@ func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 			if !observed.Stopping {
 				t.Fatalf("observed: %+v", observed)
 			}
-			served := "none"
 			if leaves {
-				served = "empty"
 				e.ended = true
 				began := time.Now()
 				must(t, e.input.Close())
@@ -394,7 +393,7 @@ func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 
 			next := fx.start(t)
 			got := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish", wire.Empty{}, "publish-next"))
-			if got.State.Served != served {
+			if got.State.Served != "empty" {
 				t.Fatalf("after the change the folders are served as %s: %s %s", got.State.Served, got.Status, value(got.Code))
 			}
 			next.push(client, false)

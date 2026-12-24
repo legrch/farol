@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -120,7 +121,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	s.mu.lock()
 	floor := s.floor
 	s.mu.unlock()
-	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling})
+	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
+		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
 	case errors.Is(err, settings.ConnectorUnknown):
 		return s.refused(codeUncertain)

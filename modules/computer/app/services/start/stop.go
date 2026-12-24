@@ -96,10 +96,12 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 }
 
-// HaltCommand stops the running connector under an original stop. Admit records
-// that stop. It is asked with the turn of the halt taken, so that no other halt
-// runs between the record and the close; false asks nothing more. The caller
-// holds the reservation and the slot.
+// HaltCommand stops the running connector for a change of the authority. With
+// Parent and Admit it is an original stop: Admit records it. It is asked with
+// the turn of the halt taken, so that no other halt runs between the record and
+// the close; false asks nothing more. With neither it is the ordinary halt,
+// which an original stop restricts. The caller holds the reservation and the
+// slot.
 type HaltCommand struct {
 	Parent string
 	Admit  func(context.Context) bool
@@ -113,11 +115,11 @@ type HaltResult struct {
 	Closure   capability.SessionClosure
 }
 
-// Halt runs the halt under the original stop. Once begun it runs to its end.
+// Halt runs that halt. Once begun it runs to its end.
 func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
+	if (command.Parent == "") != (command.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
 		return result, nil
 	}
 	s.turn.lock()
