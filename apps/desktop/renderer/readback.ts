@@ -256,6 +256,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({
         status,
         runtime,
+        connectionRuntime: parsed.data.connectionRuntime,
       });
       effects.reconcileSignIn();
       if (ports.disposed())

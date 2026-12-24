@@ -19,11 +19,13 @@ type world struct {
 	mu    sync.Mutex
 	calls []string
 
-	closed   bool
-	state    capability.ConnectionState
-	busy     bool
-	taken    bool
-	document *document.Object
+	closed bool
+	state  capability.ConnectionState
+	busy   bool
+	taken  bool
+	// restoring: Farol is giving the saved connection back by itself.
+	restoring bool
+	document  *document.Object
 	// saves is the document a done key change leaves.
 	saves *document.Object
 
@@ -173,8 +175,10 @@ func (r resumes) Stop(context.Context) error { r.note("resume stop"); return nil
 func (r resumes) Stopped()                   { r.note("resume stopped") }
 func (r resumes) Suspend()                   { r.note("suspend") }
 func (r resumes) Wake()                      { r.note("wake") }
-func (r resumes) View(context.Context) connector.FolderCheck {
-	return ""
+func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return "", r.restoring
 }
 func (r resumes) Close(context.Context) error { r.note("resume close"); return nil }
 

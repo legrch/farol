@@ -66,7 +66,10 @@ function ConnectMac({
     pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
-  const transportConnected = connectionPresentation(snapshot).connected;
+  const presentation = connectionPresentation(snapshot);
+  const transportConnected = presentation.connected;
+  // Farol is giving the saved connection back: nothing is asked of the owner.
+  const restoring = presentation.restoring && !draftChanged;
   const valid =
     key.length > 0
       ? ProductConfigurationCommandSchema.safeParse({
@@ -253,6 +256,7 @@ function ConnectMac({
               disabled={
                 busy ||
                 connected ||
+                restoring ||
                 !valid ||
                 // The retry is the key's own: nothing else can complete it.
                 (recovering !== null && key.length === 0) ||
@@ -261,13 +265,15 @@ function ConnectMac({
             >
               {busy
                 ? "Connecting…"
-                : connected
-                  ? transportConnected
-                    ? "Connected"
-                    : "Connection saved"
-                  : draftChanged && connector.runtime !== null
-                    ? "Save and connect"
-                    : "Connect"}
+                : restoring
+                  ? "Connecting again…"
+                  : connected
+                    ? transportConnected
+                      ? "Connected"
+                      : "Connection saved"
+                    : draftChanged && connector.runtime !== null
+                      ? "Save and connect"
+                      : "Connect"}
             </button>
           )}
           {connected && (
@@ -278,7 +284,8 @@ function ConnectMac({
               {transportConnected ? "✓ Connected" : "Connection saved"}
             </span>
           )}
-          {(starting || connector.runtime !== null) && (
+          {(starting ||
+            (connector.runtime !== null && !presentation.notConnected)) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}

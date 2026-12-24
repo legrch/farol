@@ -141,15 +141,25 @@ export function setupStepCheck(
       actionError: null,
     };
   const connector = settings?.connectors.secureMcp;
-  const confirmed = setupCompletionChecks(settings, {
-    buildId: snapshot.buildId ?? "",
-    current:
-      snapshot.status === "current" &&
-      snapshot.runtime === "ready" &&
-      snapshot.update.phase !== "applying",
-    signInObservation: observation ?? null,
-    signInCheck: check ?? null,
-  })[step];
+  // The steps about the connection are confirmed only while this core observes
+  // the runtime running; a saved one that does not run is restored, or is not
+  // connected.
+  const live =
+    (step !== "connection" && step !== "attachment") ||
+    snapshot.connectionRuntime === "running";
+  const idle = !live && connector?.runtime != null;
+  const restoring = idle && snapshot.connectionRuntime === "restoring";
+  const confirmed =
+    live &&
+    setupCompletionChecks(settings, {
+      buildId: snapshot.buildId ?? "",
+      current:
+        snapshot.status === "current" &&
+        snapshot.runtime === "ready" &&
+        snapshot.update.phase !== "applying",
+      signInObservation: observation ?? null,
+      signInCheck: check ?? null,
+    })[step];
   const hasCheck =
     step === "signin"
       ? Boolean(check || saved?.verified)
@@ -191,6 +201,7 @@ export function setupStepCheck(
     connectorVerificationInFlight(snapshot, local);
   const pending =
     checking ||
+    restoring ||
     fence.pending ||
     (step === "signin" && observation?.pending === true) ||
     browserCheckRunning;
@@ -322,21 +333,25 @@ export function setupStepCheck(
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
-    : state === "success"
-      ? successCopy[step]
-      : state === "unknown"
-        ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
-        : state === "pending"
-          ? browserCheckRunning
-            ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-            : `${label} check is still in progress. Wait for its result.`
-          : state === "refused"
-            ? refusalCause
-            : state === "stale"
-              ? staleCopy[step]
-              : step === "signin" && observation?.state === "unknown"
-                ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                : `${label} has no current confirmed check. Complete this step before continuing.`;
+    : restoring && state === "pending"
+      ? "Farol is connecting again."
+      : idle && (state === "stale" || state === "missing")
+        ? "Not connected. Choose Connect."
+        : state === "success"
+          ? successCopy[step]
+          : state === "unknown"
+            ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+            : state === "pending"
+              ? browserCheckRunning
+                ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
+                : `${label} check is still in progress. Wait for its result.`
+              : state === "refused"
+                ? refusalCause
+                : state === "stale"
+                  ? staleCopy[step]
+                  : step === "signin" && observation?.state === "unknown"
+                    ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                    : `${label} has no current confirmed check. Complete this step before continuing.`;
   return {
     state,
     allowed: state === "success",

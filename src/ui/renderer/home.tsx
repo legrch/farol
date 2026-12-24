@@ -22,19 +22,23 @@ function ConnectionProgress({
   detail,
   appChecking,
   checking,
+  waits,
   facade,
 }: {
   title: string;
   detail: string;
   appChecking: boolean;
   checking: boolean;
+  /** Farol waits by itself, for as long as ten minutes: nothing is late. */
+  waits: boolean;
   facade: RendererFacade;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
+    if (waits) return;
     const timer = setTimeout(() => setSlow(true), 30_000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [waits]);
   const displayedTitle = slow ? "Taking longer than expected" : title;
   return (
     <section
@@ -196,20 +200,25 @@ export function Home({ snapshot, facade }: Props) {
     (restoring ||
       checking ||
       snapshot.connectionChecking === true ||
+      connection.restoring ||
       appChecking ||
       (checklist.completed && connectionPending));
   const progressTitle = restoring
     ? "Starting Farol…"
-    : appChecking
-      ? "Checking ChatGPT connection…"
-      : connectionPending && !computer.localConnectionCurrent
-        ? "Connecting to this Mac…"
-        : "Checking connection…";
+    : connection.restoring
+      ? "Connecting again…"
+      : appChecking
+        ? "Checking ChatGPT connection…"
+        : connectionPending && !computer.localConnectionCurrent
+          ? "Connecting to this Mac…"
+          : "Checking connection…";
   const progressDetail = restoring
     ? "Loading your saved setup and connection."
-    : appChecking
-      ? "Waiting for ChatGPT to confirm it can reach this Mac."
-      : "Checking the local connection. Your saved setup stays in place.";
+    : connection.restoring
+      ? "Farol is restoring your saved connection by itself. Your saved setup stays in place."
+      : appChecking
+        ? "Waiting for ChatGPT to confirm it can reach this Mac."
+        : "Checking the local connection. Your saved setup stays in place.";
   async function checkNow() {
     const latest = facade.getSnapshot();
     if (
@@ -238,6 +247,34 @@ export function Home({ snapshot, facade }: Props) {
       );
     } finally {
       setChecking(false);
+    }
+  }
+  const [connecting, setConnecting] = useState(false);
+  // The one step where Farol will not connect by itself: a repair of what was
+  // saved. A step that cannot be taken here opens the page that says why.
+  async function connectNow() {
+    const latest = facade.getSnapshot();
+    const review = () =>
+      facade.navigate({ area: "setup", setupStep: "connection" });
+    if (
+      !commandAllowed(
+        latest,
+        "connector.repair",
+        undefined,
+        retainedSetupIntents(facade, latest),
+      ) ||
+      latest.update.phase === "applying"
+    )
+      return review();
+    setConnecting(true);
+    try {
+      const result = await facade.configure(
+        { kind: "connector.repair" },
+        "settings:connector.repair:",
+      );
+      if (result.state !== "applied") review();
+    } finally {
+      setConnecting(false);
     }
   }
   return (
@@ -282,6 +319,7 @@ export function Home({ snapshot, facade }: Props) {
           detail={progressDetail}
           appChecking={appChecking}
           checking={checking}
+          waits={connection.restoring}
           facade={facade}
         />
       ) : checklist.completed &&
@@ -291,52 +329,72 @@ export function Home({ snapshot, facade }: Props) {
         <section
           className="home-status-card home-health-warning"
           aria-label={
-            workspaceFocus
-              ? "Workspace needs attention"
-              : "Connection needs attention"
+            connection.notConnected
+              ? "Not connected"
+              : workspaceFocus
+                ? "Workspace needs attention"
+                : "Connection needs attention"
           }
           role="status"
         >
           <div>
             <h2>
-              {connection.connected
-                ? "Connected · workspace needs attention"
-                : workspaceFocus
-                  ? "Setup complete · workspace needs attention"
-                  : "Setup complete · connection needs attention"}
+              {connection.notConnected
+                ? "Not connected"
+                : connection.connected
+                  ? "Connected · workspace needs attention"
+                  : workspaceFocus
+                    ? "Setup complete · workspace needs attention"
+                    : "Setup complete · connection needs attention"}
             </h2>
             <p>
-              {connection.connected
-                ? "The tunnel is live. "
-                : "Your setup is saved. "}
-              {first?.description.replace("Completed during setup. ", "") ??
-                (connection.connected
-                  ? "Review workspace access when you need folders or commands."
-                  : "Checking the current connection.")}
+              {connection.notConnected ? (
+                "Your setup is saved. Farol will not connect by itself now."
+              ) : (
+                <>
+                  {connection.connected
+                    ? "The tunnel is live. "
+                    : "Your setup is saved. "}
+                  {first?.description.replace("Completed during setup. ", "") ??
+                    (connection.connected
+                      ? "Review workspace access when you need folders or commands."
+                      : "Checking the current connection.")}
+                </>
+              )}
             </p>
           </div>
-          <button
-            onClick={() =>
-              facade.navigate({
-                area: "setup",
-                setupStep:
-                  first?.step ??
-                  (connection.connected
-                    ? "attachment"
-                    : workspaceFocus
-                      ? "folders"
-                      : "connection"),
-              })
-            }
-          >
-            {connection.connected
-              ? first?.step === "attachment"
-                ? "Review workspaces"
-                : "Review setup"
-              : workspaceFocus
-                ? "Review workspaces"
-                : "Review connection"}
-          </button>
+          {connection.notConnected ? (
+            <button
+              className="primary"
+              disabled={connecting}
+              onClick={() => void connectNow()}
+            >
+              Connect
+            </button>
+          ) : (
+            <button
+              onClick={() =>
+                facade.navigate({
+                  area: "setup",
+                  setupStep:
+                    first?.step ??
+                    (connection.connected
+                      ? "attachment"
+                      : workspaceFocus
+                        ? "folders"
+                        : "connection"),
+                })
+              }
+            >
+              {connection.connected
+                ? first?.step === "attachment"
+                  ? "Review workspaces"
+                  : "Review setup"
+                : workspaceFocus
+                  ? "Review workspaces"
+                  : "Review connection"}
+            </button>
+          )}
         </section>
       ) : !working &&
         !checking &&

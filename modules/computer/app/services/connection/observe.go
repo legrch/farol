@@ -20,6 +20,7 @@ type look struct {
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Restoring      bool
 	reported       uint64
 }
 
@@ -27,13 +28,15 @@ type look struct {
 type WatchQuery struct{ After uint64 }
 
 // WatchResult is that state: the connector process with its session, whether
-// somebody holds its slot or the authority, what the window says about an unknown file mark, and
-// the last recoveries. The settings carry the rest.
+// somebody holds its slot or the authority, what the window says about an unknown file mark,
+// whether Farol is giving the saved connection back by itself, and the last
+// recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Restoring      bool
 	Reports        []Report
 }
 
@@ -66,8 +69,8 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 	s.mu.lock()
 	changed := s.changed
 	s.mu.unlock()
-	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken(),
-		Folder: s.deps.Resume.View(context.WithoutCancel(ctx))}
+	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
+	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
 	s.mu.lock()
 	defer s.mu.unlock()
 	seen.reported = s.reported
@@ -76,7 +79,8 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 		s.shown = seen
 	}
 	return &WatchResult{Sequence: s.sequence, ConnectionState: s.shown.ConnectionState, Busy: s.shown.Busy,
-		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Reports: slices.Clone(s.reports)}, changed, s.closed
+		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring,
+		Reports: slices.Clone(s.reports)}, changed, s.closed
 }
 
 // move ends the waits: something may have changed.

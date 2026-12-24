@@ -17,6 +17,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
+import { connectionRuntime } from "../connector/projection";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
@@ -105,6 +106,11 @@ export function composeStatus(
       e2eBudget,
       productTasksState: done.productTasksState,
       currentConnectionStatus: connectorHost.currentConnectionStatus,
+      connectionRuntime: () =>
+        connectionRuntime(
+          cells.desk.goCore.get(),
+          cells.connector.startupChecking.get(),
+        ),
       chatGptConversationState: done.chatGptConversationState,
       productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
       currentWindowState: done.currentWindowState,

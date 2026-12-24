@@ -8961,6 +8961,7 @@
         "starting": { "type": "boolean" },
         "busy": { "type": "boolean" },
         "reserved": { "type": "boolean" },
+        "restoring": { "type": "boolean" },
         "runtimeGeneration": { "type": "text", "optional": true },
         "session": { "type": "ComputerConnectorSession", "optional": true },
         "folder": {

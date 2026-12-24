@@ -151,6 +151,7 @@ function build(options: Build = {}) {
       });
     },
     currentConnectionStatus: () => ({ connection: "status" }),
+    connectionRuntime: () => "restoring",
     credentialRecovery: () => state.credentialRecovery,
     chatGptConversationState: () => "retained",
     productAgentCapabilityAvailable: () => true,
@@ -185,6 +186,7 @@ const payloadKeys = [
   "browserRouteState",
   "browserHistoryState",
   "connectionStatus",
+  "connectionRuntime",
   "credentialRecovery",
   "runtimeError",
   "runtimeIdentity",
@@ -248,6 +250,7 @@ describe("bootstrap payload", () => {
       browserRouteState: { state: "loaded" },
       browserHistoryState: { taskId: "", back: true, forward: false },
       connectionStatus: { connection: "status" },
+      connectionRuntime: "restoring",
       credentialRecovery: null,
       runtimeError: null,
       runtimeIdentity: "farol-runtime",

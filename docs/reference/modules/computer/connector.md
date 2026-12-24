@@ -773,6 +773,10 @@ update that was called off.
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once. It is refused, and the drain kept, while Go still takes the
   desktop as closed: the desktop then tells its facts again and asks once more.
+- `View` also says whether Farol is restoring the saved connection: a run is
+  about to start it, a refused start is owed, or the check of a file mark keeps
+  one back that Farol gives back after it. An owner's Stop ends it at once.
+  [What the window says](#connected-means-observed-running) rests on it.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
@@ -804,6 +808,23 @@ Where Go differs, on purpose:
 - An owner's Stop also refuses a called-off update's start, and each such record
   is answered once.
 - Looks after several commands coalesce into one.
+
+### Connected means observed running
+
+A runtime saved as `ready` is what Farol wants to restore, no more: it stays
+saved across a force quit, a skipped or held resume and a restart. The window,
+the sidebar, the setup pages and the menu bar say "Connected" only of a runtime
+that this core observes running. The observation carries `running`, `starting`
+and `restoring`, and the desktop reads them as one of three:
+
+| The desktop reads | When                                                                     | The window                                                           |
+| ----------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `running`         | the core observes the tunnel client running                              | "Connected", as the transport observation allows                     |
+| `restoring`       | the launch has not yet asked for the resume, or Go starts or `restoring` | "Connecting again…", and nothing is asked of the owner               |
+| `stopped`         | anything else, a core that is gone included                              | "Not connected", with Connect as the one step: a repair of the saved |
+
+After a crash of the whole app the launch does not resume, so it writes nothing:
+the saved runtime reads `stopped`. Nothing new is stored for any of this.
 
 ## Launch root owners
 

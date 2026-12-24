@@ -117,8 +117,9 @@ type ConnectionResume interface {
 	Stopped()
 	Suspend()
 	Wake()
-	// View is what the window says about an unknown file mark.
-	View(context.Context) connector.FolderCheck
+	// View is what the window says about an unknown file mark, and whether Farol
+	// is giving the saved connection back by itself.
+	View(context.Context) (check connector.FolderCheck, restoring bool)
 	Close(context.Context) error
 }
 

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { attachMenuBar, startMenuBar, type MenuBarPorts } from "./menubar";
+import {
+  attachMenuBar,
+  menuBarConnection,
+  startMenuBar,
+  type MenuBarPorts,
+} from "./menubar";
 
 function setup(over: Partial<MenuBarPorts> = {}) {
   const calls: string[] = [];
@@ -83,6 +88,27 @@ describe("startup menu bar", () => {
     });
     state = "checking";
     expect(h.status().icon).toBe("hollow");
+  });
+});
+
+describe("menuBarConnection", () => {
+  const unseen = { state: "unobserved", label: "No observation" } as const;
+
+  it("says of a connector that does not run what the window says", () => {
+    expect(menuBarConnection(unseen, "restoring")).toEqual({
+      state: "reconnecting",
+      label: "Connecting again…",
+    });
+    expect(menuBarConnection(unseen, "stopped")).toEqual({
+      state: "unobserved",
+      label: "Not connected",
+    });
+  });
+
+  it("keeps an observation that stands, and any of a running one", () => {
+    const owner = { state: "stopped", label: "Stopped by owner" } as const;
+    expect(menuBarConnection(owner, "stopped")).toBe(owner);
+    expect(menuBarConnection(unseen, "running")).toBe(unseen);
   });
 });
 

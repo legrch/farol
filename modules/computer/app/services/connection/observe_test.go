@@ -65,6 +65,13 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 	if got := watch(t, s, 4); got.Sequence != 5 || !got.Busy {
 		t.Fatal(got)
 	}
+	w.set(func() { w.restoring = true })
+	if _, err := s.Moved(context.Background(), MovedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := watch(t, s, 5); got.Sequence != 6 || !got.Restoring {
+		t.Fatal(got)
+	}
 }
 
 func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {

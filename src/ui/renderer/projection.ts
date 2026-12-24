@@ -133,6 +133,7 @@ export function bootstrapPatch(input: {
       sourceDirty: data.build.sourceDirty,
     },
     runtime: data.runtimeState,
+    connectionRuntime: data.connectionRuntime,
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
   };

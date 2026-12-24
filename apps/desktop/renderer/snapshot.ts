@@ -18,7 +18,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
-import { ConnectionStatusViewSchema } from "./status";
+import { ConnectionRuntimeSchema, ConnectionStatusViewSchema } from "./status";
 import { defaultSidebarPreference } from "./sidebar";
 
 type EditPreview = Extract<
@@ -53,6 +53,7 @@ export const BootstrapProjectionSchema = z.object({
   runtimeState: RuntimeStateSchema,
   independentSession: z.boolean().optional(),
   connectionStatus: ConnectionStatusViewSchema.optional(),
+  connectionRuntime: ConnectionRuntimeSchema.optional(),
   credentialRecovery: z
     .strictObject({
       generation: z.number().int().positive(),

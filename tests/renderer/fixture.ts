@@ -70,6 +70,8 @@ export function bootstrap() {
     },
     configuration: { status: "ready", settings: settings() },
     runtimeState: "ready",
+    // The core observes the connector run, as most window tests assume.
+    connectionRuntime: "running" as const,
     taskRevision: 0,
     tasks: [],
     windowState: {
