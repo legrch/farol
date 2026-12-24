@@ -120,6 +120,9 @@ type Service struct {
 	quiet    bool
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
+	// owed says a write's approval was withdrawn and never published, because
+	// the file was not read back as written.
+	owed bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
@@ -273,9 +276,12 @@ func (s *Service) invalidated(d *document.Object) *document.Object {
 // is never sent again. The caller holds the turn.
 func (s *Service) readable() bool {
 	// A lost writer holds no document, and every caller refuses that itself.
-	if !s.unread || s.lost() {
-		return true
-	}
+	return !s.unread || s.lost() || s.again()
+}
+
+// again reads the file as it now stands and adopts it, false where it cannot.
+// The caller holds the turn.
+func (s *Service) again() bool {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		return false

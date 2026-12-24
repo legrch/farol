@@ -89,8 +89,8 @@ Not bounded:
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a
-verification of its own that may or may not have been recorded it only reads the
-settings again.
+verification of its own that may or may not have been recorded it reads the
+settings again, and they [settle it](settings.md#unknown-outcome).
 
 `tests/integration/folder` replays the recorded rows of
 `tests/fixtures/folder-cases.json` and `folder-refusal-cases.json` against the Go

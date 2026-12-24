@@ -14,6 +14,10 @@ type ResumeRecords interface {
 	// Current is the document, nil where the settings cannot be shown. It waits
 	// for no turn.
 	Current(context.Context) *document.Object
+	// Reread is the document as the file holds it now, read anew, which settles
+	// what a write of unknown outcome left there; nil where it cannot be read.
+	// An approval that such a write left unpublished is published with it.
+	Reread(context.Context) *document.Object
 	// RecordDrained publishes a confirmed stop Farol made itself: the runtime
 	// stays saved, unreachable and owed back.
 	RecordDrained(context.Context) Recorded

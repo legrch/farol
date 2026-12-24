@@ -59,11 +59,13 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved}
 	area.compose()
 	r.reserving.Authority, r.folders = area.authority, area.route()
+	// An approval that a write left unpublished is published again under this.
+	r.document.Hold = r.reserving.HoldSettled
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
-		Records: resumedesktop.Records{Settings: area.settings, Now: time.Now}, Checks: folderdesktop.Records{Settings: area.settings},
+		Records: resumedesktop.Records{Settings: area.settings, Now: time.Now, Hold: r.reserving.HoldSettled}, Checks: folderdesktop.Records{Settings: area.settings},
 		Connector: resumedesktop.Connector{Owner: owner},
 		Folders:   resumedesktop.Folders{Authority: area.authority, Folders: area.folders, Desktop: area.facts, Slot: slot, Runtime: area.facts.Runtime},
 		Desktop:   area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,

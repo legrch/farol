@@ -157,7 +157,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, settings.WriteUnknown
 		}
 		if publisher != nil {
-			s.withdrawn = false
+			s.serving()
 			if err := publisher.Publish(ctx, written.Document); err != nil {
 				s.distrust(err)
 				return publication(repo.DocumentUnknown), nil

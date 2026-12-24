@@ -65,6 +65,15 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 	return publisher, err
 }
 
+// serving records that a publication is about to be asked: none is owed, and
+// the withdrawal before it is used up.
+func (s *Service) serving() {
+	s.withdrawn = false
+	s.mu.lock()
+	s.owed = false
+	s.mu.unlock()
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
@@ -86,13 +95,18 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
+	return &PublishResult{s.serve(ctx)}, nil
+}
+
+// serve is Publish over a readable document, for a caller that holds the turn.
+func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
 	if current == nil || s.lost() || s.authority == nil {
-		return &PublishResult{s.refused(codeUnavailable)}, nil
+		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
 	if err == nil {
-		s.withdrawn = false
+		s.serving()
 		err = publisher.Publish(ctx, s.floored(current))
 	}
 	if err != nil {
@@ -100,12 +114,65 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 		if s.deps.Delivery {
 			s.distrust(err)
 		}
-		return &PublishResult{s.unknown(codeUnavailable)}, nil
+		return s.unknown(codeUnavailable)
 	}
 	s.mu.lock()
 	s.mark()
 	s.mu.unlock()
-	return &PublishResult{s.done()}, nil
+	return s.done()
+}
+
+// RestoreCommand publishes the approval that a write left unpublished. Hold
+// takes the authority for the call without waiting for it, and answers false
+// while a change or a stop holds it.
+type RestoreCommand struct {
+	Hold func(context.Context) (release func(), ok bool)
+}
+
+// RestoreResult is its answer: done where nothing is owed.
+type RestoreResult struct{ Outcome }
+
+// owes reports an owed publication that may still be made.
+func (s *Service) owes() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.owed && !s.fenced && !s.quiet
+}
+
+// Restore reads the document again after a write that was not read back and
+// publishes what that reading shows. Nothing is served or written before the
+// file was read, and where nothing is owed nothing is asked.
+func (s *Service) Restore(ctx context.Context, command RestoreCommand) (*RestoreResult, error) {
+	if !s.owes() {
+		return &RestoreResult{s.done()}, nil
+	}
+	if command.Hold == nil {
+		return &RestoreResult{s.refused(codeAuthority)}, nil
+	}
+	// The authority is taken before the turn, as every change takes them.
+	release, held := command.Hold(ctx)
+	if !held {
+		return &RestoreResult{s.refused(codeAuthority)}, nil
+	}
+	defer release()
+	s.turn.lock()
+	defer s.turn.unlock()
+	// Another publication may have been made while the turn was waited for.
+	if !s.owes() {
+		return &RestoreResult{s.done()}, nil
+	}
+	if !s.again() {
+		return &RestoreResult{s.refused(codeReadFailed)}, nil
+	}
+	// One attempt: whatever becomes of it is not owed, so no asking repeats it.
+	s.mu.lock()
+	s.owed = false
+	s.mu.unlock()
+	// A serving call that ends with its caller reads as a failed one, which is
+	// never made again: it has its own limit instead.
+	bounded, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	defer done()
+	return &RestoreResult{s.serve(bounded)}, nil
 }
 
 // commit is the one order of a write: the change, every invalidation, the
@@ -138,7 +205,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if publisher == nil {
 			return nil
 		}
-		s.withdrawn = false
+		s.serving()
 		err := publisher.Publish(ctx, saved)
 		if err != nil && s.deps.Delivery {
 			s.distrust(err)
@@ -222,6 +289,13 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	}
 	if !called {
 		return failed(codeWriteFailed)
+	}
+	// The approval was withdrawn for this write and not published: the next
+	// reading of the file publishes it (Restore).
+	if reading && publisher != nil {
+		s.mu.lock()
+		s.owed = true
+		s.mu.unlock()
 	}
 	// The save may have landed before its readback failed: what the file holds
 	// is the truth, and the document read before is only a fallback. After a

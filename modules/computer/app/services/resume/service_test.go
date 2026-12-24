@@ -99,6 +99,8 @@ type world struct {
 	missing bool
 	// unmeasured: the folder is not measured within the bound.
 	unmeasured bool
+	// unreadable: the file cannot be read anew.
+	unreadable bool
 	inode      string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
@@ -178,6 +180,17 @@ func (w *world) Current(context.Context) *document.Object {
 		reading()
 	}
 	return w.document()
+}
+
+// Reread answers the file, which here is what is held.
+func (w *world) Reread(context.Context) *document.Object {
+	w.note("reread")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.unreadable {
+		return nil
+	}
+	return w.held
 }
 
 // RecordDrained writes what Go's stop rule publishes for a drain.

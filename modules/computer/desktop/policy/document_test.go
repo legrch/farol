@@ -43,6 +43,18 @@ func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.Snaps
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
 
+// Restore keeps that the hold of the composition came along.
+func (o *owner) Restore(ctx context.Context, c service.RestoreCommand) (*service.RestoreResult, error) {
+	asked := "restore without a hold"
+	if c.Hold != nil {
+		if _, held := c.Hold(ctx); held {
+			asked = "restore"
+		}
+	}
+	o.asked = append(o.asked, asked)
+	return &service.RestoreResult{}, nil
+}
+
 func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
 	o.quiet = true
 	return &service.QuiesceResult{}, nil
@@ -79,7 +91,7 @@ func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime()}
+	d := Document{Owner: o, Claim: Lifetime(), Hold: func(context.Context) (func(), bool) { return func() {}, true }}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -120,7 +132,8 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "publish,publish,watch 5"
+	// A wait for the next state first asks for an approval left unpublished.
+	want := "publish,publish,restore,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}

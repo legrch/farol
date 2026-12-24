@@ -24,6 +24,7 @@ type Owner interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
+	Restore(context.Context, service.RestoreCommand) (*service.RestoreResult, error)
 	Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error)
 }
 
@@ -35,6 +36,9 @@ type Document struct {
 	Owner Owner
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
+	// Hold takes the authority where no change or stop holds it, for an approval
+	// that a write left unpublished. Without it none is published again.
+	Hold func(context.Context) (release func(), ok bool)
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -209,6 +213,11 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
+	// A window asks for states all the time, so its asking is when an approval
+	// that a write left unpublished is published again.
+	if _, err := d.Owner.Restore(ctx, service.RestoreCommand{Hold: d.Hold}); err != nil {
+		return nil, err
+	}
 	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: desktop.Uint(body.After)})
 	if err != nil {
 		return nil, err

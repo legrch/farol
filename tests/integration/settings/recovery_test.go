@@ -1,0 +1,353 @@
+//go:build darwin || linux
+
+// A settings write whose readback fails at the file port, over the composed
+// core: the real settings file, access store, publication, folder, authority and
+// resume owners, and the window's own wire.
+package settings_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	authoritysvc "github.com/legrch/farol/modules/computer/app/services/authority"
+	foldersvc "github.com/legrch/farol/modules/computer/app/services/folder"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
+	resumesvc "github.com/legrch/farol/modules/computer/app/services/resume"
+	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	authorityroute "github.com/legrch/farol/modules/computer/desktop/authority"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	folderroute "github.com/legrch/farol/modules/computer/desktop/folder"
+	"github.com/legrch/farol/modules/computer/desktop/policy"
+	resumeroute "github.com/legrch/farol/modules/computer/desktop/resume"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	startroute "github.com/legrch/farol/modules/computer/desktop/start"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/infra/admission"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
+	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	transport "github.com/legrch/farol/transport/desktop"
+)
+
+const (
+	composedComputer = "00000000-0000-4000-8000-0000000000c1"
+	composedFolder   = "00000000-0000-4000-8000-000000000002"
+	composedBuild    = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// unreadable is the real file with the readings that follow one write failing.
+type unreadable struct {
+	*store.File
+	// armed readings fail after the next write; failing are those still to fail.
+	armed, failing int
+}
+
+func (u *unreadable) Load() (*document.Object, error) {
+	if u.failing > 0 {
+		u.failing--
+		return nil, errSynthetic
+	}
+	return u.File.Load()
+}
+
+func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	attempted, err := u.File.Save(next, fence)
+	if attempted && err == nil {
+		u.failing, u.armed = u.armed, 0
+	}
+	return attempted, err
+}
+
+// around is everything no readback concerns: no connector, no Agent, no Quit and
+// no stop.
+type around struct {
+	capability.ExecutionConnector
+	capability.OriginalStops
+	capability.ExecutionLifecycle
+	capability.WorkspaceContinuity
+	authorityroute.Records
+	slot *admission.Slot
+}
+
+func (around) Facts() capability.ResumeFacts                    { return capability.ResumeFacts{} }
+func (around) Changed()                                         {}
+func (around) Quiet() (func(), bool)                            { return func() {}, true }
+func (around) Closed() bool                                     { return false }
+func (around) AgentActive() bool                                { return false }
+func (around) SetAgentActive(bool)                              {}
+func (around) Running() bool                                    { return false }
+func (around) Starting() bool                                   { return false }
+func (around) Unresolved() bool                                 { return false }
+func (a around) Busy() bool                                     { return a.slot.Busy() }
+func (a around) Claim() (func(), bool)                          { return a.slot.Claim() }
+func (around) EndChecks()                                       {}
+func (around) StopIdle(context.Context) (bool, error)           { return true, nil }
+func (around) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
+func (around) Status(context.Context) (journal.StopLedger, error) {
+	return journal.StopLedger{}, nil
+}
+
+// unconnected is a connector that does not run; nothing here starts one.
+type unconnected struct{ capability.ResumeConnector }
+
+func (unconnected) State() capability.ResumeState { return capability.ResumeState{} }
+
+type composed struct {
+	t         *testing.T
+	file      *unreadable
+	owner     *service.Service
+	root      *publicationsvc.Service
+	authority *authoritysvc.Service
+	folders   *foldersvc.Service
+	browser   folderroute.Browse
+	slot      *admission.Slot
+	window    *policy.Document
+	change    authorityroute.Calls
+	resume    *resumesvc.Service
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// compose is a core over one approved and published folder of this test.
+func compose(t *testing.T) *composed {
+	t.Helper()
+	ctx := context.Background()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	config, access, house, work := filepath.Join(base, "config"), filepath.Join(base, "access"),
+		filepath.Join(base, "home"), filepath.Join(base, "home", "work")
+	for _, directory := range []string{config, access, house, work} {
+		must(t, mkdir(directory))
+	}
+	file, err := store.Open(config)
+	must(t, err)
+	c := &composed{t: t, file: &unreadable{File: file}, slot: &admission.Slot{}}
+	held, err := accessrepo.Create(access, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
+		ComputerID: composedComputer}, accessrepo.Clock{})
+	must(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
+		Valid: transport.ValidID, Unavailable: workspacect.StoreUnavailable})
+	must(t, err)
+	c.root, err = publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
+		Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
+			return publicationsvc.ClaimFunc(func(operation string) error {
+				_, err := claims.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+				return err
+			}), nil
+		},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable),
+		Codec: connectordesktop.Digest{},
+		Identity: func() repo.PublicationIdentity {
+			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
+		},
+		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: transport.NewID,
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
+	must(t, err)
+	publisher := settingsdesktop.Publisher{OwnerID: scope.OwnerID, ComputerID: composedComputer, Root: c.root,
+		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
+			return nil, nil
+		}}
+
+	d := &desktop{t: t}
+	c.owner = service.New(service.Dependencies{Documents: c.file, History: d, Tasks: d, Models: d, Delivery: true,
+		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }})
+	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
+	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: &policy.Authority{Deactivate: publisher.DeactivateAfterAdmission,
+		Publish: publisher.Approved, NewID: transport.NewID, Now: time.Now}}))
+
+	records := folderroute.Records{Settings: c.owner}
+	measured, err := folderrepo.Roots{}.Identity(work)
+	must(t, err)
+	if added := records.Add(ctx, settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
+		Home: house, Access: authority.ReadAccess, RootIdentity: &measured}); added.Status != capability.RecordDone {
+		t.Fatal(added.Status, added.Code)
+	}
+	// Root-scoped files and workspace commands: a passed check gives Shell, so
+	// its record moves the approval.
+	for _, rule := range []func(settings.State) (settings.Delta, error){
+		func(s settings.State) (settings.Delta, error) {
+			return settings.SetCommands(s, authority.WorkspaceCommands)
+		},
+		func(s settings.State) (settings.Delta, error) {
+			return settings.SetPolicy(s, authority.RootScopedFiles)
+		},
+	} {
+		if set := answered(c.owner.Change(ctx, service.ChangeCommand{Rule: settings.Ruled(rule)})); set.Status != service.Done {
+			t.Fatal(set.Code)
+		}
+	}
+
+	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
+	must(t, err)
+	published := folderroute.Published{Root: c.root, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
+	beside := around{slot: c.slot}
+	c.browser = folderroute.Browse{Open: published.Open}
+	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
+		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
+		Now: time.Now, NewID: folderroute.NewID, WithTimeout: context.WithTimeout})
+	beside.Records = authorityroute.Records{Settings: c.owner}
+	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
+		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
+	reservation := authorityroute.Reservation{Authority: c.authority}
+	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldSettled}
+	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Desktop: beside,
+		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
+		State: c.window.Shown, Claim: c.window.Claim}
+	c.resume = resumesvc.New(resumesvc.Dependencies{
+		Records: resumeroute.Records{Settings: c.owner, Now: time.Now, Hold: reservation.HoldSettled}, Checks: records,
+		Connector: unconnected{}, Desktop: beside,
+		Folders:   resumeroute.Folders{Authority: c.authority, Folders: c.folders, Desktop: beside, Slot: resumeroute.Slot{Owner: c.slot}},
+		Authority: resumeroute.Reservation{Owner: startroute.Reservation{Authority: c.authority}},
+		Slot:      resumeroute.Slot{Owner: c.slot}, Timers: systemclock.System{}, BuildID: composedBuild})
+	t.Cleanup(func() { _, _ = c.resume.Close(context.Background(), resumesvc.CloseCommand{}) })
+
+	if first := answered(c.owner.Publish(ctx, service.PublishCommand{})); first.Status != service.Done || first.Served.Kind != "granted" {
+		t.Fatal(first.Code, first.Served.Kind)
+	}
+	return c
+}
+
+// next is the window asking for the newest state.
+func (c *composed) next() wire.SettingsDocumentState {
+	c.t.Helper()
+	deadline := strconv.FormatInt(time.Now().Add(5*time.Second).UnixMilli(), 10)
+	outcome, err := c.window.Methods()["computer.settings.document.next"].Handle(context.Background(),
+		transport.Request{Body: []byte(`{"after":"0","deadlineMillis":"` + deadline + `"}`)})
+	must(c.t, err)
+	var state wire.SettingsDocumentState
+	must(c.t, json.Unmarshal(outcome.Data, &state))
+	return state
+}
+
+func (c *composed) saved() *document.Object {
+	c.t.Helper()
+	held, err := c.file.File.Load()
+	must(c.t, err)
+	return held
+}
+
+// readable says the folder is read under whatever is published now.
+func (c *composed) readable() bool {
+	c.t.Helper()
+	_, err := c.browser.List(context.Background(), capability.FolderScope{Generation: c.saved().Count("computer.generation"),
+		WorkspaceID: composedFolder, RelativePath: "."})
+	return err == nil
+}
+
+// served says that the publication the window shows is of the saved document.
+func (c *composed) served(state wire.SettingsDocumentState) bool {
+	return state.Served == "granted" && state.Publication != nil &&
+		state.Publication.SettingsRevision == strconv.FormatUint(c.saved().Count("revision"), 10)
+}
+
+func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
+	for name, failures := range map[string]int{"the file was read again": 1, "the file was not read again": 2} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			c := compose(t)
+			if !c.readable() {
+				t.Fatal("the folder is not read before the change")
+			}
+			before := c.saved().Count("revision")
+			c.file.armed = failures
+			body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
+				"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
+					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+			must(t, err)
+			outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "access", Body: body})
+			must(t, err)
+			var changed wire.ComputerAuthorityChanged
+			must(t, json.Unmarshal(outcome.Data, &changed))
+			if changed.Status != "unknown" || changed.State.Served != "none" || c.saved().Count("revision") != before+1 {
+				t.Fatalf("%+v", changed)
+			}
+			if c.readable() {
+				t.Fatal("served before the file was read back")
+			}
+			// Another holder of the authority: nothing is published beside it.
+			held, err := c.authority.Hold(ctx, authoritysvc.HoldCommand{Holder: authoritysvc.ConnectorStart})
+			must(t, err)
+			if state := c.next(); state.Served != "none" {
+				t.Fatal("published beside a holder of the authority")
+			}
+			held.Release(authoritysvc.Released{})
+			// The file still cannot be read: nothing is served.
+			c.file.failing = 1
+			if state := c.next(); state.Served != "none" {
+				t.Fatal("published over a file that was not read")
+			}
+			// The window asks for a state, and nobody has to do anything else.
+			if state := c.next(); !c.served(state) {
+				t.Fatalf("not published: %+v", state.Publication)
+			}
+			if !c.readable() {
+				t.Fatal("the folder is not read again")
+			}
+		})
+	}
+}
+
+// The check of an unknown file mark is written and not read back: the resume
+// reads the file again, finds the record, and the approval is published anew.
+func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
+	for name, failures := range map[string]int{"the file was read again": 1, "the file was not read again": 2} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			c := compose(t)
+			marked := folderroute.Records{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
+			if marked.Status != capability.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
+				t.Fatal(marked.Status, marked.Code)
+			}
+			c.file.armed = failures
+			launched, err := c.resume.Launch(ctx, resumesvc.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+				PreviousRunClean: true, Settled: true})
+			must(t, err)
+			view, err := c.resume.View(ctx, resumesvc.ViewQuery{})
+			must(t, err)
+			saved := c.saved()
+			if launched.Outcome != resumesvc.Passed || view.Check != "" || c.file.armed != 0 ||
+				saved.Flag("setup.computer.outcomeUnknown") || !strings.Contains(string(document.Compact(saved)), `"accessCheck":{"buildId":"`+composedBuild) {
+				t.Fatal(launched.Outcome, view.Check, c.file.armed)
+			}
+			// Its reading published the approval, before any window asked.
+			if !c.readable() {
+				t.Fatal("the folder is not read again")
+			}
+			if state := c.next(); !c.served(state) {
+				t.Fatalf("not published: %s %+v", state.Served, state.Publication)
+			}
+		})
+	}
+}
+
+func mkdir(path string) error {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o700)
+}

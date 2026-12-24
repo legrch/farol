@@ -203,11 +203,12 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 		change func(*world)
 		events string
 	}{
-		"of the check": {func(w *world) {
+		"of a check the file does not settle": {func(w *world) {
+			w.unreadable = true
 			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
 				return capability.ResumeAnswer{Status: capability.RecordUnknown}
 			}
-		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed"},
+		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread changed"},
 		"of the drained record": {func(w *world) { w.recorded = capability.RecordUnknown },
 			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
 		"of the record before a withdrawal": {func(w *world) { w.inode, w.recorded = "99", capability.RecordUnknown },
@@ -237,13 +238,36 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 	}
 }
 
-// A check whose answer was lost had been written: the next look only reads the
-// document, finds the mark gone and gives the connection back.
+// unanswered is a check whose answer did not come: nothing says what became of it.
+func unanswered(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+	return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "WORKSPACE_READ_FAILED"}
+}
+
+// A check whose answer was lost had been written: reading the file again shows
+// it, the check is done and the connection comes back.
 func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 		w.passes(check)
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return unanswered(ctx, check)
+	}
+	if got := w.launch(); got != Started {
+		t.Fatal(got)
+	}
+	w.expect("measure hold:authority hold:slot record release:slot release:authority verify:other/own reread changed start")
+	if w.view() != "" {
+		t.Fatal(w.view())
+	}
+}
+
+// Where the file cannot be read, a written check is found by the next look,
+// which only reads the document.
+func TestAWrittenCheckThatCannotBeReadAgainIsFoundByTheNextLook(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.unreadable = true
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+		w.passes(check)
+		return unanswered(ctx, check)
 	}
 	if got := w.launch(); got != Unknown {
 		t.Fatal(got)
@@ -251,6 +275,60 @@ func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w.events()
 	w.answered()
 	w.expect("start")
+}
+
+// The file is as it was before the check: nothing was recorded. That was one
+// attempt, and Farol looks again after the delay.
+func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running, w.verify = true, unanswered
+	if got := w.launch(); got != CheckFailed || w.pending() != 1 || w.view() != connector.CheckingFolder {
+		t.Fatal(got, w.pending(), w.view())
+	}
+	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread wait")
+	// No command cuts the delay short.
+	w.answered()
+	w.expect("")
+	w.set(func() { w.verify = nil })
+	w.fire()
+	w.expect("measure verify:other/own changed start")
+	if w.view() != "" || w.document().Flag("setup.computer.outcomeUnknown") {
+		t.Fatal(w.view())
+	}
+}
+
+// The ordinary count of attempts holds: after the second one that recorded
+// nothing, the folders lose their checks and nothing more is sent.
+func TestASecondUnknownCheckThatRecordedNothingEndsTheAttempts(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = unanswered
+	if got := w.launch(); got != CheckFailed {
+		t.Fatal(got)
+	}
+	w.events()
+	w.fire()
+	w.expect("measure verify:other/own reread withdraw:other withdraw:written changed")
+	w.answered()
+	w.expect("")
+	if w.view() != connector.FailedFolder || w.pending() != 0 {
+		t.Fatal(w.view(), w.pending())
+	}
+}
+
+// Another document than the one checked, the mark still standing, says nothing
+// about this check: it is not sent again.
+func TestAnUnknownCheckOverAMovedDocumentIsNotSentAgain(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+		w.write(revised)
+		return unanswered(ctx, check)
+	}
+	if got := w.launch(); got != Unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
+		t.Fatal(got, w.view(), w.pending())
+	}
+	w.events()
+	w.answered()
+	w.expect("")
 }
 
 // replaced is the document with another directory bound for the marked folder.

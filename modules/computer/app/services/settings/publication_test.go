@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
@@ -352,5 +353,230 @@ func TestTheNarrowingSurvivesAPublicationAndAnotherChange(t *testing.T) {
 	outcome(t, got, Done, "")
 	if !excludes(w.file) || w.file.Text("general.openAtLaunch") != "computer" {
 		t.Fatal("the narrowing was written over")
+	}
+}
+
+// holds is the authority as Restore takes it: free unless a change or a stop
+// has it, and counted while it is held.
+type holds struct {
+	taken        bool
+	held, asking int
+}
+
+func (h *holds) Hold(context.Context) (func(), bool) {
+	h.asking++
+	if h.taken {
+		return nil, false
+	}
+	h.held++
+	return func() { h.held-- }, true
+}
+
+func restore(t *testing.T, s *Service, h *holds) Outcome {
+	t.Helper()
+	result, err := s.Restore(context.Background(), RestoreCommand{Hold: h.Hold})
+	if err != nil || h.held != 0 {
+		t.Fatal(err, h.held)
+	}
+	return result.Outcome
+}
+
+// unreadBack makes a change that moves the approval and whose first failures
+// readings fail: the readback, and with two also the reading after it.
+func unreadBack(t *testing.T, s *Service, w *world, failures int) {
+	t.Helper()
+	w.loads = failures
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	if w.served || w.order() != "withdraw save" {
+		t.Fatal("the approval is not withdrawn")
+	}
+}
+
+// Nothing about the rights changed with a failed readback, so the next reading
+// of the file publishes the approval of the document it shows, once.
+func TestAnApprovalLeftByAFailedReadbackIsPublishedByTheNextRead(t *testing.T) {
+	for name, failures := range map[string]int{"the file was read again": 1, "the file was not read again": 2} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			unreadBack(t, s, w, failures)
+			h := &holds{}
+			// The file still cannot be read: nothing is served or written.
+			w.loads = 1
+			outcome(t, restore(t, s, h), Refused, "SETTINGS_READ_FAILED")
+			if w.served || w.order() != "" {
+				t.Fatal("served before the file was read")
+			}
+			before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+			w.on = map[string]func(){"withdraw": func() {
+				if h.held != 1 {
+					t.Error("published without the authority")
+				}
+			}}
+			got := restore(t, s, h)
+			outcome(t, got, Done, "")
+			if w.order() != "withdraw publish" || !excludes(w.published) || !w.served || got.Served.Kind != peer.ServedGranted ||
+				got.Sequence <= before.Sequence || !excludes(got.Document) {
+				t.Fatalf("%+v", got)
+			}
+			// Nothing is owed any more: the file is not read and nothing is asked.
+			w.on = map[string]func(){"load": func() { t.Error("read again") }}
+			outcome(t, restore(t, s, h), Done, "")
+			if w.order() != "" || h.asking != 2 {
+				t.Fatal("asked again", h.asking)
+			}
+		})
+	}
+}
+
+// What is published is what the file says when it is read.
+func TestAReadThatShowsAnotherDocumentPublishesThatOne(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 2)
+	w.file = w.file.With("revision", uint64(9))
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" || w.published.Count("revision") != 9 {
+		t.Fatal(w.published.Count("revision"))
+	}
+}
+
+// A change or a stop that holds the authority is not published beside: not even
+// the file is read.
+func TestNothingIsPublishedWhileTheAuthorityIsHeld(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	h := &holds{taken: true}
+	w.on = map[string]func(){"load": func() { t.Error("read") }}
+	outcome(t, restore(t, s, h), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
+	if got, err := s.Restore(t.Context(), RestoreCommand{}); err != nil || got.Status != Refused {
+		t.Fatal("published without a way to take the authority", got, err)
+	}
+	if w.order() != "" || w.served {
+		t.Fatal("published")
+	}
+	w.on = nil
+	h.taken = false
+	outcome(t, restore(t, s, h), Done, "")
+	if w.order() != "withdraw publish" {
+		t.Fatal("not published once the authority was free")
+	}
+}
+
+// The publication has its own limit: a window that stops waiting is no failed
+// serving call.
+func TestARestoreOutlivesTheReadThatAskedForIt(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+	got, err := s.Restore(ctx, RestoreCommand{Hold: (&holds{}).Hold})
+	if err != nil || got.Status != Done || !w.served || w.fenced.Load() {
+		t.Fatal(got, err)
+	}
+}
+
+// Only an approval that was withdrawn for a write and never published is owed.
+func TestWhatLeavesNoApprovalOwed(t *testing.T) {
+	for name, act := range map[string]func(*testing.T, *Service, *world){
+		"a change that was read back": func(t *testing.T, s *Service, _ *world) {
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "")
+		},
+		"a readback of a change that moved no approval": func(t *testing.T, s *Service, w *world) {
+			w.loads = 1
+			outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+				return d.With("revision", d.Count("revision")+1).With("general.openAtLaunch", "computer"), nil
+			}}), Unknown, "SETTINGS_WRITE_FAILED")
+		},
+		// A serving call may have taken effect: it is not made again.
+		"a publication that failed": func(t *testing.T, s *Service, w *world) {
+			s.deps.Delivery = false
+			w.publish = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+			w.publish = nil
+		},
+		"a publication asked since": func(t *testing.T, s *Service, w *world) {
+			unreadBack(t, s, w, 1)
+			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done {
+				t.Fatal(got, err)
+			}
+		},
+		"a lost writer": func(t *testing.T, s *Service, w *world) {
+			unreadBack(t, s, w, 1)
+			if got, err := s.Cut(t.Context(), CutCommand{}); err != nil || got.Status != Done {
+				t.Fatal(got, err)
+			}
+		},
+		"a retiring owner": func(t *testing.T, s *Service, w *world) {
+			unreadBack(t, s, w, 1)
+			if _, err := s.Quiesce(t.Context(), QuiesceCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			act(t, s, w)
+			w.asked = nil
+			h := &holds{}
+			w.on = map[string]func(){"load": func() { t.Error("read") }}
+			outcome(t, restore(t, s, h), Done, "")
+			if w.order() != "" || h.asking != 0 {
+				t.Fatal("something was asked")
+			}
+		})
+	}
+}
+
+// A change that withdrew and then wrote nothing changed no right either: the
+// approval stays owed.
+func TestARefusedChangeKeepsTheApprovalOwed(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("computer.commands", "none"), nil
+	}}), Refused, "SETTINGS_WRITE_FAILED")
+	w.save, w.asked = nil, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" || !excludes(w.published) {
+		t.Fatal("not published")
+	}
+}
+
+// A reread is the file as it now stands and neither writes nor publishes.
+func TestARereadReadsTheFileAndServesNothing(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 2)
+	w.loads = 1
+	read := func() *document.Object {
+		got, err := s.Reread(t.Context(), RereadQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Document
+	}
+	if read() != nil {
+		t.Fatal("a file that cannot be read gave a document")
+	}
+	if !excludes(read()) || w.order() != "" || w.served {
+		t.Fatal("not the file, or something was served")
+	}
+	s.lose()
+	if read() != nil {
+		t.Fatal("a lost writer reads nothing")
+	}
+}
+
+// One attempt is made. A restore whose serving call failed leaves nothing owed,
+// so that no window's asking repeats it.
+func TestAFailedRestoreIsNotMadeAgain(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.deps.Delivery = false
+	unreadBack(t, s, w, 1)
+	w.withdraw = errPort
+	outcome(t, restore(t, s, &holds{}), Unknown, "SETTINGS_UNAVAILABLE")
+	w.withdraw, w.asked = nil, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "" || w.served {
+		t.Fatal("asked again")
 	}
 }

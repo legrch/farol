@@ -38,11 +38,11 @@ The desktop writes nothing and judges nothing about the file.
 
 `desktop/policy.Document` is the wire surface: `computer.settings.document.` +
 
-| Method    | What it asks                                                                             |
-| --------- | ---------------------------------------------------------------------------------------- |
-| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
-| `publish` | Serve the approval of the saved document anew.                                           |
-| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
+| Method    | What it asks                                                                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.                                                                                 |
+| `publish` | Serve the approval of the saved document anew.                                                                                                                          |
+| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). It first publishes an approval [left unpublished](#the-owner-of-the-document). |
 
 Acknowledging an older delivery's pending edit and giving up a guarded edit have
 no method: the [folder commands](folder.md) do both in Go. The
@@ -154,9 +154,14 @@ nothing and is a failed check for the owner.
 - A measurement that did not end within the
   [bound](folder.md#a-folder-on-a-volume-that-hangs), Farol's own look before the
   check too, or an inspection that was not begun, judged nothing: it costs no
-  attempt, nothing is withdrawn and Farol looks again. A time-out inside the
-  inspection is unknown: it withdraws nothing, is not sent again while the mark
-  stands and leaves the ordinary check of the folder to the owner.
+  attempt, nothing is withdrawn and Farol looks again.
+- A check of unknown outcome, such as one whose inspection timed out or whose
+  record was not read back, is settled by reading the file again. Without the
+  mark it was recorded and passed. Where the document is as before the check,
+  nothing was recorded and it was one of the two tries above, so a second one
+  takes the folders' access checks away. Where the file cannot be read, or
+  holds another document that still has the mark, the check is not sent again:
+  the window shows it failed with its ordinary action.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.
@@ -194,10 +199,19 @@ TypeScript writer with their answers, the order of the serving calls and the
 digest of the file. It is frozen; `tests/integration/settings` replays it.
 
 A write that was submitted and never read back leaves the document from before
-it shown, and nothing more. The approval stays withdrawn, and nothing is judged,
-served or saved over that document: the next publication, change, stop, clear or
-delivery reads the file once more first and is refused while it cannot. The
-change itself is never sent again.
+it shown, and nothing more. Nothing is judged, served or saved over that
+document: the next publication, change, stop, clear or delivery reads the file
+once more first and is refused while it cannot. The change itself is never sent
+again.
+
+The approval withdrawn for such a write is published again by the first reading
+of the file that succeeds, and says what that file says. No timer is added: the
+window's `next`, which it asks without pause, and the resume's reading of an
+unknown check make it. Each takes the authority first, as a key change does, so
+nothing is published beside a change, a start, an unfinished original stop, Quit
+or an update. Only this approval comes back by itself: a serving call that
+failed or may have taken effect is not made again, and a writer that was lost
+stays lost until a restart.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
 
