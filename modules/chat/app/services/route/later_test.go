@@ -154,7 +154,6 @@ func TestBeginRepaysWhatTheThreadOwesFirst(t *testing.T) {
 // that is still out for the turn before counts when the page answers it.
 func TestABeginRefusedForADebtKeepsTheStopThatIsOut(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	arrived, answer := w.page.held()
 	w.fail("settle")
@@ -194,7 +193,6 @@ func TestABeginRefusedForADebtKeepsTheStopThatIsOut(t *testing.T) {
 // turn. Nothing is begun past it either.
 func TestABeginDoesNotPassAWriteThatFailsAheadOfIt(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	w.fail("settle")
 	arrived, release := make(chan struct{}), make(chan struct{})
@@ -247,7 +245,6 @@ func TestALaunchDoesNotPassAnOwedWrite(t *testing.T) {
 // A newer ticket would make the registry refuse the result that is owed.
 func TestNoTicketIsAskedWhileACancelResultIsOwed(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.started("t", "a")
 	granted := w.grant(r)
 	w.report(r, granted.Grant, turn.SendNothing)
@@ -283,7 +280,6 @@ func TestNoTicketIsAskedWhileACancelResultIsOwed(t *testing.T) {
 // that was out when its turn settled, and nothing of a later turn or Cancel.
 func TestAThreadOwesNoMoreThanItsEndedTurn(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	arrived, answer := w.page.held()
 	w.fail("finish", "settle")
@@ -372,7 +368,6 @@ func TestCloseSendsWhatIsOwedOnce(t *testing.T) {
 	for name, healed := range map[string]bool{"stored": true, "still not": false} {
 		before := runtime.NumGoroutine()
 		w := newWorld(t)
-		w.strict = false
 		w.fail("settle")
 		w.answer(w.sent("t", "a"))
 		w.answer(w.sent("u", "a"))
@@ -406,7 +401,6 @@ func TestCloseSendsWhatIsOwedOnce(t *testing.T) {
 // and a thread waits for no other.
 func TestCloseWithAnOwedWriteThatDoesNotReturn(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	w.fail("settle")
 	w.answer(w.sent("t", "a"))
 	w.answer(w.sent("u", "a"))
@@ -445,7 +439,6 @@ func TestAWriteOwedAfterCloseArmsNoAlarm(t *testing.T) {
 
 func TestAnOwedWriteOfOneThreadHoldsNoOther(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	w.fail("settle")
 	w.answer(w.sent("t", "a"))
 	w.heal()
@@ -524,7 +517,7 @@ func TestOwedWritesReachTheTaskRegistryOnceItSaves(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.service, w.strict = service, false
+		w.service = service
 		r := w.started("t", "a")
 		files.full.Store(true)
 		test.end(w, r)
