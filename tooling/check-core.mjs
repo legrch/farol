@@ -24,19 +24,36 @@ const listPackages = () =>
     .split("\n")
     .filter(Boolean);
 const steps = part ? corePartSteps(whole, part, listPackages) : whole;
+// A part runs every step, a red one included, so that one run shows every red
+// step, and fails at the end. The whole gate stops at its first red step.
+const failed = [];
 for (const step of steps) {
   if (step.message) process.stdout.write(step.message + "\n");
   else {
     const start = Date.now();
-    execFileSync(step.executable, step.args, {
-      cwd: step.cwd ?? process.cwd(),
-      stdio: "inherit",
-    });
-    if (part)
+    const report = (result) =>
       process.stdout.write(
-        `core-step ${step.id} ${Math.round((Date.now() - start) / 1000)}s\n`,
+        `core-step ${step.id} ${result}${Math.round((Date.now() - start) / 1000)}s\n`,
       );
+    try {
+      execFileSync(step.executable, step.args, {
+        cwd: step.cwd ?? process.cwd(),
+        stdio: "inherit",
+      });
+    } catch (error) {
+      // A signal means that someone stopped the run: nothing more starts.
+      if (!part || error.signal) throw error;
+      failed.push(step.id);
+      report("FAIL ");
+      continue;
+    }
+    if (part) report("");
   }
+}
+// A red run has no completion line.
+if (failed.length) {
+  process.stdout.write(`core-steps failed: ${failed.join(", ")}\n`);
+  process.exit(1);
 }
 // This is completion of the unchanged required command chain, not invented
 // Go case counts or proof of general descendant/process-tree containment. A
