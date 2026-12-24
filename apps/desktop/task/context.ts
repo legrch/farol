@@ -19,6 +19,8 @@ import type {
 import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { ChatSessionRestored } from "../bridge/wire";
 import { createCell } from "../host/cell";
+import { failure } from "../../../src/pkg/kernel/domain/result";
+import type { CodexChatGptCompaction } from "../provider/chatgpt";
 
 // The Route B and context-controller host: the page of a Codex host thread's
 // first turn, the private context controller, the Route B runtime and the
@@ -115,9 +117,20 @@ export function createContextHost(ports: ContextHostPorts) {
     return { ok: true, surface: route };
   }
 
+  // The runtime outlives a Go core and each core has its own controller, so the
+  // controller is read at each call. Without one a call answers as for a core
+  // that did not.
+  const compaction: CodexChatGptCompaction = {
+    compact: async (input) =>
+      contextController.get()?.continuity.compact(input) ??
+      failure("FAROL_COMPACTION_STATE_FAILED"),
+    prepareTurn: async (input) =>
+      contextController.get()?.continuity.prepareTurn(input) ??
+      failure("FAROL_COMPACTION_RECONCILIATION_FAILED"),
+  };
+
   async function initializeRouteBRuntime(): Promise<void> {
-    const controller = contextController.get();
-    if (!controller || routeBRuntime.get()) return;
+    if (!contextController.get() || routeBRuntime.get()) return;
     const relay = callerRelay();
     try {
       routeBRuntime.set(
@@ -125,7 +138,7 @@ export function createContextHost(ports: ContextHostPorts) {
           owner: routeTurnOwner(),
           surfaces: routeBTaskSurfaces,
           ready: writable,
-          compaction: controller.continuity,
+          compaction,
           ...(relay ? { relay } : {}),
         }),
       );

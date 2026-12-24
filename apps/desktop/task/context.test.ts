@@ -74,7 +74,10 @@ function build(
     ports: { publishTasksState: () => publishTasksState() },
   });
 
-  const continuity = { id: "continuity" };
+  const continuity = {
+    compact: vi.fn(async () => "compacted"),
+    prepareTurn: vi.fn(async () => "prepared"),
+  };
   const restore = vi.fn(
     async (_tasks: readonly string[], _loaded: boolean, _model: string) =>
       options.restore ? options.restore() : restored(),
@@ -358,12 +361,46 @@ describe("Route B runtime start", () => {
       surfaces: h.routeBTaskSurfaces,
       owner: h.turnOwner,
       ready: h.writable,
-      compaction: h.controller.continuity,
+      compaction: {
+        compact: expect.any(Function),
+        prepareTurn: expect.any(Function),
+      },
     });
     // A second start finds the runtime and leaves it alone.
     await h.host.initializeRouteBRuntime();
     expect(h.startRouteBRuntime).toHaveBeenCalledOnce();
     expect(h.host.routeB.get()).toBe(h.runtime);
+  });
+
+  it("compacts and prepares over the controller of the moment", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    await h.host.initializeRouteBRuntime();
+    const { compaction } = h.runtimeStarts[0] as Pick<
+      Parameters<ContextHostPorts["startRouteBRuntime"]>[0],
+      "compaction"
+    >;
+    const compact = () => compaction.compact(fake({}));
+    const prepare = () => compaction.prepareTurn!(fake({}));
+
+    // Another Go core has another controller; the runtime stays.
+    const next = {
+      compact: vi.fn(async () => "compacted by the next"),
+      prepareTurn: vi.fn(async () => "prepared by the next"),
+    };
+    h.host.controller.set(fake({ continuity: next }));
+    await expect(compact()).resolves.toBe("compacted by the next");
+    await expect(prepare()).resolves.toBe("prepared by the next");
+    expect(h.controller.continuity.compact).not.toHaveBeenCalled();
+    expect(h.controller.continuity.prepareTurn).not.toHaveBeenCalled();
+
+    h.host.controller.set(null);
+    await expect(compact()).resolves.toMatchObject({
+      error: { code: "FAROL_COMPACTION_STATE_FAILED" },
+    });
+    await expect(prepare()).resolves.toMatchObject({
+      error: { code: "FAROL_COMPACTION_RECONCILIATION_FAILED" },
+    });
   });
 
   it("hands the runtime the relay read at the start when there is one", async () => {
