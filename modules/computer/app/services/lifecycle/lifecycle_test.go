@@ -453,3 +453,50 @@ func TestACutMemberMarkerHidesNoLivingMember(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An earlier version wrote a preparation's marker at its own name, so a full
+// disk or a kill left one cut short there. It admits nobody: it is revoked as
+// the others are, and closes neither a start nor the proof of a Stop.
+func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
+	for _, content := range []string{"", "1"} {
+		s, repo, root := fixture(t)
+		// As it stands there: the lifetime of a contract that was revoked for the
+		// next one, whose own marker was never written whole.
+		if err := prepare(s, b); err != nil {
+			t.Fatal(err)
+		}
+		for name, held := range map[string]string{domain.Revoked(b): domain.Content, domain.Prepared(a): content} {
+			if err := os.WriteFile(filepath.Join(root, domain.Directory, name), []byte(held), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.Join(ctx, JoinCommand{Digest: a}); !errors.Is(err, domain.ErrMarker) {
+			t.Fatalf("%q admitted: %v", content, err)
+		}
+		next, _, _ := at(t, root)
+		if err := freshStart(next); err != nil {
+			t.Fatalf("%q closes the start: %v", content, err)
+		}
+		if !slices.Contains(markersOf(t, repo), domain.Revoked(a)) {
+			t.Fatal(content, "is not revoked", markersOf(t, repo))
+		}
+		if _, err := next.Join(ctx, JoinCommand{Digest: a}); !errors.Is(err, domain.ErrMarker) {
+			t.Fatalf("%q admitted: %v", content, err)
+		}
+		if err := prepare(next, strings.Repeat("c", 64)); err != nil {
+			t.Fatal(content, err)
+		}
+		stop(t, next)
+		if err := confirm(next, 0); err != nil {
+			t.Fatal(content, err)
+		}
+		// Only a beginning of the content is what a writer left.
+		if err := os.WriteFile(filepath.Join(root, domain.Directory, domain.Prepared(a)), []byte("2"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		last, _, _ := at(t, root)
+		if err := freshStart(last); !errors.Is(err, domain.ErrMarker) {
+			t.Fatal("a foreign preparation was taken", err)
+		}
+	}
+}
