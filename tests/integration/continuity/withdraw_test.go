@@ -33,6 +33,9 @@ type flaky struct {
 	unwritten, unbuilt bool
 	// unreset: the next reset of a page fails.
 	unreset bool
+	// refuses: the next check of an original refuses it. breaks: the next send
+	// fails before its note.
+	refuses, breaks bool
 	// ends, when set, is how the next send ends once its note is granted.
 	ends func() (client.PageAnswer, error)
 	// during runs once, when the running compaction reaches the point it names.
@@ -57,6 +60,10 @@ func (c *flaky) PutAttempt(ctx context.Context, attempt session.Attempt) error {
 }
 
 func (c *flaky) Send(ctx context.Context, ref client.PageRef, original session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+	if c.breaks {
+		c.breaks = false
+		return client.PageAnswer{}, errDisk
+	}
 	ends := c.ends
 	if ends == nil {
 		c.reached("before the press")
@@ -115,6 +122,14 @@ func (c *flaky) Save(ctx context.Context, next session.Session, grant *session.G
 		c.reached("request stored")
 	}
 	return err
+}
+
+func (c *flaky) Check(ctx context.Context, original session.Original) (string, error) {
+	if c.refuses {
+		c.refuses = false
+		return "COMPACTION_BUDGET_EXCEEDED", nil
+	}
+	return c.chatgpt.Check(ctx, original)
 }
 
 func (c *flaky) Open(ctx context.Context, ref client.PageRef) (client.PageView, bool, error) {

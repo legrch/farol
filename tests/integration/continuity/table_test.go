@@ -101,6 +101,20 @@ var table = []left{
 			c.save = phase(session.Validated)
 			asks(c, continuity)
 		}},
+	// The refusal of a check, and the failure of a send before its note, are
+	// recorded in two writes: the second one is lost.
+	{name: "refused by the check, block not stored", phase: session.CheckpointRequested, started: session.Active,
+		refused: []event{onAgain},
+		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
+			c.refuses, c.save = true, phase(session.Blocked)
+			asks(c, continuity)
+		}},
+	{name: "send failed unnoted, unknown not stored", phase: session.CheckpointRequested, started: session.Active,
+		refused: []event{onAgain},
+		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
+			c.breaks, c.save = true, phase(session.OutcomeUnknown)
+			asks(c, continuity)
+		}},
 	{name: "validated", phase: session.Validated, started: session.Validated,
 		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
 			c.unwritten = true

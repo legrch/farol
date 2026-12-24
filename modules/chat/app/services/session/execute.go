@@ -171,7 +171,7 @@ func (c *Compaction) Settle(ctx context.Context, cmd CompactCommand) {
 		case err != nil || !known:
 			return err
 		case receipt.Outcome == session.ReceiptNotSubmitted:
-			return save(current.RestoreActiveBeforeSummaryDispatch())
+			return save(current.WithdrawUnsent())
 		case receipt.Outcome == session.ReceiptCompleted:
 			_, err = c.summarized(ctx, &current, grant, receipt)
 			return err

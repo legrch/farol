@@ -223,6 +223,17 @@ func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
 	return s, nil
 }
 
+// WithdrawUnsent abandons a compaction on proof that nothing of its summary
+// left. An answer short of a result may be recorded already, and the proof
+// outweighs it. A received result is never taken back.
+func (s Session) WithdrawUnsent() (Session, error) {
+	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch == ResultReceived {
+		return Session{}, InvalidTransition
+	}
+	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	return s, nil
+}
+
 func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	if !s.in(CheckpointRequested) {
 		return Session{}, InvalidTransition
