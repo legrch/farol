@@ -149,6 +149,8 @@ function leftOut(data: Fields): { words: string; one: boolean } | undefined {
 
 function searchBounds(data: Fields): string {
   const passed = leftOut(data);
+  // A search that hit any bound may not have met everything there is to count.
+  const floor = data.resultLimited || data.scanLimited ? "at least " : "";
   return [
     data.resultLimited &&
       "Partial: more lines match than are shown. Narrow the pattern or relativePath.",
@@ -156,7 +158,7 @@ function searchBounds(data: Fields): string {
       ((data.unshown as Fields | undefined)?.stoppedEarly
         ? "Partial: the search stopped at its time or size limit before every file. Search a smaller folder."
         : "Partial: not every file was searched. Search a smaller folder; a file over 8 MiB is never searched."),
-    passed && `Not searched: ${passed.words}.`,
+    passed && `Not searched: ${floor}${passed.words}.`,
     "A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths.",
   ]
     .filter(Boolean)

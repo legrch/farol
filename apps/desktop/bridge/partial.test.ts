@@ -267,23 +267,33 @@ it.each([
   expect(message?.includes("Partial:") ?? false).toBe(truncated);
 });
 
-it("counts what a search passed over, and why it stopped", () => {
-  const search = (counts: object, scanLimited = true) =>
-    noted("computer_workspace_search", {
-      matches: [],
-      resultLimited: false,
-      scanLimited,
-      unshown: { ...none, ...counts },
-    });
-  expect(search({ notText: 1, links: 2 }, false)).toContain(
+const searched = (counts: object, limits: object = {}) =>
+  noted("computer_workspace_search", {
+    matches: [],
+    resultLimited: false,
+    scanLimited: false,
+    ...limits,
+    unshown: { ...none, ...counts },
+  });
+
+it("counts what a search passed over", () => {
+  expect(searched({ notText: 1, links: 2 })).toContain(
     "Not searched: 2 links and 1 file that is not UTF-8 text.",
   );
-  expect(search({ tooLarge: 2 })).toContain(
-    "Not searched: 2 files over 8 MiB.",
-  );
-  const stopped = search({ stoppedEarly: true });
+  const stopped = searched({ stoppedEarly: true }, { scanLimited: true });
   expect(stopped).toContain("stopped at its time or size limit");
   expect(stopped).not.toContain("Not searched:");
+});
+
+it.each([
+  // An entry, directory, depth or ignore-rule limit says no more than this.
+  ["a bound of the walk", {}, { scanLimited: true }],
+  ["time or bytes", { stoppedEarly: true }, { scanLimited: true }],
+  ["a full result", {}, { resultLimited: true }],
+])("does not count a total where the walk met %s", (_, counts, limits) => {
+  expect(searched({ ...counts, tooLarge: 2 }, limits)).toContain(
+    "Not searched: at least 2 files over 8 MiB.",
+  );
 });
 
 it.each([
