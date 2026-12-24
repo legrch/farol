@@ -100,12 +100,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// owner withdraws the approval before it writes, so what may still run gets
 	// nothing it had.
 	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"))
-	unstoppable := reduces && s.unstoppable(ctx)
+	var unconfirmed bool
+	var failed error
+	if rule.Drained {
+		unconfirmed, failed = s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+	}
+	unstoppable := reduces && (failed != nil || unconfirmed || s.unsettled(ctx))
 	if rule.Drained && !unstoppable {
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.
-		unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
-		if err != nil {
+		if failed != nil {
 			return s.unknown(ctx, codeUnconfirmed)
 		}
 		switch admission.Select(unconfirmed, s.deps.Connector.Running()) {
@@ -126,8 +130,8 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	}
 	if ledger.Pending() {
 		// That stop fences every publication, of a narrower approval too, and
-		// nothing finishes it: a change of the folders is told so.
-		if rule.Drained {
+		// nothing finishes it: who takes access away is told so.
+		if reduces {
 			return s.refused(ctx, codeStopUnfinished)
 		}
 		return s.refused(ctx, codeTransition)
@@ -156,13 +160,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	return apply()
 }
 
-// unstoppable reports a connector that no stop can be confirmed of: a Stop
-// nobody confirmed, an effect without a known end, or a saved outcome that is
-// not known. A drain refuses over each.
-func (s *Service) unstoppable(ctx context.Context) bool {
-	unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+// unsettled reports a connector effect without a known end, or a saved outcome
+// that is not known. A drain refuses over either, as over an unconfirmed Stop.
+func (s *Service) unsettled(ctx context.Context) bool {
 	saved := s.deps.Records.Current(ctx)
-	return err != nil || unconfirmed || s.deps.Connector.Unresolved() || saved != nil && settings.Uncertain(saved)
+	return s.deps.Connector.Unresolved() || saved != nil && settings.Uncertain(saved)
 }
 
 // changing reports a change under way that has the slot of a connector which

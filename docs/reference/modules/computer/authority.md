@@ -66,7 +66,7 @@ can be stopped, a drain stops it as for any change.
 Two things still hold such a change. A running Agent works under the folders it
 was given, which no withdrawal reaches; it ends first. An original stop that was
 never finished fences every publication, of a narrower approval too, and nothing
-in Farol finishes it: a change of the folders answers
+in Farol finishes it: a change that takes access away answers
 `AUTHORITY_STOP_UNFINISHED`.
 
 ## A pending folder transition
