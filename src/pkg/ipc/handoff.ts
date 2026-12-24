@@ -5,8 +5,8 @@ import {
 } from "../product-settings/scalar";
 
 // The coding tasks ChatGPT starts, as the owner's window allows, reads and
-// stops them. A task follows the engine's `task.handoff` row; what that wire
-// does not carry is marked.
+// stops them. A task is a row of the engine's `task.owner.list`. No method of
+// the engine saves or reads the permission of a folder yet.
 
 const taskId = z.string().regex(/^t-[0-9a-f]{24}$/u);
 const dispatchId = z.string().min(1).max(128);
@@ -35,14 +35,13 @@ export const HandoffTaskSchema = z.strictObject({
     .enum(["create", "continue", "resume", "message", "cancel"])
     .optional(),
   cancelRequested: z.boolean(),
-  /** `capabilities.cancel` of the task's status. */
+  /** A stop would be asked of Codex now. */
   canStop: z.boolean(),
-  /** Not on the wire. */
+  /** The path the task writes to. */
   folder: z.string().min(1).max(4096),
-  /** Not on the wire. */
-  startedAt: CanonicalTimestampSchema,
-  /** When the engine last heard of the turn. Not on the wire. */
-  seenAt: CanonicalTimestampSchema,
+  /** The first and the last report of Codex that the journal retains. */
+  startedAt: CanonicalTimestampSchema.optional(),
+  seenAt: CanonicalTimestampSchema.optional(),
 });
 export type HandoffTask = z.infer<typeof HandoffTaskSchema>;
 
@@ -54,7 +53,10 @@ export const HandoffViewSchema = z.strictObject({
       until: CanonicalTimestampSchema,
     })
     .nullable(),
-  /** Every task started this way, whatever is allowed now; newest first. */
+  /**
+   * Every task started this way, whatever is allowed now: those that may be at
+   * work first, then the last heard of.
+   */
   tasks: z.array(HandoffTaskSchema).max(50),
 });
 export type HandoffView = z.infer<typeof HandoffViewSchema>;

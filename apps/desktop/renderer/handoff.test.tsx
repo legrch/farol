@@ -219,6 +219,26 @@ describe("the list of started tasks", () => {
     ).toEqual(["Stop"]);
   });
 
+  it("names a folder by its last part and says no time it has none of", async () => {
+    const { port } = fakeHandoff({
+      tasks: [
+        handoffTask(1, {
+          folder: "/Users/owner/work/shop",
+          startedAt: undefined,
+          seenAt: undefined,
+        }),
+        handoffTask(2, { startedAt: undefined }),
+      ],
+    });
+    const w = await handoffWindow({ port });
+    await w.go(activity);
+    expect(w.rows()[0]).toBe("shopRunningStop");
+    expect(w.rows()[1]).toMatch(/^ProjectRunninglast seen .+Stop$/u);
+    expect(w.main().querySelector("[title='/Users/owner/work/shop']")).not.toBe(
+      null,
+    );
+  });
+
   it("stops once and tells asked, taken and ended apart", async () => {
     vi.useFakeTimers();
     const { port, state } = fakeHandoff({ tasks: [handoffTask(1)] });

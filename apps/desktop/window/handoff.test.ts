@@ -1,6 +1,15 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fakeHandoff, handoffTask } from "../../../tests/fixtures/handoff-port";
-import { noHandoff, runHandoffCommand } from "./handoff";
+import type { Client } from "../bridge/client";
+import { BridgeError, RequestNotSentError } from "../bridge/errors";
+import {
+  knownMethod,
+  requiresOperationID,
+  validate,
+  type Outcome,
+} from "../bridge/wire";
+import { engineHandoff, noHandoff, runHandoffCommand } from "./handoff";
 
 const workspaceId = "22222222-2222-4222-8222-222222222222";
 const task = handoffTask(1);
@@ -100,5 +109,113 @@ describe("a coding-task command in the main process", () => {
     ).resolves.toEqual({ ok: false, code: "HANDOFF_UNAVAILABLE" });
     for (const method of Object.values(port))
       expect(method).not.toHaveBeenCalled();
+  });
+});
+
+// The methods and shapes are the engine's own: every request is checked against
+// the wire, and the rows are the example the Go ingress answers in its test.
+describe("the port over the engine's owner methods", () => {
+  const rows = (
+    JSON.parse(
+      fs.readFileSync("api/desktop/v1/fixtures/task-handoff.json", "utf8"),
+    ) as { TaskHandoffOwnedList: { rows: Record<string, unknown>[] } }
+  ).TaskHandoffOwnedList.rows;
+  const stopped = { taskId: "t-000000000000000000000001", requested: true };
+  type Asked = Parameters<Client["request"]>;
+  function engine(answer: (method: string) => Partial<Outcome> | Error) {
+    const asked: Asked[] = [];
+    const request = async (...call: Asked): Promise<Outcome> => {
+      const [method, body, options] = call;
+      asked.push(call);
+      expect(knownMethod(method), method).toBe(true);
+      expect(
+        validate(
+          method === "task.owner.list" ? "Empty" : "TaskHandoffStop",
+          body,
+        ),
+      ).toBe(true);
+      expect(Boolean(options?.operationId)).toBe(requiresOperationID(method));
+      const answered = answer(method);
+      if (answered instanceof Error) throw answered;
+      return answered as Outcome;
+    };
+    const switches = fakeHandoff().port;
+    const port = engineHandoff(
+      { request },
+      {
+        allowed: async () => (await switches.view()).allowed,
+        allow: switches.allow,
+        revoke: switches.revoke,
+      },
+    );
+    const send = (command: unknown) =>
+      runHandoffCommand(
+        () => port,
+        () => true,
+        command,
+      );
+    return { asked, send, port };
+  }
+  const listing = (method: string) =>
+    method === "task.owner.list"
+      ? { status: "ok" as const, data: { rows } }
+      : { status: "ok" as const, data: stopped };
+  const stop = {
+    kind: "stop",
+    taskId: "t-000000000000000000000001",
+    dispatchId: "dispatch-1",
+  };
+
+  it("shows the rows as the engine lists them", async () => {
+    const { send, asked } = engine(listing);
+    await expect(send({ kind: "read" })).resolves.toEqual({
+      ok: true,
+      view: { allowed: null, tasks: rows },
+    });
+    expect(asked.map((call) => call[0])).toEqual(["task.owner.list"]);
+  });
+
+  it("asks for a stop once, under a new operation each press", async () => {
+    const { send, asked } = engine(listing);
+    await expect(send(stop)).resolves.toMatchObject({ ok: true });
+    await expect(send(stop)).resolves.toMatchObject({ ok: true });
+    const stops = asked.filter((call) => call[0] === "task.owner.stop");
+    expect(stops).toHaveLength(2);
+    expect(stops[0]![1]).toMatchObject({
+      taskId: stop.taskId,
+      dispatchId: stop.dispatchId,
+    });
+    expect(stops[0]![2]?.operationId).not.toBe(stops[1]![2]?.operationId);
+    expect(stops[0]![2]?.late).toBeTypeOf("function");
+  });
+
+  it.each([
+    [{ status: "refused" as const }, "HANDOFF_REFUSED"],
+    [{ status: "unavailable" as const }, "HANDOFF_CODEX_UNAVAILABLE"],
+    [{ status: "unknown" as const }, "HANDOFF_OUTCOME_UNKNOWN"],
+    [new BridgeError("unknown", "response_timeout"), "HANDOFF_OUTCOME_UNKNOWN"],
+    [new RequestNotSentError(), "HANDOFF_REFUSED"],
+  ])("tells a stop answered with %o as %s", async (answered, code) => {
+    const { send, asked } = engine((method) =>
+      method === "task.owner.stop" ? answered : listing(method),
+    );
+    await expect(send(stop)).resolves.toEqual({ ok: false, code });
+    // Never sent again, whatever became of it.
+    expect(asked.filter((call) => call[0] === "task.owner.stop")).toHaveLength(
+      1,
+    );
+  });
+
+  it("does not show a list it cannot read", async () => {
+    for (const answered of [
+      { status: "unknown" as const },
+      { status: "ok" as const, data: { rows: [{ taskId: "other" }] } },
+    ]) {
+      const { send } = engine(() => answered);
+      await expect(send({ kind: "read" })).resolves.toEqual({
+        ok: false,
+        code: "HANDOFF_UNREAD",
+      });
+    }
   });
 });

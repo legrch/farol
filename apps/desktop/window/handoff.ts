@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import {
   HandoffCommandSchema,
+  HandoffViewSchema,
   type HandoffRefusal,
   type HandoffReply,
   type HandoffView,
 } from "../../../src/pkg/ipc/handoff.ts";
+import type { Client } from "../bridge/client.ts";
+import { notSent } from "../bridge/errors.ts";
+import { validate, type TaskHandoffOwnedList } from "../bridge/wire.ts";
 
 /**
  * What the window needs of the engine and the settings for the coding tasks
@@ -15,11 +20,75 @@ export type HandoffPort = Readonly<{
   /** Saves the route with the right to control, for 12 hours, replacing any other. */
   allow(workspaceId: string): Promise<HandoffRefusal | null>;
   revoke(): Promise<HandoffRefusal | null>;
-  /** `task.handoff.stop`, once, under a new operation ID. */
+  /** `task.owner.stop`, once, under a new operation ID. */
   stop(taskId: string, dispatchId: string): Promise<HandoffRefusal | null>;
 }>;
 
-/** Nothing serves coding tasks yet, so the window shows none of it. */
+/** The permission of a folder: the engine has no method for it yet. */
+export type HandoffSwitches = Readonly<{
+  allowed(): Promise<HandoffView["allowed"]>;
+  allow: HandoffPort["allow"];
+  revoke: HandoffPort["revoke"];
+}>;
+
+// The engine's execution of a stop ends before this; the call waits longer.
+const stopMillis = 15_000;
+
+/** The port over the engine's owner methods, which ask no switch or grant. */
+export function engineHandoff(
+  engine: Pick<Client, "request">,
+  switches: HandoffSwitches,
+): HandoffPort {
+  return {
+    allow: (workspaceId) => switches.allow(workspaceId),
+    revoke: () => switches.revoke(),
+    async view() {
+      const answer = await engine.request(
+        "task.owner.list",
+        {},
+        { timeoutMs: 5_000 },
+      );
+      if (
+        answer.status !== "ok" ||
+        !validate("TaskHandoffOwnedList", answer.data)
+      )
+        throw new Error("coding tasks could not be read");
+      return HandoffViewSchema.parse({
+        allowed: await switches.allowed(),
+        tasks: (answer.data as TaskHandoffOwnedList).rows,
+      });
+    },
+    async stop(taskId, dispatchId) {
+      let answer;
+      try {
+        answer = await engine.request(
+          "task.owner.stop",
+          {
+            deadlineMillis: String(Date.now() + stopMillis),
+            taskId,
+            dispatchId,
+          },
+          {
+            operationId: randomUUID(),
+            timeoutMs: stopMillis + 5_000,
+            // A slow stop ends this call, never the connection to the engine.
+            late: () => {},
+          },
+        );
+      } catch (error) {
+        // Nothing was written to the engine.
+        if (notSent(error)) return "HANDOFF_REFUSED";
+        throw error;
+      }
+      if (answer.status === "ok") return null;
+      if (answer.status === "refused") return "HANDOFF_REFUSED";
+      if (answer.status === "unavailable") return "HANDOFF_CODEX_UNAVAILABLE";
+      throw new Error("the outcome of the stop is unknown");
+    },
+  };
+}
+
+/** No build lends a port yet, so the window shows none of it. */
 export const noHandoff = (): HandoffPort | null => null;
 
 export async function runHandoffCommand(

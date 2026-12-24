@@ -283,13 +283,18 @@ function HandoffRow({
 }) {
   const asked = task.pending === "cancel" || task.cancelRequested;
   const ended = !live(task);
+  // The engine names the path; its last part is what the owner calls it.
+  const folder =
+    task.folder.split(/[\\/]/u).filter(Boolean).at(-1) ?? task.folder;
+  const times = [
+    task.startedAt && `started ${clock(task.startedAt)}`,
+    task.seenAt && `last seen ${clock(task.seenAt)}`,
+  ].filter(Boolean);
   return (
-    <li aria-label={`Task in ${task.folder}`}>
-      <strong>{task.folder}</strong>
+    <li aria-label={`Task in ${folder}`}>
+      <strong title={task.folder}>{folder}</strong>
       <span>{states[task.lifecycle]}</span>
-      <small>
-        started {clock(task.startedAt)} · last seen {clock(task.seenAt)}
-      </small>
+      {times.length > 0 && <small>{times.join(" · ")}</small>}
       {asked && (
         <p className="description">
           Stop: asked{task.cancelRequested ? ", taken" : ""}
