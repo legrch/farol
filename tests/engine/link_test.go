@@ -4,7 +4,6 @@ package engine
 
 import (
 	"encoding/json"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -105,15 +104,10 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	crashed.linked("force-quit")
 	crashed.quitsFresh(client)
 
-	must(t, filepath.WalkDir(fx.root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Name() != "control-plane-api-key" {
-			return err
-		}
-		return os.Remove(path)
-	}))
 	refused := fx.next(t, client)
+	must(t, os.Remove(client.executable.Path))
 	if got := refused.launches("launch", clean); value(got.Outcome) != "start-refused" {
-		t.Fatalf("a launch without the key: %s %s", got.Status, value(got.Outcome))
+		t.Fatalf("a launch without the client: %s %s", got.Status, value(got.Outcome))
 	}
 	refused.linked("refused")
 	refused.end(t)
