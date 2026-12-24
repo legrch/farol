@@ -718,7 +718,10 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 }
 
 // The first start writes the default settings. With one of its steps failed, the
-// same launch or the next one has to serve a folder.
+// same launch or the next one has to serve a folder. It is the desktop's own
+// first start: a fresh session that creates. A start that creates without one,
+// which no desktop with a core asks, can leave some of the three claims of
+// Chat's own root, and every fresh session refuses that root.
 func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
@@ -729,6 +732,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(nil, failure{})
+		fx.first(t)
 		e := fx.start(t)
 		e.served()
 		steps, _ = faults.disarm()
@@ -761,6 +765,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(&one.at, one.how)
+		fx.first(t)
 		e := fx.launch(t)
 		answered := e.shake()
 		if _, fired := faults.disarm(); !fired {
@@ -777,12 +782,13 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 				t.Errorf("the settings file holds %q, which no normal run writes", member)
 			}
 		}
-		// The way on: this engine where it came up, else the next launch, which
-		// opens: the desktop asks to create only as it makes the profile.
+		// The way on: this engine where it came up, else the next launch, asked as
+		// the desktop asks it: to create until the store is published.
 		came := "came up"
 		if !answered {
 			came = "left"
 			t.Logf("the engine left: %s", e.left())
+			fx.desktop(t)
 			e = fx.launch(t)
 			if !e.shake() {
 				left := e.left()
@@ -804,6 +810,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		said, served, fault := add(e)
 		here, first := said == "done" && served == "granted", came+", add "+said
 		e.kill(t)
+		fx.desktop(t)
 		next := fx.start(t)
 		next.call("computer.settings.document.publish", wire.Empty{}, "publish-next")
 		if !here {
