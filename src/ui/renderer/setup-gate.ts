@@ -312,7 +312,12 @@ export function setupStepCheck(
       : null;
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
+  const pageNotReady =
+    step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   const refusalCause =
+    (pageNotReady
+      ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
+      : null) ??
     rootRemedy ??
     folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
@@ -331,10 +336,12 @@ export function setupStepCheck(
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
                   ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                  : `${label} could not be checked. Review this step before continuing.`);
+                  : step === "signin"
+                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                    : `${label} could not be checked. Review this step before continuing.`);
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
-    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
+    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady
       ? { kind: "chatgpt", label: "Open ChatGPT" }
       : {
           kind: "guide",
