@@ -8,7 +8,7 @@ const entry = (target: object) => ({
   id: "00000000-0000-4000-8000-000000000001",
   at: 1,
   source: "You",
-  kind: "computer.read-file",
+  kind: "chat.turn",
   target,
   outcome: "unknown",
   code: null,

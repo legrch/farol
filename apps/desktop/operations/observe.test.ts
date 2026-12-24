@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { observeOperation } from "./observe";
 
-const metadata = { source: "You", kind: "model.select", target: {} } as const;
+const metadata = { source: "You", kind: "chat.turn", target: {} } as const;
 
 function recorder() {
   const record = vi.fn<OperationsRecorder["record"]>();

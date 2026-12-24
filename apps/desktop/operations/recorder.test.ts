@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTotalOperationsRecorder, type RecorderSink } from "./recorder";
 
-const metadata = { source: "You", kind: "model.select", target: {} } as const;
+const metadata = { source: "You", kind: "chat.turn", target: {} } as const;
 
 describe("total operations recorder", () => {
   it("never throws or rejects, and counts what was lost", async () => {

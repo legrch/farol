@@ -40,8 +40,6 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/bridge/selected.test.ts",
   "apps/desktop/connector/contract.test.ts",
   "src/apps/desktop/chatgpt/route.test.ts",
-  "src/apps/desktop/dev-profile-directory.test.ts",
-  "src/apps/desktop/run-marker.test.ts",
   "apps/desktop/configuration/owner.test.ts",
   "apps/desktop/configuration/product.test.ts",
   "apps/desktop/recovery/files.test.ts",

@@ -4,13 +4,13 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
   type WorkspaceRootIdentity,
-} from "../../pkg/product-settings/contract";
+} from "../../src/pkg/product-settings/contract";
 import {
   verifiedProductWorkspace,
   workspaceDeniedPaths,
   workspaceDescriptor,
   workspaceRootIsExcluded,
-} from "./workspace-descriptor";
+} from "../../src/apps/desktop/workspace-descriptor";
 
 // S35-TA-4. Every desktop Computer call is composed here: which workspace may
 // be used, which of its paths are denied, and which folder identity the helper

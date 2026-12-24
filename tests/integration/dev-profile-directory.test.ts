@@ -2,14 +2,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { desktopIdentity } from "../../../apps/desktop/host/settings";
+import { desktopIdentity } from "../../apps/desktop/host/settings";
 import {
   DEV_DATA_DIRECTORY_NAME,
   LEGACY_DEV_DATA_DIRECTORY_NAME,
   resolveDevDataDirectoryName,
   resolvePhysicalDevDataDirectoryName,
   type ProfileDirectoryIdentity,
-} from "./dev-profile-directory";
+} from "../../src/apps/desktop/dev-profile-directory";
 
 const roots: string[] = [];
 const directory: ProfileDirectoryIdentity = {
