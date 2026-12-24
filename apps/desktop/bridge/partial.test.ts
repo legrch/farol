@@ -202,3 +202,21 @@ it("says that a change read back as refused was not made", () => {
   // Without a record the refusal is of the read itself.
   expect(said("computer_mutation_read", code)).toBeUndefined();
 });
+
+it.each([{ observed: false }, { result: { observed: false } }])(
+  "says that a task's state is the stored one, not one seen now: %j",
+  (data) => {
+    const answer = { status: "ok", data };
+    expect(explainAnswer("coding_task_status", answer)).toHaveProperty(
+      "message",
+      "This is the state Farol stored last, not one seen just now.",
+    );
+  },
+);
+
+it("adds nothing to a task's state seen now", () => {
+  const answer = { status: "ok", data: { observed: true } };
+  expect(explainAnswer("coding_task_status", answer)).not.toHaveProperty(
+    "message",
+  );
+});
