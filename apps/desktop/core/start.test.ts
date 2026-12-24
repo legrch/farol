@@ -151,6 +151,26 @@ describe("argument object", () => {
     expect(selection.onLifecycleObservation).toBe(reportOwnedBackendLifecycle);
   });
 
+  it("asks a restart at the spawn and tells it of the end of a child", async () => {
+    const { ports, selections } = build();
+    const watch = { spawning: vi.fn(), exited: vi.fn() };
+    reportOwnedBackendLifecycle.mockClear();
+    await startGoCore({ ...ports, watch });
+    const { beforeSpawn, onLifecycleObservation } = selections[0]!;
+    expect(beforeSpawn).toBe(watch.spawning);
+    expect(watch.spawning).not.toHaveBeenCalled();
+    const seen = [{ event: "pipe-lost" }, { event: "child-close" }] as never[];
+    onLifecycleObservation!(seen[0]!);
+    expect(watch.exited).not.toHaveBeenCalled();
+    onLifecycleObservation!(seen[1]!);
+    expect(watch.exited).toHaveBeenCalledOnce();
+    // Both are reported as those of any other engine.
+    expect(reportOwnedBackendLifecycle.mock.calls).toEqual([
+      [seen[0]],
+      [seen[1]],
+    ]);
+  });
+
   it("passes the previous drain confirmation only when not fresh", async () => {
     for (const ready of [true, false]) {
       const { ports, selections } = build({ ready });

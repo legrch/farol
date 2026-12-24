@@ -39,6 +39,7 @@ export function collectFromContext(
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
       connectorStartQuitBudgetMs: context.CONNECTOR_START_QUIT_BUDGET_MS,
+      connectorStopsEnded: async () => undefined,
       flushOperationsLog: async () => context.flushOperationsLog?.(),
       takeModelLifecycle: () => take(context, "modelLifecycle"),
       takeRouteB: () => {

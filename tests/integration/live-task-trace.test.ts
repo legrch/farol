@@ -547,6 +547,7 @@ function main(
     runtimeEnvironment: "production",
     desktopAdmission: () => ({
       closed: () => false,
+      engineDown: () => false,
       hurry: () => () => undefined,
     }),
     selectedTaskId: () => selected,

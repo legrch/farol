@@ -203,6 +203,8 @@ describe("conversation slice", () => {
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     };
     // Go's entry of the task, and what the page was asked.
     function asked(entry: Entry) {

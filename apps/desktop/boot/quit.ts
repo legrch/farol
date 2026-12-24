@@ -78,6 +78,7 @@ export function armQuit(
       ),
     commandsEnded: (deadlineAt) =>
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
+    connectorStopsEnded: done.connectorStops.ended,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
@@ -101,16 +102,24 @@ export function armSignals(
   void done.installedUpdates.initialize();
 }
 
-/** Shows what Go shows of the connector and tells it the launch is done. */
+/**
+ * Shows what Go shows of the connector and tells it the launch is done, or that
+ * a lost engine was replaced. `replaced` says more of the second. A Stop of the
+ * owner that has no answer is made first.
+ */
 export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
   driftSettled: boolean,
+  replaced?: Readonly<{
+    connected: boolean;
+    cancelled: () => boolean;
+  }>,
 ): void {
   const { cells } = base;
   const { buildEnvironment, runtimeEnvironment } = base.environment;
-  const { connectorHost } = done;
+  const { connectorHost, connectorStops } = done;
   connectorHost.followConnection();
   void startConnectorResume({
     connection: () => cells.desk.goCore.get()?.connection ?? null,
@@ -120,7 +129,10 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
     },
-    cancelled: cells.connector.startupResumeCancelled.get,
+    stops: connectorStops,
+    ran: replaced?.connected ?? false,
+    cancelled:
+      replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,
     startupStage: done.startupStage,
     window: cells.view.window.get,

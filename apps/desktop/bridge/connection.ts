@@ -172,9 +172,12 @@ export class ConnectionBridge {
     );
   }
 
-  /** A deadline bounds only the waiting: the halt runs all the same. */
+  /**
+   * A deadline bounds only the waiting: the halt runs all the same. A renewed
+   * one is the owner's, asked by Farol for a Stop of his without an answer.
+   */
   stop(
-    kind: "owner" | "quit" | "update",
+    kind: "owner" | "quit" | "update" | "renewed",
     deadlineAt?: number,
   ): Promise<ConnectionReply<ComputerConnectorStopped>> {
     return this.command(

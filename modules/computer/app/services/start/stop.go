@@ -10,14 +10,23 @@ import (
 )
 
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
-// or an installed update's where Owner is false. The context of Stop carries
-// Quit's deadline, which bounds the waiting for the start under way and for the
-// members. Since, where set, makes it a Stop Farol asks by itself to finish an
-// earlier answer with that Begun: it is refused, having done nothing, where a
-// start was begun since or anything is under way.
+// or an installed update's where Owner is false. Renewed is the owner's Stop
+// asked anew by Farol, whose row says so. The context of Stop carries Quit's
+// deadline, which bounds the waiting for the start under way and for the members.
+// Since, where set, makes it a Stop Farol asks by itself to finish an earlier
+// answer with that Begun: it is refused, having done nothing, where a start was
+// begun since or anything is under way.
 type StopCommand struct {
-	Owner, Update bool
-	Since         *uint64
+	Owner, Update, Renewed bool
+	Since                  *uint64
+}
+
+// source is who the operations log says asked for it.
+func (c StopCommand) source() string {
+	if c.Owner && !c.Renewed && c.Since == nil {
+		return capability.LogOwner
+	}
+	return capability.LogFarol
 }
 
 func (c StopCommand) ended() connector.SessionEnd {
@@ -34,17 +43,28 @@ func (c StopCommand) ended() connector.SessionEnd {
 // while the journal reads that an original stop restricts, and nothing was
 // withdrawn or sent. The owner's Stop is told where no change is under way that
 // would finish it. A journal that cannot be read holds no Stop back.
-type StopResult struct{ Outcome }
+type StopResult struct {
+	Outcome
+	// Left: nothing of this process runs, and the one thing not confirmed is the
+	// end of a client that an earlier run left.
+	Left bool
+}
 
-// stopping is the ordinary Stop under way. outcome is read once done is closed.
+// stopping is the ordinary Stop under way. result is read once done is closed.
 type stopping struct {
-	done    chan struct{}
-	outcome Outcome
+	done   chan struct{}
+	result StopResult
+	// source is whose the row is and told says that it is open, both under the
+	// owner's mu.
+	source string
+	told   bool
 }
 
 // Stop withdraws what is under way and halts the connector. One asked while
 // another runs joins it and answers as it did. No start is admitted until it
-// ends. It records nothing of the runtime: that is the caller's to do.
+// ends. It records nothing of the runtime: that is the caller's to do. The row
+// of a Stop the owner joined is the owner's; one that is open already as Farol's
+// stays that, and the owner's Stop has a row beside it.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
 	s.mu.lock()
@@ -59,44 +79,60 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 		if refusal != "" {
 			s.mu.unlock()
-			return &StopResult{s.refused(kept, refusal)}, nil
+			return &StopResult{Outcome: s.refused(kept, refusal)}, nil
 		}
 	}
 	if other := s.stop; other != nil {
+		joins := command.source() == capability.LogOwner && other.source != capability.LogOwner
+		beside := joins && other.told
+		if joins {
+			other.source = capability.LogOwner
+		}
 		s.mu.unlock()
+		end := haltUnconfirmed
+		if beside {
+			told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
+			defer func() { told(kept, stopEnd(end)) }()
+		}
 		select {
 		case <-other.done:
-			// The one that ran may not be the owner's, and his Stop saves the
-			// unknown runtime whichever of them halts.
-			if command.Owner && other.outcome.Code == client.TunnelEarlierClient {
-				s.doubt(kept)
+			switch {
+			case other.result.Status == Done:
+				end = haltConfirmed
+			case other.result.Code == client.TunnelEarlierClient:
+				end = haltHeld
+				// The one that ran may not be the owner's, and his Stop saves the
+				// unknown runtime whichever of them halts.
+				if command.Owner && !other.result.Left {
+					s.doubt(kept)
+				}
 			}
-			return &StopResult{other.outcome}, nil
+			return &other.result, nil
 		case <-ctx.Done():
-			return &StopResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
+			return &StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 		}
 	}
-	mine := &stopping{done: make(chan struct{})}
+	mine := &stopping{done: make(chan struct{}), source: command.source()}
 	s.stop = mine
 	begun := s.begun
 	s.mu.unlock()
-	mine.outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+	mine.result.Outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 	defer func() {
 		s.mu.lock()
 		s.stop = nil
 		s.mu.unlock()
 		close(mine.done)
 	}()
-	mine.outcome = s.stopNow(ctx, command)
-	mine.outcome.Begun = begun
-	return &StopResult{mine.outcome}, nil
+	mine.result = s.stopNow(ctx, command, mine)
+	mine.result.Begun = begun
+	return &mine.result, nil
 }
 
-func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
+func (s *Service) stopNow(until context.Context, command StopCommand, mine *stopping) StopResult {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
 	if code := s.barred(kept, command.Owner); code != "" {
-		return s.refused(kept, code)
+		return StopResult{Outcome: s.refused(kept, code)}
 	}
 	s.mu.lock()
 	s.gaveUp = false
@@ -111,26 +147,25 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	_, _ = s.Withdraw(kept, WithdrawCommand{})
 	if s.take(until) {
 		defer s.turn.unlock()
-		asked := order{ordinary: true, under: under, ended: command.ended(), source: capability.LogFarol}
-		if command.Owner && command.Since == nil {
-			asked.source = capability.LogOwner
-		}
+		asked := order{ordinary: mine, under: under, ended: command.ended()}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
 		case haltConfirmed:
-			return s.answer(kept, Done, "")
+			return StopResult{Outcome: s.answer(kept, Done, "")}
+		case haltLeft:
+			return StopResult{Outcome: s.answer(kept, Unknown, string(end.unconfirmed())), Left: true}
 		case haltHeld:
 			if command.Owner {
 				s.doubt(kept)
 			}
-			return s.answer(kept, Unknown, string(end.unconfirmed()))
+			return StopResult{Outcome: s.answer(kept, Unknown, string(end.unconfirmed()))}
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
 			if !under {
-				return s.refused(kept, connector.RefusedStopUnconfirmed)
+				return StopResult{Outcome: s.refused(kept, connector.RefusedStopUnconfirmed)}
 			}
 		}
 	}
-	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+	return StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}
 }
 
 // barred is why an original stop refuses this Stop, empty where none does.
@@ -291,12 +326,17 @@ const (
 	haltUntouched halting = iota + 1
 	// haltUnconfirmed: something was asked and the stop is not confirmed.
 	haltUnconfirmed
+	// haltLeft: nothing of this process runs, but a client that an earlier run
+	// left holds its lock. It binds no start: each takes that lock before it
+	// spawns.
+	haltLeft
 	haltConfirmed
 	// haltYielded: another halt has the turn and this caller was withdrawn
 	// while it waited. Nothing was asked.
 	haltYielded
-	// haltHeld: everything was asked, and the stop is not confirmed only
-	// because an earlier client still holds its lock.
+	// haltHeld: the same of a lifetime that ran a connector or a start itself:
+	// everything was asked, and only the lock of an earlier client keeps the stop
+	// from being confirmed. It has to be confirmed before a start.
 	haltHeld
 )
 
@@ -305,7 +345,7 @@ const refusedEarlierClient = connector.Refusal(client.TunnelEarlierClient)
 
 // unconfirmed is the code of a halt that asked something and was not confirmed.
 func (h halting) unconfirmed() connector.Refusal {
-	if h == haltHeld {
+	if h == haltHeld || h == haltLeft {
 		return refusedEarlierClient
 	}
 	return connector.RefusedStopUnconfirmed
@@ -326,17 +366,17 @@ func ended(stopped bool) halting {
 // order is what one halt is asked for. With nothing but ended it is the halt of
 // a caller which holds the reservation and the slot.
 type order struct {
-	// ordinary marks the Stop itself, which withdraws and waits for the start
-	// under way; under says there was one when it was asked.
-	ordinary, under bool
+	// ordinary is the Stop itself, which withdraws and waits for the start under
+	// way; under says there was one when it was asked.
+	ordinary *stopping
+	under    bool
 	// own marks a drain for work of Farol's own, which owes the connection back
 	// and so needs a journal that reads.
 	own bool
 	// ended is why the session is closed.
 	ended connector.SessionEnd
-	// source marks a halt with a row of its own in the operations log and says
-	// who asked: the owner's Stop and a drain's, and as Farol's own Quit's and a
-	// recovery's.
+	// source marks another halt with a row of its own in the operations log and
+	// says who asked: a drain's, and as Farol's own a recovery's.
 	source string
 	// parent is the original stop it runs under, and admit records that stop;
 	// false asks nothing.
@@ -426,7 +466,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	// follows another halt is a start, which takes the client's lock first.
 	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
 		var left error
-		if asked.ordinary {
+		if asked.ordinary != nil {
 			left = s.deps.Tunnel.Stop()
 			session.ClientGone = left == nil
 		} else {
@@ -437,23 +477,25 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)
 		if left != nil {
-			s.prove(false)
+			came = haltUnconfirmed
 			if err == nil && earlierClient(left) {
 				came = haltHeld
+				if !s.unresolved() {
+					came = haltLeft
+				}
+			}
+			if came != haltLeft {
+				s.prove(false)
 			}
 			// A client that was left makes this a stop with a row of its own.
-			if asked.source != "" {
-				s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})(kept, stopEnd(came))
-			}
+			s.haltRow(kept, asked)(came)
 		}
 		return closure, came
 	}
 	// Opened only here, past every look that may refuse: a halt that asked
 	// nothing leaves no row, however often it is tried.
-	if asked.source != "" {
-		told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})
-		defer func() { told(kept, stopEnd(end)) }()
-	}
+	told := s.haltRow(kept, asked)
+	defer func() { told(end) }()
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
 	// owner is told first, and told again where the stop failed.
 	s.deps.Tunnel.Closing(true)
@@ -462,7 +504,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	if begun {
 		*seen = revision
 	}
-	if asked.ordinary {
+	if asked.ordinary != nil {
 		err = errors.Join(err, s.settle(until))
 	}
 	if err == nil {

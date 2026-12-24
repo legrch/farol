@@ -37,6 +37,8 @@ export function sliceScene() {
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
+    engineDown: () => false,
   });
   return { events, snapshot, failure, configuration, admission };
 }

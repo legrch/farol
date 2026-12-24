@@ -11,6 +11,8 @@ function fixture() {
     codexAgent: false,
     hostCheck: false,
     connectorStart: false,
+    engineRestart: false,
+    engineDown: false,
   };
   const pending = Object.fromEntries(
     Object.keys(flags).map((key) => [
@@ -145,6 +147,7 @@ describe("DesktopAdmission", () => {
     "workspaceEdit",
     "codexAgent",
     "hostCheck",
+    "engineRestart",
   ] as const)("prioritizes pending %s over connector activity", (key) => {
     const { admission, flags } = fixture();
     flags[key] = true;
@@ -152,6 +155,35 @@ describe("DesktopAdmission", () => {
     expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
     flags[key] = false;
     expect(admission.updateBlocker(true)).toBe("UPDATE_CONNECTOR_ACTIVE");
+  });
+
+  it("is closed while the engine is not there, which is no leaving", () => {
+    const { admission, flags } = fixture();
+    expect(admission.closed()).toBe(false);
+    flags.engineDown = true;
+    expect(admission.closed()).toBe(true);
+    expect(admission.acquire("chatgpt-task")).toBeNull();
+    expect(admission.leaving()).toBe(false);
+    // It blocks no update by itself; Go, which an update has to hold, does.
+    expect(admission.updateBlocker(true)).toBeNull();
+    flags.engineDown = false;
+    expect(admission.closed()).toBe(false);
+    admission.beginQuit();
+    expect(admission.leaving()).toBe(true);
+    expect(admission.engineDown()).toBe(false);
+  });
+
+  it("is working while a request or a piece of work it admitted is open", async () => {
+    const { admission } = fixture();
+    expect(admission.working()).toBe(false);
+    const work = admission.acquire("chatgpt-task")!;
+    expect(admission.working()).toBe(true);
+    work.release();
+    expect(admission.working()).toBe(false);
+    await admission.withConfigurationRequest(async () => {
+      expect(admission.working()).toBe(true);
+    });
+    expect(admission.working()).toBe(false);
   });
 
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(

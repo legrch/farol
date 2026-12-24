@@ -182,6 +182,7 @@ async function fixture(
     commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
+    connectorStopsEnded: async () => {},
     takeModelLifecycle: take("model"),
     routeB,
     relay,

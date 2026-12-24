@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   publishDeepTests,
   recoverChatGptTask,
   recoverDeepTests,
   recoveredOperations,
+  recoverWithin,
+  reopenedLedger,
 } from "./recover";
 
 type Task = { readonly id: string; readonly result?: string | null };
@@ -117,6 +119,55 @@ describe("recovered operations", () => {
       ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
     },
   );
+});
+
+describe("the ledger of a later engine", () => {
+  it("answers both reads out of one reopen", async () => {
+    const answers = {
+      task: { status: "done" as const, value: [] },
+      deep: { status: "refused" as const, code: "DEEP" },
+    };
+    const reopen = vi.fn(
+      async (_fresh: boolean, _current: () => void) => answers,
+    );
+    const current = () => undefined;
+    const ledger = reopenedLedger({ reopen }, current);
+    expect(await ledger.recover(false, true)).toBe(answers.task);
+    expect(await ledger.recover(true, true)).toBe(answers.deep);
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(true, current);
+  });
+});
+
+describe("a recovery with a deadline", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is current until it ends", async () => {
+    const read = recoverWithin(1_000, "LATE", async (current) => {
+      await new Promise((resolve) => setTimeout(resolve, 999));
+      current();
+      return "read";
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    await expect(read).resolves.toBe("read");
+  });
+
+  it("goes nowhere from the deadline on", async () => {
+    const steps: string[] = [];
+    let end!: () => void;
+    const late = recoverWithin(1_000, "LATE", async (current) => {
+      await new Promise<void>((resolve) => (end = resolve));
+      steps.push("woke");
+      current();
+      steps.push("wrote");
+    });
+    const given = expect(late).rejects.toThrow("LATE");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await given;
+    end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps).toEqual(["woke"]);
+  });
 });
 
 describe("deep test recovery", () => {

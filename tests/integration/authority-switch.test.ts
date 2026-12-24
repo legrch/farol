@@ -62,6 +62,8 @@ const none = {
   codexAgent: no,
   hostCheck: no,
   connectorStart: no,
+  engineRestart: () => false,
+  engineDown: () => false,
 };
 
 /** The desktop as the host composes it, over a core that can be replaced. */

@@ -54,6 +54,8 @@ function harness() {
       codexAgent: busy,
       hostCheck: busy,
       connectorStart: busy,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     undefined,
     () => {

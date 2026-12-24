@@ -524,6 +524,16 @@ describe("normal Go host startup", () => {
     await host.close();
     expect(host.backendAvailable).toBe(false);
   });
+  it("tells the loss of its own backend", () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onLost = vi.fn(() => remove);
+    Object.assign(f.client, { onLost });
+    const host = new DesktopGoCore(f.client, () => settings);
+    const listener = vi.fn();
+    expect(host.onLost(listener)).toBe(remove);
+    expect(onLost).toHaveBeenCalledExactlyOnceWith(listener);
+  });
   it("tells how its own backend ended, also once it is closed", async () => {
     const f = transport();
     const remove = vi.fn();
@@ -1067,6 +1077,26 @@ describe("normal Go host startup", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("starts no process where the owner withholds it at the spawn", async () => {
+    let spawned = false;
+    start.mockImplementation(async (_deadline, native) => {
+      native!.profile.beforeSpawn();
+      spawned = true;
+      return transport().client;
+    });
+    const withheld = new Error("restart_withheld");
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        beforeSpawn: () => {
+          throw withheld;
+        },
+      }),
+    ).rejects.toBe(withheld);
+    expect(spawned).toBe(false);
+    expect(profileClose).toHaveBeenCalledOnce();
+  });
+
   it("publishes current settings before exposing the started host", async () => {
     const f = transport();
     start.mockImplementation(async (_deadline, native) => {
@@ -1137,6 +1167,19 @@ describe("normal Go host startup", () => {
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(f.close).toHaveBeenCalledTimes(1);
     expect(() => host.chat).toThrow("host_chat_unavailable");
+  });
+
+  it("withdraws the assignments of a lost engine at once, without a close", async () => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const connection = selection.browser(context);
+    const withdraw = vi.fn();
+    selection = { ...selection, browser: () => ({ ...connection, withdraw }) };
+    const host = await startDesktopGoCore(selection);
+    host.withdrawBrowser();
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
+    await host.close();
   });
 
   it("does not construct a browser after refused Go publication", async () => {
@@ -1379,6 +1422,62 @@ describe("normal host Go Settings mutation route", () => {
     expect(f.request).not.toHaveBeenCalled();
     await host.close();
   });
+});
+
+// An engine that is gone: every poll that was out fails, no request is taken any
+// more, and the exit that is seen is a kill, not a clean one.
+it.each([
+  ["a crashed engine", null, null],
+  ["an exit nobody saw", "backend_terminal_unobserved", null],
+  ["a crashed engine whose view is stuck", null, "VIEW_STUCK"],
+  [
+    "an exit nobody saw, whose view is stuck too",
+    "backend_terminal_unobserved",
+    "VIEW_STUCK",
+  ],
+] as const)("releases the core of %s", async (_name, unseen, stuck) => {
+  const f = transport();
+  start.mockResolvedValueOnce(f.client);
+  const withdraw = vi.fn();
+  const view = stuck && new Error(stuck);
+  const dispose = vi.fn(() => {
+    if (view) throw view;
+  });
+  const connection = selection.browser(context);
+  const host = await startDesktopGoCore({
+    ...selection,
+    startupPurpose: "fresh",
+    previousHostDrainConfirmed: false,
+    browser: () => ({ ...connection, withdraw, dispose }),
+  });
+  await f.close.getMockImplementation()!();
+  f.request.mockRejectedValue(
+    new BridgeError("unavailable", "backend_unavailable"),
+  );
+  const failure = unseen && new BridgeError("unknown", unseen);
+  if (failure) f.closeAndObserve.mockRejectedValueOnce(failure);
+  else
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: false,
+    });
+  const released = host.discard();
+  // How the engine ended comes before a view that could not be destroyed.
+  if (failure ?? view) await expect(released).rejects.toBe(failure ?? view);
+  else {
+    await expect(released).resolves.toBeUndefined();
+    // The start's own cleanup ran to its end before it rejected the kill.
+    await expect(host.abortStartup()).rejects.toMatchObject({
+      code: "fresh_session_terminal_unconfirmed",
+    });
+  }
+  expect(withdraw).toHaveBeenCalledOnce();
+  expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(f.events).not.toContain("core.fresh.close");
+  expect(host.backendAvailable).toBe(false);
+  expect(() => host.chat).toThrow("host_chat_unavailable");
 });
 
 // A first publication that fails ends the start. The kill of an engine that

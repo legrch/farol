@@ -24,6 +24,10 @@ export type DesktopPendingWork = Readonly<{
   codexAgent(): boolean;
   hostCheck(): boolean;
   connectorStart(): boolean;
+  /** A lost Go core is being started again. */
+  engineRestart(): boolean;
+  /** It is lost and none has its place, also where none is started any more. */
+  engineDown(): boolean;
 }>;
 
 export class DesktopAdmission {
@@ -43,8 +47,19 @@ export class DesktopAdmission {
     readonly hurry: () => () => void,
   ) {}
 
+  /** No new command is taken: the app is leaving, or its engine is not there. */
   closed(): boolean {
+    return this.leaving() || this.engineDown();
+  }
+
+  /** Quit or an update has this run of the app. */
+  leaving(): boolean {
     return this.quitting || this.update !== null;
+  }
+
+  /** The engine was lost; what needs none of it is still taken. */
+  engineDown(): boolean {
+    return this.pending.engineDown();
   }
 
   beginQuit(): void {
@@ -72,6 +87,11 @@ export class DesktopAdmission {
 
   get connectorTaskAdmissionPurpose(): ConnectorPurpose {
     return this.purpose;
+  }
+
+  /** A Settings request or a piece of work this admitted has not ended. */
+  working(): boolean {
+    return this.requests > 0 || this.work.size > 0;
   }
 
   occupied(kind: DesktopWork): boolean {
@@ -153,6 +173,7 @@ export class DesktopAdmission {
       this.update !== null ||
       !admissionCurrent ||
       this.requests > 0 ||
+      this.pending.engineRestart() ||
       this.occupied("chatgpt-task") ||
       this.pending.chatGptReadonlyTask() ||
       this.pending.directChatStart() ||

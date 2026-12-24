@@ -64,7 +64,10 @@ function fixture(registry = fakeRegistry({ closed: true })) {
         },
       },
     }),
-    desktopAdmission: read("desktopAdmission", { closed: () => false }),
+    desktopAdmission: read("desktopAdmission", {
+      closed: () => false,
+      engineDown: () => false,
+    }),
     taskSurfaceFailures: read("taskSurfaceFailures", new Map()),
     agentChanged: () => undefined,
     operationsStore: unused,
@@ -194,6 +197,75 @@ describe("task assembly", () => {
     });
     expect(tasks.taskOwner.state).toBeNull();
     expect(tasks.taskOwner.writable()).toBe(false);
+  });
+
+  it("asks nothing of the turns for Route B while the engine is not there", async () => {
+    const { ports } = fixture();
+    const receive = vi.fn(async () => ({
+      status: "refused" as const,
+      code: "FAROL_PROVIDER_BUSY",
+    }));
+    const liveTasks = fakeRegistry({ closed: true });
+    let down = true;
+    const tasks = assembleTasks({
+      ...ports,
+      desktopGoCore: () => ({
+        liveTasks,
+        connectRouteTurns: () => ({ poll: async () => undefined, receive }),
+      }),
+      callerRelay: () => null,
+      desktopAdmission: () => ({
+        closed: () => down,
+        engineDown: () => down,
+      }),
+    } as unknown as TaskAssemblyPorts);
+    // The tasks are open on the new engine before its restart is over.
+    await tasks.initializeLiveTaskState();
+    tasks.contextHost.controller.set({ continuity: {} } as never);
+    await tasks.contextHost.initializeRouteBRuntime();
+    const { endpoint, close } = tasks.contextHost.routeB.get()!;
+    const ask = async () => {
+      const answer = await fetch(`${endpoint.baseUrl}/responses`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${endpoint.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "chatgpt",
+          stream: true,
+          store: false,
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "Say hello." }],
+            },
+          ],
+          tools: [],
+          client_metadata: {
+            session_id: "thread",
+            thread_id: "thread",
+            turn_id: "turn",
+            root_turn_id: "turn",
+          },
+        }),
+      });
+      return (await answer.json()) as unknown;
+    };
+    try {
+      await expect(ask()).resolves.toMatchObject({
+        error: { code: "TASK_STATE_UNAVAILABLE" },
+      });
+      expect(receive).not.toHaveBeenCalled();
+      down = false;
+      await expect(ask()).resolves.toMatchObject({
+        error: { code: "FAROL_PROVIDER_BUSY" },
+      });
+      expect(receive).toHaveBeenCalledOnce();
+    } finally {
+      await close();
+    }
   });
 
   it("stops the turns' admission for Quit and closes the saves behind their end", async () => {

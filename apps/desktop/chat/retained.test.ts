@@ -414,6 +414,9 @@ describe("Quit", () => {
 });
 
 describe("after the engine was replaced", () => {
+  // Of a recovery that nobody gave up.
+  const live = () => undefined;
+
   it("reads the record again and lets changes leave", async () => {
     const { go, owner } = saved({ retain: async () => unknown });
     await owner.recover(null);
@@ -421,7 +424,7 @@ describe("after the engine was replaced", () => {
     await retain(owner);
     expect(await owner.saved()).toBe(false);
     go.recover.mockResolvedValueOnce(done("retained"));
-    await owner.reopen("http://127.0.0.1:1");
+    await owner.reopen("http://127.0.0.1:1", live);
     expect(go.recover.mock.calls).toEqual([[null], ["http://127.0.0.1:1"]]);
     expect(shown(owner)).toEqual(["retained", "retained", null]);
     expect(await owner.saved()).toBe(true);
@@ -437,7 +440,7 @@ describe("after the engine was replaced", () => {
       const { go, owner } = saved({ retain: async () => unknown });
       await retain(owner);
       go.recover.mockResolvedValueOnce(answer);
-      await owner.reopen(null);
+      await owner.reopen(null, live);
       expect(shown(owner)).toEqual(nothing);
       expect(await owner.saved()).toBe(false);
       expect(await owner.remove()).toBeNull();
@@ -451,11 +454,11 @@ describe("after the engine was replaced", () => {
     const { go, owner } = saved({ retain: async () => unknown });
     await retain(owner);
     go.recover.mockResolvedValueOnce(unknown);
-    await owner.reopen(null);
+    await owner.reopen(null, live);
     go.recover.mockResolvedValueOnce(
       done("unavailable", { refusal: failed }) as never,
     );
-    await owner.reopen(null);
+    await owner.reopen(null, live);
     expect(shown(owner)).toEqual(nothing);
     expect(await owner.saved()).toBe(false);
     expect(await owner.remove()).toBeNull();
@@ -468,9 +471,38 @@ describe("after the engine was replaced", () => {
     await owner.recover(null);
     const mark = owner.mark();
     go.recover.mockResolvedValueOnce(refused);
-    await owner.reopen(null);
+    await owner.reopen(null, live);
     expect(shown(owner)).toEqual(nothing);
     expect(owner.holds(mark)).toBe(false);
+    expect(await owner.saved()).toBe(true);
+  });
+
+  it("asks and keeps nothing once it was given up on", async () => {
+    let given = false;
+    const current = () => {
+      if (given) throw new Error("GIVEN_UP");
+    };
+    const answers: ((value: RetainedAnswer) => void)[] = [];
+    const held = () =>
+      new Promise<RetainedAnswer>((resolve) => answers.push(resolve));
+    const { go, owner } = saved({ retain: held });
+    const late = retain(owner);
+    const waiting = owner.reopen(null, current);
+    given = true;
+    answers[0]!(done("retained"));
+    await late;
+    await expect(waiting).rejects.toThrow("GIVEN_UP");
+    expect(go.recover).not.toHaveBeenCalled();
+
+    given = false;
+    const kept = shown(owner);
+    go.recover.mockImplementationOnce(held);
+    const asked = owner.reopen(null, current);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    given = true;
+    answers[1]!(unknown);
+    await expect(asked).rejects.toThrow("GIVEN_UP");
+    expect(shown(owner)).toEqual(kept);
     expect(await owner.saved()).toBe(true);
   });
 
@@ -480,7 +512,7 @@ describe("after the engine was replaced", () => {
       retain: () => new Promise((resolve) => (answer = resolve)),
     });
     const late = retain(owner);
-    const reopened = owner.reopen(null);
+    const reopened = owner.reopen(null, live);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(go.recover).not.toHaveBeenCalled();
     answer(unknown);

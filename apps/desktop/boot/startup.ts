@@ -16,6 +16,7 @@ import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { presentDesktop, warmBrowser } from "./present";
 import { recoverChat } from "./recover";
+import { composeRestart } from "./restart";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
@@ -113,11 +114,14 @@ export async function startDesktop(
     admit: () => admitStartup(base, done, primaryInstanceLock),
     closeStartupSplash: done.closeStartupSplash,
   });
+  done.connectorStops.previousRun(admission.previousHostAdmissionReady);
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
   armQuit(base, done, startup, admission);
+  // A restart of a lost engine runs in the same sequence, once startup ended.
+  const engine = composeRestart(base, done, admission, startup);
   await startup.run(async () => {
     // N03/D2: the run marker is this generation's first durable runtime obligation and the
     // last thing it removes — only after a quit whose drain was confirmed (see
@@ -132,7 +136,14 @@ export async function startDesktop(
     // admission take the same lease. No nested owner or second lock is used.
     const configuration = await openConfiguration(base);
     proceed();
-    await startOwners(base, done, admission, configuration, proceed);
+    await startOwners(
+      base,
+      done,
+      admission,
+      configuration,
+      engine.follow,
+      proceed,
+    );
     proceed();
     await recoverChat(base, done, admission, configuration, proceed);
     proceed();
@@ -151,4 +162,5 @@ export async function startDesktop(
     proceed();
     resumeConnector(base, done, admission, driftSettled);
   });
+  engine.startupFinished();
 }

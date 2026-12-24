@@ -90,6 +90,8 @@ export type DesktopBrowserConnection = Readonly<{
   // Synchronously revoke the exact host assignments before closing the pipe.
   // Revocation does not claim provider cancellation or clean module retirement.
   withdraw: () => void;
+  // Destroys the views the connection opened, for a core that has ended.
+  dispose?: () => void;
 }>;
 
 export type DesktopCoreSelection = Readonly<{
@@ -119,6 +121,8 @@ export type DesktopCoreSelection = Readonly<{
   settings: () => ProductSettings;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
+  // Called in the tick of the spawn: what it throws starts no process.
+  beforeSpawn?: () => void;
   onQualificationObservation?: QualificationObserver;
 }>;
 
@@ -127,6 +131,10 @@ export type DesktopCoreSelection = Readonly<{
 const uncleanExit = (error: unknown): boolean =>
   error instanceof BridgeError &&
   error.code === "fresh_session_terminal_unconfirmed";
+
+/** The rejection of a cleanup that waited for the exit in vain. */
+const gaveUp = (error: unknown): boolean =>
+  error instanceof BridgeError && error.code === "backend_cleanup_unconfirmed";
 
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
@@ -445,6 +453,10 @@ export class DesktopGoCore {
       return false;
     }
   }
+  /** Tells at once that this backend was lost; `onEnded` tells how it ended. */
+  onLost(listener: () => void): () => void {
+    return this.client.onLost(listener);
+  }
   /**
    * Tells how this backend ended, also after this core was closed. Only an exit
    * that was seen lets another backend take its place.
@@ -605,6 +617,28 @@ export class DesktopGoCore {
   abortStartup(): Promise<void> {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
+  }
+  /** The engine is lost: no request of it that is still served acts on a page. */
+  withdrawBrowser(): void {
+    this.browser?.withdraw();
+  }
+  // Releases a core whose engine is gone: what a failed start releases, which
+  // asks the engine nothing, and the views its browser opened. An engine that
+  // crashed or was killed shows no clean exit, so that one rejection, which
+  // follows the cleanup, is expected. So is that of a cleanup that had given up
+  // before the exit came. Any other is passed on.
+  async discard(): Promise<void> {
+    const failures: unknown[] = [];
+    await this.abortStartup().catch((error: unknown) => {
+      if (!uncleanExit(error) && !(this.client.ended && gaveUp(error)))
+        failures.push(error);
+    });
+    try {
+      this.browser?.dispose?.();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length > 0) throw failures[0];
   }
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
@@ -795,6 +829,7 @@ export async function startDesktopGoCore(
   let released = false;
   const profile = {
     beforeSpawn: () => {
+      selection.beforeSpawn?.();
       handedToClient = true;
       return qualified.profile.beforeSpawn();
     },

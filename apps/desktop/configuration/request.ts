@@ -6,14 +6,15 @@ import {
 import type { DesktopAdmission } from "../host/admission";
 
 // The way of one Settings request into its command: a desktop that quits or
-// updates takes none, the count tells both that one is under way, and the reply
-// is published once. What a command may change is its owner's to admit.
+// updates takes none, nor does one whose engine is not there, the count tells
+// both that one is under way, and the reply is published once. What a command may
+// change is its owner's to admit.
 
 export type ConfigurationRequestPorts = Readonly<{
   configuration: () => object | null;
   desktopAdmission: Pick<
     DesktopAdmission,
-    "closed" | "withConfigurationRequest"
+    "closed" | "leaving" | "withConfigurationRequest"
   >;
   configurationFailure: (
     error: Extract<ProductConfigurationResult, { ok: false }>["error"],
@@ -33,16 +34,19 @@ export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
   async function configureNewProductRequest(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    if (desktopAdmission.closed())
+    if (desktopAdmission.leaving())
       return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-    // A support export needs no settings and no authority, and fences nothing:
-    // it is no configuration request an update or the connection waits for.
+    // A support export needs no engine, no settings and no authority, and fences
+    // nothing: it is no configuration request an update or the connection waits
+    // for.
     const parsed = ProductConfigurationCommandSchema.safeParse(value);
     if (parsed.success && parsed.data.kind === "support.export")
       return ports.deliverConfigurationReply(
         parsed.data.kind,
         await ports.configureAdmittedProduct(parsed.data),
       );
+    if (desktopAdmission.closed())
+      return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
     return desktopAdmission.withConfigurationRequest(async () => {
       if (!ports.configuration())
         return configurationFailure("SETTINGS_UNAVAILABLE");

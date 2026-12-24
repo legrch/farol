@@ -460,6 +460,8 @@ function setupReply(
       codexAgent: idle,
       hostCheck: idle,
       connectorStart: idle,
+      engineRestart: idle,
+      engineDown: idle,
     }),
     setStartInFlight: () => {},
     operationsStore: () => ({ record() {} }) as never,

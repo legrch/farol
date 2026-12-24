@@ -99,9 +99,21 @@ function fixture(overrides: Partial<CoreBrowserPorts> = {}) {
     log.push("open");
     return { status: "opened" };
   });
+  // One entry for each route made: how often it was disposed.
+  const disposed: number[] = [];
+  // The routes, by their number, that throw as they are disposed.
+  const stuck = new Set<number>();
   const createRoute = vi.fn<CoreBrowserPorts["createRoute"]>(() => {
     log.push("route");
-    return { open, chatPhysical: physical };
+    const made = disposed.push(0) - 1;
+    return {
+      open,
+      chatPhysical: physical,
+      dispose: () => {
+        disposed[made]! += 1;
+        if (stuck.has(made)) throw new Error(`STUCK_${made}`);
+      },
+    };
   });
   const ports: CoreBrowserPorts = {
     createBrowser: (options) => {
@@ -131,6 +143,8 @@ function fixture(overrides: Partial<CoreBrowserPorts> = {}) {
     open,
     physical,
     log,
+    disposed,
+    stuck,
   };
 }
 
@@ -227,6 +241,54 @@ describe("core chat browser", () => {
       ),
     ).rejects.toThrow("CHAT_WORKER_CONVERSATION_INVALID");
     expect(f.createRoute).not.toHaveBeenCalled();
+  });
+
+  it("disposes exactly the views one core opened, once", async () => {
+    const f = fixture();
+    // The owner's retained page comes from the same factory, and no core.
+    f.createRoute({} as Parameters<CoreBrowserPorts["createRoute"]>[0]);
+    const lost = f.browser(context);
+    const next = f.browser(context);
+    const target = { mode: "new-saved", id: "" } as const;
+    await f.hostOptions[0]!.create(prepare(target));
+    const second = prepare(target);
+    await f.hostOptions[0]!.create({
+      ...second,
+      lease: { ...second.lease, slotOrdinal: 2 },
+    });
+    await f.hostOptions[1]!.create(prepare(target));
+    lost.dispose!();
+    lost.dispose!();
+    expect(f.disposed).toEqual([0, 1, 1, 0]);
+    next.dispose!();
+    expect(f.disposed).toEqual([0, 1, 1, 1]);
+  });
+
+  it("disposes every view where one of them throws, and tells of the first", async () => {
+    const f = fixture();
+    f.stuck.add(0).add(2);
+    const connection = f.browser(context);
+    const input = prepare({ mode: "new-saved", id: "" });
+    for (const slotOrdinal of [1, 2, 3])
+      await f.hostOptions[0]!.create({
+        ...input,
+        lease: { ...input.lease, slotOrdinal },
+      });
+    expect(() => connection.dispose!()).toThrow("STUCK_0");
+    expect(f.disposed).toEqual([1, 1, 1]);
+    connection.dispose!();
+    expect(f.disposed).toEqual([1, 1, 1]);
+  });
+
+  it("disposes a view whose open was never confirmed", async () => {
+    const f = fixture();
+    f.open.mockResolvedValue({ status: "unreachable" });
+    const connection = f.browser(context);
+    await expect(
+      f.hostOptions[0]!.create(prepare({ mode: "new-saved", id: "" })),
+    ).rejects.toThrow("host_chat_browser_open_unconfirmed");
+    connection.dispose!();
+    expect(f.disposed).toEqual([1]);
   });
 
   it("classifies an unreachable open unknown and never retries it", async () => {

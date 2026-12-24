@@ -56,6 +56,7 @@ const desktopAdmission = new DesktopAdmission({
   chatGptAttachmentTask:()=>pendingChatGptAttachmentTask!==null,
   workspaceEdit:()=>false, codexAgent:()=>false,
   hostCheck:()=>false, connectorStart:()=>connectorStartInFlight!==null,
+  engineRestart:()=>false, engineDown:()=>false,
 }, facts);
 const chatGptConversationAdmissionFailure=()=>null;
 const connectorRuntimeUncertain=()=>false, computerConnectorAdmission=()=>({admissible:true});

@@ -4,6 +4,7 @@ import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-re
 import { createInstalledUpdateRuntime } from "../update/runtime";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
@@ -69,6 +70,8 @@ export function composeServices(
       codexAgent: () => done.codexAgentOperationActive(),
       hostCheck: () => cells.work.hostCheckClients.size > 0,
       connectorStart: () => cells.connector.startInFlight.get() !== null,
+      engineRestart: () => cells.run.engine.get() === "restarting",
+      engineDown: () => engineDown(cells.run.engine.get()),
     },
     done.desktopFacts,
     () => cells.desk.goCore.get()?.hurry() ?? (() => undefined),

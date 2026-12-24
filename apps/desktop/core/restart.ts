@@ -5,9 +5,17 @@ import { BridgeError } from "../bridge/client.ts";
 // nothing by itself. Its caller tells it what happened to the engine and acts
 // on the answer. It answers `start` once for each start it allows, and never
 // before the exit of the previous child was observed.
+//
+// A start that was refused gets no second try, but only the desktop can tell
+// that it was: a refusal Go makes before the handshake, such as of the fresh
+// session claim, exits like a crash. It counts as a death and gets the tries of
+// the budget.
 
 export type RestartDecision =
-  /** Start an engine now; answered with `started` or one of the two failures. */
+  /**
+   * Restart now: ask `spawning` before the new engine is spawned, and end with
+   * `started` or one of the two failures.
+   */
   | Readonly<{ kind: "start" }>
   /** Nothing to do until something is told to the policy. */
   | Readonly<{ kind: "wait" }>
@@ -41,6 +49,12 @@ export type RestartPolicy = Readonly<{
   lost(observed: boolean): RestartDecision;
   /** As above, for a child of a failed start, whose client nobody holds. */
   observed(): RestartDecision;
+  /**
+   * Asked in the tick of the spawn, since Quit, an update or the lease may
+   * have come since `start`. Any other answer gives the start back: it is not
+   * counted, and nothing is spawned.
+   */
+  spawning(): RestartDecision;
   started(): RestartDecision;
   /** The start itself was rejected with this. */
   startFailed(error: unknown): RestartDecision;
@@ -118,6 +132,8 @@ export function createRestartPolicy(
     since = now();
   }
 
+  const held = () => updating() || leaseHeld();
+
   function look(): RestartDecision {
     if (!finished || quitting()) return { kind: "wait" };
     if (phase === "stopped") return { kind: "stop", cause };
@@ -131,7 +147,7 @@ export function createRestartPolicy(
       return { kind: "stop", cause };
     }
     if (at < since + delay) return { kind: "after", ms: since + delay - at };
-    if (updating() || leaseHeld()) return { kind: "after", ms: RECHECK_MS };
+    if (held()) return { kind: "after", ms: RECHECK_MS };
     phase = "starting";
     lostAgain = false;
     exitSeen = false;
@@ -154,6 +170,13 @@ export function createRestartPolicy(
     observed: () => {
       if (phase === "starting") exitSeen = true;
       else seen();
+      return look();
+    },
+    spawning: () => {
+      if (phase !== "starting") return look();
+      if (!quitting() && !held()) return { kind: "start" };
+      phase = "down";
+      starts = starts.slice(0, -1);
       return look();
     },
     started: () => {

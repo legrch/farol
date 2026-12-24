@@ -36,12 +36,17 @@ import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { mainWindow } from "../../apps/desktop/window/main";
 import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
 import { openAdmission, openFacts } from "../support/desktop-admission";
+import { createLostChat } from "../../apps/desktop/chat/lost";
+import { createConnectorStops } from "../../apps/desktop/connector/stops";
+import { engineDown } from "../../src/pkg/ipc/runtime";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
 // flight. Electron, the owners and the window are fakes; no window is shown and
 // nothing is killed. `native-exit` is a Quit nothing held: Electron would end
-// the process there, with no drain and no receipt.
+// the process there, with no drain and no receipt. A core that is lost once the
+// start is over is replaced through the same owners and the same Quit; the order
+// of that is core/replace.ts, and here is what main makes of its steps.
 
 const host = vi.hoisted(() => {
   type QuitEvent = { preventDefault(): void };
@@ -53,6 +58,7 @@ const host = vi.hoisted(() => {
     menuQuit: null as null | (() => void),
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
+    connected: false,
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
     activates: [] as (() => void)[],
@@ -153,6 +159,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     }),
     captureLiveAttachment: async () => ({ ok: true }),
     attachDocuments: () => {},
+    replaceDocuments: async () => void host.state.log.push("settings-again"),
     // Go settles the connector key at launch; there is none.
     custody: async () => ({ answer: { status: "done", stored: false } }),
   }),
@@ -170,10 +177,21 @@ vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
   preserveFreshStartHistory: async () => {},
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
-  startGoCore: () => {
-    host.state.log.push("core-starting");
+  startGoCore: (ports: {
+    watch?: { spawning(): void };
+    freshStartup(): boolean;
+  }) => {
+    host.state.log.push(
+      ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
+    );
+    ports.watch?.spawning();
     return host.state.core;
   },
+}));
+// The lease is a lock of macOS; nobody holds one here.
+vi.mock("../../apps/desktop/update/lease", async (original) => ({
+  ...(await original<object>()),
+  isPromotionLeaseHeldSync: () => false,
 }));
 vi.mock("../../apps/desktop/runtime/endpoint", () => ({
   openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
@@ -184,7 +202,10 @@ vi.mock("../../apps/desktop/connector/remote", () => ({
       host.state.log.push("connector-runtime");
     }
     isRunning() {
-      return false;
+      return host.state.connected;
+    }
+    reset() {
+      host.state.log.push("connector-reset");
     }
   },
 }));
@@ -216,6 +237,7 @@ beforeEach(async () => {
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
+  host.state.connected = false;
   host.state.readying = Promise.resolve();
   host.state.activates = [];
   host.state.splashes = 0;
@@ -494,12 +516,22 @@ function fixture(
     displays?: { id: number }[];
     /** Reads the icon of the application. */
     icon?: () => unknown;
+    /** What Go answers to a Stop of the connector. */
+    stops?: "unknown";
   }> = {},
 ) {
   const { log } = host.state;
   const coreClose = vi.fn(async () => void log.push("core-close"));
+  const lost: (() => void)[] = [];
+  const ended: ((end: { terminal: object }) => void)[] = [];
+  const resumes: unknown[] = [];
   const core = {
     close: coreClose,
+    onLost: (listener: () => void) => lost.push(listener),
+    onEnded: (listener: (end: { terminal: object }) => void) =>
+      ended.push(listener),
+    withdrawBrowser: () => void log.push("browser-withdrawn"),
+    discard: async () => void log.push("core-discard"),
     abortStartup: async () => void log.push("core-abort"),
     interruptedCommand: async () => false,
     historyContext: null,
@@ -507,10 +539,13 @@ function fixture(
     documents: {},
     connection: {
       seen: undefined,
-      resume: async () => ({ status: "done", answer: { outcome: "skipped" } }),
-      stop: async () => {
-        log.push("connector-stop");
-        return { status: "done" };
+      resume: async (signal: unknown) => {
+        resumes.push(signal);
+        return { status: "done", answer: { outcome: "skipped" } };
+      },
+      stop: async (kind: string) => {
+        log.push(`connector-stop:${kind}`);
+        return { status: options.stops ?? "done" };
       },
     },
   };
@@ -549,7 +584,10 @@ function fixture(
       isolatedE2EHome: undefined,
     },
   };
-  const desktopAdmission = openAdmission({} as never);
+  const desktopAdmission = openAdmission({
+    engineRestart: () => cells.run.engine.get() === "restarting",
+    engineDown: () => engineDown(cells.run.engine.get()),
+  } as never);
   const opened =
     (name: string, work: Promise<unknown> = Promise.resolve()) =>
     async () => {
@@ -557,7 +595,10 @@ function fixture(
       await work;
     };
   const connector = {
-    lifetime: { hasInterruptedShellHistory: async () => false },
+    lifetime: {
+      hasInterruptedShellHistory: async () => false,
+      engineReplaced: () => void log.push("fence-forgotten"),
+    },
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: () => {} },
@@ -567,6 +608,10 @@ function fixture(
     followConnection: () => {},
     commands: () => ({}),
   };
+  const connectorStops = createConnectorStops(
+    () => false,
+    cells.desk.goCore.get,
+  );
   const operationLedger = createOperationLedger(() => options.ledger ?? null);
   // Go's clean-up of the attachment copies an earlier run left.
   const prepared = preparedBridge({
@@ -616,7 +661,9 @@ function fixture(
       fenceRecorded: async () => false,
       leaveContextStore: () => {},
       initializeCodexContextController: opened("context"),
-      reconcileContextAfterRestart: async () => {},
+      reconcileContextAfterRestart: opened("reconcile"),
+      forgetController: () => void log.push("controller-forgotten"),
+      replaceRouteTurns: () => void log.push("turns-replaced"),
       initializeRouteBRuntime: opened("route-b"),
     },
     bridge: {
@@ -664,6 +711,16 @@ function fixture(
       return options.drift ?? false;
     },
     configureProduct: async () => ({ ok: true }),
+    taskMutations: { inFlight: () => false },
+    connectorStops,
+    lostChat: createLostChat({
+      conversation: cells.chat.readonlyConversation,
+      directStart: cells.chat.directStart,
+      readonlyTask: cells.chatTask.readonlyTask,
+      attachmentTask: cells.chatTask.attachmentTask,
+      configurationFailure: () => ({}) as never,
+      snapshot: () => ({}) as never,
+    }),
   };
   const real = options.page
     ? realWindow(
@@ -731,8 +788,16 @@ function fixture(
   return {
     cells,
     real,
+    lostChat: done.lostChat,
     trace,
     core,
+    resumes,
+    connectorStops,
+    /** The first core is gone, and its process was seen to end. */
+    lose: () => {
+      lost[0]!();
+      ended[0]!({ terminal: { exitCode: null, signal: "SIGKILL" } });
+    },
     coreClose,
     operationLedger: done.operationLedger,
     retainedConversation: done.retainedConversation,
@@ -1350,6 +1415,243 @@ describe("a refused admission", () => {
     expect(log).toContain("exit:1");
     for (const never of ["native-exit", "configuration", "show", "shell-load"])
       expect(log).not.toContain(never);
+  });
+});
+
+// What the owner had stopped may still be saved as running by a run that did not
+// end cleanly. The settings outlive the clean run after it, so that run ends it.
+describe("a start after an unclean run", () => {
+  const unclean = () =>
+    writeRunMarker(root, {
+      pid: 2_147_000_000,
+      now: 0,
+      bootTime: null,
+      processStart: null,
+    });
+  const quits = async (f: ReturnType<typeof fixture>, drained: boolean) => {
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained });
+    // The marker is what makes the start after this one an unclean one.
+    expect(await f.marked()).toBe(!drained);
+  };
+
+  it("stops the connection as the owner would and then quits cleanly", async () => {
+    await unclean();
+    const ready = deferred();
+    host.state.readying = ready.promise;
+    const f = fixture({ drift: Promise.resolve(true) });
+    const started = f.start();
+    await idle();
+    const [waiting] = host.state.activates;
+    expect(waiting).toBeDefined();
+    ready.resolve();
+    await started;
+    await until(logged("transport-watch"));
+    // The end of admission ends the splash and says how that run ended.
+    expect(host.state.activates).not.toContain(waiting);
+    expect(host.state.log).toContain("connector-stop:renewed");
+    expect(f.resumes).toMatchObject([
+      { launch: { previousRunClean: false, settled: true } },
+    ]);
+    await quits(f, true);
+  });
+
+  it("hands the unclean run on where that Stop is not done", async () => {
+    await unclean();
+    const f = fixture({ stops: "unknown" });
+    await f.start();
+    await until(logged("transport-watch"));
+    await quits(f, false);
+  });
+
+  it("hands it on where Quit comes before that Stop", async () => {
+    await unclean();
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const started = f.start();
+    await until(logged("window"));
+    host.app.quit();
+    window.resolve();
+    await started;
+    await quits(f, false);
+    expect(host.state.log).not.toContain("connector-stop:renewed");
+  });
+});
+
+describe("a core that is lost", () => {
+  const settled = () =>
+    host.state.log.filter((entry) => entry === "transport-watch").length === 2;
+
+  it("is replaced through the owners of this run", async () => {
+    host.state.connected = true;
+    const ledger = ledgerBridge();
+    const f = fixture({ ledger, drift: Promise.resolve(true) });
+    await f.start();
+    await until(logged("transport-watch"));
+    const from = host.state.log.length;
+    f.cells.chatTask.readonlyTask.set({} as never);
+    f.cells.work.edit.set({} as never);
+    f.cells.chat.directStart.set({} as never);
+    f.cells.chat.readonlyConversation.set({ operationId: "sent" } as never);
+    f.lose();
+    expect(f.cells.run.engine.get()).toBe("restarting");
+    await until(settled);
+    expect(f.cells.run.engine.get()).toBe("restarted");
+    expect(f.cells.run.engineRestarts.get()).toBe(1);
+    expect(
+      host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
+    ).toEqual([
+      "browser-withdrawn",
+      "fence-forgotten",
+      "controller-forgotten",
+      "connector-reset",
+      "core-discard",
+      // Whatever the first start was, this one is a fresh one.
+      "core-again:true",
+      "settings-again",
+      "staging-cleanup",
+      "task-state",
+      "context",
+      "turns-replaced",
+      "reconcile",
+      // Not open yet where the first engine was lost during startup.
+      "route-b",
+      "drift",
+      "transport-watch",
+    ]);
+    // Both journals, once for each engine.
+    expect(ledger.recover).toHaveBeenCalledTimes(4);
+    expect(f.cells.chatTask.readonlyTask.get()).toBeNull();
+    expect(f.cells.work.edit.get()).toBeNull();
+    expect(f.cells.chat.directStart.get()).toBeNull();
+    expect(f.cells.chat.readonlyConversation.get()).toBeNull();
+    // It may have been sent: its commands are answered as unknown, not refused.
+    expect(
+      f.lostChat.answer({
+        kind: "chatgpt.ack-readonly-conversation",
+        operationId: "sent",
+      } as never),
+    ).not.toBeNull();
+    // Only this engine is told that it takes the place of a lost one.
+    expect(f.resumes).toHaveLength(2);
+    expect(f.resumes[0]).not.toHaveProperty("launch.successor");
+    expect(f.resumes[1]).toMatchObject({
+      launch: { settled: true, successor: true },
+    });
+  });
+
+  it("is not succeeded in a connector that did not run", async () => {
+    const f = fixture({ drift: Promise.resolve(true) });
+    await f.start();
+    await until(logged("transport-watch"));
+    f.lose();
+    await until(settled);
+    expect(f.resumes[1]).toMatchObject({
+      launch: { settled: true, previousRunClean: true },
+    });
+    expect(f.resumes[1]).not.toHaveProperty("launch.successor");
+    expect(host.state.log).not.toContain("connector-stop:renewed");
+  });
+
+  // The next engine reads a connector that still runs from the settings, so it
+  // is given a Stop of its own before it may give anything back.
+  it.each([
+    ["done", undefined, true],
+    ["not done", "unknown", false],
+  ] as const)(
+    "is asked for the owner's lost Stop, which is %s",
+    async (_, stops, answered) => {
+      host.state.connected = true;
+      const f = fixture({
+        drift: Promise.resolve(true),
+        ...(stops ? { stops } : {}),
+      });
+      await f.start();
+      await until(logged("transport-watch"));
+      await f.connectorStops.around({ kind: "connector.stop" }, async () => ({
+        ok: false,
+        error: "CONNECTOR_STOP_UNCONFIRMED",
+        snapshot: { status: "error" } as never,
+      }));
+      f.lose();
+      await until(settled);
+      expect(
+        host.state.log.filter((entry) => entry === "connector-stop:renewed"),
+      ).toHaveLength(1);
+      expect(f.resumes[1]).toMatchObject({
+        launch: { settled: answered, previousRunClean: answered },
+      });
+      if (!answered)
+        expect(f.resumes[1]).not.toHaveProperty("launch.successor");
+      host.app.quit();
+      await until(exited);
+      expect(await f.receipt()).toMatchObject(
+        answered
+          ? { drained: true, unconfirmed: [] }
+          : { drained: false, unconfirmed: ["connector"] },
+      );
+      expect(await f.marked()).toBe(!answered);
+    },
+  );
+
+  it("gives a recovery up with its engine, which then reaches no other", async () => {
+    const ledger = ledgerBridge();
+    const f = fixture({ ledger });
+    await f.start();
+    await until(logged("transport-watch"));
+    const held = deferred();
+    void f.operationLedger.operation(
+      () => held.promise,
+      () => {},
+    );
+    let ended!: (end: { terminal: object }) => void;
+    host.state.core = Promise.resolve({
+      ...f.core,
+      onLost: () => {},
+      onEnded: (listener: typeof ended) => (ended = listener),
+      discard: async () => {
+        host.state.log.push("next-discard");
+        ended({ terminal: { exitCode: 0, signal: null } });
+      },
+    });
+    f.lose();
+    await until(logged("settings-again"));
+    await idle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await until(logged("next-discard"));
+    await idle();
+    const kept = {} as never;
+    f.cells.recovery.task.set(kept);
+    held.resolve();
+    await idle();
+    // Those of startup, and none since.
+    expect(ledger.recover).toHaveBeenCalledTimes(2);
+    expect(f.cells.recovery.task.get()).toBe(kept);
+    expect(host.state.log.filter((e) => e === "staging-cleanup")).toHaveLength(
+      1,
+    );
+    expect(f.cells.run.engine.get()).toBe("restarting");
+  });
+
+  it("leaves one engine to a Quit that comes while the next one starts", async () => {
+    const f = fixture();
+    await f.start();
+    await until(logged("transport-watch"));
+    const next = deferred<unknown>();
+    host.state.core = next.promise;
+    f.lose();
+    await until(logged("core-again:true"));
+    host.app.quit();
+    await idle();
+    expect(exited()).toBe(false);
+    const close = vi.fn(async () => {});
+    next.resolve({ ...f.core, close });
+    await until(exited);
+    expect(close).toHaveBeenCalledOnce();
+    expect(f.coreClose).not.toHaveBeenCalled();
+    expect(host.state.log).not.toContain("settings-again");
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(await f.marked()).toBe(false);
   });
 });
