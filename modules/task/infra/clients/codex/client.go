@@ -255,7 +255,8 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
-		return uncertain()
+		// No turn was asked for: whatever changed leaves only an empty thread.
+		return c.unanswered(errNotWritten, i, ref)
 	}
 	policy := map[string]any{"type": kind, "networkAccess": false}
 	if c.selection.Sandbox == "workspace-write" {

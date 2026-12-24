@@ -612,6 +612,7 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 						}
 						return respond(q)
 					}
+					c.message = messageQualification(c.selection)
 					d := guardDispatch(c, followup, "kept-back")
 					d.Intent.Parent = task.Parent{}
 					d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
@@ -632,6 +633,51 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 					requireGuardNoRetry(t, c, f, followup, observed, d)
 				})
 			}
+		}
+	}
+}
+
+// The thread is there and the turn was not asked for: whatever changed between the
+// two, there is no worker.
+func TestAHandedOffCreateThatStopsAtItsThreadIsRefused(t *testing.T) {
+	for _, observed := range []bool{false, true} {
+		for _, cause := range []string{"grant renewed", "account changed", "time out", "connection lost"} {
+			t.Run(testGuardName(false, observed)+"/"+cause, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				c, f, _ := newGuardFixture(t, false, func(context.Context, task.Intent) error { return nil })
+				c.message = messageQualification(c.selection)
+				var renewed atomic.Bool
+				c.recheck = func(context.Context, task.Binding) error {
+					if renewed.Load() {
+						return task.ErrIdentity
+					}
+					return nil
+				}
+				d := dispatch(c.selection, "thread-only")
+				d.Intent.Parent = task.Parent{}
+				d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+				var refs []task.Reference
+				r, err := guardInvoke(c, ctx, observed, d, func(ref task.Reference) error {
+					refs = append(refs, ref)
+					switch cause {
+					case "grant renewed":
+						renewed.Store(true)
+					case "account changed":
+						c.connection.epoch.Add(1)
+					case "time out":
+						cancel()
+					case "connection lost":
+						c.connection.fail()
+					}
+					return nil
+				})
+				if err != nil || r != refused(task.NotSent) || !reflect.DeepEqual(refs, []task.Reference{{ThreadID: "thread-exact"}}) || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 0 {
+					t.Fatal(r, err, refs)
+				}
+				renewed.Store(false)
+				requireGuardNoRetry(t, c, f, false, observed, d)
+			})
 		}
 	}
 }
