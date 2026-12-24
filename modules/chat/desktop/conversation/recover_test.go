@@ -113,8 +113,14 @@ func TestRecoverAnswersTheViewAndTheAddress(t *testing.T) {
 	if status != "ok" || data != `{"view":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
 		t.Error(status, data)
 	}
-	status, code, _ = ask(t, savedMethods(t, &shelf{err: repo.ErrSavedConversationCorrupt}), "recover", `{}`)
+	stuck := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationRefused}
+	status, code, _ = ask(t, savedMethods(t, stuck), "recover", `{}`)
 	if status != "refused" || code != "CHATGPT_CONVERSATION_STATE_CORRUPT" {
 		t.Error(status, code)
+	}
+	damaged := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationWritten}
+	status, _, data = ask(t, savedMethods(t, damaged), "recover", `{}`)
+	if status != "ok" || data != `{"view":"new","continuity":"not_observed","setAside":true}` {
+		t.Error(status, data)
 	}
 }
