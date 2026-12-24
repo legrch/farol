@@ -179,6 +179,8 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 	text := func(key string) string { value, _ := params[key].(string); return value }
 	switch method {
 	case "initialize":
+		// "macos" on every system: the client accepts nothing else. A run on
+		// Linux is no evidence of a Linux app server.
 		return map[string]any{"codexHome": s.home, "platformFamily": "unix", "platformOs": "macos", "userAgent": "app-server-stand-in"}, nil
 	case "model/list":
 		return page(params, []any{map[string]any{"id": "catalogue-" + s.model, "model": s.model, "displayName": "Stand-in model", "hidden": false,
@@ -369,8 +371,11 @@ func (s *appServer) askApproval(t *testing.T, threadID string) {
 	if active == nil {
 		t.Fatal("no active turn to ask for on", threadID)
 	}
-	s.broadcast(map[string]any{"id": "approval-" + active.id, "method": "item/commandExecution/requestApproval",
+	sent := s.broadcast(map[string]any{"id": "approval-" + active.id, "method": "item/commandExecution/requestApproval",
 		"params": map[string]any{"threadId": threadID, "turnId": active.id, "itemId": active.id + "-command"}})
+	if sent != 1 {
+		t.Fatal("the approval request did not reach the one client", sent)
+	}
 }
 
 // changeAccount tells every connected client that the signed-in account changed.
@@ -382,7 +387,8 @@ func (s *appServer) tell(method string, threadID, turn any) {
 	s.broadcast(map[string]any{"method": method, "params": map[string]any{"threadId": threadID, "turn": turn}})
 }
 
-func (s *appServer) broadcast(message map[string]any) {
+// broadcast sends to every connected client and counts the sends that succeeded.
+func (s *appServer) broadcast(message map[string]any) (sent int) {
 	s.mu.Lock()
 	var ready []*peer
 	for _, p := range s.open {
@@ -392,8 +398,11 @@ func (s *appServer) broadcast(message map[string]any) {
 	}
 	s.mu.Unlock()
 	for _, p := range ready {
-		_ = p.send(message) // a client that left is told nothing
+		if p.send(message) == nil { // a client that left is told nothing
+			sent++
+		}
 	}
+	return sent
 }
 
 // What the server saw.

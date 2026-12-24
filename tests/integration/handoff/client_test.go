@@ -16,7 +16,8 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// An ordinary connector lease lasts this long; one create has to fit in it.
+// An ordinary connector lease lasts this long. The check of one create against
+// it holds for the stand-in only: its executable is far smaller than a real one.
 const lease = 15 * time.Second
 
 func observe(t *testing.T, client clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
@@ -54,7 +55,7 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("one create: %d verifications of a %d byte executable, %s of a %s lease", native.verifications(), info.Size(), took, lease)
+	t.Logf("one create over the stand-in: %d verifications of its %d byte executable, %s of a %s lease", native.verifications(), info.Size(), took, lease)
 	if took >= lease {
 		t.Fatal("one create outlasted the lease: ", took)
 	}
@@ -147,11 +148,23 @@ func TestScriptedEndsAreObserved(t *testing.T) {
 
 func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 	f := newFixture(t)
-	first, _ := f.client(t)
+	first, native := f.client(t)
 	ref := create(t, first, f)
 	f.server.disconnect()
 	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(got, err)
+	}
+	// The first read may be the one that finds the loss: what follows it shows
+	// that the client does not reconnect.
+	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(got, err)
+	}
+	receipt, err := first.Dispatch(context.Background(), f.dispatch(task.Message, "message-1", "correction", ref), keep)
+	if err != nil || receipt.State != task.Rejected || f.server.mutations()["turn/steer"] != 0 {
+		t.Fatal(receipt, err)
+	}
+	if n := native.launched.Load(); n != 1 {
+		t.Fatal("the lost client launched another proxy", n)
 	}
 	second, _ := f.client(t)
 	if got := observe(t, second, f, ref); got.Lifecycle != task.Running {
