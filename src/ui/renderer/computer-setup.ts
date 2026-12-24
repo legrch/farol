@@ -105,6 +105,8 @@ export function computerSetup(snapshot: WindowSnapshot) {
     externalAccessVerified: admissible && attachmentCurrent,
     externalChallenge,
     embeddedChatGPT: signInPresentation(snapshot).label,
+    // The saved readiness of the embedded page, which a test needs.
+    embeddedReady: embedded === "ready",
     label: onlyFileMark(snapshot)
       ? folderCheck(snapshot) === "checking"
         ? "Connection check pending"

@@ -76,7 +76,7 @@ describe("package verification", () => {
       string,
       { ok: boolean; certainty?: string; reason?: string },
       boolean,
-      "verified" | "outcome_unknown" | "capacity" | "invalid",
+      "verified" | "outcome_unknown" | "capacity" | "disk_full" | "invalid",
     ]
   > = [
     ["clean and matching", { ok: true }, true, "verified"],
@@ -107,6 +107,12 @@ describe("package verification", () => {
       "capacity",
     ],
     [
+      "a full disk",
+      { ok: false, certainty: "known", reason: "disk_full" },
+      false,
+      "disk_full",
+    ],
+    [
       "other reason",
       { ok: false, reason: "invalid_package" },
       false,
@@ -130,6 +136,7 @@ describe("package verification", () => {
     expect(verificationRefusalCode("capacity")).toBe(
       "UPDATE_VERIFICATION_RECOVERY_REQUIRED",
     );
+    expect(verificationRefusalCode("disk_full")).toBe("UPDATE_DISK_FULL");
     expect(verificationRefusalCode("invalid")).toBe(
       "UPDATE_RETAINED_PACKAGE_INVALID",
     );

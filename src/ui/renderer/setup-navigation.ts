@@ -39,7 +39,10 @@ export function setupChecklist(
         inputsChanged && (step === "connection" || step === "attachment"),
         local,
       );
-      allGatesAllowed = allGatesAllowed && check.allowed;
+      // A page signed out after setup is said in its step, with Sign in; it
+      // does not undo the setup.
+      const allowed = check.allowed || (completed && step === "signin");
+      allGatesAllowed = allGatesAllowed && allowed;
       // A live chooser/save can block commands without invalidating a receipt.
       // Live health cannot retain verification through UNKNOWN or stale evidence.
       // A saved runtime that does not run verifies nothing about the connection,
@@ -49,7 +52,7 @@ export function setupChecklist(
         snapshot.connectionRuntime !== "running";
       const verified =
         !idle &&
-        (check.allowed ||
+        (allowed ||
           // A read-only recheck reports its own outcome in Activity. It cannot
           // revoke a still-current attachment merely by waiting or refusing.
           (step === "attachment" &&

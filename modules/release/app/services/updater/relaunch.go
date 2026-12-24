@@ -19,7 +19,7 @@ type departure struct {
 }
 
 // reopenInstalled gives the owner the app back when the attempt ends with it
-// closed: as it was found, or with a swap whose next phase could not be
+// closed: as it was found, or with a swap whose next record could not be
 // written. It acts only on certainty: the old process is gone, custody holds
 // and state.opens names the build. It launches once and changes nothing about
 // the attempt's outcome.

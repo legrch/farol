@@ -273,16 +273,17 @@ full disk, a `ps` that timed out, a preflight that changed its mind), or only fo
 an exchange that was certainly refused, such as `exchange_unsupported`, opens the
 installed app once: the source of an apply with the hint phase
 `rollback_completed`, the target of a rollback with `completed`. An attempt that
-could not write a journal phase after a swap opens the slot's build once as well,
-when every exchange it asked for returned success: the target after an apply's
-exchange (`completed`, after its executable signatures are checked), the source
-after a compensated apply or a rollback's exchange (`rollback_completed`). A
-write that was attempted and failed leaves the runtime unable to do anything
-further; where only a check before the write failed, the compensation may still
-run. Either way startup settles by the installed content, whatever phase the
-journal kept. A phase counts
-as not written whatever stopped the write, a custody check that failed inside it
-too; custody is checked again before the open.
+could not write a journal phase, or the rejected-target record of a
+compensation, after a swap opens the slot's build once as well, when every
+exchange it asked for returned success: the target after an apply's exchange
+(`completed`, after its executable signatures are checked), the source after a
+compensated apply or a rollback's exchange (`rollback_completed`). A write that
+was attempted and failed leaves the runtime unable to do anything further; where
+only a check before the write failed, the compensation may still run. Either way
+startup settles by the installed content, whatever phase the journal kept; it
+reads no rejected-target record. Either counts as not written whatever stopped
+the write, a custody check that failed inside it too; custody is checked again
+before the open.
 
 Each of these opens happens only on certainty: the wait saw the process gone, or
 signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
@@ -303,17 +304,17 @@ execution before an exchange, or a custody check that fails during it, does not
 stop the reopening by itself: custody and the digest are checked again before the
 open.
 
-Which launches are `/usr/bin/open -n`. The LaunchServices root of the desktop
-still runs while the helper does, from the bundle in the slot or the one swapped
-out of it, because it waits for this helper; without `-n` `open` may count it as
-the running app, only activate it, drop the arguments and return zero. Every
-launch that gives a build back passes `-n`: the reopenings above, and the launch
-of the restored source after a compensated apply, a rollback or a recovery that
-settled `rolled_back`. The ordinary
-first launch of a verified target does not. A second start of the root from the
-same slot neither refuses nor hands over: it holds no lock and starts its own
-Electron, and Electron's single-instance lock and the promotion lease keep a
-second app out.
+Every launch the helper makes is `/usr/bin/open -n`. The LaunchServices root of
+the desktop still runs while the helper does, from the bundle in the slot or the
+one swapped out of it, because it waits for this helper; without `-n` `open` may
+count it as the running app, only activate it, drop the arguments and return
+zero. That holds for the first launch of a verified target, for the reopenings
+above and for the launch of the restored source after a compensated apply, a
+rollback or a recovery that settled `rolled_back`. The reference helper passes no
+`-n`. A second start of the root from the same slot neither refuses nor hands
+over: it holds no lock and starts its own Electron, and Electron's
+single-instance lock and the promotion lease keep a second app out. The
+installer's first launch passes `-n` as well.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
@@ -366,8 +367,8 @@ the hint while the root of the same bundle runs. The case is in the opt-in
 `TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
 Not covered either: that the opened app starts on a disk that is really full. It
 probably does not: the copy of its image into `installed-execution/.capture-*`
-fails, `DESKTOP_STARTUP_FAILED` has no notice, and the partial `.capture-*`
-stays.
+fails and `DESKTOP_STARTUP_FAILED` has no notice. A later launch removes the
+partial copy before it copies again.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then
