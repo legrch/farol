@@ -90,6 +90,8 @@ export type DesktopBrowserConnection = Readonly<{
   // Synchronously revoke the exact host assignments before closing the pipe.
   // Revocation does not claim provider cancellation or clean module retirement.
   withdraw: () => void;
+  // Destroys the views the connection opened, for a core that has ended.
+  dispose?: () => void;
 }>;
 
 export type DesktopCoreSelection = Readonly<{
@@ -121,6 +123,12 @@ export type DesktopCoreSelection = Readonly<{
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   onQualificationObservation?: QualificationObserver;
 }>;
+
+// The rejection a cleanup gives for an engine whose exit was observed and was
+// not a clean one.
+const uncleanExit = (error: unknown): boolean =>
+  error instanceof BridgeError &&
+  error.code === "fresh_session_terminal_unconfirmed";
 
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
@@ -569,6 +577,19 @@ export class DesktopGoCore {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
   }
+  // Releases a core whose engine is gone: what a failed start releases, which
+  // asks the engine nothing, and the views its browser opened. An engine that
+  // crashed or was killed shows no clean exit, so that one rejection, which
+  // follows the cleanup, is expected. Any other is passed on.
+  async discard(): Promise<void> {
+    try {
+      await this.abortStartup();
+    } catch (error) {
+      if (!uncleanExit(error)) throw error;
+    } finally {
+      this.browser?.dispose?.();
+    }
+  }
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
@@ -830,7 +851,16 @@ export async function startDesktopGoCore(
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {
-    await host.abortStartup();
+    // A refusal an engine that is still there gave stays one, also where the
+    // cleanup then had to kill it. Of an engine already gone the refusal only
+    // says that nothing was sent, and the cleanup says how it ended.
+    const refused =
+      host.backendAvailable &&
+      error instanceof BridgeError &&
+      error.state === "refused";
+    await host.abortStartup().catch((cleanup: unknown) => {
+      if (!refused || !uncleanExit(cleanup)) throw cleanup;
+    });
     throw error;
   }
 }

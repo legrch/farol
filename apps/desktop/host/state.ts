@@ -174,6 +174,8 @@ export function runtimeCells() {
     ready: createCell<RuntimeReady | null>(null),
     state: createCell<"starting" | "ready">("starting"),
     stopping: createCell(false),
+    // A lost Go core is being started again; only the restart sets it.
+    restarting: createCell(false),
   };
 }
 

@@ -150,7 +150,7 @@ describe("ChatGPT session wiring in main", () => {
     // Go recovers both kinds of journal, each told how this start began.
     for (const deep of [false, true])
       expect(recovery).toContain(
-        `recoveredOperations(done.operationLedger, ${deep}, freshStartup)`,
+        `recoveredOperations(reads.ledger, ${deep}, freshStartup)`,
       );
     expect(recovery).toContain(
       "publishDeepTests(deepTests, { setTests: cells.recovery.deepTests.set, setReady: cells.recovery.deepTestsReady.set, });",
@@ -161,7 +161,11 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
-      "const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);",
+      "const retainedUrl = await reads.conversation.recover( cells.chat.e2eOrigin.get(), );",
+    );
+    // Startup asks both reads of the owners this run holds.
+    expect(recovery).toContain(
+      "recoverEngineRecords( base, done, { ledger: done.operationLedger, conversation: done.retainedConversation, }, admission, configuration, proceed, );",
     );
     expect(recovery).toContain(
       "const chatGptInitialUrl = retainedUrl ?? chatGptUrl;",

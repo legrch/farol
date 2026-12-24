@@ -1,6 +1,8 @@
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
+import type { OperationLedger } from "../chat/ledger";
+import type { RetainedConversation } from "../chat/retained";
 import {
   publishDeepTests,
   recoverChatGptTask,
@@ -13,29 +15,40 @@ import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
 // What the previous run left is read back before the retained ChatGPT route
-// opens, and the task and context owners start over it.
+// opens, and the task and context owners start over it. What an engine needs
+// is apart from what an app run does once: a later engine of the same run is
+// given the first without the second.
 
-export async function recoverChat(
+/**
+ * The two reads a first engine and a later one ask differently: a later one has
+ * to end first what the run holds of the one before it.
+ */
+export type EngineReads = Readonly<{
+  ledger: Pick<OperationLedger, "recover">;
+  conversation: Pick<RetainedConversation, "recover">;
+}>;
+
+/**
+ * Once for an engine: Go's records are read back. Answers the address of the
+ * retained conversation.
+ */
+export async function recoverEngineRecords(
   base: DesktopBase,
   done: DesktopSteps,
+  reads: EngineReads,
   admission: Admission,
   configuration: ProductConfigurationService,
   proceed: () => void,
-): Promise<void> {
+): Promise<string | null> {
   const { cells } = base;
-  const { runtimeEnvironment } = base.environment;
   const { freshStartup } = admission;
-  const chatGptUrl = cells.chat.homeUrl.get();
-  const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
   // Go records whether a connector key is saved, before any start or resume. A
   // key file it cannot read records nothing and does not stop the launch.
   await configuration.custody("settle", {});
   proceed();
   await recoverChatGptTask({
     recover: async () =>
-      (
-        await recoveredOperations(done.operationLedger, false, freshStartup)
-      )[0] ?? null,
+      (await recoveredOperations(reads.ledger, false, freshStartup))[0] ?? null,
     recordObservation: (result: ChatGptTaskJournalResult) =>
       configuration.recordChatGptObservation(
         done.chatGptJournalObservation(result),
@@ -45,7 +58,7 @@ export async function recoverChat(
   });
   proceed();
   const deepTests = await recoverDeepTests(() =>
-    recoveredOperations(done.operationLedger, true, freshStartup),
+    recoveredOperations(reads.ledger, true, freshStartup),
   );
   publishDeepTests(deepTests, {
     setTests: cells.recovery.deepTests.set,
@@ -56,8 +69,35 @@ export async function recoverChat(
   await done.preparedTasks.recover();
   proceed();
   // Go reads the retained conversation: the route opens it, or home.
-  const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);
+  const retainedUrl = await reads.conversation.recover(
+    cells.chat.e2eOrigin.get(),
+  );
   proceed();
+  return retainedUrl;
+}
+
+/** Once for an engine: the context owner starts over it and settles the last. */
+export async function recoverEngineContext(
+  done: DesktopSteps,
+  proceed: () => void,
+): Promise<void> {
+  await done.contextHost.initializeCodexContextController();
+  proceed();
+  await done.contextHost.reconcileContextAfterRestart();
+  proceed();
+}
+
+// Once for an app run: the managed ChatGPT route, which keeps its page when the
+// engine is gone.
+function openChatRoute(
+  base: DesktopBase,
+  done: DesktopSteps,
+  retainedUrl: string | null,
+): void {
+  const { cells } = base;
+  const { runtimeEnvironment } = base.environment;
+  const chatGptUrl = cells.chat.homeUrl.get();
+  const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
   const chatGptInitialUrl = retainedUrl ?? chatGptUrl;
   cells.chat.route.set(
     done.createManagedChatGptRoute(
@@ -80,17 +120,38 @@ export async function recoverChat(
       }),
     ),
   );
+}
+
+export async function recoverChat(
+  base: DesktopBase,
+  done: DesktopSteps,
+  admission: Admission,
+  configuration: ProductConfigurationService,
+  proceed: () => void,
+): Promise<void> {
+  const retainedUrl = await recoverEngineRecords(
+    base,
+    done,
+    {
+      ledger: done.operationLedger,
+      conversation: done.retainedConversation,
+    },
+    admission,
+    configuration,
+    proceed,
+  );
+  openChatRoute(base, done, retainedUrl);
   await runDesktopStartupBoundary("task-state", async () => {
+    // For each engine.
     await done.initializeLiveTaskState();
     proceed();
+    // Once for the run: the expiry timer of a product agent.
     await done.recoverProductAgentExpiry();
   });
   proceed();
   await runDesktopStartupBoundary("context", async () => {
-    await done.contextHost.initializeCodexContextController();
-    proceed();
-    await done.contextHost.reconcileContextAfterRestart();
-    proceed();
+    await recoverEngineContext(done, proceed);
+    // Once for the run: running Codex hosts hold what these two serve.
     await done.bridge.initializeCallerRelay();
     proceed();
     await done.contextHost.initializeRouteBRuntime();
