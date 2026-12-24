@@ -13,6 +13,7 @@ export type ExplicitConnectionCheck = Readonly<{
 export type ConnectionCheckCode =
   | "CONNECTION_CHECK_PREREQUISITES_REQUIRED"
   | "CONNECTION_CHECK_HOST_NOT_READY"
+  | "CONNECTOR_APP_TARGET_REQUIRED"
   | "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"
   | "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"
   | "CONNECTION_CHECK_SETUP_UNRESOLVED"
@@ -138,7 +139,6 @@ export function connectionCheckRuntimeRefusal(input: {
   unresolvedEffect: boolean;
 }): ConnectionCheckCode {
   if (
-    !input.appSelected ||
     !input.workspaceKnown ||
     !input.tunnelPresent ||
     input.runtimeState === "missing" ||
@@ -148,6 +148,9 @@ export function connectionCheckRuntimeRefusal(input: {
     return "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP";
   if (input.unresolvedEffect || input.runtimeState === "outcome_unknown")
     return "CONNECTION_CHECK_SETUP_UNRESOLVED";
+  // A connected Mac with no app chosen for it is not an unfinished connection.
+  if (!input.appSelected && input.runtimeState === "ready" && input.running)
+    return "CONNECTOR_APP_TARGET_REQUIRED";
   return "CONNECTION_CHECK_RUNTIME_NOT_RUNNING";
 }
 

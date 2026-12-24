@@ -713,7 +713,7 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     [
       "no app is selected",
       (f: Fixture) => void (f.connector.chatgptApp = undefined as never),
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTOR_APP_TARGET_REQUIRED",
     ],
     [
       "there is no tunnel",
