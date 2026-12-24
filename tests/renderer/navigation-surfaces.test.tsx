@@ -251,8 +251,10 @@ describe("closed renderer destinations", () => {
       kind: "history",
       workspaceId,
     });
-    expect(h.host.textContent).toContain(operationId);
-    expect(h.host.textContent).toContain("outcome_unknown");
+    expect(h.host.textContent).toContain(
+      "Test 1: could not confirm how it ended.",
+    );
+    expect(h.host.textContent).not.toContain(operationId);
     expect(
       read.mock.calls.every(
         ([command]) => (command as { kind: string }).kind !== "start",
