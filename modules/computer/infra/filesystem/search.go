@@ -203,6 +203,8 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 		}
 		n += read
 	}
+	// A read that is then discarded is still charged.
+	s.bytes += len(raw)
 	if s.workspace.afterRead != nil {
 		s.workspace.afterRead()
 	}
@@ -211,7 +213,6 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 	if err != nil || !stable(before, after) || after.Nlink != 1 || unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !stable(before, current) || current.Nlink != 1 || s.scratch != nil && !scratchOpenedMatches(s.root, parent, fd, *s.scratch) {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
-	s.bytes += len(raw)
 	return raw, nil
 }
 
@@ -363,7 +364,10 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		var listed unix.Stat_t
 		if unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
-			return refusal("WORKSPACE_RACE_DETECTED")
+			if err := refusal("WORKSPACE_RACE_DETECTED"); !s.gap(err) {
+				return err
+			}
+			continue
 		}
 		kind := listed.Mode & unix.S_IFMT
 		if s.scratch != nil && (kind != unix.S_IFREG || listed.Nlink != 1) {
@@ -374,20 +378,12 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		switch kind {
 		case unix.S_IFDIR:
-			child, err := directory(fd, name)
-			if s.unreadable(err) {
+			kept := s.mark()
+			err := s.descend(fd, name, listed, target, rules, depth+1)
+			if s.gap(err) {
+				s.drop(kept)
 				continue
 			}
-			if err != nil {
-				return err
-			}
-			opened, statErr := stat(child)
-			if statErr != nil || !stable(listed, opened) {
-				unix.Close(child)
-				return refusal("WORKSPACE_RACE_DETECTED")
-			}
-			err = s.directory(child, target, rules, depth+1)
-			unix.Close(child)
 			if err != nil {
 				return err
 			}
@@ -395,7 +391,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			if listed.Nlink != 1 {
 				continue
 			}
-			if err := s.file(fd, name, path, false); err != nil && !s.unreadable(err) {
+			if err := s.file(fd, name, path, false); err != nil && !s.gap(err) {
 				return err
 			}
 		}
@@ -403,16 +399,54 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 	return s.recheckDirectory(fd, parts, before)
 }
 
-// unreadable reports an entry met by the traversal that the account cannot
-// open. It is a gap in the scan, not a refusal of every search above it; what a
-// request names itself is still refused.
-func (s *searchScan) unreadable(err error) bool {
+// descend walks the directory that parent listed under name.
+func (s *searchScan) descend(parent int, name string, listed unix.Stat_t, target []string, rules []searchIgnoreRule, depth int) error {
+	child, err := directory(parent, name)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(child)
+	if opened, err := stat(child); err != nil || !stable(listed, opened) {
+		return refusal("WORKSPACE_RACE_DETECTED")
+	}
+	return s.directory(child, target, rules, depth)
+}
+
+// gap reports that something the walk met below the selected path cannot be
+// proven: it changed while it was read, or the account cannot open it. The
+// result then says that the scan has a gap and holds nothing from it. What a
+// request names itself is still refused, and the self-test's scratch search has
+// no gaps.
+func (s *searchScan) gap(err error) bool {
 	var failure *authority.Failure
-	if !errors.As(err, &failure) || failure.Reason != permissionDenied {
+	if s.scratch != nil || !errors.As(err, &failure) {
 		return false
 	}
-	s.result.ScanLimited = true
-	return true
+	switch failure.Code {
+	case "WORKSPACE_RACE_DETECTED", "WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_A_FILE", "WORKSPACE_PATH_REFUSED":
+		s.result.ScanLimited = true
+		return true
+	}
+	return false
+}
+
+// searchMark is what the result held before a directory was walked.
+type searchMark struct {
+	matches, output int
+	limited         bool
+}
+
+func (s *searchScan) mark() searchMark {
+	return searchMark{len(s.result.Matches), s.output, s.result.ResultLimited}
+}
+
+// drop takes back what was found since mark. Where those matches had filled the
+// result, there is room again and the walk goes on.
+func (s *searchScan) drop(mark searchMark) {
+	if s.result.ResultLimited && !mark.limited {
+		s.stop = false
+	}
+	s.result.Matches, s.output, s.result.ResultLimited = s.result.Matches[:mark.matches], mark.output, mark.limited
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {

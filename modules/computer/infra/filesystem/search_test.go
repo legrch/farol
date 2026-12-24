@@ -142,6 +142,113 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 	}
 }
 
+// found is the paths of the matches, in order.
+func found(out *store.SearchResponse) string {
+	var paths []string
+	for _, match := range out.Matches {
+		paths = append(paths, match.Path)
+	}
+	return strings.Join(paths, ",")
+}
+
+// age dates the files and directories of names long ago, so that a change made
+// during a search shows however coarse the filesystem's clock is.
+func age(t *testing.T, d store.Descriptor, names ...string) {
+	t.Helper()
+	long := time.Unix(946684800, 0)
+	for _, name := range names {
+		if err := os.Chtimes(filepath.Join(d.Root, name), long, long); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// onRead runs change once, while the search reads its n-th file.
+func onRead(w *Workspace, n int, change func()) {
+	reads := 0
+	w.afterRead = func() {
+		if reads++; reads == n {
+			change()
+		}
+	}
+}
+
+// A search over a tree that is being written to answers what did not change. A
+// changed file or directory below the selected path is a gap: nothing read from
+// it is returned.
+func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
+	// The files are read in this order: a.md, logs/first.md, logs/second.md,
+	// z.md.
+	tree := func(t *testing.T) (store.Descriptor, *Workspace) {
+		d := fixture(t)
+		if err := os.Mkdir(filepath.Join(d.Root, "logs"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"a.md", "logs/first.md", "logs/second.md", "z.md"} {
+			put(t, d, name, []byte("hit"))
+		}
+		age(t, d, "logs", ".")
+		return d, New(d.Root + "-home")
+	}
+	for _, test := range []struct {
+		name   string
+		read   int
+		change func(*testing.T, store.Descriptor)
+		want   string
+	}{
+		{"file rewritten", 1, func(t *testing.T, d store.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md"},
+		{"entry removed", 2, func(t *testing.T, d store.Descriptor) {
+			if err := os.Remove(filepath.Join(d.Root, "logs/second.md")); err != nil {
+				t.Fatal(err)
+			}
+		}, "a.md,z.md"},
+		{"entry added", 3, func(t *testing.T, d store.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md"},
+		{"directory replaced", 2, func(t *testing.T, d store.Descriptor) {
+			if err := os.Rename(filepath.Join(d.Root, "logs"), filepath.Join(t.TempDir(), "old")); err != nil {
+				t.Skip("the temporary directories are not on one volume")
+			}
+		}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d, w := tree(t)
+			onRead(w, test.read, func() { test.change(t, d) })
+			out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+			if test.want == "" {
+				// Moving a directory out of the root changes the root itself.
+				if out != nil {
+					t.Fatal("moved subtree disclosed")
+				}
+				expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+				return
+			}
+			if err != nil || found(out) != test.want || !out.ScanLimited || out.ResultLimited {
+				t.Fatalf("changed entry: %+v %v", out, err)
+			}
+		})
+	}
+	t.Run("the selected directory itself", func(t *testing.T) {
+		for _, selected := range []string{".", "logs"} {
+			d, w := tree(t)
+			onRead(w, 1, func() { put(t, d, filepath.Join(selected, "new.md"), []byte("hit")) })
+			out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: selected, Pattern: "hit"})
+			if out != nil {
+				t.Fatal("changed selection disclosed")
+			}
+			expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+		}
+	})
+	// Matches that are dropped give their room back: what follows is searched.
+	t.Run("a dropped directory had filled the result", func(t *testing.T) {
+		d, w := tree(t)
+		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
+		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
+		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited {
+			t.Fatalf("dropped matches: %+v %v", out, err)
+		}
+	})
+}
+
 func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
