@@ -27,6 +27,11 @@ function scene() {
       return { status: "opened" };
     }),
     toggleSidebar: vi.fn(async () => true),
+    pageLost: vi.fn(() => false),
+    openForSignIn: vi.fn(async (): Promise<{ status: string }> => {
+      base.events.push("openForSignIn");
+      return { status: "opened" };
+    }),
   };
   state.route = route;
   const ports = scriptedChatgptPorts({
@@ -46,6 +51,7 @@ function scene() {
     applyLayout: () => {
       base.events.push("applyLayout");
     },
+    SIGN_IN_WINDOW_TITLE: "Sign in title",
   });
   return { ...base, state, route, handler: createChatgptBrowser(ports) };
 }
@@ -90,6 +96,21 @@ describe("browser slice", () => {
       kind: "chatgpt.open-browser",
     });
     expect(failureOf(result)).toBe("CHATGPT_SIGN_IN_IN_PROGRESS");
+  });
+
+  it("reloads a lost page within the open sign-in", async () => {
+    const s = scene();
+    s.state.openGeneration = 1;
+    s.route.pageLost.mockReturnValue(true);
+    const result = await s.handler.configureBrowser({
+      kind: "chatgpt.open-browser",
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(s.route.openForSignIn).toHaveBeenCalledExactlyOnceWith(
+      "Sign in title",
+    );
+    expect(s.route.retryFailedOpen).not.toHaveBeenCalled();
+    expect(s.state.openGeneration).toBe(1);
   });
 
   it("selects the home surface, applies the layout and retries the failed open once", async () => {

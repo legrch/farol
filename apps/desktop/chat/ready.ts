@@ -51,6 +51,7 @@ export type ReadinessContents = Readonly<{
       isMainFrame: boolean,
     ) => void,
   ): unknown;
+  on(event: "did-stop-loading", listener: () => void): unknown;
   on(
     event: "did-navigate",
     listener: (event: unknown, url: string) => void,
@@ -119,6 +120,10 @@ export type ReadinessEvents = Readonly<{
   conversationUrl: () => void;
   blocked: (diagnostic: ChatGptSignInBlockedDiagnostic) => void;
   signInReturn: () => void;
+  // Another document took the page's place.
+  committed: () => void;
+  // The page's process is gone.
+  crashed: () => void;
   // The page died while the task was running: the outcome is unknown.
   taskOutcomeUnknown: () => void;
 }>;
@@ -186,7 +191,7 @@ function installWait() {
 /**
  * Registers the readiness, load-state and submission-gate listeners on the
  * route's contents, in this order: redirect, navigate, dom-ready, start,
- * fail, finish, console, in-page navigation, renderer gone. A full navigation
+ * fail, finish, console, in-page navigation, renderer gone, stopped. A full navigation
  * waits for its commit; a failure or a cancelled earlier navigation never
  * describes the successor's document; the submission gate is installed before
  * a finished load is trusted, and a gate that fails blocks the surface. An
@@ -204,6 +209,9 @@ export function trackRouteReadiness(
   // URL but never this one, so a late failure of the followed navigation still
   // ends the wait that a replacement install would otherwise claim.
   let followedNavigationUrl: string | null = null;
+  // What the page was before the navigation now awaited, which a navigation
+  // that brings no document leaves it as.
+  let before: Readonly<{ load: ReadinessLoad; failed: boolean }> | null = null;
   const wait = installWait();
   const trackNavigationUrl = (
     _event: unknown,
@@ -226,6 +234,8 @@ export function trackRouteReadiness(
       return;
     currentNavigationUrl = url;
     followedNavigationUrl = url;
+    before = null;
+    events.committed();
     // Electron emits did-navigate only for a committed non-error page.
     // Its commit supersedes failures from an earlier same-URL navigation.
     state.setLoadFailed(false);
@@ -259,6 +269,8 @@ export function trackRouteReadiness(
     if (!inPlace) {
       currentNavigationUrl = url;
       followedNavigationUrl = url;
+      if (!state.awaitingCommit())
+        before = { load: state.load(), failed: state.loadFailed() };
       state.setAwaitingCommit(true);
       wait.end();
     }
@@ -283,6 +295,7 @@ export function trackRouteReadiness(
         if (followedNavigationUrl !== null && url !== followedNavigationUrl)
           return;
         wait.end();
+        before = null;
         state.advanceDocument();
         state.setLoadFailed(true);
         state.setLoad("failed");
@@ -373,6 +386,8 @@ export function trackRouteReadiness(
   contents.on("render-process-gone", () => {
     if (!owns()) return;
     wait.end();
+    before = null;
+    events.crashed();
     if (activity.running() === true) {
       events.taskOutcomeUnknown();
     }
@@ -382,6 +397,23 @@ export function trackRouteReadiness(
     state.setLoad("failed");
     events.loadState("failed");
     surface.hide();
+  });
+  // A navigation that ends with no new document and no failure (a download, a
+  // refused redirect) leaves the old page as it was.
+  contents.on("did-stop-loading", () => {
+    if (
+      options.requireApp() ||
+      !owns() ||
+      !state.awaitingCommit() ||
+      before === null
+    )
+      return;
+    const { load, failed } = before;
+    before = null;
+    state.setAwaitingCommit(false);
+    state.setLoadFailed(failed);
+    state.setLoad(load);
+    events.loadState(load);
   });
 }
 

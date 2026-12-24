@@ -133,7 +133,7 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, uid) {
 		return unclaimed()
 	}
-	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if descriptor.Flock(ctx, d.claim, unix.LOCK_EX) != nil {
 		if d.fenced() {
 			return failure(Unknown)
 		}

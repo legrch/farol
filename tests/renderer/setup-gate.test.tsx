@@ -1122,7 +1122,7 @@ describe("workspace identity refusal takes precedence over stale green UI", () =
 
 describe("a refused workspace check names its reason", () => {
   it.each([
-    ["WORKSPACE_NOT_FOUND", "no longer exists or was moved"],
+    ["WORKSPACE_NOT_FOUND", "no longer exists or was moved. Remove it"],
     ["WORKSPACE_PATH_REFUSED", "may belong to another user of this Mac"],
     ["WORKSPACE_READ_FAILED", "Farol could not check this workspace"],
   ])("%s", async (code, text) => {
@@ -1163,6 +1163,37 @@ describe("an add that found the folder list full says so", () => {
     expect(result.state).toBe(state);
     expect(result.actionError?.cause ?? result.cause).toBe(
       "Farol can hold 32 folders. Remove one first.",
+    );
+  });
+});
+
+describe("a refused ChatGPT check on the last step", () => {
+  const refusedWith = async (code: string) => {
+    const h = await mount({ step: "attachment" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "attachment",
+      "success-current",
+    );
+    const id = "settings:connector.verify-app:";
+    return setupStepCheck(
+      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+      "attachment",
+    );
+  };
+  it("offers ChatGPT itself when it is signed out", async () => {
+    const result = await refusedWith("CHATGPT_SIGN_IN_REQUIRED");
+    expect((result.action ?? result.actionError?.action)?.label).toBe(
+      "Open ChatGPT",
+    );
+  });
+  it("says a general sentence for a code without its own text", async () => {
+    const result = await refusedWith(
+      "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    );
+    const cause = result.actionError?.cause ?? result.cause;
+    expect(cause).toBe(
+      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
     );
   });
 });

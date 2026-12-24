@@ -144,6 +144,10 @@ export type Intent = Readonly<{
     ProductConfigurationEvidence,
     { kind: "chatgpt.readiness" }
   >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<
@@ -376,6 +380,8 @@ export interface RendererFacade {
   engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
+  /** Releases a folder check that a later read could not confirm. */
+  lapseFolderCheck?(intention: string): void;
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,

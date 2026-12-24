@@ -139,7 +139,7 @@ func TestRaiseExcludesAnAdmittedEffectAndIsExcludedByADrain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, domain.ErrDraining) {
 		t.Fatal("admitted during a drain", err)
 	}
 	s.patience = 0

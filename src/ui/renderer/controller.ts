@@ -3,6 +3,7 @@ import {
   credentialRecoveryMatches,
   fencesNothing,
   answeredByRead,
+  outcomeUnconfirmed,
   supportExportAdmitted,
   takesAway,
 } from "./command-eligibility";
@@ -203,6 +204,8 @@ export class WindowController implements RendererFacade {
   private startPromise: Promise<void> | null = null;
   private disposed = false;
   private booting = true;
+  /** The menu asked for the sidebar: the saved default does not hide it. */
+  private sidebarAsked = false;
   private readonly configOrder = new ConfigurationRequestOrder();
   private browserRouteRevision = 0;
   private browserHistoryRevision = 0;
@@ -522,7 +525,11 @@ export class WindowController implements RendererFacade {
           this.state.configuration?.status === "ready"
         ) {
           const settings = this.state.configuration.settings;
-          this.patch({ sidebar: settings.general.sidebarDefault });
+          this.patch({
+            sidebar: this.sidebarAsked
+              ? "full"
+              : settings.general.sidebarDefault,
+          });
           if (
             !this.pendingSectionNavigation &&
             settings.setup.journey.dismissed
@@ -679,10 +686,17 @@ export class WindowController implements RendererFacade {
       for (const write of writes) this.answerWrite(write);
     return receipt;
   }
+  // A folder check past its bound, which no read can confirm: the saved
+  // settings were read after it.
+  lapseFolderCheck(intention: string): void {
+    const write = this.state.intents[intention];
+    if (outcomeUnconfirmed(write)) this.answerWrite(write);
+  }
   // The saved settings were read, so an unconfirmed write of what they show
-  // holds nothing more. Nothing is sent again.
-  private answerWrite(write: Intent): void {
-    if (this.state.intents[write.id] !== write) return;
+  // holds nothing more. Nothing is sent again, and its own outcome stays as
+  // recorded.
+  private answerWrite(write: Intent | undefined): void {
+    if (!write || this.state.intents[write.id] !== write) return;
     this.commands.delete(write.id);
     this.patch(
       intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
@@ -1391,6 +1405,12 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private showSidebar(): void {
+    if (this.disposed || this.state.update.phase === "applying") return;
+    this.sidebarAsked = true;
+    this.patch({ sidebar: "full" });
+    this.presentation();
+  }
   private sheetsHeld(): boolean {
     return (
       this.state.update.phase === "applying" && this.state.engine !== "stopped"
@@ -1504,6 +1524,7 @@ export class WindowController implements RendererFacade {
         this.travel(action.action === "history-back" ? -1 : 1);
     } else if (action.action === "toggle-sidebar")
       this.toggleSidebar(this.compactViewport());
+    else if (action.action === "show-sidebar") this.showSidebar();
     else if (action.action === "open-quick-switcher") this.overlay("search");
     else if (action.action === "close-overlay") this.dismissOverlay();
     else if (action.action === "open-updates") {
