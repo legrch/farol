@@ -53,7 +53,8 @@ An operation is claimed for one call at a time; a second call meanwhile gets
 `TASK_OPERATION_IN_PROGRESS`. A stored operation answers with its receipt, in
 this engine run or a later one, and is never sent again. The same ID with another
 project or message is `TASK_OPERATION_CONFLICT`. A journal that cannot
-be read answers `TASK_OUTCOME_UNKNOWN`.
+be read answers `TASK_OUTCOME_UNKNOWN`, and so does a repeat that cannot be
+checked because the grant or Codex has changed.
 
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. Only what is certain

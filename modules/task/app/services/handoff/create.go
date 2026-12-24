@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
@@ -124,6 +125,10 @@ func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, st
 		receipt, err = turn.Apply(ctx, effect)
 		return err
 	})
+	if err != nil && !errors.Is(err, task.ErrConflict) {
+		// It is stored and may run. Why it cannot be told now is no refusal of it.
+		return task.Receipt{}, task.ErrUnknown
+	}
 	return receipt, err
 }
 

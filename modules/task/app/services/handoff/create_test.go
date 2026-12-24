@@ -70,6 +70,40 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	}
 }
 
+// It is stored, and may run. A repeat that cannot be answered now, because Codex
+// was replaced or its approval went, must not read as one that never was.
+func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.end("op", task.Completed, "")
+	calls := []func() error{
+		func() error { _, err := e.Create(context.Background(), creating("op")); return err },
+		func() error {
+			_, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+			return err
+		},
+		func() error { _, err := e.Message(context.Background(), following(id, "next", "steer")); return err },
+		func() error { _, err := e.Stop(context.Background(), stopping(id, "next", "stop")); return err },
+	}
+	for n, call := range calls {
+		if err := call(); err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	for n, repeat := range calls {
+		for _, gone := range []error{task.ErrIdentity, task.ErrUnavailable} {
+			e.recheck = gone
+			if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+				t.Error(n, gone, err)
+			}
+		}
+		e.recheck = nil
+		if err := repeat(); err != nil || e.codex.sent() != 4 {
+			t.Error(n, err)
+		}
+	}
+}
+
 func TestCreateOverAnUnreadableJournalIsUnknown(t *testing.T) {
 	e := start(t)
 	e.created("op")
