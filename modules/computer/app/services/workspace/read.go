@@ -36,6 +36,7 @@ type ReadResult struct {
 	Text                              string
 	Bytes                             uint64
 	SHA256                            string
+	FileSHA256                        string
 	Page                              *Page
 	// Physical and ApprovedPhysical are the live roots this read opened;
 	// internal, so one operation's phases stay on one directory tree.
@@ -127,7 +128,7 @@ func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, err
 	}
 	var response *ReadResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ReadResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256,
+		response = &ReadResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
 			Physical:         Root{Path: result.Physical.Path, Device: result.Physical.Device, Inode: result.Physical.Inode},
 			ApprovedPhysical: Root{Path: result.ApprovedPhysical.Path, Device: result.ApprovedPhysical.Device, Inode: result.ApprovedPhysical.Inode}}
 		if result.Page != nil {
