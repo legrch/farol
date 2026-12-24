@@ -129,11 +129,21 @@ const refusals: Readonly<Record<string, string>> = {
     "The search ran out of time and returned nothing. Search a smaller folder.",
 };
 
+// A start can be refused ahead of the check for a repeated operation ID, so
+// its refusal speaks of this call only.
+const notRun =
+  "This call ran nothing. An earlier one with the same operationId may have run.";
+
 function nextStep(tool: string, code: string, write: boolean) {
   if (tool === "computer_shell_start")
     return write
-      ? "Nothing was run. A Read only workspace refuses write=true: use write=false, or ask the owner to allow writing."
-      : "Nothing was run.";
+      ? `${notRun} A Read only workspace refuses write=true: use write=false, or ask the owner to allow writing.`
+      : notRun;
+  if (
+    tool !== "computer_mutation_read" &&
+    code === "COMPUTER_MUTATION_OPERATION_CONFLICT"
+  )
+    return "This operationId was used before. Read what that did with computer_mutation_read before you change anything.";
   if (tool === "computer_workspace_read" && code === "WORKSPACE_FILE_TOO_LARGE")
     return "Too large to read whole: pass offset and length to read it in pieces.";
   if (

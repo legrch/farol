@@ -2481,7 +2481,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         refusalReason: "workspace_read_only",
         operationId: target.operationId,
         retry: "never",
-        message: `Nothing was ${effect}. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+        message: `This call ${effect === "removed" ? "removed" : "wrote"} nothing. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
       });
     }
     expect(mutations.write).toHaveBeenCalledTimes(1);

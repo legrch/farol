@@ -283,6 +283,6 @@ it("says what to do after a refused edit, read or search", async () => {
     command: "touch a",
     write: true,
   });
-  expect(started.message).toContain("Nothing was run");
+  expect(started.message).toContain("This call ran nothing");
   expect(started.message).toContain("write=false");
 });

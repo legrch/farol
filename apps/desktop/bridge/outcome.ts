@@ -16,7 +16,7 @@ export function explainReadOnlyRefusal<
 >(
   result: T,
   workspace: string,
-  effect: "written" | "removed" = "written",
+  effect: "wrote" | "removed" = "wrote",
 ): T | (T & { message: string }) {
   if (
     result.status !== "refused" ||
@@ -25,6 +25,6 @@ export function explainReadOnlyRefusal<
     return result;
   return {
     ...result,
-    message: `Nothing was ${effect}. Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+    message: `This call ${effect} nothing. Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
   };
 }

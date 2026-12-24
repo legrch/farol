@@ -19,7 +19,7 @@ describe("explainReadOnlyRefusal", () => {
     const out = explainReadOnlyRefusal(refused, "Main", "removed") as {
       message?: string;
     };
-    expect(out.message).toContain("Nothing was removed.");
+    expect(out.message).toContain("This call removed nothing.");
     expect(out.message).toContain("Main");
     expect(explainReadOnlyRefusal(refused, "Main")).toHaveProperty("message");
   });
