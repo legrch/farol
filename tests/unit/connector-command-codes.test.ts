@@ -40,6 +40,10 @@ const folders = new Set([
   "COMPUTER_AUTHORITY_ALREADY_BOUND",
 ]);
 
+// Answered to a Stop alone, from the file that a start's Stop shares: the
+// receipt of Save-and-connect never carries it.
+const stopsAlone = new Set(["AUTHORITY_STOP_UNFINISHED"]);
+
 const source = (file: string) =>
   fs
     .readFileSync(path.join(computer, file), "utf8")
@@ -112,8 +116,9 @@ describe("the codes of the connector's commands", () => {
 
   it("keeps every code of Save-and-connect in its receipt", () => {
     const receipt: readonly string[] = connectorSetupCodes;
-    expect(answers(start).filter((code) => !receipt.includes(code))).toEqual(
-      [],
+    const unkept = answers(start).filter(
+      (code) => !receipt.includes(code) && !stopsAlone.has(code),
     );
+    expect(unkept).toEqual([]);
   });
 });
