@@ -139,7 +139,9 @@ files of one name each. Otherwise it stays as it is.
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.
 The folder journal reads only `mutations/` and refuses while the stage file of
-the record it wants is there.
+the record it wants is there. What Chat's closed-host recovery admits in the
+Computer root is in
+[access](../../access.md#closed-profile-recovery).
 
 ## Preselected owner Completed observation
 

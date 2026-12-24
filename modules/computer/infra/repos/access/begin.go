@@ -60,8 +60,14 @@ func (d *disk) mark(w witnessed) error {
 	if err = d.stage(temporary, []byte(w.payload)); err != nil {
 		return refuse(err)
 	}
-	if err = publish(d.dir, temporary, w.witness); err != nil {
-		return refuse(err, unix.Unlinkat(d.dir, temporary, 0))
+	if err = d.publishMark(d.dir, temporary, w.witness); err != nil {
+		removed := unix.Unlinkat(d.dir, temporary, 0)
+		// The private name is gone: the rename took effect, whatever it
+		// reported, and the witness may stand.
+		if errors.Is(removed, unix.ENOENT) {
+			return &CommitFailure{Unknown: true, cause: err}
+		}
+		return refuse(err, removed)
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}
