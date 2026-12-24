@@ -110,8 +110,10 @@ export function createShellChrome(ports: ShellChromePorts) {
             about: requestAbout,
             updates: requestUpdates,
             settings: requestSettings,
-            toggleSidebar: ports.requestSidebarToggle,
-            quickSwitcher: ports.requestQuickSwitcher,
+            toggleSidebar: () =>
+              shellRequests().inWindow(ports.requestSidebarToggle),
+            quickSwitcher: () =>
+              shellRequests().inWindow(ports.requestQuickSwitcher),
           },
         }),
       ),

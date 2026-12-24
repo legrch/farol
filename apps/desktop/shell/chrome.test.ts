@@ -151,13 +151,20 @@ describe("shell chrome", () => {
     chrome.installApplicationMenu();
     expect(log).toEqual(["menu:built"]);
     click("view.toggle-sidebar");
+    await settle();
     click("view.quick-switcher");
+    await settle();
     click("app.settings");
     await settle();
     click("app.updates");
     await settle();
+    // The menu outlives the window: every command for it opens it first.
     expect(log.slice(1)).toEqual([
+      "contain",
+      "ensure",
       "sidebar",
+      "contain",
+      "ensure",
       "switcher",
       "contain",
       "ensure",
