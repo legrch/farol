@@ -109,6 +109,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 		case haltConfirmed:
 			return s.answer(kept, Done, "")
 		case haltHeld:
+			if command.Owner {
+				s.doubt(kept)
+			}
 			return s.answer(kept, Unknown, string(end.unconfirmed()))
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
@@ -118,6 +121,22 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 		}
 	}
 	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+}
+
+// doubt saves a runtime that still reads as running as one of unknown outcome,
+// after a halt that only an earlier client keeps from being confirmed. Nothing
+// gives such a runtime back, and a Stop that finds the client gone settles it.
+// A write that fails leaves it as it was.
+func (s *Service) doubt(ctx context.Context) {
+	held, _, shown := s.held(ctx)
+	runtime := held.Connector.Runtime
+	if !shown || runtime == nil || runtime.State == connector.RuntimeUnknown {
+		return
+	}
+	s.deps.Records.Runtime(ctx, connector.RuntimeObservation{
+		State: connector.RuntimeUnknown, RuntimeGeneration: runtime.RuntimeGeneration,
+		ComputerGeneration: held.Computer.Generation, BuildID: s.deps.BuildID,
+	}, s.deps.Now())
 }
 
 // HaltCommand stops the running connector under an original stop. Admit records
