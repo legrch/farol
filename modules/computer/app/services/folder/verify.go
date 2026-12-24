@@ -34,6 +34,9 @@ type VerifyResult struct {
 	WritableByOthers bool
 	// Drift says how the folder at the path compares with the saved pair.
 	Drift rules.Drift
+	// Unread: the folder was not read within the bound, so nothing about it was
+	// judged.
+	Unread bool
 }
 
 // verification is one attempt of a command.
@@ -83,6 +86,14 @@ func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	return v.answer(Outcome{Status: Done, Code: code})
 }
 
+// failed answers a folder that could not be measured: nothing is withdrawn or
+// recorded.
+func (v *verification) failed(err error) *VerifyResult {
+	out := v.refuse(rules.CodeVerification)
+	out.Unread = unread(err)
+	return out
+}
+
 // admission judges the command as the desktop facts and the connector now are.
 func (v *verification) admission() string {
 	return rules.Admission(v.command.Facts.Agent, v.s.running(v.command.Facts))
@@ -113,12 +124,15 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		return v.refuse(rules.CodeUnverified), nil
 	}
 	var measured *authority.RootIdentity
-	switch identity, err := s.deps.Roots.Identity(w.Root); {
+	// Both measurements and the inspection share one bound.
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	switch identity, err := s.identity(ctx, waiting, w.Root); {
 	case err == nil:
 		measured = &identity
-	// Not measured is not gone: nothing is withdrawn or recorded.
+	// Not measured is not gone.
 	case !errors.Is(err, repo.RootGone):
-		return v.refuse(rules.CodeVerification), nil
+		return v.failed(err), nil
 	}
 	if own := command.Confirms; own != nil && (measured == nil || *measured != *own) {
 		return v.refuse(rules.CodeRootChanged), nil
@@ -151,8 +165,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		}
 	}
 	generation := state.Computer.Generation
-	seen, code, lost := s.inspect(ctx, generation, *w, *measured)
+	seen, code, lost, skipped := s.inspect(ctx, waiting, generation, *w, *measured)
 	switch {
+	case skipped:
+		return v.failed(errNotRead), nil
 	case lost:
 		return v.answer(unknown(rules.Reads.Code(code))), nil
 	// The root can change, vanish or become unsafe between the measurement and
@@ -164,11 +180,11 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	}
 	// The evidence is published only for the folder measured above, so that a
 	// green check and its Git layout come from the same tree.
-	switch after, err := s.deps.Roots.Identity(w.Root); {
+	switch after, err := s.identity(ctx, waiting, w.Root); {
 	case errors.Is(err, repo.RootGone) || err == nil && after != *measured:
 		return v.stale(ctx, rules.CodeRootChanged), nil
 	case err != nil:
-		return v.refuse(rules.CodeVerification), nil
+		return v.failed(err), nil
 	}
 	if command.Confirms != nil && !sameLayout(w.GitMetadata, seen.Git) {
 		return v.refuse(rules.CodeVerification), nil

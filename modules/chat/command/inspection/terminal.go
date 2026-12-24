@@ -8,10 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"strconv"
-	"syscall"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -90,7 +87,8 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser
 	}
 	ctx, cancel := d.deadline(TerminalTimeout)
 	defer cancel()
-	defer brokenPipeIsAnError()()
+	// Only this command's record is covered.
+	defer cli.BrokenPipeIsAnError()()
 	if _, err := d.Record(ctx, inspection.RecordCommand{
 		Profile: recovery.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
 		Observation: capability.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
@@ -133,24 +131,4 @@ func confirmed(ctx context.Context, out io.WriteCloser, confirmation Confirmatio
 		return errUnconfirmed
 	}
 	return nil
-}
-
-// brokenPipeIsAnError notifies SIGPIPE until the returned function runs. Go
-// ends a process that writes to a broken pipe on descriptor 1 or 2 with
-// SIGPIPE unless the program notifies it; notified, the write returns EPIPE.
-// Only this command's record is covered: the returned function stops the
-// notification and drains it, restoring the default for every other command.
-func brokenPipeIsAnError() func() {
-	pipe := make(chan os.Signal, 1)
-	signal.Notify(pipe, syscall.SIGPIPE)
-	return func() {
-		signal.Stop(pipe)
-		for {
-			select {
-			case <-pipe:
-			default:
-				return
-			}
-		}
-	}
 }

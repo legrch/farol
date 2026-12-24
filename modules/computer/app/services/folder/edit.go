@@ -153,7 +153,12 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	if !s.bound(ctx, *asked) {
 		return refuse(rules.CodeRootChanged)
 	}
-	content, err := s.deps.Browser.Snapshot(ctx, capability.FolderScope{Generation: asked.generation, WorkspaceID: asked.workspaceID, RelativePath: relative})
+	scope := capability.FolderScope{Generation: asked.generation, WorkspaceID: asked.workspaceID, RelativePath: relative}
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	content, err := within(ctx, waiting, s, asked.root, func(ctx context.Context) (*capability.FolderContent, error) {
+		return s.deps.Browser.Snapshot(ctx, scope)
+	})
 	if err != nil {
 		return refuse(rules.Reads.Code(disclosed(err)))
 	}
@@ -242,7 +247,8 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	case w == nil || w.Access != authority.WriteAccess || state.Computer.Generation != waiting.generation ||
 		step == nil || step.WorkspaceID == nil || *step.WorkspaceID != waiting.WorkspaceID || step.ConfigRevision != waiting.generation:
 		return rules.CodeUnverified
-	case s.deps.Edits.Ready(ctx) != nil:
+	// Nothing is saved or sent into a root that is known to hang.
+	case s.hangs(w.Root) || s.deps.Edits.Ready(ctx) != nil:
 		return rules.CodeMutationFailed
 	}
 	if _, held := s.pending(ctx); held {

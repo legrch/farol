@@ -31,6 +31,8 @@ type ResumeChecks interface {
 type ResumeAnswer struct {
 	Status RecordStatus
 	Code   string
+	// Unread: a folder check did not read its folder in time and judged nothing.
+	Unread bool
 }
 
 // ResumeConnector is the connector's owner as the automatic resume uses it.
@@ -55,12 +57,16 @@ type ResumeState struct {
 	Starting bool
 }
 
-// ResumeFolders is the folder check's owner.
+// ResumeFolders is the folders' owner as the resume asks it.
 type ResumeFolders interface {
 	// Verify is the ordinary check of one folder, under its ordinary
 	// admissions. While the authority reservation is held it refuses with
 	// AUTHORITY_CHANGE_IN_PROGRESS.
 	Verify(context.Context, ResumeVerification) ResumeAnswer
+	// Identify says which directory stands at an approved path, within the bound
+	// of a folder read. unread: it was not measured in time, so nothing was
+	// found out about it.
+	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
 }
 
 // ResumeVerification is one check the resume asks for. A Revision narrows it to
@@ -70,11 +76,6 @@ type ResumeVerification struct {
 	WorkspaceID string
 	Revision    *uint64
 	Confirms    *authority.RootIdentity
-}
-
-// ResumeRoots measures the directory at an approved path.
-type ResumeRoots interface {
-	Identity(root string) (authority.RootIdentity, error)
 }
 
 // ResumeDesktop is what only the desktop knows, and the one thing it is told.

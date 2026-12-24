@@ -23,7 +23,8 @@ func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop
 		// A busy observation took nothing that is not written and its event is
 		// served again. The caller is answered like one that found no news and
 		// asks again at its own pace; a refusal would end its response.
-		err := h.Conversation.Observe(ctx, deadline)
+		// The end of the pipe cuts the read itself; what was read is written.
+		err := h.Conversation.Observe(context.WithoutCancel(ctx), deadline)
 		if busy(err) {
 			return nil
 		}

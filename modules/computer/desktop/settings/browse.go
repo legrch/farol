@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
@@ -14,7 +13,7 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// Browse is the desktop route of the four owner Settings reads. Each creates no
+// Browse is the desktop route of the owner Settings listing. It creates no
 // Chat or Task admission. Refresh renews the owner approval before a read,
 // Select returns the browsing contract under the requested publication and
 // Ready reports a native workspace. A publicationsvc.Refusal from any of them is
@@ -56,77 +55,15 @@ func (a Browse) List(ctx context.Context, in wire.ComputerSettingsListRequest) (
 	}, nil
 }
 
-// Inspect maps the physical access of one directory.
-func (a Browse) Inspect(ctx context.Context, in wire.ComputerSettingsInspectRequest) (*wire.ComputerSettingsInspectResponse, error) {
-	if err := a.admit(ctx, "ComputerSettingsInspectRequest", in); err != nil {
-		return nil, err
-	}
-	contract, err := a.open(ctx, in.Publication)
-	if err != nil {
-		return nil, err
-	}
-	result, err := contract.Inspect(ctx, browsect.InspectRequest{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath})
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return nil, workspacect.StoreUnavailable()
-	}
-	response := &wire.ComputerSettingsInspectResponse{
-		Publication: in.Publication, WorkspaceId: result.WorkspaceID, RelativePath: result.RelativePath,
-		Root: rootToWire(result.Root), WritableByOthers: result.WritableFlag(),
-	}
-	if found := result.GitMetadata; found != nil {
-		response.GitMetadata = &wire.ComputerSettingsGitMetadata{GitDirectory: found.GitDirectory, CommonDirectory: found.CommonDirectory}
-	}
-	return response, nil
-}
-
-// Snapshot maps the raw-byte identity of one file and returns no file body. It
-// validates only the request before its refresh.
-func (a Browse) Snapshot(ctx context.Context, in wire.ComputerSettingsSnapshotRequest) (*wire.ComputerSettingsSnapshotResponse, error) {
-	if desktop.ValidateValue("ComputerSettingsSnapshotRequest", in) != nil {
-		return nil, unread()
-	}
-	contract, err := a.open(ctx, in.Publication)
-	if err != nil {
-		return nil, err
-	}
-	result, err := contract.Snapshot(ctx, browsect.SnapshotRequest{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath})
-	if err != nil {
-		return nil, err
-	}
-	return snapshotResponse(in.Publication, result)
-}
-
-// Search maps the bounded matches of one directory or file.
-func (a Browse) Search(ctx context.Context, in wire.ComputerSettingsSearchRequest) (*wire.ComputerSettingsSearchResponse, error) {
-	if err := a.admit(ctx, "ComputerSettingsSearchRequest", in); err != nil {
-		return nil, err
-	}
-	contract, err := a.open(ctx, in.Publication)
-	if err != nil {
-		return nil, err
-	}
-	result, err := contract.Search(ctx, browsect.SearchRequest{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, Pattern: in.Pattern})
-	if err != nil {
-		return nil, err
-	}
-	return searchResponse(in.Publication, result)
-}
-
-// Methods is the four read routes. They run concurrently, so a withdrawal is
-// never queued behind a native read.
+// Methods is the read route. It runs concurrently, so a withdrawal is never
+// queued behind a native read.
 func (a Browse) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"computer.settings.list":     browseMethod("ComputerSettingsListRequest", a.List),
-		"computer.settings.inspect":  browseMethod("ComputerSettingsInspectRequest", a.Inspect),
-		"computer.settings.search":   browseMethod("ComputerSettingsSearchRequest", a.Search),
-		"computer.settings.snapshot": browseMethod("ComputerSettingsSnapshotRequest", a.Snapshot),
+		"computer.settings.list": browseMethod("ComputerSettingsListRequest", a.List),
 	}
 }
 
-// admit is what list, inspect and search require before they refresh. An ended
+// admit is what a listing requires before it refreshes. An ended
 // context is the refresh's to refuse: only it knows whether the root is unknown.
 func (a Browse) admit(ctx context.Context, shape string, in any) error {
 	if ctx == nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
@@ -187,30 +124,4 @@ func refused(refusal *publicationsvc.Refusal) (*desktop.Outcome, error) {
 
 func rootToWire(r browsect.Root) wire.ComputerSettingsRoot {
 	return wire.ComputerSettingsRoot{Path: r.Path, Device: r.Device, Inode: r.Inode}
-}
-
-// snapshotResponse refuses a snapshot over 262144 bytes.
-func snapshotResponse(publication wire.ComputerAuthorityPublication, result *browsect.SnapshotResponse) (*wire.ComputerSettingsSnapshotResponse, error) {
-	if result == nil || result.Bytes > 262144 {
-		return nil, workspacect.StoreUnavailable()
-	}
-	return &wire.ComputerSettingsSnapshotResponse{Publication: publication, WorkspaceId: result.WorkspaceID, RelativePath: result.RelativePath,
-		Root: rootToWire(result.Root), Bytes: uint32(result.Bytes), Sha256: result.SHA256}, nil
-}
-
-// searchResponse refuses more than 100 matches.
-func searchResponse(publication wire.ComputerAuthorityPublication, result *browsect.SearchResponse) (*wire.ComputerSettingsSearchResponse, error) {
-	if result == nil || len(result.Matches) > 100 {
-		return nil, workspacect.StoreUnavailable()
-	}
-	matches := make([]wire.ComputerSearchMatch, len(result.Matches))
-	for i, match := range result.Matches {
-		matches[i] = wire.ComputerSearchMatch{Path: match.Path, Line: strconv.FormatUint(match.Line, 10), Text: match.Text, Truncated: match.Truncated}
-	}
-	encoded, err := json.Marshal(matches)
-	if err != nil {
-		return nil, err
-	}
-	return &wire.ComputerSettingsSearchResponse{Publication: publication, WorkspaceId: result.WorkspaceID, RelativePath: result.RelativePath, Pattern: result.Pattern,
-		Root: rootToWire(result.Root), Matches: encoded, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited}, nil
 }

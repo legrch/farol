@@ -81,10 +81,6 @@ func TestIdentityAndAvailability(t *testing.T) {
 			t.Fatalf("%+v", r)
 		}
 	}
-	r := s.dispatch(context.Background(), request(nextID(s), "core.operation.status", `{}`, &ctx))
-	if r.Result.Status != "unsupported" {
-		t.Fatal(r)
-	}
 	if s.dispatch(context.Background(), request(nextID(s), "eval", `{}`, &ctx)).Error.Code != -32601 {
 		t.Fatal("unknown method admitted")
 	}
@@ -94,7 +90,7 @@ func TestIdentityAndAvailability(t *testing.T) {
 	}
 	ctx = s.context()
 	status := nextID(s)
-	r = s.dispatch(context.Background(), request(status, "core.status", `{ }`, &ctx))
+	r := s.dispatch(context.Background(), request(status, "core.status", `{ }`, &ctx))
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
 	}
@@ -416,7 +412,7 @@ func TestOperationIdentityBeforeAvailability(t *testing.T) {
 	for _, test := range []struct {
 		method    string
 		operation *string
-	}{{"computer.workspace.read", optional("op")}, {"core.operation.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
+	}{{"computer.workspace.read", optional("op")}, {"release.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
 		s := server(t)
 		handshake(s)
 		bound := s.context()
@@ -767,9 +763,6 @@ func idleServer(t *testing.T) *Server {
 			data, err := json.Marshal(state)
 			return &Outcome{Status: "ok", Data: data}, err
 		}},
-		"computer.process.audit": {Handle: func(context.Context, Request) (*Outcome, error) {
-			return &Outcome{Status: "ok", Data: json.RawMessage(`{"state":"not_observed"}`)}, nil
-		}},
 		"core.retirement.prepare": {Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 		}},
@@ -783,7 +776,7 @@ func idleServer(t *testing.T) *Server {
 	return s
 }
 
-func TestAuditPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
+func TestHealthPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
 	s := idleServer(t)
 	ctx := s.context()
 	var frames bytes.Buffer
@@ -794,29 +787,29 @@ func TestAuditPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
 		}
 	}
 	appendFrame(request(seq(1), "core.handshake", helloBody, nil))
-	body := `{"operationId":"operation","buildId":"build","runtimeId":"runtime"}`
+	body := idleHealthBody
 	for i := 1; i <= 5000; i++ {
-		appendFrame(request(fmt.Sprintf("desktop-poll-audit:%s:%d", idleNonce, i), "computer.process.audit", body, &ctx))
+		appendFrame(request(fmt.Sprintf("desktop-poll-health:%s:%d", idleNonce, i), "computer.connector.health", body, &ctx))
 	}
 	appendFrame(request(seq(2), "core.status", `{}`, &ctx))
 	out := &bufferWriter{}
 	if err := s.Serve(context.Background(), io.NopCloser(&frames), out); err != nil {
 		t.Fatal(err)
 	}
-	if s.next != 2 || len(s.polls) != 1 || s.polls["audit"] != 5000 {
-		t.Fatalf("audit poll state not constant: next=%d polls=%v", s.next, s.polls)
+	if s.next != 2 || len(s.polls) != 1 || s.polls["health"] != 5000 {
+		t.Fatalf("health poll state not constant: next=%d polls=%v", s.next, s.polls)
 	}
 	for _, item := range []struct{ id, method, body string }{
-		{fmt.Sprintf("desktop-poll-audit:%s:5000", idleNonce), "computer.process.audit", body},
-		{fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "core.retirement.prepare", body},
-		{fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "computer.process.audit", `{}`},
+		{fmt.Sprintf("desktop-poll-health:%s:5000", idleNonce), "computer.connector.health", body},
+		{fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "core.retirement.prepare", body},
+		{fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "computer.connector.health", `{}`},
 	} {
 		if response := s.dispatch(context.Background(), request(item.id, item.method, item.body, &ctx)); response.Error == nil {
-			t.Fatalf("forged audit poll admitted: %+v", item)
+			t.Fatalf("forged health poll admitted: %+v", item)
 		}
 	}
-	if response := s.dispatch(context.Background(), request(fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "computer.process.audit", body, &ctx)); response.Result == nil {
-		t.Fatal("invalid requests consumed the next audit sequence")
+	if response := s.dispatch(context.Background(), request(fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "computer.connector.health", body, &ctx)); response.Result == nil {
+		t.Fatal("invalid requests consumed the next health sequence")
 	}
 }
 
@@ -1106,3 +1099,55 @@ func TestOrderedHealthReadSequenceCannotWrap(t *testing.T) {
 		}
 	}
 }
+
+// The end of the pipe is told once to a method that follows it, before its
+// handlers are joined; the reply that can no longer be taken is then no failure.
+// Without such a method it stays a lost response.
+func TestServeTellsTheEndOfThePipe(t *testing.T) {
+	for name, follows := range map[string]bool{"followed": true, "not followed": false} {
+		t.Run(name, func(t *testing.T) {
+			gone := make(chan struct{})
+			var told atomic.Int32
+			method := Method{Concurrent: true, Handle: func(ctx context.Context, _ Request) (*Outcome, error) {
+				if follows {
+					<-gone
+				} else {
+					<-ctx.Done()
+				}
+				return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+			}}
+			if follows {
+				method.PeerGone = func() { told.Add(1); close(gone) }
+			}
+			s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"computer.workspace.read": method}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			current := s.context()
+			var in bytes.Buffer
+			for _, data := range [][]byte{request(seq(1), "core.handshake", helloBody, nil), request(seq(2), "computer.workspace.read", `{}`, &current)} {
+				if err := ipc.WriteFrame(&in, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = s.Serve(context.Background(), io.NopCloser(&in), &sealedWriter{})
+			if follows && (err != nil || told.Load() != 1) {
+				t.Fatal(err, told.Load())
+			}
+			if !follows && err == nil {
+				t.Fatal("lost response marked success")
+			}
+		})
+	}
+}
+
+// sealedWriter refuses writes once it was closed, as a pipe does.
+type sealedWriter struct{ closed atomic.Bool }
+
+func (w *sealedWriter) Write(data []byte) (int, error) {
+	if w.closed.Load() {
+		return 0, io.ErrClosedPipe
+	}
+	return len(data), nil
+}
+func (w *sealedWriter) Close() error { w.closed.Store(true); return nil }

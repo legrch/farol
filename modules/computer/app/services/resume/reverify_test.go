@@ -118,6 +118,52 @@ func TestAnotherDirectoryAtThePathIsNotChecked(t *testing.T) {
 	}
 }
 
+// A folder that did not answer in time is not a failed check: however often it
+// happens, no attempt is spent and no folder loses its check.
+func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+	}
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	for range 3 {
+		w.fire()
+	}
+	if events := w.events(); w.view() != connector.WaitingFolder || strings.Contains(events, "withdraw") {
+		t.Fatal(w.view(), events)
+	}
+	w.set(func() { w.verify = nil })
+	w.fire()
+	if w.view() != "" || w.document().Flag("setup.computer.outcomeUnknown") {
+		t.Fatal(w.view())
+	}
+}
+
+// A folder that cannot be measured in time is neither gone nor another one:
+// nothing is checked, stopped or withdrawn, however often it happens.
+func TestAFolderThatIsNotMeasuredInTimeIsWaitedFor(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.unmeasured, w.state.Running = true, true
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	for range 3 {
+		w.fire()
+	}
+	events := w.events()
+	if w.view() != connector.WaitingFolder || strings.Contains(events, "verify") || strings.Contains(events, "stop") ||
+		strings.Contains(events, "withdraw") {
+		t.Fatal(w.view(), events)
+	}
+	w.set(func() { w.unmeasured = false })
+	w.fire()
+	if w.view() != "" {
+		t.Fatal(w.view())
+	}
+}
+
 // The check runs over the document the drain published: a write since then
 // costs no attempt, three times.
 func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {

@@ -128,6 +128,10 @@ type Service struct {
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
+	// left ends the rows of withdrawn starts that await a halt, and closes counts
+	// the signals which closed this service.
+	left   []func(halting)
+	closes int
 	// unproven says that the last whole halt of this process, or its Stop of an
 	// idle connector, was not confirmed. A Stop that could not be marked leaves
 	// nothing for the lifecycle to tell.
@@ -146,6 +150,8 @@ type Service struct {
 type underway struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// halted is what the latest halt since the client was sent came to, none as 0.
+	halted halting
 }
 
 // New composes the owner. Nothing is read or written.

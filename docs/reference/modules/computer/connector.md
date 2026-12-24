@@ -493,6 +493,14 @@ recovery's halt, and of each change of the running connector's health. A stop's
 row is opened past every look that may refuse, right before the halt, so a
 refused one leaves none.
 
+A start or a repair that was withdrawn after its client was sent leaves the end
+of its row to the halt that closes what it sent: `CONNECTOR_START_FAILED` where
+that halt is confirmed, unknown where it is not. The start never waits for the
+halt. Without one the row ends unknown when the start owner is closed; the first
+close of a quitting desktop leaves it to Quit's Stop, which closes the
+supervision before it halts. A Stop that arrives while the lifecycle prepares
+withdraws the start like any other.
+
 `StartSession` sends the close of each, with the owner's reason or the original
 stop's parent, and answers the operation and the digest of the reply. Where no
 session is open it refuses a parent with nothing sent. A close of unknown outcome

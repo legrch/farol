@@ -45,7 +45,12 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 		return refuse(code)
 	}
 	generation := state.Computer.Generation
-	found, err := s.deps.Browser.List(ctx, capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: query.RelativePath})
+	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: query.RelativePath}
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	found, err := within(ctx, waiting, s, w.Root, func(ctx context.Context) (*capability.FolderListing, error) {
+		return s.deps.Browser.List(ctx, scope)
+	})
 	if err != nil {
 		return refuse(rules.Reads.Code(cause(err)))
 	}
@@ -74,8 +79,13 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		return refuse(code)
 	}
 	generation := state.Computer.Generation
-	found, err := s.deps.Browser.Search(ctx, capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID,
-		RelativePath: query.RelativePath, Pattern: query.Pattern})
+	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID,
+		RelativePath: query.RelativePath, Pattern: query.Pattern}
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	found, err := within(ctx, waiting, s, w.Root, func(ctx context.Context) (*capability.FolderMatches, error) {
+		return s.deps.Browser.Search(ctx, scope)
+	})
 	if err != nil {
 		return refuse(rules.Reads.Code(disclosed(err)))
 	}

@@ -76,7 +76,7 @@ type routeWorkspace struct{ store.Workspace }
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()
 	methods := Selected(wire.Context{}, func() (*Route, error) { return nil, refusal })
-	if len(methods) != 6 || len((&Route{}).Methods(wire.Context{})) != 6 {
+	if len(methods) != 5 || len((&Route{}).Methods(wire.Context{})) != 5 {
 		t.Fatal("workspace methods", len(methods))
 	}
 	for name, method := range methods {

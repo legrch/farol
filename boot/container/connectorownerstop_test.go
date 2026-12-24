@@ -213,18 +213,17 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 // The trusted host-pipe methods are served by the Computer desktop adapters
 // (their behavior is pinned there); composition must still register each,
 // serialized, and must pass the owners boot has not assigned yet as absent.
-func TestComputerIngressRegistersTheCheckAndContinuityMethods(t *testing.T) {
+func TestComputerIngressRegistersTheCheckMethods(t *testing.T) {
 	methods := (&ComputerIngress{}).Methods()
 	for _, name := range []string{
 		"computer.check.claim", "computer.check.prepare", "computer.check.advance", "computer.check.observe",
-		"computer.continuity.status",
 	} {
 		method, ok := methods[name]
 		if !ok || method.Handle == nil || method.Concurrent {
 			t.Fatalf("%s is not registered as a serialized method: %+v", name, method)
 		}
 	}
-	for name, body := range map[string]string{"computer.continuity.status": `{}`, "computer.check.observe": `{"operationId":"check-1"}`} {
+	for name, body := range map[string]string{"computer.check.observe": `{"operationId":"check-1"}`} {
 		out, err := methods[name].Handle(context.Background(), desktop.Request{Body: []byte(body)})
 		var failure *workspacect.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {

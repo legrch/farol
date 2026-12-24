@@ -42,11 +42,16 @@ type conversationBrowser struct {
 	verifyFault, sendReplyFault string
 	observeFault                string
 	prepareOther                bool
-	observeHook                 func(domainbrowser.ObserveRequest)
+	// gone names the one wait that the end of the desktop's pipe cuts.
+	gone        string
+	observeHook func(domainbrowser.ObserveRequest)
 }
 
 func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
+	if b.gone == "prepare" {
+		return nil, client.ErrPageGone
+	}
 	cid := "fixture-conversation"
 	if r.Lease.Identity.TaskID != "task-1" {
 		cid += "-" + r.Lease.Identity.TaskID
@@ -67,6 +72,9 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 }
 func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
+	if b.gone == "verify-send" {
+		return nil, client.ErrPageGone
+	}
 	v := &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: fmt.Sprintf("verify-%d", len(b.verifies))}
 	switch b.verifyFault {
 	case "account":
@@ -107,6 +115,9 @@ func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*do
 }
 func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sent = append(b.sent, r)
+	if b.gone == "send" {
+		return nil, client.ErrPageGone
+	}
 	reply := &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}
 	switch b.sendReplyFault {
 	case "nil":
@@ -123,6 +134,9 @@ func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, 
 func (b *conversationBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	if b.observeHook != nil {
 		b.observeHook(r)
+	}
+	if b.gone == "observe" {
+		return nil, client.ErrPageGone
 	}
 	if r.AfterSequence >= uint64(len(b.events)) {
 		return &domainbrowser.ObserveResponse{}, nil

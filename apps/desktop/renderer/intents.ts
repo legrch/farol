@@ -125,6 +125,7 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
+  if (result.cancelled) return "Cancelled.";
   // However an export's answer was lost, it may be saved again after a look.
   if (
     result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN" ||

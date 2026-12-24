@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
@@ -72,6 +73,9 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	}
 	lease := browserLease(reservation)
 	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
+	if errors.Is(err, client.ErrPageGone) {
+		return nil, pageGone()
+	}
 	if err != nil || reply == nil || reply.Binding.Lease != lease {
 		return nil, s.fail(m)
 	}
@@ -100,6 +104,12 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	}
 	return &PrepareNextResult{Binding: binding}, nil
 }
+
+// pageGone ends a step that was still waiting for the page when the pipe to the
+// desktop ended. As after a passed deadline nothing is settled: the intent stays
+// pending, in the journal and here, so no other write can follow. It is not the
+// owner's fault state, because everything that had to be written is written.
+func pageGone() error { return Unsettled }
 
 // SendCommand is the transient prompt of one admitted turn and the result ID a
 // known not-sent failure takes.
@@ -171,6 +181,9 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		}
 		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := verified.VerifySend(request)
+		if errors.Is(err, client.ErrPageGone) {
+			return nil, pageGone()
+		}
 		if err != nil || !browser.ValidVerification(request, proof) {
 			return nil, s.fail(m)
 		}

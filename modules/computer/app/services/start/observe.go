@@ -263,10 +263,14 @@ func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalRes
 	case Closed:
 		s.supervision.Close()
 		s.again = false
+		s.closes++
 	}
 	close(s.wake)
 	s.wake = make(chan struct{})
 	s.mu.unlock()
+	if command.Signal == Closed {
+		s.endLeftOnClose()
+	}
 	if command.Signal == Suppressed {
 		if original, captured := s.capture(ctx); captured {
 			s.spend(original.key())

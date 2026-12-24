@@ -1,7 +1,7 @@
 import { validate, type Json } from "./wire.ts";
 
 // Read-only requests that keep their own wire sequence and expiry rules.
-export type ReadLane = "browser" | "settings" | "health" | "audit";
+export type ReadLane = "browser" | "settings" | "health";
 
 export function laneOf(method: string): ReadLane | undefined {
   return method === "chat.browser.next"
@@ -10,9 +10,7 @@ export function laneOf(method: string): ReadLane | undefined {
       ? "settings"
       : method === "computer.connector.health"
         ? "health"
-        : method === "computer.process.audit"
-          ? "audit"
-          : undefined;
+        : undefined;
 }
 
 // Wire IDs are private to the client: callers may not choose one that could
@@ -69,9 +67,7 @@ export function validCallBody(
       ? "BrowserNext"
       : lane === "settings"
         ? "SettingsDocumentNext"
-        : lane === "audit"
-          ? "ComputerProcessAuditRequest"
-          : "ComputerConnectorHealthRequest",
+        : "ComputerConnectorHealthRequest",
     body,
   );
 }

@@ -137,16 +137,21 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // Go names a runtime of unknown outcome where a sent start was withdrawn. A
-  // confirmed Stop settled it: nothing runs, so the start did not succeed. Every
-  // other unknown stays one.
+  // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
+  // the client was sent, and a failed start where only records or the session
+  // were written. A confirmed Stop settled either: nothing runs, so the start
+  // did not succeed. Every other unknown stays one.
+  const withdrawn = [
+    "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    "CONNECTOR_START_FAILED",
+  ];
   const settledBy = (
     overtaken: Overtaken,
     reply: Readonly<{ status: string; code?: string | undefined }>,
   ): boolean =>
     overtaken === "stopped" &&
     reply.status === "unknown" &&
-    reply.code === "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
+    withdrawn.includes(reply.code ?? "");
 
   function start(
     repair: boolean,

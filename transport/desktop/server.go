@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -55,6 +56,11 @@ type Method struct {
 	// means an OK frame was completely written, not received/acknowledged by
 	// the peer or retained durably. It is never called for an uninvoked handler.
 	AfterReply func(Request, bool)
+	// PeerGone is called once when Serve stops reading the pipe: no request can
+	// arrive and no answer the handlers wait for can come. It must not block.
+	// Where a method has one, a reply that the closed pipe can no longer take
+	// is dropped and is not Serve's failure.
+	PeerGone func()
 }
 type Config struct {
 	BuildID    string
@@ -83,7 +89,7 @@ func New(config Config) (*Server, error) {
 	}
 	methods := make(map[string]Method, len(config.Methods))
 	for name, method := range config.Methods {
-		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || name == "core.operation.status" || method.Handle == nil {
+		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
 		}
 		methods[name] = method
@@ -102,6 +108,8 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 	var workers sync.WaitGroup
 	var output sync.Mutex
 	var outputErr error
+	// left: the peer closed its pipe, and an owner was told of it.
+	var left atomic.Bool
 	// Bound outstanding reciprocal calls without blocking the reader that must
 	// accept their completion. Saturation refuses before invoking any owner.
 	pending := make(chan struct{}, 32)
@@ -116,6 +124,11 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		}
 	}()
 	defer func() {
+		for _, method := range s.config.Methods {
+			if method.PeerGone != nil {
+				method.PeerGone()
+			}
+		}
 		cancel()
 		closePipes()
 		workers.Wait()
@@ -129,6 +142,9 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		if outputErr != nil {
 			return outputErr
 		}
+		if left.Load() {
+			return errPeerLeft
+		}
 		response = boundResponse(response)
 		encoded, err := responseJSON(response)
 		if err != nil && response.Result != nil {
@@ -139,6 +155,10 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		}
 		if err == nil {
 			err = ipc.WriteFrame(out, encoded)
+		}
+		// The write that the peer's end interrupted.
+		if err != nil && left.Load() {
+			return errPeerLeft
 		}
 		if err != nil {
 			outputErr = fmt.Errorf("response delivery unknown: %w", err)
@@ -168,6 +188,7 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			return ctx.Err()
 		}
 		if err == io.EOF {
+			left.Store(s.followsPeer())
 			return nil
 		}
 		if err != nil {
@@ -210,6 +231,18 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			return errors.New("consecutive invalid request bound exhausted")
 		}
 	}
+}
+
+// errPeerLeft marks a reply that was not delivered to a peer that had left.
+var errPeerLeft = errors.New("response not delivered: the peer left")
+
+func (s *Server) followsPeer() bool {
+	for _, method := range s.config.Methods {
+		if method.PeerGone != nil {
+			return true
+		}
+	}
+	return false
 }
 
 type invocation struct {
@@ -270,9 +303,6 @@ func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
 		data, _ := json.Marshal(wire.Status{Pid: strconv.Itoa(os.Getpid()), StartedAt: s.started.UTC().Format(time.RFC3339Nano), UptimeNanoseconds: strconv.FormatInt(time.Since(s.started).Nanoseconds(), 10), BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation})
 		return s.result(req, &Outcome{Status: "ok", Data: data}), nil
 	}
-	if req.Method == "core.operation.status" {
-		return s.result(req, &Outcome{Status: "unsupported", Code: "operation_owner_unavailable"}), nil
-	}
 	method, exists := s.config.Methods[req.Method]
 	if !exists {
 		return s.result(req, &Outcome{Status: "unavailable", Code: "capability_unavailable"}), nil
@@ -297,7 +327,7 @@ func (s *Server) admitSequence(id string) bool {
 	return true
 }
 
-var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health|audit):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
+var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
 
 // This private namespace admits only registered ordered reads under the
 // connection nonce adopted by the ordinary lane. It cannot admit an effect,
@@ -314,8 +344,6 @@ func (s *Server) admitPoll(req wire.Request) bool {
 		method, shape = "computer.settings.document.next", "SettingsDocumentNext"
 	case "health":
 		method, shape = "computer.connector.health", "ComputerConnectorHealthRequest"
-	case "audit":
-		method, shape = "computer.process.audit", "ComputerProcessAuditRequest"
 	}
 	if req.Method != method || s.config.Methods[method].Handle == nil || wire.Validate(shape, req.Params.Body) != nil || s.nonce != parts[2] {
 		return false

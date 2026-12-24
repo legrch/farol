@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -110,6 +111,76 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			expectUnavailable(t, h)
 			if j.count() != writes {
 				t.Fatal("new IO after fenced effect")
+			}
+		})
+	}
+}
+
+// The freeze is what the runtime's close asks of this owner: it succeeds where
+// nothing is left that had to be written and was not.
+func closes(s *Service) error {
+	_, err := s.FreezeAdmissions(context.Background(), FreezeAdmissionsCommand{})
+	return err
+}
+
+// Before the Send was asked nothing is settled, nothing more is written and the
+// owner has no fault.
+func TestAPageThatIsGoneBeforeTheSendLeavesTheIntentPending(t *testing.T) {
+	for _, wait := range []string{"prepare", "verify-send"} {
+		t.Run(wait, func(t *testing.T) {
+			s, b, j, r := conversationOwner(t)
+			c, err := createOn(s, context.Background(), input("1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := "reserve"
+			if wait == "prepare" {
+				b.gone = wait
+				_, err = prepareOn(s, context.Background(), 100)
+			} else {
+				if _, err := prepareOn(s, context.Background(), 100); err != nil {
+					t.Fatal(err)
+				}
+				b.gone, last = wait, "dispatch"
+				err = c.Send(context.Background(), 100)
+			}
+			if !errors.Is(err, Unsettled) || j.writes[len(j.writes)-1].Entry.Kind != last || r.calls != 0 || len(b.sent) != 0 {
+				t.Fatal(err, j.writes[len(j.writes)-1].Entry.Kind, r.calls, len(b.sent))
+			}
+			if err := closes(s); err != nil {
+				t.Fatal("the close has a fault:", err)
+			}
+			writes := j.count()
+			if _, err := admitOn(s, context.Background(), route("other"), intentDigest); err == nil || j.count() != writes {
+				t.Fatal("written beside a pending intent:", err)
+			}
+		})
+	}
+}
+
+// From the Send on the outcome is unknown and is written so. Where that write
+// is not confirmed the owner stays at fault.
+func TestAPageThatIsGoneDuringTheSendWritesItAsUnknown(t *testing.T) {
+	for name, saved := range map[string]bool{"saved": true, "the save fails": false} {
+		t.Run(name, func(t *testing.T) {
+			s, b, j, _ := conversationOwner(t)
+			c, _ := createPrepared(t, s)
+			b.gone = "send"
+			j.hook = func(w repo.JournalWrite) {
+				if !saved && w.Entry.Kind == "send-settled" {
+					j.fault = "error"
+				}
+			}
+			err := c.Send(context.Background(), 100)
+			written := j.writes[len(j.writes)-1].Entry
+			if written.Kind != "send-settled" || written.After.Result.Outcome != turn.UnknownOutcome || written.After.Result.Code != "SEND_OUTCOME_UNKNOWN" || len(b.sent) != 1 {
+				t.Fatalf("%+v after %d sends", written, len(b.sent))
+			}
+			if saved && (err != nil || closes(s) != nil) {
+				t.Fatal("a written outcome left a fault:", err)
+			}
+			if !saved && (err == nil || !errors.Is(closes(s), Unsettled)) {
+				t.Fatal("an unconfirmed write closes without a fault:", err)
 			}
 		})
 	}
