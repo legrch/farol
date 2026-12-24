@@ -531,7 +531,9 @@ it("rechecks before each background route dispatch", async () => {
   h.finish();
   await creating;
   expect(h.count("background-open")).toBe(1);
-  expect(h.count("show")).toBe(0);
+  // Shown before the update arrived, and not again after it.
+  expect(h.count("show")).toBe(1);
+  expect(h.count("show", true)).toBe(0);
   expect(h.context.windowPresentationReady).toBe(false);
 });
 
