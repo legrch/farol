@@ -102,7 +102,6 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "chatgpt.open-browser": "held",
   "chatgpt.present-browser": "held",
   "chatgpt.observe-sign-in": "held",
-  "chatgpt.toggle-sidebar": "held",
   "onboarding.open-help": "held",
   "chatgpt.verify": "held",
   "chatgpt.sign-in-return": "held",

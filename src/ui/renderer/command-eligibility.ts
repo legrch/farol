@@ -25,7 +25,6 @@ const modelCommands = new Set<Kind>([
 const browserCommands = new Set<Kind>([
   "chatgpt.open-browser",
   "chatgpt.present-browser",
-  "chatgpt.toggle-sidebar",
 ]);
 
 /** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */

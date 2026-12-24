@@ -422,7 +422,6 @@ describe("configuration dispatch", () => {
       "chatgpt.observe-sign-in",
       "chatgpt.present-browser",
       "chatgpt.open-browser",
-      "chatgpt.toggle-sidebar",
       "chatgpt.verify",
       "chatgpt.sign-in-return",
       "chatgpt.verification-return",

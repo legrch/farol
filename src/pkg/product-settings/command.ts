@@ -38,7 +38,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     observationId: IdentifierSchema,
     buildId: Sha256Schema,
   }),
-  z.strictObject({ kind: z.literal("chatgpt.toggle-sidebar") }),
 
   // Fixed public destinations only; the renderer cannot supply a URL.
   z.strictObject({

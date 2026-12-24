@@ -198,7 +198,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "chatgpt.observe-sign-in":
       case "chatgpt.present-browser":
       case "chatgpt.open-browser":
-      case "chatgpt.toggle-sidebar":
       case "chatgpt.verify":
       case "chatgpt.sign-in-return":
       case "chatgpt.verification-return":

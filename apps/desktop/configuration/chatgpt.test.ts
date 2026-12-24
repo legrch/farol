@@ -248,7 +248,6 @@ function scene() {
     ),
     isCurrentSignInStatus: vi.fn((_observation: unknown) => true),
     returnFromSignIn: vi.fn(() => true),
-    toggleSidebar: vi.fn(async () => true),
     resetConversation: vi.fn(() => {
       events.push("route.resetConversation");
     }),
@@ -1597,59 +1596,6 @@ describe("chatgpt.open-browser", () => {
       expect(s.route.retryFailedOpen).toHaveBeenCalledTimes(1);
     },
   );
-});
-
-describe("chatgpt.toggle-sidebar", () => {
-  const toggle = { kind: "chatgpt.toggle-sidebar" };
-
-  it("toggles the home route while the home surface is open without a selected task", async () => {
-    const s = scene();
-    s.state.browserHome = true;
-    const task = { toggleSidebar: vi.fn(async () => true) };
-    s.state.liveRoutes.set("", task);
-    expect(await s.run(toggle)).toMatchObject({ ok: true });
-    expect(s.route.toggleSidebar).toHaveBeenCalledTimes(1);
-    expect(task.toggleSidebar).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      "the home surface is closed",
-      { browserHome: false, selectedTaskId: "task-1" },
-    ],
-    ["a task is selected", { browserHome: true, selectedTaskId: "task-1" }],
-  ])("toggles the selected task route when %s", async (_name, patch) => {
-    const s = scene();
-    Object.assign(s.state, patch);
-    const task = { toggleSidebar: vi.fn(async () => true) };
-    s.state.liveRoutes.set("task-1", task);
-    expect(await s.run(toggle)).toMatchObject({ ok: true });
-    expect(task.toggleSidebar).toHaveBeenCalledTimes(1);
-    expect(s.route.toggleSidebar).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      "the embedded browser is disabled",
-      (s: Scene) => (s.state.embedded = false),
-    ],
-    [
-      "the visible route is missing",
-      (s: Scene) => (s.state.selectedTaskId = "absent"),
-    ],
-  ])("refuses when %s", async (_name, set) => {
-    const s = scene();
-    s.state.browserHome = false;
-    set(s);
-    expect(failureOf(await s.run(toggle))).toBe("CHATGPT_ROUTE_UNAVAILABLE");
-  });
-
-  it("reports an unreachable page when the toggle fails", async () => {
-    const s = scene();
-    s.state.browserHome = true;
-    s.route.toggleSidebar.mockResolvedValue(false);
-    expect(failureOf(await s.run(toggle))).toBe("CHATGPT_PAGE_UNREACHABLE");
-  });
 });
 
 describe("chatgpt.verify", () => {

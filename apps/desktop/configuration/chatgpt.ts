@@ -68,7 +68,6 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
         return signin.configureSignin(command);
       case "chatgpt.present-browser":
       case "chatgpt.open-browser":
-      case "chatgpt.toggle-sidebar":
         return browser.configureBrowser(command);
       case "chatgpt.prepare-readonly-task":
       case "chatgpt.inspect-readonly-account":
