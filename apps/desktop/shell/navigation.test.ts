@@ -306,11 +306,13 @@ describe("native commands", () => {
   it("asks the renderer to toggle the sidebar and to dismiss an open overlay", () => {
     const f = fixture();
     f.navigation.requestSidebarToggle();
+    f.navigation.requestSidebarToggle("show-sidebar");
     f.navigation.closeShellOverlay();
     f.state.shellOverlay = "task-menu";
     f.navigation.closeShellOverlay();
     expect(f.actions()).toMatchObject([
       { action: "toggle-sidebar", source: "sidebar-command" },
+      { action: "show-sidebar", source: "sidebar-command" },
       { action: "close-overlay", source: "overlay-dismissed" },
     ]);
     // The overlay stays until the renderer acknowledges the dismissal.

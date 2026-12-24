@@ -78,6 +78,7 @@ export const ShellActionSchema = z.discriminatedUnion("action", [
     ...ShellActionEnvelope,
     action: z.enum([
       "toggle-sidebar",
+      "show-sidebar",
       "open-quick-switcher",
       "open-settings",
       "open-updates",

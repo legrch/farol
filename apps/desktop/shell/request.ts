@@ -1,5 +1,5 @@
-// The two owner requests the application menu and the menu bar raise: open the
-// updates view, and open settings. Each one reads its owners when it runs, not
+// The owner requests the application menu and the menu bar raise: open the
+// updates view, open settings, and the menu's commands on the window. Each one reads its owners when it runs, not
 // when it is built, and each is a no-op once admission has closed. Each opens
 // the window first, contained so a failed open is recovered and never becomes
 // an unhandled rejection.
@@ -21,30 +21,33 @@ export type ShellRequestPorts = Readonly<{
 }>;
 
 export function createShellRequests(ports: ShellRequestPorts) {
-  // The menus outlive the window, so a request opens it first.
+  // The menus outlive the window, so a command for it opens it first.
   function inWindow(
-    action: "open-updates" | "open-settings",
-    source: "update-command" | "settings-command",
-    then?: () => unknown,
+    run: (window: NonNullable<ReturnType<ShellRequestPorts["window"]>>) => void,
   ): void {
     if (ports.closed()) return;
     void ports.contain(async () => {
       await ports.ensureWindow();
       const window = ports.window();
       if (ports.closed() || !window || window.isDestroyed()) return;
-      ports.publishShellAction(action, source);
-      window.webContents.focus();
-      void then?.();
+      run(window);
     });
   }
 
   function requestUpdates(): void {
-    inWindow("open-updates", "update-command", ports.requestUpdateCheck);
+    inWindow((window) => {
+      ports.publishShellAction("open-updates", "update-command");
+      window.webContents.focus();
+      void ports.requestUpdateCheck();
+    });
   }
 
   function requestSettings(): void {
-    inWindow("open-settings", "settings-command");
+    inWindow((window) => {
+      ports.publishShellAction("open-settings", "settings-command");
+      window.webContents.focus();
+    });
   }
 
-  return { requestUpdates, requestSettings };
+  return { inWindow, requestUpdates, requestSettings };
 }
