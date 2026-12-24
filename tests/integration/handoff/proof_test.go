@@ -3,6 +3,8 @@
 package handoff_test
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -72,13 +74,30 @@ func TestTheDesktopsOwnCheckGivesTheActionsBack(t *testing.T) {
 	}
 	m.connect()
 	m.refused("task.handoff.continue", following(made, "create-1", "next"), "continue-0", "TASK_CAPABILITY_UNAVAILABLE")
-	saved := text(wanted.Document)
 	proven := m.proves()
-	if proven.Unproven != nil || text(proven.Document) != saved {
-		t.Fatal("the check wrote, or is still wanted")
+	if proven.Unproven != nil {
+		t.Fatalf("still wanted %+v", proven.Unproven)
+	}
+	// A record of a check would say when it was made. The connector writes what it
+	// saves elsewhere.
+	if before, after := hosts(t, wanted), hosts(t, proven); before != after {
+		t.Fatal("the check wrote ", before, " then ", after)
 	}
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
 	m.reached(1, 2, 0, 0)
+}
+
+// hosts is what the settings of a state keep of the hosts.
+func hosts(t *testing.T, state wire.SettingsDocumentState) string {
+	t.Helper()
+	raw, err := base64.StdEncoding.DecodeString(text(state.Document))
+	must(t, err)
+	var saved struct{ NativeHosts json.RawMessage }
+	must(t, json.Unmarshal(raw, &saved))
+	if saved.NativeHosts == nil {
+		t.Fatal("no hosts in ", string(raw))
+	}
+	return string(saved.NativeHosts)
 }
 
 // Without the right to control nothing is checked unless an earlier launch left a
