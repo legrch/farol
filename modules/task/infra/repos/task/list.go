@@ -22,10 +22,20 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	if j.fenced.Load() {
 		return nil, task.ErrUnknown
 	}
+	started, seen := map[string]uint64{}, map[string]uint64{}
+	for _, op := range image.Operations {
+		id := op.Intent.TaskID
+		for _, event := range op.Events.Events {
+			seen[id] = max(seen[id], event.TimestampMillis)
+			if op.Intent.Action == task.Create && event.Sequence == 1 {
+				started[id] = event.TimestampMillis
+			}
+		}
+	}
 	rows := make([]repo.ProfileTask, 0, len(image.Tasks))
 	for _, id := range slices.Sorted(maps.Keys(image.Tasks)) {
 		snapshot := image.Tasks[id]
-		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: image.Operations[snapshot.Pending].Intent.Action})
+		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: image.Operations[snapshot.Pending].Intent.Action, Started: started[id], Seen: seen[id]})
 	}
 	return rows, nil
 }

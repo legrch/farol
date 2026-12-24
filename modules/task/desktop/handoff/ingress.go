@@ -57,7 +57,9 @@ type Config struct {
 	Rights Rights
 	Grants capability.HandoffGrants
 	// Tasks opens the lifetime on the first call.
-	Tasks  func() (Tasks, error)
+	Tasks func() (Tasks, error)
+	// Owner opens the same lifetime for the owner's own methods, nil without them.
+	Owner  func() (Owned, error)
 	Budget *budget.Budget
 	// Retire ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
@@ -70,6 +72,7 @@ type Ingress struct {
 	rights Rights
 	grants capability.HandoffGrants
 	tasks  func() (Tasks, error)
+	owned  func() (Owned, error)
 	budget *budget.Budget
 	retire func(context.Context, func(context.Context) bool) error
 
@@ -77,6 +80,8 @@ type Ingress struct {
 
 	mu     sync.Mutex
 	closed bool
+	// ownerCalled says that an owner's call was taken.
+	ownerCalled bool
 	// calls are all under way, changes those of them that may change something.
 	calls, changes sync.WaitGroup
 
@@ -84,13 +89,17 @@ type Ingress struct {
 	told error // what the one end of the handoff told
 }
 
-// New is nil without the right to see.
+// New is nil without the right to see and without the owner's methods.
 func New(c Config) *Ingress {
-	if !c.Rights.See || c.Grants == nil || c.Tasks == nil || c.Budget == nil || c.Retire == nil {
+	if !c.Rights.See && c.Owner == nil || c.Grants == nil || c.Tasks == nil || c.Budget == nil || c.Retire == nil {
 		return nil
 	}
-	return &Ingress{rights: c.Rights, grants: c.Grants, tasks: sync.OnceValues(c.Tasks), budget: c.Budget, retire: c.Retire,
+	g := &Ingress{rights: c.Rights, grants: c.Grants, tasks: sync.OnceValues(c.Tasks), budget: c.Budget, retire: c.Retire,
 		total: retireBudget, patience: changeBudget}
+	if c.Owner != nil {
+		g.owned = sync.OnceValues(c.Owner)
+	}
+	return g
 }
 
 // Retire takes no call any more, waits for the changes under way, ends the
@@ -109,7 +118,13 @@ func (g *Ingress) Retire(ctx context.Context) error {
 func (g *Ingress) end(ctx context.Context) error {
 	g.mu.Lock()
 	g.closed = true
+	// Without the connector's methods only an owner's call opens a lifetime. Where
+	// there was none, the end of the lifetime is not the handoff's to bring on.
+	used := g.rights.See || g.ownerCalled
 	g.mu.Unlock()
+	if !used {
+		return nil
+	}
 	// The end of the lifetime is not cut short by the wait for the changes.
 	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), g.total)
 	defer stop()
@@ -136,6 +151,11 @@ func drained(group *sync.WaitGroup) <-chan struct{} {
 func (g *Ingress) enter(effect bool) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.admitted(effect)
+}
+
+// admitted counts a call in. The caller holds mu.
+func (g *Ingress) admitted(effect bool) bool {
 	if g.closed {
 		return false
 	}
@@ -159,7 +179,7 @@ type operation func(context.Context, Tasks, capability.HandoffCaller, desktop.Re
 // Methods adds the handoff methods of one slot to base. Reads need the right to
 // see; a change needs the right to control as well.
 func (g *Ingress) Methods(base map[string]desktop.Method, slot Slot) map[string]desktop.Method {
-	if g == nil || slot.Read == nil || slot.Write == nil || slot.Published == nil {
+	if g == nil || !g.rights.See || slot.Read == nil || slot.Write == nil || slot.Published == nil {
 		return base
 	}
 	methods := map[string]desktop.Method{}

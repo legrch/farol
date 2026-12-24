@@ -371,6 +371,36 @@ func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
 	}
 }
 
+// The owner's list and stop of coding tasks are the desktop's alone: whatever
+// else a connector serves, it cannot be configured with either.
+func TestConnectorRefusesTheOwnersTaskMethods(t *testing.T) {
+	handler := Method{Handle: func(context.Context, Request) (*Outcome, error) {
+		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+	}}
+	endpoint := wire.ComputerConnectorEndpoint{
+		Binding:    wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
+		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
+	}
+	served := map[string]Method{}
+	for _, name := range []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation", "task.handoff.stop"} {
+		served[name] = handler
+	}
+	if validateConnectorConfig(ConnectorConfig{Endpoint: endpoint, Methods: served}) != nil {
+		t.Fatal("the handoff alone is refused")
+	}
+	for _, owned := range []string{"task.owner.list", "task.owner.stop"} {
+		if !wire.KnownMethod(owned) {
+			t.Fatal("not a method", owned)
+		}
+		for _, methods := range []map[string]Method{{owned: handler}, maps.Clone(served)} {
+			methods[owned] = handler
+			if validateConnectorConfig(ConnectorConfig{Endpoint: endpoint, Methods: methods}) != ErrConnectorUnavailable {
+				t.Fatal("the connector serves", owned)
+			}
+		}
+	}
+}
+
 // Test-only closure assertion shared with the Darwin fixture. Controlled
 // readers below qualify framing/assertion logic, not native socket lifetime.
 func connectorCloseProof(reader io.Reader, canceled *wire.Request) error {

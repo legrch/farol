@@ -112,20 +112,28 @@ func closeConnection(s *connectionsvc.Service) error {
 }
 
 // handoff composes the task methods of the connector where the launch turned
-// them on. Nothing opens until the first call.
+// them on, and the owner's own methods of the host pipe with or without that.
+// Nothing opens until the first call.
 func (a *taskArea) handoff() *handoffdesktop.Ingress {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: current.taskPublication(), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control}
 	deadlines := budget.New(time.Now, context.WithDeadline)
+	turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
+	over := func(p *TaskProfile) handoffsvc.Dependencies {
+		return handoffsvc.Dependencies{
+			Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+			Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
+			Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}
+	}
 	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
 		Tasks: func() (handoffdesktop.Tasks, error) {
 			p, err := shared.Open()
-			turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
-			return handoffdesktop.Served(p.service(), err, turns, handoffsvc.Dependencies{
-				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
-				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
-				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}})
+			return handoffdesktop.Served(p.service(), err, turns, over(p))
+		},
+		Owner: func() (handoffdesktop.Owned, error) {
+			p, err := shared.Open()
+			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants})
 		}})
 }
 

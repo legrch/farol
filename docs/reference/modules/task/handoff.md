@@ -9,10 +9,13 @@ turns it on, and no launch can yet: there is no flag and no setting for it.
 ## Where it is composed
 
 A launch with the selected Codex read carries the two rights of the handoff,
-`see` and `control`. Both are off. Without `see` no method is registered and
-nothing of the handoff is built; a call answers `capability_unavailable`.
+`see` and `control`. Both are off. Without `see` no connector method is
+registered; a call answers `capability_unavailable`. The owner's own methods are
+registered on the host pipe with every such launch, and are told under
+[The owner](#the-owner).
 
-- The methods are registered on a connector slot only, never on the host pipe.
+- The connector's methods are registered on a connector slot only, never on the
+  host pipe.
   `see` registers catalogue, list, status, result and operation; `control` adds
   create, message, continue and stop.
 - Every call takes a lease of its slot and asks that the slot still has a
@@ -197,8 +200,37 @@ known. That one is never known then. An acknowledged stop is not sent a second
 time. A turn that is not known cannot be stopped here. A journal that cannot tell
 whether its last write arrived takes no stop until the engine is started again.
 
+## The owner
+
+The owner of the tasks has two methods on the host pipe, `task.owner.list` and
+`task.owner.stop`. They ask no right, lease or publication of a slot, and the
+connector cannot be configured with either.
+
+- **List** reads the journal and asks no provider. It has every task of the owner
+  that has no Chat parent, whatever folder or model is granted now, at most 50:
+  those that may be at work first, then the last heard of. A row has the folder
+  the task writes to, `startedAt`, `seenAt` and `canStop`.
+- **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
+  new operation ID for every press. It is the stop described above, with the same
+  proofs of the task and the same rules for a lost answer. A stop that is stored
+  is never told as refused and never sent again.
+
+`startedAt` and `seenAt` are the first and last reports of Codex that the journal
+retains. It stores no other time, so either may be missing, and rows without one
+come last in the order of their IDs.
+
+A stop still needs a way to Codex, which `HandoffOwners` gives. It is no
+permission. As composed, it is the live publication under both rights, so there
+is one only while a current route names the folder, model and policy of the task
+and carries the interrupt proof. After the route expires or is withdrawn
+`canStop` is false and a stop answers `TASK_UNAVAILABLE`.
+
 ## Not built yet
 
+- A way to Codex for the owner's stop that outlives the route: a verified
+  selection of the task's binding and the interrupt proof for it, without a
+  publication.
+- A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
 - A way for the proofs of the message ID and of the interrupt to reach a

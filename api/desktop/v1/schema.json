@@ -225,7 +225,9 @@
     "task.handoff.create": "effect",
     "task.handoff.message": "effect",
     "task.handoff.continue": "effect",
-    "task.handoff.stop": "effect"
+    "task.handoff.stop": "effect",
+    "task.owner.list": "read",
+    "task.owner.stop": "effect"
   },
   "definitions": {
     "Context": {
@@ -3618,6 +3620,41 @@
           "minBytes": 1,
           "maxBytes": 128
         }
+      }
+    },
+    "TaskHandoffOwnedRow": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id", "optional": true },
+        "lifecycle": {
+          "type": "text",
+          "values": [
+            "outcome_unknown",
+            "running",
+            "completed",
+            "failed",
+            "interrupted",
+            "needs_input",
+            "refused"
+          ]
+        },
+        "pending": {
+          "type": "text",
+          "optional": true,
+          "values": ["create", "continue", "resume", "message", "cancel"]
+        },
+        "cancelRequested": { "type": "boolean" },
+        "folder": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "startedAt": { "type": "utc", "optional": true },
+        "seenAt": { "type": "utc", "optional": true },
+        "canStop": { "type": "boolean" }
+      }
+    },
+    "TaskHandoffOwnedList": {
+      "type": "object",
+      "fields": {
+        "rows": { "type": "TaskHandoffOwnedRow[]", "maxItems": 50 }
       }
     },
     "TaskHandoffStatusRequest": {

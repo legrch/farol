@@ -441,6 +441,50 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 	}
 }
 
+// The owner lists and stops on the host pipe whatever the launch granted the
+// connector, the connector has neither method, and the end of the run ends what
+// only the owner opened.
+func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
+	for name, rights := range map[string]delegation.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+		t.Run(name, func(t *testing.T) {
+			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
+			methods := h.run.handoff.OwnerMethods()
+			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
+				t.Fatal("host pipe", names)
+			}
+			for method := range h.endpoint.methods {
+				if strings.HasPrefix(method, "task.owner.") {
+					t.Fatal("the connector serves", method)
+				}
+			}
+			call := func(method, operation string, body any) *desktop.Outcome {
+				raw, err := json.Marshal(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+			if out := call("task.owner.list", "", struct{}{}); out.Status != "ok" || string(out.Data) != `{"rows":[]}` || h.openings.Load() != 1 {
+				t.Fatal("list", out.Status, out.Code, h.openings.Load())
+			}
+			press := wire.TaskHandoffStop{TaskId: "t-000000000000000000000000", DispatchId: "dispatch", DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())}
+			if out := call("task.owner.stop", "press", press); out.Status != "refused" || out.Code != task.ErrNotFound.Error() {
+				t.Fatal("stop", out.Status, out.Code)
+			}
+			if err := ended(t, h.closing()); err != nil || !slices.Contains(h.events.all(), "lifetime ended") {
+				t.Fatal("the end of the run", err, h.events.all())
+			}
+			if out := call("task.owner.list", "", struct{}{}); out.Status != "unavailable" {
+				t.Fatal("answered after the end", out.Status)
+			}
+		})
+	}
+}
+
 // runEvents is the order in which the end of a run did things.
 type runEvents struct {
 	mu   sync.Mutex
@@ -517,6 +561,8 @@ type handoffRun struct {
 	ending func()
 	// opening, when set, answers instead of the one profile.
 	opening error
+	// rights are the launch's; nil is both.
+	rights *delegation.HandoffRights
 }
 
 // composeHandoff composes the read and the handoff through the task area, over
@@ -556,7 +602,11 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		if prepare != nil {
 			prepare(h)
 		}
-		area.compose(h.run, delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: delegation.HandoffRights{See: true, Control: true}})
+		rights := delegation.HandoffRights{See: true, Control: true}
+		if h.rights != nil {
+			rights = *h.rights
+		}
+		area.compose(h.run, delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights})
 	})
 	h.source, h.endpoint = f, endpoint
 	h.call = selectedReadTransport(t, endpoint)
