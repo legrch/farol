@@ -107,6 +107,12 @@ func (r *nativeRuntime) closeOwnWork() error {
 	return desktop.Owned(r.connection, closeConnection)()
 }
 
+// settleStop releases the original Stop an earlier run left unfinished. The
+// store it asks is opened by the start this is asked after.
+func (r *nativeRuntime) settleStop(ctx context.Context, proven bool) (bool, error) {
+	return r.store.SettleInheritedStop(ctx, proven)
+}
+
 // releaseStore ends the tunnel client of this run and only then lets go of the
 // profile's store, which the next core takes before it settles what this one
 // left unknown. Where the client's end is not confirmed the store stays held
