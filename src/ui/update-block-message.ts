@@ -72,15 +72,18 @@ const limited: Readonly<Record<string, string>> = {
     "GitHub is limiting requests, so Farol couldn’t check its release.",
 };
 
-function checkAgain(retryAt: number | undefined): string {
-  if (retryAt === undefined) return "Check for updates again in a few minutes.";
-  // Rounded up: a check before the limit ends does nothing.
-  const next = new Date(Math.ceil(retryAt / 60_000) * 60_000);
-  const time = next.toLocaleTimeString([], {
+/** The clock time from which a limit that ends at `retryAt` no longer holds:
+ * rounded up, since a request before the end does nothing. */
+export function limitEndTime(retryAt: number): string {
+  return new Date(Math.ceil(retryAt / 60_000) * 60_000).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `Check for updates again after ${time}.`;
+}
+
+function checkAgain(retryAt: number | undefined): string {
+  if (retryAt === undefined) return "Check for updates again in a few minutes.";
+  return `Check for updates again after ${limitEndTime(retryAt)}.`;
 }
 
 const stageRecoveryCodes: ReadonlySet<string> = new Set(unresolvedStageCodes);

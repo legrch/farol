@@ -2,6 +2,7 @@ import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./single";
+import { limitEndTime } from "../../../src/ui/update-block-message";
 import { BridgeError } from "../bridge/client";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
@@ -215,14 +216,35 @@ const BESIDE_AN_UPDATE_CODES = new Set([
 ]);
 
 /** The owner's notice for a startup failure, or null beside a running update. */
+// GitHub's limit is named with the time it ends when the failure carries one.
+function userNotice(code: string, error: unknown): StartupNotice | undefined {
+  const notice = USER_NOTICES.get(code);
+  const retryAt = (error as { retryAt?: unknown } | null | undefined)?.retryAt;
+  if (
+    !notice ||
+    code !== "UPDATE_ADOPTION_RATE_LIMITED" ||
+    typeof retryAt !== "number" ||
+    !Number.isFinite(retryAt)
+  )
+    return notice;
+  return {
+    title: notice.title,
+    message: notice.message.replace(
+      "Wait up to an hour, then open Farol again.",
+      `Open Farol again after ${limitEndTime(retryAt)}.`,
+    ),
+  };
+}
+
 export function desktopStartupFailureNotice(
   code: string,
   outcomeUnknown = false,
+  error?: unknown,
 ): StartupNotice | null {
   if (BESIDE_AN_UPDATE_CODES.has(code)) return null;
   const { title, message } = outcomeUnknown
     ? UNCONFIRMED_NOTICE
-    : (USER_NOTICES.get(code) ?? UNLISTED_NOTICE);
+    : (userNotice(code, error) ?? UNLISTED_NOTICE);
   return { title, message: `${message}\n\nCode: ${code}` };
 }
 
@@ -279,7 +301,7 @@ export function desktopStartupFailureReport(
       : environment === "owner-preview"
         ? "Farol Preview"
         : "Farol";
-  const notice = USER_NOTICES.get(code);
+  const notice = userNotice(code, error);
   const outcomeUnknown = outcomeUnconfirmed(error, code);
   const remedy =
     code === "DEV_SECONDARY_DISPLAY_UNAVAILABLE"
@@ -411,6 +433,7 @@ export function terminateDesktopStartup(
     const notice = desktopStartupFailureNotice(
       code,
       outcomeUnconfirmed(error, code),
+      error,
     );
     if (notice && sink.notify) {
       try {
