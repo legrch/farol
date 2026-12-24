@@ -255,11 +255,17 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 		// Codex gets less than the lease, so that what it did can still be told.
 		leased, release := context.WithDeadline(g.budget.Until(ctx, deadline), deadline)
 		defer release()
-		caller := func(ctx context.Context) error {
-			if stopped(ctx) || current(ctx) != nil || slot.Published(ctx) != nil {
+		granted := func(ctx context.Context) error {
+			if current(ctx) != nil || slot.Published(ctx) != nil {
 				return task.ErrUnavailable
 			}
 			return nil
+		}
+		caller := func(ctx context.Context) error {
+			if stopped(ctx) {
+				return task.ErrUnavailable
+			}
+			return granted(ctx)
 		}
 		if caller(leased) != nil {
 			return failure(task.ErrUnavailable)
@@ -273,7 +279,9 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			return failure(task.ErrUnavailable)
 		}
 		named, value, err := run(leased, tasks, caller, r)
-		if caller(leased) != nil {
+		// A Stop alone withholds nothing here. The operation answered under it: a
+		// change it did not store as unavailable, a stored one as unknown.
+		if granted(leased) != nil {
 			return failure(withheld(effect, err))
 		}
 		if err != nil {

@@ -459,8 +459,8 @@ func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	}
 }
 
-// asking is a lifetime whose create and status wait for a Codex that does not
-// answer.
+// asking is a lifetime whose create, message and status wait for a Codex that does
+// not answer.
 type asking struct {
 	*scripted
 	began chan struct{}
@@ -477,6 +477,15 @@ func (a asking) Create(ctx context.Context, c handoffsvc.CreateCommand) (*handof
 	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: task.Receipt{State: task.Uncertain}}, nil
 }
 
+// Message is one whose intent was not stored yet.
+func (a asking) Message(ctx context.Context, _ handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error) {
+	execution, cancel := deadlines().Execution(ctx)
+	defer cancel()
+	close(a.began)
+	<-execution.Done()
+	return nil, task.ErrUnavailable
+}
+
 func (a asking) Status(ctx context.Context, _ handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error) {
 	close(a.began)
 	<-ctx.Done()
@@ -491,8 +500,9 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 		body              any
 		told              bool
 	}{
-		"task.handoff.create": {"operation", "unknown", creation(), true},
-		"task.handoff.status": {"", "unavailable", wire.TaskHandoffStatusRequest{TaskId: "t-0123456789abcdef01234567"}, false},
+		"task.handoff.create":  {"operation", "unknown", creation(), true},
+		"task.handoff.message": {"operation", "unavailable", change("task.handoff.message"), false},
+		"task.handoff.status":  {"", "unavailable", wire.TaskHandoffStatusRequest{TaskId: "t-0123456789abcdef01234567"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := composed(Rights{See: true, Control: true})
@@ -504,8 +514,16 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 				t.Fatal("the connector is not told that the call ends by itself", err)
 			}
 			over, answered := make(chan struct{}), make(chan *desktop.Outcome, 1)
+			stands := desktop.WithStop(context.Background(), func(context.Context) bool {
+				select {
+				case <-over:
+					return true
+				default:
+					return false
+				}
+			})
 			go func() {
-				out, _ := method.Handle(context.Background(), desktop.Request{OperationID: c.operation, Body: raw, Ending: over})
+				out, _ := method.Handle(stands, desktop.Request{OperationID: c.operation, Body: raw, Ending: over})
 				answered <- out
 			}()
 			<-tasks.began
