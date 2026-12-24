@@ -369,7 +369,9 @@ Process ends are recorded by the core itself: it reads the terminal fact of each
 process started in its own backend generation and appends
 `computer.process.terminal`, never repeating a lost read or an uncertain write.
 Which processes still lack one it reads from the log only after it has written to
-it: between writes its turns read no file.
+it: between writes its turns read no file. A log that did not read whole, with a
+line that cannot be read or a segment that could not be read to its end, is not
+remembered: every turn reads it again until it does.
 The core writes the interrupted-command notice and the passive health rows. A
 passive check makes a row only where the health it finds changes.
 

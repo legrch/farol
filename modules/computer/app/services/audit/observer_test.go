@@ -119,3 +119,53 @@ func TestTheTurnsOfAQuietLogReadItOnce(t *testing.T) {
 		t.Fatal("after its end", next, later)
 	}
 }
+
+// Only a log that read whole is remembered: damage that clears without a write,
+// as a fragment completed by another process does, is seen on the next turn.
+func TestALogThatDidNotReadWholeIsReadAgain(t *testing.T) {
+	s, store, _ := composed(t)
+	source := &ends{fact: ended(), found: true}
+	s.Ends = source
+	appended(t, s, startedEntry(t, 1))
+	ctx := context.Background()
+	store.incomplete = true
+	before := store.reads
+	if observe(t, s, ctx) != "" || store.reads != before+1 {
+		t.Fatal("an incomplete log", store.reads-before)
+	}
+	store.incomplete, store.corrupt = false, 1
+	if observe(t, s, ctx) != "" || store.reads != before+2 {
+		t.Fatal("a corrupt log after an incomplete one", store.reads-before)
+	}
+	if observe(t, s, ctx) != "" || store.reads != before+3 || source.reads != 0 {
+		t.Fatal("a corrupt log", store.reads-before, source.reads)
+	}
+	store.corrupt = 0
+	if got := observe(t, s, ctx); got != "recorded" || source.reads != 1 {
+		t.Fatal("once whole", got, source.reads)
+	}
+}
+
+// An end whose write was not confirmed leaves nothing remembered of the log,
+// whether or not the line reached it, and is never written again.
+func TestAnUncertainEndIsReadAfreshAndNotWrittenAgain(t *testing.T) {
+	for _, name := range []string{"refused", "lost"} {
+		s, store, now := composed(t)
+		source := &ends{fact: ended(), found: true}
+		s.Ends = source
+		appended(t, s, startedEntry(t, 1))
+		store.fail, store.lose = name == "refused", name == "lost"
+		if got := observe(t, s, context.Background()); got != "unknown" {
+			t.Fatal(name, got)
+		}
+		store.fail, store.lose = false, false
+		reads, appends := store.reads, store.appends
+		now.now = now.now.Add(time.Hour)
+		if got := observe(t, s, context.Background()); got != "" || store.reads != reads+1 {
+			t.Fatal(name, "not read again", got, store.reads-reads)
+		}
+		if store.appends != appends || source.reads != 1 {
+			t.Fatal(name, "written again", store.appends-appends, source.reads)
+		}
+	}
+}
