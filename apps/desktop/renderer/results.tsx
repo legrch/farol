@@ -74,7 +74,7 @@ export function WorkspaceEditResults({
                   settings.computer.pendingEdit!.workspaceId,
               )
                 ? "Observe this existing edit to retrieve its result without repeating the edit."
-                : `The folder of this edit was removed, and Farol never knew the result for ${settings.computer.pendingEdit.relativePath}: check that file yourself. Observe the edit to record this.`}
+                : "The folder of this edit was removed. Observe the edit to see what Farol recorded."}
             </p>
             <button
               type="button"

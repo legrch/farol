@@ -44,7 +44,10 @@ export function stopRowCause(
     snapshot.configuration.settings.connectors.secureMcp.runtime !== null
   )
     return STOP_UNCONFIRMED;
-  return "This Stop was not confirmed. Nothing is connected now.";
+  // A record that names no connector is not an observation that none runs.
+  return snapshot.connectionStatus?.state === "stopped"
+    ? "This Stop was not confirmed. Nothing is connected now."
+    : "This Stop was not confirmed. Check the current connection status.";
 }
 
 /** Current window receipts and saved unresolved operations; never invent a retry. */

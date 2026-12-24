@@ -6,6 +6,7 @@ import { OperationsActivity } from "../../apps/desktop/renderer/operations-view"
 import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
 import type {
@@ -533,11 +534,29 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
         <OperationsActivity snapshot={after} facade={{} as RendererFacade} />,
       ),
     );
-    expect(host.textContent).toContain("Nothing is connected now.");
+    // An empty record alone says nothing of what runs.
+    expect(host.textContent).not.toContain("Nothing is connected");
     expect(host.textContent).not.toContain("Disconnect");
     expect(unresolvedActions(after).map((row) => row.cause)).toContain(
-      "This Stop was not confirmed. Nothing is connected now.",
+      "This Stop was not confirmed. Check the current connection status.",
     );
+    const observed = {
+      ...after,
+      connectionStatus: {
+        ...unavailableConnectionStatus,
+        state: "stopped" as const,
+      },
+    };
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={observed}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("Nothing is connected now.");
+    expect(host.textContent).not.toContain("Disconnect");
     // A later stop, start or repair leaves the old row nothing to ask for.
     for (const kind of [
       "connection.stop",

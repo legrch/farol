@@ -76,11 +76,12 @@ describe("WorkspaceEditResults", () => {
       operationId,
     );
   });
-  it("says once that the result of an edit in a removed folder was never known", () => {
+  it("asks to observe an edit whose folder was removed, and claims nothing of it", () => {
     const r = render({ pendingEdit: true, folderRemoved: true });
     expect(r.host.textContent).toContain(
-      "The folder of this edit was removed, and Farol never knew the result for notes.md: check that file yourself.",
+      "The folder of this edit was removed. Observe the edit to see what Farol recorded.",
     );
+    expect(r.host.textContent).not.toContain("never knew");
     expect(r.host.textContent).not.toContain("without repeating the edit");
     expect(r.button("Observe existing edit")!.disabled).toBe(false);
   });
