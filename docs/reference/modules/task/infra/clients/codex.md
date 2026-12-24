@@ -166,9 +166,12 @@ Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
 one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
-refused before any host check or launch. No host inspection emits this witness
-and the profile lifetime does not carry one, so no production composition can
-enable it. With it, Cancel takes the steps of Message: the same intent and
+refused before any host check or launch. `AuthoritySnapshot` and
+`ProfileSelection` carry the witness to the profile lifetime's clients, and
+`ProfileSelection.Interrupts` reports it. It is absent by default: no host
+inspection emits it and a publication has no field for it, so production
+composition cannot enable stop. Granting or withdrawing it changes the sealed
+snapshot like any other change of the publication. With it, Cancel takes the steps of Message: the same intent and
 admission checks (an empty message; a complete or absent parent), one unique
 active turn between two thread membership reads, the dispatch hook, and the
 refusal of a turn whose completion was already reported. It then sends one
