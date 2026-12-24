@@ -60,8 +60,8 @@ const host = vi.hoisted(() => {
     abandon: null as null | AbortSignal,
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
-    /** What the last start was told of the settings a lost core withheld. */
-    withheld: undefined as boolean | undefined,
+    /** The open changes of the owner that the last start was told of. */
+    unanswered: undefined as readonly object[] | undefined,
     /** The model route; the switch is off in a build. */
     modelRoute: false,
     readying: Promise.resolve() as Promise<void>,
@@ -189,7 +189,7 @@ vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: (ports: {
-    watch?: { spawning(): void; withheld: boolean };
+    watch?: { spawning(): void; unanswered: readonly object[] };
     freshStartup(): boolean;
     abandon: AbortSignal;
   }) => {
@@ -198,7 +198,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
       ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
     );
     ports.watch?.spawning();
-    host.state.withheld = ports.watch?.withheld;
+    host.state.unanswered = ports.watch?.unanswered;
     return host.state.core;
   },
 }));
@@ -532,8 +532,8 @@ function fixture(
     icon?: () => unknown;
     /** What Go answers to a Stop of the connector. */
     stops?: "unknown";
-    /** Go keeps the settings unpublished after a refused change. */
-    withheld?: true;
+    /** The owner's changes that may not be saved. */
+    unanswered?: readonly object[];
   }> = {},
 ) {
   const { log } = host.state;
@@ -557,7 +557,6 @@ function fixture(
     interruptedCommand: async () => false,
     historyContext: null,
     shellAvailable: false,
-    documents: { withheld: options.withheld },
     connection: scripted.link,
   };
   host.state.core = options.core ?? Promise.resolve(core);
@@ -723,6 +722,7 @@ function fixture(
     configureProduct: async () => ({ ok: true }),
     taskMutations: { inFlight: () => false },
     connectorStops,
+    desktopAuthority: { unanswered: () => options.unanswered ?? [] },
     lostChat: createLostChat({
       conversation: cells.chat.readonlyConversation,
       directStart: cells.chat.directStart,
@@ -1525,10 +1525,11 @@ describe("a core that is lost", () => {
   it("is replaced through the owners of this run", async () => {
     host.state.modelRoute = true;
     const ledger = ledgerBridge();
+    const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
     const f = fixture({
       ledger,
       drift: Promise.resolve(true),
-      withheld: true,
+      unanswered,
     });
     await f.start();
     await until(logged("transport-watch"));
@@ -1543,8 +1544,8 @@ describe("a core that is lost", () => {
     await until(settled);
     expect(f.cells.run.engine.get()).toBe("restarted");
     expect(f.cells.run.engineRestarts.get()).toBe(1);
-    // It serves nothing that the lost one kept back.
-    expect(host.state.withheld).toBe(true);
+    // It compares what the lost one left open with what is saved.
+    expect(host.state.unanswered).toBe(unanswered);
     expect(
       host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
     ).toEqual([
@@ -1602,7 +1603,7 @@ describe("a core that is lost", () => {
       launch: { settled: true, previousRunClean: true, successor: true },
     });
     expect(host.state.log).not.toContain("connector-stop:renewed");
-    expect(host.state.withheld).toBe(false);
+    expect(host.state.unanswered).toEqual([]);
     // The model route is off: no engine opens its store or its runtime.
     expect(
       host.state.log.filter((entry) => entry === "context-left"),
@@ -1641,28 +1642,6 @@ describe("a core that is lost", () => {
       expect("successor" in launch).toBe(gives);
     },
   );
-
-  it("tells the next one to withhold a change of the access without an answer", async () => {
-    const f = fixture();
-    await f.start();
-    await until(logged("transport-watch"));
-    const answer = deferred();
-    void f.connectorStops.around(
-      { kind: "computer.remove-workspace" },
-      async () => {
-        await answer.promise;
-        return {
-          ok: false,
-          error: "SETTINGS_WRITE_FAILED",
-          snapshot: { status: "error" } as never,
-        };
-      },
-    );
-    f.lose();
-    answer.resolve();
-    await until(settled);
-    expect(host.state.withheld).toBe(true);
-  });
 
   // The next engine reads a connector that still runs from the settings, so it
   // is given a Stop of its own before it may give anything back.

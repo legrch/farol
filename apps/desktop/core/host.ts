@@ -52,6 +52,7 @@ import {
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
+  type SettingsDocumentChange,
 } from "../bridge/wire.ts";
 import { qualifyProfileLaunch } from "../bridge/profile.ts";
 import { openNativeProfileStorage } from "../bridge/storage.ts";
@@ -126,8 +127,8 @@ export type DesktopCoreSelection = Readonly<{
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   // Called in the tick of the spawn: what it throws starts no process.
   beforeSpawn?: () => void;
-  /** The lost core before this one kept the settings unpublished. */
-  withheld?: boolean;
+  /** The owner's changes that the lost core before this one left open. */
+  unanswered?: readonly SettingsDocumentChange[];
   onQualificationObservation?: QualificationObserver;
   /** Fires when the start is no longer wanted; see StartAbandoned. */
   abandon?: AbortSignal | undefined;
@@ -352,10 +353,12 @@ export class DesktopGoCore {
     throw unpublished(status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
-  // nothing, and so do a Stop left unfinished and what a lost core withheld;
+  // nothing, and so do a Stop left unfinished and a change left open;
   // none ends the app. An unknown answer and a failed request do.
-  async publishStarted(withheld = false): Promise<void> {
-    const { status, code } = await this.documents.publish(withheld);
+  async publishStarted(
+    unanswered?: readonly SettingsDocumentChange[],
+  ): Promise<void> {
+    const { status, code } = await this.documents.publish(unanswered);
     if (status === "done") return;
     if (
       status === "refused" &&
@@ -909,7 +912,7 @@ export async function startDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishStarted(selection.withheld);
+    await host.publishStarted(selection.unanswered);
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

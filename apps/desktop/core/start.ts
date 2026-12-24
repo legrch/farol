@@ -1,5 +1,6 @@
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import { StartAbandoned } from "../bridge/abandon";
+import type { SettingsDocumentChange } from "../bridge/wire";
 import type { createInstalledUpdateHost } from "../update/host";
 import type {
   DesktopCoreSelection,
@@ -50,8 +51,8 @@ export type GoCoreStartPorts = Readonly<{
     | Readonly<{
         spawning: () => void;
         exited: () => void;
-        /** The lost core kept the settings unpublished. */
-        withheld: boolean;
+        /** The owner's changes that the lost core left open. */
+        unanswered: readonly SettingsDocumentChange[];
       }>
     | undefined;
   /** Quit's signal: a start under way is given up. */
@@ -132,7 +133,9 @@ export function startGoCore(
         }
       : {}),
     browser: ports.browser,
-    ...(watch ? { beforeSpawn: watch.spawning, withheld: watch.withheld } : {}),
+    ...(watch
+      ? { beforeSpawn: watch.spawning, unanswered: watch.unanswered }
+      : {}),
   }).catch((error: unknown) => {
     if (error instanceof StartAbandoned && error.clean) return null;
     throw error;

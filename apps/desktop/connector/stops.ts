@@ -10,11 +10,8 @@ import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 // which goes only the safe way: it records that nothing is to be resumed. Until
 // one is done no core resumes, and a Quit is not confirmed, which tells the next
 // run of the app the same. A Stop that waits for an earlier client is done by
-// Go itself once that client is gone, which the state it shows says.
-//
-// A change of what ChatGPT may reach is known here alone too, where its engine
-// was lost before the answer: what it was to take away may still be saved. The
-// next engine then serves nothing until the owner's next change.
+// Go itself once that client is gone, which a state it shows after the answer
+// says.
 
 /** Their done answer is what the owner wants of the connector now. */
 const SETTLES: ReadonlySet<unknown> = new Set([
@@ -27,12 +24,6 @@ const SETTLES: ReadonlySet<unknown> = new Set([
 /** The Stop goes on in Go until the client of an earlier run is gone. */
 const EARLIER_CLIENT = "CONNECTOR_EARLIER_CLIENT_ENDING";
 
-/** They change no choice of the owner, and Farol also runs them by itself. */
-const CHECKS: ReadonlySet<unknown> = new Set([
-  "computer.verify-workspace",
-  "host.verify-codex",
-]);
-
 const UNCONFIRMED = "CONNECTOR_STOP_UNCONFIRMED";
 /** Go stopped what ran, over settings that it resumes nothing from. */
 const UNKNOWN_SETTINGS = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
@@ -42,7 +33,7 @@ type Wish = Readonly<{ kind?: unknown; workspaceId?: unknown }>;
 type StopEngine = Readonly<{
   backendAvailable: boolean;
   connection?: Readonly<{
-    seen?: Pick<ConnectionSeen, "earlierClient"> | undefined;
+    seen?: Pick<ConnectionSeen, "earlierClient" | "sequence"> | undefined;
   }>;
 }>;
 
@@ -52,29 +43,37 @@ export function createConnectorStops(
 ) {
   // Each command that stops the connector, until its answer says it is done.
   const open = new Set<Wish>();
-  // Those that an engine goes on with by itself, with that engine.
-  const goingOn = new Map<Wish, StopEngine | null>();
-  // Each owner's change of the authority that is not known as made or refused.
-  const unsure = new Set<Wish>();
+  // Those that an engine goes on with by itself, with that engine and the state
+  // it showed when the answer was taken.
+  const goingOn = new Map<
+    Wish,
+    Readonly<{ core: StopEngine | null; shown: bigint }>
+  >();
   // Those that are still asked, and the commands among them.
   const asked = new Set<Promise<unknown>>();
   const underWay = new Set<Wish>();
 
-  /** What Go shows now: a Stop it went on with is done. */
+  const shownBy = (core: StopEngine | null): bigint =>
+    BigInt(core?.connection?.seen?.sequence ?? "0");
+
+  /**
+   * What Go shows now: a Stop it went on with is done. An older state may speak
+   * of the client that a Stop before it waited for.
+   */
   function look(): void {
     const core = engine();
     if (core?.connection?.seen?.earlierClient !== "closed") return;
-    for (const [wish, of] of goingOn)
-      if (of === core) {
+    for (const [wish, since] of goingOn)
+      if (since.core === core && shownBy(core) > since.shown) {
         open.delete(wish);
         goingOn.delete(wish);
       }
   }
 
   function goesOn(wishes: readonly Wish[]): void {
-    for (const wish of wishes) goingOn.set(wish, engine());
-    // Go may have finished it before its answer was taken here.
-    look();
+    const core = engine();
+    for (const wish of wishes)
+      goingOn.set(wish, { core, shown: shownBy(core) });
   }
 
   function asking<T>(work: Promise<T>): Promise<T> {
@@ -92,11 +91,6 @@ export function createConnectorStops(
 
   return Object.freeze({
     look,
-    /**
-     * A change of the owner has no answer, so that what it was to take away may
-     * still be saved. His next change that is made ends it.
-     */
-    withholds: (): boolean => unsure.size > 0,
     /** No command that stops the connector is without a done answer. */
     answered: () => open.size === 0,
     /** One that did not end cleanly may have left a Stop without an answer. */
@@ -142,10 +136,7 @@ export function createConnectorStops(
         Record<string, unknown>
       >;
       const before = [...open];
-      const unsureBefore = [...unsure];
       const wish = { kind, workspaceId };
-      const changes = typeof kind === "string" && changesAuthority(kind);
-      if (changes && !CHECKS.has(kind)) unsure.add(wish);
       const core = engine();
       if (stops(kind)) {
         open.add(wish);
@@ -157,10 +148,6 @@ export function createConnectorStops(
       } finally {
         underWay.delete(wish);
       }
-      if (result.ok || mappedOperationOutcome(result.error) !== "unknown")
-        unsure.delete(wish);
-      if (result.ok && changes && !CHECKS.has(kind))
-        for (const earlier of unsureBefore) unsure.delete(earlier);
       if (result.ok) {
         open.delete(wish);
         for (const earlier of before)

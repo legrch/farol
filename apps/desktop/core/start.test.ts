@@ -156,12 +156,13 @@ describe("argument object", () => {
 
   it("asks a restart at the spawn and tells it of the end of a child", async () => {
     const { ports, selections } = build();
-    const watch = { spawning: vi.fn(), exited: vi.fn(), withheld: true };
+    const open = { kind: "remove", now: "n", input: "{}" };
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [open] };
     reportOwnedBackendLifecycle.mockClear();
     await startGoCore({ ...ports, watch });
     const { beforeSpawn, onLifecycleObservation } = selections[0]!;
     expect(beforeSpawn).toBe(watch.spawning);
-    expect(selections[0]!.withheld).toBe(true);
+    expect(selections[0]!.unanswered).toEqual([open]);
     expect(watch.spawning).not.toHaveBeenCalled();
     const seen = [{ event: "pipe-lost" }, { event: "child-close" }] as never[];
     onLifecycleObservation!(seen[0]!);
@@ -364,7 +365,7 @@ describe("a start that still reads", () => {
   it("hands the launch what says so, and none where nothing does", async () => {
     const { ports, selections } = build();
     const reading = () => {};
-    const watch = { spawning: vi.fn(), exited: vi.fn(), withheld: false };
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [] };
     await startGoCore({ ...ports, reading });
     await startGoCore(ports);
     // The splash is a launch's: a restart shows none.

@@ -688,7 +688,7 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
-  it("keeps the host over what the lost core withheld", async () => {
+  it("keeps the host over a change that the lost core left open", async () => {
     const f = transport();
     publishing(f, () => ({
       data: {
@@ -697,10 +697,11 @@ describe("normal Go host startup", () => {
         state: { sequence: "1", served: "none", withheld: true },
       },
     }));
-    const host = await startDesktopGoCore({ ...selection, withheld: true });
+    const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
+    const host = await startDesktopGoCore({ ...selection, unanswered });
     expect(f.request).toHaveBeenCalledWith(
       "computer.settings.document.publish",
-      { withheld: true },
+      { unanswered },
       expect.anything(),
     );
     await host.close();

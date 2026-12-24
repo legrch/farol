@@ -11,7 +11,9 @@ const LOST = failed("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
 function setup() {
   type Core = {
     backendAvailable: boolean;
-    connection?: { seen: { earlierClient?: "closing" | "open" | "closed" } };
+    connection?: {
+      seen: { sequence: string; earlierClient?: "closing" | "open" | "closed" };
+    };
   };
   let core: Core = { backendAvailable: true };
   const stops = createConnectorStops(
@@ -32,7 +34,8 @@ function setup() {
     });
   /** The state Go shows of the client of an earlier run. */
   const shows = (earlierClient: "closing" | "closed") => {
-    core.connection = { seen: { earlierClient } };
+    const sequence = String(Number(core.connection?.seen.sequence ?? "0") + 1);
+    core.connection = { seen: { sequence, earlierClient } };
     stops.look();
   };
   return { ...stops, ask, lose, shows };
@@ -249,12 +252,14 @@ describe("a Stop that waits for an earlier client", () => {
     },
   );
 
-  it("is done also where that was shown before its answer was taken", async () => {
+  it("is not done by what was shown before its answer", async () => {
     const s = setup();
-    await s.around({ kind: "connector.stop" }, async () => {
-      s.shows("closed");
-      return failed(ENDING);
-    });
+    // The client that a Stop before it waited for.
+    s.shows("closed");
+    await s.ask("connector.stop", failed(ENDING));
+    s.look();
+    expect(s.answered()).toBe(false);
+    s.shows("closed");
     expect(s.answered()).toBe(true);
   });
 
@@ -288,49 +293,4 @@ it("asks for no Stop anew while the owner's own is still asked", async () => {
   await s.settle(stop);
   expect(stop).toHaveBeenCalledOnce();
   expect(s.answered()).toBe(true);
-});
-
-describe("an owner's change of the access without an answer", () => {
-  it("is withheld by the next engine until his next change is made", async () => {
-    const s = setup();
-    expect(s.withholds()).toBe(false);
-    await s.lose("computer.remove-workspace");
-    expect(s.withholds()).toBe(true);
-    // The renewed Stop says nothing about it, and neither does a check.
-    await s.settle(async () => ({ status: "done" }));
-    await s.ask("computer.verify-workspace", done);
-    await s.ask("host.verify-codex", done);
-    await s.ask("connector.start", done);
-    await s.ask("computer.rename", failed("SETTINGS_WRITE_FAILED"));
-    expect(s.withholds()).toBe(true);
-    await s.ask("computer.rename", done);
-    expect(s.withholds()).toBe(false);
-  });
-
-  it("is none where it was made or refused, or was no such change", async () => {
-    const s = setup();
-    await s.ask("computer.rename", done);
-    await s.ask("computer.rename", failed("AUTHORITY_CHANGE_IN_PROGRESS"));
-    for (const kind of [
-      "connector.stop",
-      "connector.configure",
-      "general.update",
-      "computer.verify-workspace",
-    ])
-      await s.lose(kind);
-    expect(s.withholds()).toBe(false);
-  });
-
-  it("is not ended by a change that was asked before it", async () => {
-    const s = setup();
-    let answer!: (result: ProductConfigurationResult) => void;
-    const earlier = s.around(
-      { kind: "computer.rename" },
-      () => new Promise((r) => (answer = r)),
-    );
-    await s.lose("computer.remove-workspace");
-    answer(done);
-    await earlier;
-    expect(s.withholds()).toBe(true);
-  });
 });

@@ -39,8 +39,6 @@ export function composeRestart(
   // which is what makes the next one its successor: a connection an unclean
   // earlier run left is not resumed.
   let ran = false;
-  // A refused change that was to take access away is held in Go's memory alone.
-  let withheld = false;
   // What the engines of this run started of a lost connector counts on, so that
   // a new engine gives it no more starts.
   let restarts: readonly ComputerConnectorRestart[] = [];
@@ -80,7 +78,6 @@ export function composeRestart(
     steps: {
       withdraw: (old) => {
         ran = old.connection.ran ?? ran;
-        withheld = old.documents.withheld ?? withheld;
         restarts = countedRestarts(old.connection.seen, restarts);
         old.withdrawBrowser();
       },
@@ -97,7 +94,7 @@ export function composeRestart(
         startEngine(base, done, admission, launchSettings(configuration()), {
           spawning,
           // Every command the lost engine had was answered by now.
-          withheld: withheld || done.connectorStops.withholds(),
+          unanswered: done.desktopAuthority.unanswered(),
           exited,
         }),
       put: (next) => {
