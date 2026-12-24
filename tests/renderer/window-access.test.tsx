@@ -1,5 +1,7 @@
-import { act } from "react";
+import { StrictMode, act, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { Overlay } from "../../apps/desktop/renderer/overlay";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount } from "./setup-fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.
@@ -39,6 +41,16 @@ async function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+async function render(node: React.ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<StrictMode>{node}</StrictMode>));
+  cleanups.push(async () => {
+    await act(async () => root.unmount());
+  });
+  return host;
+}
 
 describe("the keyboard keeps its place", () => {
   it("stays on what held a button the page took away", async () => {
@@ -55,6 +67,33 @@ describe("the keyboard keeps its place", () => {
     expect(document.activeElement).toBe(sidebar);
     await press(named(h.host, "Back to Farol"));
     expect(document.activeElement).toBe(sidebar);
+  });
+
+  it("returns from a sheet opened by a sheet to what opened the first", async () => {
+    function Sheets() {
+      const [sheet, setSheet] = useState(0);
+      return (
+        <>
+          <button onClick={() => setSheet(1)}>Open</button>
+          {sheet === 1 && (
+            <Overlay title="First" onClose={() => setSheet(0)}>
+              <button onClick={() => setSheet(2)}>More</button>
+            </Overlay>
+          )}
+          {sheet === 2 && (
+            <Overlay title="Second" onClose={() => setSheet(0)}>
+              <p>Second sheet</p>
+            </Overlay>
+          )}
+        </>
+      );
+    }
+    const host = await render(<Sheets />);
+    const open = named(host, "Open");
+    await press(open);
+    await press(named(host, "More"));
+    await press(named(host, "Close"));
+    expect(document.activeElement).toBe(open);
   });
 
   it("goes to the safe answer when a finished download removes the focused one", async () => {
