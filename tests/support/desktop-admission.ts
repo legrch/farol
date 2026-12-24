@@ -88,6 +88,7 @@ export function openAuthority(
 ): DesktopAuthority {
   return {
     changing: () => false,
+    unanswered: () => [],
     change: async () => {
       throw new Error("no change of the authority was expected");
     },

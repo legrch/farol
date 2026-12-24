@@ -111,7 +111,7 @@ describe("the desktop's change of the authority", () => {
     const h = harness({
       status: "refused",
       code: "CONNECTOR_STOP_REQUIRED",
-      answer: {},
+      answer: { state: {} },
     });
     await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
       status: "refused",
@@ -135,7 +135,11 @@ describe("the desktop's change of the authority", () => {
     h.ask.mockResolvedValueOnce({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
-      answer: { heldBy: "authority-change", running: "computer.rename" },
+      answer: {
+        state: {},
+        heldBy: "authority-change",
+        running: "computer.rename",
+      },
     });
     await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
       status: "refused",
@@ -177,48 +181,48 @@ describe("an owner's change that may not be saved", () => {
   });
   function setup() {
     const h = harness();
-    const ask = (effect: AuthorityEffect, reply: object) => {
+    const makes = (effect: AuthorityEffect, reply: object) => {
       h.ask.mockResolvedValueOnce(reply as never);
       return h.authority.change(command, effect);
     };
     const kinds = () => h.authority.unanswered().map(({ kind }) => kind);
-    return { ...h, ask, kinds };
+    return { ...h, makes, kinds };
   }
 
   it("is named until his next change is made", async () => {
     const h = setup();
     expect(h.authority.unanswered()).toEqual([]);
-    await h.ask(change("remove"), LOST);
-    await h.ask(change("access"), LOST);
+    await h.makes(change("remove"), LOST);
+    await h.makes(change("access"), LOST);
     expect(h.authority.unanswered()).toEqual([
       change("remove").change,
       change("access").change,
     ]);
     // Neither a check, nor a record of a failure, nor a refused change ends it.
-    await h.ask({ verify: { workspaceId: "w" } }, DONE);
-    await h.ask(change("codexHostFailure"), DONE);
-    await h.ask(change("rename"), answered("refused"));
+    await h.makes({ verify: { workspaceId: "w" } }, DONE);
+    await h.makes(change("codexHostFailure"), DONE);
+    await h.makes(change("rename"), answered("refused"));
     expect(h.kinds()).toEqual(["remove", "access"]);
-    await h.ask(change("rename"), DONE);
+    await h.makes(change("rename"), DONE);
     expect(h.kinds()).toEqual([]);
-    await h.ask(change("remove"), LOST);
-    await h.ask({ add: { access: "read" } }, DONE);
+    await h.makes(change("remove"), LOST);
+    await h.makes({ add: { access: "read" } }, DONE);
     expect(h.kinds()).toEqual([]);
   });
 
   it("is that of the engine which answered, unless that one holds it", async () => {
     const h = setup();
     // A living engine answers, and nothing is told to the one after it.
-    await h.ask(change("remove"), answered("unknown"));
-    await h.ask(change("access"), answered("refused"));
-    await h.ask(change("exclude"), { status: "refused", unrun: true });
-    await h.ask({ verify: { workspaceId: "w" } }, LOST);
-    await h.ask({ add: { access: "read" } }, LOST);
-    await h.ask(change("codexHostFailure"), LOST);
+    await h.makes(change("remove"), answered("unknown"));
+    await h.makes(change("access"), answered("refused"));
+    await h.makes(change("exclude"), { status: "refused", unrun: true });
+    await h.makes({ verify: { workspaceId: "w" } }, LOST);
+    await h.makes({ add: { access: "read" } }, LOST);
+    await h.makes(change("codexHostFailure"), LOST);
     expect(h.kinds()).toEqual([]);
     // What it withholds is in its memory alone.
-    await h.ask(change("remove"), answered("refused", true));
-    await h.ask(change("access"), answered("unknown", true));
+    await h.makes(change("remove"), answered("refused", true));
+    await h.makes(change("access"), answered("unknown", true));
     expect(h.kinds()).toEqual(["remove", "access"]);
   });
 
@@ -230,7 +234,7 @@ describe("an owner's change that may not be saved", () => {
     );
     const asked = h.authority.change(command, change("remove"));
     await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
-    await h.ask(change("rename"), DONE);
+    await h.makes(change("rename"), DONE);
     lose(LOST);
     await asked;
     expect(h.kinds()).toEqual(["remove"]);
