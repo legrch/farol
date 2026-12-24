@@ -242,11 +242,14 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 		if err != nil {
 			return failure(task.ErrUnavailable)
 		}
+		// A Stop of the connector ends what is sent for it at once: the grant may
+		// still stand while the owner's change waits for this call to return.
+		stopped := desktop.StopOf(ctx)
 		// Codex gets less than the lease, so that what it did can still be told.
 		leased, release := context.WithDeadline(g.budget.Until(ctx, deadline), deadline)
 		defer release()
 		caller := func(ctx context.Context) error {
-			if current(ctx) != nil || slot.Published(ctx) != nil {
+			if stopped(ctx) || current(ctx) != nil || slot.Published(ctx) != nil {
 				return task.ErrUnavailable
 			}
 			return nil

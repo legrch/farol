@@ -330,6 +330,29 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	}
 }
 
+// A handler that still has something to send sees a Stop raised after it was
+// admitted.
+func TestAHandlerSeesAStopRaisedUnderIt(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	var before, after bool
+	c := &connection{}
+	c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]desktop.Method{
+		"computer.workspace.write": {Handle: func(ctx context.Context, _ desktop.Request) (*desktop.Outcome, error) {
+			stopped := desktop.StopOf(ctx)
+			before = stopped(ctx)
+			p.stop(t)
+			after = stopped(ctx)
+			return &desktop.Outcome{Status: "ok"}, nil
+		}},
+	})
+	expect(t, c.join(t, a), "ok")
+	expect(t, c.write(t), "unknown COMPUTER_MCP_STOPPING")
+	if before || !after {
+		t.Fatal("the Stop under the call", before, after)
+	}
+}
+
 // A member asks for its watch again and again, so it is often sent while a call
 // that runs alone is under way. Over the connection's own wire the Stop answers
 // it all the same, before that call has ended, and the call is answered after.
