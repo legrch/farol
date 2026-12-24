@@ -38,6 +38,9 @@ export type SetupCheckResult = Readonly<{
   cause: string;
   action: SetupAction | null;
   actionError: Readonly<{ cause: string; action: SetupAction }> | null;
+  // This window's own attempts behind what is shown: the unconfirmed ones
+  // that hold the step, else the refusals it states.
+  failures: readonly string[];
 }>;
 const labels: Record<SetupCheckpoint, string> = {
   signin: "Sign-in",
@@ -132,9 +135,9 @@ export function connectorVerificationInFlight(
 const KEY_NOT_SAVED =
   "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
 
-// Why the last key entered was refused: the fence it left standing asks for a
-// key again and would otherwise never say so.
-function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
+// The last key entered, where it was refused: the fence it left standing asks
+// for a key again and would otherwise never say so.
+function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
   const last = intents
     .filter(({ id }) => id.startsWith("settings:connector.save-and-connect:"))
@@ -143,7 +146,10 @@ function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
         latest && order(latest) > order(intent) ? latest : intent,
       undefined,
     );
-  if (last?.state !== "refused" || last.cancelled) return "";
+  return last?.state === "refused" && !last.cancelled ? last : null;
+}
+function keyRefusal(last: Intent | null) {
+  if (!last) return "";
   return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
     ? `${KEY_NOT_SAVED} `
     : last.code === "CONNECTOR_ALREADY_RUNNING" &&
@@ -234,6 +240,17 @@ const SAID_ON_EVERY_STEP: readonly {
     id: STOP_INTENT,
     said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
   },
+  // Nothing says later that a refused narrowing or removal was not saved, and a
+  // later core serves again what it was to take away: a confirmed step says it
+  // too.
+  {
+    code: "SETTINGS_CHANGE_NOT_SAVED",
+    said: "This change was not saved. Make it again.",
+  },
+  {
+    code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+    said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
+  },
 ];
 export function everyStepRefusal(
   result: Intent | null | undefined,
@@ -275,6 +292,7 @@ export function setupStepCheck(
     onlyFileMark(snapshot, local) &&
     folderCheck(snapshot) !== "stop-unconfirmed";
   const checking = marked && folderCheck(snapshot) === "checking";
+  const holding: Intent[] = [];
   const fence = dependencyFences(
     snapshot,
     step === "signin"
@@ -287,6 +305,7 @@ export function setupStepCheck(
     false,
     false,
     marked,
+    (intent) => holding.push(intent),
   );
   const intents = [...Object.values(snapshot.intents), ...local].filter(
     (intent) =>
@@ -315,6 +334,7 @@ export function setupStepCheck(
       cause: "Signed in during setup.",
       action: null,
       actionError: null,
+      failures: [],
     };
   const connector = settings?.connectors.secureMcp;
   // The steps about the connection are confirmed only while this core observes
@@ -360,25 +380,24 @@ export function setupStepCheck(
     settings !== null;
   // Unknown is sticky even through observation loss or edits. A new input never
   // licenses repeating an operation whose original outcome remains unknown.
-  const unknown =
-    fence.unknown ||
-    intents.some(
-      (i) =>
-        i.state === "unknown" &&
-        // A read of the saved settings answered it; see answeredByRead.
-        !i.savedValueRead &&
-        !attemptOutgrown(i, snapshot, local) &&
-        !deliveredUnknownEdit(i, snapshot) &&
-        !(
-          step === "attachment" &&
-          confirmed &&
-          [
-            "settings:connector.verify-app:",
-            "settings:connector.verify-separate-app:",
-          ].includes(i.id) &&
-          i.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
-        ),
-    );
+  const unconfirmed = intents.filter(
+    (i) =>
+      i.state === "unknown" &&
+      // A read of the saved settings answered it; see answeredByRead.
+      !i.savedValueRead &&
+      !attemptOutgrown(i, snapshot, local) &&
+      !deliveredUnknownEdit(i, snapshot) &&
+      !(
+        step === "attachment" &&
+        confirmed &&
+        [
+          "settings:connector.verify-app:",
+          "settings:connector.verify-separate-app:",
+        ].includes(i.id) &&
+        i.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
+      ),
+  );
+  const unknown = fence.unknown || unconfirmed.length > 0;
   const browserCheckRunning =
     step === "signin" &&
     observation?.state === "unknown" &&
@@ -539,6 +558,7 @@ export function setupStepCheck(
     // Sign-in has results of its own, which that command does not ask about.
     (step !== "signin" ||
       !dependencyFences(snapshot, "chat", local, false, false, true).unknown);
+  const keyRefused = keyLeft ? refusedKey(intents, snapshot) : null;
   const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
   const ownerName = setupSections.find(([key]) => key === owner)?.[1];
   const unknownCause = [...Object.values(snapshot.intents), ...local].some(
@@ -562,7 +582,7 @@ export function setupStepCheck(
           ? successCopy[step]
           : keyLeft
             ? step === "connection"
-              ? `${keyRefusal(intents, snapshot)}Enter the key again to connect this Mac.`
+              ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
               : "The last key change did not finish. Enter the key again in the Connection step."
             : state === "unknown"
               ? unknownCause
@@ -584,10 +604,26 @@ export function setupStepCheck(
     marked || state === "success" || state === "pending" || state === "refused"
       ? null
       : earlierClientSaid(intents, snapshot);
+  // A refusal said on every step is told over an unknown result too.
+  const behind =
+    state === "unknown"
+      ? // The key step states its refusal beside what is unconfirmed.
+        [
+          ...holding,
+          ...unconfirmed,
+          ...refusals.filter(everyStepRefusal),
+          ...(keyRefused && step === "connection" ? [keyRefused] : []),
+        ]
+      : state === "refused" || (state === "success" && refusals.length > 0)
+        ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
+        : [];
   const cause = state === "success" ? said : (always ?? waited ?? said);
   return {
     state,
     allowed: state === "success",
+    failures: behind.map(
+      (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
+    ),
     cause,
     actionError:
       state === "success" && refusals.length > 0

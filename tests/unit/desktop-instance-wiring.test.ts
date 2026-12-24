@@ -138,7 +138,7 @@ describe("single-instance host wiring in main", () => {
         "utf8",
       ),
     ).toContain('prependListener("before-quit"');
-    expect(listen).toBeLessThan(main.indexOf("await admitStartup("));
+    expect(listen).toBeLessThan(main.indexOf("await admitBehindSplash({"));
     expect(everyStep().match(/listenForSecondInstance/g)).toHaveLength(1);
     expect(everyStep()).not.toContain('"second-instance"');
   });
@@ -152,7 +152,7 @@ describe("single-instance host wiring in main", () => {
     );
     const primary = await readFile(primarySource, "utf8");
     expect(primary).toContain(
-      '`${secondInstanceResultPrefix}${ports.instance().isPrimaryReady() ? "primary-started" : "reopen-failed"}\\n`',
+      '`${secondInstanceResultPrefix}${ports.instance().isStartupComplete() ? "primary-started" : "reopen-failed"}\\n`',
     );
   });
 

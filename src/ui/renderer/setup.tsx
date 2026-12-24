@@ -115,6 +115,35 @@ export function SetupNavigation({
     </ol>
   );
 }
+// The overview's guide link. A refusal is said until the section goes.
+function SetupGuide({ facade }: Pick<Props, "facade">) {
+  const [refused, setRefused] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => {
+          setRefused(false);
+          void facade
+            .configure(
+              { kind: "onboarding.open-help", destination: "setup-guide" },
+              "setup:guide",
+            )
+            .then((result) => setRefused(result.state === "refused"));
+        }}
+      >
+        Read the setup guide
+      </button>
+      {refused && (
+        <p role="alert">
+          Farol could not open the setup guide in your browser.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function Setup({ snapshot, facade, onInputsChanged }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const step = visibleSetupSection(snapshot.destination.setupStep);
@@ -312,18 +341,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                   : "Start setup"}
             </button>
           )}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() =>
-              void facade.configure(
-                { kind: "onboarding.open-help", destination: "setup-guide" },
-                "setup:guide",
-              )
-            }
-          >
-            Read the setup guide
-          </button>
+          <SetupGuide facade={facade} />
         </section>
       )}
       {/* Preserve connection drafts and unresolved receipts across step navigation. */}
@@ -352,7 +370,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             className="subtle"
             onClick={() => navigateToStep(previous ?? "overview")}
           >
-            Back
+            Previous step
           </button>
           {step === "attachment" &&
           (checklist.completed || (!checklist.ready && !finishPending)) ? (

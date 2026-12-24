@@ -6,12 +6,14 @@ import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
   assertLinuxPolicy,
+  assertPortableGate,
   assertUnstablePolicy,
   graphCommands,
   readWorkflow,
   taskCommands,
 } from "../../tooling/delivery-policy.mjs";
 import { coreParts } from "../../tooling/core-test-plan.mjs";
+import { portableParts } from "../../tooling/portable-test-plan.mjs";
 
 const parts = Object.keys(coreParts);
 const coreJobs = parts.map((part) => `portable_core_${part}`);
@@ -26,6 +28,21 @@ const inEveryCoreJob = (cases) =>
   );
 const coreRun = (job) =>
   job.steps.find((step) => step.run?.startsWith("task test:core:"));
+const portableNumbers = Array.from({ length: portableParts }, (_, i) => i + 1);
+const portableJobs = portableNumbers.map((n) => `portable_tests_${n}`);
+const linuxPortableJobs = portableNumbers.map((n) => `linux_dev_portable_${n}`);
+// The same fault in every job that runs a part of the portable tests.
+const inEveryPortableJob = (cases) =>
+  portableNumbers.flatMap((number) =>
+    cases.map(([name, mutate]) => [
+      `${name} (portable_tests_${number})`,
+      (p, ...rest) =>
+        mutate(p.jobs[`portable_tests_${number}`], p, number, ...rest),
+    ]),
+  );
+const portableRun = (job) =>
+  job.steps.find((step) => step.run?.startsWith("task ci:portable:"));
+const scripts = JSON.parse(fs.readFileSync("package.json", "utf8")).scripts;
 
 const policy = JSON.parse(
   fs.readFileSync(".github/delivery-policy.json", "utf8"),
@@ -291,6 +308,33 @@ describe("on-demand Linux workflow", () => {
         },
       ],
     ]),
+    ...linuxPortableJobs.flatMap((id) => [
+      [
+        `dropped part (${id})`,
+        (l) => {
+          delete l.jobs[id];
+        },
+      ],
+      [
+        `own command list (${id})`,
+        (l) => {
+          l.jobs[id].steps.at(-3).run = "npm run test:cloud";
+        },
+      ],
+      [
+        `pull request check name (${id})`,
+        (l) => {
+          l.jobs[id].name = "portable";
+        },
+      ],
+    ]),
+    [
+      "the portable scope without the static checks",
+      (l) => {
+        l.jobs.linux_dev_checks.if =
+          "inputs.scope == 'all' || inputs.scope == 'checks'";
+      },
+    ],
     [
       "Electron without its sandbox helper",
       (l) => {
@@ -325,7 +369,9 @@ describe("on-demand Linux workflow", () => {
     [
       "secret use",
       (l) => {
-        l.jobs.linux_dev_portable.steps[3].env = { KEY: "${{ secrets.KEY }}" };
+        l.jobs.linux_dev_portable_1.steps[3].env = {
+          KEY: "${{ secrets.KEY }}",
+        };
       },
     ],
     [
@@ -343,7 +389,7 @@ describe("on-demand Linux workflow", () => {
     [
       "no timeout",
       (l) => {
-        delete l.jobs.linux_dev_portable["timeout-minutes"];
+        delete l.jobs.linux_dev_portable_1["timeout-minutes"];
       },
     ],
     [
@@ -656,11 +702,24 @@ const reviewedBeforeSplit = [
     `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
   ].map((command) => `darwin\t${command}`),
 ].sort();
-// `portable_core` and `required` only read results. The parts of the core gate
-// run it as `check-core.mjs --part=<name>`: exactly one run of each part of
-// tooling/core-test-plan.mjs stands for the one whole run.
-// tests/tooling/core-parts.test.mjs proves that the parts add up to it.
-const allJobs = ["checks", "portable", ...coreJobs, "native"];
+// The second reviewed change: `portable` runs in parts. The static checks and
+// the secret scan that `npm run ci:cloud` and its task ran there again are left
+// to `checks`, so what is left of that command is `test:cloud`, divided by file.
+const wholeTests = `linux\t${ownerGuard} npm run test:cloud`;
+const reviewedNow = [...reviewedBeforeSplit];
+reviewedNow.splice(
+  reviewedNow.indexOf(`linux\t${ownerGuard} npm run ci:cloud`),
+  1,
+  wholeTests,
+);
+reviewedNow.splice(reviewedNow.indexOf("linux\t./scripts/scan-secrets.sh"), 1);
+reviewedNow.sort();
+// `portable`, `portable_core` and `required` only read results. Each part of the
+// tests runs its share, `--part=<number>/<parts>`, and each part of the core
+// gate `check-core.mjs --part=<name>`: exactly one run of every part stands for
+// the one whole run. tests/tooling/portable-parts.test.mjs and
+// tests/tooling/core-parts.test.mjs prove that the parts add up to it.
+const allJobs = ["checks", ...portableJobs, ...coreJobs, "native"];
 const wholeCore = `linux\t${ownerGuard} node tooling/check-core.mjs`;
 const checkGraph = (p, tf, su = setup) => {
   assertDeliveryPolicy(policy, p, release, su, tf);
@@ -669,13 +728,23 @@ const checkGraph = (p, tf, su = setup) => {
   expect(core).toEqual(
     parts.map((part) => `${wholeCore} --part=${part}`).sort(),
   );
+  const tests = commands.filter((line) => line.startsWith(wholeTests));
+  expect(tests).toEqual(
+    portableNumbers.map((n) => `${wholeTests} -- --part=${n}/${portableParts}`),
+  );
   expect(
-    [...commands.filter((line) => !core.includes(line)), wholeCore].sort(),
-  ).toEqual(reviewedBeforeSplit);
+    [
+      ...commands.filter(
+        (line) => !core.includes(line) && !tests.includes(line),
+      ),
+      wholeCore,
+      wholeTests,
+    ].sort(),
+  ).toEqual(reviewedNow);
 };
 
 describe("parallel pull request graph", () => {
-  it("runs exactly the commands of the single-job graph, per platform", () => {
+  it("runs each command of the single-job graph once, per platform", () => {
     checkGraph(pr, taskfile);
   });
 
@@ -698,6 +767,9 @@ describe("parallel pull request graph", () => {
 
   it("fits the observed split: core jobs bounded, no cache of results", () => {
     for (const id of coreJobs) expect(pr.jobs[id]["timeout-minutes"]).toBe(25);
+    for (const id of portableJobs)
+      expect(pr.jobs[id]["timeout-minutes"]).toBe(20);
+    expect(pr.jobs.portable["timeout-minutes"]).toBe(2);
     expect(pr.jobs.portable_core["timeout-minutes"]).toBe(2);
     expect(pr.jobs.native["timeout-minutes"]).toBe(25);
     expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
@@ -805,6 +877,68 @@ describe("parallel pull request graph", () => {
           (tf.tasks[`test:core:${part}`].platforms = ["darwin"]),
       ],
     ]),
+    ...inEveryPortableJob([
+      ["drop a needs dependency", (job) => delete job.needs],
+      ["delete the clean-tree guard", (job) => job.steps.pop()],
+      ["drop the part's task", (job) => (portableRun(job).run = "true")],
+      [
+        "run another part's task",
+        (job, _p, number) =>
+          (portableRun(job).run = `task ci:portable:${number === 1 ? 2 : 1}`),
+      ],
+      ["drop the failed-case print", (job) => job.steps.splice(-2, 1)],
+      [
+        "part without a job",
+        (_job, p, number) => delete p.jobs[`portable_tests_${number}`],
+      ],
+      [
+        "aggregate does not wait for the part",
+        (_job, p, number) =>
+          (p.jobs.portable.needs = p.jobs.portable.needs.filter(
+            (id) => id !== `portable_tests_${number}`,
+          )),
+      ],
+      [
+        "aggregate does not test the part's result",
+        (_job, p, number) =>
+          (p.jobs.portable.steps[0].run = p.jobs.portable.steps[0].run.replace(
+            `test "$TESTS_${number}" = success\n`,
+            "",
+          )),
+      ],
+      [
+        "aggregate accepts a skipped part",
+        (_job, p, number) =>
+          (p.jobs.portable.steps[0].run = p.jobs.portable.steps[0].run.replace(
+            `test "$TESTS_${number}" = success`,
+            `test "$TESTS_${number}" != failure`,
+          )),
+      ],
+      [
+        "drop the part's share from its task",
+        (_job, _p, number, tf) =>
+          (tf.tasks[`ci:portable:${number}`].cmds = tf.tasks[
+            `ci:portable:${number}`
+          ].cmds.filter((cmd) => !String(cmd).includes("--part="))),
+      ],
+      [
+        "drop the last command of the part's task",
+        (_job, _p, number, tf) => tf.tasks[`ci:portable:${number}`].cmds.pop(),
+      ],
+    ]),
+    [
+      "portable aggregate skipped when a part failed",
+      (p) => (p.jobs.portable.if = "needs.changes.outputs.docs_only != 'true'"),
+    ],
+    [
+      "portable aggregate with continue-on-error",
+      (p) => (p.jobs.portable["continue-on-error"] = true),
+    ],
+    [
+      "portable aggregate script appended with exit 0",
+      (p) => (p.jobs.portable.steps[0].run += "exit 0\n"),
+    ],
+    ["portable aggregate removed", (p) => delete p.jobs.portable],
     ["aggregate never runs", (p) => (p.jobs.portable_core.if = "false")],
     [
       "aggregate skipped when a part failed",
@@ -859,7 +993,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "delete the portable clean-tree guard",
-      (p) => p.jobs.portable.steps.pop(),
+      (p) => p.jobs.portable_tests_1.steps.pop(),
     ],
     ["delete the native clean-tree guard", (p) => p.jobs.native.steps.pop()],
     ["delete the checks clean-tree guard", (p) => p.jobs.checks.steps.pop()],
@@ -944,9 +1078,7 @@ describe("parallel pull request graph", () => {
     [
       "run the full ci:cloud in portable (duplicate core)",
       (p) => {
-        p.jobs.portable.steps.find(
-          (s) => s.run === "task ci:cloud:portable",
-        ).run = "task ci:cloud";
+        portableRun(p.jobs.portable_tests_1).run = "task ci:cloud";
       },
     ],
     [
@@ -988,7 +1120,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "A1 matrix strategy on a heavy job",
-      (p) => (p.jobs.portable.strategy = { "fail-fast": false }),
+      (p) => (p.jobs.portable_tests_1.strategy = { "fail-fast": false }),
     ],
     // A2: heavy jobs are bound to the candidate.
     [
@@ -997,7 +1129,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "A2 repository on a checkout",
-      (p) => (p.jobs.portable.steps[0].with.repository = "other/farol"),
+      (p) => (p.jobs.portable_tests_1.steps[0].with.repository = "other/farol"),
     ],
     [
       "A2 path on a checkout",
@@ -1026,7 +1158,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "A2 shallow checkout",
-      (p) => (p.jobs.portable.steps[0].with["fetch-depth"] = 1),
+      (p) => (p.jobs.portable_tests_1.steps[0].with["fetch-depth"] = 1),
     ],
     // A3: Task execution modifiers the expansion does not model.
     [
@@ -1216,7 +1348,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "R2-3 setup-ci input added to a portable job",
-      (p) => (p.jobs.portable.steps[1].with = { native: "true" }),
+      (p) => (p.jobs.portable_tests_1.steps[1].with = { native: "true" }),
     ],
     [
       "R2-3 setup-ci input default changed",
@@ -1234,7 +1366,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-1 identity step moved after the workload",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const [identity] = steps.splice(2, 1);
         steps.splice(steps.length - 1, 0, identity);
       },
@@ -1281,7 +1413,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-2 failure print moved directly after setup in portable",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const index = steps.findIndex((s) => s.if === "failure()");
         steps.splice(2, 0, ...steps.splice(index, 1));
       },
@@ -1289,7 +1421,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-2 failure print moved after identity in portable",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const index = steps.findIndex((s) => s.if === "failure()");
         steps.splice(3, 0, ...steps.splice(index, 1));
       },
@@ -1472,9 +1604,12 @@ describe("required gate script matrix", () => {
   });
 });
 
-describe("core gate aggregate script", () => {
-  const script = pr.jobs.portable_core.steps[0].run;
-  const keys = ["CHANGES", ...parts.map((part) => part.toUpperCase())];
+describe.each([
+  ["portable", portableNumbers.map((n) => `TESTS_${n}`)],
+  ["portable_core", parts.map((part) => part.toUpperCase())],
+])("aggregate script of %s", (id, variables) => {
+  const script = pr.jobs[id].steps[0].run;
+  const keys = ["CHANGES", ...variables];
   const green = Object.fromEntries(keys.map((key) => [key, "success"]));
   const run = (env) =>
     spawnSync("bash", ["-e", "-c", script], {
@@ -1496,9 +1631,83 @@ describe("core gate aggregate script", () => {
   });
 });
 
+// `portable` leaves the static checks and the secret scan to `checks`. This
+// holds the two together, apart from the pinned copies of the jobs: the pins
+// could be changed along with the workflow.
+describe("what portable leaves to checks", () => {
+  const holds = (p) => assertPortableGate(policy, p, setup, taskfile, scripts);
+  const work = (p) =>
+    p.jobs.checks.steps.find((step) => step.run?.includes("scan:secrets"));
+
+  it("is run by checks or by a part of portable, the whole of it", () => {
+    expect(() => holds(pr)).not.toThrow();
+  });
+
+  it.each([
+    "npm run typecheck",
+    "npm run lint",
+    "npm run format:check",
+    "npm run architecture",
+    "npm run runtime:check",
+    "npm run docs:check",
+    "task scan:secrets",
+  ])("turns red when checks no longer runs %s", (command) => {
+    const p = structuredClone(pr);
+    const step = work(p);
+    expect(step.run).toContain(`${command}\n`);
+    step.run = step.run.replace(`${command}\n`, "");
+    expect(() => holds(p)).toThrow(/no required job runs/u);
+  });
+
+  it.each([
+    ["is conditional", (p) => (p.jobs.checks.if = "false")],
+    [
+      "is not waited for",
+      (p) =>
+        (p.jobs.required.needs = p.jobs.required.needs.filter(
+          (id) => id !== "checks",
+        )),
+    ],
+    [
+      "is not tested",
+      (p) =>
+        (p.jobs.required.steps[0].run = p.jobs.required.steps[0].run.replace(
+          'test "$CHECKS" = success\n',
+          "",
+        )),
+    ],
+  ])("turns red when checks %s", (_name, mutate) => {
+    const p = structuredClone(pr);
+    mutate(p);
+    expect(() => holds(p)).toThrow();
+  });
+
+  it("turns red when checks leaves the required names", () => {
+    const names = policy.requiredChecks.filter((id) => id !== "checks");
+    expect(() =>
+      assertPortableGate(
+        { ...policy, requiredChecks: names },
+        pr,
+        setup,
+        taskfile,
+        scripts,
+      ),
+    ).toThrow(/checks is required/u);
+  });
+
+  it("turns red when ci:cloud gains a step that no job runs", () => {
+    expect(() =>
+      assertPortableGate(policy, pr, setup, taskfile, {
+        ...scripts,
+        "ci:cloud": `${scripts["ci:cloud"]} && npm run another:check`,
+      }),
+    ).toThrow(/no required job runs/u);
+  });
+});
+
 describe("candidate identity checks in real bash and git", () => {
-  const identity = pr.jobs.portable.steps[2];
-  const guard = pr.jobs.portable.steps.at(-1);
+  const identity = pr.jobs.portable_tests_1.steps[2];
+  const guard = pr.jobs.portable_tests_1.steps.at(-1);
   const sh = (cwd, script, env) =>
     spawnSync("bash", ["-e", "-c", script], {
       cwd,

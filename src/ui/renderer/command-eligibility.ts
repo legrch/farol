@@ -368,6 +368,8 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
+  // Told each intention that makes the outcome unknown.
+  holds?: (intent: Intent) => void,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -414,7 +416,10 @@ export function dependencyFences(
       return;
     // A writer may return a refusal after an uncertain save/read-back. A
     // refused receipt is not proof that its publication never happened.
-    if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
+    if (intent.code === "SETTINGS_WRITE_FAILED") {
+      unknown = true;
+      holds?.(intent);
+    }
     if (intent.state !== "pending" && intent.state !== "unknown") return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
@@ -452,6 +457,7 @@ export function dependencyFences(
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";
+    if (intent.state === "unknown") holds?.(intent);
   };
   Object.entries(snapshot.intents).forEach(([key, intent]) =>
     inspect(intent, key),

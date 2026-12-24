@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   commandAllowed,
   folderCheck,
@@ -294,11 +294,17 @@ export function Home({ snapshot, facade }: Props) {
       ) &&
       !setupProves(intent, snapshot, local),
   );
-  const recent = activityGroups(
-    [...snapshot.activity]
-      .filter((row) => activityCategory(row) === "requests")
-      .sort((a, b) => b.at - a.at),
-  ).slice(0, 3);
+  // The log holds up to 20000 rows: gone through when it changes, and not
+  // whenever something else in the window does.
+  const recent = useMemo(
+    () =>
+      activityGroups(
+        [...snapshot.activity]
+          .filter((row) => activityCategory(row) === "requests")
+          .sort((a, b) => b.at - a.at),
+      ).slice(0, 3),
+    [snapshot.activity],
+  );
   const workspaceCount =
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings.computer.workspaces.length
@@ -315,16 +321,20 @@ export function Home({ snapshot, facade }: Props) {
     !connection.notConnected &&
     onlyFileMark(snapshot, local) &&
     folderCheck(snapshot) === "checking";
-  const connectionPending = snapshot.activity.some(
-    (entry) =>
-      entry.inFlight === true &&
-      entry.outcome === "pending" &&
-      [
-        "connection.start",
-        "connection.repair",
-        "connector.repair",
-        "connection.health",
-      ].includes(entry.kind),
+  const connectionPending = useMemo(
+    () =>
+      snapshot.activity.some(
+        (entry) =>
+          entry.inFlight === true &&
+          entry.outcome === "pending" &&
+          [
+            "connection.start",
+            "connection.repair",
+            "connector.repair",
+            "connection.health",
+          ].includes(entry.kind),
+      ),
+    [snapshot.activity],
   );
   const actionable = unresolved.filter(
     (action) =>

@@ -8,7 +8,7 @@ import { holdStartup } from "../runtime/stage";
 import { menuBarAttached } from "../shell/attached";
 import { applyStartupEntry, startupEntry } from "../shell/entry";
 import { attachMenuBar, menuBarReading } from "../shell/menubar";
-import { followMainWindow } from "../window/listen";
+import { followMainWindow, warmRetainedBrowser } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 
@@ -90,20 +90,24 @@ export async function presentDesktop(
   proceed();
   await runDesktopStartupBoundary("local-runtime", done.startRuntime);
   proceed();
+  followMainWindow({
+    screen,
+    reconcileDisplay: done.reconcileVisibleTestDisplay,
+    app,
+    reopen: done.reopenWindow,
+  });
   await runDesktopStartupBoundary("main-window", done.ensureWindow);
+  // The owner may close it while startup goes on: it was opened all the same.
+  cells.view.openedAtStartup.set(cells.view.window.get() !== null);
 }
 
 /**
  * Runs after Quit is armed: the browser warm-up it starts must not get ahead of
  * the listeners that close it.
  */
-export function followWindow(base: DesktopBase, done: DesktopSteps): void {
-  followMainWindow({
+export function warmBrowser(base: DesktopBase): void {
+  warmRetainedBrowser({
     embedded: base.embeddedBrowserEnabled,
     route: base.cells.chat.route.get,
-    screen,
-    reconcileDisplay: done.reconcileVisibleTestDisplay,
-    app,
-    reopen: done.reopenWindow,
   });
 }

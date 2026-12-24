@@ -7,7 +7,6 @@ import {
   supportExportAdmitted,
   takesAway,
 } from "./command-eligibility";
-import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
 import {
   parseNavigationShortcuts,
@@ -30,12 +29,8 @@ import {
   type ChatHistoryContext,
 } from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
-import {
-  appendActivity,
-  eventEntry,
-  operationsPatch,
-  operationsReadFailure,
-} from "./activity";
+import { appendActivity, eventEntry } from "./activity";
+import { journalReader } from "./journal";
 import { setupCompletionKey, setupCompletionProof } from "./completion";
 import {
   chatHistoryCrossed,
@@ -621,17 +616,18 @@ export class WindowController implements RendererFacade {
     this.patch({ status: "stale", evidence: null });
   }
   private operationsReading = false;
+  private readonly journal = journalReader();
   private async readOperations(): Promise<void> {
     if (!this.api.operations || this.operationsReading || this.disposed) return;
     this.operationsReading = true;
     try {
-      const result = OperationsSnapshotSchema.parse(
-        await this.api.operations(),
-      );
+      const reply = await this.api.operations(this.journal.known());
       if (this.disposed) return;
-      this.patch(operationsPatch(result));
+      const changed = this.journal.read(reply);
+      if (changed) this.patch(changed);
     } catch {
-      if (!this.disposed) this.patch(operationsReadFailure());
+      const failed = this.journal.fail();
+      if (failed) this.patch(failed);
     } finally {
       this.operationsReading = false;
     }

@@ -23,7 +23,9 @@ import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
 import type { EnginePort } from "../runtime/status";
+import { revisions } from "../operations/revision";
 import type { OperationsStore } from "../operations/store";
+import type { OperationsSnapshot } from "../renderer/operations-contract";
 import { updatesChannels } from "../renderer/updates/contract";
 import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
@@ -233,17 +235,21 @@ export function createIpc(ports: IpcPorts) {
       operationsStore().setWorkspaceLabels(
         settings.settings.computer.workspaces,
       );
-    ipcMain.handle(channels.operations, async (event) => {
+    const toldOperations = revisions<OperationsSnapshot>();
+    ipcMain.handle(channels.operations, async (event, known: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { entries: [], corruptLines: 0, writeFailures: 1 };
       const snapshot = await operationsStore().snapshot();
-      return {
-        ...snapshot,
-        connectionChecking: connectionChecking(
-          startupConnectionChecking,
-          connectionAdmissionInProgress,
-        ),
-      };
+      return toldOperations(
+        {
+          ...snapshot,
+          connectionChecking: connectionChecking(
+            startupConnectionChecking,
+            connectionAdmissionInProgress,
+          ),
+        },
+        known,
+      );
     });
     ipcMain.handle(channels.selfTest, (event, value: unknown) =>
       isTrustedIpcSender(event, window()) &&

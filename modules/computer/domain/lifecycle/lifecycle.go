@@ -5,6 +5,10 @@
 // Who is alive is never asked by process identifier: none is recorded. A member
 // holds a shared kernel lock for as long as it lives, and only the exclusive
 // lock proves that none is left. A marker that stays behind is history.
+//
+// A marker counts whole. What a write that was cut short left counts only where
+// it can admit nobody and hide no living member (Stands); an older version
+// refuses every such marker.
 package lifecycle
 
 import (
@@ -90,6 +94,32 @@ var (
 	prepared = regexp.MustCompile(`^prepared-([a-f0-9]{64})$`)
 	instance = regexp.MustCompile(`^active-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 )
+
+// Closes reports whether the marker of that name only closes admission: the
+// Stop, or the revocation of one launch contract.
+func Closes(name string) bool { return name == Stopping || strings.HasPrefix(name, "revoked-") }
+
+// Stands reports whether a marker file of that name holding content stands. A
+// write that was cut short, as by a full disk or a kill, left a beginning of the
+// content, the empty one included.
+//
+//   - A cut Stop or revocation was on its way to closing admission and stands as
+//     a whole one does.
+//   - A cut member marker, which only an older version published, stands as the
+//     history a whole one is. Whether a member lives is never read from it: a
+//     member holds the shared lifetime lock before it writes its marker and for
+//     as long as it lives, and member markers are read only under the exclusive
+//     lock.
+//   - A cut preparation admits nobody and stands for none. It can only be
+//     revoked (Revocable).
+func Stands(name, content string) bool {
+	return content == Content || (Closes(name) || instance.MatchString(name)) && strings.HasPrefix(Content, content)
+}
+
+// Revocable reports whether a preparation's marker holding content can be
+// revoked: a whole one, or the beginning that a cut write of an older version
+// left, which would otherwise refuse every later start.
+func Revocable(content string) bool { return strings.HasPrefix(Content, content) }
 
 // Digest reports whether s names one launch contract.
 func Digest(s string) bool { return digest.MatchString(s) }
