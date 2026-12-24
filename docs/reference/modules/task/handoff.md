@@ -28,6 +28,10 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
   "What the grant offers" for where the proofs come from.
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
+- Once a Stop of the connector stands, nothing more is sent to Codex for a call
+  under way, also while the grant still stands: a change that takes access away
+  stops a running connector before it withdraws the approval, and waits for that
+  call.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
