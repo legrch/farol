@@ -135,14 +135,17 @@ func (c Client) Stop() error {
 	return nil
 }
 
-// Left proves that no client of an earlier owner runs. A host nobody named yet
-// proves nothing.
+// Left proves that no client of an earlier owner runs. Where no owner can be
+// built, as before the desktop named the host, Unowned answers for one.
 func (c Client) Left(ctx context.Context) error {
 	owner, err := c.owner()
-	if err != nil {
-		return err
+	switch {
+	case err == nil:
+		return owner.Left(ctx)
+	case c.Unowned != nil:
+		return c.Unowned()
 	}
-	return owner.Left(ctx)
+	return err
 }
 
 // Closing says that the tunnel is about to be ended, or is not after all.

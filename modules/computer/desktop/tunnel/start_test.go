@@ -164,4 +164,16 @@ func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	if err := stopping.Stop(); !errors.Is(err, left) {
 		t.Fatal(err)
 	}
+	// So does the question of a key change, and a free lock is its proof.
+	if err := stopping.Left(context.Background()); !errors.Is(err, left) {
+		t.Fatal(err)
+	}
+	left = nil
+	if err := stopping.Left(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	stopping.Unowned = nil
+	if stopping.Left(context.Background()) == nil {
+		t.Fatal("nobody asked and no client is proven gone")
+	}
 }
