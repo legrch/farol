@@ -143,3 +143,31 @@ func TestAMarkThatChangesTheApprovalMovesTheGeneration(t *testing.T) {
 		t.Fatal("an unchanged approval keeps its generation", err)
 	}
 }
+
+// A publication gives Task beside the approval the route, and the verification
+// and the read the route stands on.
+func TestCoversCountsWhatTaskIsGiven(t *testing.T) {
+	d := rich(t)
+	bare := d.With("nativeHosts.taskRoute", nil)
+	// Without commands no verification is Shell's evidence: the approval of
+	// these stays the same.
+	plain := d.With("computer.commands", "none")
+	for name, row := range map[string]struct {
+		a, b *document.Object
+		want bool
+	}{
+		"the same":                {d, d, true},
+		"no route to give":        {d, bare, true},
+		"a route gone":            {bare, d, false},
+		"another route":           {d.With("nativeHosts.taskRoute.projectId", "x"), d, false},
+		"a verification gone":     {plain.With("setup.computer.verified", nil), plain, false},
+		"another folder verified": {plain.With("setup.computer.verified.workspaceId", "x"), plain, false},
+		"a renewed verification":  {plain.With("setup.computer.verified.verifiedAt", "x"), plain, true},
+		"a mark":                  {plain.With("setup.computer.outcomeUnknown", true), plain, false},
+		"unreachable":             {plain.With("setup.computer.reachable", "unknown"), plain, false},
+	} {
+		if got := Covers(row.a, row.b); got != row.want {
+			t.Error(name, got)
+		}
+	}
+}

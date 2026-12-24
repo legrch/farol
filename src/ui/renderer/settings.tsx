@@ -8,6 +8,7 @@ import {
 import {
   commandAllowed,
   dependencyFences,
+  earlierClientSaid,
   fencesNothing,
   folderCheck,
   onlyFileMark,
@@ -28,6 +29,7 @@ import {
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { Connection } from "../../../apps/desktop/renderer/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
@@ -101,6 +103,8 @@ export function Settings({
   // pauses their ordinary check.
   const fileMarkOnly =
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
+  // An engine that is down says so itself; no page asks for a refresh then.
+  const down = engineDown(snapshot.engine);
   const computerPauseReason = fileMarkOnly
     ? folderCheck(snapshot) === "checking"
       ? "Farol is checking folder access."
@@ -108,11 +112,15 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+      ? (earlierClientSaid(
+          [...Object.values(snapshot.intents), ...retained(snapshot)],
+          snapshot,
+        ) ??
+        ([snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
           unconfirmedStop,
         )
-        ? STOP_UNCONFIRMED
-        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+          ? STOP_UNCONFIRMED
+          : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -164,8 +172,8 @@ export function Settings({
           : undefined,
       );
       const resolved = facade.reconcileWorkspaceReadback(receipt, id, pending);
-      if (!resolved) return null;
       if (
+        resolved &&
         flow.access.reconcileReadback(
           receipt.configuration.settings,
           receipt.buildId,
@@ -180,6 +188,15 @@ export function Settings({
               text: actionFeedback(resolved),
             };
         }
+        feedback.changed();
+      } else if (flow.access.lapseCheck()) {
+        // The saved settings were read, so the check holds nothing more.
+        facade.lapseFolderCheck?.(id);
+        const answered = facade.getSnapshot().intents[id];
+        if (answered) feedback.intents[id] = answered;
+        for (const [page, entry] of Object.entries(feedback.pages))
+          if (entry?.result?.id === id)
+            delete feedback.pages[page as FeedbackPage];
         feedback.changed();
       }
       return resolved;
@@ -313,25 +330,50 @@ export function Settings({
         actions={actions}
       />
     );
+  // What a page last said of an action. A sentence that asks for a refresh is
+  // not said while none can help.
+  const said = feedback.pages[feedbackPage(snapshot.destination)];
+  const saidText = !down
+    ? said?.text
+    : !said?.result
+      ? undefined
+      : unconfirmedStop(said.result) ||
+          (said.result.state === "unknown" && !fencesNothing(said.result.id))
+        ? "Farol could not confirm the last action; do not repeat it."
+        : said.text;
   if (!displayedSettings)
     return (
       <div className="settings-page">
         {!setupStep && <h2>Settings</h2>}
-        <p className="notice">
-          Settings are unavailable. Refresh the current state before making
-          changes.
-        </p>
-        <button className="subtle" onClick={() => void actions.refresh()}>
-          Refresh status
-        </button>
+        {!down && (
+          <>
+            {/* In Setup this is why Continue is dimmed. */}
+            <p
+              className="notice"
+              id={setupStep ? "setup-gate-cause" : undefined}
+            >
+              Settings are unavailable. Refresh the current state before making
+              changes.
+            </p>
+            <button className="subtle" onClick={() => void actions.refresh()}>
+              Refresh status
+            </button>
+          </>
+        )}
         {!setupStep && <SupportGroup actions={actions} />}
-        {feedback.pages[feedbackPage(snapshot.destination)] && (
+        {saidText !== undefined && (
           <p className="description" role="status">
-            {feedback.pages[feedbackPage(snapshot.destination)]!.text}
+            {saidText}
           </p>
         )}
       </div>
     );
+  const openChatGpt = () =>
+    facade.navigate({
+      area: "chatgpt",
+      taskId: "",
+      connectionCheckReturn: true,
+    });
   const props: PageProps = {
     snapshot,
     facade,
@@ -342,16 +384,16 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
-  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
-  const gate = setupStep
-    ? setupStepCheck(
-        snapshot,
-        setupStep,
-        setupInputsChanged &&
-          (setupStep === "connection" || setupStep === "attachment"),
-        retainedSetupIntents(facade, snapshot),
-      )
-    : null;
+  const gate =
+    setupStep && !down
+      ? setupStepCheck(
+          snapshot,
+          setupStep,
+          setupInputsChanged &&
+            (setupStep === "connection" || setupStep === "attachment"),
+          retainedSetupIntents(facade, snapshot),
+        )
+      : null;
   return (
     <div
       className="settings-page"
@@ -362,7 +404,7 @@ export function Settings({
         composing.current = false;
       }}
     >
-      {!setupStep && configuration?.status !== "ready" ? (
+      {!setupStep && !down && configuration?.status !== "ready" ? (
         <div className="notice" role="status">
           <p>Farol could not read the current settings.</p>
           <button
@@ -400,13 +442,14 @@ export function Settings({
                         ? "This step needs attention"
                         : "Your next step"}
               </strong>
-              <p>{gate.cause}</p>
+              <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => {
                     if (gate.action?.kind === "refresh") void actions.refresh();
+                    else if (gate.action?.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
@@ -425,13 +468,16 @@ export function Settings({
               <button
                 type="button"
                 className="text-button"
-                onClick={() =>
-                  void actions.run({
-                    kind: "onboarding.open-help",
-                    destination:
-                      gate.actionError?.action.destination ?? "setup-guide",
-                  })
-                }
+                onClick={() => {
+                  if (gate.actionError?.action.kind === "chatgpt")
+                    openChatGpt();
+                  else
+                    void actions.run({
+                      kind: "onboarding.open-help",
+                      destination:
+                        gate.actionError?.action.destination ?? "setup-guide",
+                    });
+                }}
               >
                 {gate.actionError.action.label}
               </button>
@@ -447,9 +493,9 @@ export function Settings({
           ) : snapshot.destination.page === "general" ? (
             <General {...props} />
           ) : null}
-          {pageFeedback && (
+          {saidText !== undefined && (
             <p className="description" role="status">
-              {pageFeedback.text}
+              {saidText}
             </p>
           )}
         </>

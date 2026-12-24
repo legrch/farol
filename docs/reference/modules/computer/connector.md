@@ -496,7 +496,9 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   about a client that was left and closes only its own session. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
-  that asks it does.
+  that asks it does. Where only a left client's
+  [lock](#tunnel-client-process) is not confirmed, it answers
+  `CONNECTOR_EARLIER_CLIENT_ENDING`.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -538,6 +540,16 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
+### A Stop without its answer
+
+Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
+else on disk says that the owner asked. Where the core dies during a Stop that
+was not yet answered, or the Stop answered unknown, the saved runtime still reads
+as running, and a later launch may connect again. The owner stops it once more.
+Only the desktop holds such a Stop back from
+[the successor of a lost core](#the-go-owner-of-the-automatic-resume), and only
+while that run of the app lasts.
+
 ### What the desktop asks
 
 `app/services/connection` is what the desktop calls of this owner and of the
@@ -577,7 +589,8 @@ and, once closed, why it `ended`. It is the session of the running or starting
 connector, or the last one of this run; before the first open there is none. It is
 read in the same look as the tunnel, so a binding is never paired with another
 connector, and its change raises the sequence. No endpoint, socket path, launch
-file or secret is told. `open` ends with an acknowledged close: one of unknown
+file or secret is told. `earlierClient` says what became of a
+[left client](#tunnel-client-process) an answer waited for. `open` ends with an acknowledged close: one of unknown
 outcome leaves it `true` while `running` is already `false`.
 
 | `ended`  | Closed by                                                            |
@@ -754,7 +767,11 @@ update that was called off.
   The caller runs the ordinary Stop and then says `Stopped`.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
-  resume.
+  resume. A check of unknown outcome is settled by reading the file: it goes on
+  where the file shows that one write, and is not sent again elsewhere.
+- No connector is started while an approval that a write
+  [left unpublished](settings.md#the-owner-of-the-document) is not published: the
+  start is kept and made once it is.
 - After the check of an unknown file mark the saved drained runtime decides
   instead: the connection comes back only while the document still says that
   Farol drained it, under the present connector and Computer generations. A
@@ -788,9 +805,14 @@ frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
-- A check, a drained record or a withdrawal of unknown outcome is not sent again
-  while the file mark stands: the window shows the failed check with its ordinary
+- A drained record or a withdrawal of unknown outcome is not sent again while
+  the file mark stands: the window shows the failed check with its ordinary
   action. The desktop counts it as a failed attempt and sends it again.
+- A check of unknown outcome is settled by
+  [reading the file again](settings.md#unknown-outcome). It is counted as an
+  attempt only where the file is as before the check and withdraws nothing,
+  also as the second one. It is not sent again where the file does not settle
+  it.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
 - A drain that sent nothing, as over a pending original stop, is an ordinary wait
@@ -892,10 +914,13 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
   leaves its outcome unknown. A search is the exception: it reads only and may
-  wait for its place, so a Stop ends it at once and refuses it. Only
-  `operation.log.{append,labels,flush}`, which record what the member did, need
-  the join alone. A refused lookup in that log reaches the tool answer with its
-  class and code.
+  wait for its place, so a Stop ends it at once and refuses it. So does whoever
+  takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
+  summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
+  way and holds new ones back until it has the fence, two seconds at the most.
+  Only `operation.log.{append,labels,flush}`, which record what the member did,
+  need the join alone. A refused lookup in that log reaches the tool answer with
+  its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
@@ -923,6 +948,11 @@ So does the successor of a run whose drain it has proven, after it excluded ever
 member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
 owner's Stop or a repair settles it.
+A fresh start revokes the contracts of the run before only once the core holds the profile,
+so a core started beside a living one is refused having written nothing. A fresh
+start alone releases an
+[original stop left unfinished](authority.md#a-stop-left-unfinished) by an
+earlier run.
 
 Without a core the desktop drains nothing. A Stop asked of a core that is gone,
 or whose answer was lost, stays unconfirmed for the run.
@@ -994,6 +1024,25 @@ what its core owns it asks the lock, also in a core that has started nothing yet
 A free lock, or none that any start ever made, answers at once. A held one is
 waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
+
+Where only that held lock keeps an answer from being known, the answer is
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+ordinary Stop, also for a start of Farol's own. Every supervision period (30
+seconds) it asks only whether the lock is held, at most 20 times. Once it is
+free it runs that Stop, with Farol's resume held back until the record. It
+starts nothing. The Stop is recorded as the owner's where the owner's is owed,
+also with an update's in between, and otherwise settles the unknown runtime
+alone. A command of the owner or Quit cancels the debt, and so does a start
+begun after the answer that sent or wrote something; one still under way is
+asked about again. `observe` says `earlierClient`: `closing` while it asks,
+`open` after the last question, `closed` once the client ended and what was owed
+is recorded.
+
+A Stop that Farol itself asks at an app start is the owner's to this rule: over
+a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not
+`CONNECTOR_STOP_UNCONFIRMED`, and is owed and recorded as the owner's, so that
+the owner is never locked out. No start may send or write anything between it
+and the owed Stop.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package

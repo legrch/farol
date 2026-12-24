@@ -148,30 +148,44 @@ func (s *Service) execute(ctx context.Context, in execution) (result *capability
 	return result, err
 }
 
-// watched records on the scope that an exchange or a launch was asked for.
+// watched records on the scope what the execution asked of the slot.
 type watched struct {
 	client.UpdaterRuntime
 	owner *state
 }
 
 func (w watched) Exchange(ctx context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
-	first := w.owner.recordEffect()
+	answer := w.owner.askExchange()
 	err := w.UpdaterRuntime.Exchange(ctx, left, right, leftID, rightID)
-	// A certain refusal exchanged nothing. Only the record this call set is
-	// withdrawn: a compensation follows an exchange that did happen.
-	if refused, ok := err.(*release.HelperRecoveryFailure); first && ok && refused != nil && !refused.Uncertain {
-		w.owner.withdrawEffect()
-	}
+	answer(err)
 	return err
 }
 
+func (w watched) WritePhase(ctx context.Context, phase string) error {
+	err := w.UpdaterRuntime.WritePhase(ctx, phase)
+	w.owner.recordPhase(err)
+	return err
+}
+
+func (w watched) VerifyTree(ctx context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) error {
+	err := w.UpdaterRuntime.VerifyTree(ctx, entry, build)
+	w.owner.recordTree(err == nil)
+	return err
+}
+
+func (w watched) MatchesTree(ctx context.Context, entry client.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
+	match, err := w.UpdaterRuntime.MatchesTree(ctx, entry, build)
+	w.owner.recordTree(match && err == nil)
+	return match, err
+}
+
 func (w watched) LaunchTarget(ctx context.Context, self release.HelperSelfIdentity) error {
-	w.owner.recordEffect()
+	w.owner.recordLaunch()
 	return w.UpdaterRuntime.LaunchTarget(ctx, self)
 }
 
 func (w watched) LaunchPrevious(ctx context.Context) error {
-	w.owner.recordEffect()
+	w.owner.recordLaunch()
 	return w.UpdaterRuntime.LaunchPrevious(ctx)
 }
 

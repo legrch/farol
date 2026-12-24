@@ -161,11 +161,40 @@ export function workspaceReadbackConfirms(
   );
 }
 
+// Go bounds a folder's read at twenty seconds and the bridge waits thirty. Past
+// this, a check whose record did not come cannot land any more.
+const CHECK_LAPSE_MS = 60_000;
+
 // An explicit UI approval is a plan, not a grant. Every effect still goes
 // through the existing backend admission, verification and settings owner.
 export class GuidedWorkspaceAccess {
   private busy = false;
   private unconfirmed: WorkspaceReadbackBinding | null = null;
+  private unconfirmedSince = 0;
+  private lapsed = false;
+
+  // When an unconfirmed folder check stops being waited for. A check changes no
+  // grant, so letting it go admits nothing; any other effect stays held.
+  checkLapsesAt(): number | null {
+    const kind = this.unconfirmed?.command.kind;
+    return kind === "computer.verify-workspace" ||
+      kind === "computer.check-folder"
+      ? this.unconfirmedSince + CHECK_LAPSE_MS
+      : null;
+  }
+
+  // Called after a read of the saved settings that did not confirm the check.
+  lapseCheck(): boolean {
+    const at = this.checkLapsesAt();
+    if (at === null || Date.now() < at) return false;
+    this.unconfirmed = null;
+    this.lapsed = true;
+    return true;
+  }
+
+  checkLapsed(): boolean {
+    return this.lapsed;
+  }
 
   requiresReadback(): boolean {
     return this.unconfirmed !== null;
@@ -200,6 +229,7 @@ export class GuidedWorkspaceAccess {
   ): Promise<WorkspaceAccessResult> {
     if (this.busy) return { ok: false, reason: "busy" };
     if (this.unconfirmed) return { ok: false, reason: "unknown" };
+    this.lapsed = false;
     const initial = port.settings();
     const facts = onboardingFacts(initial, port.buildId());
     const gitApproval =
@@ -284,7 +314,10 @@ export class GuidedWorkspaceAccess {
       } catch {
         outcome = "unknown";
       }
-      if (outcome === "unknown") this.unconfirmed = pending;
+      if (outcome === "unknown") {
+        this.unconfirmed = pending;
+        this.unconfirmedSince = Date.now();
+      }
       if (outcome !== "applied") return false;
       generation += delta;
       const checked = port.settings();
@@ -500,7 +533,9 @@ export class GuidedWorkspaceAccess {
       if (
         facts.runtime === "ready" ||
         (plan.connectWhenConfigured === true &&
-          after.nativeHosts.taskRoute === null &&
+          // A route set aside by an earlier host generation is not in use.
+          after.nativeHosts.taskRoute?.hostGeneration !==
+            after.nativeHosts.generation &&
           facts.client &&
           facts.credentialStored &&
           facts.tunnelId !== null)

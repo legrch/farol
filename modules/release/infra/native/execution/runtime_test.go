@@ -1818,8 +1818,8 @@ func TestMilestoneRecoverRelaunchRollbackRepairLaunchesSource(t *testing.T) {
 		t.Fatal("the interrupted rollback was not repaired", result)
 	}
 	f.physical(t, f.repo, "rollback_completed")
-	if f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
-		t.Fatal("restored source not relaunched")
+	if f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
+		t.Fatal("restored source not relaunched", f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)
 	lifecycleRequireTree(t, filepath.Join(f.path, "failed.app"), f.target)
@@ -2262,10 +2262,10 @@ func TestMilestoneRelaunchRollbackLaunchesRestoredSource(t *testing.T) {
 	}
 	f.physical(t, f.repo, "rollback_completed")
 	requirePredecessorCompatibleJournal(t, f.path, "rollback_completed")
-	if f.measures != 1 || f.builds != 0 || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if f.measures != 1 || f.builds != 0 || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal("restored source did not launch once", f.measures, f.builds, f.fake.opens)
 	}
-	hint := relaunchHintOf(t, f.fake.arguments[0][4])
+	hint := relaunchHintOf(t, f.fake.arguments[0][5])
 	if hint.BuildID != f.config.Request.Source.BuildID || hint.Phase != "rollback_completed" {
 		t.Fatal("wrong source launch hint", hint)
 	}
@@ -2403,7 +2403,7 @@ func TestPostSwapContentMismatchRollsBackAndRelaunchesPrevious(t *testing.T) {
 	if err != nil {
 		t.Fatal(describe(err))
 	}
-	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal(result, f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)
@@ -2431,10 +2431,10 @@ func TestSidecarPostSwapCompensationRelaunchesPrevious(t *testing.T) {
 	if err != nil {
 		t.Fatal(describe(err))
 	}
-	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal(result, f.fake.arguments)
 	}
-	if len(f.fake.arguments[0]) != 7 || f.fake.arguments[0][5] != "--preview-window-mode=secondary-visible" || f.fake.arguments[0][6] != "--sidecar-display-only" {
+	if len(f.fake.arguments[0]) != 8 || f.fake.arguments[0][6] != "--preview-window-mode=secondary-visible" || f.fake.arguments[0][7] != "--sidecar-display-only" {
 		t.Fatal("compensation dropped Sidecar", f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)

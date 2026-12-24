@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -139,7 +140,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil || !resultPhysical(d.claimMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) || unix.Fstatat(d.dir, resultClaim, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, d.claimMeta) {
 		return failure(Refused)
 	}
-	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if descriptor.Flock(ctx, d.claim, unix.LOCK_EX) != nil {
 		return failure(Refused)
 	}
 	if mode == "create" {

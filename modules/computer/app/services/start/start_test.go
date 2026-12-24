@@ -35,6 +35,65 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	}
 }
 
+// A released Stop binds the owner's own start in nothing, and every other one
+// entirely: nothing but his click connects over what it left.
+func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a resume": {Resume: true}, "a resume that repairs": {Resume: true, Repair: true}} {
+		w, s := newWorld(t, "stopped")
+		w.answers["original-stop"] = "released"
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+			len(w.opened) != 0 || w.called("forget-stop") {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+	}
+	w, s, original := lost(t)
+	w.answers["original-stop"] = "released"
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	w.answers["original-stop"] = "released"
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || !w.called("forget-stop") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || w.called("forget-stop") {
+		t.Fatal("nothing was left, and something was given up", w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	w.answers["original-stop"], w.answers["verify"] = "released", "fail"
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("forget-stop") {
+		t.Fatal("a start that did not connect gave the entry up", w.calls())
+	}
+}
+
+// What an earlier run saved as running does not run. An automatic start that is
+// refused for good takes it back, so the owner is offered Connect and not told
+// that he is connected; a write that fails changes nothing about the refusal.
+func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
+	const state = "connectors.secureMcp.runtime.state"
+	for name, failing := range map[string]string{"written": "", "a write that fails": "fail"} {
+		w, first := newWorld(t, "stopped")
+		if outcome := run(t, first, StartCommand{}); outcome.Status != Done || w.document.Text(state) != "ready" {
+			t.Fatal(name, "nothing was saved as running:", outcome.Status, outcome.Code)
+		}
+		// The next lifetime: nothing runs, and a Stop of the last one is released.
+		w.running, w.opened = false, nil
+		w.answers["original-stop"], w.answers["stopped"] = "released", failing
+		outcome := run(t, w.service(), StartCommand{Resume: true, Repair: true})
+		want := ""
+		if failing != "" {
+			want = "ready"
+		}
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+			len(w.opened) != 0 || w.document.Text(state) != want {
+			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
+		}
+	}
+}
+
 func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	var second, held Outcome

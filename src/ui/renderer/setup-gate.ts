@@ -1,3 +1,4 @@
+import { folderLimitRefusal } from "../access";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -10,6 +11,7 @@ import {
   commandAllowed,
   deliveredUnknownEdit,
   dependencyFences,
+  earlierClientSaid,
   folderCheck,
   onlyFileMark,
   recoverableKeyFence,
@@ -22,7 +24,7 @@ import type { SetupCheckpoint } from "./setup-checklist";
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide";
+  kind: "refresh" | "guide" | "chatgpt";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -208,6 +210,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(
@@ -305,6 +309,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     rootRemedy ??
+    folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
@@ -320,19 +325,23 @@ export function setupStepCheck(
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
-                  ? "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel."
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
                   : `${label} could not be checked. Review this step before continuing.`);
-  const refusalAction: SetupAction = {
-    kind: "guide",
-    label: rootRemedy
-      ? "Review workspace approval"
-      : keyRejected
-        ? "Create a new key in OpenAI Tunnels"
-        : helperMissing
-          ? "Read the installation guide"
-          : "Read the setup guide",
-    destination: keyRejected ? "tunnels" : "setup-guide",
-  };
+  // Signing in happens on the ChatGPT page: a guide is not the step.
+  const refusalAction: SetupAction =
+    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
+      ? { kind: "chatgpt", label: "Open ChatGPT" }
+      : {
+          kind: "guide",
+          label: rootRemedy
+            ? "Review workspace approval"
+            : keyRejected
+              ? "Create a new key in OpenAI Tunnels"
+              : helperMissing
+                ? "Read the installation guide"
+                : "Read the setup guide",
+          destination: keyRejected ? "tunnels" : "setup-guide",
+        };
   const successCopy: Record<SetupCheckpoint, string> = {
     signin: "Your ChatGPT sign-in is confirmed. Continue to choose workspaces.",
     folders:
@@ -385,10 +394,15 @@ export function setupStepCheck(
                 : step === "signin" && observation?.state === "unknown"
                   ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                   : `${label} has no current confirmed check. Complete this step before continuing.`;
+  // What Go says of an earlier connection's client, while the step waits.
+  const waited =
+    marked || state === "success" || state === "pending" || state === "refused"
+      ? null
+      : earlierClientSaid(intents, snapshot);
   return {
     state,
     allowed: state === "success",
-    cause,
+    cause: waited ?? cause,
     actionError:
       state === "success" && refusals.length > 0
         ? {

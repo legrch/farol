@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -41,6 +42,16 @@ func (o *owner) Publish(context.Context, service.PublishCommand) (*service.Publi
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
+}
+
+func (o *owner) StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error) {
+	o.asked = append(o.asked, "restore")
+	return &service.StartRestoreResult{}, nil
+}
+
+func (o *owner) StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error) {
+	o.asked = append(o.asked, "stop restores")
+	return &service.StopRestoresResult{}, nil
 }
 
 func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
@@ -120,7 +131,8 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "publish,publish,watch 5"
+	// A wait for the next state first asks for an approval left unpublished.
+	want := "publish,publish,restore,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}
@@ -281,7 +293,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 func TestRetireQuiescesTheOwner(t *testing.T) {
 	o := &owner{t: t}
-	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
+	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet || !slices.Equal(o.asked, []string{"stop restores"}) {
 		t.Fatal(err)
 	}
 }

@@ -737,6 +737,29 @@ it("rejects missing or unknown method kinds before generating peers", () => {
       ),
     ).toThrow("invalid method classification");
   }
+  // Only a known effect, named once, may be relied on to be answered in order.
+  for (const ordered of [
+    undefined,
+    ["task.list"],
+    ["task.unknown"],
+    ["task.create", "task.create"],
+  ]) {
+    writeFileSync(
+      join(root, "api/desktop/v1/schema.json"),
+      JSON.stringify({
+        generator: "farol-wire/2",
+        methods: { "task.create": "effect", "task.list": "read" },
+        ordered,
+      }),
+    );
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [join(root, "tooling/generate-desktop-wire.mjs")],
+        { stdio: "pipe" },
+      ),
+    ).toThrow("invalid ordered methods");
+  }
 });
 
 it("admits UTF-16 pairs as scalars and refuses isolated units", () => {

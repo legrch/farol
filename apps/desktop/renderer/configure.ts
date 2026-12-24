@@ -520,6 +520,16 @@ export function configurationIntent(
     result.evidence?.kind === "chatgpt.readiness"
       ? { chatGptReadiness: result.evidence }
       : {}),
+    ...(command.kind === "chatgpt.run-deep-test" &&
+    result.ok &&
+    result.evidence?.kind === "chatgpt.deep-test-result"
+      ? { deepTestRetained: true as const }
+      : {}),
+    ...(command.kind === "chatgpt.recover-task-result" &&
+    result.ok &&
+    result.evidence?.kind === "chatgpt.task-recovery"
+      ? { retainedTask: result.evidence.operationId }
+      : {}),
     ...(command.kind === "connector.test-connection" &&
     result.ok &&
     result.evidence?.kind === "connector.connection-check" &&
