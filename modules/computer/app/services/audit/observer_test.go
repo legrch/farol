@@ -87,3 +87,35 @@ func TestRetentionRunsOnceADayEvenWithNoProcesses(t *testing.T) {
 		t.Fatal(store.pruned)
 	}
 }
+
+func TestTheTurnsOfAQuietLogReadItOnce(t *testing.T) {
+	s, store, now := composed(t)
+	source := &ends{}
+	s.Ends = source
+	// An hour of turns, and how often they read the log.
+	hour := func() int {
+		before := store.reads
+		for range 2400 {
+			observe(t, s, context.Background())
+			now.now = now.now.Add(1500 * time.Millisecond)
+		}
+		return store.reads - before
+	}
+	if first, next := hour(), hour(); first != 1 || next != 0 {
+		t.Fatal("an unused log was read", first, next)
+	}
+	// A running command's end is still looked for, from what was read of its start.
+	appended(t, s, startedEntry(t, 1))
+	if got := hour(); got != 1 || source.reads == 0 {
+		t.Fatal("a running command", got, source.reads)
+	}
+	source.fact, source.found = ended(), true
+	now.now = now.now.Add(time.Hour)
+	before := source.reads
+	if got := observe(t, s, context.Background()); got != "recorded" || source.reads != before+1 {
+		t.Fatal("its end", got, source.reads-before)
+	}
+	if next, later := hour(), hour(); next != 1 || later != 0 {
+		t.Fatal("after its end", next, later)
+	}
+}

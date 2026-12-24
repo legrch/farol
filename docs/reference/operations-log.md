@@ -360,6 +360,8 @@ incomplete: it records no process end and answers a diagnostic lookup with
 Process ends are recorded by the core itself: it reads the terminal fact of each
 process started in its own backend generation and appends
 `computer.process.terminal`, never repeating a lost read or an uncertain write.
+Which processes still lack one it reads from the log only after it has written to
+it: between writes its turns read no file.
 The core writes the interrupted-command notice and the passive health rows. A
 passive check makes a row only where the health it finds changes.
 
