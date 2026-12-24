@@ -56,6 +56,9 @@ const folders = new Set([
   "WORKSPACE_MUTATION_NOT_PENDING",
   "WORKSPACE_MUTATION_PROMOTION_PENDING",
   "COMPUTER_AUTHORITY_ALREADY_BOUND",
+  // Only a change that the owner makes of his access is answered with these.
+  "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+  "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
 ]);
 
 // Answered to a Stop, to a change of access or to a recovery, from files that a

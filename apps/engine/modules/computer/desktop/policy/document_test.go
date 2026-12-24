@@ -57,6 +57,22 @@ func (o *owner) Withhold(_ context.Context, command service.WithholdCommand) (*s
 	return &service.WithholdResult{}, nil
 }
 
+func (o *owner) Announce(_ context.Context, command service.AnnounceCommand) (*service.AnnounceResult, error) {
+	if command.Change == nil {
+		o.t.Error("no change was announced")
+	}
+	o.asked = append(o.asked, "announce")
+	return &service.AnnounceResult{}, nil
+}
+
+func (o *owner) Retract(_ context.Context, command service.RetractCommand) (*service.RetractResult, error) {
+	if command.Unknown {
+		o.asked = append(o.asked, "unknown")
+	}
+	o.asked = append(o.asked, "retract")
+	return &service.RetractResult{}, nil
+}
+
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
@@ -381,6 +397,13 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	if err != nil || recorded.Status != capability.RecordUnknown || recorded.Code != "SETTINGS_WRITE_FAILED" || !recorded.SourceChanged ||
 		o.change == nil || *o.change.Revision != 7 {
 		t.Fatal(recorded, err)
+	}
+	unmade := d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":"Desk"}`})(context.Background())
+	unmade(true)
+	unmade(false)
+	d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":""}`})(context.Background())(true)
+	if !slices.Equal(o.asked, []string{"announce", "retract", "unknown", "retract"}) {
+		t.Fatal(o.asked)
 	}
 	odd := "x"
 	for _, body := range []wire.SettingsDocumentChange{

@@ -1431,7 +1431,7 @@ describe("a saved caveat and what came after it", () => {
     "Saved. Farol stopped serving the earlier access but could not record that.";
   type Row = readonly [
     id: string,
-    state: "applied" | "refused",
+    state: "applied" | "refused" | "unknown",
     code: string | null,
   ];
   const saved: Row = [remove, "applied", "CONNECTOR_STOP_UNCONFIRMED"];
@@ -1470,6 +1470,19 @@ describe("a saved caveat and what came after it", () => {
   it("drops an unconfirmed stop that a later Stop answered, not an earlier", async () => {
     expect(await said(saved, stopped)).not.toBe(unstopped);
     expect(await said(stopped, saved)).toBe(unstopped);
+  });
+
+  it("says that a restart may give the access back until the settings are kept", async () => {
+    const lost: Row = [
+      remove,
+      "unknown",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+    ];
+    const kept: Row = ["settings:computer.keep-settings:", "applied", null];
+    const restart = "a restart of Farol may give back the access you took away";
+    expect(await said(lost)).toContain(restart);
+    expect(await said(kept, lost)).toContain(restart);
+    expect(await said(lost, kept)).not.toContain(restart);
   });
 
   it("says the newest of two caveats", async () => {

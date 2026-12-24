@@ -16,6 +16,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const (
@@ -47,6 +48,8 @@ type world struct {
 	asked []string
 	// save fails before the replacement, submit after it.
 	save, submit, withdraw, publish, tasks error
+	// stays has a save that was sent leave the old document.
+	stays bool
 	// hold is the engine's own stop of serving.
 	hold error
 	// loads fails that many of the next readings.
@@ -75,6 +78,33 @@ type world struct {
 	judged    uint64
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
+	mark    mark
+}
+
+// mark is the mark of what is withheld, in memory: what it holds, the failures a
+// test gives it and what was asked of it.
+type mark struct {
+	held          settings.HeldAccess
+	write, remove error
+	asked         []string
+}
+
+func (m *mark) Read() settings.HeldAccess { return m.held }
+
+func (m *mark) Write(held settings.HeldAccess) error {
+	m.asked = append(m.asked, "write")
+	if m.write == nil {
+		m.held = held
+	}
+	return m.write
+}
+
+func (m *mark) Remove() error {
+	m.asked = append(m.asked, "remove")
+	if m.remove == nil {
+		m.held = settings.HeldAccess{}
+	}
+	return m.remove
 }
 
 func (w *world) reached(point string) {
@@ -118,7 +148,9 @@ func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 		return false, w.save
 	}
 	w.asked = append(w.asked, "save")
-	w.file = next
+	if !w.stays {
+		w.file = next
+	}
 	return true, w.submit
 }
 
@@ -253,8 +285,13 @@ func verified(t *testing.T) *document.Object {
 // open is an owner over a saved document, loaded and serving.
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
-	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	return started(t, &world{t: t, file: saved})
+}
+
+// started is an owner over what the world holds, as the next start finds it.
+func started(t *testing.T, w *world) (*Service, *world) {
+	t.Helper()
+	s := New(Dependencies{Documents: w, Held: &w.mark, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {

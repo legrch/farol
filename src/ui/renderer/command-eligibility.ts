@@ -34,6 +34,17 @@ export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
   );
 }
 
+/**
+ * A withdrawal of access that is neither known as saved nor marked for the next
+ * start of Farol. Unlike other unknown outcomes it is to be made again.
+ */
+export function toMakeAgain(intent: Intent): boolean {
+  return (
+    intent.state === "unknown" &&
+    intent.code === "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
+  );
+}
+
 /** A write of the general settings, which a read of the saved value answers. */
 export const GENERAL_WRITE = "settings:general.update:";
 
@@ -77,7 +88,8 @@ export function shownByRead(intent: Intent): boolean {
     shownBySettings.has(kind as Kind) &&
     (intent.code === "SETTINGS_WRITE_FAILED" ||
       (intent.state === "unknown" &&
-        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN"))
+        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN") ||
+      toMakeAgain(intent))
   );
 }
 

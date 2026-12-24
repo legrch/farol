@@ -252,7 +252,7 @@ func inherit(t *testing.T, s *Service, command WithholdCommand) {
 }
 
 // A change without an answer is compared with the saved document: what was saved
-// is held for nobody, and what was not is held until the owner writes. Nothing
+// is held for nobody, and what was not is held until he settles it. Nothing
 // is written for it.
 func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 	remove := rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Remove(s, folderID) })
@@ -290,7 +290,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 	// The change made again ends it, and so does the owner's word for the file.
 	for name, command := range map[string]ChangeCommand{
 		"again": {Rule: remove},
-		"kept":  {Rule: func(d *document.Object) (*document.Object, error) { return d, nil }, SkipUnchanged: true},
+		"kept":  {Rule: func(d *document.Object) (*document.Object, error) { return d, nil }, SkipUnchanged: true, Keep: true},
 	} {
 		s, w := open(t, verified(t))
 		inherit(t, s, WithholdCommand{Changes: []rules.Change{remove}})

@@ -281,16 +281,71 @@ history or commands turned off and another file mode keep the approval
 withdrawn. So does a Task route turned off or replaced, and, while the file holds
 a route, a folder verification or read that the write was to withdraw. Held back,
 the approval stays withdrawn over later refused writes, over the writes Farol
-makes itself and over `publish`, which the desktop also asks on its own. It ends
-with a change the owner makes (`computer.authority.change`), also one that
-changes nothing served, since the file is then what they last confirmed, or when
-the app starts anew. A check of a folder (`computer.verify-workspace`) and the
-record of a failed Codex check are no such change: they write when they fail or
-before they have succeeded.
+makes itself and over `publish`, which the desktop also asks on its own. The state
+says it (`withheld`). Each refused reduction ends on its own, once the saved
+settings no longer grant what it was to take away, whoever saved them. All end
+when the owner says that the saved settings stand. Another change of the owner,
+such as a rename, another folder or the same right given again, is saved and ends
+none: what is held is held over the document it saved.
 
-The hold is in the core's memory alone, and the state says it (`withheld`).
-Nothing is stored about it: after a relaunch of the app the core serves the saved
-settings, also what the owner asked to take away, and says nothing of it.
+### The mark beside the settings
+
+What the owner takes away outlives the core and a relaunch of the app: the file
+`resume-held` beside `config.json` holds it (`ports/repo.HeldMark`,
+`infra/repos/settings/held.go`). It is private, written to a sibling, synced and
+renamed, and its folder is synced, as the settings are. Its text is
+`{"version":1,"unknown":false,"reductions":[{"before":{},"lowered":{}}]}`: each
+entry is one change of the owner, as the settings document it was asked over and
+that document as he lowered it, and `unknown` says that something is held and
+nobody can say what. Only the difference counts (`domain/settings.Reduction`):
+what the saved settings gained since stands. The chosen Codex is the one at that
+path, whatever a check finds there, and a Task route is the one he approved,
+whatever host generation a check wrote into it. Compared is what the file has: a
+route or Task source that the core only withdrew in memory is still in it.
+
+- The mark is raised before anything else of a change that takes access away:
+  before the connector is stopped for it (`Announce`), before the withdrawal and
+  before the write. It is removed once the change is known as saved, and
+  `Retract` takes it back where the change was refused before it was made. Where
+  the answer is unknown instead, as after a Stop that could not be recorded, the
+  change stays marked and is held as one that was not saved. So a kill at any step
+  from there on leaves the mark or the saved change. One before
+  the mark is in place leaves everything as it was: nothing was stopped or
+  withdrawn yet.
+- A start reads the mark before the settings and compares: an entry that takes
+  nothing away from them was saved, goes, and nothing is said of it. Any other is
+  held as if this core had refused it, over any number of relaunches. The window
+  shows the card for it, and no connector starts.
+- A mark that is damaged, cut, newer, not private or not readable counts as
+  `unknown`: everything is held until the owner says that the saved settings
+  stand. It never gives access and never keeps the core from starting.
+- A change that is refused because the file cannot be read after a write is
+  compared with the last document known: what it was to take away is withdrawn,
+  held and marked. One that only gives access holds nothing.
+- Only what the owner took away himself is marked. A record that Farol makes, and
+  a check that no longer stands after a rename or a wider approval, are held in
+  the core's memory alone.
+- A mark that cannot be written does not stop the change. Saved, it is an ordinary
+  success. Not saved, it is no success and says so in its own words: refused with
+  `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, or unknown with
+  `SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART` where the save is not known. This core
+  serves nothing of it, a restart of Farol may give the access back, and the
+  owner is asked to make the change again.
+- "Use these settings" ends the mark before anything else. A mark that cannot be
+  removed is replaced by one that holds nothing, which reads as none. Where that
+  fails too, the word is refused as a change that was not saved and the hold
+  stays: it would come back after a restart.
+- A mark beside a `config.json` that was deleted stays where an approval was ever
+  published: the core starts without settings and serves nothing. Otherwise the
+  first settings are written, which hold no folder, no commands and no Codex. A
+  mark that names what was taken finds nothing left there and goes; an `unknown`
+  one holds until the owner uses those settings.
+- A mark that cannot be removed or written is tried again with the next change,
+  with the restore of an owed approval, and beside the window's `next` after 30
+  seconds. That is no failure of the
+  change: a start compares what is left of it with the saved settings.
+- An earlier release reads `config.json` by its name and leaves the mark where it
+  is: it serves the saved settings.
 
 A core that takes the place of a lost one in the same run of the app is told
 more. `publish` names the owner's changes that the lost one gave no answer to,
@@ -306,11 +361,12 @@ core.
 
 The owner ends a hold by making the change again or by using the settings as they
 are (`computer.keep-settings`, the change `keep`): a write of the unchanged
-document, which publishes it. They are told when the change
-is refused: a command of the authority that was refused for its
-write reads "This change was not saved. Make it again." on whatever page or setup
-step the owner is, or, where it had stopped the connection, says that it did and
-that the change is to be made again.
+document, which publishes it. Nothing else ends one that is `unknown`. They are
+told when the change is refused: a command of the authority that was refused for
+its write reads "This change was not saved. Make it again." on whatever page or
+setup step the owner is, or, where it had stopped the connection, says that it did
+and that the change is to be made again. Where the mark was not written either, it
+says instead that a restart of Farol would give the access back.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later
@@ -329,6 +385,10 @@ An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
 that a pending original Stop refused, which its refusal names, is no such
 failure.
+
+A writer that was lost while a Stop was recorded has withdrawn nothing yet. The
+owner's next change, or the one that the Stop was for, withdraws the approval,
+once.
 
 Whatever ended a change that takes something away, the state says `withheld` from
 then on where the change is not known as saved and published and the approval is

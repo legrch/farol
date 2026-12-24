@@ -39,6 +39,9 @@ type Calls struct {
 	// Settings reads one change of the settings document. Its error is an input
 	// that is none.
 	Settings func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error)
+	// Announced tells the owner of the settings of such a change before it is
+	// made, and of one that is then not made. It may be absent.
+	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool))
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop capability.ResumeDesktop
 	Slot    interface {
@@ -131,6 +134,9 @@ func (c Calls) read(body wire.ComputerAuthorityChange) (*asked, bool) {
 		out.command.Apply, err = c.Settings(*body.Change)
 		if err != nil {
 			return nil, false
+		}
+		if c.Announced != nil {
+			out.command.Announce = c.Announced(*body.Change)
 		}
 	}
 	return out, true
@@ -227,13 +233,16 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	}
 	c.Commanded(ctx, false)
 	defer c.Commanded(ctx, true)
-	// The change itself is the owner's write: only such a write ends what the
-	// settings hold back after a refused one. A check of a folder also writes
-	// when it fails and before it has succeeded, and the record of a failed
-	// Codex check is a failure too, so neither is such a write.
+	// The change itself is the owner's write: what such a write takes away is
+	// marked until it is saved, and only such a write ends what is marked. A check
+	// of a folder also writes when it fails and before it has succeeded, and the
+	// record of a failed Codex check is a failure too, so neither is such a write.
 	if body.Verify == nil && (body.Change == nil || body.Change.Kind != "codexHostFailure") {
 		apply := read.command.Apply
 		read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
+		if announce := read.command.Announce; announce != nil {
+			read.command.Announce = func(ctx context.Context) func(bool) { return announce(settingssvc.ByOwner(ctx)) }
+		}
 	}
 	result, err := c.Authority.Change(ctx, read.command)
 	if err != nil {
