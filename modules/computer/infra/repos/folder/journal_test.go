@@ -8,12 +8,14 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 const (
@@ -87,6 +89,22 @@ func TestARecordIsReadAndAnAbsentOneWasNeverAdmitted(t *testing.T) {
 		write(t, path, written(phase, outcome))
 		if found, err = j.Read(ctx, admitted); err != nil || found.Phase != phase {
 			t.Fatal(phase, found, err)
+		}
+	}
+}
+
+// After a restart a refused edit is observed from its record, whatever code it
+// holds. The three codes of the authority store are never written in this form.
+func TestEveryStoredRefusalIsReadFromTheRecord(t *testing.T) {
+	storeOnly := []string{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND"}
+	for _, code := range mutation.RefusalCodes() {
+		if slices.Contains(storeOnly, code) {
+			continue
+		}
+		j, path := journal(t)
+		write(t, path, written("failed", `{"code":"`+code+`","source":"native-workspace"}`))
+		if found, err := j.Read(context.Background(), admitted); err != nil || found.Phase != "failed" || found.Failure != code {
+			t.Error(code, found, err)
 		}
 	}
 }

@@ -273,9 +273,13 @@ describe("a support report too large to save", () => {
 
 describe("the recorded row of a Stop nobody confirmed", () => {
   it("points at no button while the engine is down", () => {
-    expect(stopRowCause([], { at: 1 }, true)).toBe(
+    const unread = {
+      activity: [],
+      configuration: null,
+    } as unknown as Parameters<typeof stopRowCause>[0];
+    expect(stopRowCause(unread, { at: 1 }, true)).toBe(
       "This Stop was not confirmed.",
     );
-    expect(stopRowCause([], { at: 1 })).toContain("press Disconnect again");
+    expect(stopRowCause(unread, { at: 1 })).toContain("press Disconnect again");
   });
 });

@@ -192,10 +192,7 @@ export function createGoComputerMcpServer(
       options.operations?.begin?.(metadata) ??
       ((said: OperationStatement, code: string | null, durationMs: number) =>
         options.operations?.record(metadata, said, code, durationMs));
-    const failure = (
-      status: "refused" | "unknown" | "unavailable",
-      code: string,
-    ) =>
+    const failure = (status: BridgeError["state"], code: string) =>
       encode(
         explainAnswer(metadata.kind, {
           ...call,
@@ -250,19 +247,7 @@ export function createGoComputerMcpServer(
       // after dispatch has no proven outcome and must not be retried.
       result =
         error instanceof BridgeError && validate("text", error.code)
-          ? encode(
-              {
-                ...call,
-                ...(operationId === undefined ? {} : { operationId }),
-                ...(cancelOperationId === undefined
-                  ? {}
-                  : { cancelOperationId }),
-                status: error.state,
-                code: error.code,
-                retry: "never",
-              },
-              true,
-            )
+          ? failure(error.state, error.code)
           : failure(
               dispatched ? "unknown" : "refused",
               "computer_mcp_handler_failed",

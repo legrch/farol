@@ -159,7 +159,10 @@ function harness(
     configuration: () =>
       overrides.snapshot === undefined
         ? null
-        : fake({ snapshot: () => overrides.snapshot }),
+        : fake({
+            snapshot: () => overrides.snapshot,
+            settled: async () => true,
+          }),
     operationsStore: () => fake(operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
@@ -717,6 +720,20 @@ describe("product channels route to their ports for the owned window", () => {
     expect(h.calls.configureProduct).toHaveBeenCalledWith({ a: 1 });
     expect(h.invoke(channels.task, h.trusted(), { b: 2 })).toBe("task-run");
     expect(h.calls.runProductTaskCommand).toHaveBeenCalledWith({ b: 2 });
+  });
+
+  it("reads behind every change before a settled bootstrap", async () => {
+    const h = harness();
+    h.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    // Without a configuration nothing can have been read.
+    await expect(
+      h.invoke(channels.bootstrap, h.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: false });
+    const attached = harness({ snapshot: {} });
+    attached.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    await expect(
+      attached.invoke(channels.bootstrap, attached.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: true });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

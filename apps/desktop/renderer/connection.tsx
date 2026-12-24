@@ -3,7 +3,7 @@ import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
-  credentialRecoveryMatches,
+  recoverableKeyFence,
   STOP_INTENT,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -23,12 +23,11 @@ export function Connection(props: PageProps) {
   if (props.setupStep === "attachment") return <AddToChatGPT {...props} />;
   return <ConnectMac {...props} />;
 }
-// The fence identity a retry names, read at the moment of sending.
+// The fence the key settles, retained by Go or only shown by the settings, read
+// at the moment of sending. Go judges it.
 function recoveryClaim(snapshot: WindowSnapshot) {
-  const recovery = snapshot.credentialRecovery;
-  return recovery && credentialRecoveryMatches(snapshot)
-    ? ({ recovery } as const)
-    : {};
+  const recovery = recoverableKeyFence(snapshot);
+  return recovery ? ({ recovery } as const) : {};
 }
 function ConnectMac({
   settings,
@@ -59,9 +58,7 @@ function ConnectMac({
   useEffect(() => {
     onSetupInputsChange?.(draftChanged);
   }, [draftChanged, onSetupInputsChange]);
-  const recovering = credentialRecoveryMatches(snapshot)
-    ? (snapshot.credentialRecovery ?? null)
-    : null;
+  const recovering = recoverableKeyFence(snapshot);
   const connected = setupStepCheck(
     snapshot,
     "connection",
@@ -130,7 +127,7 @@ function ConnectMac({
       // A recovery retry settles the credential fence first. Discovery is
       // refused over that fence, and the save step does not need the client;
       // the Start step reports a missing one as an ordinary known refusal.
-      const recovering = secret !== "" && credentialRecoveryMatches(current);
+      const recovering = secret !== "" && recoverableKeyFence(current) !== null;
       if (
         !recovering &&
         !current.configuration.settings.connectors.secureMcp.tunnelClient
@@ -164,8 +161,7 @@ function ConnectMac({
           buildId: current.buildId ?? "",
           tunnelId,
           runtimeKey: secret,
-          // Only a retry under a matching flag names the fence it recovers;
-          // main admits it solely over exactly that retained recovery.
+          // Only a key entered over a standing fence names one.
           ...recoveryClaim(facade.getSnapshot()),
         });
         if (saved?.state !== "applied" || saved.cancelled) return;
@@ -187,8 +183,11 @@ function ConnectMac({
   const helperMissing =
     Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
   const down = engineDown(snapshot.engine);
-  const recoveryHint = !connected && recovering !== null && !down;
-  const nextHint = !connected && !failed && !helperMissing && !busy && !down;
+  // A key change under way raises the same fence: it is not left yet.
+  const recoveryHint =
+    !connected && !busy && !starting && recovering !== null && !down;
+  const nextHint =
+    !connected && !failed && !helperMissing && !busy && !recovering && !down;
   const allowed = actions.allowed("connector.save-and-connect");
   // What holds Connect, said once: the first that applies, and only by an id
   // that is on the page. The gate's cause stands where nothing closer does.
@@ -301,8 +300,8 @@ function ConnectMac({
             role="status"
           >
             {recovering.tunnelId === null
-              ? "The last key change did not finish saving. Enter the same key again to complete it."
-              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
+              ? "The last key change did not finish."
+              : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter that key again to complete it, or connect with a new one.`}
           </p>
         )}
         <div className="connection-actions">

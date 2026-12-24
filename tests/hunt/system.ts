@@ -9,7 +9,7 @@ import {
   requestComputer,
   resolveComputer,
   type Turn,
-} from "../../src/modules/chat/domain/turn";
+} from "./turn";
 import {
   authorizeComputerAction,
   createParticipantAuthority,
