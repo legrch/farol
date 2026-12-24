@@ -32,14 +32,16 @@ func (w FollowupSchemaWitness) covers(s Selection, kind string) bool {
 }
 
 // MessageSchemaKind names the independent source witness that turn/start takes a
-// client message ID and the turn's user message gives it back.
+// client message ID, the turn's user message gives it back and the items of a
+// turn can be asked oldest first.
 const MessageSchemaKind = "codex-message-schema/v1"
 
 type MessageSchemaWitness FollowupSchemaWitness
 
 // MessageQualification is supplied only by trusted composition and is bound like
 // FollowupQualification. Zero leaves a handed off task without create and
-// follow-up: a lost start could not be known again. It decides nothing else.
+// follow-up, as a lost start could not be known again, and refuses the lookup of
+// one. It decides nothing else.
 type MessageQualification struct {
 	Selection Selection
 	Witness   MessageSchemaWitness
