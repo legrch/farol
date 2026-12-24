@@ -30,6 +30,8 @@ export type SetupCheckResult = Readonly<{
   state: SetupResultState;
   allowed: boolean;
   cause: string;
+  /** What Go says of an earlier connection's client that holds the step. */
+  waited: string | null;
   action: SetupAction | null;
   actionError: Readonly<{ cause: string; action: SetupAction }> | null;
 }>;
@@ -172,6 +174,7 @@ export function setupStepCheck(
       state: "success",
       allowed: true,
       cause: "Signed in during setup.",
+      waited: null,
       action: null,
       actionError: null,
     };
@@ -379,15 +382,24 @@ export function setupStepCheck(
               : step === "signin" && observation?.state === "unknown"
                 ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
                 : `${label} has no current confirmed check. Complete this step before continuing.`;
-  // What Go says of an earlier connection's client, while the step waits.
+  // Any step past sign-in waits on a Stop or a start over that client, whichever
+  // step asked for it.
   const waited =
-    marked || state === "success" || state === "pending" || state === "refused"
+    step === "signin" ||
+    marked ||
+    state === "success" ||
+    state === "pending" ||
+    state === "refused"
       ? null
-      : earlierClientSaid(intents, snapshot);
+      : earlierClientSaid(
+          [...Object.values(snapshot.intents), ...local],
+          snapshot,
+        );
   return {
     state,
     allowed: state === "success",
     cause: waited ?? cause,
+    waited,
     actionError:
       state === "success" && refusals.length > 0
         ? {
