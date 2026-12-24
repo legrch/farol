@@ -46,9 +46,8 @@ func never(context.Context, capability.HandoffTurn, *repo.Operation) (task.Recei
 }
 
 // learn reads what became of a lost answer. Running says that a message or a stop
-// stays unknown because its turn was just seen to run. Dispatch is the one the task
-// was at when the operation was sent.
-func (s *Service) learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation, dispatch string) (receipt task.Receipt, running bool, err error) {
+// stays unknown because its turn was just seen to run.
+func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation) (receipt task.Receipt, running bool, err error) {
 	unknown := task.Receipt{State: task.Uncertain}
 	i, at := op.Intent, op.Lineage
 	if i.Action == task.Message || i.Action == task.Cancel {
@@ -76,13 +75,8 @@ func (s *Service) learn(ctx context.Context, turn capability.HandoffTurn, bindin
 			// A turn is asked for only in a recorded thread.
 			return task.Receipt{State: task.Rejected, Code: notStarted}, false, nil
 		}
-		// The journal has no message, only the digest that one and the rest of the
-		// intent give.
-		sent := i
-		sent.Digest = ""
-		started, found := turn.NewTurn(ctx, binding, at, func(message string) bool {
-			return s.d.Fingerprint(sent, message, dispatch) == i.Digest
-		})
+		// An operation is sent once, so its ID names one message for good.
+		started, found := turn.NewTurn(ctx, binding, at, i.OperationID)
 		if !found {
 			return unknown, false, nil
 		}

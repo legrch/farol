@@ -58,10 +58,10 @@ type HandoffTurn interface {
 	// Observe reads one exact turn.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 	// NewTurn looks for the turn that a send without an answer started after
-	// known, which names no turn when its thread was new. Sent tells the message of
-	// that send. Not found says that nobody can tell, never that there is no turn:
-	// Codex may still run what it took.
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, sent func(message string) bool) (turnID string, found bool)
+	// known, which names no turn when its thread was new. MessageID is what that
+	// send named its message, its operation ID. Not found says that nobody can
+	// tell, never that there is no turn: Codex may still run what it took.
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool)
 }
 
 // HandoffBuild composes a turn. Over an effect client the service owns the

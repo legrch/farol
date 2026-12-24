@@ -29,14 +29,12 @@ type Dependencies struct {
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
 	Clock     clientport.Clock
-	// Fingerprint is the one the Task service stores its intents with.
-	Fingerprint clientport.Fingerprint
 }
 
 type Service struct{ d Dependencies }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Fingerprint == nil {
+	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil
@@ -118,7 +116,7 @@ func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, b
 	if before.Pending != "" {
 		running := false
 		settled, err := s.settle(ctx, grant, before, func(ctx context.Context, turn capability.HandoffTurn, op *repo.Operation) (receipt task.Receipt, err error) {
-			receipt, running, err = s.learn(ctx, turn, grant.Selection.Binding(), op, before.Task.DispatchID)
+			receipt, running, err = learn(ctx, turn, grant.Selection.Binding(), op)
 			return receipt, err
 		})
 		if err != nil {

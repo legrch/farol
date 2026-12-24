@@ -43,7 +43,7 @@ type codex struct {
 	mu         sync.Mutex
 	dispatched []task.Intent
 	turns      map[string]clientport.Observation
-	// order has the turns as they started, and messages what each opens with.
+	// order has the turns as they started, and messages the ID each opens with.
 	order    []string
 	messages map[string]string
 	// sinks take what a running turn reports after its dispatch has answered.
@@ -104,7 +104,7 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 	}
 	if i.Action == task.Create || i.Action == task.Continue {
 		at.TurnID = "turn-" + i.OperationID
-		c.starts(at, d.Message)
+		c.starts(at, i.OperationID)
 	}
 	if c.lost == "turn" {
 		return unknown, nil
@@ -116,8 +116,8 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 }
 
 // starts adds a running turn. The caller holds the lock.
-func (c *codex) starts(at task.Reference, message string) {
-	c.messages[at.TurnID] = message
+func (c *codex) starts(at task.Reference, messageID string) {
+	c.messages[at.TurnID] = messageID
 	c.turns[at.TurnID], c.order = clientport.Observation{Reference: at, Lifecycle: task.Running}, append(c.order, at.TurnID)
 }
 
@@ -163,7 +163,7 @@ func (c *codexClient) Observe(_ context.Context, binding task.Binding, at task.R
 }
 
 // NewTurn finds the one turn after the known one, if that opens with the message.
-func (c *codexClient) NewTurn(_ context.Context, binding task.Binding, known task.Reference, sent func(string) bool) (string, bool) {
+func (c *codexClient) NewTurn(_ context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || known.ThreadID == "" || c.down || c.closed.Load() {
@@ -176,7 +176,7 @@ func (c *codexClient) NewTurn(_ context.Context, binding task.Binding, known tas
 		}
 		passed = passed || id == known.TurnID
 	}
-	if len(found) != 1 || !sent(c.messages[found[0]]) {
+	if len(found) != 1 || c.messages[found[0]] != messageID {
 		return "", false
 	}
 	return found[0], true
@@ -265,8 +265,8 @@ type adapter struct {
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
 }
-func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, sent func(string) bool) (string, bool) {
-	return a.client.NewTurn(ctx, binding, known, sent)
+func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool) {
+	return a.client.NewTurn(ctx, binding, known, messageID)
 }
 func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Receipt, error) {
 	switch e.Action {
@@ -350,7 +350,7 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next, Fingerprint: intent.Fingerprint}); err != nil {
+	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(next.stop)

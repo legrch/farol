@@ -52,28 +52,29 @@ cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 An operation is claimed for one call at a time; a second call meanwhile gets
 `TASK_OPERATION_IN_PROGRESS`. A stored operation answers with its receipt, in
 this engine run or a later one, and is never sent again. The same ID with another
-project or message is `TASK_OPERATION_CONFLICT`. A journal that cannot be read answers
-`TASK_OUTCOME_UNKNOWN`.
+project or message is `TASK_OPERATION_CONFLICT`. A journal that cannot
+be read answers `TASK_OUTCOME_UNKNOWN`.
 
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. Only what is certain
 is stored:
 
-| Lost answer      | What is read                             | Outcome                          |
-| ---------------- | ---------------------------------------- | -------------------------------- |
-| create           | no thread was recorded                   | refused, `TASK_TURN_NOT_STARTED` |
-| create, continue | its recorded turn                        | known                            |
-| create, continue | exactly one newer turn, with its message | known                            |
-| create, continue | anything else                            | stays pending                    |
-| message, stop    | the acknowledgement was recorded         | known                            |
-| message, stop    | the turn runs                            | stays pending                    |
-| message          | the turn has ended                       | never known                      |
-| stop             | the turn was interrupted                 | known                            |
-| stop             | the turn ended otherwise                 | refused, `TASK_TURN_ENDED_FIRST` |
+| Lost answer      | What is read                        | Outcome                          |
+| ---------------- | ----------------------------------- | -------------------------------- |
+| create           | no thread was recorded              | refused, `TASK_TURN_NOT_STARTED` |
+| create, continue | its recorded turn                   | known                            |
+| create, continue | exactly one newer turn, with its ID | known                            |
+| create, continue | anything else                       | stays pending                    |
+| message, stop    | the acknowledgement was recorded    | known                            |
+| message, stop    | the turn runs                       | stays pending                    |
+| message          | the turn has ended                  | never known                      |
+| stop             | the turn was interrupted            | known                            |
+| stop             | the turn ended otherwise            | refused, `TASK_TURN_ENDED_FIRST` |
 
 A thread is recorded before a turn is asked for in it, so no thread means no
-turn. The journal keeps a digest instead of the message; a turn that gives the
-same digest is the one that was sent, and any other may be the owner's.
+turn. A send names its message with its operation ID, and Codex gives that ID
+back with the turn. A turn without it may be the owner's. A next continue has
+another operation ID, so no ID names two messages.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its

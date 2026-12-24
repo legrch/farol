@@ -71,8 +71,8 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 }
 
 // The answer to a turn/start was lost, so the thread is read for the turn. Only
-// one that carries the message is taken. That none is there yet is no answer: the
-// operation stays unknown, is never sent again and keeps the folder.
+// one that carries the ID of the send is taken. That none is there yet is no
+// answer: the operation stays unknown, is never sent again and keeps the folder.
 func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 	for _, action := range []task.Action{task.Create, task.Continue} {
 		for name, found := range map[string]bool{"turn": true, "thread": false, "a turn of the owner": false} {
@@ -105,7 +105,7 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				}
 				e.codex.lost = ""
 				if name == "a turn of the owner" {
-					e.codex.starts(task.Reference{ThreadID: "thread-" + id, TurnID: "another"}, "something else")
+					e.codex.starts(task.Reference{ThreadID: "thread-" + id, TurnID: "another"}, "")
 				}
 				if restarted {
 					e = e.restart()
