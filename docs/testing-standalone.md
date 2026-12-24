@@ -189,6 +189,9 @@ workflow or foreground OS focus.
   This requires two distinct sealed generations and the predecessor's own
   verifier/tooling; development mode is refused.
 
+The three special modes start no workload today: it needs the removed native
+Setup dialog, so each says `NOT_RUN` and exits with a failure.
+
 Special modes are mutually exclusive and exclude `--only=<selector[,selector…]>`.
 Selected reproduction reports `SELECTED`. `--skip-native-focus` leaves focus
 evidence blocked. `--built-in-display-only` and `--allow-primary-display` do not

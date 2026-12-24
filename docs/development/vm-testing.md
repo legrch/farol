@@ -10,12 +10,13 @@ This page is the testing contract for the guest macOS VM work: what the `task te
 task test
 ```
 
-Its leaves are `test:core`, `test:tooling`, `test:unit`, `test:integration`, `vm:test`, `test:witness-inputs`, `test:e2e`, `test:e2e:guided-setup`, `test:e2e:setup-config-error`, `test:e2e:chatgpt-startup-readiness`, `test:persistence-fault` and `test:soak`. Each leaf appears exactly once; the aggregate does not nest other aggregates, so no leaf is silently skipped or double-executed. A failing leaf stops the aggregate, and the leaves behind it are NOT RUN rather than silently skipped.
+Its leaves are `test:core`, `test:tooling`, `test:unit`, `test:integration`, `vm:test`, `test:witness-inputs`, `test:e2e`, `test:e2e:guided-setup`, `test:e2e:setup-config-error` and `test:e2e:chatgpt-startup-readiness`. Each leaf appears exactly once; the aggregate does not nest other aggregates, so no leaf is silently skipped or double-executed. A failing leaf stops the aggregate, and the leaves behind it are NOT RUN rather than silently skipped.
 
 Deliberately outside `task test`, and why:
 
 - `qa:*` journeys use real Dev services, real accounts, the tunnel and visual judgment; they are QA, not closed tests.
 - Package-candidate E2E variants (`test:e2e:guided-setup:package`, `test:e2e:setup-config-error:package`, `test:e2e:update:package`) require an exact packaged candidate and are package-acceptance work, not automatic closed-contour leaves.
+- `test:soak`, `test:persistence-fault` and `test:two-generation-state` start no workload and exit with a failure until their journey no longer needs the removed Setup dialog.
 - Parameterized witnesses (`test:e2e:owner-preview-isolation` with `--generation`, `test:two-generation-state` with `--predecessor-artifact`) need caller-supplied inputs that no aggregate can invent, so they stay explicit entrypoints.
 - Dev-byte journeys (`e2e:setup`, `test:e2e:dev`) exercise development bytes instead of packaged candidates; their evidence class differs from the packaged lanes in the aggregate.
 - Static gates and subsets (`test:fast`, `test:cloud`, `test:affected`, `test:inventory`, `output:check`, `scan:secrets`, coverage, format and lint) are separate: the first two are subsets of the leaves above, and the rest belong to `task ci`.

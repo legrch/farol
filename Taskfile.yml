@@ -23,8 +23,6 @@ tasks:
       - task: test:e2e:guided-setup
       - task: test:e2e:setup-config-error
       - task: test:e2e:chatgpt-startup-readiness
-      - task: test:persistence-fault
-      - task: test:soak
 
   test:affected:
     desc: Explain deterministic affected selection; PLAN_ONLY, never executes tests

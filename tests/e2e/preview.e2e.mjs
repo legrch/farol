@@ -137,7 +137,8 @@ if (
     "preview-special-setup-prerequisite",
     "This composite workload requires the removed native Setup dialog; no native workload was started.",
   );
-  process.exit(0);
+  // Asked for by name, a workload that tests nothing is a failure.
+  process.exit(1);
 }
 if (selection?.segments.length === 0) {
   reportRetiredJourney(

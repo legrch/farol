@@ -195,6 +195,12 @@ active behavior. It does not qualify Product Agent, native focus when skipped,
 an installed host, or a live provider. Earlier failed attempts remain failed
 historical receipts; changing the contract does not rewrite them.
 
+`task test:soak`, `task test:persistence-fault` and
+`task test:two-generation-state` test nothing today. Their workload needs the
+removed native Setup dialog, so each names that, starts no application and exits
+with a failure; `task test` does not call them. What follows is what each has to
+prove once its journey is rewritten.
+
 `task test:soak` is the separate hidden lifecycle/performance lane. It fixes the
 seed, performs five warm-up cycles, then fifty measured create/close cycles in batches
 of five ordinary task surfaces. Task-menu and Quick Switcher overlays alternate, and
