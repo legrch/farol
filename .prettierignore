@@ -37,3 +37,5 @@ tests/fixtures/connector-log-cases.json
 tests/fixtures/connector-log-reports.json
 # The support report as the desktop wrote it, byte for byte; Go compares it.
 modules/computer/domain/evidence/testdata/
+# The installer record as TypeScript writes it, byte for byte; Go reads it.
+modules/release/infra/native/install/testdata/installer-custody-record.json
