@@ -38,7 +38,6 @@ function scene() {
     route: {} as unknown,
     conversation: null as GoReadonlyConversation | null,
     pending: null as PendingChatGptReadonlyTask | null,
-    pendingAttachment: null as unknown,
     conversationFailure: null as ReturnType<typeof base.failure> | null,
     kept: null as "CHATGPT_TASK_REQUIRES_REVIEW" | null,
   };
@@ -54,7 +53,6 @@ function scene() {
       base.events.push(`conversation:${value === null ? "null" : "value"}`);
     },
     pendingChatGptReadonlyTask: () => state.pending,
-    pendingChatGptAttachmentTask: () => state.pendingAttachment as never,
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
@@ -108,19 +106,6 @@ describe("readonly slice", () => {
       "CHATGPT_TASK_IN_PROGRESS",
     );
     lane.release();
-  });
-
-  it("returns the conversation admission failure before a pending attachment preview", async () => {
-    const s = scene();
-    s.state.conversationFailure = s.failure("CHATGPT_CONVERSATION_REFUSED");
-    s.state.pendingAttachment = { operationId };
-    expect(failureOf(await s.handler.configureReadonly(prepare))).toBe(
-      "CHATGPT_CONVERSATION_REFUSED",
-    );
-    s.state.conversationFailure = null;
-    expect(failureOf(await s.handler.configureReadonly(prepare))).toBe(
-      "CHATGPT_TASK_PREVIEW_PENDING",
-    );
   });
 
   it("refuses an unqualified prepare and releases the chat lane", async () => {

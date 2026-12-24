@@ -115,7 +115,6 @@ async function fullCheck(
     currentSurfaceLayout: () => ({ pageVisible: true }),
     summaryFenceRecovery: () => ({ status: "reconciled", unresolved: 0 }),
     pendingChatGptReadonlyTask: () => null,
-    pendingChatGptAttachmentTask: () => null,
     directChatStart: () => null,
     goReadonlyConversation: () => null,
     deepTestAcknowledgements: new Map(),

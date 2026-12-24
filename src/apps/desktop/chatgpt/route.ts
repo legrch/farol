@@ -16,7 +16,6 @@ import {
   signInBannerRemovalScript,
   stampTurnScript,
   taskProbeScript,
-  toggleChatGptSidebarScript,
   verifyChatGptAppScript,
 } from "./scripts";
 import { randomUUID } from "node:crypto";
@@ -887,26 +886,6 @@ export class ChatGptRoute {
       );
     } catch {
       // Observers cannot change admission, cleanup, or public error behavior.
-    }
-  }
-
-  async toggleSidebar(): Promise<boolean> {
-    const candidate = this.routeWindow;
-    if (
-      !candidate ||
-      candidate.isDestroyed() ||
-      !isChatGptPage(candidate.webContents.getURL(), this.options.homeUrl)
-    )
-      return false;
-    try {
-      return (
-        (await candidate.webContents.executeJavaScript(
-          toggleChatGptSidebarScript,
-          true,
-        )) === true
-      );
-    } catch {
-      return false;
     }
   }
 

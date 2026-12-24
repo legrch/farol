@@ -120,7 +120,6 @@ export function admissionFixture<T extends object>(
   const admission = openAdmission({
     chatGptReadonlyTask: () => Boolean(state.pendingChatGptReadonlyTask),
     directChatStart: () => Boolean(state.directChatStart),
-    chatGptAttachmentTask: () => Boolean(state.pendingChatGptAttachmentTask),
     workspaceEdit: () => Boolean(state.pendingWorkspaceEdit),
     codexAgent: () =>
       (state.codexAgentOperationActive as (() => boolean) | undefined)?.() ??

@@ -25,7 +25,9 @@ export type {
   CodexTaskSourceRecord,
 } from "./codex.ts";
 export {
+  ConnectorRuntimeKeySchema,
   ConnectorSetupReceiptSchema,
+  ConnectorTunnelIdSchema,
   SecureMcpAppSelectionSchema,
   SecureMcpConnectorSchema,
   SeparateAppVerificationScopeSchema,

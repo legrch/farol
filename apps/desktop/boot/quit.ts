@@ -50,8 +50,6 @@ export function armQuit(
     connectorStatusTimer: connectorHost.connectorStatusTimer,
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
-    takeAttachmentTask: cells.chatTask.attachmentTask.take,
-    preparedTasks: done.preparedTasks,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,

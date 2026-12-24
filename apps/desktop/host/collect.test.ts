@@ -10,8 +10,6 @@ import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { createRouteTurns } from "../task/turns";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
-const drop = vi.fn();
-
 // Quit's collection over recording owners: which closers come out, in what
 // order, and that each one-shot slot is taken when the step runs.
 
@@ -19,19 +17,12 @@ function closeable(log: string[], name: string) {
   return { close: () => Promise.resolve(void log.push(name)) };
 }
 
-// The desktop's side of the prepared task over a scripted Go, joined by the
-// same cleanups as Quit's closer.
-function dropping(go: ReturnType<typeof preparedBridge>) {
+// The removal of an earlier run's copies asked of Go before Quit, tracked by the
+// cleanups that Quit's closer joins.
+function removing(go: ReturnType<typeof preparedBridge>) {
   const stagingCleanups = createCleanups();
-  return {
-    stagingCleanups,
-    preparedTasks: createPreparedTasks(
-      () => go,
-      createOperationLedger(() => null),
-      stagingCleanups,
-    ),
-    takeAttachmentTask: () => ({ operationId: "op-1" }),
-  };
+  void createPreparedTasks(() => go, stagingCleanups).recover();
+  return { stagingCleanups };
 }
 
 type Stopped = Readonly<{ status: string; code?: string }>;
@@ -53,8 +44,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     startupConfirmed: () => true,
     stagingCleanups: createCleanups(),
     installedUpdates: closeable(log, "installed-updater"),
-    preparedTasks: { drop },
-    takeAttachmentTask: () => null,
     takeAgentCheck: () => null,
     takeProductAgent: () => null,
     takePersistedProductAgentExpiry: () => null,
@@ -92,17 +81,14 @@ describe("quitCollect", () => {
     ]);
     await expect(closers[1]!.close()).resolves.toBeUndefined();
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
-    expect(drop).not.toHaveBeenCalled();
   });
 
-  it("discards a staged attachment and names closers in the original order", () => {
-    drop.mockClear();
+  it("names closers in the original order", () => {
     const log: string[] = [];
     const timer = setTimeout(() => undefined, 60_000);
     const expiry = setTimeout(() => undefined, 60_000);
     const closers = quitCollect(
       ports(log, {
-        takeAttachmentTask: () => ({ operationId: "op-1" }),
         takeAgentCheck: () => ({
           host: { dispose: () => void log.push("agent-host") },
           client: closeable(log, "agent-client"),
@@ -121,7 +107,6 @@ describe("quitCollect", () => {
         takeRelay: () => closeable(log, "relay-close"),
       }),
     )({ deadlineAt: 5_000 });
-    expect(drop).toHaveBeenCalledExactlyOnceWith("op-1");
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
@@ -148,12 +133,13 @@ describe("quitCollect", () => {
     "keeps a removal that %s as its own unconfirmed closer",
     async (outcome) => {
       const go = preparedBridge();
-      if (outcome === "rejects") go.cancel.mockRejectedValue(new Error("lost"));
-      else go.cancel.mockResolvedValue(done({ removed: false }));
+      if (outcome === "rejects")
+        go.recover.mockRejectedValue(new Error("lost"));
+      else go.recover.mockResolvedValue({ status: "refused", code: "X" });
       const log: string[] = [];
       const closers = quitCollect(
         ports(log, {
-          ...dropping(go),
+          ...removing(go),
           takeRouteB: () => closeable(log, "route-b"),
         }),
       )({ deadlineAt: 5_000 });
@@ -172,7 +158,7 @@ describe("quitCollect", () => {
         "fulfilled",
         "fulfilled",
       ]);
-      expect(go.cancel).toHaveBeenCalledExactlyOnceWith("op-1", true);
+      expect(go.recover).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -211,12 +197,10 @@ describe("quitCollect", () => {
   it("leaves the attachment closer open until the removal finishes", async () => {
     let finish!: () => void;
     const go = preparedBridge();
-    go.cancel.mockReturnValue(
-      new Promise(
-        (resolve) => (finish = () => resolve(done({ removed: true }))),
-      ),
+    go.recover.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(done({})))),
     );
-    const closers = quitCollect(ports([], dropping(go)))({
+    const closers = quitCollect(ports([], removing(go)))({
       deadlineAt: 5_000,
     });
     let closed = false;
@@ -233,16 +217,14 @@ describe("quitCollect", () => {
   it("closes the core only after Go answered the removal", async () => {
     let finish!: () => void;
     const go = preparedBridge();
-    go.cancel.mockReturnValue(
-      new Promise(
-        (resolve) => (finish = () => resolve(done({ removed: true }))),
-      ),
+    go.recover.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(done({})))),
     );
     const close = vi.fn(async () => undefined);
     const connection = { stop: async () => ({ status: "done" }) };
     const closers = quitCollect(
       ports([], {
-        ...dropping(go),
+        ...removing(go),
         desktopGoCore: () => ({ connection, close }) as never,
       }),
     )({ deadlineAt: 5_000 });

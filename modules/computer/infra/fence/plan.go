@@ -260,6 +260,7 @@ type report struct {
 	Code   *int   `json:",omitempty"`
 	Signal int    `json:",omitempty"`
 	Clean  bool   `json:",omitempty"`
+	Left   bool   `json:",omitempty"`
 }
 
 const (

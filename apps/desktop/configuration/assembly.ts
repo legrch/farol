@@ -70,7 +70,6 @@ type PortsOf<Factory extends (ports: never) => unknown> =
   Parameters<Factory>[0];
 
 type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
-type Computer = PortsOf<typeof createConfigurationComputer>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
 type Deep = PortsOf<typeof createConfigurationDeep>;
 type Host = PortsOf<typeof createConfigurationHost>;
@@ -89,30 +88,20 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "setDirectChatStart"
       | "setGoReadonlyConversation"
       | "setPendingChatGptReadonlyTask"
-      | "setPendingChatGptAttachmentTask"
       | "chatGptSignInBlocked"
       | "readonlyAccountConfirmations"
       | "applyLayout"
       | "chatGptConversationContinuity"
       | "retainChatGptConversation"
       | "chatGptJournalObservation"
-      | "chatGptAppPreSubmitObservation"
-      | "chatGptAttachmentTaskPreview"
       | "chatGptReadonlyTaskPreview"
       | "discardPreparedReadonlyTask"
       | "readonlyAccountCurrent"
-      | "selectedChatGptAttachmentPaths"
       | "operationLedger"
       | "preparedTasks"
       | "retainedConversation"
     > &
-    Pick<
-      Computer,
-      | "verifiedProductWorkspace"
-      | "compiledGoCore"
-      | "verificationWorkspaceAction"
-      | "workspaceCommandFailure"
-    > &
+    Pick<Host, "compiledGoCore"> &
     Pick<
       FolderCommandPorts,
       | "selectedWorkspace"
@@ -147,10 +136,7 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Connector,
-      | "selectedTunnelClientExecutable"
-      | "e2eTunnelClientExecutable"
-      | "verifyTunnelClientExecutable"
-      | "directory"
+      "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable" | "directory"
     > &
     Pick<
       Model,
@@ -197,9 +183,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       >;
       pendingChatGptReadonlyTask: () => ReturnType<
         Chatgpt["pendingChatGptReadonlyTask"]
-      >;
-      pendingChatGptAttachmentTask: () => ReturnType<
-        Chatgpt["pendingChatGptAttachmentTask"]
       >;
       selectedTaskId: () => string;
       browserHomeSurfaceOpen: () => boolean;
@@ -289,10 +272,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationFailure,
       folders: folderCommands(),
       authority: ports.authorityCommands,
-      verifiedProductWorkspace: ports.verifiedProductWorkspace,
-      compiledGoCore: ports.compiledGoCore,
-      verificationWorkspaceAction: ports.verificationWorkspaceAction,
-      workspaceCommandFailure: ports.workspaceCommandFailure,
     }));
   }
   let configurationComputerCache: ReturnType<
@@ -310,7 +289,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       buildIdentity,
       desktopAdmission,
       configurationFailure,
-      selectedTunnelClientExecutable: ports.selectedTunnelClientExecutable,
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
@@ -455,7 +433,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recoverableDeepTests: recovery.deepTests.get,
       setRecoverableDeepTests: recovery.deepTests.set,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
-      pendingChatGptAttachmentTask: ports.pendingChatGptAttachmentTask,
       recoverableChatGptTask: recovery.task.get,
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
@@ -492,8 +469,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       setGoReadonlyConversation: ports.setGoReadonlyConversation,
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       setPendingChatGptReadonlyTask: ports.setPendingChatGptReadonlyTask,
-      pendingChatGptAttachmentTask: ports.pendingChatGptAttachmentTask,
-      setPendingChatGptAttachmentTask: ports.setPendingChatGptAttachmentTask,
       recoverableChatGptTask: recovery.task.get,
       setRecoverableChatGptTask: recovery.task.set,
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
@@ -527,12 +502,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         ports.chatGptConversationAdmissionFailure,
       retainChatGptConversation: ports.retainChatGptConversation,
       chatGptJournalObservation: ports.chatGptJournalObservation,
-      chatGptAppPreSubmitObservation: ports.chatGptAppPreSubmitObservation,
-      chatGptAttachmentTaskPreview: ports.chatGptAttachmentTaskPreview,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,
-      selectedChatGptAttachmentPaths: ports.selectedChatGptAttachmentPaths,
       selectedWorkspaceFile: ports.selectedWorkspaceFile,
       workspaceReadFailure: ports.workspaceReadFailure,
       captureChatStartupProfile,

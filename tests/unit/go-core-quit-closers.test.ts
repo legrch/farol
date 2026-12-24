@@ -292,7 +292,6 @@ describe("actual desktop Quit collection", () => {
       goCoreQuitClosers,
       desktopGoCore: core,
       installedUpdates: { close: async () => {} },
-      pendingChatGptAttachmentTask: null,
       activeCodexAgentCheck: null,
       activeProductAgentSession: null,
       persistedProductAgentExpiry: null,

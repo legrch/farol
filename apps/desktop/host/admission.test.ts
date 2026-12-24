@@ -6,7 +6,6 @@ function fixture() {
   const flags = {
     chatGptReadonlyTask: false,
     directChatStart: false,
-    chatGptAttachmentTask: false,
     workspaceEdit: false,
     codexAgent: false,
     hostCheck: false,
@@ -141,7 +140,6 @@ describe("DesktopAdmission", () => {
   it.each([
     "chatGptReadonlyTask",
     "directChatStart",
-    "chatGptAttachmentTask",
     "workspaceEdit",
     "codexAgent",
     "hostCheck",

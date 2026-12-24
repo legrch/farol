@@ -238,11 +238,6 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.pendingReadonly = { pending: true }),
       ],
       [
-        "pending attachment task",
-        inProgress,
-        (f) => void (f.state.pendingAttachment = { pending: true }),
-      ],
-      [
         "a direct chat starting",
         inProgress,
         (f) => void (f.state.directStart = { starting: true }),

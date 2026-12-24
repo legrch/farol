@@ -94,6 +94,9 @@ func ProcessResult(execution domain.Execution, in wire.ComputerConnectorProcessR
 		supervisor := string(out.Supervisor)
 		result.SupervisorState = &supervisor
 	}
+	if out.EndedLeftRunning {
+		result.EndedLeftRunning = &out.EndedLeftRunning
+	}
 	if out.Supervisor == processct.SupervisorExited && (out.RootState != processct.RootExited || !out.RootWaited || !out.OutputDrained) {
 		return invalid()
 	}

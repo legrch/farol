@@ -11,10 +11,7 @@ import type {
 type BrowserCommand = Extract<
   ChatgptConfigurationCommand,
   {
-    kind:
-      | "chatgpt.present-browser"
-      | "chatgpt.open-browser"
-      | "chatgpt.toggle-sidebar";
+    kind: "chatgpt.present-browser" | "chatgpt.open-browser";
   }
 >;
 
@@ -24,10 +21,8 @@ export type BrowserPorts = Pick<
   | "chatGptRoute"
   | "chatGptSignInOpenGeneration"
   | "selectedTaskId"
-  | "browserHomeSurfaceOpen"
   | "setBrowserHomeSurfaceOpen"
   | "desktopAdmission"
-  | "liveTaskRoutes"
   | "configurationFailure"
   | "embeddedBrowserEnabled"
   | "applyLayout"
@@ -40,10 +35,8 @@ export function createChatgptBrowser(ports: BrowserPorts) {
     chatGptRoute,
     chatGptSignInOpenGeneration,
     selectedTaskId,
-    browserHomeSurfaceOpen,
     setBrowserHomeSurfaceOpen,
     desktopAdmission,
-    liveTaskRoutes,
     configurationFailure,
     embeddedBrowserEnabled,
     applyLayout,
@@ -113,22 +106,6 @@ export function createChatgptBrowser(ports: BrowserPorts) {
         }
         if (opened.status !== "opened") {
           applyLayout();
-          return configurationFailure("CHATGPT_PAGE_UNREACHABLE");
-        }
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: configuration()!.snapshot(),
-        });
-      }
-      case "chatgpt.toggle-sidebar": {
-        const visibleRoute =
-          browserHomeSurfaceOpen() && selectedTaskId() === ""
-            ? chatGptRoute()
-            : liveTaskRoutes.get(selectedTaskId());
-        if (!embeddedBrowserEnabled() || !visibleRoute) {
-          return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
-        }
-        if (!(await visibleRoute.toggleSidebar())) {
           return configurationFailure("CHATGPT_PAGE_UNREACHABLE");
         }
         return ProductConfigurationResultSchema.parse({

@@ -25,7 +25,6 @@ const modelCommands = new Set<Kind>([
 const browserCommands = new Set<Kind>([
   "chatgpt.open-browser",
   "chatgpt.present-browser",
-  "chatgpt.toggle-sidebar",
 ]);
 
 /** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
@@ -56,8 +55,6 @@ const shownBySettings = new Set<Kind>([
   "host.remove-codex",
   "host.configure-codex-tasks",
   "host.clear-codex-tasks",
-  "connector.select-client",
-  "connector.select-discovered-client",
   "connector.select-chatgpt-app",
   "setup.progress",
 ]);

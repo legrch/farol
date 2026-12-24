@@ -207,14 +207,12 @@ const table = [
   ["connector.stop", "Setup"],
   ["connector.repair", "Setup"],
   ["connector.discover-client", "Setup"],
-  ["connector.select-discovered-client", "Setup"],
   ["computer.add-workspace", "You"],
   ["computer.remove-workspace", "You"],
   ["computer.update-access", "You"],
   ["computer.list-workspace", "You"],
   ["computer.search-workspace", "You"],
   ["computer.apply-workspace-edit", "You"],
-  ["computer.run-git-status", "You"],
   ["support.export", "You"],
   ["host.run-route-b-check", "Codex"],
   ["model.apply", "Codex"],
@@ -568,10 +566,6 @@ it("extracts target-only metadata from a sealed workspace receipt", () => {
     workspace: "w",
     relativePath: "README.md",
   });
-  expect(
-    configurationOperation({ kind: "computer.run-git-head", workspaceId: "w" })
-      .target,
-  ).toEqual({ workspace: "w", command: "git", relativePath: "." });
 });
 
 const metadata = {

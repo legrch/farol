@@ -243,6 +243,10 @@
     {
       "why": "Answers of the process service, declared with its types and written into no record.",
       "gone": ["already_terminal", "existing", "requested"]
+    },
+    {
+      "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
+      "added": ["EndedLeftRunning"]
     }
   ],
   "computer-access": [

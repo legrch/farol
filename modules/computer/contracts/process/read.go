@@ -22,6 +22,7 @@ type ReadResponse struct {
 	StdoutBase64, StderrBase64                                                   string
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
 	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost  bool
+	EndedLeftRunning                                                             bool
 }
 
 func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
@@ -57,5 +58,6 @@ func observed(out *processsvc.OutputResult) *ReadResponse {
 		ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: Cleanup(o.GroupCleanup), DescendantCleanup: Cleanup(o.DescendantCleanup),
 		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr),
 		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
+		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost,
+		EndedLeftRunning: o.EndedLeftRunning}
 }

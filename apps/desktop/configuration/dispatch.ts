@@ -199,13 +199,9 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "chatgpt.observe-sign-in":
       case "chatgpt.present-browser":
       case "chatgpt.open-browser":
-      case "chatgpt.toggle-sidebar":
       case "chatgpt.verify":
       case "chatgpt.sign-in-return":
       case "chatgpt.verification-return":
-      case "chatgpt.prepare-attachment-task":
-      case "chatgpt.submit-attachment-task":
-      case "chatgpt.cancel-attachment-task":
       case "chatgpt.prepare-readonly-task":
       case "chatgpt.inspect-readonly-account":
       case "chatgpt.approve-readonly-account":
@@ -217,11 +213,8 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "general.update":
       case "setup.progress":
         return configurationSupport().configureAdmittedSupport(command);
-      case "connector.select-client":
       case "connector.discover-client":
-      case "connector.select-discovered-client":
       case "connector.save-and-connect":
-      case "connector.configure":
       case "connector.select-chatgpt-app":
       case "connector.start":
       case "connector.repair":
