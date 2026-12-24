@@ -194,6 +194,7 @@ func (o *nativeSettledObservation) read(f settledFile) ([]byte, error) {
 	after, statErr := descriptor.Stat(int(f.file.Fd()))
 	var named unix.Stat_t
 	nameErr := unix.Fstatat(o.d.dir, f.key, &named, unix.AT_SYMLINK_NOFOLLOW)
+	progress.Add(o.ctx, 1)
 	if readErr != nil || statErr != nil || nameErr != nil || len(raw) != int(before.Size) || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) || o.check() != nil {
 		return nil, unavailable()
 	}

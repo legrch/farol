@@ -58,10 +58,21 @@ func signalled(exit error) bool {
 // givenUp starts an engine and ends it while the call at waits.
 func (d *disk) givenUp(t *testing.T, fx *fixture, at step) {
 	t.Helper()
+	asked := make(chan struct{})
 	d.arm(&at, failure{name: "SIGTERM", then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGTERM)
+		close(asked)
 	}})
-	fx.launch(t).departs(t, d, at)
+	e := fx.launch(t)
+	// The way to the call takes what a start takes; departs bounds the leaving.
+	select {
+	case <-asked:
+	case <-e.exited:
+	case <-time.After(answerBound):
+		came, _ := d.disarm()
+		t.Fatal(at, ": the start did not come to it in time; its calls: ", came)
+	}
+	e.departs(t, d, at)
 	if _, reached := d.disarm(); !reached {
 		t.Fatal(at, ": the start did not come to it")
 	}
@@ -138,7 +149,7 @@ func TestAFirstStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
 func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
 	t.Parallel()
 	fx, d, _ := served(t)
-	d.slow = 100 * time.Millisecond
+	d.slow.Store(int64(100 * time.Millisecond))
 	for _, after := range []time.Duration{200 * time.Millisecond, 2 * time.Second, 6 * time.Second} {
 		d.arm(nil, failure{})
 		e := fx.launch(t)
@@ -148,7 +159,7 @@ func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
 		e.departs(t, d, after)
 		t.Logf("asked %s into the start, the engine left %s later", after, time.Since(asked))
 	}
-	d.slow = 0
+	d.slow.Store(0)
 	fx.start(t).ok("computer.launch.observe", struct{}{}, "")
 }
 

@@ -253,22 +253,35 @@ func journaled(file string) bool {
 // the store then serves.
 func TestAStartOverASlowVolumeSaysThatItReads(t *testing.T) {
 	t.Parallel()
-	const records, each = 3400, 40 * time.Millisecond
-	fx := journal(t, records)
-	fx.wrap = (&volume{each: each}).wrap
-	said := fx.hears()
-	e := fx.launch(t)
-	id := e.start("core.handshake", greeting(), "")
-	w := e.waits(t, id, said)
-	if !w.answered {
-		t.Fatalf("given up after %s, %s without news: %s", w.took, w.longest, said)
+	for _, c := range []struct {
+		name    string
+		records int
+		each    time.Duration
+	}{
+		{"a large journal", 3400, 40 * time.Millisecond},
+		// The staging baseline reads only a journal this small, one record after
+		// another.
+		{"a small journal on a slower one", 100, 200 * time.Millisecond},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fx := journal(t, c.records)
+			fx.wrap = (&volume{each: c.each}).wrap
+			said := fx.hears()
+			e := fx.launch(t)
+			id := e.start("core.handshake", greeting(), "")
+			w := e.waits(t, id, said)
+			if !w.answered {
+				t.Fatalf("given up after %s, %s without news: %s", w.took, w.longest, said)
+			}
+			t.Logf("answered after %s; the count grew %d times, at most %s apart", w.took, w.said, w.longest)
+			if w.took < startBound || w.said < 5 || w.longest > startBound/2 {
+				t.Fatalf("not a long read that kept saying so: %+v", w)
+			}
+			e.greeted(t, e.outcome(id))
+			e.ok("computer.launch.observe", struct{}{}, "")
+		})
 	}
-	t.Logf("answered after %s; the count grew %d times, at most %s apart", w.took, w.said, w.longest)
-	if w.took < startBound || w.said < 5 || w.longest > startBound/2 {
-		t.Fatalf("not a long read that kept saying so: %+v", w)
-	}
-	e.greeted(t, e.outcome(id))
-	e.ok("computer.launch.observe", struct{}{}, "")
 }
 
 // A read that stops is not waited for longer than a silent start.

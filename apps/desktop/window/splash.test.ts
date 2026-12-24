@@ -55,7 +55,7 @@ it("shows the reading sentence once, only for a start that reads long", () => {
   now.mockReturnValue(100 + READING_SAID_AFTER_MS);
   splash.reading();
   splash.reading();
-  expect(styles).toEqual([".reading{visibility:visible}"]);
+  expect(styles).toEqual([".reading{visibility:visible !important}"]);
   splash.close();
   const closed = openStartupSplash(options);
   closed.close();

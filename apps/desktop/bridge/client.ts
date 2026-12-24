@@ -316,7 +316,12 @@ export class Client {
       },
     ];
   }
-  async handshake(expected: Handshake, timeoutMs: number): Promise<Identity> {
+  // movedMs is the time an engine gets again each time its start says it reads.
+  async handshake(
+    expected: Handshake,
+    timeoutMs: number,
+    movedMs = timeoutMs,
+  ): Promise<Identity> {
     if (this.context || this.identity || this.connecting)
       throw new BridgeError("refused", "already_connected");
     if (!validate("Handshake", expected))
@@ -329,7 +334,7 @@ export class Client {
         hello as unknown as Json,
         randomUUID(),
         timeoutMs,
-        { handshake: hello },
+        { handshake: hello, movedMs },
       );
       if (this.stopped || !this.identity)
         throw new BridgeError("unknown", "backend_unavailable");
@@ -474,12 +479,14 @@ export class Client {
     {
       operationId,
       handshake,
+      movedMs,
       deadlineAtMillis,
       late,
       kind = "plain",
     }: Readonly<{
       operationId?: string;
       handshake?: Handshake;
+      movedMs?: number;
       deadlineAtMillis?: number;
       late?: (outcome: Outcome) => void;
       kind?: CallKind;
@@ -637,13 +644,15 @@ export class Client {
       };
       const timer = setTimeout(() => {
         // Reciprocal command polls retain their one-IO-turn empty-poll grace.
-        // So does the question: a stall of this process is no silent engine.
+        // So do the question and the handshake: a stall of this process is no
+        // silent engine.
         // Pure diagnostics expire independently, with bounded late-reply
         // correlation; they cannot poison unrelated work merely for lateness.
         if (
           readLane === "browser" ||
           readLane === "settings" ||
-          kind === "question"
+          kind === "question" ||
+          handshake
         ) {
           const pending = this.pending.get(wireId);
           if (pending) pending.timeoutCheck = setImmediate(expire);
@@ -708,7 +717,7 @@ export class Client {
           clearImmediate(pending.timeoutCheck);
           pending.timer = setTimeout(() => {
             pending.timeoutCheck = setImmediate(expire);
-          }, remainingMs);
+          }, movedMs);
           this.onStartReading?.();
         };
       try {
@@ -1170,7 +1179,10 @@ export async function spawnCore(
       if (!stream || !("end" in stream) || typeof stream.end !== "function")
         throw new BridgeError("unavailable", "shell_metadata_pipe_unavailable");
       metadataPipe = stream as Writable;
-      await writeShellMetadata(metadataPipe, shellMetadata, timeoutMs);
+      await unlessAbandoned(
+        writeShellMetadata(metadataPipe, shellMetadata, timeoutMs),
+        native?.abandon,
+      );
     }
     const handshakeBudget = shellMetadata
       ? startupDeadline - performance.now()
@@ -1181,14 +1193,21 @@ export async function spawnCore(
       client.handshake(
         { protocolMajor, protocolMinor, buildId, profileId },
         handshakeBudget,
+        timeoutMs,
       ),
       native?.abandon,
     );
     return client;
   } catch (error) {
     metadataPipe?.destroy();
-    if (native?.abandon?.aborted)
-      throw new StartAbandoned(await client.abandon().catch(() => false));
+    if (native?.abandon?.aborted) {
+      // A cleanup that is not confirmed is thrown as such, and an engine that
+      // had failed and did not end cleanly keeps the reason of its failure.
+      const clean = await client.abandon();
+      if (clean || error instanceof StartAbandoned)
+        throw new StartAbandoned(clean);
+      throw error;
+    }
     await client.close();
     throw error;
   }
