@@ -133,14 +133,16 @@ describe("the entry point of the core gate", () => {
       write(
         file,
         fsModule +
-          'fs.appendFileSync(process.env.LOG, JSON.stringify(["node", ...process.argv.slice(1)]) + "\\n");\n',
+          'fs.appendFileSync(process.env.LOG, JSON.stringify(["node", ...process.argv.slice(1)]) + "\\n");\n' +
+          "if (process.env.RED && process.argv.join(' ').includes(process.env.RED)) process.exit(1);\n",
       );
     }
   }, TIMEOUT);
   afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-  // What one run of the entry point executed, `go list` aside.
-  const run = (args) => {
+  // What one run of the entry point executed, `go list` aside. `red` is a
+  // pattern: every tool whose command line holds it fails.
+  const run = (args, red = "") => {
     const log = path.join(directory, "log");
     fs.rmSync(log, { force: true });
     write("packages", packages.join("\n") + "\n");
@@ -151,6 +153,7 @@ if [ "$1" = list ]; then cat "${directory}/packages"; exit; fi
 printf '["go","%s"' "$PWD" >> "$LOG"
 for arg in "$@"; do printf ',"%s"' "$arg" >> "$LOG"; done
 printf ']\\n' >> "$LOG"
+case "go $*" in *"$RED"*) [ -z "$RED" ] || exit 1;; esac
 `,
       0o755,
     );
@@ -160,7 +163,7 @@ printf ']\\n' >> "$LOG"
       {
         cwd: directory,
         encoding: "utf8",
-        env: { PATH: `${directory}/bin:/usr/bin:/bin`, LOG: log },
+        env: { PATH: `${directory}/bin:/usr/bin:/bin`, LOG: log, RED: red },
       },
     );
     return {
@@ -232,6 +235,33 @@ printf ']\\n' >> "$LOG"
       expect(sorted(others)).toEqual(
         sorted(all.commands.filter((command) => !isRootRace(command))),
       );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "runs every step of a part after a red one, and then fails",
+    () => {
+      const green = run(["--part=rest"]);
+      expect(green.status, green.output).toBe(0);
+      // The first step and the root race run are red.
+      for (const [red, id] of [
+        ["generate-desktop-wire", "generated-wire"],
+        ["go test -p=2 -race", "root-go-race"],
+      ]) {
+        const one = run(["--part=rest"], red);
+        expect(one.status, one.output).not.toBe(0);
+        expect(one.commands).toHaveLength(green.commands.length);
+        expect(one.output).toContain(`core-step ${id} FAIL `);
+        expect(one.output).toMatch(
+          new RegExp(`^core-steps failed: .*${id}`, "mu"),
+        );
+        expect(one.output).not.toContain("completion");
+      }
+      // The whole gate still stops at its first red step.
+      const all = run([], "generate-desktop-wire");
+      expect(all.status, all.output).not.toBe(0);
+      expect(all.commands).toHaveLength(1);
     },
     TIMEOUT,
   );

@@ -106,6 +106,10 @@ needs. `portable_core` is skipped only for a docs-only change; a part that
 failed, was cancelled, was skipped or did not run fails it. To rebalance, move a
 directory between the parts in that one file.
 
+A part runs every step, a red one included, so that one run shows every red step.
+It then fails, names them in a line `core-steps failed:` and prints no completion
+line. `task test:core` without a part stops at its first red step.
+
 ### Downloads in the cache
 
 The setup action restores the npm, Go module and Electron downloads in every
@@ -118,6 +122,11 @@ only while `main` holds the entry. Nothing runs on a push to `main`, so the dail
 and its build, when `main` changed, for macOS. After a change of `go.sum` or
 `package-lock.json`, runs download again until that next daily run. Build
 outputs are never cached.
+
+The setup action builds `task` and `gitleaks` from their pinned versions, about
+half a minute of every job. The input `gate-tools: "false"` leaves both out. It is
+for a development workflow written by hand whose jobs run neither: no job in this
+repository passes it, so every job here builds both.
 
 ### Go on the Mac
 
@@ -248,6 +257,15 @@ scope `core` runs all three parts. `linux-dev electron` is described below, and
 the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.
+
+A focused Vitest run on Linux goes through
+`node tooling/focus-vitest.mjs <vitest filters and flags>`. It leaves out the
+files and cases that the portable scope leaves out, from the same list
+(`tooling/cloud-test-prerequisites.mjs`), prints each with its reason, and runs
+the window's files with their own configuration. Put the filters before the
+flags: a word after a flag that does not always take a value is refused, unless it
+is written `--flag=value`. A selection of which no case runs on Linux fails with
+`FOCUS_VITEST_NOTHING_TO_RUN_ON_LINUX`. It selects nothing for any required job.
 
 This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace

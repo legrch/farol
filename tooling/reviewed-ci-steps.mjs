@@ -225,6 +225,10 @@ export const SETUP_CI = {
       description: "Install the pinned Linux x64 Electron runtime",
       default: "false",
     },
+    "gate-tools": {
+      description: "Build task and gitleaks, which the gate jobs run",
+      default: "true",
+    },
   },
   using: "composite",
   steps: [
@@ -289,7 +293,8 @@ export const SETUP_CI = {
     {
       name: "Install gate tools and resolve Go inputs",
       shell: "bash",
-      run: 'go install github.com/go-task/task/v3/cmd/task@v3.44.1\ngo install github.com/zricethezav/gitleaks/v8@v8.28.0\necho "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\ngo mod download\n(cd resources/native/go && go mod download)\n',
+      env: { GATE_TOOLS: "${{ inputs.gate-tools }}" },
+      run: 'if [ "$GATE_TOOLS" != false ]; then\n  go install github.com/go-task/task/v3/cmd/task@v3.44.1\n  go install github.com/zricethezav/gitleaks/v8@v8.28.0\n  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\nfi\ngo mod download\n(cd resources/native/go && go mod download)\n',
     },
     {
       name: "Save the npm downloads for main",
