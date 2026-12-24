@@ -236,16 +236,14 @@ it("expires a throwing status producer to an explicit unavailable projection", (
 });
 
 it.each([
-  ["recent_transport", true, "filled"],
-  ["recent_transport", false, "hollow"],
+  ["calm", true, "filled"],
+  ["calm", false, "hollow"],
   ["checking", true, "hollow"],
-  ["reconnecting", true, "hollow"],
-  ["unavailable", true, "attention"],
-  ["unobserved", true, "attention"],
-  ["action_required", true, "attention"],
-  ["stopped", true, "attention"],
-] as const)("maps %s with attachment %s to %s", (state, attached, expected) => {
-  expect(menuBarIconState(state, attached)).toBe(expected);
+  ["checking", false, "hollow"],
+  ["attention", true, "attention"],
+  ["attention", false, "attention"],
+] as const)("maps %s with attachment %s to %s", (tone, attached, expected) => {
+  expect(menuBarIconState(tone, attached)).toBe(expected);
 });
 
 it("changes only the template image during passive status refresh", () => {
