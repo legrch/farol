@@ -138,7 +138,8 @@ export function actionFeedback(result: Intent): string {
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
-  if (result.code === "SETTINGS_NOT_SAVED") return NOT_SAVED;
+  const unsaved = NOT_SAVED[result.code ?? ""];
+  if (unsaved) return unsaved;
   if (result.code === "SETTINGS_WRITE_FAILED")
     return shownByRead(result)
       ? "Farol could not confirm that this change was saved. Refresh status to see what is saved."

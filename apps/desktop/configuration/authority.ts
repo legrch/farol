@@ -50,11 +50,17 @@ const codes = ProductConfigurationResultSchema.options[1].shape.error;
  * that is done under a code recorded what the code says.
  */
 export function authorityFailure(
-  reply: Pick<AuthorityReply, "status" | "code">,
+  reply: Pick<AuthorityReply, "status" | "code" | "answer">,
 ): Refused {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status !== "unknown")
-    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
+  if (reply.status !== "unknown") {
+    const refused = notSaved(known ?? "SETTINGS_UNAVAILABLE");
+    // What the change stopped stays stopped, and the window has to say so.
+    return refused === "SETTINGS_NOT_SAVED" &&
+      (reply.answer?.stopped || reply.answer?.recorded)
+      ? "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
+      : refused;
+  }
   return unrecordedEffect(
     known ?? "SETTINGS_WRITE_FAILED",
     "SETTINGS_WRITE_FAILED",

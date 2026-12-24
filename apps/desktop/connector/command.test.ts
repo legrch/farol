@@ -336,6 +336,22 @@ describe("save and connect as one command of Go", () => {
     expect(recovered.mock.calls).toEqual([[null]]);
   });
 
+  it.each([
+    ["connection", "SETTINGS_NOT_SAVED_KEY_SAVED"],
+    ["credentials", "SETTINGS_NOT_SAVED"],
+  ])("says what a write refused at %s had saved", async (step, shown) => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("refused", step, { code: "SETTINGS_WRITE_FAILED" }),
+    );
+    const result = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(result)).toBe(shown);
+    expect(result.connectorSetup).toMatchObject({
+      stoppedAt: step,
+      code: shown,
+    });
+  });
+
   it("names the key change it means to settle", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(answered("done", "complete"));

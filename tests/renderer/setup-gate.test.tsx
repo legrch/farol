@@ -74,6 +74,32 @@ it("says that a refused step saved nothing", async () => {
     "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
   );
 });
+it.each([
+  [
+    "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  ],
+  [
+    "SETTINGS_NOT_SAVED_KEY_SAVED",
+    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+  ],
+])(
+  "says what had happened before a refused write (%s)",
+  async (code, cause) => {
+    const h = await mount({ step: "connection" });
+    const id = "settings:connector.configure:";
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "connection",
+      "refused",
+    );
+    const result = setupStepCheck(
+      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+      "connection",
+    );
+    expect(result.actionError?.cause).toBe(cause);
+  },
+);
 const states = [
   "success-current",
   "success-stale",

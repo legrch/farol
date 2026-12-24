@@ -391,14 +391,18 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             "connection",
             false,
           );
+        const failure = codeOf(
+          reply,
+          "CONNECTOR_START_FAILED",
+          "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+        );
         return receipted(
           identity,
           ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
-            ),
+            // The first step is done: what was typed is saved.
+            failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
+              ? "SETTINGS_NOT_SAVED_KEY_SAVED"
+              : failure,
             attemptOf(answer.attempt),
           ),
           answer.step,

@@ -93,10 +93,17 @@ export function connectorVerificationInFlight(
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
   /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
-export const NOT_SAVED =
-  "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.";
+/** A refused write, by what had already happened when it was refused. */
+export const NOT_SAVED: Readonly<Record<string, string>> = {
+  SETTINGS_NOT_SAVED:
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  SETTINGS_NOT_SAVED_CONNECTION_STOPPED:
+    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  SETTINGS_NOT_SAVED_KEY_SAVED:
+    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+};
 const refusals: Record<string, string> = {
-  SETTINGS_NOT_SAVED: NOT_SAVED,
+  ...NOT_SAVED,
   CODEX_HOST_TASK_IN_PROGRESS:
     "Not changed: an agent task is working with your folders. Try again when it has ended.",
   AUTHORITY_CHANGE_IN_PROGRESS:
@@ -295,7 +302,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     folderRefusal(refusal) ??
-    (refusal?.code === "SETTINGS_NOT_SAVED" ? NOT_SAVED : null) ??
+    NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
     preSubmitRemedy ??
     (helperMissing

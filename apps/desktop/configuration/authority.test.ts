@@ -49,6 +49,33 @@ describe("the owner's commands over the authority", () => {
     expect(authorityFailure({ status, code })).toBe(shown);
   });
 
+  it.each([
+    ["stopped", { stopped: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
+    ["recorded", { recorded: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
+    ["neither", {}, "SETTINGS_NOT_SAVED"],
+  ])("say what a refused write had %s before it", (_, done, shown) => {
+    const answer = {
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+      ...done,
+    } as NonNullable<AuthorityReply["answer"]>;
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "SETTINGS_WRITE_FAILED",
+        answer,
+      }),
+    ).toBe(shown);
+    // Any other refusal keeps its own word.
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "WORKSPACE_NOT_FOUND",
+        answer,
+      }),
+    ).toBe("WORKSPACE_NOT_FOUND");
+  });
+
   it("ask one change of the document as the command's own", async () => {
     const change = vi.fn(async (): Promise<AuthorityReply> => ({
       status: "refused",
