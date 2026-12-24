@@ -11,11 +11,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/desktop/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

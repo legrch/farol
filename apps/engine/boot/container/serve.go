@@ -373,7 +373,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := bind.Chat(r.retiredArchive)
+	typed, err := bind.Chat(r.retiredArchive, r.operations)
 	if err != nil {
 		return nil, err
 	}

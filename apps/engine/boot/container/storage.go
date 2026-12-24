@@ -16,7 +16,6 @@ import (
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	checkdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/check"
-	operationdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	preparedtask "github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -28,6 +27,7 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
@@ -360,7 +360,7 @@ func manualCheck(state func(func(string) error) error, ledger *chatoperation.Ser
 // checkMethods are its methods.
 func checkMethods(owned *check.Service) func() map[string]envelope.Method {
 	return func() map[string]envelope.Method {
-		return checkdesktop.Methods(owned, checkdesktop.Mapping{Record: operationdesktop.Record})
+		return checkdesktop.Methods(owned, checkdesktop.Mapping{Record: operationrpc.Record})
 	}
 }
 

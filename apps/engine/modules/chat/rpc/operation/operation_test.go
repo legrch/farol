@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -19,8 +20,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -44,6 +48,20 @@ type host struct {
 	methods map[string]envelope.Method
 }
 
+// served are the methods over service, opened as boot does. chain runs around
+// each call.
+func served(t *testing.T, service *ledger.Service, chain ...connect.ServerInterceptor) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer(chain...)
+	Register(server, service)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.OperationServiceReadProcedure,
+		chatv1connect.OperationServiceAcknowledgeProcedure, chatv1connect.OperationServiceRecoverProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
 func serve(t *testing.T, directory string) host {
 	t.Helper()
 	repository, err := operationrepo.New(directory)
@@ -60,7 +78,7 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, service, Methods(service)}
+	return host{t, service, served(t, service)}
 }
 
 // preview, sent and retained write a journal as the owners of the operations do:
@@ -263,7 +281,7 @@ func (a ask) run(t *testing.T) recorded {
 		identity = ""
 	}
 	if a.before != "" {
-		if _, err := Methods(service)["chat.operation.recover"].Handle(context.Background(), envelope.Request{OperationID: "before", Body: json.RawMessage(a.before)}); err != nil {
+		if _, err := served(t, service)["chat.operation.recover"].Handle(context.Background(), envelope.Request{OperationID: "before", Body: json.RawMessage(a.before)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -275,7 +293,7 @@ func (a ask) run(t *testing.T) recorded {
 	if a.left {
 		leave()
 	}
-	out, err := Methods(service)["chat.operation."+a.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: identity, Body: json.RawMessage(a.body)})
+	out, err := served(t, service)["chat.operation."+a.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: identity, Body: json.RawMessage(a.body)})
 	if err != nil {
 		return recorded{Status: "unknown", Writes: held.writes}
 	}
@@ -291,7 +309,7 @@ func at(records map[string]operation.Record) journals {
 	return journals{held: held}
 }
 
-func record(id string, phase operation.Phase, result *operation.Result) operation.Record {
+func kept(id string, phase operation.Phase, result *operation.Result) operation.Record {
 	created := time.Date(2026, 12, 24, 11, 0, 0, 120_000_000, time.UTC)
 	out := operation.Record{ID: id, Kind: operation.Readonly, Phase: phase, Created: created, Updated: created.Add(time.Second)}
 	if result != nil {
@@ -305,20 +323,20 @@ func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 	const third = "9d3f1a20-5c6b-4d7e-8f90-1a2b3c4d5e6f"
 	full := &operation.Result{State: operation.Completed, Code: "DONE_1", Deltas: 3, Characters: operation.MaxInteger, Attachments: 4, Bytes: 20 << 20, Cleanup: operation.PendingCleanup}
 	plain := &operation.Result{State: operation.SendRequested}
-	attached := record(one, operation.Retained, full)
+	attached := kept(one, operation.Retained, full)
 	attached.Kind = operation.Attachment
 	alone := func(phase operation.Phase, result *operation.Result) journals {
-		return at(map[string]operation.Record{"": record(one, phase, result)})
+		return at(map[string]operation.Record{"": kept(one, phase, result)})
 	}
 	failing := func(held journals, change func(*journals)) journals { change(&held); return held }
 	retained := func(change func(*journals)) journals { return failing(alone(operation.Retained, plain), change) }
 	intended := func(change func(*journals)) journals { return failing(alone(operation.Intended, nil), change) }
 	attempts := at(map[string]operation.Record{
-		one:   record(one, operation.Intended, nil),
-		other: record(other, operation.Retained, full),
-		third: record(third, operation.Prepared, nil),
+		one:   kept(one, operation.Intended, nil),
+		other: kept(other, operation.Retained, full),
+		third: kept(third, operation.Prepared, nil),
 	})
-	two := at(map[string]operation.Record{one: record(one, operation.Intended, nil), other: record(other, operation.Intended, nil)})
+	two := at(map[string]operation.Record{one: kept(one, operation.Intended, nil), other: kept(other, operation.Intended, nil)})
 	none, named := "", "operation"
 	attempt := func(id string) string { return `{"attempt":"` + id + `"}` }
 	attemptKey := `{"attempt":"` + one + `","operationId":"` + one + `"}`
@@ -347,8 +365,8 @@ func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 		"acknowledge nothing":     {method: "acknowledge", body: key},
 		"acknowledge another":     {method: "acknowledge", body: `{"operationId":"` + other + `"}`, ledger: alone(operation.Retained, plain)},
 		"acknowledge no ID":       {method: "acknowledge", body: `{"operationId":"` + strings.Repeat("x", 36) + `"}`, ledger: alone(operation.Retained, plain)},
-		"acknowledge an attempt":  {method: "acknowledge", body: attemptKey, ledger: at(map[string]operation.Record{one: record(one, operation.Retained, plain)})},
-		"acknowledge excluded":    {method: "acknowledge", body: attemptKey, ledger: failing(at(map[string]operation.Record{one: record(one, operation.Retained, plain)}), func(j *journals) { j.busy = true })},
+		"acknowledge an attempt":  {method: "acknowledge", body: attemptKey, ledger: at(map[string]operation.Record{one: kept(one, operation.Retained, plain)})},
+		"acknowledge excluded":    {method: "acknowledge", body: attemptKey, ledger: failing(at(map[string]operation.Record{one: kept(one, operation.Retained, plain)}), func(j *journals) { j.busy = true })},
 		"acknowledge unsaved":     {method: "acknowledge", body: key, ledger: retained(unsaved)},
 		"acknowledge unknown":     {method: "acknowledge", body: key, ledger: retained(unknown)},
 		"acknowledge unrecovered": {method: "acknowledge", body: key, ledger: alone(operation.Retained, plain), raw: true},
@@ -393,5 +411,70 @@ func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 				t.Errorf("record %v, want %+v\nGOT %s", ok, want, encoded)
 			}
 		})
+	}
+}
+
+// around leaves the call before the ledger is asked, or loses its answer after.
+func around(leave func(), before bool) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			if before {
+				leave()
+				return next(ctx, spec, stream)
+			}
+			if err := next(ctx, spec, stream); err != nil {
+				return err
+			}
+			leave()
+			return ctx.Err()
+		}
+	}
+}
+
+// An effect whose answer is lost is unknown and is not asked again: the ledger
+// has one write of it. One that ended before the ledger was asked is refused.
+func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
+	for name, test := range map[string]struct {
+		method, body string
+		phase        operation.Phase
+		attempt      string
+		recovered    bool
+		want         operation.Phase
+	}{
+		"acknowledge":  {"acknowledge", key, operation.Retained, "", true, operation.Acknowledged},
+		"recover":      {"recover", `{"deep":false,"fresh":false}`, operation.Intended, "", false, operation.Retained},
+		"recover deep": {"recover", `{"deep":true,"fresh":false}`, operation.Intended, one, false, operation.Retained},
+	} {
+		for _, before := range []bool{false, true} {
+			held := at(nil)
+			service, err := ledger.New(ledger.Dependencies{Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.recovered {
+				if _, err := service.Recover(context.Background(), ledger.RecoverCommand{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			journal := operation.Journal{Attempt: test.attempt}
+			var result *operation.Result
+			if test.phase == operation.Retained {
+				result = &operation.Result{State: operation.Completed}
+			}
+			held.held[journal] = kept(one, test.phase, result)
+			ctx, leave := context.WithCancel(context.Background())
+			defer leave()
+			out, err := served(t, service, around(leave, before))["chat.operation."+test.method].Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(test.body)})
+			if before {
+				if err != nil || out.Status != "refused" || out.Code != "CHATGPT_TASK_JOURNAL_FAILED" || held.writes != 0 || held.held[journal].Phase != test.phase {
+					t.Error(name, "before", out, err, held.writes)
+				}
+				continue
+			}
+			// The server reports an error that is returned as unknown.
+			if out != nil || !errors.Is(err, context.Canceled) || held.writes != 1 || held.held[journal].Phase != test.want {
+				t.Error(name, out, err, held.writes, held.held[journal].Phase)
+			}
+		}
 	}
 }
