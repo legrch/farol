@@ -31,6 +31,8 @@ type Service struct {
 	owned   map[string]bool
 	readers readers
 	yield   time.Duration
+	// draining says, under turn, that a drain takes or holds the fence.
+	draining bool
 }
 
 func New(files repo.Fence, now func() time.Time) *Service {
@@ -101,7 +103,7 @@ func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
 	case err != nil:
 		return nil, domain.ErrUnread
 	case busy:
-		return nil, domain.ErrActive
+		return nil, s.holder()
 	}
 	if err := s.admit(); err != nil {
 		return nil, errors.Join(err, lock.Release())
@@ -167,6 +169,22 @@ func released(err error, lock repo.FenceLock) error {
 		return domain.Doubtful(errors.Join(err, failed))
 	}
 	return err
+}
+
+// holder is the refusal of an admission while another holds the fence alone.
+func (s *Service) holder() error {
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
+	if s.draining {
+		return domain.ErrDraining
+	}
+	return domain.ErrActive
+}
+
+func (s *Service) drains(on bool) {
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
+	s.draining = on
 }
 
 // exclusive takes the fence alone, ending the calls that only read, which are

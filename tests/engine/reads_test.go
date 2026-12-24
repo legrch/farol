@@ -190,6 +190,11 @@ func TestAnUpdateDrainsPastSearches(t *testing.T) {
 	if got := other.outcome(ninth); got.Status != "refused" || value(got.Code) != "COMPUTER_UPDATE_DRAIN_ACTIVE" {
 		t.Errorf("the waiting search: %s %s", got.Status, value(got.Code))
 	}
+	// One asked while the update holds the fence is told of the update too.
+	late := search(other)
+	if got := other.outcome(late); got.Status != "refused" || value(got.Code) != "COMPUTER_UPDATE_DRAIN_ACTIVE" {
+		t.Errorf("a search during the drain: %s %s", got.Status, value(got.Code))
+	}
 	e.ok("computer.launch.release", wire.Empty{}, "release")
 	// The connector goes on once the update lets the fence go.
 	if got := c.read("status.txt"); got.Text != before {

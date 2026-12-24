@@ -162,14 +162,21 @@ func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
+	// Said before the fence is taken, so that nobody it refuses reads another
+	// reason.
+	s.drains(true)
 	lock, err := s.exclusive(ctx, domain.ErrDraining)
 	if err != nil {
+		s.drains(false)
 		return nil, errors.Join(err, mutation.Release())
 	}
-	if err := s.admit(); err != nil {
-		return nil, errors.Join(err, lock.Release(), mutation.Release())
+	release := func() error {
+		err := lock.Release()
+		s.drains(false)
+		return errors.Join(err, mutation.Release())
 	}
-	return &DrainResult{Lock: &Hold{release: func() error {
-		return errors.Join(lock.Release(), mutation.Release())
-	}}}, nil
+	if err := s.admit(); err != nil {
+		return nil, errors.Join(err, release())
+	}
+	return &DrainResult{Lock: &Hold{release: release}}, nil
 }
