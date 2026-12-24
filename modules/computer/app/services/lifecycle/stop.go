@@ -257,7 +257,7 @@ func (s *Service) fresh(
 	}
 	if held, err := s.release(ctx, inherited); held || err != nil {
 		// A held Stop has a shell command that is not proven over. Its marker
-		// stays as it is: as history a later start would take it for a proof.
+		// stays as it is, where it fences every tool; history fences nothing.
 		return held, domain.Doubtful(err)
 	}
 	interrupted, err := s.history.Preserve(ctx)
@@ -275,5 +275,5 @@ func (s *Service) release(ctx context.Context, inherited func(context.Context, b
 	if err != nil {
 		return false, err
 	}
-	return inherited(ctx, domain.Clean(fenced) == nil)
+	return inherited(ctx, domain.Proven(fenced))
 }
