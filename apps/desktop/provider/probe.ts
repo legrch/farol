@@ -8,6 +8,7 @@ import {
   inspectCodexHostContract,
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  CODEX_VERSION_OUTPUT,
   inspectCodexMessageHostContract,
   type CodexHostContract,
   type CodexHandoffHostContract,
@@ -85,6 +86,20 @@ type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
 
 function probeError(code: string): never {
   throw new Error(code);
+}
+
+// The one message every caller reads, with the baseline check that refused and
+// the version it refused: the support row and the owner's sentence need both.
+function incompatible(error: unknown, versionOutput: string): never {
+  const code = error instanceof Error ? error.message : "";
+  throw Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+    refused: {
+      code: /^CODEX_HOST_[A-Z_]+$/u.test(code)
+        ? code
+        : "CODEX_HOST_INCOMPATIBLE",
+      version: CODEX_VERSION_OUTPUT.exec(versionOutput)?.[1] ?? null,
+    },
+  });
 }
 
 function permittedOwner(uid: number): boolean {
@@ -190,6 +205,9 @@ const runCodexProbe: CodexProbeRunner = async (command) =>
         encoding: "utf8",
         maxBuffer: command.maxBufferBytes,
         timeout: command.timeoutMs,
+        // A probe past its time has nothing left to finish. A request to end
+        // can be ignored, and then the check would never return.
+        killSignal: "SIGKILL",
         windowsHide: true,
       },
       (error, stdout, stderr) => {
@@ -290,8 +308,8 @@ export async function probeCodexHost(
     let contract: CodexHostContract;
     try {
       contract = await inspectCodexHostContract(schemaRoot, versionOutput);
-    } catch {
-      probeError("CODEX_HOST_INCOMPATIBLE");
+    } catch (error) {
+      incompatible(error, versionOutput);
     }
     const binding: TaskSourceBinding = {
       executablePath: pinned.canonicalPath,
