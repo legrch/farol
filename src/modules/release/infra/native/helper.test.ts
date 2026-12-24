@@ -1131,7 +1131,7 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
     const { child, pending } = await launch(
       1000,
       request,
-      undefined,
+      async () => undefined,
       undefined,
       transport,
       { ...quitOptions(), lifetime: { ...pipe, retain } },
