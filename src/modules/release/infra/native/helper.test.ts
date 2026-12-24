@@ -11,6 +11,8 @@ import {
   type PromotionLeaseTransfer,
   type InstalledHelperLifetime,
 } from "./helper.js";
+import type { Socket } from "node:net";
+import { lifetimeChannel } from "./lifetime.js";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,
@@ -27,6 +29,7 @@ afterEach(() => {
   // That transport belongs to this fixture, never the next test's launch.
   vi.mocked(spawn).mockReset();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 // A Go capability double: its qualification is the only preflight and it reads
@@ -817,6 +820,14 @@ function closedEvent(
   };
 }
 
+// Node can fire a timer a millisecond before Date.now reaches its instant.
+function fireTimersEarly(): void {
+  const armed = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+    armed(run, ms > 1 ? ms - 1 : ms),
+  );
+}
+
 describe("normal-Quit deadline fencing (Node transport doubles and test clocks only)", () => {
   const now = 1_800_000_000_000;
   const deadlineAt = now + 100;
@@ -959,34 +970,45 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
     },
   );
 
-  it("bounds an unanswered preflight lease by the original deadline", async () => {
-    clock();
-    const lease = leaseFixture();
-    let reply!: (value: boolean) => void;
-    lease.verify.mockImplementationOnce(
-      () =>
-        new Promise<boolean>((resolve) => {
-          reply = resolve;
-        }),
-    );
-    const pending = startInstalledUpdateHelper(selection, closedApplyRequest, {
-      ...quitOptions(),
-      promotionLease: lease,
-      recordSpawn: async () => undefined,
-    });
-    await vi.advanceTimersByTimeAsync(100);
-    const result = await pending;
-    reply(true);
-    await tick();
-    expect(result).toMatchObject({
-      status: "not_started",
-      reason: "quit_deadline_expired",
-    });
-    expect(result.operation.pid).toBeNull();
-    expect((await result.operation.completion).code).toBeNull();
-    expect(lease.release).not.toHaveBeenCalled();
-    expect(spawn).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["on time", (): void => {}],
+    ["a millisecond early", fireTimersEarly],
+  ])(
+    "bounds an unanswered preflight lease by the original deadline, its timer %s",
+    async (_when, timers) => {
+      clock();
+      timers();
+      const lease = leaseFixture();
+      let reply!: (value: boolean) => void;
+      lease.verify.mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            reply = resolve;
+          }),
+      );
+      const pending = startInstalledUpdateHelper(
+        selection,
+        closedApplyRequest,
+        {
+          ...quitOptions(),
+          promotionLease: lease,
+          recordSpawn: async () => undefined,
+        },
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      const result = await pending;
+      reply(true);
+      await tick();
+      expect(result).toMatchObject({
+        status: "not_started",
+        reason: "quit_deadline_expired",
+      });
+      expect(result.operation.pid).toBeNull();
+      expect((await result.operation.completion).code).toBeNull();
+      expect(lease.release).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects a late successful preflight lease before timer dispatch", async () => {
     clock();
@@ -1037,10 +1059,11 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
     await retainCompletion(child, result.operation);
   });
 
-  it.each(["record", "lease", "timer", "revoked"])(
+  it.each(["record", "lease", "timer", "early timer", "revoked"])(
     "retains the actual spawned operation after late %s with no program/request",
     async (stage) => {
       clock();
+      if (stage === "early timer") fireTimersEarly();
       let recorded!: InstalledUpdateOperation;
       let reply!: () => void;
       let allowed = true;
@@ -1072,7 +1095,8 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
         { deadlineAt, canStartEffect: () => allowed },
       );
       await tick();
-      if (stage === "timer") await vi.advanceTimersByTimeAsync(100);
+      if (stage === "timer" || stage === "early timer")
+        await vi.advanceTimersByTimeAsync(100);
       else if (stage === "revoked") allowed = false;
       else vi.setSystemTime(deadlineAt);
       reply();
@@ -1093,6 +1117,36 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
       await retainCompletion(child, result.operation);
     },
   );
+
+  it("names the Quit's deadline when the lifetime ACK never comes and timers fire early", async () => {
+    clock();
+    fireTimersEarly();
+    const transport = new Transport();
+    Object.defineProperty(transport, "pid", { value: process.pid });
+    const pipe = lifetimeChannel(
+      new PassThrough() as unknown as Socket,
+      new PassThrough() as unknown as Socket,
+    );
+    const retain = vi.fn(pipe.retain);
+    const { child, pending } = await launch(
+      1000,
+      request,
+      async () => undefined,
+      undefined,
+      transport,
+      { ...quitOptions(), lifetime: { ...pipe, retain } },
+    );
+    // Not vi.waitFor: under fake timers it moves the clock.
+    while (!retain.mock.calls.length) await tick();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toMatchObject({
+      status: "outcome_unknown",
+      reason: "quit_deadline_expired",
+    });
+    expect(child.requests).toEqual([]);
+    child.finish(79, "unknown");
+    await tick();
+  });
 
   it.each(["verify", "release", "revoked"])(
     "never continues after late transfer %s even before timer dispatch",

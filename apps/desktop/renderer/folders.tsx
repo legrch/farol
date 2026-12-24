@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { atDeadline, wallClock } from "../../../src/pkg/deadline/deadline";
 import type {
   ApprovedProductWorkspace,
   ProductConfigurationCommand,
@@ -345,7 +346,10 @@ export function Folders(props: PageProps) {
   useEffect(() => {
     if (lapsesAt === null) return;
     let shown = true;
-    let timer = setTimeout(read, Math.max(0, lapsesAt - Date.now()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The read releases the check by the clock, so it starts when the clock is
+    // at the bound: one started a millisecond early would release nothing.
+    const cancel = atDeadline(lapsesAt, wallClock, () => void read());
     // Only a read, and again while it released nothing: a failed or overtaken
     // one is not the end of it.
     async function read() {
@@ -355,6 +359,7 @@ export function Folders(props: PageProps) {
     }
     return () => {
       shown = false;
+      cancel();
       clearTimeout(timer);
     };
   }, [lapsesAt, folderFlow]);
