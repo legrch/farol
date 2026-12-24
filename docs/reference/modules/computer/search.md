@@ -25,21 +25,39 @@ claimed. Unsupported patterns produce `WORKSPACE_INVALID_REQUEST`; they do not
 select the old helper. External tool documentation must expose this limitation
 before activating this adapter.
 
+A `.git` directory below the selected path is searched after everything else, so
+that it cannot fill the result before the sources are read.
+
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.
 It checks the five-second deadline between native operations, and inside a line
 longer than 64 KiB. This is not a guarantee that an individual blocked filesystem
-syscall returns within five seconds.
+syscall returns within five seconds. A search that reaches the deadline answers
+the matches it has proven, with `ScanLimited`. A cancelled request, a lost right
+or an ended lease still answer nothing.
 
 The searches of one engine, the owner's Settings search included, share eight
 places; one that finds none waits in order. The wait counts against the fifteen
 seconds of an execution lease, and a search that cannot have at least one of them
-left ends as `WORKSPACE_SEARCH_TIMEOUT`. See
+left never starts and ends as `WORKSPACE_SEARCH_TIMEOUT`. See
 [the connector](connector.md#members-are-connections).
 
 `ResultLimited` and `ScanLimited` are independent. Neither a partial result nor
-an empty partial result proves absence. Explicit exclusions and mandatory path
+an empty partial result proves absence. A file or directory below the selected
+path that changes while it is searched, or that the account cannot open, or a
+directory it can list but not enter, sets `ScanLimited` and nothing read from it
+is returned. The same change of the selected path itself, or a replaced root,
+refuses the search, so no text is returned that was not proven current when it
+was read. A file with more than one name (a hard link) is left out and sets
+`ScanLimited`.
+
+A `.gitignore` that changes or goes away while it is read never means that there
+are no rules: below the selected path its directory is left out as a gap, and in
+the selected directory or above it the search is refused. One that the account
+cannot open gives no rules and sets `ScanLimited`.
+
+Explicit exclusions and mandatory path
 rules apply before reading content or ignore metadata. The traversal uses the
 existing descriptor and no-follow checks; it is not an atomic snapshot of a tree.
 

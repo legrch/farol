@@ -61,6 +61,10 @@ func (e *engine) Observe(_ context.Context, ask session.SummaryAsk, _ session.Or
 	return e.summarize("observe", ask)
 }
 
+func (e *engine) Known(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, bool, error) {
+	return session.SummaryReceipt{}, false, nil
+}
+
 func (e *engine) Conclude(context.Context, session.SummaryAsk) error {
 	e.effects = append(e.effects, "conclude")
 	return e.fail["conclude"]

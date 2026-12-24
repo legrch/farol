@@ -113,7 +113,11 @@ async function desktop() {
           }
         : null,
   });
-  const admission: DesktopAdmission = new DesktopAdmission(none, facts);
+  const admission: DesktopAdmission = new DesktopAdmission(
+    none,
+    facts,
+    () => () => undefined,
+  );
   // Two callers that share Go but no reservation of the desktop's: what one
   // excludes of the other, Go excludes.
   const caller = () => {

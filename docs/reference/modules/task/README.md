@@ -248,8 +248,10 @@ order of their revisions.
 Go reads one request after the other, so any request waits behind a running
 save. A `read`, `steps`, `task.model.resolve` or `task.models.describe` that is not
 answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
-runs before it; one that is lost even then is unknown, is never sent again and ends
-the desktop's client. The
+runs before it. Then the desktop asks whether Go still answers, and an answer of the
+command that comes before that one still counts, unless Quit, an update or an
+owner's Stop is waiting. A command without any is unknown, is never sent again and
+ends the desktop's client. The
 [client's rule](../../../desktop-core.md#wire-and-generation) decides both.
 
 The host names the state directory with the launch flag

@@ -40,6 +40,11 @@ export class DesktopAdmission {
   constructor(
     private readonly pending: DesktopPendingWork,
     private readonly facts: Pick<DesktopFactsOwner, "changed" | "enter">,
+    /**
+     * Until its release nothing waits for a slow effect of Go past that one's
+     * limit. Quit and an update hold it, and an owner's Stop while it runs.
+     */
+    readonly hurry: () => () => void,
   ) {}
 
   /** No new command is taken: the app is leaving, or its engine is not there. */
@@ -59,6 +64,7 @@ export class DesktopAdmission {
 
   beginQuit(): void {
     this.quitting = true;
+    this.hurry();
     void this.facts.changed();
   }
 
@@ -135,10 +141,12 @@ export class DesktopAdmission {
   // after its existing owner has checked the original preparation context.
   enterUpdate(): DesktopReservation | null {
     if (this.update !== null) return null;
+    const unhurried = this.hurry();
     const reservation = {
       release: () => {
         if (this.update !== reservation) return;
         this.update = null;
+        unhurried();
         void this.facts.changed();
       },
     };

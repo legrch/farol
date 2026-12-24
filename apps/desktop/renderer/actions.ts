@@ -1,4 +1,8 @@
-import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
+import {
+  fencesNothing,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 
@@ -16,6 +20,25 @@ const unresolved = (intent: Intent) =>
   intent.state === "unknown" ||
   intent.code === "SETTINGS_WRITE_FAILED";
 
+/**
+ * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
+ * so only the newest of the stops, starts and repairs still points at
+ * Disconnect.
+ */
+export function stopRowCause(
+  activity: WindowSnapshot["activity"],
+  row: Readonly<{ at: number }>,
+): string {
+  const later = activity.some(
+    (entry) =>
+      entry.at > row.at &&
+      /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
+  );
+  return later
+    ? "This earlier Stop was not confirmed. Check the current connection status."
+    : STOP_UNCONFIRMED;
+}
+
 /** Current window receipts and saved unresolved operations; never invent a retry. */
 export function unresolvedActions(
   snapshot: WindowSnapshot,
@@ -29,6 +52,7 @@ export function unresolvedActions(
     .filter(
       (intent) =>
         unresolved(intent) &&
+        !intent.savedValueRead &&
         !fencesNothing(intent.id) &&
         !(
           intent.state === "pending" &&
@@ -51,7 +75,9 @@ export function unresolvedActions(
       cause:
         intent.state === "pending"
           ? "This action is still waiting for its result. Wait for it to finish."
-          : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
+          : unconfirmedStop(intent)
+            ? STOP_UNCONFIRMED
+            : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
       code: intent.code,
     }));
   for (const entry of snapshot.activity) {
@@ -104,7 +130,9 @@ export function unresolvedActions(
           ? "An earlier command was interrupted. Its outcome is unknown. New work is available; do not repeat the original command."
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
-            : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
+            : entry.kind === "connection.stop"
+              ? stopRowCause(snapshot.activity, entry)
+              : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
     });
   }
   const settings =

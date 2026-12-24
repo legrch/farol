@@ -28,8 +28,9 @@ export function openFacts(): DesktopFactsOwner {
 export function openAdmission(
   pending: DesktopPendingWork,
   facts = openFacts(),
+  hurry: () => () => void = () => () => undefined,
 ): DesktopAdmission {
-  return new DesktopAdmission(pending, facts);
+  return new DesktopAdmission(pending, facts, hurry);
 }
 
 /** The desktop's authority over a real core, with nothing under way. */

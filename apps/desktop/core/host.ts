@@ -437,6 +437,10 @@ export class DesktopGoCore {
   onEnded(listener: (end: ClientEnd) => void): () => void {
     return this.client.onEnded(listener);
   }
+  /** Until the release nothing waits for a slow effect past its limit. */
+  hurry(): () => void {
+    return this.client.hurry();
+  }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable
       ? this.connector?.ownerStoppedBinding

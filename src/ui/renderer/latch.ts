@@ -1,5 +1,9 @@
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
-import { fencesNothing } from "./command-eligibility";
+import {
+  fencesNothing,
+  STOP_INTENT,
+  unconfirmedStop,
+} from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
 /**
@@ -52,19 +56,22 @@ export function ordersSetupCheck(key: string): boolean {
 export const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
 
 /**
- * The result to record for a key once a command settles. A refused task Cancel
+ * The result to record for a key once a command settles. A refused Stop or
+ * task Cancel says nothing of an earlier one that may have run, so it never
+ * replaces that unconfirmed result. A refused task Cancel
  * touched nothing on the page: the main process answers a click it ran with a
  * success or `TASK_CANCEL_FAILED`, never a refusal, whatever happens to its
- * save afterwards. So a refusal never replaces the retained unknown result of
- * an unconfirmed Cancel: that click may have run, and only a verified answer
- * may resolve it. `earlier` is the key's intent as it stood before the command.
+ * save afterwards. Only a verified answer may resolve the earlier one.
+ * `earlier` is the key's intent as it stood before the command.
  */
 export function keepsUnconfirmedCancel(
   earlier: Intent | undefined,
   result: Intent,
 ): Intent {
-  return earlier?.state === "unknown" &&
-    earlier.code === TASK_CANCEL_UNCONFIRMED &&
+  return earlier &&
+    (unconfirmedStop(earlier) ||
+      (earlier.state === "unknown" &&
+        earlier.code === TASK_CANCEL_UNCONFIRMED)) &&
     result.state === "refused"
     ? { id: earlier.id, state: earlier.state, code: earlier.code }
     : result;
@@ -72,7 +79,8 @@ export function keepsUnconfirmedCancel(
 
 /**
  * A settled result keeps its latch only while its outcome is unknown, except
- * for a Cancel whose click is unconfirmed: a repeat that is dispatched clicks
+ * for the owner's Stop, which may be pressed again and Go settles, and for a
+ * Cancel whose click is unconfirmed: a repeat that is dispatched clicks
  * nothing, since a turn gets one Stop. The window offers none, and the result
  * itself stays unknown and retained either way. An export fences nothing, so
  * an unknown one does not hold the next.
@@ -85,6 +93,7 @@ export function releasesLatch(
   return (
     result.state !== "unknown" ||
     result.code === TASK_CANCEL_UNCONFIRMED ||
+    result.id === STOP_INTENT ||
     fencesNothing(result.id)
   );
 }

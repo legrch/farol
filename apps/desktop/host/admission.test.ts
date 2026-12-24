@@ -21,6 +21,7 @@ function fixture() {
     ]),
   ) as DesktopPendingWork;
   const told: object[] = [];
+  const hurried = { count: 0 };
   const leave = vi.fn(async () => undefined);
   const facts = {
     // What a push made at this moment would say.
@@ -37,11 +38,33 @@ function fixture() {
       leave,
     })),
   };
-  const admission: DesktopAdmission = new DesktopAdmission(pending, facts);
-  return { admission, flags, facts, told, leave };
+  const admission: DesktopAdmission = new DesktopAdmission(
+    pending,
+    facts,
+    () => {
+      hurried.count += 1;
+      return () => {
+        hurried.count -= 1;
+      };
+    },
+  );
+  return { admission, flags, facts, told, leave, hurried };
 }
 
 describe("DesktopAdmission", () => {
+  it("hurries slow effects for an update until it is released, and for Quit for good", () => {
+    const { admission, hurried } = fixture();
+    const update = admission.enterUpdate()!;
+    expect(admission.enterUpdate()).toBeNull();
+    expect(hurried.count).toBe(1);
+    update.release();
+    update.release();
+    expect(hurried.count).toBe(0);
+    admission.beginQuit();
+    admission.enterUpdate()!.release();
+    expect(hurried.count).toBe(1);
+  });
+
   it("keeps Quit latched after its original update preparation releases", () => {
     const { admission } = fixture();
     admission.beginQuit();

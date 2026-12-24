@@ -148,9 +148,13 @@ staging baseline, expired lifetime, closed stage, prior retirement error), and a
 ceiling stays until mutation-history retention (doc 39) bounds the on-disk
 inventory: each entry can be a durable mutation file, and a lifetime that
 wrote more would leave the next fresh-session startup unable to confirm
-process safety. Durable participants grow
-by one per backend lifetime or connector generation, within the access Store
-bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
+process safety. A command whose operation ID the journal already holds, from an
+earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
+attempt owns no child: it leaves nothing for retirement or recovery to settle,
+and a later read still finds the stored result of the original. A file edit that
+reuses an ID is the same: it hides no stored result, a command's included. Durable
+participants grow by one per backend lifetime or connector generation, within
+the access Store bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another
 connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
@@ -161,6 +165,12 @@ keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
 calls, request history, frames and writes, and never reconnects or retries
 automatically. Transport loss cannot become a known result.
+
+A call that outlives its budget ends the whole stream, and the adapter process
+with it. A call that names no budget of its own, among them the workspace reads,
+searches, changes and commands, has 18 s: the 15 s execution lease under which
+Go serves it, and room for transport.
+
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
@@ -876,9 +886,11 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   second join is refused. The core then holds the shared lifetime lock for it.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
-  leaves its outcome unknown. Only `operation.log.{append,labels,flush}`, which
-  record what the member did, need the join alone. A refused lookup in that log
-  reaches the tool answer with its class and code.
+  leaves its outcome unknown. A search is the exception: it reads only and may
+  wait for its place, so a Stop ends it at once and refuses it. Only
+  `operation.log.{append,labels,flush}`, which record what the member did, need
+  the join alone. A refused lookup in that log reaches the tool answer with its
+  class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
