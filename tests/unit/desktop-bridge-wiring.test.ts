@@ -85,8 +85,12 @@ describe("relay wiring in main", () => {
       'await runDesktopStartupBoundary("context", async () => { await recoverEngineContext(done, proceed); await startModelRoute(done, process.env, proceed); });',
     );
     const source = await readFile(launchSource, "utf8");
-    expect(source.replace(/\s+/g, " ")).toContain(
-      "await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
+    const flat = source.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      "await done.bridge.initializeCallerRelay(); proceed(); await startRouteRuntime(done); }",
+    );
+    expect(flat).toContain(
+      "): Promise<void> { if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     expect(source.match(/bridge\.initializeCallerRelay\(/g)).toHaveLength(1);
   });
