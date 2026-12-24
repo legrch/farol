@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { setupStepCheck } from "./setup-gate";
+import { ownFailures, setupStepCheck } from "./setup-gate";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -38,6 +38,7 @@ import {
   folderSetupByWindow,
 } from "../../../apps/desktop/renderer/folders";
 import {
+  GateNotice,
   type Actions,
   type PageProps,
   type SettingsProps,
@@ -389,6 +390,15 @@ export function Settings({
           retainedSetupIntents(facade, snapshot),
         )
       : null;
+  // On the overview the step's panel is mounted and hidden.
+  const hidden = snapshot.destination.setupStep !== setupStep;
+  const failures =
+    setupStep &&
+    (gate?.state === "refused" ||
+      gate?.state === "unknown" ||
+      gate?.actionError)
+      ? ownFailures(snapshot, setupStep, retainedSetupIntents(facade, snapshot))
+      : [];
   return (
     <div
       className="settings-page"
@@ -419,10 +429,13 @@ export function Settings({
             <Connection {...props} />
           )}
           {gate && setupStep !== "attachment" && (
-            <div
+            <GateNotice
+              key={snapshot.destination.setupStep}
+              facade={facade}
+              failures={failures}
+              unseen={hidden}
               className="setup-gate-status setup-result"
-              role={gate.allowed ? "status" : "alert"}
-              data-result-state={gate.state}
+              state={gate.state}
             >
               <strong>
                 {gate.state === "success"
@@ -455,29 +468,33 @@ export function Settings({
                   {gate.action.label}
                 </button>
               )}
-            </div>
+            </GateNotice>
           )}
-          {gate?.actionError && (
-            <div className="setup-result setup-action-error" role="alert">
-              <p>{gate.actionError.cause}</p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  if (gate.actionError?.action.kind === "chatgpt")
-                    openChatGpt();
-                  else
-                    void actions.run({
-                      kind: "onboarding.open-help",
-                      destination:
-                        gate.actionError?.action.destination ?? "setup-guide",
-                    });
-                }}
-              >
-                {gate.actionError.action.label}
-              </button>
-            </div>
-          )}
+          <GateNotice
+            key={`error:${snapshot.destination.setupStep}`}
+            facade={facade}
+            failures={gate?.actionError ? failures : []}
+            unseen={hidden}
+            shown={Boolean(gate?.actionError)}
+            className="setup-result setup-action-error"
+          >
+            <p>{gate?.actionError?.cause}</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
+                else
+                  void actions.run({
+                    kind: "onboarding.open-help",
+                    destination:
+                      gate?.actionError?.action.destination ?? "setup-guide",
+                  });
+              }}
+            >
+              {gate?.actionError?.action.label}
+            </button>
+          </GateNotice>
         </>
       ) : (
         <>

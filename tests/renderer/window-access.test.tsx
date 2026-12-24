@@ -365,6 +365,29 @@ describe("what is said without sight", () => {
     expect(untold.title).toBe(usual);
   });
 
+  it("alerts to a failed Setup step only while the owner is on it", async () => {
+    const h = await mount({ step: "connection", value: readySettings() });
+    const gate = () => h.host.querySelector(".setup-gate-status")!;
+    expect(gate().getAttribute("role")).toBe("status");
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_RUNTIME_UNREACHABLE",
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure(
+        { kind: "connector.check-health" },
+        "settings:connector.check-health:",
+      );
+    });
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("alert");
+    await h.navigate("folders");
+    await h.navigate("connection");
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("status");
+  });
+
   it("announces an update notice once", async () => {
     const h = await mount({ shell: true });
     await act(async () => h.c.navigate({ area: "home" }));

@@ -58,6 +58,13 @@ const commands: Record<SetupCheckpoint, readonly string[]> = {
   ],
 };
 
+const ofStep = (intent: Intent, step: SetupCheckpoint) =>
+  commands[step].some((command) =>
+    intent.id.startsWith(
+      `settings:${command}${command.endsWith(".") ? "" : ":"}`,
+    ),
+  );
+
 const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
   signin: ["chatgpt.verify"],
   folders: ["computer.verify-workspace"],
@@ -122,6 +129,28 @@ export function connectorVerificationInFlight(
   );
 }
 
+/**
+ * This window's own actions that did not go through, each named by its attempt:
+ * a refusal of the step's commands, or any result nobody confirmed.
+ */
+export function ownFailures(
+  snapshot: WindowSnapshot,
+  step: SetupCheckpoint,
+  local: readonly Intent[] = [],
+): string[] {
+  return [...Object.values(snapshot.intents), ...local]
+    .filter(
+      (intent) =>
+        intent.state === "unknown" ||
+        (intent.state === "refused" &&
+          !intent.cancelled &&
+          ofStep(intent, step)),
+    )
+    .map(
+      (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
+    );
+}
+
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -154,12 +183,7 @@ export function setupStepCheck(
     marked,
   );
   const intents = [...Object.values(snapshot.intents), ...local].filter(
-    (intent) =>
-      commands[step].some((command) =>
-        intent.id.startsWith(
-          `settings:${command}${command.endsWith(".") ? "" : ":"}`,
-        ),
-      ),
+    (intent) => ofStep(intent, step),
   );
   const observation = snapshot.signInObservation;
   const check = snapshot.setupSignInCheck;

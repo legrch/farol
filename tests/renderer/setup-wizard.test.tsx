@@ -500,7 +500,7 @@ describe("linear Setup", () => {
       const alert = h.host.querySelector(
         step === "attachment"
           ? '.setup-test [role="status"]'
-          : '[role="alert"]',
+          : '.setup-gate-status[role="status"]',
       )!;
       expect(alert).toBeTruthy();
       expect(alert.querySelectorAll("button")).toHaveLength(1);
