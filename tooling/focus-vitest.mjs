@@ -85,7 +85,7 @@ export function parseFocusArgs(args) {
     // Whether the next word is this flag's value or a filter is not known here.
     if (value === null && args[index + 1]?.startsWith("-") === false)
       throw Error(
-        `FOCUS_VITEST_VALUE_UNCLEAR:${name}: write ${name}=<value>, or put the filters before the flags`,
+        `FOCUS_VITEST_VALUE_UNCLEAR:${argument}: write ${argument}=<value>, or put the filters before the flags`,
       );
     if (name === "-t" || name === "--testNamePattern") pattern = value;
     else if (name === "-c" || name === "--config") config = value;
