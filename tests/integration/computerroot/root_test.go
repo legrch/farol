@@ -68,7 +68,7 @@ type ComputerIngress struct {
 	}
 	root *publication.Service
 	// published is the one contract a neighbor reads root through.
-	published *publicationct.Contract
+	published           *publicationct.Contract
 	store               accessrepo.Held
 	stopOwner           *connectorsvc.OriginalStopOwner
 	checkOwner          *connectorsvc.ConnectionCheckOwner

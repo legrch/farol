@@ -310,11 +310,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computerconnectorparticipant_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/container/computerconnectorregression_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },

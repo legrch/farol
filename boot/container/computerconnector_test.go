@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,13 +19,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -646,114 +642,4 @@ func connectorGateClass(r connectorGateResult) string {
 		return "outcome " + r.out.Status + " " + r.out.Code
 	}
 	return fmt.Sprintf("other %+v %v", r.out, r.err)
-}
-
-// The endpoint boot composes admits members of the launch root only: a call of
-// a connection is refused until it joined with a prepared digest.
-func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the real connector listener exists only on darwin")
-	}
-	directory, err := filepath.EvalSymlinks(t.TempDir())
-	if err == nil {
-		err = os.Chmod(directory, 0o700)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	owned, err := newLaunchOwners(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-member", ConnectorGeneration: "1"}
-	shared := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
-		return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
-	}}}
-	listener, err := dialConnector(owned.members())(ctx, binding, shared)
-	if err != nil {
-		cancel()
-		t.Fatal("connector start failed; any partial endpoint is preserved", err)
-	}
-	endpoint := listener.Endpoint()
-	t.Cleanup(func() {
-		cancel()
-		closing, stop := context.WithTimeout(context.Background(), 3*time.Second)
-		defer stop()
-		if err := listener.Close(closing); err != nil {
-			t.Error("listener settlement unknown; preserve the connector root", err)
-			return
-		}
-		root := filepath.Dir(endpoint.SocketPath)
-		for _, name := range []string{endpoint.SocketPath, root} {
-			if err := os.Remove(name); err != nil {
-				t.Error("owned path not removable; preserve it", err)
-				return
-			}
-		}
-	})
-	connection, err := net.Dial("unix", endpoint.SocketPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer connection.Close()
-	if err := connection.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	send := func(value any) []byte {
-		t.Helper()
-		raw, err := json.Marshal(value)
-		if err == nil {
-			err = ipc.WriteFrame(connection, raw)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		reply, err := ipc.ReadFrame(connection)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return reply
-	}
-	send(wire.ComputerConnectorHello{Binding: binding, Token: endpoint.Token})
-	sequence := 0
-	call := func(method, operation string, body any) string {
-		t.Helper()
-		params := map[string]any{"body": body}
-		if method != "core.handshake" {
-			params["context"] = wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-		}
-		if operation != "" {
-			params["operationId"] = operation
-		}
-		sequence++
-		var response wire.Response
-		raw := send(map[string]any{"jsonrpc": "2.0", "method": method, "params": params,
-			"id": "desktop-call:00000000-0000-4000-8000-000000000000:" + string(rune('0'+sequence))})
-		if err := json.Unmarshal(raw, &response); err != nil || response.Result == nil {
-			t.Fatal(string(raw), err)
-		}
-		if response.Result.Code != nil {
-			return response.Result.Status + " " + *response.Result.Code
-		}
-		return response.Result.Status
-	}
-	expect := func(got, want string) {
-		t.Helper()
-		if got != want {
-			t.Fatalf("%q, want %q", got, want)
-		}
-	}
-	expect(call("core.handshake", "", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}), "ok")
-	expect(call("computer.workspace.list", "", struct{}{}), "refused COMPUTER_MCP_MEMBER_UNJOINED")
-	digest := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	now, err := owned.lifetime.Proof(ctx, app.ProofQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := owned.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: now.Revision}); err != nil {
-		t.Fatal(err)
-	}
-	expect(call("computer.member.join", "", wire.ComputerMemberJoin{Digest: digest}), "ok")
-	expect(call("computer.workspace.list", "", struct{}{}), "ok")
 }

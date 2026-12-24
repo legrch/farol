@@ -1,15 +1,19 @@
-package container
+//go:build unix
+
+package startup_test
 
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/tests/support/role"
 )
 
 // endingTunnel is a tunnel owner that only closes, with the given outcome.
@@ -27,30 +31,23 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	unconfirmed := errors.New("CONNECTOR_STOP_UNCONFIRMED")
 	for name, ended := range map[string]error{"ended": nil, "not known to have ended": unconfirmed} {
 		t.Run(name, func(t *testing.T) {
-			root, err := filepath.EvalSymlinks(t.TempDir())
+			launch := role.First(t)
+			runtime, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Chmod(root, 0700); err != nil {
-				t.Fatal(err)
-			}
-			binding := accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
-			store, err := accessrepo.OpenMode(context.Background(), "create", root, binding, accessrepo.Clock{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = store.Close() }()
 			tunnel := tunneldesktop.New(func(tunneldesktop.Host, func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			})
 			if _, err := tunnel.Owner(tunneldesktop.Host{Root: "/root", Home: "/home", Temp: "/temp"}); err != nil {
-				t.Fatal(err)
+				t.Fatal(errors.Join(err, runtime.Close()))
 			}
-			runtime := &nativeRuntime{owners: owners{store: store, tunnel: tunnel}}
+			runtime.Connect(tunnel)
 			if err := runtime.Close(); !errors.Is(err, ended) {
 				t.Fatal(err)
 			}
-			next, err := accessrepo.Open(root, binding, accessrepo.Clock{})
+			next, err := accessrepo.Open(filepath.Join(launch.Profile.Root, "computer"),
+				accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
 			if err == nil {
 				defer func() { _ = next.Close() }()
 			}
