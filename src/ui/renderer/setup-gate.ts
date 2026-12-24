@@ -288,12 +288,17 @@ export function savedCaveat(result: Intent | null | undefined): string | null {
   return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
 }
 // Go holds access that it took away and could not record until it ends, so the
-// sentence stays with the snapshot, whatever the last press answered.
+// sentence stays with the snapshot, whatever the last press answered. So does
+// the one about a change that was not saved, until the owner's next change.
 export function heldSaid(snapshot: WindowSnapshot): string | null {
   const configuration = snapshot.configuration;
   const held =
     configuration?.status === "ready" ? configuration.accessHeld : undefined;
-  return held ? SAID_AFTER_SAVING[held]! : null;
+  if (!held) return null;
+  return (
+    SAID_AFTER_SAVING[held] ??
+    SAID_ON_EVERY_STEP.find((row) => row.code === held)!.said
+  );
 }
 export function everyStepRefusal(
   result: Intent | null | undefined,
@@ -574,8 +579,9 @@ export function setupStepCheck(
   );
   // A refusal after the newest of them says the cause. What Go still holds is
   // said until its core ends.
+  const held = heldSaid(snapshot);
   const caveat =
-    heldSaid(snapshot) ??
+    (held === always ? null : held) ??
     (newest && refusals.some((intent) => order(intent) > order(newest))
       ? null
       : savedCaveat(newest));

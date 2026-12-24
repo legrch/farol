@@ -106,6 +106,10 @@ type Flow = Readonly<{
   sends?: true;
   /** The app goes with it. */
   quits?: true;
+  /** Farol gives the connection back by itself after it. */
+  resumes?: true;
+  /** It takes access away: without an answer nothing is served after it. */
+  takes?: true;
 }>;
 
 const key = "fixture-runtime-key-0000000000000000";
@@ -214,6 +218,7 @@ const flows: Record<string, Flow> = {
     through: ["computer.authority.change"],
     connected: true,
     stops: "unrefused",
+    takes: true,
     act: (_, desk) =>
       desk.ask({
         kind: "computer.remove-workspace",
@@ -247,6 +252,7 @@ const flows: Record<string, Flow> = {
       "computer.folder.apply",
     ],
     connected: true,
+    resumes: true,
     act: (_, desk) => edit(desk),
     did: (mac) => note(mac) === after,
     again: (_, desk) => edit(desk),
@@ -254,6 +260,7 @@ const flows: Record<string, Flow> = {
   search: {
     through: ["computer.folder.search"],
     connected: true,
+    resumes: true,
     act: (_, desk) => search(desk),
     again: (_, desk) => search(desk),
   },
@@ -264,6 +271,7 @@ const flows: Record<string, Flow> = {
       "computer.check.advance",
     ],
     connected: true,
+    resumes: true,
     prepare: async (_, desk) => {
       const { tunnelId, generation } = desk.connector();
       passed(
@@ -288,6 +296,7 @@ const flows: Record<string, Flow> = {
       "computer.authority.release",
     ],
     connected: true,
+    resumes: true,
     act: update,
     again: update,
   },
@@ -347,6 +356,15 @@ async function shown(mac: Machine, desk: Desk): Promise<void> {
     throw new Error(`the window shows ${JSON.stringify(view())}`);
   });
 }
+
+/** The connection that Farol gives back by itself is there, and runs once. */
+const back = (mac: Machine, desk: Desk): Promise<void> =>
+  waitFor(
+    "the connection Farol gives back",
+    () =>
+      mac.clients().length === 1 &&
+      desk.core().connection.seen?.running === true,
+  );
 
 /**
  * An edit without its result: the window offers to read it, then to go on.
@@ -441,6 +459,11 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       expect(mac.clients(), "a client after the Stop").toEqual([]);
       expect(last.connector().runtime, "a saved runtime").toBeNull();
     }
+    if (flow.takes && !reply.ok && said === "unknown" && !flow.did?.(mac, last))
+      expect(
+        last.cells.desk.configuration.get()!.snapshot(),
+        "what the window says of a change without an answer",
+      ).toMatchObject({ accessHeld: "SETTINGS_CHANGE_NOT_SAVED" });
     // One start is one client, and only what ran comes back.
     if (!flow.connected && !flow.stops)
       expect(mac.runs() - runs, "clients").toBeLessThanOrEqual(2);
@@ -462,7 +485,9 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     }
 
     // 5. The owner goes on without another start of the app.
-    if (await settled(mac, last)) {
+    const unknown = await settled(mac, last);
+    if (flow.resumes) await back(mac, last);
+    if (unknown) {
       // The lost edit is not known: a new one is of another line.
       const had = note(mac);
       const more = await edit(last, "two");
@@ -568,6 +593,109 @@ it.each(Object.entries(flows))(
     expect(wrong.sort(), "after a kill at").toEqual([]);
   },
   240_000,
+);
+
+/** The owner's Mac with a running connector, and its end. */
+async function connectedMac(
+  work: (mac: Machine, desk: Desk) => Promise<Desk>,
+): Promise<void> {
+  const { mac, desk } = await ready({ connected: true });
+  let last = desk;
+  try {
+    last = await work(mac, desk);
+    expect(await last.quit(), "a clean Quit").toBe(true);
+    expect(mac.clients(), "a client after Quit").toEqual([]);
+  } finally {
+    await last.crash().catch(() => undefined);
+    mac.remove();
+  }
+}
+
+it(
+  "comes back three times, and then waits for the owner",
+  () =>
+    connectedMac(async (mac, desk) => {
+      for (const time of [1, 2, 3]) {
+        desk.link.kill();
+        await desk.restarted(time);
+        expect(desk.cells.run.engine.get(), `loss ${time}`).not.toBe("stopped");
+        await back(mac, desk);
+      }
+      desk.link.kill();
+      await waitFor(
+        "the end of the restarts",
+        () => desk.cells.run.engine.get() === "stopped",
+      );
+      await waitFor("the client's end", () => mac.clients().length === 0);
+      const engines = desk.link.engines();
+      expect((await search(desk)).ok, "a command without an engine").toBe(
+        false,
+      );
+      expect(desk.link.engines(), "an engine nobody asked for").toBe(engines);
+      // Try again starts one engine. Of the connector it starts none any more: its
+      // own three starts are used up too, which only the owner's ends.
+      desk.within(() => desk.cells.run.retryEngine.get()());
+      await desk.restarted(4);
+      await waitFor(
+        "the connection to stay stopped",
+        () => desk.core().connection.seen?.keepsStopping === true,
+      );
+      expect(mac.clients(), "a fourth start of Farol").toEqual([]);
+      expect(refusal(await connects(mac, desk)), "Connect").toBeUndefined();
+      await back(mac, desk);
+      return desk;
+    }),
+  120_000,
+);
+
+it.each(["before the next engine", "as the next engine opens"])(
+  "leaves no engine to a Quit %s",
+  (moment) =>
+    connectedMac(async (mac, desk) => {
+      const lost = desk.link.pid();
+      desk.link.kill();
+      await waitFor(
+        "the loss",
+        () => desk.cells.run.engine.get() === "restarting",
+      );
+      if (moment === "as the next engine opens")
+        await waitFor("the next engine", () =>
+          desk.link.sent.some(({ engine: number }) => number === 2),
+        );
+      await desk.quit();
+      const newest = desk.link.pid();
+      for (const pid of [lost, newest])
+        expect(() => process.kill(pid, 0), "an engine after Quit").toThrow();
+      expect(mac.clients(), "a client after Quit").toEqual([]);
+      const next = await launch(mac);
+      await shown(mac, next);
+      expect(refusal(await connects(mac, next)), "Connect").toBeUndefined();
+      await back(mac, next);
+      return next;
+    }),
+  60_000,
+);
+
+it(
+  "admits no update during a restart, and one after it",
+  () =>
+    connectedMac(async (mac, desk) => {
+      desk.link.kill();
+      await waitFor(
+        "the loss",
+        () => desk.cells.run.engine.get() === "restarting",
+      );
+      expect(await update(mac, desk)).toEqual({
+        ok: false,
+        error: "UPDATE_WORK_PENDING",
+      });
+      await desk.restarted(1);
+      await back(mac, desk);
+      expect(refusal(await update(mac, desk)), "an update").toBeUndefined();
+      await back(mac, desk);
+      return desk;
+    }),
+  60_000,
 );
 
 // What ChatGPT asks of the Mac goes over the connector's own socket. The engine

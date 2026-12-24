@@ -319,6 +319,13 @@ and where a withdrawal or publication itself failed, which is not made again; on
 that a pending original Stop refused, which its refusal names, is no such
 failure.
 
+Whatever ended a change that takes something away, the state says `withheld` from
+then on where the change is not known as saved and published and the approval is
+no longer served: also over a withdrawal that failed, where the change was mixed
+and so not saved, and over a lost writer, where nothing is left to compare the
+change with. The desktop tells the next engine, which publishes nothing until the
+owner writes.
+
 Where the withdrawal itself fails, the engine stops serving by itself: it
 withdraws the root's fence in memory, with nothing read or written
 (`DocumentAuthority.Hold`). A write that only takes away is then saved all the

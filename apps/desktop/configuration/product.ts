@@ -132,7 +132,10 @@ export class ProductConfigurationService {
   private held: ProductSettings | null = null;
   private fault: ProductConfigurationSnapshot = settingsError(null);
   // What this core says of a reduction it saved over a withdrawal that failed.
-  private accessHeld: SettingsDocumentState["held"];
+  private accessHeld:
+    | NonNullable<SettingsDocumentState["held"]>
+    | "SETTINGS_CHANGE_NOT_SAVED"
+    | undefined;
   // One request at a time, in the order the callers made them. Re-entrant, so
   // a method that checks and then asks holds one turn, not two.
   private readonly turn = new AsyncLocalStorage<true>();
@@ -352,9 +355,13 @@ export class ProductConfigurationService {
 
   // Go's state, parsed once at this boundary.
   private show(
-    state: Pick<SettingsDocumentState, "document" | "error" | "held">,
+    state: Pick<
+      SettingsDocumentState,
+      "document" | "error" | "held" | "withheld"
+    >,
   ): void {
-    this.accessHeld = state.held;
+    this.accessHeld =
+      state.held ?? (state.withheld ? "SETTINGS_CHANGE_NOT_SAVED" : undefined);
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));

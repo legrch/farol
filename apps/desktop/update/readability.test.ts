@@ -190,7 +190,7 @@ describe("originalPredecessorSettingsReadable", () => {
     // 2026-12-24: the only change since the previous hash is the optional
     // earlierClient of that same snapshot, never stored either, later that day
     // its optional keepsStopping and then its optional accessHeld, never
-    // stored either.
+    // stored either, nor is the third value that accessHeld then got.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -207,7 +207,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "26308616d5d542bb5acf74ee22e7dfe98e3de3949bb2ff5971a11dbff45fa5e8",
+      "4e21775e4032d6303c1da7e7af2c82e6ccc7381177759d72022868264929df84",
     );
     const continuity = readFileSync(
       new URL(

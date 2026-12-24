@@ -91,8 +91,14 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
       earlierClient: z.enum(["closing", "open", "closed"]).optional(),
       // Access was taken away and saved, and the earlier one could not be
       // recorded as ended. Go says it until its core ends; it is never saved.
+      // A change that is not known as saved holds the access until the owner's
+      // next one.
       accessHeld: z
-        .enum(["SETTINGS_SAVED_ACCESS_HELD", "SETTINGS_SAVED_ACCESS_UNPROVEN"])
+        .enum([
+          "SETTINGS_SAVED_ACCESS_HELD",
+          "SETTINGS_SAVED_ACCESS_UNPROVEN",
+          "SETTINGS_CHANGE_NOT_SAVED",
+        ])
         .optional(),
       // Go no longer starts the lost connection again by itself. It is never
       // saved.

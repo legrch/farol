@@ -134,7 +134,10 @@ export async function mount({
   connectionRuntime?: WindowSnapshot["connectionRuntime"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
-  accessHeld?: "SETTINGS_SAVED_ACCESS_HELD" | "SETTINGS_SAVED_ACCESS_UNPROVEN";
+  accessHeld?:
+    | "SETTINGS_SAVED_ACCESS_HELD"
+    | "SETTINGS_SAVED_ACCESS_UNPROVEN"
+    | "SETTINGS_CHANGE_NOT_SAVED";
 } = {}) {
   const f = fixture();
   let saved = value;

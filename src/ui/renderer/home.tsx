@@ -427,6 +427,9 @@ export function Home({ snapshot, facade }: Props) {
     }
   }
   const held = heldSaid(snapshot);
+  const notSaved =
+    snapshot.configuration?.status === "ready" &&
+    snapshot.configuration.accessHeld === "SETTINGS_CHANGE_NOT_SAVED";
   const [connecting, setConnecting] = useState(false);
   // The one step where Farol will not connect by itself: a repair of what was
   // saved. A step that cannot be taken here opens the page that says why.
@@ -465,7 +468,7 @@ export function Home({ snapshot, facade }: Props) {
           aria-label="Access change not recorded"
         >
           <div>
-            <h2>Restart Farol</h2>
+            <h2>{notSaved ? "Change not saved" : "Restart Farol"}</h2>
             <p>{held}</p>
           </div>
         </section>

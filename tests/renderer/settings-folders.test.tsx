@@ -716,7 +716,7 @@ describe("Setup Folders page", () => {
     },
   );
 
-  // Go says it with its state until its core ends, so no later answer takes the
+  // Go says it with its state until its core ends or the next change, so no later answer takes the
   // sentence away: not a check that fails and withdraws what it had.
   it.each([
     [
@@ -727,6 +727,7 @@ describe("Setup Folders page", () => {
       "SETTINGS_SAVED_ACCESS_UNPROVEN",
       "Saved, but Farol cannot confirm that the earlier access has ended.",
     ],
+    ["SETTINGS_CHANGE_NOT_SAVED", notSaved],
   ] as const)("keeps saying %s until the next core", async (held, said) => {
     const home = await mount({
       shell: true,

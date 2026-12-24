@@ -160,21 +160,35 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
 - There are at most three starts in ten minutes. After that, or after a refusal,
   the engine is shown as stopped until the owner presses Try again. A Quit ends
   it between two steps; an update waits for a restart and a restart for an update.
-- The connector is given back where it ran under the lost engine, or where the
-  run of the app before this one ended cleanly and left it saved; and only once
-  every Stop of the owner, and every change that stops it, was answered as done.
-  Giving it back counts with the starts of a connector that keeps being lost: at
-  most three in ten minutes over all engines of the run, then the owner starts it.
+- The connector is given back where it ran under an engine of this run and no
+  Stop of the owner was done since, also while its client was being recovered, or
+  where the run of the app before this one ended cleanly and left it saved; and
+  only once every Stop of the owner, and every change that stops it, was answered
+  as done. Whichever of the two allows it, giving it back counts with the starts
+  of a connector that keeps being lost: at most three in ten minutes over all
+  engines of the run, then the owner starts it.
 - A Stop that was not done, and a change whose engine was lost before its answer,
   is made anew as a Stop: before the new engine is told that it may resume, it is
   asked for an owner's Stop of its own, with an operation of its own. Done, it
   records that nothing is to be resumed. Not done, that engine resumes nothing,
-  and Quit is not confirmed, so that the next start is an unclean one. An unclean start asks for the same Stop, because the run
-  before may have lost one: a clean Quit after it leaves nothing to resume
-  either. A lost change of access stays unknown; only the connection is stopped.
-- What a refused change was to take away is served by the new engine no more than
-  by the lost one: it is told so with its first publication, and serves nothing
-  until the owner's next change.
+  and Quit asks for that Stop once more. Not done then either, the Quit is not
+  confirmed, so that the next start is an unclean one. An unclean start asks for
+  the same Stop, because the run before may have lost one: a clean Quit after it
+  leaves nothing to resume either. A Stop that waits for the client of an earlier
+  run is finished by the engine itself once that client is gone, which ends it
+  here too.
+- An update that is called off gives no connection back while a Stop has no done
+  answer.
+- What a change was to take away, and is not known as saved and published, is
+  served by the new engine no more than by the lost one, whatever ended the
+  change: the engine is told so with its first publication, and serves nothing
+  until the owner's next change. The window says that the change was not saved
+  and is to be made again.
+- A change of the access whose engine was lost before the answer stays unknown
+  and is not made again. The settings may still hold what it was to take away, so
+  it counts as such a change: the folders are served again after the owner's next
+  change of them. A check of a folder, a reading and a change of other settings
+  count as none.
 - The reading of the records is given up after 60 seconds, for the owner to
   start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A
