@@ -208,6 +208,33 @@ describe("what is said without sight", () => {
     );
   });
 
+  it("announces the downloaded notice after the available one", async () => {
+    const h = await mount({ shell: true });
+    await act(async () => h.c.navigate({ area: "home" }));
+    const view = (update: InstalledUpdateView) =>
+      act(async () => h.f.emit("update", update));
+    const found = { key: "version:1.0", seen: false, blockedBy: null };
+    const notice = () => h.host.querySelector(".update-notice");
+    await view({
+      phase: "available",
+      version: "1.0",
+      deferred: false,
+      notice: found,
+    });
+    expect(notice()?.getAttribute("role")).toBe("status");
+    await view({ phase: "downloading" });
+    expect(notice()).toBeNull();
+    await view({
+      phase: "ready",
+      version: "1.0",
+      deferred: false,
+      blockedBy: null,
+      notice: found,
+    });
+    expect(notice()?.textContent).toContain("is downloaded");
+    expect(notice()?.getAttribute("role")).toBe("status");
+  });
+
   it("announces an update notice once", async () => {
     const h = await mount({ shell: true });
     await act(async () => h.c.navigate({ area: "home" }));

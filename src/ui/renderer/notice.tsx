@@ -97,9 +97,10 @@ export function UpdateNotice({
       Boolean(updateOutcomeUnresolved(update.blockedBy)));
   return (
     <Popup
-      key={update.notice.key}
+      // One version is told twice: available, then downloaded.
+      key={`${update.notice.key}:${update.phase}`}
       facade={facade}
-      noticeKey={update.notice.key}
+      noticeKey={`${update.notice.key}:${update.phase}`}
     >
       <div>
         <strong>
