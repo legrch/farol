@@ -58,7 +58,7 @@ export type TaskAssemblyPorts = Pick<
     // there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
-      "liveTasks" | "connectRouteTurns" | "connectContextSession"
+      "liveTasks" | "connectRouteTurns" | "connectContextSession" | "lifetime"
     > | null;
     agent: ReturnType<typeof agentCells>;
     env: Readonly<Record<string, string | undefined>>;

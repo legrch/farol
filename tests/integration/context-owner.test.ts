@@ -571,19 +571,19 @@ describe("a launch with the model route off", () => {
     expect((await compact(earlier)).ok).toBe(true);
     await earlier.close();
     expect(await fenced()).toBe(0);
-    const before = stored(await kept(root));
+    const before = await kept(root);
     expect(Object.keys(before).length).toBeGreaterThan(0);
 
     const { core, contextHost } = await quietLaunch(root);
     try {
       expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
       expect(contextHost.controller.get()).toBeNull();
-      expect(stored(await kept(root))).toEqual(before);
+      expect(await kept(root)).toEqual(before);
       const controller = await contextHost.contextOfClosedTask();
       await expect(controller?.delete(thread, model)).resolves.toBe("deleted");
     } finally {
       await core.close();
     }
-    expect(stored(await kept(root))).not.toEqual(before);
+    expect(await kept(root)).not.toEqual(before);
   });
 });
