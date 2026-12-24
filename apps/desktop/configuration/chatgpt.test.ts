@@ -308,6 +308,7 @@ function scene() {
     pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
+    connectorRunning: false,
     removeRecord: vi.fn(
       async (): Promise<{ dismissed: string | null } | null> => ({
         dismissed: null,
@@ -473,6 +474,7 @@ function scene() {
   const ports = scriptedChatgptPorts({
     configuration: () => configuration as never,
     chatGptRoute: () => state.route as never,
+    connectorRunning: () => state.connectorRunning,
     chatGptE2eOrigin: () => state.e2eOrigin,
     desktopGoCore: () => state.core as never,
     goChatStartupProfile: () => state.profile as never,
@@ -2879,6 +2881,37 @@ describe("chatgpt.prepare-readonly-task", () => {
     s.task.readonlyFile = picked;
     expect(failureOf(await s.run(prepare))).toBe(code);
     expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
+  });
+
+  it("opens no picker while a connector runs", async () => {
+    const s = scene();
+    s.state.connectorRunning = true;
+    expect(failureOf(await s.run(prepare))).toBe("CONNECTOR_STOP_REQUIRED");
+    expect(s.task.pick).not.toHaveBeenCalled();
+    expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
+    expect(s.admission.occupied("chatgpt-task")).toBe(false);
+  });
+
+  it("publishes nothing for a file picked while a connector started", async () => {
+    const s = scene();
+    s.task.pick.mockImplementation(() => {
+      s.state.connectorRunning = true;
+    });
+    expect(failureOf(await s.run(prepare))).toBe("CONNECTOR_STOP_REQUIRED");
+    expect(s.task.pick).toHaveBeenCalledTimes(1);
+    expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
+    expect(s.state.pendingReadonly).toBeNull();
+    expect(s.admission.occupied("chatgpt-task")).toBe(false);
+  });
+
+  it("still shows a current preview while a connector runs", async () => {
+    const s = scene();
+    s.state.connectorRunning = true;
+    s.state.pendingReadonly = pendingReadonly(s);
+    expect(await s.run(prepare)).toMatchObject({
+      ok: true,
+      evidence: { kind: "chatgpt.readonly-task-preview", operationId },
+    });
   });
 
   it("refuses a missing Go core before reading", async () => {

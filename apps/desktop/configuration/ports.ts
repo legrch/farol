@@ -118,6 +118,7 @@ export type ReadonlyDiscard =
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   chatGptRoute: () => ChatGptRoute | null;
+  connectorRunning: () => boolean;
   chatGptE2eOrigin: () => string | null;
   desktopGoCore: () => DesktopGoCore | null;
   goChatStartupProfile: () => ChatStartupProfile;

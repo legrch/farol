@@ -19,6 +19,7 @@ const trap = (name: string): never =>
 const defaults: ConfigurationChatgptPorts = {
   configuration: fn("configuration"),
   chatGptRoute: fn("chatGptRoute"),
+  connectorRunning: fn("connectorRunning"),
   chatGptE2eOrigin: fn("chatGptE2eOrigin"),
   desktopGoCore: fn("desktopGoCore"),
   goChatStartupProfile: fn("goChatStartupProfile"),

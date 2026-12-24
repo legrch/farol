@@ -328,6 +328,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationConnector
   > | null = null;
 
+  const connectorRunning = () =>
+    secureMcpConnectorRuntime()?.isRunning() === true;
+
   function configurationHost() {
     return (configurationHostCache ??= createConfigurationHost({
       configuration,
@@ -343,7 +346,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       authority: ports.desktopAuthority,
       authorityCommands: ports.authorityCommands,
-      connectorRunning: () => secureMcpConnectorRuntime()?.isRunning() === true,
+      connectorRunning,
       configurationFailure,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
@@ -471,6 +474,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationChatgptCache ??= createConfigurationChatgpt({
       configuration,
       chatGptRoute: ports.chatGptRoute,
+      connectorRunning,
       chatGptE2eOrigin: ports.chatGptE2eOrigin,
       desktopGoCore,
       goChatStartupProfile: ports.goChatStartupProfile,
