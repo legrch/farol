@@ -85,6 +85,7 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
     },
     ensureWindow: async () => void log.push("ensure"),
     window: () => window as never,
+    windowPresented: () => true,
     placement: () => ({ bounds }),
     openSplash: (options) => {
       log.push(`splash:${options.title}`);
@@ -186,11 +187,14 @@ describe("shell chrome", () => {
 
   it("shows the sidebar in a window it had to open instead of toggling it", async () => {
     let open = false;
+    let presented = false;
     const { chrome, log, click } = fixture({
       window: () =>
         open ? ({ isDestroyed: () => false, webContents: {} } as never) : null,
+      windowPresented: () => presented,
       ensureWindow: async () => {
         open = true;
+        presented = true;
       },
     });
     chrome.installApplicationMenu();
@@ -200,6 +204,11 @@ describe("shell chrome", () => {
     click("view.toggle-sidebar");
     await settle();
     expect(log.at(-1)).toBe("sidebar:toggle-sidebar");
+    // The window exists before it has loaded: nothing there to toggle yet.
+    presented = false;
+    click("view.toggle-sidebar");
+    await settle();
+    expect(log.at(-1)).toBe("sidebar:show-sidebar");
   });
 
   it("opens one lazily built About panel from the menu", async () => {
