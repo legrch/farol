@@ -25,6 +25,24 @@ export const BrowserRouteStatusSchema = z.strictObject({
   state: z.enum(["loading", "loaded", "failed"]),
 });
 
+/** What the window says about the embedded page. `site` is the host of a
+ * refused link the owner clicked and may open in his browser; the address
+ * itself stays in the main process. */
+export const PageNoticeSchema = z.strictObject({
+  id: z.number().int().positive(),
+  kind: z.enum(["link-refused", "address-refused", "sign-in-failed"]),
+  site: z.string().max(253).optional(),
+});
+export type PageNotice = z.infer<typeof PageNoticeSchema>;
+export const PageNoticeRequestSchema = z.union([
+  z.strictObject({ action: z.literal("read") }),
+  z.strictObject({
+    action: z.enum(["open", "again", "dismiss"]),
+    id: z.number().int().positive(),
+  }),
+]);
+export type PageNoticeRequest = z.infer<typeof PageNoticeRequestSchema>;
+
 export const BrowserHistoryStateSchema = z.strictObject({
   taskId: z.string().max(200),
   back: z.boolean(),

@@ -581,4 +581,13 @@ describe("the embedded page when something goes wrong", () => {
     await h.route.retryFailedOpen();
     expect(h.page().loadURL).toHaveBeenCalledWith("https://chatgpt.com/");
   });
+
+  it("is loaded anew by Try again within a sign-in", async () => {
+    const h = embeddedPage();
+    await h.route.openForSignIn("Sign in");
+    h.page().crash();
+    await h.route.reloadPage();
+    expect(h.surfaces).toHaveLength(2);
+    expect(h.route.pageLost()).toBe(false);
+  });
 });

@@ -265,6 +265,10 @@ export type ChatGptRouteOptions = Readonly<{
     state: "idle" | "running" | "outcome_unknown",
   ) => void;
   onLoadStateChanged?: (state: "loading" | "loaded" | "failed") => void;
+  // An address the page was refused, and whether the owner's press asked for it.
+  // The address is for the notice only and is never logged.
+  onAddressRefused?: (url: string, byOwner: boolean) => void;
+  onSignInPageFailed?: () => void;
   onNavigationHistoryChanged?: (
     state: Readonly<{ back: boolean; forward: boolean }>,
   ) => void;
@@ -766,6 +770,18 @@ export class ChatGptRoute {
   // The one way a load state leaves the route: a lost page is never "loaded".
   private publishLoadState(state: "loading" | "loaded" | "failed"): void {
     this.options.onLoadStateChanged?.(this.lost === "no" ? state : "failed");
+  }
+
+  /** The owner's "Try again": the page is loaded anew, lost or not. */
+  async reloadPage(): Promise<void> {
+    if (this.taskInFlight || this.opening !== null) return;
+    if (this.routeWindow && !this.pageLost()) {
+      this.routeWindow.webContents.reload();
+      return;
+    }
+    // Also within a sign-in, which a plain retry would leave alone.
+    this.discardSurface();
+    await this.open();
   }
 
   private discardSurface(): void {
@@ -3516,6 +3532,9 @@ export class ChatGptRoute {
     hardenRouteContents(contents, {
       allowedUrl: allowed,
       blocked: (diagnostic) => this.reportSignInBlocked(diagnostic),
+      ...(this.options.onAddressRefused
+        ? { refused: this.options.onAddressRefused }
+        : {}),
       tracking: tracksRouteReadiness
         ? {
             owns: (candidate) => this.ownsRouteContents(candidate),
@@ -3645,6 +3664,9 @@ export class ChatGptRoute {
       reconcile: (candidate) => this.reconcilePopupWindow(candidate),
       installGate: (candidate) =>
         this.installCurrentPopupAppSubmissionGate(candidate),
+      ...(this.options.onSignInPageFailed
+        ? { failed: this.options.onSignInPageFailed }
+        : {}),
     });
   }
 

@@ -214,11 +214,27 @@ export type RouteContentsTarget = RouteContents &
       listener: (
         event: Readonly<{ preventDefault(): void }>,
         url: string,
+        isInPlace?: boolean,
+        isMainFrame?: boolean,
       ) => void,
     ): void;
     on(
       event: "did-create-window",
       listener: (popup: BrowserWindow) => void,
+    ): void;
+    on(
+      event: "before-mouse-event",
+      listener: (
+        event: unknown,
+        mouse: Readonly<{ type: string; button?: string }>,
+      ) => void,
+    ): void;
+    on(
+      event: "before-input-event",
+      listener: (
+        event: unknown,
+        input: Readonly<{ type: string; key: string }>,
+      ) => void,
     ): void;
     setWindowOpenHandler(
       handler: (
@@ -256,9 +272,39 @@ export type RouteContentsPorts<Contents extends RouteContentsTarget> =
   Readonly<{
     allowedUrl: (url: string) => boolean;
     blocked: (diagnostic: ChatGptSignInBlockedDiagnostic) => void;
+    // A refused address, and whether the owner's own press asked for it.
+    refused?: (url: string, byOwner: boolean) => void;
+    now?: () => number;
     tracking: RouteContentsTracking<Contents> | null;
     popups: RoutePopupPorts;
   }>;
+
+// How long after the owner's press an address still counts as his.
+const PRESS_MS = 1_000;
+
+// Reports refused addresses. A press is read from the native input Electron
+// reports before the page sees it, which a page's script cannot make, and it
+// answers for one address only.
+function refusals<Contents extends RouteContentsTarget>(
+  contents: Contents,
+  ports: RouteContentsPorts<Contents>,
+): (url: string) => void {
+  const { refused } = ports;
+  if (refused === undefined) return () => {};
+  const now = ports.now ?? (() => performance.now());
+  let pressedAt = -Infinity;
+  contents.on("before-mouse-event", (_event, mouse) => {
+    if (mouse.type === "mouseUp" && mouse.button !== "right") pressedAt = now();
+  });
+  contents.on("before-input-event", (_event, input) => {
+    if (input.type === "keyDown" && input.key === "Enter") pressedAt = now();
+  });
+  return (url) => {
+    const byOwner = now() - pressedAt <= PRESS_MS;
+    pressedAt = -Infinity;
+    refused(url, byOwner);
+  };
+}
 
 /**
  * Installs the navigation, redirect and popup guards on a contents. A URL the
@@ -287,6 +333,7 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
         : null,
     );
   const allowed = ports.allowedUrl;
+  const refuse = refusals(contents, ports);
   contents.on("will-navigate", (event, url) => {
     if (!allowed(url)) {
       event.preventDefault();
@@ -294,21 +341,25 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
         kind: "navigation-blocked",
         host: hostOf(url),
       });
+      refuse(url);
     }
   });
-  contents.on("will-redirect", (event, url) => {
+  contents.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
     if (!allowed(url)) {
       event.preventDefault();
       ports.blocked({
         kind: "navigation-blocked",
         host: hostOf(url),
       });
+      // A frame's refused redirect is nothing the owner asked for.
+      if (isMainFrame !== false) refuse(url);
     }
   });
   if (tracking !== null) tracking.trackReadiness();
   contents.setWindowOpenHandler(({ url }) => {
     if (!allowed(url)) {
       ports.blocked({ kind: "popup-blocked", host: hostOf(url) });
+      refuse(url);
       return { action: "deny" };
     }
     const requested = { width: 720, height: 760 } as const;

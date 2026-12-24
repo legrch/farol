@@ -18,6 +18,8 @@ export const channels = Object.freeze({
   browserRouteState: "farol:browser-route-state",
   browserHistory: "farol:browser-history",
   browserHistoryState: "farol:browser-history-state",
+  pageNotice: "farol:page-notice",
+  pageNoticeState: "farol:page-notice-state",
   taskSurfaceState: "farol:task-surface-state",
   tasksState: "farol:tasks-state",
   shellAction: "farol:shell-action",

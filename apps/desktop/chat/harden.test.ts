@@ -1026,3 +1026,83 @@ describe("hardening a route contents", () => {
     });
   });
 });
+
+describe("a refused address", () => {
+  function refusals() {
+    let time = 0;
+    const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+    let windowOpen!: (details: { url: string }) => unknown;
+    const refused: [string, boolean][] = [];
+    hardenRouteContents(
+      {
+        isDestroyed: () => false,
+        isFocused: () => true,
+        getURL: () => "https://chatgpt.com/",
+        on: (event: string, listener: (...args: unknown[]) => void) => {
+          listeners.set(event, [...(listeners.get(event) ?? []), listener]);
+        },
+        setWindowOpenHandler: (handler: typeof windowOpen) => {
+          windowOpen = handler;
+        },
+      } as unknown as RouteContentsTarget,
+      {
+        allowedUrl: (url) => url.startsWith("https://chatgpt.com/"),
+        blocked: () => undefined,
+        refused: (url, byOwner) => refused.push([url, byOwner]),
+        now: () => time,
+        tracking: null,
+        popups: {} as RouteContentsPorts<RouteContentsTarget>["popups"],
+      },
+    );
+    const emit = (event: string, ...args: unknown[]) => {
+      for (const listener of listeners.get(event) ?? []) listener(...args);
+    };
+    return {
+      emit,
+      refused,
+      open: () => windowOpen({ url: "https://example.com/" }),
+      click: () =>
+        emit("before-mouse-event", {}, { type: "mouseUp", button: "left" }),
+      wait: (ms: number) => (time += ms),
+    };
+  }
+
+  it("is the owner's once, shortly after a press of his own", () => {
+    const h = refusals();
+    h.open();
+    h.click();
+    expect(h.open()).toEqual({ action: "deny" });
+    h.open();
+    h.click();
+    h.wait(1_001);
+    h.open();
+    h.emit("before-input-event", {}, { type: "keyDown", key: "Enter" });
+    h.open();
+    h.emit("before-input-event", {}, { type: "keyDown", key: "a" });
+    h.open();
+    h.emit("before-mouse-event", {}, { type: "mouseMove" });
+    h.open();
+    expect(h.refused.map(([, byOwner]) => byOwner)).toEqual([
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("is named for a navigation and for the main frame's redirect only", () => {
+    const h = refusals();
+    const event = { preventDefault: vi.fn() };
+    h.emit("will-navigate", event, "https://example.com/a");
+    h.emit("will-redirect", event, "https://example.com/b", false, true);
+    h.emit("will-redirect", event, "https://example.com/c", false, false);
+    expect(h.refused.map(([url]) => url)).toEqual([
+      "https://example.com/a",
+      "https://example.com/b",
+    ]);
+    expect(event.preventDefault).toHaveBeenCalledTimes(3);
+  });
+});
