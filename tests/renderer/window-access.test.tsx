@@ -312,6 +312,33 @@ describe("what is said without sight", () => {
     expect(described(next)).toContain("Settings are unavailable.");
   });
 
+  it("says in the sidebar what its dots show", async () => {
+    const h = await mount({ shell: true });
+    const connection = h.host.querySelector(".rail-connection")!;
+    expect(connection.getAttribute("aria-label")).not.toBe("");
+    expect(connection.getAttribute("title")).toBe(
+      connection.getAttribute("aria-label"),
+    );
+    const update = (seen: boolean) =>
+      act(async () =>
+        h.f.emit("update", {
+          phase: "available",
+          version: "1.0",
+          deferred: false,
+          notice: { key: "version:1.0", seen, blockedBy: null },
+        }),
+      );
+    await update(false);
+    const button = h.host.querySelector(".rail .update-action")!;
+    expect(button.getAttribute("aria-label")).toBe(
+      "Update available, not seen yet",
+    );
+    expect(button.getAttribute("title")).toMatch(/, not seen yet$/u);
+    await update(true);
+    expect(button.getAttribute("aria-label")).toBe("Update available");
+    expect(button.getAttribute("title")).not.toContain("seen");
+  });
+
   it("announces an update notice once", async () => {
     const h = await mount({ shell: true });
     await act(async () => h.c.navigate({ area: "home" }));
