@@ -84,6 +84,10 @@ are preserved. Result bytes are bounded. The app validates receipt kind/path,
 preimage hash, replacement bounds and SHA shapes; the native producer computes the
 actual pre/post digest and final observation.
 
+A write stores exactly its content, while a read's text leaves out a leading
+byte-order mark. The read answer ChatGPT gets says `byteOrderMark: true` for such a
+file, and the tool description says that content beginning with U+FEFF keeps it.
+
 ## Native publication and ownership limits
 
 The native producer uses descriptor-relative no-follow traversal. The saved
