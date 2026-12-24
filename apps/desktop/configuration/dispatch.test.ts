@@ -438,11 +438,8 @@ describe("configuration dispatch", () => {
       "setup.progress",
     ];
     const connectorLabels = [
-      "connector.select-client",
       "connector.discover-client",
-      "connector.select-discovered-client",
       "connector.save-and-connect",
-      "connector.configure",
       "connector.select-chatgpt-app",
       "connector.start",
       "connector.repair",

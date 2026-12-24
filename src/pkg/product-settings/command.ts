@@ -83,17 +83,7 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("host.run-codex-smoke") }),
   z.strictObject({ kind: z.literal("host.run-codex-agent-check") }),
   z.strictObject({ kind: z.literal("host.run-route-b-check") }),
-  z.strictObject({ kind: z.literal("connector.select-client") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
-  z.strictObject({
-    kind: z.literal("connector.select-discovered-client"),
-    path: CanonicalAbsolutePathSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("connector.configure"),
-    tunnelId: ConnectorTunnelIdSchema,
-    runtimeKey: ConnectorRuntimeKeySchema.nullable(),
-  }),
   z.strictObject({
     kind: z.literal("connector.save-and-connect"),
     operationId: IdentifierSchema,

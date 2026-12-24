@@ -118,10 +118,7 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "host.run-codex-smoke": "held",
   "host.run-codex-agent-check": "held",
   "host.run-route-b-check": "held",
-  "connector.select-client": "read",
   "connector.discover-client": "held",
-  "connector.select-discovered-client": "read",
-  "connector.configure": "held",
   "connector.save-and-connect": "held",
   "connector.start": "held",
   "connector.repair": "held",
@@ -210,9 +207,11 @@ describe("a write nobody confirmed", () => {
   it.each([
     ["computer.rename", { kind: "computer.rename", name: "Another" }, true],
     [
-      "connector.configure",
+      "connector.save-and-connect",
       {
-        kind: "connector.configure",
+        kind: "connector.save-and-connect",
+        operationId: "11111111-1111-4111-8111-111111111111",
+        buildId: "a".repeat(64),
         tunnelId: "tunnel_ui_fixture",
         runtimeKey: "fixture-runtime-key-000000000000",
       },

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
-import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
+import {
+  ConnectorRuntimeKeySchema,
+  ConnectorTunnelIdSchema,
+} from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
   recoverableKeyFence,
@@ -75,23 +78,16 @@ function ConnectMac({
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const transportConnected = connectionPresentation(snapshot).connected;
+  const tunnelWritten = ConnectorTunnelIdSchema.safeParse(tunnelId).success;
   const valid =
     key.length > 0
-      ? ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId,
-          runtimeKey: key,
-        }).success
+      ? tunnelWritten && ConnectorRuntimeKeySchema.safeParse(key).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
   // A connect under way has cleared the key it was given; nothing is wrong.
   const invalidField =
     busy || valid || (tunnelId.length === 0 && key.length === 0)
       ? null
-      : !ProductConfigurationCommandSchema.safeParse({
-            kind: "connector.configure",
-            tunnelId,
-            runtimeKey: null,
-          }).success
+      : !tunnelWritten
         ? "tunnel"
         : "key";
   const fieldError =

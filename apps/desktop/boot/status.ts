@@ -200,12 +200,6 @@ export function composeStatus(
     return executableHost().e2eTunnelClientExecutable();
   }
 
-  function selectedTunnelClientExecutable(): Promise<
-    string | "cancelled" | "invalid"
-  > {
-    return executableHost().selectedTunnelClientExecutable();
-  }
-
   function verifyTunnelClientExecutable(
     executablePath: string,
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
@@ -366,7 +360,6 @@ export function composeStatus(
     selectedCodexExecutable,
     verifyCodexExecutable,
     e2eTunnelClientExecutable,
-    selectedTunnelClientExecutable,
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,

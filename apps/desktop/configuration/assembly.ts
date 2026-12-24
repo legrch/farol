@@ -135,10 +135,7 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Connector,
-      | "selectedTunnelClientExecutable"
-      | "e2eTunnelClientExecutable"
-      | "verifyTunnelClientExecutable"
-      | "directory"
+      "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable" | "directory"
     > &
     Pick<
       Model,
@@ -295,7 +292,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       buildIdentity,
       desktopAdmission,
       configurationFailure,
-      selectedTunnelClientExecutable: ports.selectedTunnelClientExecutable,
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,

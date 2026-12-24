@@ -212,11 +212,8 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "general.update":
       case "setup.progress":
         return configurationSupport().configureAdmittedSupport(command);
-      case "connector.select-client":
       case "connector.discover-client":
-      case "connector.select-discovered-client":
       case "connector.save-and-connect":
-      case "connector.configure":
       case "connector.select-chatgpt-app":
       case "connector.start":
       case "connector.repair":

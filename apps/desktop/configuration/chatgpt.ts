@@ -24,7 +24,6 @@ const writing: ReadonlySet<ChatgptConfigurationCommand["kind"]> = new Set([
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
   "chatgpt.ack-task-result",
-  "chatgpt.reset-conversation",
 ]);
 
 export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {

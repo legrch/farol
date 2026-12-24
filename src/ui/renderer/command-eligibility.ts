@@ -55,8 +55,6 @@ const shownBySettings = new Set<Kind>([
   "host.remove-codex",
   "host.configure-codex-tasks",
   "host.clear-codex-tasks",
-  "connector.select-client",
-  "connector.select-discovered-client",
   "connector.select-chatgpt-app",
   "setup.progress",
 ]);

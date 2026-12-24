@@ -145,7 +145,6 @@ export function composeConfiguration(
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
     verifyCodexExecutable: done.verifyCodexExecutable,
-    selectedTunnelClientExecutable: done.selectedTunnelClientExecutable,
     e2eTunnelClientExecutable: done.e2eTunnelClientExecutable,
     verifyTunnelClientExecutable: done.verifyTunnelClientExecutable,
     chatGptConversationContinuity: done.chatGptConversationContinuity,

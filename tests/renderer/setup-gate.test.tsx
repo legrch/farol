@@ -54,7 +54,7 @@ it("reports an unavailable bundled helper without asking for a separate installa
 });
 it("says that a refused step saved nothing", async () => {
   const h = await mount({ step: "connection" });
-  const id = "settings:connector.configure:";
+  const id = "settings:connector.save-and-connect:";
   const snapshot = syntheticSnapshot(
     h.c.getSnapshot(),
     "connection",
@@ -91,7 +91,7 @@ it.each([
   "says what had happened before a refused write (%s)",
   async (code, cause) => {
     const h = await mount({ step: "connection" });
-    const id = "settings:connector.configure:";
+    const id = "settings:connector.save-and-connect:";
     const snapshot = syntheticSnapshot(
       h.c.getSnapshot(),
       "connection",
