@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"golang.org/x/sys/unix"
 )
 
 func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
@@ -48,11 +49,15 @@ func TestListOmitsDeniedLinksAndUnsupportedTypes(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(d.Root, "folder"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := unix.Mkfifo(filepath.Join(d.Root, "pipe"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(out.Entries, []string{"folder/", "visible.md"}) {
+	// Both names of the linked file; the denied one is not counted.
+	if !reflect.DeepEqual(out.Entries, []string{"folder/", "visible.md"}) || out.Unshown != (store.Unshown{Links: 1, HardLinks: 2, Special: 1}) {
 		t.Fatalf("bad filtered list %+v", out)
 	}
 }
