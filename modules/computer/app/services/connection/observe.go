@@ -167,6 +167,7 @@ func (s *Service) check() {
 	go func() {
 		defer s.leave()
 		reports := s.deps.Starts.Observe(s.ctx)
+		s.takeWaited()
 		s.mu.lock()
 		s.checks--
 		for _, report := range reports {
