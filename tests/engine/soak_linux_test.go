@@ -549,9 +549,9 @@ func (l *long) checkpoint(done int) {
 		spent = append(spent, fmt.Sprintf("%s %.1fs", strings.TrimPrefix(what, "computer_"), l.spent[what].Seconds()))
 	}
 	t.Logf("SOAK %d | time so far: %s", done, strings.Join(spent, "; "))
-	n := done / max(*soakOperations/20, 1)
-	own := probed(t, pid, fmt.Sprintf("%s/engine-%d.json", probes, n+1))
-	l.sampled = n + 1
+	// The probe numbers its samples by the times it was asked.
+	l.sampled++
+	own := probed(t, pid, fmt.Sprintf("%s/engine-%d.json", probes, l.sampled))
 	theirs := probed(t, mcp, fmt.Sprintf("%s/mcp-%d.json", probes, mcp))
 	fds, kinds := descriptors(pid)
 	mcpFDs, _ := descriptors(mcp)
@@ -615,6 +615,9 @@ func (l *long) profiled() {
 func TestWhatALongRunLeavesBehind(t *testing.T) {
 	if *soakOperations == 0 {
 		t.Skip("a measurement: name a number with -args -soak=20000")
+	}
+	if *soakOperations < 0 || *soakSession <= 0 {
+		t.Fatal("-soak and -soak-session are numbers of operations above zero")
 	}
 	node, err := exec.LookPath("node")
 	must(t, err)
