@@ -28,10 +28,7 @@ HTMLDialogElement.prototype.close = function () {
 };
 
 const words = () => {
-  const walker = document.createTreeWalker(
-    document.body,
-    NodeFilter.SHOW_TEXT,
-  );
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const found: string[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode;
@@ -86,9 +83,7 @@ async function taskSheet() {
     signIn: "authenticated",
   });
   await act(async () => h.f.emit("tasks", { revision: 1, tasks: [chat] }));
-  await act(async () =>
-    h.c.navigate({ area: "chatgpt", taskId: chat.taskId }),
-  );
+  await act(async () => h.c.navigate({ area: "chatgpt", taskId: chat.taskId }));
   await act(async () => h.c.overlay("task"));
   const objective =
     document.querySelector<HTMLTextAreaElement>("#agent-objective")!;
@@ -114,7 +109,8 @@ describe("a refused task command", () => {
           state: { revision: 1, tasks: [chat] },
         });
         const said = await newText(() => h.click(label));
-        const result = taskFailure(code, "rename:x");
+        const intention = label === "Cancel work" ? "cancel:x" : "rename:x";
+        const result = taskFailure(code, intention);
         const sentence = taskActionFeedback("x", result).slice(3);
         if (!said) note(holes, `silent | ${label}`, code);
         else if (!said.includes(sentence))
@@ -202,7 +198,9 @@ describe("a refused read of earlier local tests", () => {
     "is said: %s",
     async (code) => {
       const h = await mount({ shell: true, value: readySettings(true) });
-      h.f.api.selfTest = vi.fn(async () => ({ ok: false, code }));
+      Object.assign(h.f.api, {
+        selfTest: vi.fn(async () => ({ ok: false, code })),
+      });
       await act(async () => h.c.navigate({ area: "chatgpt" }));
       await act(async () => h.c.overlay("deep-test"));
       expect(await newText(() => h.click("Previous local results"))).toBe(

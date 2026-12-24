@@ -14,10 +14,13 @@ import {
 } from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
+  everyStepRefusal,
   setupStepCheck,
   setupProves,
   unknownOwner,
 } from "./setup-gate";
+import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
+import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
@@ -396,7 +399,9 @@ export function Home({ snapshot, facade }: Props) {
           ? `Connection check finished at ${new Date().toLocaleTimeString()}.`
           : result.state === "unknown"
             ? "The check has no confirmed result. Review Unresolved actions."
-            : "The check could not finish. Review Setup.",
+            : (everyStepRefusal(result) ??
+              writtenRefusal(result) ??
+              "The check could not finish. Review Setup."),
       );
     } finally {
       setChecking(false);
@@ -761,11 +766,13 @@ export function Home({ snapshot, facade }: Props) {
                     <small>
                       {ping
                         ? pingRefusalText(intent.code)
-                        : keySaved
-                          ? "The key is saved, but Farol did not connect."
-                          : action
-                            ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
-                            : "Review setup before trying again"}
+                        : (everyStepRefusal(intent) ??
+                          connectorRefusal(intent.code) ??
+                          (keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : action
+                              ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
+                              : "Review setup before trying again"))}
                     </small>
                   </span>
                   <span className="home-link">Review</span>

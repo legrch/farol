@@ -1,5 +1,3 @@
-import { updateResultMessage } from "../../../src/ui/update-block-message";
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { useState } from "react";
 import { setupChecklist } from "../../../src/ui/renderer/setup-navigation";
 import {
@@ -7,6 +5,8 @@ import {
   automaticUpdateEnabled,
   updateCheckAllowed,
 } from "../../../src/ui/renderer/update-eligibility";
+import { updateResultMessage } from "../../../src/ui/update-block-message";
+import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { Group, Command, type Actions, type PageProps } from "./page";
 
 // Also shown where the settings were never read and no page can stand.
@@ -52,6 +52,7 @@ function refusedCheck(update: WindowSnapshot["update"]) {
       )
     : "The update check could not be completed.";
 }
+
 export function General({ snapshot, settings, facade, actions }: PageProps) {
   const codex = codexNotice(settings);
   const [checking, setChecking] = useState(false);

@@ -39,6 +39,8 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+// jsdom scrolls nothing.
+HTMLElement.prototype.scrollIntoView = () => undefined;
 
 type Code = string;
 const codes: readonly Code[] =
@@ -162,8 +164,39 @@ const finished = (edit: (value: ProductSettings) => void) =>
 const fixtures: readonly (readonly [
   () => ProductSettings,
   "signed_out" | "authenticated" | "unknown",
+  "as-stored"?,
 ])[] = [
   [() => readySettings(true), "authenticated"],
+  [
+    () =>
+      changed((value) => {
+        value.computer.filePolicy = "approved-roots-v1";
+      }),
+    "authenticated",
+  ],
+  [
+    () =>
+      changed((value) => {
+        value.computer.pendingEdit = {
+          operationId: selectionId,
+          workspaceId: value.computer.workspaces[0]!.workspaceId,
+          relativePath: "notes.txt",
+          computerGeneration: value.computer.generation,
+          submittedAt: "2026-01-01T00:00:00.000Z",
+        };
+      }),
+    "authenticated",
+  ],
+  // The stored key stays: the form is left as it is, so Connect starts with it.
+  [
+    () =>
+      changed((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+      }),
+    "authenticated",
+    "as-stored",
+  ],
   [
     () =>
       changed((value) => {
@@ -231,6 +264,16 @@ function accepted(
         workspaceId: snapshot.settings.computer.workspaces[0]?.workspaceId,
       },
     };
+  if (command.kind === "chatgpt.deep-test-status")
+    return {
+      ...reply,
+      evidence: {
+        kind: "chatgpt.deep-test-status",
+        attempts: [
+          { operationId: selectionId, state: "outcome_unknown", code: null },
+        ],
+      },
+    };
   return reply;
 }
 async function settle() {
@@ -241,7 +284,7 @@ async function open(
   fixture: number,
   answer: (command: ProductConfigurationCommand) => Code | null,
 ) {
-  const [value, signIn] = fixtures[fixture]!;
+  const [value, signIn, form] = fixtures[fixture]!;
   const h = await mount({ shell: true, value: value(), signIn });
   h.reply(async (command) => {
     const code = answer(command);
@@ -252,7 +295,7 @@ async function open(
   await act(async () => h.c.navigate(place.destination as Destination));
   if (place.sheet) await act(async () => h.c.overlay(place.sheet!));
   await settle();
-  await fill();
+  if (!form) await fill();
   const spy = vi.mocked(h.f.api.configure);
   const sentNow = () => [
     ...new Set(
@@ -261,7 +304,7 @@ async function open(
         .filter((kind) => kind !== "chatgpt.observe-sign-in"),
     ),
   ];
-  return { h, sentNow, spy };
+  return { h, sentNow, spy, form };
 }
 
 const controls = () =>
@@ -309,8 +352,8 @@ async function fill() {
         );
   });
 }
-async function press(mark: string) {
-  await fill();
+async function press(mark: string, form?: "as-stored") {
+  if (!form) await fill();
   const target = marks().find((entry) => entry.mark === mark)?.control;
   if (!target) return false;
   await act(async () => {
@@ -344,20 +387,18 @@ async function discover(): Promise<Send[]> {
         const page = await open(place, fixture, () => null);
         const before = page.h.c.getSnapshot().destination;
         let known = true;
-        for (const mark of path.slice(0, -1)) known &&= await press(mark);
+        for (const mark of path.slice(0, -1))
+          known &&= await press(mark, page.form);
         const shown = new Set(marks().map((entry) => entry.mark));
         page.spy.mockClear();
-        if (known && (await press(path.at(-1)!))) {
+        if (known && (await press(path.at(-1)!, page.form))) {
           const sent = page.sentNow();
           for (const kind of sent) {
             const key = `${place.name} | ${kind}`;
             if (!found.has(key)) found.set(key, { place, fixture, path, kind });
           }
-          if (
-            !sent.length &&
-            path.length < 3 &&
-            page.h.c.getSnapshot().destination === before
-          )
+          // What an accepted command shows is pressed too.
+          if (path.length < 3 && page.h.c.getSnapshot().destination === before)
             for (const { mark } of marks())
               if (!shown.has(mark)) queue.push([...path, mark]);
         }
@@ -401,10 +442,10 @@ describe("a refusal from main", () => {
             asked = command;
             return code;
           });
-          for (const mark of path.slice(0, -1)) await press(mark);
+          for (const mark of path.slice(0, -1)) await press(mark, page.form);
           const before = words();
           answering = true;
-          await press(path.at(-1)!);
+          await press(path.at(-1)!, page.form);
           // A press that opens another page is judged by what the page it was
           // pressed on shows on the way back.
           if (
