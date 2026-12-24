@@ -416,6 +416,36 @@ describe("Setup Folders page", () => {
     },
   );
 
+  it.each(["a lost reply", "a facade that threw"])(
+    "frees every folder control once a second Stop is confirmed after %s",
+    async (loss) => {
+      const h = await folders();
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop" && loss === "a lost reply")
+          throw Error("scripted lost stop");
+        return { ok: true, snapshot: h.configuration() };
+      });
+      if (loss !== "a lost reply")
+        vi.spyOn(h.c, "configure").mockRejectedValueOnce(
+          Error("scripted lost receipt"),
+        );
+      const controls = () => [
+        h.button("Re-check") ?? h.button("Check access"),
+        h.button("Remove project"),
+        h.button("+ Add workspace"),
+      ];
+      await h.click("Re-check");
+      await vi.waitFor(() =>
+        expect(controls().map((b) => b!.disabled)).toEqual([true, true, true]),
+      );
+      h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+      await h.navigate("connection");
+      await h.click("Disconnect");
+      await h.navigate("folders");
+      expect(controls().map((b) => b!.disabled)).toEqual([false, false, false]);
+    },
+  );
+
   it("says that a stop was not confirmed", async () => {
     const value = quiet();
     value.setup.computer.outcomeUnknown = true;

@@ -216,6 +216,7 @@ export class GuidedWorkspaceAccess {
       initial.connectors.secureMcp.runtime?.runtimeGeneration ??
       null;
     let generation = initial.computer.generation;
+    let unstopped = false;
     const current = (): ProductSettings | null => {
       const settings = port.settings();
       if (
@@ -277,7 +278,13 @@ export class GuidedWorkspaceAccess {
       } catch {
         outcome = "unknown";
       }
-      if (outcome === "unknown") this.unconfirmed = pending;
+      // A lost Stop is not retained here: no read of the settings could answer
+      // it. The window's own record of it holds the folder commands until the
+      // owner's second Stop is confirmed.
+      if (outcome === "unknown") {
+        if (command.kind === "connector.stop") unstopped = true;
+        else this.unconfirmed = pending;
+      }
       if (outcome !== "applied") return false;
       generation += delta;
       const checked = port.settings();
@@ -306,7 +313,7 @@ export class GuidedWorkspaceAccess {
           !(await run({ kind: "connector.stop" })) ||
           onboardingFacts(current(), port.buildId()).runtime !== "stopped"
         )
-          return { ok: false, reason: this.unconfirmed ? "unknown" : "failed" };
+          return { ok: false, reason: unstopped ? "unknown" : "failed" };
       }
       if (
         plan.access !== undefined &&

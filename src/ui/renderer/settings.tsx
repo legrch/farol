@@ -284,13 +284,14 @@ export function Settings({
         return { state: "attempted", result };
       } catch {
         // Keep a local fence too if an adapter throws before retaining its
-        // intent; an export fences nothing even then.
+        // intent; an export fences nothing even then. A lost Stop is held by
+        // its own receipt alone, which a confirmed second Stop replaces.
         const lost: Intent = { id, state: "unknown", code: null };
-        const holds = !fencesNothing(id);
+        const holds = !fencesNothing(id) && id !== STOP_INTENT;
         feedback.unretained ||= holds;
         feedback.intents[id] = lost;
         report(
-          holds && id !== STOP_INTENT
+          holds
             ? "Outcome unknown. Do not repeat this action; inspect the existing result."
             : actionFeedback(lost),
           lost,
