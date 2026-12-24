@@ -3,8 +3,11 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
-import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
-import { staleAutomaticSignInCheck } from "./configure";
+import {
+  commandAllowed,
+  refusalAnswered,
+} from "../../../src/ui/renderer/command-eligibility";
+import { isConnectorVerifyKey, staleAutomaticSignInCheck } from "./configure";
 import type {
   Destination,
   Intent,
@@ -70,6 +73,8 @@ export type SignIn = Readonly<{
   invalidate: () => void;
   /** Re-read when facts a loaded browser waited on have arrived. */
   reconcile: () => void;
+  /** A command settled; read the page again, or drop what it outdated. */
+  afterCommand: (key: string, result: Intent) => void;
   /** Forget the bounded passive reads of the previous document. */
   resetReads: () => void;
   /** Arm the next bounded passive read of a loaded document. */
@@ -128,10 +133,24 @@ export function createSignIn(ports: SignInPorts): SignIn {
     );
   }
 
+  // An action of Farol refused because the page was signed out.
+  function refusedSignedOut(): boolean {
+    const { intents } = ports.snapshot();
+    return Object.values(intents).some(
+      (intent) =>
+        intent.state === "refused" &&
+        !intent.cancelled &&
+        intent.code === "CHATGPT_SIGN_IN_REQUIRED" &&
+        !refusalAnswered(intent, intents),
+    );
+  }
+
   function observationEntry(): boolean {
     const state = ports.snapshot();
-    // Finished setup does not keep reading or renewing ChatGPT sign-in.
-    if (setupSettled()) return false;
+    // Finished setup does not keep reading or renewing ChatGPT sign-in. Once
+    // an action was refused for a signed-out page, Home has to know whether
+    // that still is so; nothing is verified.
+    if (setupSettled()) return refusedSignedOut();
     return (
       onEntry() ||
       (automaticRequested &&
@@ -270,7 +289,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
   // an external Send. A signed-out first login keeps its bounded read window.
   function scheduleReads(): void {
     const state = ports.snapshot();
-    if (setupSettled()) return;
+    if (setupSettled() && !refusedSignedOut()) return;
     const saved =
       state.configuration?.status === "ready"
         ? state.configuration.settings.setup.chatgpt.verified !== null ||
@@ -320,6 +339,33 @@ export function createSignIn(ports: SignInPorts): SignIn {
       readAttempts++;
       observe();
     }, delay);
+  }
+
+  function afterCommand(key: string, result: Intent): void {
+    // A read may have settled behind the command's pending fence (notably Back
+    // to setup), and nothing can be read while a connector check owns its task.
+    // A refusal for sign-in says the page is not what was last read. This pure
+    // query cannot replay the command or settle an effect.
+    const appCheck = isConnectorVerifyKey(key);
+    if (
+      (appCheck ||
+        (result.state === "refused" &&
+          result.code === "CHATGPT_SIGN_IN_REQUIRED")) &&
+      observationEntry()
+    ) {
+      resetReads();
+      invalidate();
+      observe();
+      return;
+    }
+    // A check that went through reached a signed-in page.
+    if (
+      result.state === "applied" &&
+      result.code === null &&
+      (appCheck || /^(?:connection-test|deep-test):run:/u.test(key)) &&
+      ports.snapshot().signInObservation?.state === "signed_out"
+    )
+      invalidate();
   }
 
   function currentAttempt(): boolean {
@@ -414,6 +460,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
     retire,
     invalidate,
     reconcile,
+    afterCommand,
     resetReads,
     scheduleReads,
     returnAfterConfirmed,

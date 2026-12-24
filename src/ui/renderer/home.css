@@ -26,7 +26,7 @@
   max-width: 620px;
 }
 .home-setup-card h2 {
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 .home-setup-card > p {
   margin: 6px 0 14px;
@@ -65,7 +65,7 @@
   font-weight: 600;
 }
 .home-setup-steps small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   margin-top: 2px;
   font-weight: 400;
 }
@@ -91,7 +91,7 @@
 .home-connection-details {
   margin-top: 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .home-connection-details summary {
   cursor: pointer;
@@ -110,7 +110,7 @@
   border-radius: 50%;
   background: var(--good);
   color: white;
-  font-size: 18px;
+  font-size: 1.125rem;
   flex: none;
 }
 .home-working-mark[data-attention] {
@@ -145,7 +145,7 @@
 }
 .home-row time {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   flex: none;
 }
 .home-row-label {
@@ -155,7 +155,7 @@
 }
 .home-event-state {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .home-check-result {
   margin-top: 16px;
