@@ -35,9 +35,10 @@ export function composeRestart(
   // Whatever the first start was, the engine before this one drained nothing.
   const admission = { ...first, freshStartup: true };
   const configuration = () => cells.desk.configuration.get()!;
-  // The connector ran under an engine of this run, which is what makes the next
-  // one its successor: a connection an unclean earlier run left is not resumed.
-  let connected = false;
+  // The connector ran under an engine of this run and was not stopped since,
+  // which is what makes the next one its successor: a connection an unclean
+  // earlier run left is not resumed.
+  let ran = false;
   // A refused change that was to take access away is held in Go's memory alone.
   let withheld = false;
   // What the engines of this run started of a lost connector counts on, so that
@@ -78,7 +79,7 @@ export function composeRestart(
     after: (ms, run) => void setTimeout(run, ms),
     steps: {
       withdraw: (old) => {
-        connected ||= cells.connector.runtime.get()?.isRunning() === true;
+        ran = old.connection.ran ?? ran;
         withheld = old.documents.withheld ?? withheld;
         restarts = countedRestarts(old.connection.seen, restarts);
         old.withdrawBrowser();
@@ -95,7 +96,8 @@ export function composeRestart(
       start: (spawning, exited) =>
         startEngine(base, done, admission, launchSettings(configuration()), {
           spawning,
-          withheld,
+          // Every command the lost engine had was answered by now.
+          withheld: withheld || done.connectorStops.withholds(),
           exited,
         }),
       put: (next) => {
@@ -114,12 +116,12 @@ export function composeRestart(
         // Startup could not open it over an engine that was already lost.
         await startRouteRuntime(done);
         // Go holds what the reconciliation found before it admits a start.
-        await done.desktopFacts.changed();
+        return done.desktopFacts.changed();
       },
       folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),
       resume: (settled) =>
         resumeConnector(base, done, admission, settled, {
-          connected,
+          ran,
           restarts,
           cancelled: () => desktopAdmission.quitInProgress,
         }),

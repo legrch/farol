@@ -137,6 +137,7 @@ export function composeServices(
     authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
     connection: () => cells.desk.goCore.get()?.connection ?? null,
+    stopsAnswered: () => done.connectorStops.answered(),
     routes: () => [
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),

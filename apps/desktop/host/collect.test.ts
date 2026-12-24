@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createConnectorStops } from "../connector/stops";
 import { admitted, scriptedLink, started } from "../../../tests/support/link";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
@@ -65,6 +66,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     connectorStartQuitBudgetMs: 8_000,
+    settleConnectorStops: () => Promise.resolve(),
     connectorStopsEnded: () => Promise.resolve(),
     flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
@@ -448,6 +450,52 @@ describe("quitCollect", () => {
     );
     expect(log).toEqual(["stopped", "asked"]);
   });
+});
+
+describe("quitCollect and a Stop the owner still waits for", () => {
+  const ENDING = "CONNECTOR_EARLIER_CLIENT_ENDING";
+  const quits = async (answers: readonly Stopped[]) => {
+    const asked: string[] = [];
+    const left = [...answers];
+    const stops = createConnectorStops(
+      () => false,
+      () => null,
+    );
+    // The client of an earlier run held it up.
+    await stops.around({ kind: "connector.stop" }, async () => ({
+      ok: false,
+      error: ENDING,
+      snapshot: { status: "error" } as never,
+    }));
+    const closers = quitCollect(
+      ports([], {
+        desktopGoCore: serving(async (kind, at) => {
+          asked.push(`${kind}:${at === deadlineAt}`);
+          return kind === "renewed" ? left.shift()! : { status: "done" };
+        }),
+        settleConnectorStops: stops.settle as never,
+        connectorStopsEnded: stops.ended,
+      }),
+    )({ deadlineAt });
+    const closed = closers[2]!.close();
+    return { asked, closed };
+  };
+  const deadlineAt = Date.now() + 60_000;
+
+  it("asks for it once more, and is clean where the client is gone", async () => {
+    const h = await quits([{ status: "done" }]);
+    await expect(h.closed).resolves.toBeUndefined();
+    expect(h.asked).toEqual(["renewed:true", "quit:true"]);
+  });
+
+  it.each([{ status: "unknown", code: ENDING }, { status: "unknown" }])(
+    "stays unconfirmed where Go answers %j",
+    async (answer) => {
+      const h = await quits([answer]);
+      await expect(h.closed).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+      expect(h.asked).toEqual(["renewed:true", "quit:true"]);
+    },
+  );
 });
 
 describe("quitCollect and what Go is told", () => {

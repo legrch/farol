@@ -11,6 +11,7 @@ import (
 const (
 	runSkipped = "skipped"
 	runUnknown = "unknown"
+	runWaiting = "waiting"
 )
 
 // LaunchCommand says that the desktop finished its start. Restarts are the starts
@@ -37,6 +38,10 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	run, err := s.deps.Resume.Launch(ctx, command.ConnectionLaunch)
 	if err != nil {
 		return nil, err
+	}
+	// A start that waits for something busy is still the launch's own.
+	if run != runWaiting {
+		s.deps.Starts.Launched()
 	}
 	s.takeWaited()
 	s.move()

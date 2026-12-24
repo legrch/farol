@@ -35,6 +35,7 @@ import { createShellRequests } from "../../apps/desktop/shell/request";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { mainWindow } from "../../apps/desktop/window/main";
 import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
+import { scriptedConnection } from "../support/connection";
 import { openAdmission, openFacts } from "../support/desktop-admission";
 import { createLostChat } from "../../apps/desktop/chat/lost";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
@@ -59,7 +60,6 @@ const host = vi.hoisted(() => {
     abandon: null as null | AbortSignal,
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
-    connected: false,
     /** What the last start was told of the settings a lost core withheld. */
     withheld: undefined as boolean | undefined,
     /** The model route; the switch is off in a build. */
@@ -216,7 +216,7 @@ vi.mock("../../apps/desktop/connector/remote", () => ({
       host.state.log.push("connector-runtime");
     }
     isRunning() {
-      return host.state.connected;
+      return false;
     }
     reset() {
       host.state.log.push("connector-reset");
@@ -251,7 +251,6 @@ beforeEach(async () => {
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
-  host.state.connected = false;
   host.state.modelRoute = false;
   host.state.readying = Promise.resolve();
   host.state.activates = [];
@@ -542,6 +541,11 @@ function fixture(
   const lost: (() => void)[] = [];
   const ended: ((end: { terminal: object }) => void)[] = [];
   const resumes: unknown[] = [];
+  const scripted = scriptedConnection({
+    stops: options.stops ?? "done",
+    stopped: (kind) => log.push(`connector-stop:${kind}`),
+    resumed: (signal) => resumes.push(signal),
+  });
   const core = {
     close: coreClose,
     onLost: (listener: () => void) => lost.push(listener),
@@ -554,17 +558,7 @@ function fixture(
     historyContext: null,
     shellAvailable: false,
     documents: { withheld: options.withheld },
-    connection: {
-      seen: { restarts: [{ atMillis: "1" }] },
-      resume: async (signal: unknown) => {
-        resumes.push(signal);
-        return { status: "done", answer: { outcome: "skipped" } };
-      },
-      stop: async (kind: string) => {
-        log.push(`connector-stop:${kind}`);
-        return { status: options.stops ?? "done" };
-      },
-    },
+    connection: scripted.link,
   };
   host.state.core = options.core ?? Promise.resolve(core);
   const cells = hostCells("");
@@ -626,7 +620,7 @@ function fixture(
     commands: () => ({}),
   };
   const connectorStops = createConnectorStops(
-    () => false,
+    (kind) => kind.startsWith("computer."),
     cells.desk.goCore.get,
   );
   const operationLedger = createOperationLedger(() => options.ledger ?? null);
@@ -808,6 +802,9 @@ function fixture(
     lostChat: done.lostChat,
     trace,
     core,
+    /** The connector runs from here on, as the owner's start leaves it. */
+    connects: () => scripted.link.start("start"),
+    go: scripted.go,
     resumes,
     connectorStops,
     /** The first core is gone, and its process was seen to end. */
@@ -1507,7 +1504,7 @@ describe("a start after an unclean run", () => {
     await quits(f, false);
   });
 
-  it("hands it on where Quit comes before that Stop", async () => {
+  it("leaves that Stop to a Quit that comes before it", async () => {
     await unclean();
     const window = deferred();
     const f = fixture({ window: window.promise });
@@ -1516,8 +1513,10 @@ describe("a start after an unclean run", () => {
     host.app.quit();
     window.resolve();
     await started;
-    await quits(f, false);
-    expect(host.state.log).not.toContain("connector-stop:renewed");
+    await quits(f, true);
+    expect(
+      host.state.log.filter((entry) => entry.startsWith("connector-stop:")),
+    ).toEqual(["connector-stop:renewed", "connector-stop:quit"]);
   });
 });
 
@@ -1526,7 +1525,6 @@ describe("a core that is lost", () => {
     host.state.log.filter((entry) => entry === "transport-watch").length === 2;
 
   it("is replaced through the owners of this run", async () => {
-    host.state.connected = true;
     host.state.modelRoute = true;
     const ledger = ledgerBridge();
     const f = fixture({
@@ -1536,6 +1534,7 @@ describe("a core that is lost", () => {
     });
     await f.start();
     await until(logged("transport-watch"));
+    await f.connects();
     const from = host.state.log.length;
     f.cells.chatTask.readonlyTask.set({} as never);
     f.cells.work.edit.set({} as never);
@@ -1595,16 +1594,15 @@ describe("a core that is lost", () => {
     });
   });
 
-  it("is not succeeded in a connector that did not run", async () => {
+  it("counts the start that the clean run before allows, where none ran", async () => {
     const f = fixture({ drift: Promise.resolve(true) });
     await f.start();
     await until(logged("transport-watch"));
     f.lose();
     await until(settled);
     expect(f.resumes[1]).toMatchObject({
-      launch: { settled: true, previousRunClean: true },
+      launch: { settled: true, previousRunClean: true, successor: true },
     });
-    expect(f.resumes[1]).not.toHaveProperty("launch.successor");
     expect(host.state.log).not.toContain("connector-stop:renewed");
     expect(host.state.withheld).toBe(false);
     // The model route is off: no engine opens its store or its runtime.
@@ -1615,6 +1613,59 @@ describe("a core that is lost", () => {
       expect(host.state.log).not.toContain(step);
   });
 
+  // Only what ran in this run of the app, and was not stopped since, is given
+  // back after an unclean one; also where its client was just being recovered.
+  it.each([
+    ["whose client is recovered", false, true],
+    ["that the owner stopped", true, false],
+  ])(
+    "gives back after an unclean run a connector %s",
+    async (_, stopped, gives) => {
+      await writeRunMarker(root, {
+        pid: 2_147_000_000,
+        now: 0,
+        bootTime: null,
+        processStart: null,
+      });
+      const f = fixture({ drift: Promise.resolve(true) });
+      await f.start();
+      await until(logged("transport-watch"));
+      await f.connects();
+      if (stopped) await f.core.connection.stop("owner");
+      f.go.running = false;
+      await f.core.connection.read();
+      f.lose();
+      await until(settled);
+      expect(f.resumes[1]).toMatchObject({
+        launch: { previousRunClean: false, settled: true },
+      });
+      const launch = (f.resumes[1] as { launch: object }).launch;
+      expect("successor" in launch).toBe(gives);
+    },
+  );
+
+  it("tells the next one to withhold a change of the access without an answer", async () => {
+    const f = fixture();
+    await f.start();
+    await until(logged("transport-watch"));
+    const answer = deferred();
+    void f.connectorStops.around(
+      { kind: "computer.remove-workspace" },
+      async () => {
+        await answer.promise;
+        return {
+          ok: false,
+          error: "SETTINGS_WRITE_FAILED",
+          snapshot: { status: "error" } as never,
+        };
+      },
+    );
+    f.lose();
+    answer.resolve();
+    await until(settled);
+    expect(host.state.withheld).toBe(true);
+  });
+
   // The next engine reads a connector that still runs from the settings, so it
   // is given a Stop of its own before it may give anything back.
   it.each([
@@ -1623,13 +1674,13 @@ describe("a core that is lost", () => {
   ] as const)(
     "is asked for the owner's lost Stop, which is %s",
     async (_, stops, answered) => {
-      host.state.connected = true;
       const f = fixture({
         drift: Promise.resolve(true),
         ...(stops ? { stops } : {}),
       });
       await f.start();
       await until(logged("transport-watch"));
+      await f.connects();
       await f.connectorStops.around({ kind: "connector.stop" }, async () => ({
         ok: false,
         error: "CONNECTOR_STOP_UNCONFIRMED",

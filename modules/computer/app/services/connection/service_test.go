@@ -198,6 +198,8 @@ func (s starts) Inherit(restarts connector.Restarts, successor bool) {
 	}
 }
 
+func (s starts) Launched() { s.note("launched") }
+
 func (s starts) Waited() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()

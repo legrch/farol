@@ -50,6 +50,10 @@ export type CollectPorts = Readonly<{
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
   connectorStartQuitBudgetMs: number;
+  /** Asks for the owner's Stop anew where one has no answer that it is done. */
+  settleConnectorStops: (
+    stop: () => ReturnType<DesktopGoCore["connection"]["stop"]>,
+  ) => Promise<void>;
   /** Rejects while a Stop the owner asked for has no answer that it is done. */
   connectorStopsEnded: () => Promise<void>;
   flushOperationsLog: () => Promise<void>;
@@ -157,6 +161,13 @@ export function quitCollect(
           "quit_facts_unconfirmed",
         ).catch(() => undefined);
         const deadlineAt = startDeadlineAt ?? context.deadlineAt;
+        // What an earlier client held up may be over. Whatever comes of it, the
+        // connector is stopped, and what is still open is asked below.
+        await ports
+          .settleConnectorStops(() =>
+            core.connection.stop("renewed", deadlineAt),
+          )
+          .catch(() => undefined);
         const stopped = await core.connection.stop("quit", deadlineAt);
         if (stopped.status !== "done")
           throw new Error("CONNECTOR_STOP_UNCONFIRMED");

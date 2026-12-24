@@ -45,6 +45,8 @@ function build() {
   const log: string[] = [];
   const engines: Made[] = [];
   const flags = { quitting: false, updating: false, lease: false, busy: false };
+  // The steps after which the engine is not known to hold the facts.
+  const untold = new Set<Step>();
   // What happens inside a step, once.
   const during = new Map<Step, () => void>();
   let exited: () => void = () => undefined;
@@ -120,10 +122,16 @@ function build() {
       },
       put: async (next) => step("put", next.id),
       settings: async () => step("settings"),
-      facts: async () => step("facts"),
+      facts: async () => {
+        step("facts");
+        return !untold.has("facts");
+      },
       records: async () => step("records"),
       tasks: async () => step("tasks"),
-      context: async () => step("context"),
+      context: async () => {
+        step("context");
+        return !untold.has("context");
+      },
       folders: async () => {
         step("folders");
         return true;
@@ -134,6 +142,7 @@ function build() {
   return {
     replacement,
     sequence,
+    untold,
     slowly: (start: Promise<unknown> | null) => void (slow = start),
     engine,
     log,
@@ -256,6 +265,23 @@ describe("the restart of a lost engine", () => {
     expect(h.state()).toBe("restarted");
   });
 });
+
+it.each(["facts", "context"] as const)(
+  "counts an engine that does not hold the facts after %s as a failed one",
+  async (step) => {
+    const h = build();
+    const first = h.up();
+    h.untold.add(step);
+    first.lose();
+    first.end();
+    await h.after(0);
+    expect(h.log).toContain("discard:2");
+    expect(h.log).not.toContain("state:restarted");
+    h.untold.clear();
+    await h.after(600_000);
+    expect(h.log).toContain("state:restarted");
+  },
+);
 
 describe("a loss at another time", () => {
   it("is only noted until startup has finished", async () => {

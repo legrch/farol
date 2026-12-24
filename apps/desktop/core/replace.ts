@@ -49,14 +49,14 @@ export type ReplaceSteps<Core> = Readonly<{
   put(next: Core): Promise<void>;
   /** The settings link; the records below are written through it. */
   settings(): Promise<void>;
-  /** What only the desktop knows. Go admits nothing before it. */
-  facts(): Promise<unknown>;
+  /** What only the desktop knows. Go admits nothing before it holds that. */
+  facts(): Promise<boolean>;
   /** The ledger, the prepared task and the saved conversation. */
   records(): Promise<unknown>;
   /** The live tasks are taken over. */
   tasks(): Promise<void>;
-  /** The context, and the Route B turns behind it. */
-  context(): Promise<void>;
+  /** The context, and the Route B turns behind it. As `facts`, told again. */
+  context(): Promise<boolean>;
   /** Whether the approved folders are settled, so that a resume may start. */
   folders(): Promise<boolean>;
   /** Admission is open again: the connection is followed and resumed. */
@@ -228,15 +228,20 @@ export function createReplacement<Core extends Engine>(
         if (next.lost) throw new Error("restart_engine_lost");
       };
       whole();
+      // An engine that does not hold the desktop's facts admits nothing.
+      const told = (held: boolean) => {
+        whole();
+        if (!held) throw new Error("restart_facts_unconfirmed");
+      };
       await steps.settings();
       whole();
-      await steps.facts();
+      told(await steps.facts());
       whole();
       await steps.records();
       whole();
       await steps.tasks();
       whole();
-      await steps.context();
+      told(await steps.context());
       whole();
       const settled = await steps.folders();
       whole();

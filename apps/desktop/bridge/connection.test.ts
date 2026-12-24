@@ -411,3 +411,32 @@ describe("the connection client", () => {
     expect(h.connection.session).toBeUndefined();
   });
 });
+
+describe("whether the connector ran", () => {
+  it("holds while a lost client is recovered, until a Stop of the owner is done", async () => {
+    const h = harness();
+    expect(h.connection.ran).toBeUndefined();
+    let sequence = 0;
+    const asks = async (work: Promise<unknown>, running: boolean) => {
+      h.calls.at(-1)!.answer(started());
+      await settle();
+      sequence += 1;
+      h.of("connector.observe")
+        .at(-1)!
+        .answer(seen(String(sequence), { running }));
+      await work;
+    };
+    await asks(h.connection.start("start"), true);
+    expect(h.connection.ran).toBe(true);
+    const read = h.connection.read();
+    sequence += 1;
+    h.calls.at(-1)!.answer(seen(String(sequence), { starting: true }));
+    await read;
+    expect(h.connection.ran).toBe(true);
+    // An update gives it back; the owner's Stop does not.
+    await asks(h.connection.stop("update"), false);
+    expect(h.connection.ran).toBe(true);
+    await asks(h.connection.stop("owner"), false);
+    expect(h.connection.ran).toBe(false);
+  });
+});

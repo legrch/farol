@@ -65,6 +65,9 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 	return capability.ConnectionStopped{ConnectionAnswer: answered(result.Outcome), Left: result.Left}
 }
 
+// Launched ends the launch. It changes the owner's memory alone.
+func (s Starts) Launched() { _, _ = s.Owner.Launched(context.Background(), start.LaunchedCommand{}) }
+
 // Inherit counts what the cores before this one started. It changes the owner's
 // memory alone.
 func (s Starts) Inherit(restarts connector.Restarts, successor bool) {

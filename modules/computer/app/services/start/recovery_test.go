@@ -186,6 +186,23 @@ func TestARecoveryThatMetAnEarlierClientLeavesItToBeSettled(t *testing.T) {
 	}
 }
 
+// A launch that started nothing leaves its place to no later automatic start.
+func TestNoStartAfterTheLaunchCountsAsASuccessors(t *testing.T) {
+	w, s := newWorld(t, "ready")
+	w.opened = nil
+	if _, err := s.Inherit(context.Background(), InheritCommand{Successor: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Launched(context.Background(), LaunchedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	outcome := run(t, s, StartCommand{Resume: true})
+	state, err := s.State(context.Background(), StateQuery{})
+	if err != nil || outcome.Status != Done || state.Restarts != (connector.Restarts{}) {
+		t.Fatal(outcome.Status, outcome.Code, state.Restarts, err)
+	}
+}
+
 // The start in the place of one that a lost core ran takes a restart, and every
 // automatic start after it does not. Without one left nothing is started: the
 // saved runtime is withdrawn, and the owner's start goes on.

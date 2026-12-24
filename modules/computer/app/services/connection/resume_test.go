@@ -34,6 +34,13 @@ func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
 	if _, err := s.Launch(context.Background(), command); err != nil {
 		t.Fatal(err)
 	}
+	expect(t, w, "inherit", "launch", "launched")
+
+	// A start that something busy holds back is still the launch's.
+	w = &world{run: runWaiting}
+	if _, err := serve(t, w).Launch(context.Background(), command); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, w, "inherit", "launch")
 }
 

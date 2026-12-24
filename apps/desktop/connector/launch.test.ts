@@ -33,7 +33,7 @@ function harness(
       seen?: never;
     } | null => ({ resume, stop }),
     stops,
-    ran: false,
+    replaced: null as { ran: boolean } | null,
     restarts: [] as { atMillis: string }[],
     launch: {
       environment: "preview",
@@ -96,7 +96,7 @@ describe("the launch resume", () => {
   it("can say that this core takes the place of a lost one", async () => {
     const h = harness("done", "started");
     h.ports.launch.previousRunClean = false;
-    h.ports.ran = true;
+    h.ports.replaced = { ran: true };
     h.ports.restarts = [{ atMillis: "1" }];
     await h.run();
     const { restarts } = h.ports;
@@ -107,6 +107,24 @@ describe("the launch resume", () => {
     );
     expect(h.stop).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    "counts a start in place of a lost core also where the connector did not run (clean run before: %s)",
+    async (clean, counts) => {
+      const h = harness("done", "started");
+      h.ports.launch.previousRunClean = clean;
+      h.ports.replaced = { ran: false };
+      await h.run();
+      const launch = {
+        ...h.ports.launch,
+        ...(counts ? { successor: true } : {}),
+      };
+      expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
+    },
+  );
 
   it("keeps the count of restarts over a core that was never told of it", () => {
     const before = [{ atMillis: "1" }];
@@ -131,7 +149,7 @@ describe("the launch resume", () => {
 
   it("lets Go start nothing, now or later, where that Stop was not done", async () => {
     const h = harness("done", "skipped");
-    h.ports.ran = true;
+    h.ports.replaced = { ran: true };
     h.stops.previousRun(false);
     h.stop.mockResolvedValueOnce({ status: "unknown" });
     await h.run();

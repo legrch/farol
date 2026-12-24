@@ -79,6 +79,7 @@ export function armQuit(
       ),
     commandsEnded: (deadlineAt) =>
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
+    settleConnectorStops: done.connectorStops.settle,
     connectorStopsEnded: done.connectorStops.ended,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
@@ -114,7 +115,7 @@ export function resumeConnector(
   admission: Admission,
   driftSettled: boolean,
   replaced?: Readonly<{
-    connected: boolean;
+    ran: boolean;
     restarts: readonly ComputerConnectorRestart[];
     cancelled: () => boolean;
   }>,
@@ -122,7 +123,7 @@ export function resumeConnector(
   const { cells } = base;
   const { buildEnvironment, runtimeEnvironment } = base.environment;
   const { connectorHost, connectorStops } = done;
-  connectorHost.followConnection();
+  connectorHost.followConnection(connectorStops.look);
   void startConnectorResume({
     connection: () => cells.desk.goCore.get()?.connection ?? null,
     launch: {
@@ -132,7 +133,7 @@ export function resumeConnector(
       settled: driftSettled,
     },
     stops: connectorStops,
-    ran: replaced?.connected ?? false,
+    replaced: replaced ?? null,
     restarts: replaced?.restarts ?? [],
     cancelled:
       replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,

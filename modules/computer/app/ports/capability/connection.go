@@ -114,6 +114,8 @@ type ConnectionStarts interface {
 	// Inherit counts the starts of a lost connector that the cores before this one
 	// made, and with successor the start of this launch as one more.
 	Inherit(restarts connector.Restarts, successor bool)
+	// Launched ends the launch: a later start counts as a successor's no more.
+	Launched()
 	// Waited takes the Begun of a resume's start or a recovery that only waited
 	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64

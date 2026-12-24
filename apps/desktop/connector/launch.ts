@@ -31,11 +31,11 @@ export type ConnectorResumePorts = Readonly<{
   }>;
   stops: Pick<ConnectorStops, "settle" | "answered" | "launch">;
   /**
-   * The connector ran under a core that was lost in this run of the app, whose
-   * end was observed: this core takes its place, so Go may resume although that
-   * run did not end cleanly.
+   * This core takes the place of one that was lost in this run of the app, whose
+   * end was observed. `ran`: the connector ran under one of those, and no Stop
+   * of the owner was done since, so Go may resume although no clean end is known.
    */
-  ran: boolean;
+  replaced: Readonly<{ ran: boolean }> | null;
   /** The starts of a lost connector that the cores before this one made. */
   restarts: readonly ComputerConnectorRestart[];
   /** The owner took the connector over, or Quit claimed the run. */
@@ -77,7 +77,11 @@ export async function startConnectorResume(
         kind: "launch",
         launch: {
           ...ports.launch,
-          ...ports.stops.launch(ports.ran),
+          // A start that the clean run before this one allows counts as well.
+          ...ports.stops.launch(
+            ports.replaced !== null &&
+              (ports.replaced.ran || ports.launch.previousRunClean),
+          ),
           ...(ports.restarts.length ? { restarts: ports.restarts } : {}),
           settled: mayStart,
         },
