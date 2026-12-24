@@ -386,12 +386,23 @@ function childMain({
         },
       );
       await row("qualified-code-mounting-and-ambiguous-shapes", async () => {
-        const pending = await probe(
-          user() +
-            assistant("a", '<div data-markdown-copy="code-block"></div>', {
-              action: false,
-            }) +
-            send,
+        const mounting = (inside) =>
+          probe(
+            user() +
+              assistant(
+                "a",
+                `<div data-markdown-copy="code-block">${inside}</div>`,
+                { action: false },
+              ) +
+              send,
+          );
+        // A wrapper with no box yet is no message at all.
+        const unmounted = await mounting("");
+        assert.deepEqual(unmounted.publicFrame.messages, []);
+        assert.equal(unmounted.publicFrame.terminal, false);
+        // With its toolbar painted and no CODE yet, the message is pending.
+        const pending = await mounting(
+          "<div><span>TypeScript</span><button>Copy code</button></div>",
         );
         assert.equal(pending.publicFrame.messages[0].text, null);
         assert.equal(pending.publicFrame.terminal, false);

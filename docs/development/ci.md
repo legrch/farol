@@ -200,6 +200,10 @@ application or its Go core:
 | `chatgpt-clipboard`     | the production clipboard permission handlers                          |
 | `chatgpt-update-idle`   | the update idle probe, the composer scripts and the update-time close |
 
+Two rows of `chatgpt-clipboard` do not run on Linux and are reported as
+`not-run`: a permission query and a delayed write after the document has lost
+focus. Without a window manager a hidden window cannot lose it.
+
 Where macOS pins the extracted `Electron.app` tree, Linux relies on the archive
 digest that `setup-ci` checks. The application's activation policy, hiding and
 Dock are asserted on macOS only; on every platform the windows must stay hidden

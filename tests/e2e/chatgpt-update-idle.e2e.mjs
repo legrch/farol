@@ -53,11 +53,13 @@ try {
   assert.deepEqual(await probe(), { state: 'unknown' });
   observations.push('zero-viewport-refused');
   view.setBounds(layout.pageBounds);
+  // A document that is not rendered gets no resize event, so look for the size.
   await view.webContents.executeJavaScript('new Promise((resolve, reject) => {' +
     'const expected = ' + JSON.stringify([layout.pageBounds.width, layout.pageBounds.height]) + ';' +
-    'let timer; const check = () => { if (innerWidth !== expected[0] || innerHeight !== expected[1]) return;' +
-    'clearTimeout(timer); removeEventListener("resize", check); resolve(); };' +
-    'addEventListener("resize", check); timer = setTimeout(() => { removeEventListener("resize", check); reject(new Error("fixture viewport not committed")); }, 5000); check(); })');
+    'const deadline = Date.now() + 5000; const check = () => {' +
+    'if (innerWidth === expected[0] && innerHeight === expected[1]) resolve();' +
+    'else if (Date.now() > deadline) reject(new Error("fixture viewport not committed"));' +
+    'else setTimeout(check, 20); }; check(); })');
   assert.deepEqual(await view.webContents.executeJavaScript('[innerWidth, innerHeight]'),
     [layout.pageBounds.width, layout.pageBounds.height]);
   assert.deepEqual(await probe(), { state: 'idle' });

@@ -86,9 +86,16 @@ function childMain({
   let lastTypes = null;
   let finished = false;
   const types = (items) => items.map((item) => [...item.types].sort());
-  const unchanged = async () => {
+  // An empty X11 clipboard reads as one item without a type; macOS reads none.
+  const vacant = async () => {
     const items = await clipboard.read();
-    if (lastText === null) return items.length === 0;
+    return process.platform === "linux"
+      ? items.every((item) => item.types.length === 0)
+      : items.length === 0;
+  };
+  const unchanged = async () => {
+    if (lastText === null) return vacant();
+    const items = await clipboard.read();
     return (
       JSON.stringify(types(items)) === JSON.stringify(lastTypes) &&
       (await clipboard.readText()) === lastText
@@ -118,13 +125,13 @@ function childMain({
     if (lastText !== null) {
       if (await unchanged()) {
         clipboard.clear();
-        receipt.clipboard.restored = (await clipboard.read()).length === 0;
+        receipt.clipboard.restored = await vacant();
       } else {
         receipt.clipboard.cleanup = "changed-clipboard-preserved";
         receipt.error ??= "CLIPBOARD_CHANGED_DURING_TEST";
       }
     } else if (receipt.clipboard.initialEmpty === true) {
-      receipt.clipboard.restored = (await clipboard.read()).length === 0;
+      receipt.clipboard.restored = await vacant();
     }
     save();
   };
@@ -304,6 +311,11 @@ function childMain({
       }
       assert.equal(receipt.error, null);
     };
+    // Under a virtual display without a window manager a hidden window's
+    // document cannot lose focus, so the two background rows cannot run there.
+    // They say so as not run; on macOS they block the whole run.
+    const focusKept =
+      process.platform === "linux" ? { notRun: true } : { blocked: true };
     const row = async (name, operation) => {
       const result = { name, status: "running" };
       receipt.rows.push(result);
@@ -311,8 +323,11 @@ function childMain({
       try {
         result.observation = await operation();
         hidden();
-        result.status =
-          result.observation?.blocked === true ? "blocked" : "passed";
+        result.status = result.observation?.blocked
+          ? "blocked"
+          : result.observation?.notRun
+            ? "not-run"
+            : "passed";
       } catch (error) {
         result.status = "failed";
         throw error;
@@ -510,7 +525,7 @@ function childMain({
         assert.equal(observation.permission, "granted");
         if (observation.focusedAtPermission !== false)
           return {
-            blocked: true,
+            ...focusKept,
             reason: "NATIVE_BACKGROUND_FOCUS_NOT_LOST",
             observation,
           };
@@ -528,19 +543,19 @@ function childMain({
         }
       });
       // Do not fetch any blobs or text from a preexisting owner clipboard.
-      receipt.clipboard.initialEmpty = (await clipboard.read()).length === 0;
+      receipt.clipboard.initialEmpty = await vacant();
       if (receipt.clipboard.initialEmpty) {
         await row("trusted-copy-hidden-attached-os-write", () => copied(main));
         if (
           receipt.rows.some(
             (item) =>
               item.name === "trusted-background-button-permission-query" &&
-              item.status === "blocked",
+              item.status !== "passed",
           )
         )
           receipt.rows.push({
             name: "trusted-copy-background-delayed-os-write",
-            status: "blocked",
+            status: focusKept.notRun ? "not-run" : "blocked",
             reason: "NATIVE_BACKGROUND_FOCUS_NOT_LOST",
           });
         else
@@ -571,6 +586,8 @@ function childMain({
           name: "trusted-buttons-and-os-clipboard",
           status: "blocked",
           reason: "OWNER_CLIPBOARD_NONEMPTY",
+          // Type names only, never what the clipboard holds.
+          types: types(await clipboard.read()),
         });
       }
       await row("native-stale-route-denied", async () => {

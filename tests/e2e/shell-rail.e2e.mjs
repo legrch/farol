@@ -260,6 +260,8 @@ contextBridge.exposeInMainWorld('shellRailTest',{
  toggle:()=>listeners.get('action')?.({action:'toggle-sidebar',source:'sidebar-command',eventId:'11111111-1111-4111-8111-'+String(++sequence).padStart(12,'0'),authWindowGeneration:null})
 });`,
   );
+  // Under a virtual display a hidden window may never paint the frame a
+  // screenshot waits for. Rendering offscreen paints it, still unshown.
   await fs.writeFile(
     path.join(temp, "main.cjs"),
     `
@@ -267,7 +269,7 @@ const {app,BrowserWindow}=require('electron');const path=require('node:path');
 require('./support.cjs').keepDictionaryLocal(app);
 process.on('uncaughtException',e=>{console.error(e);app.exit(1)});
 app.setPath('userData',path.join(__dirname,'profile'));app.commandLine.appendSwitch('force-device-scale-factor','1');
-app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,show:false,frame:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,backgroundThrottling:false}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e)=>e.preventDefault());await w.loadFile(path.join(__dirname,'shell.html'));});app.on('window-all-closed',()=>app.quit());`,
+app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,show:false,frame:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,backgroundThrottling:false,offscreen:process.platform==='linux'}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e)=>e.preventDefault());await w.loadFile(path.join(__dirname,'shell.html'));});app.on('window-all-closed',()=>app.quit());`,
   );
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)("electron"),
@@ -659,7 +661,10 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
 } catch (error) {
   if (page) {
     console.error(await page.locator("body").innerText());
-    await page.screenshot({ path: path.join(output, "failure.png") });
+    // A screenshot that fails here must not replace the failure it pictures.
+    await page
+      .screenshot({ path: path.join(output, "failure.png") })
+      .catch((cause) => console.error(cause.message));
   }
   console.error(errors);
   throw error;
