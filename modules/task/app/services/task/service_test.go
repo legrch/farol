@@ -445,6 +445,21 @@ func TestObserveRejectsForeignTurnAndDoesNotPersistFalseTerminal(t *testing.T) {
 		t.Fatal(snapshot)
 	}
 }
+
+// A delegation whose turn completed without a text to read keeps waiting: the
+// terminal state is not stored.
+func TestObserveKeepsADelegationWithoutItsTextRunning(t *testing.T) {
+	s, j, _, f, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	f.observation.Lifecycle, f.observation.Result, f.observation.Unreadable = task.Completed, "", true
+	if _, err := s.Result(ctx, ResultQuery{"task-1"}); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+	snapshot, _ := j.Read(ctx, "task-1")
+	if snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(snapshot)
+	}
+}
 func TestTerminalResultPersistsAcrossServiceReconnect(t *testing.T) {
 	s, j, a, f, _ := setup(task.Claude)
 	create(t, s, task.Claude)

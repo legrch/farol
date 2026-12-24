@@ -1,0 +1,54 @@
+//go:build darwin || linux
+
+package handoff_test
+
+import (
+	"strings"
+	"testing"
+)
+
+// The journeys of turns that hold more than the client of Codex reads.
+
+// A turn whose final text cannot be read has ended all the same: the task is told
+// completed without it, and its folder takes the next task.
+func TestATurnWithoutAReadableTextEndsAndFreesTheFolder(t *testing.T) {
+	t.Parallel()
+	for name, bytes := range map[string]int{"over the result bound": 64<<10 + 1, "in a page over the transport bound": 9 << 20} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := ready(t, control)
+			made := m.create("create-1", "goal")
+			m.codex.finish(t, threadOf(made), strings.Repeat("x", bytes))
+			m.is(made, "create-1", "completed")
+			m.result(made, "create-1", "")
+			next := m.create("create-2", "more")
+			m.codex.finish(t, threadOf(next), "done")
+			m.is(next, "create-2", "completed")
+			m.result(next, "create-2", "done")
+			m.reached(2, 2, 0, 0)
+		})
+	}
+}
+
+// A lost correction that the client does not find within its bound is never known
+// once the turn has ended, and the task goes on.
+func TestALostCorrectionInATurnLongerThanTheBoundIsNeverKnown(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	arrived, _ := m.codex.delay("turn/steer")
+	asked := m.chat.ask("task.handoff.message", following(made, "create-1", "correction"), "message-1")
+	<-arrived
+	m.codex.disconnect()
+	if answer := <-asked; answer == nil || answer.Result == nil || answer.Result.Status != "unknown" {
+		t.Fatal("lost ", told(answer))
+	}
+	m.codex.grow(t, threadOf(made), 3200)
+	m.codex.finish(t, threadOf(made), "done")
+	m.is(made, "create-1", "completed")
+	if stored := m.operation("message-1"); stored.Receipt.State != "outcome_unknown" || stored.Receipt.Code != "TASK_OUTCOME_NEVER_KNOWN" {
+		t.Fatalf("operation %+v", stored)
+	}
+	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	m.reached(1, 2, 0, 0)
+}

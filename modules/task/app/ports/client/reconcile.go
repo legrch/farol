@@ -19,8 +19,9 @@ import (
 // failed or could not be made is an error that wraps task.ErrUnknown.
 //
 // Steered looks in one turn for a message that steered it. found says that a
-// user message of the turn has the ID. Not found is a read of the whole turn
-// without it, which does not say that Codex never had the message. A read that
+// user message of the turn has the ID. Not found is a read of the whole turn,
+// or of as much of a longer one as the client ever reads, without it, which does
+// not say that Codex never had the message. A read that
 // failed, was cut short or could not be made is an error that wraps
 // task.ErrUnknown, and so is the look of a selection that was never measured. A
 // selection measured as unable to name a message is task.ErrUnsupported.

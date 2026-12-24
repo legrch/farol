@@ -102,12 +102,12 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 // so does every turn of a Codex that keeps none.
 func (c *Client) opensWith(ctx context.Context, threadID, turnID, messageID string) (bool, error) {
 	sent := false
-	opened, _, last, err := c.userMessages(ctx, threadID, turnID, nil, func(id string) bool {
+	opened, ended, err := c.userMessages(ctx, threadID, turnID, func(id string) bool {
 		sent = id == messageID
 		return true
 	})
-	// The first user message may be on a page that was not read.
-	if err != nil || !opened && !last {
+	// The first user message may be beyond what was read.
+	if err != nil || !opened && !ended {
 		return false, task.ErrUnknown
 	}
 	return sent, nil
@@ -148,65 +148,64 @@ func (c *Client) Steered(parent context.Context, b task.Binding, at task.Referen
 }
 
 // namedIn reads a turn's items to their end, or until a user message names the
-// sent one. A history longer than the bound was not read.
+// sent one. A longer turn is read to the client's bound and counts as not naming
+// it: no later look reads further, and the task would keep its folder for good.
 func (c *Client) namedIn(ctx context.Context, at task.Reference, messageID string) (bool, error) {
+	found, _, err := c.userMessages(ctx, at.ThreadID, at.TurnID, func(id string) bool { return id == messageID })
+	return found, err
+}
+
+// userMessages reads a turn's items oldest first, few at a time as Evidence does,
+// and hands the client ID of each user message to stop, until that says so. A
+// message without an ID hands over the empty one. An ID that is no string cannot
+// be compared. ended says that no item was left unread.
+func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop func(string) bool) (stopped, ended bool, err error) {
 	var cursor any
 	cursors := map[string]bool{}
-	for page := 0; page < maxPages; page++ {
-		found, nextCursor, last, err := c.userMessages(ctx, at.ThreadID, at.TurnID, cursor, func(id string) bool { return id == messageID })
+	for page := 0; page < evidencePageCount; page++ {
+		m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
-			return false, task.ErrUnknown
+			return false, false, task.ErrUnknown
 		}
-		if found || last {
-			return found, nil
+		rows, ok := array(m, "data", evidencePageLimit)
+		nextCursor, last, paged := next(m)
+		if !ok || !paged {
+			return false, false, task.ErrUnknown
+		}
+		for _, raw := range rows {
+			row, err := parse(raw)
+			if err != nil {
+				return false, false, task.ErrUnknown
+			}
+			item, ok := object(row, "item")
+			kind, typed := str(item, "type")
+			if !equals(row, "turnId", turnID) || !ok || !typed {
+				return false, false, task.ErrUnknown
+			}
+			if kind != "userMessage" {
+				continue
+			}
+			sent := ""
+			if raw, present := item["clientId"]; present && !bytes.Equal(raw, []byte("null")) {
+				named := false
+				if sent, named = str(item, "clientId"); !named {
+					return false, false, task.ErrUnknown
+				}
+			}
+			if stop(sent) {
+				return true, last, nil
+			}
+		}
+		if last {
+			return false, true, nil
 		}
 		if cursors[nextCursor] {
-			return false, task.ErrUnknown
+			return false, false, task.ErrUnknown
 		}
 		cursors[nextCursor] = true
 		cursor = nextCursor
 	}
-	return false, task.ErrUnknown
-}
-
-// userMessages reads one page of a turn's items oldest first and hands the client
-// ID of each user message to stop, until that says so. A message without an ID
-// hands over the empty one. An ID that is no string cannot be compared.
-func (c *Client) userMessages(ctx context.Context, threadID, turnID string, cursor any, stop func(string) bool) (stopped bool, nextCursor string, last bool, err error) {
-	m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": pageSize, "sortDirection": "asc"})
-	if err != nil {
-		return false, "", false, task.ErrUnknown
-	}
-	rows, ok := array(m, "data", pageSize)
-	nextCursor, last, paged := next(m)
-	if !ok || !paged {
-		return false, "", false, task.ErrUnknown
-	}
-	for _, raw := range rows {
-		row, err := parse(raw)
-		if err != nil {
-			return false, "", false, task.ErrUnknown
-		}
-		item, ok := object(row, "item")
-		kind, typed := str(item, "type")
-		if !equals(row, "turnId", turnID) || !ok || !typed {
-			return false, "", false, task.ErrUnknown
-		}
-		if kind != "userMessage" {
-			continue
-		}
-		sent := ""
-		if raw, present := item["clientId"]; present && !bytes.Equal(raw, []byte("null")) {
-			named := false
-			if sent, named = str(item, "clientId"); !named {
-				return false, "", false, task.ErrUnknown
-			}
-		}
-		if stop(sent) {
-			return true, nextCursor, last, nil
-		}
-	}
-	return false, nextCursor, last, nil
+	return false, false, nil
 }
 
 // handedOff reports a task with an admission and no Chat parent.

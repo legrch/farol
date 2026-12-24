@@ -17,6 +17,9 @@ import (
 
 var errProtocol = errors.New("CODEX_PROXY_PROTOCOL_INVALID")
 
+// errOversize is a message over the transport's bound, which was not read.
+var errOversize = fmt.Errorf("%w: message over the bound", errProtocol)
+
 // This is the existing RFC 6455 transport over proxy stdin/stdout, with the
 // vendor /rpc endpoint. It opens no listener/dial path and negotiates no compression.
 type websocket struct {
@@ -174,8 +177,11 @@ func (w *websocket) receive() ([]byte, error) {
 				return nil, protocolError()
 			}
 		}
-		if size > maxMessageBytes || op < 8 && size+uint64(message.Len()) > maxMessageBytes || op >= 8 && (!fin || size > 125) {
+		if op >= 8 && (!fin || size > 125) {
 			return nil, protocolError()
+		}
+		if size > maxMessageBytes || size+uint64(message.Len()) > maxMessageBytes {
+			return nil, errOversize
 		}
 		data := make([]byte, int(size))
 		if _, err := io.ReadFull(w.reader, data); err != nil {

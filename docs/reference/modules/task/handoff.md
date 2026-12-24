@@ -87,6 +87,10 @@ was stored last: Codex did not answer, or another call was observing or changing
 a task at that moment. A list always comes from the journal. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 
+A completed turn whose final answer the client cannot read within its bounds is
+`completed` all the same, and its result has no text. The journal stores no
+reason: a completed task of Codex without a text is one that could not be read.
+
 ## What an ended turn reported
 
 A status that asks for evidence also reads what Codex stored of the turn that its
@@ -148,6 +152,7 @@ Only what is certain is stored:
 | message          | its turn has its ID                 | known                            |
 | message, stop    | the turn runs                       | stays pending                    |
 | message          | the turn ended, read whole, without | never known                      |
+| message          | read to the client's bound, without | never known                      |
 | message          | the turn ended and cannot be read   | stays pending                    |
 | message          | the message proof is not measured   | stays pending                    |
 | stop             | the turn was interrupted            | known                            |
@@ -159,10 +164,10 @@ back with the turn. A turn without it may be the owner's. A next continue has
 another operation ID, so no ID names two messages.
 
 A message that steers is named the same way, and the turn gives its ID back with
-it. A history that could not be read, or is longer than the client reads, is
-never taken for one without the message: the message stays pending, its task
-running and its folder held, until a status reads the turn whole. A turn that
-still runs can be stopped all the same. The proof that Codex gives the ID back
+it. A history that could not be read is never taken for one without the message:
+the message stays pending, its task running and its folder held, until a status
+reads it. A turn longer than the client ever reads is judged by what was read, as
+no later status reads more. A turn that still runs can be stopped all the same. The proof that Codex gives the ID back
 is held in memory, so after a restart of the engine it is missing until Codex
 is checked again, and a message is not looked for without it: it stays pending
 like one in a history not read. A Codex that was checked and gives no ID back

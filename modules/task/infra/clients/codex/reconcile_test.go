@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -339,6 +340,7 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 			}
 		})
 	}
+	// The bound read without a failure is all there will ever be of the turn.
 	t.Run("longer than the bound", func(t *testing.T) {
 		c, f := newLookupFixture(t)
 		page := 0
@@ -350,8 +352,13 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 			return itemPage(fmt.Sprint("page-", page), agent), false
 		}
 		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
-		if found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/items/list")) != maxPages {
+		if found || err != nil || len(f.seen("thread/items/list")) != evidencePageCount {
 			t.Fatal(found, err, len(f.seen("thread/items/list")))
+		}
+		for _, q := range f.seen("thread/items/list") {
+			if string(q.params["limit"]) != strconv.Itoa(evidencePageLimit) {
+				t.Fatal("items asked for", string(q.params["limit"]))
+			}
 		}
 	})
 }

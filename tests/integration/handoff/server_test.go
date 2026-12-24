@@ -417,6 +417,21 @@ func (s *appServer) work(t *testing.T, threadID, path string) {
 			"changes": []any{map[string]any{"path": path, "kind": map[string]any{"type": "update"}, "diff": "-a\n+b\n"}}})
 }
 
+// grow has the active turn of a thread report that many more items.
+func (s *appServer) grow(t *testing.T, threadID string, items int) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(threadID)
+	if found == nil || found.active() == nil {
+		t.Fatal("no active turn to grow", threadID)
+	}
+	turn := found.active()
+	for range items {
+		turn.worked = append(turn.worked, map[string]any{"id": turn.id + "-reasoning-" + strconv.Itoa(len(turn.worked)+1), "type": "reasoning"})
+	}
+}
+
 // move is the owner giving the folder to another project. A thread stays with the
 // project it was started in.
 func (s *appServer) move(projectID string) {

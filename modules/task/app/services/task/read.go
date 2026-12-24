@@ -41,7 +41,8 @@ func (s *Service) Status(ctx context.Context, req StatusQuery) (*StatusResult, e
 			return nil, task.ErrUnavailable
 		}
 		observation, err := provider.Observe(ctx, current.Binding, current.Reference)
-		if err != nil {
+		// A delegation keeps waiting for a text that can be read.
+		if err != nil || observation.Unreadable {
 			return nil, task.ErrUnknown
 		}
 		if observation.Reference != current.Reference || !observation.Lifecycle.Valid() || observation.Lifecycle == task.Unknown || observation.Lifecycle == task.Refused || !validResult(observation.Result) {

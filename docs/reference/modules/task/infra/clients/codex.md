@@ -59,9 +59,15 @@ Creating a replacement client is not authorization to replay durable pending wor
 Observe reads an exact project/worktree/model-bound thread, traverses bounded
 turn pages to establish a unique exact turn, and accepts a completed result only
 with one explicit final-answer item from that turn, at most 64 KiB to match the
-Go Task result contract. Requests retain the existing 8 KiB message limit. Duplicate identities,
-malformed data, cursor cycles, partial results and changed grant/connection epoch
-are unknown. Observation never settles a pending mutation or issues admission.
+Go Task result contract. It asks for items as `Evidence` does, 10 a page and to
+the reach of 3200. A completed turn that gives no one such answer within those
+bounds (none, two, a longer one, more items, or a page over the transport's
+8 MiB) is told as completed with `Unreadable` and no result: reading again gives
+the same, and a handed off task would keep its folder for good. A selected read
+and a delegation's status keep that turn unknown, as before. Requests retain the
+existing 8 KiB message limit. Duplicate identities, malformed data, cursor
+cycles, failed reads and changed grant/connection epoch are unknown. Observation
+never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
 `Evidence` reads what the same stored items show of the work of one exact ended

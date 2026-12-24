@@ -100,6 +100,30 @@ func TestSelectedThreadReadIsInertExactAndResultOptIn(t *testing.T) {
 	noReadEffects(t, f)
 }
 
+// A completed turn whose text cannot be read fails a selected read, asked with
+// or without the text.
+func TestSelectedThreadReadFailsOnATurnWithoutAReadableText(t *testing.T) {
+	c, f := newFixture(t)
+	selected := selectedReadSelection(c)
+	f.handle = func(q fixtureRequest) (any, bool) {
+		if q.method == "thread/items/list" {
+			return map[string]any{"data": []any{}, "nextCursor": nil}, false
+		}
+		return f.response(q)
+	}
+	r, err := NewSelectedThreadReader(c, selected, func(context.Context, thread.Selection) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, include := range []bool{false, true} {
+		out, err := r.Read(context.Background(), thread.Request{IncludeResult: include})
+		readFailureCode(t, err, "TASK_OBSERVATION_UNKNOWN")
+		if out != nil {
+			t.Fatal("an unreadable turn was answered", out)
+		}
+	}
+}
+
 func TestSelectedThreadReadRejectsCrossedSelectionWithoutIO(t *testing.T) {
 	for _, field := range []string{"provider", "profile", "host", "project", "writer", "physical-project", "physical-writer", "git", "model", "effort", "config", "session", "invocation", "partial", "malformed"} {
 		t.Run(field, func(t *testing.T) {

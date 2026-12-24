@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -20,12 +21,14 @@ type proxy struct {
 	ws           *websocket
 	once         sync.Once
 	lost         atomic.Bool
-	epoch        atomic.Uint64
-	done         chan struct{}
-	mu           sync.Mutex
-	nextID       uint64
-	pendingID    uint64
-	pending      chan reply
+	// oversized says that the connection was lost to a message over the bound.
+	oversized atomic.Bool
+	epoch     atomic.Uint64
+	done      chan struct{}
+	mu        sync.Mutex
+	nextID    uint64
+	pendingID uint64
+	pending   chan reply
 }
 
 func newProxy(p Process) *proxy {
@@ -173,6 +176,7 @@ func (p *proxy) receive() {
 	for {
 		raw, err := p.ws.receive()
 		if err != nil {
+			p.oversized.Store(errors.Is(err, errOversize))
 			p.fail()
 			return
 		}
