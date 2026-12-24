@@ -1,6 +1,7 @@
 import { Profiler, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { revisions } from "../../apps/desktop/operations/revision";
 import { Shell } from "../../src/ui/renderer/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
@@ -76,8 +77,12 @@ async function window_(faked: ("setTimeout" | "clearTimeout")[] = []) {
     corruptLines: 0,
     writeFailures: 0,
   };
-  // Each reply arrives from the main process as a copy of its own.
-  const operations = vi.fn(async () => structuredClone(log));
+  // Each reply arrives from the main process as a copy of its own, and none
+  // carries the log while the window holds it.
+  const told = revisions<typeof log>();
+  const operations = vi.fn(async (known?: string) =>
+    structuredClone(told(log, known)),
+  );
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", ...faked] });
   const c = new WindowController({ ...f.api, operations });
   await c.start();
@@ -123,6 +128,8 @@ it("renders nothing while nothing changes", async () => {
   await w.tick();
   expect(w.c.getSnapshot()).toBe(before);
   expect(w.commits).not.toHaveBeenCalled();
+  for (const reply of w.operations.mock.results.slice(-3))
+    expect(await reply.value).not.toHaveProperty("entries");
 }, 60_000);
 
 it("renders once for a changed row and keeps the others", async () => {
