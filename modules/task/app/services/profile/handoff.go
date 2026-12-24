@@ -130,9 +130,7 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 // grant still covers.
 func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (task.Receipt, error) {
 	s := h.profile
-	if err := s.retire(ctx, in, record); err != nil {
-		return task.Receipt{}, err
-	}
+	s.retire(ctx, in, record)
 	s.d.Gate.Lock()
 	if s.d.Closed.Load() {
 		s.d.Gate.Unlock()
@@ -351,35 +349,24 @@ func (s *Service) leave(ctx context.Context, record *owned, scope task.CurrentBi
 
 // retire closes, before an effect, this task's client when the grant was renewed
 // since, and the idle ones of other tasks. A client with an effect in flight or
-// an unknown outcome stays. A task never has two clients: when its own old one
-// does not close, the effect is refused. That of another task is left to Close.
-func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record *owned) error {
+// an unknown outcome stays. One that does not close holds nothing back: it has
+// no effect in flight, and only a running one passes the write boundary.
+func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record *owned) {
 	s.d.Gate.Lock()
-	var others []*owned
+	var idle []clientport.ProfileClient
 	for _, other := range s.tasks {
-		if other != record && other.client != nil && other.served != nil && other.served.operation == "" && !other.served.uncertain {
-			others = append(others, other)
-		}
-	}
-	if record.client != nil && record.selection != in.Grant.Selection {
-		others = append(others, record)
-	}
-	idle := make([]clientport.ProfileClient, len(others))
-	for i, other := range others {
-		idle[i], other.client = other.client, nil
-	}
-	s.d.Gate.Unlock()
-	var failed error
-	for i, client := range idle {
-		if s.release(ctx, client) == nil || others[i] != record {
+		if other.client == nil || other.served == nil {
 			continue
 		}
-		failed = task.ErrUnavailable
-		s.d.Gate.Lock()
-		others[i].client = client
-		s.d.Gate.Unlock()
+		if other == record && record.selection != in.Grant.Selection || other != record && other.served.operation == "" && !other.served.uncertain {
+			idle = append(idle, other.client)
+			other.client = nil
+		}
 	}
-	return failed
+	s.d.Gate.Unlock()
+	for _, client := range idle {
+		_ = s.release(ctx, client)
+	}
 }
 
 // release closes a client outside the gate. One that fails to close stays

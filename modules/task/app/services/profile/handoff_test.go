@@ -264,24 +264,21 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 	}
 }
 
-func TestAClientThatDoesNotCloseHoldsBackOnlyItsOwnTask(t *testing.T) {
-	f := newHandoffFixture(t)
-	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
-		t.Fatal(err)
-	}
-	f.opened[0].err = errors.New("does not close")
-	renewed := f.scope("task")
-	renewed.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-	if _, err := f.run(t, renewed, task.Message); err != task.ErrUnavailable || len(f.opened) != 1 {
-		t.Fatal("one task got two clients", err)
-	}
-	for _, id := range []string{"next", "last"} {
-		if _, err := f.run(t, f.scope(id), task.Create); err != nil {
-			t.Fatal("a finished task holds back another", err)
+func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
+	for _, next := range []string{"task", "another"} {
+		f := newHandoffFixture(t)
+		if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if _, kept := f.retained(t).Clients[f.opened[0]]; !kept {
-		t.Fatal("Close would not hear of the client")
+		f.opened[0].err = errors.New("does not close")
+		scope := f.scope(next)
+		scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != clientport.ProfileClient(f.opened[1]) {
+			t.Fatal(next, "is held back", err)
+		}
+		if _, kept := f.retained(t).Clients[f.opened[0]]; !kept {
+			t.Fatal("Close would not hear of the client")
+		}
 	}
 }
 
