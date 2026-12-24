@@ -17,7 +17,7 @@ type StartResult struct{ Outcome }
 // Start takes the connector over from the launch's own resume and runs one start
 // to its recorded end. A Stop withdraws it, and refuses it while under way.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
-	ctx, done, stops, begins := s.begin(ctx, false)
+	ctx, done, begins := s.begin(ctx, false)
 	if !begins {
 		return &StartResult{refused(connector.RefusedRunning)}, nil
 	}
@@ -26,9 +26,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
 	defer s.commanded(ctx)()
-	result := &StartResult{answered(s.deps.Starts.Start(ctx, command.Repair, false))}
-	s.connected(context.WithoutCancel(ctx), result.Status, stops)
-	return result, nil
+	return &StartResult{answered(s.deps.Starts.Start(ctx, command.Repair, false))}, nil
 }
 
 // commanded begins one command of the owner over the connector and answers its
@@ -74,7 +72,7 @@ type ConnectResult struct {
 // Connect runs both steps. A Stop withdraws the start, never a key change that
 // was sent.
 func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
-	ctx, done, stops, begins := s.begin(ctx, true)
+	ctx, done, begins := s.begin(ctx, true)
 	if !begins {
 		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
 	}
@@ -110,28 +108,10 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 		return result, nil
 	}
 	result.Outcome, result.Step = answered(s.deps.Starts.Start(ctx, false, true)), Connecting
-	s.connected(kept, result.Status, stops)
 	if result.Status == Done && result.Code == "" {
 		result.Step = Connected
 	}
 	return result, nil
-}
-
-// connected removes the mark of an earlier Stop once a start of the owner is
-// done: he asked for the connector again. A Stop taken since that start began
-// keeps its own.
-func (s *Service) connected(ctx context.Context, status Status, seen uint64) {
-	if status != Done {
-		return
-	}
-	s.marking.lock()
-	defer s.marking.unlock()
-	s.mu.lock()
-	stopped := s.stops != seen
-	s.mu.unlock()
-	if !stopped {
-		_ = s.deps.Marks.ClearOwnerStop(ctx)
-	}
 }
 
 // record is the connector record of the shown document.
@@ -147,14 +127,13 @@ func (s *Service) record(ctx context.Context) (connector.Settings, bool) {
 // begun is the withdrawal of one start of the owner.
 type begun struct{ cancel context.CancelFunc }
 
-// begin registers one start of the owner, which a Stop then finds, and answers
-// the Stops taken before it. Of those that save and connect there is one at a
-// time.
-func (s *Service) begin(ctx context.Context, connects bool) (context.Context, func(), uint64, bool) {
+// begin registers one start of the owner, which a Stop then finds. Of those that
+// save and connect there is one at a time.
+func (s *Service) begin(ctx context.Context, connects bool) (context.Context, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.closed || s.stopping > 0 || connects && s.connecting {
-		return ctx, nil, 0, false
+		return ctx, nil, false
 	}
 	own, cancel := context.WithCancel(ctx)
 	mine := &begun{cancel}
@@ -166,7 +145,7 @@ func (s *Service) begin(ctx context.Context, connects bool) (context.Context, fu
 		s.connecting = s.connecting && !connects
 		s.mu.unlock()
 		cancel()
-	}, s.stops, true
+	}, true
 }
 
 // withdraw ends every start of the owner under way. The caller holds mu.

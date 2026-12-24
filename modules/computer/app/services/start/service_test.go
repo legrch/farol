@@ -266,18 +266,6 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 }
 func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
-func (w *world) OwnerStopStands(context.Context) (bool, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	switch w.answers["owner-stop"] {
-	case "":
-		return false, nil
-	case "stands":
-		return true, nil
-	}
-	return false, errors.New("unreadable")
-}
-
 func (w *world) revision() capability.StartRevision {
 	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
 }

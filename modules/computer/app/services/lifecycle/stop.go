@@ -32,52 +32,6 @@ func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) {
 	return &StopResult{Revision: revision}, nil
 }
 
-type MarkOwnerStopCommand struct{}
-
-type MarkOwnerStopResult struct{}
-
-// MarkOwnerStop records that the owner asked to stop and has no saved answer
-// yet. It is durable when it returns and outlives this owner.
-func (s *Service) MarkOwnerStop(context.Context, MarkOwnerStopCommand) (*MarkOwnerStopResult, error) {
-	if err := s.files.Ensure(); err != nil {
-		return nil, domain.Refused(err)
-	}
-	if _, err := s.files.Mark(domain.OwnerStop); err != nil {
-		return nil, domain.Refused(err)
-	}
-	return &MarkOwnerStopResult{}, nil
-}
-
-type ClearOwnerStopCommand struct{}
-
-type ClearOwnerStopResult struct{}
-
-// ClearOwnerStop removes that record, where there is one. Its asker knows that
-// the owner's answer is saved.
-func (s *Service) ClearOwnerStop(context.Context, ClearOwnerStopCommand) (*ClearOwnerStopResult, error) {
-	there, err := s.files.Marker(domain.OwnerStop)
-	if err == nil && there {
-		err = s.files.Unmark(domain.OwnerStop)
-	}
-	if err != nil {
-		return nil, domain.Refused(err)
-	}
-	return &ClearOwnerStopResult{}, nil
-}
-
-type OwnerStopQuery struct{}
-
-type OwnerStopResult struct{ Standing bool }
-
-// OwnerStop reports whether a Stop of the owner has no saved answer.
-func (s *Service) OwnerStop(context.Context, OwnerStopQuery) (*OwnerStopResult, error) {
-	there, err := s.files.Marker(domain.OwnerStop)
-	if err != nil {
-		return nil, domain.Refused(err)
-	}
-	return &OwnerStopResult{Standing: there}, nil
-}
-
 type ObserveQuery struct{}
 
 // ObserveResult is what the markers and this owner say now. Unconfirmed is a

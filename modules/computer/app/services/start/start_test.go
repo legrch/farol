@@ -69,31 +69,6 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 	}
 }
 
-// While the owner's own Stop has no saved answer, or that cannot be read, Farol
-// starts nothing by itself; the owner does.
-func TestFarolStartsNothingOverAnOwnersStopWithoutItsAnswer(t *testing.T) {
-	for _, mark := range []string{"stands", "unreadable"} {
-		w, s := newWorld(t, "stopped")
-		w.answers["owner-stop"] = mark
-		outcome := run(t, s, StartCommand{Resume: true})
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
-			!slices.Equal(w.calls(), []string{"original-stop"}) {
-			t.Fatal(mark, outcome.Status, outcome.Code, w.calls())
-		}
-		w, s, original := lost(t)
-		w.answers["owner-stop"] = mark
-		recovered := recovery(t, s, RecoverCommand{Original: original})
-		if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
-			t.Fatal(mark, recovered.Status, recovered.Code, w.calls())
-		}
-		w, s = newWorld(t, "stopped")
-		w.answers["owner-stop"] = mark
-		if outcome = run(t, s, StartCommand{}); outcome.Status != Done {
-			t.Fatal(mark, "the owner's own start:", outcome.Status, outcome.Code)
-		}
-	}
-}
-
 func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	var second, held Outcome

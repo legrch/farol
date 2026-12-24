@@ -12,7 +12,6 @@ import (
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
-	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
@@ -74,7 +73,6 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
 		Resume: connectiondesktop.Resume{Owner: resume}, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
-		Marks: memberdesktop.Owner{Custody: r.launch.lifetime},
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})

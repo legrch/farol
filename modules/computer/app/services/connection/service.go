@@ -79,8 +79,6 @@ type Dependencies struct {
 	Keys        capability.ConnectionKeys
 	Reservation capability.KeyReservation
 	Slot        Slot
-	// Marks keeps the owner's Stop until its answer is saved.
-	Marks capability.OwnerStopMarks
 	// Taken reports a holder of the reservation, Busy one of the slot.
 	Taken, Busy func() bool
 	Receipts    Receipts
@@ -113,11 +111,6 @@ type Service struct {
 	jobs   int
 	// checks counts the checks under way: one runs, one more is owed.
 	checks int
-	// marking orders the mark of the owner's Stop against its removal after a
-	// start of his. It is taken before mu.
-	marking gate
-	// stops counts every Stop taken.
-	stops uint64
 	// stopping counts the Stops under way, starts holds the withdrawal of each
 	// start of the owner under way, and connecting says that one of them is a
 	// save-and-connect.
@@ -139,7 +132,7 @@ type Service struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Dependencies) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), marking: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
 }

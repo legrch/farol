@@ -16,7 +16,6 @@ type Owner struct{ Custody Custody }
 var (
 	_ capability.StartLifecycle     = Owner{}
 	_ capability.ExecutionLifecycle = Owner{}
-	_ capability.OwnerStopMarks     = Owner{}
 )
 
 func revisionOf(r app.Revision) capability.StartRevision {
@@ -49,27 +48,6 @@ func (o Owner) HasUnconfirmedStop(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return now.Unconfirmed, nil
-}
-
-// MarkOwnerStop records the owner's Stop until its answer is saved.
-func (o Owner) MarkOwnerStop(ctx context.Context) error {
-	_, err := o.Custody.MarkOwnerStop(ctx, app.MarkOwnerStopCommand{})
-	return err
-}
-
-// ClearOwnerStop removes that record.
-func (o Owner) ClearOwnerStop(ctx context.Context) error {
-	_, err := o.Custody.ClearOwnerStop(ctx, app.ClearOwnerStopCommand{})
-	return err
-}
-
-// OwnerStopStands reports a Stop of the owner without its saved answer.
-func (o Owner) OwnerStopStands(ctx context.Context) (bool, error) {
-	now, err := o.Custody.OwnerStop(ctx, app.OwnerStopQuery{})
-	if err != nil {
-		return false, err
-	}
-	return now.Standing, nil
 }
 
 // BeginStop closes admission and answers the revision of this Stop.

@@ -39,19 +39,10 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
-	// The first write of the owner's Stop: until its answer is saved, Farol
-	// starts nothing by itself, whatever becomes of this core. Ending a connector
-	// is never held back, so the Stop goes on where the mark cannot be written.
-	s.marking.lock()
-	if command.By == Owner {
-		_ = s.deps.Marks.MarkOwnerStop(kept)
-	}
 	s.mu.lock()
-	s.stops++
 	s.stopping++
 	s.withdraw()
 	s.mu.unlock()
-	s.marking.unlock()
 	s.move()
 	defer func() {
 		s.mu.lock()
@@ -96,10 +87,6 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
 		return result, nil
-	}
-	// Saved: the owner has his answer.
-	if command.By == Owner {
-		_ = s.deps.Marks.ClearOwnerStop(kept)
 	}
 	if command.By == Update {
 		taken.Stopped = recorded.Document

@@ -38,15 +38,9 @@ type world struct {
 	halting, halted chan struct{}
 	// withheld counts the Stops that let no check begin.
 	withheld int
-	// standing is the mark of the owner's Stop; marked holds how much had been
-	// asked for each time it was raised.
-	standing bool
-	marked   []int
-	// started, where set, happens while a start runs.
-	started func()
-	run     string
-	reports chan []capability.ConnectionReport
-	times   chan time.Time
+	run      string
+	reports  chan []capability.ConnectionReport
+	times    chan time.Time
 }
 
 func (w *world) note(call string) {
@@ -84,18 +78,6 @@ func (w *world) Settled(context.Context) capability.Recorded {
 	w.note("settle")
 	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
-
-func (w *world) MarkOwnerStop(context.Context) error {
-	w.set(func() { w.standing, w.marked = true, append(w.marked, len(w.calls)) })
-	return nil
-}
-
-func (w *world) ClearOwnerStop(context.Context) error {
-	w.set(func() { w.standing = false })
-	return nil
-}
-
-func (w *world) stands() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.standing }
 
 // Stop is the slot's.
 func (w *world) Stop() func() {
@@ -138,9 +120,6 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 		close(s.starting)
 		<-ctx.Done()
 		return capability.ConnectionAnswer{Status: capability.RecordRefused, Code: "WITHDRAWN"}
-	}
-	if s.started != nil {
-		s.started()
 	}
 	return s.world.start
 }
@@ -227,7 +206,7 @@ func serve(t *testing.T, w *world) *Service {
 	w.reports = make(chan []capability.ConnectionReport)
 	w.times = make(chan time.Time)
 	names := 0
-	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w, Marks: w,
+	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w,
 		Taken:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:     func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
 		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },

@@ -198,13 +198,8 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// cut short was his, and whether the connector runs over what it left,
 	// nothing but his own start decides.
 	released := stops.Unfinished()
-	if resume || a.from != nil {
-		// Nothing but the owner's own start connects over what a Stop left
-		// unfinished: a released one, or his own without its saved answer.
-		stands, err := deps.Lifecycle.OwnerStopStands(a.kept)
-		if released || err != nil || stands {
-			return a.end(connector.RefusedStopUnconfirmed)
-		}
+	if released && (resume || a.from != nil) {
+		return a.end(connector.RefusedStopUnconfirmed)
 	}
 	if !a.permitted() {
 		return a.withdrawn()

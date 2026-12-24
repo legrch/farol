@@ -226,8 +226,6 @@ func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return next == true, nil
 }
-
-func (d *bench) OwnerStopStands(context.Context) (bool, error) { return false, nil }
 func (d *bench) BeginStop(context.Context) (capability.StartRevision, error) {
 	d.stops++
 	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
