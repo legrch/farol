@@ -171,20 +171,22 @@ refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection.Interrupts` reports it. It is absent by default: no host
 inspection emits it and a publication has no field for it, so production
 composition cannot enable stop. Granting or withdrawing it changes the sealed
-snapshot like any other change of the publication. With it, Cancel takes the steps of Message: the same intent and
-admission checks (an empty message; a complete or absent parent), one unique
-active turn between two thread membership reads, the dispatch hook, and the
-refusal of a turn whose completion was already reported. It then sends one
-`turn/interrupt` with `threadId` and `turnId`; the vendor's matching reply is the
-acknowledgement, and the client reads nothing from its body. A known receipt is
-`running` with `cancelRequested`: the stop was requested and acknowledged, and
-only a later observation says how the turn ended, which may be `completed`. A
-refusal before the write is a known no-effect receipt. A lost reply, an RPC
-error, a failed persistence callback or a post-reply grant/account change is
-unknown and fences all later mutations, and so does a refusal at the write
-boundary. A client already fenced by an earlier uncertain mutation sends no
-interrupt. Through `DispatchObserved` the stopped turn keeps its original event
-sink.
+snapshot like any other change of the publication. Even over a granted
+selection, a Chat turn's task never advertises stop, because its lifetime's
+write hook refuses the interrupt. With a witness, Cancel takes the steps of
+Message: the same intent and admission checks (an empty message; a complete or
+absent parent), one unique active turn between two thread membership reads, the
+dispatch hook, and the refusal of a turn whose completion was already reported.
+It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
+matching reply is the acknowledgement, and the client reads nothing from its
+body. A known receipt is `running` with `cancelRequested`: the stop was
+requested and acknowledged, and only a later observation says how the turn
+ended, which may be `completed`. A refusal before the write is a known no-effect
+receipt. A lost reply, an RPC error, a failed persistence callback or a
+post-reply grant/account change is unknown and fences all later mutations, and
+so does a refusal at the write boundary. A client already fenced by an earlier
+uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
+turn keeps its original event sink.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
