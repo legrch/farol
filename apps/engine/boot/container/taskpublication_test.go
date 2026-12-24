@@ -161,7 +161,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 			return err
 		},
 		"admit":   func() error { _, err := root.Admit(ctx, "gate-admit", readIntentAdmission{}); return err },
-		"refresh": func() error { return root.refreshCurrentApproval(ctx) },
+		"refresh": func() error { return renewal(root.root)(ctx) },
 		"continuity": func() error {
 			_, err := root.withdrawForContinuity(ctx, "gate-original", journal.Receipt{EffectID: "e", Digest: "d"})
 			return err
@@ -180,14 +180,14 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	}
 	free := []func() error{
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
-		func() error { _, _ = root.settingsAuthority(ctx, *receipt); return nil },
+		func() error { _, _ = SettingsSource(root.held, root.root).Authority(ctx, *receipt); return nil },
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
 		func() error { _, _ = root.route.Selected(); return nil },
 		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
 		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
 		func() error { return root.claim("gate-claim") },
 	}
-	root.effects.Lock()
+	root.held.Effects.Lock()
 	done := make(chan string, len(serialized))
 	for name, call := range serialized {
 		go func() { _ = call(); done <- name }()
@@ -198,26 +198,26 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		select {
 		case err := <-finished:
 			if err != nil {
-				root.effects.Unlock()
+				root.held.Effects.Unlock()
 				t.Fatal("a read or withdrawal refused beside a held effects gate", i, err)
 			}
 		case <-time.After(10 * time.Second):
-			root.effects.Unlock()
+			root.held.Effects.Unlock()
 			t.Fatal("a read or withdrawal waited for the effects gate", i)
 		}
 	}
 	claims := operationClaims(root)
 	select {
 	case name := <-done:
-		root.effects.Unlock()
+		root.held.Effects.Unlock()
 		t.Fatal("entry crossed a held effects gate", name)
 	case <-time.After(20 * time.Millisecond):
 	}
 	if operationClaims(root) != claims {
-		root.effects.Unlock()
+		root.held.Effects.Unlock()
 		t.Fatal("a waiting entry claimed")
 	}
-	root.effects.Unlock()
+	root.held.Effects.Unlock()
 	var finished []string
 	for range serialized {
 		select {
@@ -246,15 +246,15 @@ type rootClaimProbe struct {
 }
 
 func (g *rootClaimProbe) Lock() {
-	site := rootClaimSite{effects: mutexHeld(&g.root.effects), fence: mutexHeld(&g.root.guard.mu), projection: writeHeld(&g.root.approvalProjection)}
-	g.root.mu.Lock()
+	site := rootClaimSite{effects: mutexHeld(g.root.held.Effects.(*sync.Mutex)), fence: mutexHeld(g.root.held.Fence.(*sync.Mutex)), projection: writeHeld(g.root.held.Projection.(*sync.RWMutex))}
+	g.root.held.State.Lock()
 	g.sites = append(g.sites, site)
 }
 
 func (g *rootClaimProbe) Unlock() {
 	hook := g.claimed
 	g.claimed = nil
-	g.root.mu.Unlock()
+	g.root.held.State.Unlock()
 	if hook != nil {
 		hook()
 	}
@@ -267,15 +267,15 @@ func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root.mu.Lock()
+	root.held.State.Lock()
 	root.operations = claims
-	root.mu.Unlock()
+	root.held.State.Unlock()
 	return probe
 }
 
 func (g *rootClaimProbe) take() []rootClaimSite {
-	g.root.mu.Lock()
-	defer g.root.mu.Unlock()
+	g.root.held.State.Lock()
+	defer g.root.held.State.Unlock()
 	sites := g.sites
 	g.sites = nil
 	return sites
@@ -375,7 +375,7 @@ type PublishedCodexTaskSource struct {
 }
 
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	c := s.surface.profile.PublishedCodexTurn(input.Current, codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
+	c := s.surface.profile.PublishedCodexTurn(input.Current.published, codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
 	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
 	return taskSelectorHandle(s.selector.Published(ctx, c))
 }

@@ -43,7 +43,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}}); err == nil {
 		t.Fatal("retired Admit")
 	}
-	if err := p.ingress.refreshCurrentApproval(ctx); err == nil {
+	if err := renewal(p.ingress.root)(ctx); err == nil {
 		t.Fatal("retired renewal")
 	}
 	binding := conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}

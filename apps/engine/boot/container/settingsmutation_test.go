@@ -32,7 +32,6 @@ type taskSelection = publicationpeer.Selection
 // owner beside its root. dependencies and selftest are the owner's own.
 type SettingsMutationIngress struct {
 	*settingsdesktop.Owner
-	computer     *ComputerIngress
 	dependencies *computercapability.RelayMutations
 	selftest     *selftestsvc.Service
 }
@@ -42,8 +41,7 @@ func viewMutations(owner *settingsdesktop.Owner) *SettingsMutationIngress {
 	if owner == nil {
 		return nil
 	}
-	computer, _ := owner.Root.(*ComputerIngress)
-	return &SettingsMutationIngress{Owner: owner, computer: computer, dependencies: &owner.Writes, selftest: owner.SelfTest}
+	return &SettingsMutationIngress{Owner: owner, dependencies: &owner.Writes, selftest: owner.SelfTest}
 }
 
 // owned is the owner under the view, nil for no view.
@@ -85,14 +83,8 @@ func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.Fi
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
 func withClaims(root *ComputerIngress) *ComputerIngress {
-	service, err := computerRoot(root)
-	if err != nil {
-		panic(err)
-	}
-	root.bind(service)
 	root.typed = typedCalls()
-	root.intents, err = computerIntents(root)
-	if err != nil {
+	if err := root.compose(); err != nil {
 		panic(err)
 	}
 	return root
@@ -138,7 +130,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	// and write owners: its ledger keeps only the claim set.
 	root := withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile"}, ownerID: "owner", computerID: "computer"})
 	complete, _, _ := chatMutationDependencies()
-	owner, err := settingsMutations(root, complete)
+	owner, err := SettingsMutations(root.held, root.root, root.operations, complete)
 	if err != nil {
 		panic(err)
 	}
@@ -161,14 +153,14 @@ func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutatio
 }
 
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	root.mu.Lock()
-	defer root.mu.Unlock()
+	root.held.State.Lock()
+	defer root.held.State.Unlock()
 	return root.claims().State(operation) != fence.Absent
 }
 
 func operationClaims(root *ComputerIngress) int {
-	root.mu.Lock()
-	defer root.mu.Unlock()
+	root.held.State.Lock()
+	defer root.held.State.Unlock()
 	return root.claims().Len()
 }
 

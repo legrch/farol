@@ -170,6 +170,11 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if _, ok := r.Methods()["core.retirement.prepare"]; ok {
 			t.Fatal("old retirement route exposed")
 		}
+		for name := range r.Methods() {
+			if strings.HasPrefix(name, "computer.process.") || slices.Contains([]string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read"}, name) {
+				t.Fatal("fresh run without settings mutations offers", name)
+			}
+		}
 		sessions, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "*"))
 		if err != nil || !slices.ContainsFunc(sessions, func(file string) bool { return !slices.Contains(earlier, file) }) {
 			t.Fatal("Chat state was not opened under the new session root", sessions, err)

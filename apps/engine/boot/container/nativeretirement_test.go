@@ -775,8 +775,8 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 		}},
 		"computer-ingress": {failed: 2, fault: func(_ *testing.T, o *owners) {
-			o.runtime.ingress.guard.mu.Lock()
-			defer o.runtime.ingress.guard.mu.Unlock()
+			o.runtime.ingress.held.Fence.Lock()
+			defer o.runtime.ingress.held.Fence.Unlock()
 			o.runtime.ingress.rootState().SetRevision(math.MaxUint64)
 		}},
 		"settings-delivery": {failed: 4, fault: func(t *testing.T, o *owners) {

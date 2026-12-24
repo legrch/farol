@@ -11,7 +11,6 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -29,16 +28,12 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -46,7 +41,6 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/profile"
 )
 
 // ComputerIngress belongs to trusted root composition. It never restores live
@@ -54,18 +48,14 @@ import (
 // Chat admission are separate one-shot effects. The first slice admits only fresh
 // ordinary list/read intents; it performs no browser/provider dispatch.
 //
-// The root's four locks are constructed once here and injected into the
-// publication service, which owns the fence, the uncertainty, the retirement,
-// the publication record and the attached renewal they guard (see its lock
-// order). The read intent service takes the same instances for the previews and
-// consumed Task and Turn IDs; the connector's route holder takes the state lock.
+// The root's four locks are constructed once, in compose. The publication
+// service owns the fence, the uncertainty, the retirement, the publication
+// record and the attached renewal they guard (see its lock order). The read
+// intent service takes the same instances for the previews and consumed Task and
+// Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
-	effects            sync.Mutex   // serializes publication/admission IO, never current guards
-	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
-	mu                 sync.Mutex   // root state; the claim set's gate
-	guard              struct {
-		mu sync.Mutex // the activation fence
-	}
+	// held is this root as its owners share it.
+	held rootinfra.Root
 	root *publication.Service
 	// published is the one contract a neighbor reads root through.
 	published *publicationct.Contract
@@ -81,7 +71,7 @@ type ComputerIngress struct {
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
-	operations          *operationsvc.Service // claim set of this lifetime over mu
+	operations          *operationsvc.Service // claim set of this lifetime over the state lock
 	route               *connectordesktop.Holder
 	typed               connectordesktop.Typed // the calls of the typed contract
 	taskCurrentSource   taskpublication.Resolver
@@ -136,11 +126,11 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		dial, err := dialConnector(a.owned.launch.members())
+		dial, err := DialConnector(a.owned.launch.members())
 		if err != nil {
 			return nil, err
 		}
-		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.store, a.owned.store)
+		connector, err := a.owned.ingress.connector(a.lifetime, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.store, a.owned.store)
 		if err != nil {
 			return nil, err
 		}
@@ -189,56 +179,56 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	typed, err := openTypedCalls()
+	typed, err := TypedCalls()
 	if err != nil {
 		return nil, err
 	}
 	s := &ComputerIngress{typed: typed, store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
-	root, err := computerRoot(s)
-	if err != nil {
+	if err := s.compose(); err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.bind(root)
-	s.intents, err = computerIntents(s)
-	if err != nil {
-		return nil, workspacect.StoreUnavailable()
-	}
-	s.taskCurrentSource = newTaskCurrentSource()
-	_, err = s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: intentChat(conversation.New(chat), nil)})
+	s.taskCurrentSource = TaskCurrentSource()
+	_, err = s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: IntentChat(conversation.New(chat), nil)})
 	if err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// bind gives the root its publication service, the contract over it and the
-// holder of its admitted route.
-func (s *ComputerIngress) bind(service *publication.Service) {
-	s.root, s.published = service, publicationct.New(service)
-	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
+// compose gives the root its locks and the owners that share them.
+func (s *ComputerIngress) compose() (err error) {
+	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
+		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+	s.root, s.operations, err = ComputerPublication(s.held)
+	if err != nil {
+		return err
+	}
+	s.published = publicationct.New(s.root)
+	s.intents, s.route, err = ComputerIntents(s.held, s.root)
+	return err
 }
 
-// computerRoot builds the root's publication service over the root's lock
-// instances. Its claim set is the root's one claim set, gated by the root
-// state lock, so a poison and a claim stay one serialized decision. The
-// Store, identity and clock are read from the root when used.
-func computerRoot(root *ComputerIngress) (*publication.Service, error) {
-	return publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: &root.guard.mu, State: &root.mu,
-		Claims: root.claimSet, Store: heldStore(root), Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
-		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
+// ComputerPublication builds a root's publication service over the root's lock
+// instances: effects serializes publication and admission IO, projection joins
+// acknowledged time-only Store changes with Settings, and fence is the
+// activation fence. The one claim set is gated by the state lock, so a poison
+// and a claim stay one serialized decision.
+func ComputerPublication(held rootinfra.Root) (root *publication.Service, operations *operationsvc.Service, err error) {
+	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
+		Claims: func(state publication.Gate, revoked func() bool) (_ publication.Claims, err error) {
+			operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+			return publication.ClaimFunc(held.Claim), err
+		},
+		Store: heldStore(held), Codec: connectordesktop.Digest{}, Identity: held.Identity,
+		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: settingsdesktop.PublicationUnknown})
+	return root, operations, err
 }
 
 // heldStore adapts the Store the root holds when it is used.
-func heldStore(root *ComputerIngress) accessrepo.Publication {
-	return accessrepo.NewPublication(func() accessrepo.Held { return root.store }, workspacect.StoreUnavailable)
-}
-
-// claimSet builds the root's one claim set over the service's state gate.
-func (s *ComputerIngress) claimSet(state publication.Gate, revoked func() bool) (publication.Claims, error) {
-	var err error
-	s.operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
-	return publication.ClaimFunc(s.claim), err
+func heldStore(held rootinfra.Root) accessrepo.Publication {
+	return accessrepo.NewPublication(held.Store, workspacect.StoreUnavailable)
 }
 
 // The claim set records every consumed operation ID for this backend lifetime.
@@ -264,21 +254,13 @@ func (s *ComputerIngress) publicationClock() computerport.Clock {
 	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
 }
 
-// held reads the root state under the gates the caller holds (see
-// publication.HeldResult).
-func (s *ComputerIngress) held(q publication.HeldQuery) publication.HeldResult {
-	out, err := s.root.Held(context.Background(), q)
-	if err != nil {
-		return publication.HeldResult{}
+// renewal refreshes the attached renewal, or the owner's own publication when
+// none is attached.
+func renewal(root *publication.Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := root.Refresh(ctx, publication.RefreshCommand{Attached: true})
+		return err
 	}
-	return *out
-}
-
-// refreshCurrentApproval refreshes the attached renewal, or the owner's own
-// publication when none is attached.
-func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
-	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-	return err
 }
 
 // freezeForRetirement joins the original publication/admission work under
@@ -296,98 +278,60 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // launch-less serve registers them too.
 func SettingsPolicyMethods() map[string]envelope.Method { return policydesktop.Methods() }
 
-// computerIntents builds the root's read intent owner over the root's own
-// effects and state gates, publication service, claim set and Store.
-func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
-	return intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
-		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
-		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
+// ComputerIntents builds a root's read intent owner over the root's own effects
+// and state gates, publication service, claim set and Store, with the holder of
+// the route that an admission installs inside its commit.
+func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *connectordesktop.Holder, error) {
+	holder := connectordesktop.NewHolder(held.State, publication.Borrow(root).Unknown)
+	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
+		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
+		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
+		Route: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
+			store := held.Store()
+			route, err := connectordesktop.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
+			if err != nil {
+				return computercapability.IntentRoute{}, err
+			}
+			return computercapability.IntentRoute{Access: store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
+		}})
+	return intents, holder, err
 }
 
-// intentRoute selects the native route of one admission; Install publishes it
-// inside the admission's commit.
-func (s *ComputerIngress) intentRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
-	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
-	if err != nil {
-		return computercapability.IntentRoute{}, err
-	}
-	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route.Install(route) }}, nil
+// ComputerRelay builds the relay owner over a root's gates, claim set and Store.
+// Each Chat attachment selects a native route of its own.
+func ComputerRelay(held rootinfra.Root, root *publication.Service, turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
+	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: held.Effects, State: held.State, Root: publication.Borrow(root),
+		Claim: held.Claim, Store: heldStore(held), Identity: held.Identity, Clock: held.Clock,
+		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
+		Invalid: relaydesktop.Invalid, Chat: turns, Mutations: mutations,
+		Routes: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
+			route, err := connectordesktop.NewRoute(held.Store(), current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), held.Clock())
+			if err != nil {
+				return nil, err
+			}
+			return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
+		}})
 }
 
-// relayRoute selects the native route of one Chat attachment.
-func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
-	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
-	if err != nil {
-		return nil, err
-	}
-	return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
-}
-
-// selfTest is the self-test over the slots of connector. Everything is read
-// from the root when called.
-func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
-	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
-		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(s.mutations.Scratch()) },
-		Joined:   func() bool { return s.mutations.Joined(s) },
-		Identity: selftestdesktop.IdentityOf(s.publicationIdentity),
-		Launch:   func() computercapability.ShellSelection { return connectordesktop.SelectShell(s.processes) },
-		Route:    selftestdesktop.Routes(connectordesktop.SlotRoute[*connectordesktop.Slot]),
-		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
-			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
-			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
-				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
-			}}}}
-}
-
-// newComputerConnector composes the one connector of a root. Its admission is
-// constructed here, once per backend lifetime, and the late parts are read from
-// the root when called.
-func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
-	if err := connectordesktop.Owned(root != nil); err != nil {
-		return nil, err
-	}
-	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
-		Publications: root.root, Claims: root.claim,
-		Identify: connectordesktop.IdentityOf(func() string { return buildID }, root.publicationIdentity),
-		Native:   func() computerstore.Workspace { return root.native },
-		Status: func(ctx context.Context) (uint64, bool, error) {
-			status, err := root.store.Status(ctx)
-			return status.Generation, status.ApprovalPresent, err
-		},
-		Authority: connectordesktop.Approval(root.settingsAuthority),
-		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(root.mutations.Writer(root)) },
-		Shell:     func() computercapability.ShellSelection { return root.processes },
-		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
-			return root.codexMethods(connector.Lifetime, slot)
-		},
-		Typed: root.typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
-	})
-	return connector, err
-}
-
-// ownerMethods is the closed Settings-read surface. An approval is published
-// and withdrawn in process only, by the settings' writer.
-// It creates no Chat, mutation, process, connector or Task capability.
-func (s *ComputerIngress) ownerMethods() map[string]envelope.Method {
-	return s.settingsReads().Methods()
-}
-
-// Methods registers everything once before Server.New copies the registry. The
-// holder selects only a route minted by this root's known publication+actual
-// admission; body IDs and the presence of a registered read capability create no
-// authority.
+// Methods registers everything once before Server.New copies the registry.
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	methods := s.ownerMethods()
-	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
-	maps.Copy(methods, connectordesktop.Selected(s.peer, s.typed, s.route.Selected))
+	return ComputerMethods(s.held, s.root, s.route, s.typed, s.checkOwner)
+}
+
+// ComputerMethods is the closed Settings-read surface of a root, its connection
+// check and the calls of its admitted route. An approval is published and
+// withdrawn in process only, by the settings' writer. The holder selects only a
+// route minted by this root's known publication+actual admission; body IDs and
+// the presence of a registered read capability create no authority.
+func ComputerMethods(held rootinfra.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed, checks *connectorsvc.ConnectionCheckOwner) map[string]envelope.Method {
+	methods := SettingsReads(held, root).Methods()
+	maps.Copy(methods, check.ForOwner(checks).Methods())
+	maps.Copy(methods, connectordesktop.Selected(peerOf(held), typed, route.Selected))
 	return methods
 }
 
-// relayOwner builds the relay owner over the root's gates, claim set and Store.
-func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
-	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
-		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
-		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
-		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
+// peerOf is the desktop peer a root serves.
+func peerOf(held rootinfra.Root) wire.Context {
+	identity := held.Identity()
+	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
 }

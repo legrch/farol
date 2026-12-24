@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -24,7 +25,6 @@ import (
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/tests/support/composed"
 )
 
 // ComputerRoute names the selected route as these tests hold it.
@@ -194,7 +194,7 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() connectordesktop.Typed {
-	typed, err := composed.TypedCalls()
+	typed, err := container.TypedCalls()
 	if err != nil {
 		panic(err)
 	}

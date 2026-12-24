@@ -34,7 +34,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := newComputerConnector(ctx, root, BuildID, journal, clock, start, originalStop, restriction)
+	connector, err := root.connector(ctx, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}
@@ -389,19 +389,19 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *connectordesktop.S
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	out := connectorOpen(t, s, "open", in)
-	s.root.guard.mu.Lock()
+	s.root.held.Fence.Lock()
 	s.root.rootState().SetActive(true)
 	previous := s.root.rootState().Revision()
-	s.root.guard.mu.Unlock()
+	s.root.held.Fence.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
 	runtime := &nativeRuntime{owners: owners{ingress: s.root, connector: s.Connector}}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
-	s.root.guard.mu.Lock()
+	s.root.held.Fence.Lock()
 	negative := !s.root.rootState().Active() && s.root.rootState().Revision() > previous
-	s.root.guard.mu.Unlock()
+	s.root.held.Fence.Unlock()
 	if !negative {
 		close(endpoint.release)
 		<-done

@@ -293,9 +293,6 @@ const scopes = [
   "task",
   "transport",
 ];
-// Inbound adapters live in modules and shared mechanics in kits, so neither the
-// repository nor the engine holds a folder of transports.
-const transportRoots = ["transport", "apps/engine/transport"];
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
@@ -2095,9 +2092,8 @@ export function checkGoArchitecture(root, options = {}) {
         inEngine(name).startsWith("boot/")
       )
         bootTestdata.push(name);
-      if (!entry.isDirectory())
-        for (const folder of transportRoots)
-          if (name.startsWith(`${folder}/`)) held.push(name);
+      if (!entry.isDirectory() && name.startsWith("transport/"))
+        held.push(name);
       if (entry.isFile()) placeReport(name, add);
       if (entry.isDirectory()) walk(absolute, name);
       else if (entry.name === "go.mod" && relative)

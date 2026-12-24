@@ -718,7 +718,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 		}
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
-	p.lifetime = profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration,
+	p.serve(profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration,
 		Bound:   func() bool { return taskProfileIdentity(p.peer, p.owner, p.chat) },
 		Journal: p.journal, Clients: p.clients, Gate: &p.gate, Closed: &p.closed,
 		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure,
@@ -748,7 +748,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 				}, nil
 			}
 			return chat, nil
-		}})
+		}}))
 }
 
 // workflowProfilePair selects "task" and then "another" and captures both in the

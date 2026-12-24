@@ -455,9 +455,9 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
 		ledger.staging().SetRun(held)
 	})
-	connector.root.guard.mu.Lock()
+	connector.root.held.Fence.Lock()
 	connector.root.rootState().SetRevision(math.MaxUint64)
-	connector.root.guard.mu.Unlock()
+	connector.root.held.Fence.Unlock()
 
 	reader := newNativeCodexReadFixture(t)
 	reader.profiles.open = func() (*TaskProfile, error) {

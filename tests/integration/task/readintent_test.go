@@ -773,7 +773,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 }
 
 // sharedReadIntent is a resolved read intent over the composed Chat facade and
-// turn registry, as shareChat builds them, with a seam after the turn is
+// turn registry, as IntentChat builds them, with a seam after the turn is
 // registered and one around the question Chat asks while it queues the turn.
 func sharedReadIntent(t *testing.T, registered func(string), asked func(func() bool) bool) (*chatComputerFixture, *ComputerIngress, readPromotion) {
 	t.Helper()
@@ -784,7 +784,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	shared := intentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+	shared := container.IntentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
 		h := f.ingress.Retain(id, binding, live, beforeSend)
 		if registered != nil {
 			registered(h.ID)
@@ -1260,7 +1260,7 @@ func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
 	t.Helper()
-	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: intentChat(conversation.New(chat), nil)}); err != nil {
+	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: container.IntentChat(conversation.New(chat), nil)}); err != nil {
 		t.Fatal(err)
 	}
 }

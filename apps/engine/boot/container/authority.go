@@ -7,18 +7,26 @@ import (
 
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -107,4 +115,29 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Desktop: a.facts,
 		Slot: a.slot, Commanded: commanded, Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		State: document.Shown, Claim: document.Claim}
+}
+
+// SettingsPublisher publishes the owner's approval at a root, with what one
+// publication carries for Task: source derives it from the request's saved facts
+// and Computer's projection of the approval published with them.
+func SettingsPublisher(held rootinfra.Root, root *publication.Service, source taskpublication.Resolver) settingsdesktop.Publisher {
+	identity := held.Identity()
+	return settingsdesktop.Publisher{OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, Root: root,
+		Select: func(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
+			return publicationpeer.Carry(ctx, taskpublication.Joined(source, identity.ProfileID), in.TaskCurrentSettings, approvalct.Project(approval))
+		}}
+}
+
+func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
+	return SettingsPublisher(s.held, s.root, s.taskCurrentSource)
+}
+
+// Publish publishes the owner's approval at this root.
+func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+	return s.publisher().Publish(ctx, operation, in)
+}
+
+// Deactivate withdraws the owner's authority at this root.
+func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
+	return s.publisher().Deactivate(ctx, operation)
 }

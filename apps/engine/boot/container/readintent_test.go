@@ -431,7 +431,7 @@ func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
 	t.Helper()
-	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: intentChat(conversation.New(chat), nil)}); err != nil {
+	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: IntentChat(conversation.New(chat), nil)}); err != nil {
 		t.Fatal(err)
 	}
 }

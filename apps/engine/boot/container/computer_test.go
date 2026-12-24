@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,21 +16,19 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/tests/support/composed"
 )
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -99,7 +96,7 @@ func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() connectordesktop.Typed {
-	typed, err := openTypedCalls()
+	typed, err := TypedCalls()
 	if err != nil {
 		panic(err)
 	}
@@ -163,7 +160,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	routes["connector root"] = func() (bool, error) {
-		out, err := newComputerConnector(context.Background(), nil, "", nil, nil, nil, nil, nil)
+		out, err := ComputerConnector(context.Background(), rootinfra.Root{}, nil, connectordesktop.Typed{}, nil, nil, nil, "", nil, nil, nil, nil, nil)
 		return out != nil, err
 	}
 	for name, compose := range routes {
@@ -227,76 +224,4 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 	releases := new(releaseArea)
 	keptOnce(t, "updates", func() (*updatedesktop.Adapter, error) { return releases.updates(), nil })
-}
-
-// bindings names what each field of a composed value holds: the type behind an
-// interface, the name of a function, and "" where nothing is bound. A function
-// that a composition declares itself is only "its own".
-func bindings(value any) map[string]string {
-	out := map[string]string{}
-	var visit func(prefix string, v reflect.Value)
-	visit = func(prefix string, v reflect.Value) {
-		for i := range v.NumField() {
-			field, name := v.Field(i), prefix+v.Type().Field(i).Name
-			switch field.Kind() {
-			case reflect.Struct:
-				visit(name+".", field)
-				continue
-			case reflect.Interface, reflect.Func, reflect.Pointer:
-				if field.IsNil() {
-					out[name] = ""
-					continue
-				}
-			}
-			switch field.Kind() {
-			case reflect.Interface:
-				out[name] = field.Elem().Type().String()
-			case reflect.Func:
-				out[name] = runtime.FuncForPC(field.Pointer()).Name()
-				if strings.Contains(out[name], "/boot/container.") || strings.Contains(out[name], "/support/composed.") {
-					out[name] = "its own"
-				}
-			default:
-				out[name] = field.Type().String()
-			}
-		}
-	}
-	visit("", reflect.Indirect(reflect.ValueOf(value)))
-	return out
-}
-
-// The tests that compose a Computer root themselves do it with
-// tests/support/composed. It opens the typed calls, publishes the methods and
-// binds the owners of the publication that this package does, and no others.
-func TestTheRootThatTestsComposeBindsWhatBootBinds(t *testing.T) {
-	root := withClaims(&ComputerIngress{})
-	shared := composed.Root{Effects: &root.effects, Fence: &root.guard.mu, State: &root.mu, Projection: &root.approvalProjection,
-		Store: func() accessrepo.Held { return root.store }, Clock: func() port.Clock { return root.clock }, Identity: root.publicationIdentity, Claim: root.claim}
-	publications, err := publication.New(shared.Publication(func(*operationsvc.Service) {}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	intents, err := shared.Intents(publications)
-	if err != nil {
-		t.Fatal(err)
-	}
-	typed, err := composed.TypedCalls()
-	if err != nil {
-		t.Fatal(err)
-	}
-	published, err := publishedMethods()
-	if err != nil {
-		t.Fatal(err)
-	}
-	copied, err := composed.Published()
-	if err != nil || !reflect.DeepEqual(copied, published) {
-		t.Errorf("published methods: boot %v, the tests %v, %v", published, copied, err)
-	}
-	for name, pair := range map[string][2]any{
-		"typed calls": {root.typed, typed}, "publication": {root.root, publications}, "read intents": {root.intents, intents},
-	} {
-		if boot, tests := bindings(pair[0]), bindings(pair[1]); !reflect.DeepEqual(boot, tests) {
-			t.Errorf("%s: boot binds %v, the tests %v", name, boot, tests)
-		}
-	}
 }

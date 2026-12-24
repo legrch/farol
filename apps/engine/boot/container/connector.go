@@ -8,8 +8,13 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
@@ -20,28 +25,37 @@ import (
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	resumedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
+	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peer/image"
+	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/netgex/rpc"
 )
 
-// openTypedCalls builds the registry of the typed contracts, which has no
+// TypedCalls builds the registry of the typed contracts, which has no
 // listener, and opens the listed procedures for the desktop. A procedure that is
 // registered and not listed here is served nowhere. An interceptor given to the
 // server runs once around each call.
-func openTypedCalls() (connectordesktop.Typed, error) {
+func TypedCalls() (connectordesktop.Typed, error) {
 	server := connect.NewServer()
 	workspacerpc.Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
@@ -57,6 +71,65 @@ func openTypedCalls() (connectordesktop.Typed, error) {
 	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
 		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
 		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
+}
+
+// connector is the one connector of this root. The late parts are read from the
+// root when called.
+func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
+	return ComputerConnector(ctx, s.held, s.root, s.typed, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes },
+		func() *delegation.HostRead { return s.codexRead }, buildID, journal, clock, start, originalStop, restriction)
+}
+
+// ComputerConnector composes the one connector of a root. Its admission is
+// constructed here, once per backend lifetime. mutations, shell and codex answer
+// with what the root has when the connector is called.
+func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
+	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead,
+	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
+	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
+	if err := connectordesktop.Owned(root != nil); err != nil {
+		return nil, err
+	}
+	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
+		Publications: root, Claims: held.Claim,
+		Identify: connectordesktop.IdentityOf(func() string { return buildID }, held.Identity),
+		Native:   held.Native,
+		Status: func(ctx context.Context) (uint64, bool, error) {
+			status, err := held.Store().Status(ctx)
+			return status.Generation, status.ApprovalPresent, err
+		},
+		Authority: connectordesktop.Approval(settingsAuthority(held, root)),
+		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
+		Shell:     shell,
+		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
+			return codexMethods(connector.Lifetime, root, codex(), slot)
+		},
+		Typed: typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
+	})
+	return connector, err
+}
+
+// selfTest is the self-test of this root over the slots of connector.
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	return ConnectorSelfTest(s.held, s.root, connector, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes })
+}
+
+// ConnectorSelfTest is the self-test of a root over the slots of connector.
+// Everything is read from the root when called.
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
+	shell func() computercapability.ShellSelection) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
+		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(mutations().Scratch()) },
+		Joined:   func() bool { return mutations().Joined(root) },
+		Identity: selftestdesktop.IdentityOf(held.Identity),
+		Launch:   func() computercapability.ShellSelection { return connectordesktop.SelectShell(shell()) },
+		Route:    selftestdesktop.Routes(connectordesktop.SlotRoute[*connectordesktop.Slot]),
+		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
+			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
+			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
+				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
+			}}}}
 }
 
 // connectionOwners are the owners of the connection's life and of the

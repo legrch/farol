@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -54,13 +55,16 @@ func viewMutations(owner *settingsdesktop.Owner) *SettingsMutationIngress {
 	if owner == nil {
 		return nil
 	}
-	computer, _ := owner.Root.(*ComputerIngress)
-	return &SettingsMutationIngress{Owner: owner, computer: computer, dependencies: &owner.Writes, selftest: owner.SelfTest}
+	return &SettingsMutationIngress{Owner: owner, dependencies: &owner.Writes, selftest: owner.SelfTest}
 }
 
 func settingsMutationIngress(computer *ComputerIngress, d computercapability.RelayMutations) (*SettingsMutationIngress, error) {
 	owner, err := settingsMutations(computer, d)
-	return viewMutations(owner), err
+	view := viewMutations(owner)
+	if view != nil {
+		view.computer = computer
+	}
+	return view, err
 }
 
 // owned is the owner under the view, nil for no view.
@@ -414,13 +418,13 @@ func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.Fi
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
 func withClaims(root *ComputerIngress) *ComputerIngress {
-	service, err := computerRoot(root)
+	var err error
+	root.root, root.operations, err = container.ComputerPublication(root.shared())
 	if err != nil {
 		panic(err)
 	}
-	root.bind(service)
 	root.typed = typedCalls()
-	root.intents, err = root.shared().Intents(root.root)
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root)
 	if err != nil {
 		panic(err)
 	}

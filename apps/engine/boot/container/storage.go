@@ -126,8 +126,8 @@ func publishedMethods() (socket.Published, error) {
 	return socket.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
 }
 
-// dialConnector starts connector endpoints whose every connection is a member.
-func dialConnector(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), error) {
+// DialConnector starts connector endpoints whose every connection is a member.
+func DialConnector(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), error) {
 	published, err := publishedMethods()
 	if err != nil {
 		return nil, err

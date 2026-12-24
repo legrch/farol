@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -32,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -44,7 +46,8 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := newComputerConnector(ctx, root, BuildID, journal, clock, start, originalStop, restriction)
+	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateMutations, root.lateShell,
+		func() *delegation.HostRead { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}
@@ -1683,7 +1686,7 @@ func connectorHeldOpen(t *testing.T, s *computerConnector, j *connectorJournalFi
 	return release, done, starts
 }
 
-// Production wiring: Open holds the one admission newComputerConnector
+// Production wiring: Open holds the one admission ComputerConnector
 // constructs for its whole duration. A Close queued behind it waits in that
 // same admission and runs only after Open; a waiter whose context ends gets
 // no slot and the unchanged refusal. Exact effects: one publication, one
