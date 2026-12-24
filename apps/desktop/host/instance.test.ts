@@ -67,6 +67,7 @@ function build(options: Options = {}) {
     stopping: options.stopping ?? false,
     runtimeState: options.runtimeState ?? "ready",
     hasWindow: options.hasWindow ?? true,
+    openedAtStartup: false,
     destroyed: options.destroyed ?? false,
     runtimeViews: options.runtimeViews ?? 0,
     otherViews: options.otherViews ?? 0,
@@ -194,6 +195,7 @@ function build(options: Options = {}) {
     runtimeStopping: () => state.stopping,
     runtimeState: () => state.runtimeState,
     window: () => (state.hasWindow ? live : null),
+    openedAtStartup: () => state.openedAtStartup,
     taskViewKinds,
     get expectedTasks() {
       return { length: state.expectedViews };
@@ -260,6 +262,18 @@ describe("primary readiness", () => {
     ["an installed update owns admission", { applying: true }],
   ])("is not ready when %s", (_name, options) => {
     expect(build(options).instance.isPrimaryReady()).toBe(false);
+  });
+
+  // The owner may close the window while startup runs its last steps.
+  it("counts a window that startup opened and the owner closed", () => {
+    const h = build({ hasWindow: false, runtimeViews: 1, expectedViews: 1 });
+    expect(h.instance.isStartupComplete()).toBe(false);
+    h.state.openedAtStartup = true;
+    expect(h.instance.isStartupComplete()).toBe(true);
+    // A second launch still needs a window that stands.
+    expect(h.instance.isPrimaryReady()).toBe(false);
+    h.state.quitting = true;
+    expect(h.instance.isStartupComplete()).toBe(false);
   });
 
   it("reads every owner again at each call, including after the instance exists", () => {

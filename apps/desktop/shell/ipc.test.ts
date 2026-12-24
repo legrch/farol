@@ -74,11 +74,13 @@ function harness(
     beginDirect: vi.fn(() => true),
     endDirect: vi.fn(),
   };
+  // As the store does: a row that has not changed is the same object.
+  const rows = [{ id: 1 }];
   const operations = {
     setWorkspaceLabels: vi.fn(() => {
       order.push("labels");
     }),
-    snapshot: vi.fn(async () => ({ entries: [{ id: 1 }], corruptLines: 2 })),
+    snapshot: vi.fn(async () => ({ entries: rows, corruptLines: 2 })),
   };
   const calls = {
     runHandoffCommand: vi.fn(
@@ -633,6 +635,27 @@ describe("product channels route to their ports for the owned window", () => {
     expect(accepting()).toBe(true);
     h.state.closed = true;
     expect(accepting()).toBe(false);
+  });
+
+  it("operations answers from the revision the window names", async () => {
+    const h = harness();
+    const ask = (known: string) =>
+      h.invoke(channels.operations, h.trusted(), known) as Promise<{
+        revision: string;
+      }>;
+    const first = await ask("");
+    expect(first).toMatchObject({ entries: [{ id: 1 }] });
+    expect(await ask(first.revision)).toEqual({
+      unchanged: true,
+      revision: first.revision,
+    });
+    h.state.startupConnectionChecking = true;
+    const next = await ask(first.revision);
+    expect(next.revision).not.toBe(first.revision);
+    expect(next).toMatchObject({
+      entries: [{ id: 1 }],
+      connectionChecking: true,
+    });
   });
 
   it("selfTest reads the core and the admission when the command runs", async () => {

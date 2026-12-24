@@ -573,7 +573,7 @@ export async function waitForInstalledUpdateRelaunch(
     }
   };
   await observe(true);
-  // The caller invokes this under its existing lease before readiness/marker.
+  // The caller invokes this under its existing lease, before the run marker.
   if (slot === "/Applications/Farol.app") {
     if (!pinned || !options.copyApp || !options.physicalFiles)
       throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
