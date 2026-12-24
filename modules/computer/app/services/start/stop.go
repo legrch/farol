@@ -77,7 +77,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 		if refusal != "" {
 			s.mu.unlock()
-			return &StopResult{s.refused(kept, refusal)}, nil
+			return &StopResult{Outcome: s.refused(kept, refusal)}, nil
 		}
 	}
 	if other := s.stop; other != nil {
