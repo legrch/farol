@@ -28,11 +28,12 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 	return unknown, nil
 }
 
-// UnsettledWrite is when the newest write that the last inspection found still
-// unsettled was recorded; zero for none.
-func (r *Repository) UnsettledWrite() time.Time {
+// UnsettledWrites names each write that the last inspection found still unsettled
+// by the key of its record, which stays the same for the life of the record, and
+// tells when it was recorded.
+func (r *Repository) UnsettledWrites() map[string]time.Time {
 	if r == nil {
-		return time.Time{}
+		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

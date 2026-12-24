@@ -44,8 +44,9 @@ type Repository struct {
 	closed   bool
 	fenced   bool
 	closeErr error
-	// unsettled is when the newest write that never settled was recorded.
-	unsettled time.Time
+	// unsettled is when each write that never settled was recorded, by the key of
+	// its record. A set is never changed, only replaced.
+	unsettled map[string]time.Time
 }
 
 var _ repo.MutationRepository = (*Repository)(nil)

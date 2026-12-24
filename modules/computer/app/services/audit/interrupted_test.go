@@ -33,7 +33,7 @@ func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
 			recorded++
 		}
 	}
-	if recorded != 1 || len(store.entries) != 1 || !audit.Noticed(store.entries, 0) {
+	if recorded != 1 || len(store.entries) != 1 || !audit.Noticed(store.entries) {
 		t.Fatal(recorded, len(store.entries))
 	}
 	// A later run finds it in the retained log.
@@ -42,35 +42,82 @@ func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
 	}
 }
 
-// Each command that nobody can tell about gets its notice, though the notice of
-// an earlier one is still in the log.
-func TestALaterInterruptedCommandIsNoticedAgain(t *testing.T) {
-	store, now, began := &memory{}, &clock{start}, start.Add(-time.Minute)
-	run := func(want bool) {
-		t.Helper()
-		// Every run is a new owner over the retained log.
-		s := New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{},
-			Interrupted: func() time.Time { return began }})
-		for _, recorded := range []bool{want, false} {
-			if result, err := s.Notice(context.Background(), NoticeCommand{}); err != nil || result.Recorded != recorded {
-				t.Fatal(result, err, store.appends)
-			}
-		}
+// told starts a new owner over the retained log, as every launch does, and
+// returns how many notices it wrote. A second question of it never writes one.
+func told(t *testing.T, store *memory, now time.Time, commands map[string]time.Time) int {
+	t.Helper()
+	s := New(Dependencies{Repository: store, Clock: &clock{now}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{},
+		Interrupted: func() map[string]time.Time { return commands }})
+	before := len(store.entries)
+	first, err := s.Notice(context.Background(), NoticeCommand{})
+	written := len(store.entries) - before
+	if err != nil || first.Recorded != (written > 0) {
+		t.Fatal(first, err, written)
 	}
-	run(true)
-	now.now = start.Add(time.Hour)
-	run(false)
-	began = start.Add(time.Minute)
-	run(true)
-	now.now = start.Add(2 * time.Hour)
-	run(false)
-	// Nothing interrupted that the journal knows, then a time that is yet to come.
-	began = time.Time{}
-	run(false)
-	began = start.Add(24 * time.Hour)
-	run(false)
-	if store.appends != 2 {
-		t.Fatal(store.appends)
+	if again, err := s.Notice(context.Background(), NoticeCommand{}); err != nil || again.Recorded || len(store.entries)-before != written {
+		t.Fatal("told twice by one launch", again, err)
+	}
+	return written
+}
+
+// Each command that nobody can tell about gets its notice, though the notice of
+// an earlier one is still in the log, and gets it once, whatever the clock did.
+func TestEveryInterruptedCommandIsNoticedOnce(t *testing.T) {
+	const day = 24 * time.Hour
+	type began = map[string]time.Duration
+	type run struct {
+		at       time.Duration
+		commands began
+		want     int
+	}
+	for name, runs := range map[string][]run{
+		"a later command": {
+			{0, began{"a": -time.Minute}, 1},
+			{time.Hour, began{"a": -time.Minute}, 0},
+			{2 * time.Hour, began{"a": -time.Minute, "b": time.Hour}, 1}},
+		"two at once, then one is settled": {
+			{0, began{"a": -time.Minute, "b": -time.Minute}, 2},
+			{time.Hour, began{"b": -time.Minute}, 0},
+			{2 * time.Hour, nil, 0}},
+		"noticed, the clock set back, then a new command": {
+			{2 * time.Hour, began{"a": time.Hour}, 1},
+			{6 * time.Minute, began{"a": time.Hour, "b": 5 * time.Minute}, 1}},
+		"begun at a time to come, noticed, then that time passes": {
+			{5 * time.Minute, began{"a": time.Hour}, 1},
+			{2 * time.Hour, began{"a": time.Hour}, 0}},
+		"older than the log keeps": {
+			{0, began{"a": -40 * day, "b": -50 * day}, 1},
+			{time.Hour, began{"a": -40 * day, "b": -50 * day}, 0}},
+		"an old and a new one": {
+			{0, began{"a": -40 * day, "b": -time.Hour}, 1},
+			{time.Hour, began{"a": -40 * day, "b": -time.Hour}, 0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &memory{}
+			for n, r := range runs {
+				commands := map[string]time.Time{}
+				for key, at := range r.commands {
+					commands[key] = start.Add(at)
+				}
+				if written := told(t, store, start.Add(r.at), commands); written != r.want {
+					t.Fatal("run", n, "wrote", written, "not", r.want)
+				}
+			}
+		})
+	}
+}
+
+// A notice of an earlier version names no command: it stands for each one that
+// began before it.
+func TestANoticeOfAnEarlierVersionStandsForWhatBeganBefore(t *testing.T) {
+	store := &memory{entries: []audit.Entry{audit.Interrupted("00000000-0000-4000-8000-000000000001", start.UnixMilli())}}
+	commands := map[string]time.Time{"a": start.Add(-time.Minute), "b": start.Add(48 * time.Hour)}
+	if written := told(t, store, start.Add(time.Hour), commands); written != 0 {
+		t.Fatal(written)
+	}
+	commands["c"] = start.Add(30 * time.Minute)
+	if written := told(t, store, start.Add(time.Hour), commands); written != 1 {
+		t.Fatal(written)
 	}
 }
 

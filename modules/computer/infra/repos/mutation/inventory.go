@@ -110,12 +110,10 @@ func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection 
 	if observation.restream(witnesses) != nil || ctx.Err() != nil {
 		return unknown, unavailable()
 	}
-	r.unsettled = time.Time{}
+	r.unsettled = make(map[string]time.Time, len(q.unsettledWrites))
 	for _, key := range q.unsettledWrites {
 		stat := witnesses[key].stat
-		if at := time.Unix(stat.Mtim.Unix()); at.After(r.unsettled) {
-			r.unsettled = at
-		}
+		r.unsettled[key] = time.Unix(stat.Mtim.Unix())
 	}
 	return unknown, nil
 }
