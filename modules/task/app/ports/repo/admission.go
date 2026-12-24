@@ -43,6 +43,14 @@ type AdmissionJournal interface {
 	Unreadable() bool
 }
 
+// StopJournal admits a stop in the place of a message or an earlier stop whose
+// outcome is unknown. One update settles that one as never known and stores the
+// stop as Admit does, or changes nothing. That the turn was seen to run is the
+// caller's to know.
+type StopJournal interface {
+	AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*Admission, error)
+}
+
 // SelectedJournal is one immutable trusted route on the task's owning journal.
 // Production NewOwned uses this SAME object for Task state and current admission;
 // boot must not substitute a cache, request-selected owner or another journal.

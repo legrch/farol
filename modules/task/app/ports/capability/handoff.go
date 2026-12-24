@@ -43,12 +43,14 @@ type HandoffGrants interface {
 }
 
 // HandoffEffect is one change of one task. DispatchID is the turn the caller saw;
-// Selection belongs to a create and Expected to a cancel.
+// Selection belongs to a create. Expected and Replaces belong to a cancel; Replaces
+// is the pending operation whose place it takes, if there is one.
 type HandoffEffect struct {
 	Action                                   task.Action
 	OperationID, TaskID, DispatchID, Message string
 	Selection                                task.Selection
 	Expected                                 task.Reference
+	Replaces                                 string
 }
 
 // HandoffTurn is the Task service of one turn over one client.

@@ -149,6 +149,49 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 	}
 }
 
+// The approval goes after the turn was seen to run and before the stop is stored.
+// The turn runs on then, and what became of the message can still be learned.
+func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
+	refusals := 0
+	for at, stored := 0, false; !stored; at++ {
+		e := start(t)
+		id := e.created("op")
+		e.codex.lost, e.codex.unread = "turn", true // Codex has it, and does not show it yet.
+		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		e.codex.lost = ""
+		before, asked := e.bytes(), 0
+		command := stopping(id, "op", "stop")
+		command.Caller = func(context.Context) error {
+			if asked++; asked > at {
+				return task.ErrUnavailable
+			}
+			return nil
+		}
+		_, err := e.Stop(context.Background(), command)
+		op, lookup := e.store.Lookup(context.Background(), "stop")
+		if lookup != nil {
+			t.Fatal(lookup)
+		}
+		if stored = op != nil; stored {
+			continue
+		}
+		if refusals++; err == nil || errors.Is(err, task.ErrUnknown) || !bytes.Equal(before, e.bytes()) {
+			t.Fatal(at, "a refused stop changed the journal", err)
+		}
+		e.codex.unread = false
+		e.codex.end("op", task.Completed, "done")
+		e.status(id)
+		if op, err := e.store.Lookup(context.Background(), "steer"); err != nil || op.Receipt.State != task.Known {
+			t.Fatal(at, "the message was given up", op, err)
+		}
+	}
+	if refusals < 4 { // Two are asked by this service, and two where it is stored.
+		t.Fatal("never refused after the turn was seen", refusals)
+	}
+}
+
 func TestAStopDoesNotNeedTheClientThatStartedTheTurn(t *testing.T) {
 	e := start(t)
 	id := e.created("op")

@@ -82,7 +82,7 @@ func (t turn) Apply(ctx context.Context, e capability.HandoffEffect) (none task.
 		}
 		return out.Receipt, nil
 	case task.Cancel:
-		out, err := t.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected})
+		out, err := t.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
 		if err != nil {
 			return none, err
 		}

@@ -133,7 +133,8 @@ grant is over.
 Farol asks the caller and the grant once more right before it writes to Codex. An
 effect that it keeps back there is refused with `TASK_NOT_SENT`: no byte of it
 left. After a create or a continue the folder and the task are free again, and
-after a message or a stop the turn runs on and takes another one. A create may
+after a message or a stop the turn runs on and takes another one, also when the
+caller is gone for good by then. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
 an answer that does not come is unknown.
 
@@ -211,7 +212,8 @@ A stop is three facts:
 
 A turn that is seen to run can be stopped after a restart, without the client
 that started it, and while the outcome of a message or an earlier stop is not
-known. That one is never known then. An acknowledged stop is not sent a second
+known. That one is never known once the new stop is stored, in one step with it: a
+stop that is refused before that gives nothing up. An acknowledged stop is not sent a second
 time. A turn that is not known cannot be stopped here. A journal that cannot tell
 whether its last write arrived takes no stop until the engine is started again.
 
