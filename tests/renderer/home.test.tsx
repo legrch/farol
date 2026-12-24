@@ -1017,6 +1017,18 @@ it.each(["CHATGPT_TASK_IN_PROGRESS", "CONNECTION_CHECK_PENDING"])(
     expect(h.host.textContent).not.toContain("Ping did not go through");
   },
 );
+it("sends a refusal it cannot name to Setup, as its words say", async () => {
+  const id = "settings:general.update:";
+  const h = await mount({
+    ...working(),
+    intents: { [id]: { id, state: "refused", code: null } },
+  });
+  const row = [...h.host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Review setup before trying again"),
+  )!;
+  await act(async () => row.click());
+  expect(h.c.getSnapshot().destination.area).toBe("setup");
+});
 it.each([
   ["settings:connector.stop:", "Disconnecting", "setup"],
   ["settings:computer.remove-workspace:app", "Removing a workspace", "setup"],

@@ -596,7 +596,10 @@ export function Home({ snapshot, facade }: Props) {
                 const ping = group === "connection-test";
                 const action =
                   group === "deep-test" ? "The Full check" : actionNames[kind];
-                const inSetup = /^(computer|connector|chatgpt)\./u.test(kind);
+                // The click goes where the row's words point.
+                const inSetup =
+                  !ping &&
+                  (!action || /^(computer|connector|chatgpt)\./u.test(kind));
                 return (
                   <button
                     className="home-row"
