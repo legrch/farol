@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
@@ -16,7 +17,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	archivedesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/archive"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	contextdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
@@ -51,6 +51,7 @@ import (
 	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -373,13 +374,14 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	// Every set is conflict-checked against every other, history and the retired
-	// archive included. The owner engine is reachable only through Go delivery
-	// policy: there is no second public edit/ACK path around durable pending
-	// publication.
-	merged, err := envelope.Merge(append(r.oneShots(),
+	typed, err := invocation.Open(bind.Chat(r.retiredArchive, r.operations))
+	if err != nil {
+		return nil, err
+	}
+	// Every set is conflict-checked against every other. The owner engine is reachable
+	// only through Go delivery policy: no second public edit/ACK path avoids it.
+	merged, err := envelope.Merge(append(r.oneShots(), typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		envelope.When(r.retiredArchive != nil, func() map[string]envelope.Method { return archivedesktop.Methods(r.retiredArchive) }),
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
@@ -389,8 +391,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, func() map[string]envelope.Method { return r.updates.Methods() }),
-		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...,
-	)
+		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

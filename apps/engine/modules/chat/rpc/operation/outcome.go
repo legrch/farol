@@ -1,20 +1,11 @@
 package operation
 
 import (
-	"encoding/json"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/envelope"
 )
-
-func done(data any) (*envelope.Outcome, error) {
-	body, err := json.Marshal(data)
-	if err != nil {
-		return nil, err
-	}
-	return &envelope.Outcome{Status: "ok", Data: body}, nil
-}
 
 // refusal is the closed answer to a call that was not done. The code is the
 // failure's own; its kind says whether something may have been written. Any

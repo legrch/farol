@@ -1,0 +1,184 @@
+package invocation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/types/descriptorpb"
+)
+
+const (
+	id   = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
+	body = `{"operationId":"` + id + `"}`
+)
+
+var (
+	errEnded  = errors.New("ended")
+	errBroken = errors.New("broken")
+)
+
+// ledger is a service that counts its calls and answers what a test says.
+type ledger struct {
+	chatv1connect.OperationServiceHandler
+	calls  int
+	answer func() (*chatv1.OperationRecord, error)
+}
+
+func (l *ledger) Acknowledge(_ context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
+	l.calls++
+	if l.answer != nil {
+		return l.answer()
+	}
+	return &chatv1.OperationRecord{OperationId: in.GetOperationId(), Kind: "readonly", Phase: "prepared", CreatedAt: "then", UpdatedAt: "now"}, nil
+}
+
+var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
+	Request: "ChatOperationKey", Response: "ChatOperationRecord",
+	Ended: func(*wire.ChatOperationKey) error { return errEnded },
+	Result: func(out *chatv1.OperationRecord) (any, error) {
+		return wire.ChatOperationRecord{OperationId: out.GetOperationId(), Kind: out.GetKind(), Phase: out.GetPhase(), CreatedAt: out.GetCreatedAt(), UpdatedAt: out.GetUpdatedAt()}, nil
+	},
+}
+
+func opened(t *testing.T, service *ledger, chain ...connect.ServerInterceptor) rpc.Method {
+	t.Helper()
+	server := connect.NewServer(chain...)
+	chatv1connect.RegisterOperationServiceHandler(server, service)
+	methods, err := rpc.Bind(server, Name, chatv1connect.OperationServiceAcknowledgeProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods["chat.operation.acknowledge"]
+}
+
+// around is an interceptor that does one thing with a call.
+func around(do func(ctx context.Context, next func() error) error) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			return do(ctx, func() error { return next(ctx, spec, stream) })
+		}
+	}
+}
+
+func passed(err error) (*envelope.Outcome, error) { return nil, err }
+
+func TestAMethodWithoutANameHasNone(t *testing.T) {
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name: proto.String("plain.proto"), Syntax: proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("Empty")}},
+		Service: []*descriptorpb.ServiceDescriptorProto{{Name: proto.String("Plain"), Method: []*descriptorpb.MethodDescriptorProto{
+			{Name: proto.String("Call"), InputType: proto.String(".Empty"), OutputType: proto.String(".Empty")}}}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := Name(file.Services().Get(0).Methods().Get(0)); name != "" {
+		t.Error(name)
+	}
+	if name := Name(chatv1.File_chat_v1_operation_proto.Services().Get(0).Methods().ByName("Read")); name != "chat.operation.read" {
+		t.Error(name)
+	}
+}
+
+// A request that is not one of the method reaches nothing.
+func TestOnlyAnAdmittedRequestIsAsked(t *testing.T) {
+	service := &ledger{}
+	method := opened(t, service)
+	effect, read := acknowledge.Effect(passed)(method), acknowledge.Read(passed)(method)
+	for name, test := range map[string]struct {
+		method          envelope.Method
+		body, operation string
+		calls           int
+	}{
+		"effect":                         {effect, body, "operation", 1},
+		"effect without an operation ID": {effect, body, "", 0},
+		"read":                           {read, body, "", 1},
+		"read with an operation ID":      {read, body, "operation", 0},
+		"no body":                        {effect, ``, "operation", 0},
+		"another shape":                  {effect, `{}`, "operation", 0},
+		"a field twice":                  {effect, `{"operationId":"` + id + `","operationId":"` + id + `"}`, "operation", 0},
+		"a name of the contract":         {effect, `{"operation_id":"` + id + `"}`, "operation", 0},
+	} {
+		service.calls = 0
+		out, err := test.method.Handle(context.Background(), envelope.Request{OperationID: test.operation, Body: json.RawMessage(test.body)})
+		if err != nil || service.calls != test.calls {
+			t.Fatal(name, out, err, service.calls)
+		}
+		if test.calls == 1 && (out.Status != "ok" || string(out.Data) != `{"operationId":"`+id+`","kind":"readonly","phase":"prepared","createdAt":"then","updatedAt":"now"}`) {
+			t.Error(name, out.Status, string(out.Data))
+		}
+		if test.calls == 0 && (out.Status != "refused" || out.Code != "invalid_ingress_request" || out.Data != nil) {
+			t.Error(name, out)
+		}
+	}
+}
+
+// Ended is said only of a call whose method did not begin. After that no end of
+// the call is a refusal, and no error asks the method again.
+func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
+	for name, test := range map[string]struct {
+		chain  func(leave func()) connect.ServerInterceptor
+		answer error
+		calls  int
+		want   error
+	}{
+		"left in the queue": {want: errEnded, chain: func(leave func()) connect.ServerInterceptor {
+			return around(func(_ context.Context, next func() error) error { leave(); return next() })
+		}},
+		"the queue gives up": {want: errEnded, chain: func(func()) connect.ServerInterceptor {
+			return around(func(context.Context, func() error) error { return context.DeadlineExceeded })
+		}},
+		"the queue is broken": {want: errBroken, chain: func(func()) connect.ServerInterceptor {
+			return around(func(context.Context, func() error) error { return errBroken })
+		}},
+		"the answer is lost": {calls: 1, want: context.Canceled, chain: func(leave func()) connect.ServerInterceptor {
+			return around(func(ctx context.Context, next func() error) error { _ = next(); leave(); return ctx.Err() })
+		}},
+		"the method is cancelled": {calls: 1, answer: context.Canceled, want: context.Canceled},
+		"the method fails":        {calls: 1, answer: errBroken, want: errBroken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, leave := context.WithCancel(context.Background())
+			defer leave()
+			service := &ledger{}
+			if test.answer != nil {
+				service.answer = func() (*chatv1.OperationRecord, error) { return nil, test.answer }
+			}
+			var chain []connect.ServerInterceptor
+			if test.chain != nil {
+				chain = append(chain, test.chain(leave))
+			}
+			out, err := acknowledge.Effect(passed)(opened(t, service, chain...)).Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			if out != nil || !errors.Is(err, test.want) || service.calls != test.calls || errors.Is(err, errEnded) != (test.want == errEnded) {
+				t.Error(out, err, service.calls)
+			}
+		})
+	}
+}
+
+func TestAnAnswerOutsideItsShapeIsNoAnswer(t *testing.T) {
+	service := &ledger{answer: func() (*chatv1.OperationRecord, error) { return &chatv1.OperationRecord{OperationId: "short"}, nil }}
+	out, err := acknowledge.Effect(passed)(opened(t, service)).Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+	if out != nil || !errors.Is(err, ErrAnswer) || service.calls != 1 {
+		t.Error(out, err, service.calls)
+	}
+}
+
+// A name that boot did not open has no method, and so is no capability.
+func TestOnlyAnOpenedMethodIsServed(t *testing.T) {
+	method := opened(t, &ledger{})
+	served := map[string]Served{"opened": acknowledge.Effect(passed), "closed": acknowledge.Effect(passed)}
+	if got := Opened(map[string]rpc.Method{"opened": method, "unserved": method}, served); len(got) != 1 || got["opened"].Handle == nil {
+		t.Error(got)
+	}
+}
