@@ -179,7 +179,8 @@ describe("restart waits", () => {
     expect(policy.startFailed(new BridgeError("unknown", code))).toEqual(wait);
     state.now += 3_600_000;
     expect(policy.look()).toEqual(wait);
-    expect(follow(policy.observed())).toEqual({ ...start, waited: 2_000 });
+    // The failed start is an hour old by now, so no delay is left of it.
+    expect(follow(policy.observed())).toEqual({ ...start, waited: 0 });
   });
 
   it("never starts once Quit has begun", () => {
