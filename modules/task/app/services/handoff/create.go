@@ -58,15 +58,12 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
 		return none, task.ErrInvalid
 	}
-	grant, err := s.control(ctx, caller)
+	grant, err := s.enter(ctx, caller)
 	if err != nil {
 		return none, err
 	}
-	if effect.Action != task.Create {
-		if _, err := s.find(ctx, grant, effect.TaskID); err != nil {
-			return none, err
-		}
-	}
+	// Asked before anything is refused: a stored change is never told as one that
+	// was not, whatever the grant has become since.
 	release, err := s.d.Lifetime.Claim(effect.OperationID, caller)
 	if err != nil {
 		return none, err
@@ -92,18 +89,6 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 	return receipt, nil
 }
 
-// control is enter for a change.
-func (s *Service) control(ctx context.Context, caller capability.HandoffCaller) (*capability.HandoffGrant, error) {
-	grant, err := s.enter(ctx, caller)
-	if err != nil {
-		return nil, err
-	}
-	if !grant.Control {
-		return nil, task.ErrUnsupported
-	}
-	return grant, nil
-}
-
 // taskID is derived, so that a repeat in another run names the same task.
 func (s *Service) taskID(operationID string) string {
 	sum := sha256.Sum256([]byte("farol task handoff\x00" + s.d.Origin.ProfileID + "\x00" + operationID))
@@ -114,7 +99,7 @@ func (s *Service) taskID(operationID string) string {
 // again. An operation the grant does not show is neither run nor described.
 func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, stored *repo.Operation, effect capability.HandoffEffect) (receipt task.Receipt, err error) {
 	i := stored.Intent
-	if !s.visible(grant, i.Binding, i.Parent, i.Admission) {
+	if !grant.Control || !s.visible(grant, i.Binding, i.Parent, i.Admission) {
 		return task.Receipt{}, task.ErrUnknown
 	}
 	if i.Action != effect.Action || i.TaskID != effect.TaskID || i.Action == task.Create && i.Binding.ProjectID != effect.Selection.ProjectID {
@@ -141,9 +126,12 @@ func (s *Service) launch(ctx context.Context, caller capability.HandoffCaller, e
 		return none, nil, err
 	}
 	defer release()
-	grant, err = s.control(ctx, caller)
+	grant, err = s.enter(ctx, caller)
 	if err != nil {
 		return none, nil, err
+	}
+	if !grant.Control {
+		return none, nil, task.ErrUnsupported
 	}
 	turn, err := admit(ctx, grant, &effect)
 	if err != nil {

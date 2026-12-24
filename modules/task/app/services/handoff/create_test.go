@@ -90,16 +90,41 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
+	another := e.grant.Selection.(selection)
+	another.binding.ModelAlias = "another"
+	changes := map[string]func(){
+		"identity":        func() { e.recheck = task.ErrIdentity },
+		"unavailable":     func() { e.recheck = task.ErrUnavailable },
+		"another binding": func() { e.grant.Selection = another },
+		"no control":      func() { e.grant.Control = false },
+	}
+	granted := e.grant
 	for n, repeat := range calls {
-		for _, gone := range []error{task.ErrIdentity, task.ErrUnavailable} {
-			e.recheck = gone
+		for name, change := range changes {
+			change()
 			if err := repeat(); !errors.Is(err, task.ErrUnknown) {
-				t.Error(n, gone, err)
+				t.Error(n, name, err)
 			}
+			e.grant, e.recheck = granted, nil
 		}
-		e.recheck = nil
 		if err := repeat(); err != nil || e.codex.sent() != 4 {
 			t.Error(n, err)
+		}
+	}
+	// One that was never stored is refused all the same.
+	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported} {
+		changes[name]()
+		if _, err := e.Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
+			t.Error(name, err)
+		}
+		e.grant = granted
+	}
+	if err := os.WriteFile(filepath.Join(e.root.Path, "journal.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for n, repeat := range calls {
+		if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+			t.Error(n, "an unreadable journal", err)
 		}
 	}
 }

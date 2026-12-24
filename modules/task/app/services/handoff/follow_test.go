@@ -34,8 +34,10 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 	if _, err := e.Message(context.Background(), following(id, "op", "op")); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("the create's operation taken for a message", err)
 	}
-	if _, err := e.Message(context.Background(), following("t-000000000000000000000000", "op", "steer")); !errors.Is(err, task.ErrNotFound) {
-		t.Fatal(err)
+	for operation, want := range map[string]error{"other": task.ErrNotFound, "steer": task.ErrConflict} {
+		if _, err := e.Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
+			t.Fatal(operation, err)
+		}
 	}
 	e = e.restart()
 	if _, err := e.Message(context.Background(), following(id, "op", "later")); !errors.Is(err, task.ErrState) || e.codex.sent() != 2 || e.status(id).Capabilities.Message {
