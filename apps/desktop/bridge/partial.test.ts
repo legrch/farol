@@ -226,6 +226,66 @@ it("adds nothing to a task's state seen now", () => {
   );
 });
 
+const none = {
+  links: 0,
+  hardLinks: 0,
+  special: 0,
+  unnamed: 0,
+  tooLarge: 0,
+  notText: 0,
+  stoppedEarly: false,
+};
+const noted = (tool: string, data: object) => {
+  const answer: { status: string; data: object; message?: string } = {
+    status: "ok",
+    data,
+  };
+  return explainAnswer(tool, answer).message;
+};
+
+it.each([
+  [
+    { links: 3, special: 1 },
+    false,
+    "3 links and 1 special file are not shown.",
+  ],
+  [{ links: 1 }, false, "1 link is not shown."],
+  [{ hardLinks: 2 }, false, "2 hard-linked files are not shown."],
+  [
+    { links: 1, hardLinks: 1, unnamed: 2 },
+    false,
+    "1 link, 1 hard-linked file and 2 entries with names Farol does not take are not shown.",
+  ],
+  [{ links: 2 }, true, "At least 2 links are not shown."],
+])("counts what a listing leaves out: %j", (counts, truncated, said) => {
+  const message = noted("computer_workspace_list", {
+    entries: [],
+    truncated,
+    unshown: { ...none, ...counts },
+  });
+  expect(message).toContain(said);
+  expect(message?.includes("Partial:") ?? false).toBe(truncated);
+});
+
+it("counts what a search passed over, and why it stopped", () => {
+  const search = (counts: object, scanLimited = true) =>
+    noted("computer_workspace_search", {
+      matches: [],
+      resultLimited: false,
+      scanLimited,
+      unshown: { ...none, ...counts },
+    });
+  expect(search({ notText: 1, links: 2 }, false)).toContain(
+    "Not searched: 2 links and 1 file that is not UTF-8 text.",
+  );
+  expect(search({ tooLarge: 2 })).toContain(
+    "Not searched: 2 files over 8 MiB.",
+  );
+  const stopped = search({ stoppedEarly: true });
+  expect(stopped).toContain("stopped at its time or size limit");
+  expect(stopped).not.toContain("Not searched:");
+});
+
 it.each([
   ["computer_shell_start", {}, "computer_shell_read by this operationId"],
   [

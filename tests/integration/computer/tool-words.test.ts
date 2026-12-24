@@ -161,6 +161,9 @@ it("says in an answer the limits Go has", () => {
   expect(message("computer_workspace_search", { scanLimited: true })).toContain(
     `over ${size(searchFile())}`,
   );
+  expect(
+    message("computer_workspace_search", { unshown: { tooLarge: 1 } }),
+  ).toContain(`1 file over ${size(searchFile())}`);
   const stream = {
     state: "terminal",
     stdoutBase64: "",

@@ -101,6 +101,43 @@ func TestSearchPureGlobalEntryBudget(t *testing.T) {
 	}
 }
 
+func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
+	d := fixture(t)
+	if err := os.Mkdir(filepath.Join(d.Root, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, d, "kept.md", []byte("hit"))
+	put(t, d, "image.bin", []byte{0, 1, 2})
+	put(t, d, "latin.txt", []byte{'h', 0xff})
+	put(t, d, "large.log", nil)
+	put(t, d, "twice.md", []byte("hit"))
+	put(t, d, "private.bin", []byte{0})
+	put(t, d, "skipped.bin", []byte{0})
+	put(t, d, ".gitignore", []byte("skipped.bin\nignored-link\n"))
+	// Git's own objects are not text and are nobody's missing files.
+	put(t, d, ".git/object", []byte{0, 1})
+	d.DeniedPaths = []string{"private.bin"}
+	for _, step := range []error{
+		os.Truncate(filepath.Join(d.Root, "large.log"), searchFileBytes+1),
+		os.Link(filepath.Join(d.Root, "twice.md"), filepath.Join(d.Root, "again.md")),
+		os.Symlink("kept.md", filepath.Join(d.Root, "link.md")),
+		os.Symlink("kept.md", filepath.Join(d.Root, "ignored-link")),
+		unix.Mkfifo(filepath.Join(d.Root, "pipe"), 0600),
+	} {
+		if step != nil {
+			t.Fatal(step)
+		}
+	}
+	out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := store.Unshown{Links: 1, HardLinks: 2, Special: 1, TooLarge: 1, NotText: 2}
+	if len(out.Matches) != 1 || !out.ScanLimited || out.Unshown != want {
+		t.Fatalf("passed over: %d matches, %+v", len(out.Matches), out.Unshown)
+	}
+}
+
 // A file or directory that the account cannot open, such as a container's data
 // directory or a folder under macOS privacy protection, is one gap in the scan.
 // It is not a refusal of every search above it.

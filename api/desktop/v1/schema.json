@@ -4726,7 +4726,20 @@
         },
         "truncated": {
           "type": "boolean"
-        }
+        },
+        "unshown": { "type": "ComputerUnshown", "optional": true }
+      }
+    },
+    "ComputerUnshown": {
+      "type": "object",
+      "fields": {
+        "links": { "type": "uint32" },
+        "hardLinks": { "type": "uint32" },
+        "special": { "type": "uint32" },
+        "unnamed": { "type": "uint32" },
+        "tooLarge": { "type": "uint32" },
+        "notText": { "type": "uint32" },
+        "stoppedEarly": { "type": "boolean" }
       }
     },
     "ComputerListRefusal": {
@@ -5105,7 +5118,8 @@
         },
         "scanLimited": {
           "type": "boolean"
-        }
+        },
+        "unshown": { "type": "ComputerUnshown", "optional": true }
       }
     },
     "ComputerSearchMatch": {

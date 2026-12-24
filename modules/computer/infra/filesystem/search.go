@@ -171,8 +171,19 @@ type searchScan struct {
 	entries, directories, bytes, output int
 	stop                                bool
 	scratch                             *store.ScratchReadBinding
-	// stores are the repository directories to search last.
-	stores []searchStore
+	// stores are the repository directories to search last. What is passed over
+	// inside them is Git's own and goes into discarded, not into the result.
+	stores    []searchStore
+	inStore   bool
+	discarded store.Unshown
+}
+
+// unshown is where what the walk passes over is counted.
+func (s *searchScan) unshown() *store.Unshown {
+	if s.inStore {
+		return &s.discarded
+	}
+	return &s.result.Unshown
 }
 
 func (s *searchScan) checkpoint() error {
@@ -181,7 +192,7 @@ func (s *searchScan) checkpoint() error {
 	}
 	// What was proven by the deadline is answered; the rest is a gap.
 	if !time.Now().Before(s.deadline) {
-		s.result.ScanLimited, s.stop = true, true
+		s.result.ScanLimited, s.result.Unshown.StoppedEarly, s.stop = true, true, true
 	}
 	return nil
 }
@@ -244,7 +255,7 @@ func (s *searchScan) allowBytes(size int64, ceiling int, explicit bool) (bool, e
 		return false, nil
 	}
 	if size > int64(searchTotalBytes-s.bytes) {
-		s.result.ScanLimited = true
+		s.result.ScanLimited, s.result.Unshown.StoppedEarly = true, true
 		s.stop = true
 		return false, nil
 	}
@@ -260,12 +271,17 @@ func (s *searchScan) file(parent int, name, path string, explicit bool) error {
 	}
 	raw, err := s.readSearchBytes(parent, name, searchFileBytes, explicit)
 	if err != nil || raw == nil {
+		// Neither refused nor stopped: the file is over the size a search reads.
+		if err == nil && !s.stop {
+			s.unshown().TooLarge++
+		}
 		return err
 	}
 	if bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw) {
 		if explicit {
 			return refusal("WORKSPACE_NOT_TEXT")
 		}
+		s.unshown().NotText++
 		return nil
 	}
 	return s.lines(path, raw)
@@ -368,6 +384,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
 			s.result.ScanLimited = true
+			s.unshown().Unnamed++
 			continue
 		}
 		target := append(append([]string{}, parts...), name)
@@ -377,6 +394,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		path := strings.Join(target, "/")
 		if _, err := components(path, false, false); err != nil {
 			s.result.ScanLimited = true
+			s.unshown().Unnamed++
 			continue
 		}
 		var listed unix.Stat_t
@@ -412,11 +430,16 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		case unix.S_IFREG:
 			if listed.Nlink != 1 {
 				s.result.ScanLimited = true
+				s.unshown().HardLinks++
 				continue
 			}
 			if err := s.file(fd, name, path, false); err != nil && !s.gap(err) {
 				return err
 			}
+		case unix.S_IFLNK:
+			s.unshown().Links++
+		default:
+			s.unshown().Special++
 		}
 	}
 	if depth == 0 {
@@ -448,6 +471,8 @@ type searchStore struct {
 // selected directory. They sort first by name, and their own text could fill
 // the result before the sources are read.
 func (s *searchScan) searchStores() error {
+	s.inStore = true
+	defer func() { s.inStore = false }()
 	for next := 0; next < len(s.stores); next++ {
 		if err := s.checkpoint(); err != nil {
 			return err
