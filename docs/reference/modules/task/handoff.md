@@ -224,17 +224,30 @@ connector cannot be configured with either.
 retains. It stores no other time, so either may be missing, and rows without one
 come last in the order of their IDs.
 
-A stop still needs a way to Codex, which `HandoffOwners` gives. It is no
-permission. As composed, it is the live publication under both rights, so there
-is one only while a current route names the folder, model and policy of the task
-and carries the interrupt proof. After the route expires or is withdrawn
-`canStop` is false and a stop answers `TASK_UNAVAILABLE`.
+A stop needs a way to Codex, which `HandoffOwners` gives. It is no permission.
+While a current route names the folder, model and policy of the task and carries
+the interrupt proof, it is the live publication under both rights. Once the route
+expired or was withdrawn it is a selection that can only stop:
+
+- it is of the binding stored with the task, with the Codex file, socket and
+  private folder that a grant of this run was read with;
+- the file is measured again at every use, and the interrupt proof is the one of
+  that read, or of the running measurement where composition supplies one;
+- it looks where a turn stands and interrupts it. It sends no call that starts or
+  steers a turn and reads no item of one. The connector's grants never come from
+  it, and it has no expiry of the route.
+
+It takes no answer, so a turn that completed by itself stays `running` in the
+journal until a current route reads it. Nothing of it is saved. Without a grant
+read in this run, as after a restart of the engine with the route already gone,
+there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 
 ## Not built yet
 
-- A way to Codex for the owner's stop that outlives the route: a verified
-  selection of the task's binding and the interrupt proof for it, without a
-  publication.
+- A way to Codex for the owner's stop after a restart of the engine with the
+  route gone: nothing saved names the socket of the task.
+- A running measurement of the interrupt for the owner's stop. Composition
+  supplies none, so only a proof that a publication carried counts.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.

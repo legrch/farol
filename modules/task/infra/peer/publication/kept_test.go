@@ -1,0 +1,217 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+)
+
+func interrupt(s codexclient.Selection) codexclient.InterruptSchemaWitness {
+	return codexclient.InterruptSchemaWitness{Kind: codexclient.InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}
+}
+
+// stopping is an owner's way over an approved route, with the connector switched
+// off. The route proves an interrupt where proven says so.
+type stopping struct {
+	way      Owners
+	source   *scripted
+	carried  *Selection
+	scratch  *directory
+	verifier *verified
+	at       time.Time
+	binding  task.Binding
+}
+
+func approved(t *testing.T, proven bool) *stopping {
+	t.Helper()
+	source, carried := granting("on-request")
+	if proven {
+		x := carried.Codex.Selection
+		carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: x, Witness: interrupt(x)}
+	}
+	g, scratch, verifier := grants(source)
+	s := &stopping{source: source, carried: carried, scratch: scratch, verifier: verifier, at: time.Unix(1000, 0)}
+	g.See, g.Kept, g.Now = false, new(Kept), func() time.Time { return s.at }
+	s.way = Owners{Grants: g}
+	s.binding = carried.Codex.Selection.Binding
+	s.binding.HostID = "host"
+	return s
+}
+
+// seen reads the route while it is current, as the owner's list does.
+func (s *stopping) seen(t *testing.T) *stopping {
+	t.Helper()
+	if _, err := s.way.Owner(context.Background(), s.binding); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (s *stopping) withdrawn() *stopping {
+	s.source.current = publicationct.Current{Revision: 4}
+	s.scratch.opens = 0
+	return s
+}
+
+func (s *stopping) refused(t *testing.T, what string, binding task.Binding) {
+	t.Helper()
+	if got, err := s.way.Owner(context.Background(), binding); got != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal(what, got, err)
+	}
+}
+
+func (s *stopping) only(t *testing.T, binding task.Binding) *capability.HandoffGrant {
+	t.Helper()
+	got, err := s.way.Owner(context.Background(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := codexclient.SelectedProfile(got.Selection)
+	x := s.carried.Codex.Selection
+	if got.Capabilities != (task.Capabilities{Cancel: true}) || !selected.Selection.StopOnly || selected.Follows() || !selected.Interrupts() ||
+		selected.Message != (codexclient.MessageQualification{}) || got.Selection.Binding() != binding || !got.See || !got.Control ||
+		selected.Selection.ExecutablePath != x.ExecutablePath || selected.Selection.ExecutableSHA256 != x.ExecutableSHA256 ||
+		selected.Selection.SocketPath != x.SocketPath || selected.Selection.ScratchRoot != "/private/scratch" ||
+		got.Origin != s.way.Grants.Publication.Origin() || !got.ExpiresAt.After(s.at) {
+		t.Fatal(got.Capabilities, selected, got.ExpiresAt)
+	}
+	// The clients of a lifetime take it as it is.
+	client, err := codexclient.NewNative().Clients.Open(got.Selection, func(context.Context, task.Binding) error { return nil }, func(context.Context, task.Intent) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = client.Close(context.Background())
+	return got
+}
+
+func TestTheOwnersWayOutlivesTheRouteAsAStopAlone(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(*stopping){
+		"withdrawn": func(s *stopping) { s.withdrawn() },
+		// The route has run out and is still published.
+		"expired": func(s *stopping) { s.at = time.Unix(2000, 0) },
+	} {
+		s := approved(t, true).seen(t)
+		end(s)
+		grant := s.only(t, s.binding)
+		if err := grant.Authority.Recheck(ctx, s.binding); err != nil {
+			t.Fatal(name, err)
+		}
+		other := s.binding
+		other.Model = "other"
+		if err := grant.Authority.Recheck(ctx, other); !errors.Is(err, task.ErrIdentity) {
+			t.Fatal(name, "another binding passed", err)
+		}
+		if name != "withdrawn" {
+			continue
+		}
+		// A stop without a route leaves no folder behind, and the connector's own
+		// grants know nothing of its selection, whatever is switched on.
+		connector := s.way.Grants
+		connector.See, connector.Control = true, true
+		if s.scratch.opens != 0 {
+			t.Fatal("a scratch was opened without a route", s.scratch.opens)
+		}
+		if got, err := connector.Current(ctx); got != nil || !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("the connector has a grant", got, err)
+		}
+	}
+}
+
+// One stop asks its way several times, so the selection stays equal until its
+// window runs out.
+func TestAStopsSelectionIsOneUntilItsWindowRunsOut(t *testing.T) {
+	s := approved(t, true).seen(t).withdrawn()
+	first := s.only(t, s.binding)
+	s.at = s.at.Add(10 * time.Hour)
+	if again := s.only(t, s.binding); again.Selection != first.Selection {
+		t.Fatal("the selection moved", again.Selection)
+	}
+	s.at = s.at.Add(time.Hour)
+	if later := s.only(t, s.binding); later.Selection == first.Selection || !later.ExpiresAt.Equal(s.at.Add(stopWindow)) {
+		t.Fatal("the window did not move on", later.ExpiresAt)
+	}
+}
+
+func TestAStopsWayIsOfTheReadBindingAndFileAlone(t *testing.T) {
+	s := approved(t, true)
+	s.withdrawn().refused(t, "a route nobody read", s.binding)
+	s = approved(t, true).seen(t).withdrawn()
+	for what, change := range map[string]func(*task.Binding){
+		"profile": func(b *task.Binding) { b.ProfileID = "other" },
+		"host":    func(b *task.Binding) { b.HostID = "other" },
+		"project": func(b *task.Binding) { b.ProjectID = "other" },
+		"writer":  func(b *task.Binding) { b.Writer.Path = "/fixture/other" },
+		"model":   func(b *task.Binding) { b.Model = "other" },
+		"config":  func(b *task.Binding) { b.ConfigDigest = strings.Repeat("e", 64) },
+	} {
+		other := s.binding
+		change(&other)
+		s.refused(t, what, other)
+	}
+	// A renumbered volume is the same folder, asked as the task stored it.
+	renumbered := s.binding
+	renumbered.Writer.Device, renumbered.Writer.Inode = "7", "8"
+	s.only(t, renumbered)
+	// Its file is measured at every use.
+	grant := s.only(t, s.binding)
+	s.verifier.err = task.ErrIdentity
+	if err := grant.Authority.Recheck(context.Background(), s.binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("another file passed", err)
+	}
+}
+
+func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
+	s := approved(t, false).seen(t).withdrawn()
+	s.refused(t, "no proof", s.binding)
+	x := s.carried.Codex.Selection
+	file, proof, held := x.ExecutableSHA256, interrupt(x), true
+	s.way.Measured = func() (string, codexclient.InterruptSchemaWitness, bool) { return file, proof, held }
+	grant := s.only(t, s.binding)
+	for what, change := range map[string]func(){
+		"another file":   func() { file = strings.Repeat("e", 64) },
+		"another schema": func() { proof.BaseSchemaSHA256 = strings.Repeat("e", 64) },
+		"no interrupt":   func() { proof = codexclient.InterruptSchemaWitness{} },
+	} {
+		file, proof = x.ExecutableSHA256, interrupt(x)
+		change()
+		s.refused(t, what, s.binding)
+		if err := grant.Authority.Recheck(context.Background(), s.binding); err == nil {
+			t.Fatal(what, "the grant already made still passes")
+		}
+	}
+	// Without a measurement the proof of the read stands.
+	held = false
+	s.refused(t, "no proof again", s.binding)
+	s = approved(t, true).seen(t).withdrawn()
+	s.way.Measured = func() (string, codexclient.InterruptSchemaWitness, bool) {
+		return "", codexclient.InterruptSchemaWitness{}, false
+	}
+	s.only(t, s.binding)
+}
+
+func TestKeptIsBounded(t *testing.T) {
+	var k Kept
+	read := func(n int) codexclient.AuthoritySnapshot {
+		var s codexclient.AuthoritySnapshot
+		s.Selection.Binding.ProjectID = strconv.Itoa(n)
+		return s
+	}
+	for n := range keptRoutes + 1 {
+		k.keep(read(n))
+		k.keep(read(n))
+	}
+	_, _, oldest := k.of(read(0).Selection.Binding, time.Unix(1, 0))
+	_, _, latest := k.of(read(keptRoutes).Selection.Binding, time.Unix(1, 0))
+	if len(k.routes) != keptRoutes || oldest || !latest {
+		t.Fatal(len(k.routes), oldest, latest)
+	}
+}
