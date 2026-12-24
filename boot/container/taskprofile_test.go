@@ -44,7 +44,7 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	parent := chat.start(t, "parent", chatComputerInput(true))
 	f := taskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f}
-	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil })
+	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil }, codexclient.NewNative().Clients)
 	followup := codexclient.FollowupQualification{Selection: f.pipe.selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.pipe.selection.Protocol, BaseSchemaSHA256: f.pipe.selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	x.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
@@ -788,13 +788,13 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 	chat := newChatComputerFixture(t)
 	for name, open := range map[string]func() (*TaskProfile, error){
 		"profile": func() (*TaskProfile, error) {
-			return OpenTaskProfile(nil, chat.ingress.Peer(), "owner", chat.ingress)
+			return OpenTaskProfile(nil, chat.ingress.Peer(), "owner", chat.ingress, nil)
 		},
 		"chat": func() (*TaskProfile, error) {
-			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", nil)
+			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", nil, nil)
 		},
 		"owner": func() (*TaskProfile, error) {
-			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "other", chat.ingress)
+			return OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "other", chat.ingress, nil)
 		},
 	} {
 		p, err := open()
@@ -802,7 +802,7 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 			t.Fatal(name, p, err)
 		}
 	}
-	p, err := OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", chat.ingress)
+	p, err := OpenTaskProfile(&hostprofile.Qualified{}, chat.ingress.Peer(), "owner", chat.ingress, nil)
 	if p != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
 		t.Fatal(p, err)
 	}

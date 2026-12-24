@@ -38,11 +38,24 @@ type ProfileClients struct {
 	New func(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
 }
 
-// NativeProfileClients constructs inert clients over the native boundary.
-func NativeProfileClients() *ProfileClients {
-	return &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Boundary: NativeBoundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
-	}}
+// Native is what one composition takes from the Codex of its host: the check
+// behind its grant and the clients that grant covers. An executable that one of
+// them has read in full is not read again by another while it stays unchanged;
+// every start still reads it.
+type Native struct {
+	Verifier SelectionVerifier
+	// Clients are inert, each over a boundary of its own.
+	Clients *ProfileClients
+	// Reads counts the full reads of an executable so far.
+	Reads func() int
+}
+
+// NewNative is inert.
+func NewNative() *Native {
+	boundary, reads := nativeBoundaries()
+	return &Native{Verifier: boundary(), Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
+	}}}
 }
 
 // Open hands out the original client itself as the handle, and no handle at all

@@ -88,9 +88,37 @@ claimed-client, physical release and late-exit uncertainty still block cleanup.
 Scratch closure releases only original descriptors and retains every directory.
 The scratch owner's qualified device and inode travel with its path, and the
 native boundary compares them on every verification, including the first one and
-the one before launch, before and after it hashes the executable. The client
-still starts by path, so a swap by the same user between the last check and the
-start itself is not detected.
+the one before launch, before it looks at the executable and again after. The
+client still starts by path, so a swap by the same user between the last check
+and the start itself is not detected.
+
+A changed executable can act only by being started: bytes swapped in between
+their measurement and the start would run as the proxy and carry every later
+request and effect. After the start a change on disk does not reach the running
+proxy and only means that the selected Codex is no longer the one the grant
+names, so no further effect may be sent once it is seen. The native boundary
+therefore hashes the executable in full before every start. Any other
+verification hashes it only when the boundary has no full measurement to rest
+on: none yet, or the name no longer leads to the measured file with the same
+device, inode, size, mode, owner, group, link count, modification and change
+time. A file changed less than two seconds before a measurement is not rested
+on, since a coarse file clock can give a second write the same times. Grant,
+publication and lease checks happen as often as before.
+
+Those times show a write, a rename, a change of mode and new times set with
+`utimes`, since a user cannot set the change time back. They do not show at once
+a store through a writable shared mapping that already existed when the file was
+read: on macOS they move only when the mapping goes away, so such a change stays
+unseen until then or until the next start. Nothing runs from it, because the
+running proxy was started from bytes read in full and the next start reads them
+in full again.
+
+One composition takes its grant check and its clients from the same
+`NewNative`. Their boundaries share the latest measurement and nothing else: each
+keeps its own account of the socket, scratch and executable it has seen. So the
+first operation of a client reads an unchanged executable twice, once for the
+grant and once before the start. The measurement lives in memory only and is
+never stored or restored.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`

@@ -428,7 +428,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	}
 	// Reopen with original, explicitly trusted selections, not a storage-derived
 	// grant. The parent's actual existing Chat admission remains the same here.
-	p := newTaskProfile(f.profile.peer, f.profile.owner, f.chat.ingress, store, store.Close)
+	p := newTaskProfile(f.profile.peer, f.profile.owner, f.chat.ingress, store, store.Close, codexclient.NewNative().Clients)
 	p.clients.New = f.profile.clients.New
 	t.Cleanup(func() { _ = p.Close(context.Background()) })
 	ingress, err := p.SelectCodex(ctx, f.input.turn())
