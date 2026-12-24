@@ -109,7 +109,8 @@ type ExecutionConnector interface {
 	// Halt stops the connector under the original stop, as the one owner of its
 	// stops does: the lifecycle, the tunnel, what is served and the connector. An
 	// error is a stop that is not confirmed. A close that left no receipt answers
-	// the zero Closure.
+	// the zero Closure. Asked with neither Parent nor Admit it is the ordinary
+	// Stop's halt, which records no original stop.
 	Halt(context.Context, OriginalHalt) (Halted, error)
 	// StopIdle begins and confirms the lifecycle's Stop of a connector that does
 	// not run, under the turn of its stops. asked is false where an original stop

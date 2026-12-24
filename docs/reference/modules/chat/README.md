@@ -1064,16 +1064,15 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 
 ## Parity map
 
-| Existing source/test family                                                                     | Go preparation evidence                                                                                                                   | Remaining cutover evidence                                                                                                  |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                    | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
-| `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
-| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts`                   | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery                                        |
-| `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
+| Existing source/test family                                                                     | Go preparation evidence                                                                                          | Remaining cutover evidence                                                                                                  |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain                                             |
+| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts`                   | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery                                        |
+| `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                              | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
 
 The queue deliberately adds waiting where the current registry returns capacity.
-The Go Turn also rejects previously used Computer call IDs, strengthening the
-legacy domain primitive's correlation fence without changing its TypeScript callers.
+The Go Turn also rejects previously used Computer call IDs, which the hunt model
+in `tests/hunt/turn.ts` does not.
 The synthetic lifecycle fixture declares provider outcomes; it performs no browser,
 HTTP, native host or filesystem durability observation. It is not live acceptance.
 
