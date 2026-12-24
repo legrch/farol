@@ -120,6 +120,28 @@ func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 }
 
 // A Stop finds the start of the owner's own click, however far it got.
+// A start of the owner that is done is his newer answer, and removes the mark.
+// Any other leaves it, and so does a start that a Stop came beside.
+func TestOnlyADoneStartOfTheOwnerRemovesAnEarlierMark(t *testing.T) {
+	ctx := context.Background()
+	for status, stands := range map[Status]bool{Done: false, Refused: true, Unknown: true} {
+		w := &world{start: capability.ConnectionAnswer{Status: status}, standing: true}
+		if _, err := serve(t, w).Start(ctx, StartCommand{}); err != nil || w.stands() != stands {
+			t.Fatal(status, err, w.stands())
+		}
+	}
+	w := &world{start: capability.ConnectionAnswer{Status: Done}, stop: capability.ConnectionAnswer{Status: Unknown}}
+	s := serve(t, w)
+	w.started = func() {
+		if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := s.Start(ctx, StartCommand{}); err != nil || !w.stands() {
+		t.Fatal("the start removed the mark of a later Stop", err)
+	}
+}
+
 func TestAStopWithdrawsAStart(t *testing.T) {
 	ctx := context.Background()
 	w := &world{starting: make(chan struct{}), stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}

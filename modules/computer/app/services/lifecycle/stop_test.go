@@ -440,3 +440,45 @@ func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The mark of the owner's Stop outlives its owner and every halt, preparation
+// and fresh start, and goes only when it is cleared.
+func TestTheOwnersStopStandsUntilItIsCleared(t *testing.T) {
+	s, _, root := fixture(t)
+	standing := func(s *Service) bool {
+		t.Helper()
+		out, err := s.OwnerStop(ctx, OwnerStopQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Standing
+	}
+	if standing(s) {
+		t.Fatal("marked before anyone asked")
+	}
+	if _, err := s.ClearOwnerStop(ctx, ClearOwnerStopCommand{}); err != nil {
+		t.Fatal("cleared where nothing was marked:", err)
+	}
+	for range 2 {
+		if _, err := s.MarkOwnerStop(ctx, MarkOwnerStopCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop(t, s)
+	next, _, _ := at(t, root)
+	if _, err := next.Fresh(ctx, FreshCommand{Admit: func(context.Context) error { return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepare(next, a); err != nil {
+		t.Fatal(err)
+	}
+	if !standing(next) {
+		t.Fatal("the mark was lost")
+	}
+	if _, err := next.ClearOwnerStop(ctx, ClearOwnerStopCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if standing(next) || standing(s) {
+		t.Fatal("the mark stayed")
+	}
+}

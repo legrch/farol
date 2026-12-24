@@ -251,67 +251,90 @@ func (e *engine) quitsFresh(client tunnel) {
 	e.end(e.t)
 }
 
-// The launch never connects over folders that a Stop nobody finished was taking
-// away, however cleanly the runs before it ended. The owner's own Start does,
-// and the launch after it resumes as before.
+// The launch never connects over a Stop without its end, of an authority change
+// or of the owner himself, however cleanly the runs before it ended. The
+// owner's own Start does, and the launch after it resumes as before.
 func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	t.Parallel()
-	// As changing sets it up, with the folder checked: without a check no launch
-	// resumes anything, and there would be nothing to keep back.
-	fx := newFixture(t)
-	client := fx.standIn(t)
-	fx.write(t, filepath.Join("home", deafName), "")
-	e := fx.start(t)
-	e.approve(fx.workspace, "write")
-	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
-		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
-	e.push(client, false)
-	e.choose(client)
-	e.connects("connect")
-	address := fx.runs(t)[0]
-	e.start("computer.authority.change", fx.takeAway(), "take-away")
-	time.Sleep(100 * time.Millisecond)
-	e.kill(t)
-	gone(t, address)
-	if fx.unfinished(t) == "" {
-		t.Fatal("the kill left no unfinished Stop")
+	mark := func(fx *fixture) bool {
+		_, err := os.Lstat(filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "mcp-lifecycle", "owner-stop"))
+		return err == nil
 	}
-	launch := func(clean bool) (*engine, string) {
-		next := fx.start(t)
-		next.publish("publish-next")
-		next.push(client, false)
-		resumed := next.resumes("launch", clean)
-		if resumed.Status != "done" {
-			t.Fatalf("the launch: %s %s", resumed.Status, value(resumed.Code))
-		}
-		return next, value(resumed.Outcome)
+	for name, cut := range map[string]struct {
+		asked func(*fixture, *engine)
+		left  func(*testing.T, *fixture) bool
+	}{
+		"a folder removal": {
+			func(fx *fixture, e *engine) { e.start("computer.authority.change", fx.takeAway(), "take-away") },
+			func(t *testing.T, fx *fixture) bool { return fx.unfinished(t) != "" },
+		},
+		"the owner's Stop": {
+			func(_ *fixture, e *engine) {
+				e.start("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
+			},
+			func(_ *testing.T, fx *fixture) bool { return mark(fx) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// As changing sets it up, with the folder checked: without a check no
+			// launch resumes anything, and there would be nothing to keep back.
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			fx.write(t, filepath.Join("home", deafName), "")
+			e := fx.start(t)
+			e.approve(fx.workspace, "write")
+			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+			e.push(client, false)
+			e.choose(client)
+			e.connects("connect")
+			address := fx.runs(t)[0]
+			cut.asked(fx, e)
+			time.Sleep(100 * time.Millisecond)
+			e.kill(t)
+			gone(t, address)
+			if !cut.left(t, fx) {
+				t.Fatal("the kill left no unfinished Stop")
+			}
+			launch := func(clean bool) (*engine, string) {
+				next := fx.start(t)
+				next.publish("publish-next")
+				next.push(client, false)
+				resumed := next.resumes("launch", clean)
+				if resumed.Status != "done" {
+					t.Fatalf("the launch: %s %s", resumed.Status, value(resumed.Code))
+				}
+				return next, value(resumed.Outcome)
+			}
+			// After the kill nothing is resumed for the unclean run alone; after each
+			// clean one it is the unfinished Stop that refuses.
+			for _, run := range []struct {
+				clean bool
+				want  string
+			}{{false, "skipped"}, {true, "start-refused"}, {true, "start-refused"}} {
+				next, outcome := launch(run.clean)
+				if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
+					t.Fatalf("after a clean run %v: %s", run.clean, outcome)
+				}
+				next.quitsFresh(client)
+			}
+			owner, _ := launch(true)
+			if got := owner.starts("start", "owner"); got != "done" {
+				t.Fatal("the owner's own start:", got)
+			}
+			if cut.left(t, fx) {
+				t.Fatal("the owner connected and the Stop is still unfinished")
+			}
+			owner.quitsFresh(client)
+			last, outcome := launch(true)
+			if outcome != "started" {
+				t.Fatal("the launch after the owner's start:", outcome)
+			}
+			last.end(t)
+			gone(t, fx.runs(t)[2])
+		})
 	}
-	// After the kill nothing is resumed for the unclean run alone; after each
-	// clean one it is the unfinished Stop that refuses.
-	for _, run := range []struct {
-		clean bool
-		want  string
-	}{{false, "skipped"}, {true, "start-refused"}, {true, "start-refused"}} {
-		next, outcome := launch(run.clean)
-		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
-			t.Fatalf("after a clean run %v: %s", run.clean, outcome)
-		}
-		next.quitsFresh(client)
-	}
-	owner, _ := launch(true)
-	if got := owner.starts("start", "owner"); got != "done" {
-		t.Fatal("the owner's own start:", got)
-	}
-	if left := fx.unfinished(t); left != "" {
-		t.Fatal("the owner connected and the Stop is still unfinished:", left)
-	}
-	owner.quitsFresh(client)
-	last, outcome := launch(true)
-	if outcome != "started" {
-		t.Fatal("the launch after the owner's start:", outcome)
-	}
-	last.end(t)
-	gone(t, fx.runs(t)[2])
 }
 
 // A release says nothing about commands. The core that releases, and then

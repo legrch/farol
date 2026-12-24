@@ -167,7 +167,7 @@ func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	around := connection.New(connection.Dependencies{
 		Records: adapter.Records{Settings: d.owner}, Starts: connectiondesktop.Starts{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
-		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
+		Receipts: d, Desktop: d, Slot: slot{}, Marks: d, Timers: quiet{}, Now: time.Now, NewID: d.id,
 	})
 	defer func() {
 		_, err := around.Close(context.Background(), connection.CloseCommand{})

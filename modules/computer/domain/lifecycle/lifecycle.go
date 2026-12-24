@@ -24,6 +24,10 @@ const (
 	// Stopping closes admission. It is a file, or a directory of an older
 	// closed maintenance.
 	Stopping = "stopping"
+	// OwnerStop stands while the owner's Stop of the connector has no saved
+	// answer. Its name says who asked, which Stopping, raised by every halt,
+	// cannot. An older version does not read it.
+	OwnerStop = "owner-stop"
 	// Content is all a marker file holds; anything else is half written or
 	// foreign.
 	Content = "1\n"

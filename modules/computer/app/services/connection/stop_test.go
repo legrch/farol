@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -53,7 +54,26 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 				t.Fatal(got, err)
 			}
 			expect(t, w, row.calls...)
+			// Only the owner's Stop is marked, before anything, and its mark stays
+			// until his answer is saved.
+			var marked []int
+			if row.by == Owner {
+				marked = []int{0}
+			}
+			if stands := row.by == Owner && row.status != Done && row.code != codeReceipt; !slices.Equal(w.marked, marked) || w.stands() != stands {
+				t.Fatal("marked", w.marked, "stands", w.stands())
+			}
 		})
+	}
+}
+
+// Nothing of Farol's removes an owner's mark: not a Quit, not an update.
+func TestNoOtherStopRemovesTheOwnersMark(t *testing.T) {
+	for _, by := range []Stopper{Quit, Update} {
+		w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, standing: true}
+		if _, err := serve(t, w).Stop(context.Background(), StopCommand{By: by}); err != nil || !w.stands() {
+			t.Fatal(by, err, w.stands())
+		}
 	}
 }
 

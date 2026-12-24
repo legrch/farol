@@ -306,6 +306,10 @@ func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return d.note("unconfirmed", "") == "pending", nil
 }
+
+func (d *desktop) OwnerStopStands(context.Context) (bool, error) { return false, nil }
+func (d *desktop) MarkOwnerStop(context.Context) error           { return nil }
+func (d *desktop) ClearOwnerStop(context.Context) error          { return nil }
 func (d *desktop) BeginStop(ctx context.Context) (capability.StartRevision, error) {
 	d.stops++
 	revision, _ := d.Revision(ctx)
