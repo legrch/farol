@@ -86,7 +86,7 @@ export function compactionEvents(
 // does not say what to do.
 const REFUSALS: Readonly<Record<string, string>> = {
   HOST_COMPACTION_LOCAL_UNSUPPORTED:
-    "Farol cannot take this Codex's local compaction: the summary would be discarded. The thread is unchanged.",
+    "Farol cannot take this Codex's local compaction: the summary would be discarded. Apply the updated provider settings in Farol, then restart Codex. If Farol offers none, this Codex cannot compact through Farol.",
   FAROL_COMPACTION_BUSY:
     "Farol is compacting another large thread. Send the message again in a moment.",
   FAROL_COMPACTION_HISTORY_TOO_LARGE:

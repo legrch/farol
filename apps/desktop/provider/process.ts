@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 
+import { REMOTE_COMPACTION_CAPABILITY } from "../model/build";
 import { CodexAppServerClient } from "./client";
 import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
 
@@ -181,14 +182,12 @@ function providerRouteValid(
   }
 }
 
-// With the remote capability Codex takes a compaction item as the answer to a
-// compaction; without it, only assistant text.
 function providerArguments(
   baseUrl: string,
   remoteCompaction: boolean,
 ): string[] {
   const capability = remoteCompaction
-    ? ', capabilities = { remote_compaction = "v2" }'
+    ? `, ${REMOTE_COMPACTION_CAPABILITY}`
     : "";
   return [
     "-c",
@@ -199,10 +198,10 @@ function providerArguments(
 }
 
 // A Codex that does not know the capability refuses to start over it (0.179.0
-// and later always, earlier ones under --strict-config), so a start that
-// failed is made once more without it. Farol then refuses that Codex's
-// compaction; everything else works. A policy that could not be verified is no
-// failed start and is not tried again.
+// and later always, earlier ones under --strict-config): its process exits
+// before it answers. Only then is it started once more without the capability,
+// so that two processes never share a CODEX_HOME and a slow start changes
+// nothing. Farol refuses the compaction of such a Codex.
 export async function launchCodexAppServer(
   input: Readonly<{
     executablePath: string;
@@ -260,6 +259,27 @@ export async function launchCodexAppServer(
     });
   };
 
+  // The process left before it answered, and is known to be gone.
+  let exitedUnanswered = false;
+  const initialize = async (
+    started: CodexAppServerClient,
+    options: Readonly<{ deferReady: boolean }>,
+  ): Promise<void> => {
+    try {
+      await started.initialize(options);
+    } catch (cause) {
+      const gone = await started.close().then(
+        () => true,
+        () => false,
+      );
+      exitedUnanswered =
+        gone &&
+        cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_EXITED";
+      throw cause;
+    }
+  };
+
   const attempt = async (
     remoteCompaction: boolean,
   ): Promise<CodexAppServerClient> => {
@@ -275,7 +295,7 @@ export async function launchCodexAppServer(
         ...boundedArguments(input.toolProfile, []),
       ]);
       try {
-        await discovery.initialize({ deferReady: true });
+        await initialize(discovery, { deferReady: true });
         mcpServerNames = configuredMcpServerNames(
           await discovery.request("config/read", {
             cwd: input.cwd,
@@ -296,7 +316,9 @@ export async function launchCodexAppServer(
         : []),
     ]);
     try {
-      await client.initialize({ deferReady: input.toolProfile !== undefined });
+      await initialize(client, {
+        deferReady: input.toolProfile !== undefined,
+      });
       if (input.toolProfile) {
         verifyBoundedConfig(
           await client.request("config/read", {
@@ -308,6 +330,9 @@ export async function launchCodexAppServer(
         );
         client.markReady();
       }
+      client.remoteCompaction = provider.some((argument) =>
+        argument.includes(REMOTE_COMPACTION_CAPABILITY),
+      );
       return client;
     } catch (cause) {
       await client.close().catch(() => undefined);
@@ -321,13 +346,7 @@ export async function launchCodexAppServer(
   try {
     return await attempt(true);
   } catch (cause) {
-    if (
-      !input.providerRoute ||
-      (cause instanceof Error &&
-        cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED")
-    ) {
-      throw cause;
-    }
+    if (!input.providerRoute || !exitedUnanswered) throw cause;
     return attempt(false);
   }
 }
