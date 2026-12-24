@@ -314,7 +314,8 @@ func TestADamagedSavedConversationIsSetAsideAndAnotherStarts(t *testing.T) {
 	recover(next, "shown")
 	kept("chatgpt-conversation.set-aside-1.json")
 	next.ok("chat.conversation.remove", wire.Empty{}, "reset")
-	next.stop(t)
+	// A run that began after a kill offers no retirement: it just ends.
+	next.end(t)
 
 	last := fx.start(t)
 	if after := recover(last, "recover-last"); after.View != "new" || told(after) {
