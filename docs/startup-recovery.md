@@ -172,10 +172,33 @@ It holds the existing fresh-session, lifecycle, handoff and result
 claims when present. The fresh-session claim is a retained flock resource, not a
 permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
-never reopened. Earlier session directories are retained, so admission lists the
-root in bounded batches and sets no total entry ceiling on it. Original Chat,
-mutation and Task journals remain in place.
+never reopened. An earlier session directory that holds anything is retained, so
+admission lists the root in bounded batches and sets no total entry ceiling on
+it. Original Chat, mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
+
+### A start that still reads
+
+The handshake is answered only after composition, and a large journal takes
+longer to read than the desktop's 15 s for it. While the engine composes the
+journal's owners it writes, at most once a second and only when the count grew,
+
+    farol-reading <count>
+
+on its diagnostics (standard error). The count is of names listed and records
+read; it says nothing else. A short start writes no line. The line is no part of
+the framed protocol and needs no negotiation: an older desktop only counts the
+bytes of the diagnostics, and an older engine writes nothing, so that either pair
+behaves as before.
+
+The desktop starts the handshake's 15 s again for each higher count, so a start
+fails only when nothing moved for that long: a read that hangs on a volume that
+stopped answering stands still, because a record is counted after its file
+answered. A repeated or falling count, or any other text, moves nothing. After
+3 s of a start that reads, the splash shows one sentence that says so.
+`tests/engine/reading_linux_test.go` holds the built engine to this over a slow
+volume and over one that stops answering, and over a large journal when
+`-journal` names its size.
 
 ### Chat root lock
 
@@ -269,6 +292,33 @@ collector tests qualify reap→Cancel→publication ordering. None of these prov
 one assembled writable Shell→Quit→Electron-reopen journey, live provider tools,
 actual owner-profile admission, package or installed acceptance. These remain
 separate gates. No live recovery is implied by these tests.
+
+### Former sessions that hold nothing
+
+Every fresh start leaves a session directory, also one in which nothing was said.
+Before it creates its own, a start removes the former ones that hold nothing,
+under its exclusive Chat root lock, so that no session is live. Nothing opens a
+former session: only the process that made one knows its path, and the names are
+read only by admission itself. "Nothing" is exactly what the three owners of a
+session write before the first message, or a part of it, where each file is there
+whole, empty or not at all:
+
+- an empty `chat-handoff.claim` and an empty `chat-lifecycle.claim`;
+- a `chat-lifecycle.json` that is byte for byte the first record of the backend
+  the directory is named after, with no write and no predecessor, as it began or
+  as a Quit retired it without a turn, and that names the directory it is in;
+- a `chat-results` directory that holds only the claim which binds an empty
+  store to the directories it is in.
+
+Any other name or byte, another mode or owner, a second link, a held lock or a
+failed call keeps the whole session. So does a file torn in its first write or a
+`.tmp` file of a replacement, which an interrupted start can leave, and a store
+that names other directories, as one put back from a backup does. Removal goes
+from the deepest file up, each journal before its claim, so an interrupted
+removal leaves a part of nothing that a later start removes. A start spends at
+most one second on this, stops only between two sessions, and leaves the rest to
+later starts. The root's claim stays, and with it the refusal of ordinary owners
+below.
 
 ### Watchdog group observation
 

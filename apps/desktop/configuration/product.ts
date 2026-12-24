@@ -25,15 +25,14 @@ import type {
   TaskModelPolicyResolver,
 } from "../bridge/policy";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import {
-  WORKSPACE_DRIFT_NEEDS_ACTION,
-  type MutationResult,
-  type ProductSettingsStoreOptions,
-  type ProductConfigurationDependencies,
+import type {
+  MutationResult,
+  ProductSettingsStoreOptions,
+  ProductConfigurationDependencies,
 } from "./input";
 import { ProductSettingsStore } from "./store";
 
-export { ProductSettingsStore, WORKSPACE_DRIFT_NEEDS_ACTION };
+export { ProductSettingsStore };
 export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 
 // The desktop's view of the settings document. Go is its only writer and the

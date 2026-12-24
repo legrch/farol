@@ -11,7 +11,7 @@ describe("preserved public core command chain", () => {
       ["node", ["tooling/generate-desktop-wire.mjs", "--check"], "."],
       ["node", ["tooling/check-go-architecture.mjs"], "."],
       ["node", ["tooling/check-architecture.mjs"], "."],
-      ["go", ["test", "-p=2", "-race", "./..."], "."],
+      ["go", ["test", "-p=2", "-race", "-timeout=20m", "./..."], "."],
       ["go", ["vet", "./..."], "."],
       ["node", ["tooling/check-ingress-native.mjs"], "."],
       ["go", ["test", "-p=2", "-race", "./..."], "resources/native/go"],

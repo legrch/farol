@@ -150,6 +150,50 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+  linux_dev_core_engine:
+    name: linux-dev core engine
+    if: inputs.scope == 'all' || inputs.scope == 'core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable core gate
+        run: task test:core:engine
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  linux_dev_core_lasting:
+    name: linux-dev core lasting
+    if: inputs.scope == 'all' || inputs.scope == 'core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable core gate
+        run: task test:core:lasting
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
   linux_dev_core_rest:
     name: linux-dev core rest
     if: inputs.scope == 'all' || inputs.scope == 'core'

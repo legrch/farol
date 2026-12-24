@@ -7,6 +7,17 @@ export function statusBody(view: object): string {
 }
 
 /**
+ * A check or a command that ends by itself is under way: the launch's own, or
+ * one that holds the connection's admission.
+ */
+export function connectionChecking(
+  startupChecking: () => boolean,
+  admission: () => boolean,
+): boolean {
+  return startupChecking() || admission();
+}
+
+/**
  * A core that is gone or was never observed runs nothing that can be said. Until
  * the launch has asked Go to resume, the saved connection is still to be
  * restored.

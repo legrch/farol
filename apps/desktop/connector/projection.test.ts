@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../tests/fixtures/connection-link-cases.json";
 import type { ConnectionSeen } from "../bridge/connection";
-import { connectionRuntime, statusBody } from "./projection";
+import {
+  connectionChecking,
+  connectionRuntime,
+  statusBody,
+} from "./projection";
 
 describe("statusBody", () => {
   it("ignores the revision so only a real change differs", () => {
@@ -57,5 +61,20 @@ describe("connectionRuntime", () => {
     );
     expect(connectionRuntime(null, false)).toBe("stopped");
     expect(connectionRuntime(null, true)).toBe("restoring");
+  });
+});
+
+describe("connectionChecking", () => {
+  it.each([
+    [false, false, false],
+    [true, false, true],
+    [false, true, true],
+  ])("launch %s, admission %s", (launch, admission, checking) => {
+    expect(
+      connectionChecking(
+        () => launch,
+        () => admission,
+      ),
+    ).toBe(checking);
   });
 });

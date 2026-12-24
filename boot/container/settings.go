@@ -50,6 +50,7 @@ import (
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/pkg/progress"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -236,6 +237,9 @@ func Tunnel() *tunneldesktop.Adapter {
 // Settings share that journal, native owner, retained attempt map and retirement
 // fence; no second executor opens.
 func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+	// Each read of a large journal says that it moves, so that the desktop waits
+	// for this start.
+	defer progress.Report(ctx)()
 	// open: the mutation journal.
 	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
 	if err != nil {

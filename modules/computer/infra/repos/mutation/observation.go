@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/progress"
 	"golang.org/x/sys/unix"
 )
 
@@ -193,6 +194,7 @@ func (o *nativeSettledObservation) read(f settledFile) ([]byte, error) {
 	after, statErr := descriptor.Stat(int(f.file.Fd()))
 	var named unix.Stat_t
 	nameErr := unix.Fstatat(o.d.dir, f.key, &named, unix.AT_SYMLINK_NOFOLLOW)
+	progress.Add(o.ctx, 1)
 	if readErr != nil || statErr != nil || nameErr != nil || len(raw) != int(before.Size) || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) || o.check() != nil {
 		return nil, unavailable()
 	}
@@ -323,6 +325,7 @@ func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit 
 				return settledRefusal()
 			}
 		}
+		progress.Add(o.ctx, len(batch))
 		if err := visit(batch); err != nil {
 			return err
 		}
@@ -348,6 +351,8 @@ func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error)
 	}
 	file := os.NewFile(uintptr(fd), key)
 	o.observe(key)
+	// Counted when the file answered, so a read that hangs stands still.
+	defer progress.Add(o.ctx, 1)
 	before, err := descriptor.Stat(fd)
 	var raw []byte
 	var after, named unix.Stat_t
@@ -494,6 +499,7 @@ func (o *nativeSettledObservation) confirm(stamps map[string]recordStamp) error 
 			if unix.Fstatat(o.d.dir, names[n], &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !o.unchanged(stamp, named) {
 				return unavailable()
 			}
+			progress.Add(o.ctx, 1)
 			return nil
 		})
 		if failed != nil {

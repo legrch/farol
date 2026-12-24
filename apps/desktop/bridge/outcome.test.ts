@@ -20,7 +20,16 @@ describe("explainReadOnlyRefusal", () => {
       message?: string;
     };
     expect(out.message).toContain(
-      "This call removed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.",
+      "This call removed nothing. Workspace Main is Read only.",
+    );
+    expect(
+      (
+        explainReadOnlyRefusal(refused, "Main", "removed", true) as {
+          message?: string;
+        }
+      ).message,
+    ).toContain(
+      "This call removed nothing. An earlier call with this operationId may have made the change: read it with computer_mutation_read.",
     );
     expect(out.message).toContain("Main");
     expect(explainReadOnlyRefusal(refused, "Main")).toHaveProperty("message");

@@ -2,6 +2,7 @@ package access
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -965,8 +966,15 @@ func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 	if err := f.store.Close(); err != nil {
 		t.Fatal(err)
 	}
+	stands, err := os.ReadFile(filepath.Join(f.root, stateName))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := OpenMode(context.Background(), "create", f.root, testBinding, f.clock); err == nil {
 		t.Fatal("create opened or replaced existing authority")
+	}
+	if now, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(now, stands) {
+		t.Fatal("a refused create changed the store", err)
 	}
 	if err := open("open"); err != nil {
 		t.Fatal(err)

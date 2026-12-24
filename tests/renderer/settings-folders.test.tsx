@@ -939,6 +939,71 @@ describe("Setup Folders page after a release whose first read failed", () => {
   });
 });
 
+describe("Setup Folders page after a folder is removed from a connected Mac", () => {
+  // What ChatGPT is told when its connection stops for a change of access rests
+  // on this: nobody presses Connect.
+  it("checks the folders that stay and connects again by itself", async () => {
+    const h = await folders(twoFolders());
+    let saved = h.configuration();
+    const change = (edit: (settings: typeof saved.settings) => void) => {
+      const settings = structuredClone(saved.settings);
+      settings.revision += 1;
+      edit(settings);
+      saved = { status: "ready" as const, settings };
+      return { ok: true as const, snapshot: saved };
+    };
+    const runtime = saved.settings.connectors.secureMcp.runtime!;
+    h.reply(async (command) => {
+      if (command.kind === "computer.remove-workspace")
+        return change((s) => {
+          s.computer.generation += 1;
+          s.computer.workspaces = s.computer.workspaces.filter(
+            (w) => w.workspaceId !== command.workspaceId,
+          );
+          s.connectors.secureMcp.runtime = null;
+          s.connectors.secureMcp.challenge = null;
+        });
+      if (
+        command.kind === "computer.verify-workspace" ||
+        command.kind === "computer.check-folder"
+      )
+        return change((s) => {
+          const folder = s.computer.workspaces.find(
+            (w) => w.workspaceId === command.workspaceId,
+          )!;
+          folder.accessCheck = {
+            ...folder.accessCheck!,
+            checkId: command.checkId!,
+            computerGeneration: s.computer.generation,
+          };
+          s.setup.computer.verified = {
+            ...s.setup.computer.verified!,
+            workspaceId: command.workspaceId,
+            configRevision: s.computer.generation,
+          };
+        });
+      if (command.kind === "connector.start")
+        return change((s) => {
+          s.connectors.secureMcp.runtime = {
+            ...runtime,
+            computerGeneration: s.computer.generation,
+            runtimeGeneration: "e".repeat(64),
+          };
+        });
+      return { ok: true, snapshot: saved };
+    });
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.sent().map((command) => command.kind)).toEqual([
+        "computer.remove-workspace",
+        "computer.verify-workspace",
+        "connector.start",
+      ]),
+    );
+    expect(h.host.textContent).not.toContain("still stopped");
+  });
+});
+
 describe("Setup Folders page after a failed check of a connected Mac", () => {
   it("says the connection is still stopped and offers Connect", async () => {
     const h = await folders(readySettings());

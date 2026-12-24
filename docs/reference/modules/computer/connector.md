@@ -1008,6 +1008,14 @@ is recovered; a Stop of the owner ends it.
 | `restoring`       | the launch has not yet asked for the resume, or Go starts | the same over a saved runtime, which is about to be given back; over none, the start's own command speaks |
 | `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
 
+One function reads these with the transport observation
+(`apps/desktop/renderer/tone.ts`). Home, the rail light, Connect, the setup
+overview, the menu bar icon and the tray say what it says, so a connection in
+doubt is never calm in one of them and in attention in another. The main process
+and the window hand it what each knows and it alone says what counts: a limited
+session holds and checks nothing, and a check does not bring a stopped saved
+connection back.
+
 The saved runtime cannot tell this by itself: the start that the resume or a
 recovery makes clears it first, and it is saved again only once the connector
 runs. A core that ends tells the window to read again.
@@ -1335,8 +1343,9 @@ was lost. A Stop whose answer was lost is not sent again: what became of it is
 read. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
-Whether a launch resumes, and which folders it checks first, is the
-`computer.settings.policy` command `resume`; after the check of an unknown file
-mark's folder it names only the other folders still checked by another build.
-Before Farol stops a running connector for that check, the command `resumable`
-says whether the saved connection could be given back.
+Whether a launch resumes, and which folders it checks first, is `Plan` of
+`domain/connector`; after the check of an unknown file mark's folder it names only
+the other folders still checked by another build. Before Farol stops a running
+connector for that check, `Resumable` says whether the saved connection could be
+given back. Go asks both itself; the `computer.settings.policy` commands `resume`
+and `resumable` put the same two questions for the tests.

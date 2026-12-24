@@ -1,0 +1,1088 @@
+{
+  "schema": "farol.app-scope-cases/1",
+  "document": {
+    "schema": 1,
+    "revision": 10,
+    "general": {
+      "openAtLaunch": "home",
+      "sidebarDefault": "full",
+      "activityDetail": "summary"
+    },
+    "computer": {
+      "computerId": "00000000-0000-4000-8000-000000000001",
+      "generation": 4,
+      "name": "This Mac",
+      "commands": "workspace",
+      "filePolicy": "approved-roots-v1",
+      "workspaces": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000002",
+          "root": "/Users/fixture/alpha",
+          "label": "Alpha",
+          "access": "write",
+          "excludedPaths": [],
+          "rootIdentity": {
+            "device": "1",
+            "inode": "11"
+          },
+          "accessCheck": {
+            "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "computerGeneration": 4,
+            "verifiedAt": "2026-10-04T09:00:00.000Z",
+            "rootIdentity": {
+              "device": "1",
+              "inode": "11"
+            }
+          }
+        }
+      ],
+      "pendingEdit": null
+    },
+    "nativeHosts": {
+      "generation": 2,
+      "codex": null,
+      "taskRoute": null
+    },
+    "connectors": {
+      "secureMcp": {
+        "generation": 3,
+        "profile": "farol",
+        "tunnelId": "tunnel_fixture",
+        "tunnelClient": {
+          "executablePath": "/opt/tunnel",
+          "executableSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "version": "1.4.0",
+          "protocol": "openai-tunnel-client/v1",
+          "verifiedAt": "2026-10-04T09:00:00.000Z"
+        },
+        "credential": "stored",
+        "chatgptApp": {
+          "name": "Fixture app",
+          "tunnelId": "tunnel_fixture",
+          "connectorGeneration": 3
+        },
+        "runtime": {
+          "state": "ready",
+          "connectorGeneration": 3,
+          "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+          "computerGeneration": 4,
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "observedAt": "2026-10-04T09:00:00.000Z"
+        },
+        "challenge": {
+          "value": "00000000-0000-4000-8000-000000000008",
+          "challengeSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+          "computerGeneration": 4,
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "preparedAt": "2026-10-04T09:00:00.000Z"
+        },
+        "attachment": null,
+        "lastVerifiedAttachment": null,
+        "appVerificationPending": false
+      }
+    },
+    "setup": {
+      "journey": {
+        "currentStep": "verify",
+        "dismissed": false
+      },
+      "chatgpt": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": null,
+        "needsAction": null,
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "computer": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": {
+          "profile": "readonly-computer/1",
+          "configRevision": 4,
+          "workspaceId": "00000000-0000-4000-8000-000000000002",
+          "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "protocol": "mcp/2025-06-18",
+          "verifiedAt": "2026-10-04T09:00:00.000Z"
+        },
+        "needsAction": null,
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "connect": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": null,
+        "needsAction": null,
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "hosts": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": null,
+        "needsAction": null,
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "verify": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": null,
+        "needsAction": null,
+        "unavailable": null,
+        "outcomeUnknown": false
+      }
+    }
+  },
+  "scope": {
+    "tunnelId": "tunnel_fixture",
+    "appName": "Fixture app",
+    "connectorGeneration": 3,
+    "computerGeneration": 4,
+    "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+    "challengeSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "workspaceId": "00000000-0000-4000-8000-000000000002"
+  },
+  "bases": {
+    "asked": {},
+    "unsettled": {
+      "connectors.secureMcp.appVerificationPending": true,
+      "setup.connect.outcomeUnknown": true
+    },
+    "attached": {
+      "connectors.secureMcp.challenge": null,
+      "connectors.secureMcp.attachment": {
+        "tunnelId": "tunnel_fixture",
+        "workspaceId": "00000000-0000-4000-8000-000000000002",
+        "connectorGeneration": 3,
+        "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+        "computerGeneration": 4,
+        "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "challengeSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "receiptSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "verifiedAt": "2026-10-04T09:00:00.000Z"
+      },
+      "setup.connect.verified": {
+        "profile": "secure-mcp",
+        "configRevision": 3,
+        "workspaceId": "00000000-0000-4000-8000-000000000002",
+        "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+        "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "protocol": "mcp/2025-06-18",
+        "verifiedAt": "2026-10-04T09:00:00.000Z"
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "a prepared challenge",
+      "base": "asked",
+      "set": {},
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "an earlier check without an answer",
+      "base": "unsettled",
+      "set": {},
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": true
+    },
+    {
+      "name": "an answered challenge",
+      "base": "attached",
+      "set": {},
+      "attachment": true,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the Computer generation moved",
+      "base": "asked",
+      "set": {
+        "computer.generation": 5
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the folder's verification moved",
+      "base": "asked",
+      "set": {
+        "setup.computer.verified": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the folder moved",
+      "base": "asked",
+      "set": {
+        "computer.workspaces": []
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the tunnel moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the connector generation moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.generation": 4
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime's generation moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime's build moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the chosen app moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.chatgptApp": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the app's name moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.chatgptApp.name": "Other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the app's tunnel moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.chatgptApp.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the app's connector moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.chatgptApp.connectorGeneration": 2
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime's state moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime.state": "outcome_unknown"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime's Computer generation moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the runtime's connector generation moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.runtime.connectorGeneration": 4
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the challenge's runtime moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.challenge.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the challenge's build moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.challenge.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: the challenge's Computer generation moved",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.challenge.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: no challenge",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.challenge": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "asked: another challenge",
+      "base": "asked",
+      "set": {
+        "connectors.secureMcp.challenge.challengeSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the Computer generation moved",
+      "base": "unsettled",
+      "set": {
+        "computer.generation": 5
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the folder's verification moved",
+      "base": "unsettled",
+      "set": {
+        "setup.computer.verified": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the folder moved",
+      "base": "unsettled",
+      "set": {
+        "computer.workspaces": []
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the tunnel moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the connector generation moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.generation": 4
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime's generation moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime's build moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the chosen app moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.chatgptApp": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the app's name moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.chatgptApp.name": "Other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the app's tunnel moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.chatgptApp.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the app's connector moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.chatgptApp.connectorGeneration": 2
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime's state moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime.state": "outcome_unknown"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime's Computer generation moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the runtime's connector generation moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.runtime.connectorGeneration": 4
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the challenge's runtime moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.challenge.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the challenge's build moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.challenge.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: the challenge's Computer generation moved",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.challenge.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: no challenge",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.challenge": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: another challenge",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.challenge.challengeSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "unsettled: no stored key",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.credential": "missing"
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: no tunnel client",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.tunnelClient": null
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: no app check pending",
+      "base": "unsettled",
+      "set": {
+        "connectors.secureMcp.appVerificationPending": false
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: nothing unknown",
+      "base": "unsettled",
+      "set": {
+        "setup.connect.outcomeUnknown": false
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: an undelivered edit",
+      "base": "unsettled",
+      "set": {
+        "computer.pendingEdit": {
+          "workspaceId": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: an unknown computer step",
+      "base": "unsettled",
+      "set": {
+        "setup.computer.outcomeUnknown": true
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: an unknown chatgpt step",
+      "base": "unsettled",
+      "set": {
+        "setup.chatgpt.outcomeUnknown": true
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: an unknown hosts step",
+      "base": "unsettled",
+      "set": {
+        "setup.hosts.outcomeUnknown": true
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "unsettled: an unknown verify step",
+      "base": "unsettled",
+      "set": {
+        "setup.verify.outcomeUnknown": true
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "attached: the Computer generation moved",
+      "base": "attached",
+      "set": {
+        "computer.generation": 5
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the folder's verification moved",
+      "base": "attached",
+      "set": {
+        "setup.computer.verified": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the folder moved",
+      "base": "attached",
+      "set": {
+        "computer.workspaces": []
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the tunnel moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the connector generation moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.generation": 4
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime's generation moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime's build moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the chosen app moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.chatgptApp": null
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the app's name moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.chatgptApp.name": "Other"
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the app's tunnel moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.chatgptApp.tunnelId": "tunnel_other"
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the app's connector moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.chatgptApp.connectorGeneration": 2
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime's state moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime.state": "outcome_unknown"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime's Computer generation moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: the runtime's connector generation moved",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.runtime.connectorGeneration": 4
+      },
+      "attachment": true,
+      "current": true,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: no proof",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another tunnel",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.tunnelId": "tunnel_other"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another connector",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.connectorGeneration": 2
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another runtime",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another Computer generation",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.computerGeneration": 5
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another build",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of no folder",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.workspaceId": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: no witness",
+      "base": "attached",
+      "set": {
+        "setup.connect.verified": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a witness of no folder",
+      "base": "attached",
+      "set": {
+        "setup.connect.verified.workspaceId": null
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a witness of another runtime",
+      "base": "attached",
+      "set": {
+        "setup.connect.verified.runtimeGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: an unknown outcome",
+      "base": "attached",
+      "set": {
+        "setup.connect.outcomeUnknown": true
+      },
+      "attachment": false,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of another challenge",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.attachment.challengeSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    },
+    {
+      "name": "attached: a new challenge",
+      "base": "attached",
+      "set": {
+        "connectors.secureMcp.challenge": {
+          "value": "00000000-0000-4000-8000-000000000008",
+          "challengeSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "runtimeGeneration": "3333333333333333333333333333333333333333333333333333333333333333",
+          "computerGeneration": 4,
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "preparedAt": "2026-10-04T09:00:00.000Z"
+        }
+      },
+      "attachment": false,
+      "current": true,
+      "claimable": true,
+      "separate": false
+    },
+    {
+      "name": "attached: a proof of no folder where none is left",
+      "base": "attached",
+      "set": {
+        "computer.workspaces": [],
+        "connectors.secureMcp.attachment.workspaceId": null,
+        "setup.connect.verified.workspaceId": null
+      },
+      "attachment": true,
+      "current": false,
+      "claimable": false,
+      "separate": false
+    }
+  ]
+}

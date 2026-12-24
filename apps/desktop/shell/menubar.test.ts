@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import {
   attachMenuBar,
   menuBarConnection,
@@ -28,7 +29,11 @@ function setup(over: Partial<MenuBarPorts> = {}) {
     showTask: (id) => calls.push("show:" + id),
     requestUpdates: () => calls.push("updates"),
     quit: () => calls.push("quit"),
-    connection: () => ({ state: "recent_transport", label: "Connected" }),
+    connection: () => ({
+      state: "recent_transport",
+      tone: "calm",
+      label: "Connected",
+    }),
     attached: () => true,
     ...over,
   };
@@ -77,7 +82,11 @@ describe("startup menu bar", () => {
   it("reads status fresh each time: label, icon from attachment, running task", async () => {
     let state: "recent_transport" | "checking" = "recent_transport";
     const h = setup({
-      connection: () => ({ state, label: "Connected" }),
+      connection: () => ({
+        state,
+        tone: state === "checking" ? "checking" : "calm",
+        label: "Connected",
+      }),
       attached: (s) => s === "recent_transport",
     });
     await startMenuBar(h.ports);
@@ -92,24 +101,43 @@ describe("startup menu bar", () => {
 });
 
 describe("menuBarConnection", () => {
-  const unseen = { state: "unobserved", label: "No observation" } as const;
+  const unseen = { state: "unobserved" } as const;
+  const settings = () => {
+    const value = defaultSettings(() => "00000000-0000-4000-8000-000000000001");
+    value.connectors.secureMcp.runtime = { state: "ready" } as never;
+    return value;
+  };
 
-  it("says of a connector that does not run what the window says", () => {
+  it("reads main's facts as the window reads its own", () => {
     for (const link of ["restoring", "resuming"] as const)
-      expect(menuBarConnection(unseen, link)).toEqual({
-        state: "reconnecting",
+      expect(
+        menuBarConnection(unseen, link, settings(), "b", false, false),
+      ).toEqual({
+        state: "unobserved",
+        tone: "checking",
         label: "Connecting again…",
       });
-    expect(menuBarConnection(unseen, "stopped")).toEqual({
+    expect(
+      menuBarConnection(unseen, "stopped", settings(), "b", false, false),
+    ).toEqual({
       state: "unobserved",
+      tone: "attention",
       label: "Not connected",
     });
-  });
-
-  it("keeps an observation that stands, and any of a running one", () => {
-    const owner = { state: "stopped", label: "Stopped by owner" } as const;
-    expect(menuBarConnection(owner, "stopped")).toBe(owner);
-    expect(menuBarConnection(unseen, "running")).toBe(unseen);
+    expect(
+      menuBarConnection(
+        { state: "stopped" },
+        "stopped",
+        null,
+        "b",
+        false,
+        false,
+      ),
+    ).toEqual({
+      state: "stopped",
+      tone: "attention",
+      label: "Connection needs attention",
+    });
   });
 });
 

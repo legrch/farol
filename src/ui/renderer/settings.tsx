@@ -1,6 +1,7 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
 import { folderRefusal, setupStepCheck } from "./setup-gate";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -487,7 +488,7 @@ export function Settings({
             >
               <strong>
                 {notLive
-                  ? "Connection needs attention"
+                  ? connectionWords["needs-attention"]
                   : gate.state === "success" &&
                       (gate.actionError || refusedChange)
                     ? // The saved step still passes; an action over it did not.

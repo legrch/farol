@@ -36,25 +36,6 @@ export function currentConnectorAttachment(
 }
 
 /** Waits for a matching receipt through read-only probes after one send. */
-export async function readPendingConnectorReceipt<T>(
-  readReceipt: () => Promise<T | null>,
-): Promise<T | null> {
-  try {
-    return await readReceipt();
-  } catch (error) {
-    // The recorder creates the private file before writing its JSON. An
-    // incomplete observation can settle on the next read; a persistently
-    // invalid receipt still times out without another ChatGPT message.
-    if (
-      error instanceof Error &&
-      error.message === "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
-    ) {
-      return null;
-    }
-    throw error;
-  }
-}
-
 export async function waitForConnectorAppReceipt<T>(
   readReceipt: () => Promise<T | null>,
   matchesAttempt: (receipt: T) => boolean,

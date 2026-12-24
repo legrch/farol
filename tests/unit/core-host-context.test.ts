@@ -80,17 +80,19 @@ describe("verified core context for normal host composition", () => {
 
   it("keeps a startup deadline failure unknown and never sends a second handshake", async () => {
     vi.useFakeTimers();
-    const f = fixture(false, DESKTOP_CORE_STARTUP_TIMEOUT_MS + 1);
+    const f = fixture(false, DESKTOP_CORE_STARTUP_TIMEOUT_MS + 100);
     try {
       const failed = f.client
         .handshake(hello, DESKTOP_CORE_STARTUP_TIMEOUT_MS)
         .catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(DESKTOP_CORE_STARTUP_TIMEOUT_MS);
+      // What already waits in the pipe is heard in one more turn, a fake
+      // millisecond, before the deadline counts.
+      await vi.advanceTimersByTimeAsync(DESKTOP_CORE_STARTUP_TIMEOUT_MS + 1);
       expect(await failed).toMatchObject({
         state: "unknown",
         code: "response_timeout",
       });
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(100);
       expect(f.calls.map((call) => call.method)).toEqual(["core.handshake"]);
       expect(() => f.client.verifiedContext).toThrow();
     } finally {

@@ -193,8 +193,9 @@ several faults.
 
 A start grows linearly with the store. `TestFreshStartAtScale` in
 `inventory_test.go` times it over synthetic records when `-fresh-scale` names the
-counts. The 15 s startup handshake still bounds how large a store can be
-inspected; only retention keeps the store below that.
+counts. The size of the store does not bound a start: the inspection counts what
+it has listed and read, and the desktop waits for as long as the count grows (see
+[a start that still reads](../../../../../startup-recovery.md#a-start-that-still-reads)).
 The separate staging baseline still inspects at most 128 records; beyond that,
 the optional Deep test is unavailable. Historical writable processes without
 confirmed descendant cleanup can independently withhold that test. Supporting
