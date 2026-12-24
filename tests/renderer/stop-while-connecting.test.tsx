@@ -39,7 +39,22 @@ async function connecting(value = saved()) {
       ),
     ].map((button) => button.textContent);
   const gate = () => h.host.querySelector<HTMLElement>(".setup-gate-status")!;
-  return { ...h, answer, stopped, sent, done, withdrawn, actions, gate };
+  const kinds = () => sent().map((command) => command.kind);
+  // The page's own flow has run to its end.
+  const settled = () =>
+    vi.waitFor(() => expect(h.button("Connecting…")).toBeUndefined());
+  return {
+    ...h,
+    answer,
+    stopped,
+    sent,
+    kinds,
+    settled,
+    done,
+    withdrawn,
+    actions,
+    gate,
+  };
 }
 
 describe("Stop while connecting", () => {
@@ -144,6 +159,66 @@ describe("Stop while connecting", () => {
       });
     });
     expect(h.sent()).toHaveLength(2);
+  });
+
+  it("offers Disconnect while the health check after a start runs", async () => {
+    const h = await connecting();
+    const health = deferred<unknown>();
+    const started = readySettings();
+    started.revision += 1;
+    h.reply((command) =>
+      command.kind === "connector.check-health"
+        ? health.promise
+        : command.kind === "connector.start"
+          ? { ok: true, snapshot: { status: "ready", settings: started } }
+          : h.done(),
+    );
+    await h.click("Connect");
+    await vi.waitFor(() =>
+      expect(h.kinds()).toContain("connector.check-health"),
+    );
+    expect(h.button("Disconnect")!.disabled).toBe(false);
+    await h.click("Disconnect");
+    await vi.waitFor(() =>
+      expect(h.kinds()).toEqual([
+        "connector.start",
+        "connector.check-health",
+        "connector.stop",
+      ]),
+    );
+    await act(async () => health.resolve(h.done()));
+  });
+
+  it("starts nothing after a Stop sent while the helper is looked for", async () => {
+    const value = readySettings();
+    value.connectors.secureMcp.tunnelClient = null;
+    const h = await connecting(value);
+    await h.click("Connect");
+    await h.click("Disconnect");
+    const found = readySettings();
+    found.revision += 1;
+    found.connectors.secureMcp.runtime = null;
+    await act(async () => {
+      h.stopped.resolve(h.done());
+      h.answer.resolve({
+        ok: true,
+        snapshot: { status: "ready", settings: found },
+      });
+    });
+    await h.settled();
+    expect(h.kinds()).toEqual(["connector.discover-client", "connector.stop"]);
+  });
+
+  it("goes no further than a start whose Stop was refused", async () => {
+    const h = await connecting();
+    await h.click("Connect");
+    await h.click("Cancel");
+    await act(async () => {
+      h.stopped.resolve(h.withdrawn("AUTHORITY_CHANGE_IN_PROGRESS"));
+      h.answer.resolve(h.done());
+    });
+    await h.settled();
+    expect(h.kinds()).toEqual(["connector.start", "connector.stop"]);
   });
 
   it("offers Cancel after the page is opened again", async () => {
