@@ -212,8 +212,9 @@ connector cannot be configured with either.
   that has no Chat parent, whatever folder or model is granted now, at most 50:
   those that may be at work first, then the last heard of. A row has the folder
   the task writes to, `startedAt`, `seenAt` and `canStop`. `reportedLifecycle`
-  is the end Codex reported of the current turn while nobody looked: the
-  `lifecycle` beside it may still read `running`, and `canStop` is false.
+  is the end Codex reported of the current turn while nobody looked. It stands
+  only beside a `lifecycle` of `running` with no create, continue or resume
+  pending, and `canStop` is then false.
 - **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
   new operation ID for every press. It is the stop described above, with the same
   proofs of the task and the same rules for a lost answer. A stop that is stored
@@ -226,16 +227,24 @@ come last in the order of their IDs.
 
 A stop needs a way to Codex, which `HandoffOwners` gives. It is no permission.
 While a current route names the folder, model and policy of the task and carries
-the interrupt proof, it is the live publication under both rights. Once the route
-expired or was withdrawn it is a selection that can only stop:
+the interrupt proof, it is the live publication under both rights. Where no
+current route gives that, because none names the task or the one that does ran
+out, is refused or carries no interrupt proof, it is a selection that can only
+stop:
 
 - it is of the binding stored with the task, with the Codex file, socket and
-  private folder that a grant of this run was read with;
+  private folder that a grant of this run was read with while its route was live;
+  a late read of an older route replaces nothing;
 - the file is measured again at every use, and the interrupt proof is the one of
   that read, or of the running measurement where composition supplies one;
 - it looks where a turn stands and interrupts it. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
+
+A task stored under other device or inode numbers than the route was read with,
+as after a volume was renumbered, has no way once the route is gone, and
+`canStop` is false: Codex is written to only under the binding the task was
+started with.
 
 It takes no answer, so a turn that completed by itself stays `running` in the
 journal until a current route reads it. Nothing of it is saved. Without a grant
