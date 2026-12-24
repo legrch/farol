@@ -3,7 +3,10 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
-import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
+import {
+  commandAllowed,
+  refusalAnswered,
+} from "../../../src/ui/renderer/command-eligibility";
 import { staleAutomaticSignInCheck } from "./configure";
 import type {
   Destination,
@@ -128,10 +131,24 @@ export function createSignIn(ports: SignInPorts): SignIn {
     );
   }
 
+  // An action of Farol refused because the page was signed out.
+  function refusedSignedOut(): boolean {
+    const { intents } = ports.snapshot();
+    return Object.values(intents).some(
+      (intent) =>
+        intent.state === "refused" &&
+        !intent.cancelled &&
+        intent.code === "CHATGPT_SIGN_IN_REQUIRED" &&
+        !refusalAnswered(intent, intents),
+    );
+  }
+
   function observationEntry(): boolean {
     const state = ports.snapshot();
-    // Finished setup does not keep reading or renewing ChatGPT sign-in.
-    if (setupSettled()) return false;
+    // Finished setup does not keep reading or renewing ChatGPT sign-in. Once
+    // an action was refused for a signed-out page, Home has to know whether
+    // that still is so; nothing is verified.
+    if (setupSettled()) return refusedSignedOut();
     return (
       onEntry() ||
       (automaticRequested &&
@@ -270,7 +287,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
   // an external Send. A signed-out first login keeps its bounded read window.
   function scheduleReads(): void {
     const state = ports.snapshot();
-    if (setupSettled()) return;
+    if (setupSettled() && !refusedSignedOut()) return;
     const saved =
       state.configuration?.status === "ready"
         ? state.configuration.settings.setup.chatgpt.verified !== null ||

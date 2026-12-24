@@ -13,7 +13,7 @@ import type {
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
-import { bootstrap, fixture, task } from "./fixture";
+import { bootstrap, fixture, signInReply, task } from "./fixture";
 import { buildId, readySettings, workspaceId } from "./setup-fixture";
 
 // What Home says to an owner in each state, what it puts first, where each of
@@ -603,4 +603,55 @@ describe("a page signed out after setup", () => {
         expect(step.textContent).toContain("Sign-in completed during setup");
     },
   );
+
+  // A finished setup does not read the page on its own. An action refused
+  // because the page is signed out makes the window look, until it is not.
+  it("is read after a refused app check and leaves Home once signed in", async () => {
+    const settings = readySettings(true);
+    settings.setup.journey = { currentStep: "connect", dismissed: true };
+    const configuration = { status: "ready" as const, settings };
+    const h = await start(settings);
+    let page: "signed_out" | "authenticated" = "signed_out";
+    vi.mocked(h.f.api.configure).mockImplementation(async (command) =>
+      command.kind === "chatgpt.observe-sign-in"
+        ? signInReply(command, page, configuration)
+        : {
+            ok: false,
+            error: "CHATGPT_SIGN_IN_REQUIRED",
+            snapshot: configuration,
+          },
+    );
+    const sent = () =>
+      vi.mocked(h.f.api.configure).mock.calls.map(([command]) => command.kind);
+    await act(async () => h.f.emit("route", { state: "loaded" }));
+    h.c.navigate({ area: "home" });
+    await act(async () =>
+      h.root.render(
+        <Services value={h.c}>
+          <Shell />
+        </Services>,
+      ),
+    );
+    const attention = () =>
+      h.host.querySelector(".home-attention")?.textContent ?? "";
+    expect(sent()).toEqual([]);
+    await act(async () => {
+      await h.c.configure(
+        { kind: "connector.verify-app" },
+        "settings:connector.verify-app:",
+      );
+    });
+    // The check shows the ChatGPT page; the owner comes back to Home.
+    await act(async () => h.c.navigate({ area: "home" }));
+    await vi.waitFor(() =>
+      expect(attention()).toContain("ChatGPT is signed out"),
+    );
+    expect(attention()).toContain("ChatGPT was signed out.");
+    page = "authenticated";
+    await act(async () => h.f.emit("route", { state: "loaded" }));
+    await vi.waitFor(() =>
+      expect(attention()).not.toContain("ChatGPT is signed out"),
+    );
+    expect(sent()).not.toContain("chatgpt.verify");
+  });
 });
