@@ -311,6 +311,28 @@ const scenes: readonly Scene[] = [
     offers: "Test in ChatGPT",
     says: /App added and tested/u,
   },
+  {
+    name: "an app removed in ChatGPT",
+    step: "attachment",
+    owner: "finished",
+    intent: {
+      id: test,
+      state: "refused",
+      code: "CHATGPT_APP_SELECTION_MISSING",
+    },
+    offers: "Read the setup guide",
+    says: /could not select the app chosen in Setup/u,
+    never: /App added and tested/u,
+  },
+  {
+    name: "a test with no answer",
+    step: "attachment",
+    owner: "finished",
+    intent: { id: test, state: "unknown" },
+    repeats: "Test in ChatGPT",
+    offers: "Refresh status",
+    never: /App added and tested/u,
+  },
 ];
 
 function scene(source: WindowSnapshot, entry: Scene): WindowSnapshot {

@@ -325,8 +325,16 @@ export function AddToChatGPT({
             setup.canVerifySeparateEmbeddedApp
           : actions.allowed("connector.verify-app") &&
             setup.canVerifyEmbeddedApp);
+  // A refused or unconfirmed result is never covered by the saved one.
   const showSavedSetup =
-    savedSetup && !checking && !freshTest.busy && !unconfirmedTest;
+    savedSetup &&
+    !checking &&
+    !freshTest.busy &&
+    !unconfirmedTest &&
+    gate.state !== "refused" &&
+    gate.state !== "unknown";
+  // The earlier step that keeps a new owner from the test, or from finishing
+  // after it passed. A test that still has to be prepared says so itself.
   const testAction = (
     <button
       type="button"
