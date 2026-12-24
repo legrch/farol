@@ -195,6 +195,22 @@ retry. Steering preserves the original execution dispatch's event sink, includin
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread and the last turn known
+before the send, or the thread alone when it had none, and reads only
+`thread/read` and `thread/turns/list`. It answers `one` with that turn's ID when
+the exact project/writer/model-bound thread has exactly one newer turn and the
+same page reaches the known, ended turn; with no known turn, when the thread has
+one turn and no more. A known turn also needs the follow-up witness, which covers
+the newest-first order. `one` says there is one such turn, not that the lost send
+made it: a turn started by hand in Codex reads the same.
+
+`none` is proven at no moment, so this client never answers it. A server that
+accepted a start may run it later, after the sending client and its connection
+are gone, and no method read here names a queued request or bounds that delay. A
+thread that shows no newer turn is `unknown`, as is a second newer turn, a
+changed thread, an unreachable known turn or a malformed reply.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
