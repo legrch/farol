@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
-import { settings } from "./fixture";
+import { bootstrap, settings } from "./fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
@@ -251,6 +251,65 @@ describe("what is said without sight", () => {
     expect(tunnel!.getAttribute("aria-invalid")).toBeNull();
     expect(h.host.textContent).not.toContain("Paste the key shown");
     expect(described(named(h.host, "Connecting…"))).toBe("");
+  });
+
+  const stale =
+    "Farol could not read the current status. Refresh it before continuing.";
+  const disconnected = () => {
+    const value = readySettings();
+    value.connectors.secureMcp.runtime = null;
+    return value;
+  };
+  const stopEngine = async (h: Awaited<ReturnType<typeof mount>>) => {
+    vi.mocked(h.f.api.bootstrap).mockResolvedValue({
+      ...bootstrap(),
+      configuration: h.configuration(),
+      engine: "restarting",
+      engineRestarts: 0,
+    });
+    await act(async () => {
+      await h.c.refresh();
+    });
+  };
+  // Every id a description names is on the page.
+  const rendered = (node: Element) =>
+    (node.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .every((id) => document.getElementById(id) !== null);
+
+  it("describes a dimmed Connect by what holds it", async () => {
+    const h = await mount({ step: "connection", value: disconnected() });
+    await h.renderSetup({ ...h.c.getSnapshot(), status: "stale" }, h.c);
+    const connect = named(h.host, "Connect");
+    expect(connect.disabled).toBe(true);
+    expect(described(connect)).toBe(stale);
+    expect(h.host.textContent).toContain(stale);
+  });
+
+  it("describes a dimmed Connect and Continue by the stopped engine", async () => {
+    const h = await mount({
+      step: "connection",
+      value: disconnected(),
+      shell: true,
+    });
+    await stopEngine(h);
+    for (const label of ["Connect", "Continue"]) {
+      const button = named(h.host, label);
+      expect(button.disabled).toBe(true);
+      expect(rendered(button)).toBe(true);
+      expect(described(button)).toBe(
+        "Farol's engine stopped. Starting it again.",
+      );
+    }
+  });
+
+  it("describes a dimmed Continue when no settings were read", async () => {
+    const h = await mount({ step: "signin" });
+    await h.remount({ ...h.c.getSnapshot(), configuration: null }, h.c);
+    const next = named(h.host, "Continue");
+    expect(next.disabled).toBe(true);
+    expect(described(next)).toContain("Settings are unavailable.");
   });
 
   it("announces an update notice once", async () => {

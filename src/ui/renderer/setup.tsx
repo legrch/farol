@@ -325,9 +325,11 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
               aria-describedby={
                 !dimmed
                   ? undefined
-                  : step === "attachment"
-                    ? "setup-test-blocked"
-                    : "setup-gate-cause"
+                  : engineDown(snapshot.engine)
+                    ? "engine-notice"
+                    : step === "attachment"
+                      ? "setup-test-blocked"
+                      : "setup-gate-cause"
               }
               onClick={async () => {
                 const latest = facade.getSnapshot();

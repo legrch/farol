@@ -174,7 +174,7 @@ export function EngineLine({
   }, [news, restarts]);
   if (state !== "restarting" && !news) return null;
   return (
-    <small className="engine-line" role="status">
+    <small className="engine-line" id="engine-notice" role="status">
       {state === "restarting"
         ? "Farol's engine stopped. Starting it again."
         : "The engine runs again. Work under way then has an unknown result."}
@@ -211,7 +211,9 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
   return (
     <div className="notice engine-stopped">
       {/* The sentence alone is the alert, so it is announced once. */}
-      <p role="alert">Farol's engine keeps stopping.</p>
+      <p id="engine-notice" role="alert">
+        Farol's engine keeps stopping.
+      </p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>
       <button
