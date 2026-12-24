@@ -331,17 +331,17 @@ set admits them as file stems; review rejects such a package directory.
 implements every mechanical rule. Blocking rules fail the executable (and
 `task test:core`) everywhere:
 
-| Code                                                                           | Rule                                                                                          |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GO_SHORT_NAME` (changed)                                                      | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                |
-| `GO_GENERIC_NAME` (changed)                                                    | The generic stems are refused with any suffix.                                                |
-| `GO_KERNEL_LAYOUT` (new)                                                       | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                      |
-| `GO_KIT_DEPENDENCY` (new)                                                      | Kit import directions (decision 6).                                                           |
-| `GO_DESKTOP_DEPENDENCY` (new)                                                  | Module desktop adapter import directions (decision 5).                                        |
-| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK`, `GO_TRANSPORT_DEPENDENCY` (extended) | Kits for module infra and transport; no kit in pure layers; no import of a module adapter.    |
-| `GO_EXCEPTION_STALE` (new)                                                     | An exception row that matches no finding or sits in an unmigrated scope.                      |
-| `GO_REPORT_NEW` (new)                                                          | A report finding with no exact baseline row, or a boot-logic amount above its row.            |
-| `GO_BASELINE_STALE` (new)                                                      | A baseline row with no finding, in a migrated scope, or with an amount above the current one. |
+| Code                                                | Rule                                                                                          |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                |
+| `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix.                                                |
+| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                      |
+| `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                           |
+| `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                        |
+| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.     |
+| `GO_EXCEPTION_STALE` (new)                          | An exception row that matches no finding or sits in an unmigrated scope.                      |
+| `GO_REPORT_NEW` (new)                               | A report finding with no exact baseline row, or a boot-logic amount above its row.            |
+| `GO_BASELINE_STALE` (new)                           | A baseline row with no finding, in a migrated scope, or with an amount above the current one. |
 
 These new blocking rules have no finding on `main`; several replace the former
 blanket refusal of any unknown `pkg` path, which was also blocking. Migration

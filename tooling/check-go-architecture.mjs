@@ -278,7 +278,7 @@ const migrationCodes = [
   "GO_ERROR_TEXT",
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
-  // ADR-0002: no folder of transports. The last one only gets empty.
+  // ADR-0002: no folder of transports.
   "GO_TRANSPORT_ROOT",
 ];
 const scopes = [
@@ -1165,7 +1165,7 @@ function classify(directory) {
   const parts = directory.split("/");
   const own = inEngine(directory).split("/");
   if (inEngine(directory) === "cmd/farol") return { kind: "cmd" };
-  // The root transport is the last one; shared code holds no other.
+  // Shared code holds no transport.
   if (
     (parts[0] === "pkg" || inside(directory, kernelRoot)) &&
     parts.includes("transport")
@@ -1174,10 +1174,8 @@ function classify(directory) {
   // Fixed development launcher utility; it has no application-module access.
   if (directory === "cmd/dev") return { kind: "devtool" };
   if (own[0] === "boot") return { kind: "boot" };
-  if (parts[0] === "transport" && parts[1] === "desktop")
-    return { kind: "transport" };
   if (parts[0] === "pkg" && parts.length === 2) {
-    if (framedKits.has(parts[1])) return { kind: "transport", kit: true };
+    if (framedKits.has(parts[1])) return { kind: "framed" };
     // They import only kits, the standard library and the kernel domain. boot and
     // module command adapters (ADR-0003) import them; no other module layer, kit,
     // kernel or generated code does.
@@ -1816,12 +1814,12 @@ function localRule(from, to, target, source) {
       return (to.kind === "module" &&
         ["contracts", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
-        ["kit", "ipc", "generated", "transport"].includes(to.kind)
+        ["kit", "ipc", "generated", "framed"].includes(to.kind)
         ? null
         : "GO_DESKTOP_DEPENDENCY";
     // ADR-0003 command adapter: own contracts/app/domain, kernel domain/app,
     // kits, pkg/ipc, the generated wire and the command kits. Never its own infra,
-    // a desktop or command package, transport/desktop, boot or cmd (the module
+    // a desktop or command package, a framed kit, boot or cmd (the module
     // and kernel-infra refusals above already cover another module, boot, cmd
     // and kernel infrastructure).
     if (from.layer === "command")
@@ -1839,7 +1837,7 @@ function localRule(from, to, target, source) {
         ["contracts", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
         (to.kind === "contract" && to.module === from.module) ||
-        ["kit", "ipc", "generated", "transport"].includes(to.kind)
+        ["kit", "ipc", "generated", "framed"].includes(to.kind)
         ? null
         : "GO_RPC_DEPENDENCY";
     // Infrastructure may use stateless kits but never an inbound adapter.
@@ -1885,18 +1883,11 @@ function localRule(from, to, target, source) {
     return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
   }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
-  if (from.kind === "transport" && from.kit)
-    return ["ipc", "generated", "kit"].includes(to.kind) ||
-      (to.kind === "transport" && to.kit) ||
+  if (from.kind === "framed")
+    return ["ipc", "generated", "kit", "framed"].includes(to.kind) ||
       (to.kind === "kernel" && ["domain", "app"].includes(to.layer))
       ? null
       : "GO_KIT_DEPENDENCY";
-  if (from.kind === "transport")
-    return (["kernel", "ipc", "generated", "kit"].includes(to.kind) ||
-      (to.kind === "transport" && to.kit)) &&
-      !(to.kind === "kernel" && to.layer === "infra")
-      ? null
-      : "GO_TRANSPORT_DEPENDENCY";
   if (from.kind === "cli")
     return to.kind === "kit" || (to.kind === "kernel" && to.layer === "domain")
       ? null
@@ -2119,7 +2110,6 @@ export function checkGoArchitecture(root, options = {}) {
     }
   }
   walk(root);
-  // Each file has its own row, so the folder can lose files and gain none.
   for (const file of held)
     report(
       "GO_TRANSPORT_ROOT",
@@ -2341,8 +2331,7 @@ export function checkGoArchitecture(root, options = {}) {
       )
         add("GO_KIT_DEPENDENCY", file, specifier);
       if (
-        zone.kind === "transport" &&
-        zone.kit &&
+        zone.kind === "framed" &&
         specifier === `${modulePath}/gen/desktop/v1`
       )
         // Without an alias the package goes by the name in its own clause.
@@ -2354,7 +2343,7 @@ export function checkGoArchitecture(root, options = {}) {
           if (!envelopeNames.has(name))
             add("GO_KIT_DEPENDENCY", file, `${specifier}.${name}`);
     }
-    if (zone.kind === "transport" && zone.kit)
+    if (zone.kind === "framed")
       for (const { kind, value } of parsed.tokens)
         if (kind === "string" && moduleWord.test(value))
           add("GO_KIT_NAMES_MODULE", file, value);

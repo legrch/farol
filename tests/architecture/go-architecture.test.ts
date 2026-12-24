@@ -131,7 +131,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/desktop/turn",
       "apps/engine/modules/chat/command/recovery",
       "pkg/limit",
-      "transport/desktop",
+      "pkg/server",
       "pkg/command",
     ])
       denied(edge(from, "pkg/assembly"), "GO_ASSEMBLY_IMPORT");
@@ -150,15 +150,15 @@ describe("the executable root Go architecture boundary", () => {
       "GO_MODULE_TO_BOOT",
     );
     denied(
-      edge("transport/desktop", "apps/engine/boot/container"),
-      "GO_TRANSPORT_DEPENDENCY",
+      edge("pkg/server", "apps/engine/boot/container"),
+      "GO_KIT_DEPENDENCY",
     );
   });
   it("checks a representative K0 root without needing Go installed", () => {
     const result = check({
       "apps/engine/cmd/farol/main.go": source(prefix + "apps/engine/boot"),
-      "apps/engine/boot/main.go": source(prefix + "transport/desktop"),
-      "transport/desktop/server.go": source(prefix + "pkg/ipc"),
+      "apps/engine/boot/main.go": source(prefix + "pkg/server"),
+      "pkg/server/server.go": source(prefix + "pkg/ipc"),
       "apps/engine/modules/task/contracts/task/contract.go": source(
         prefix + "apps/engine/modules/task/app/services/task",
       ),
@@ -243,7 +243,7 @@ describe("the executable root Go architecture boundary", () => {
     // ADR-0002 shared code: flat kits serve infrastructure, adapters and kits.
     ["apps/engine/modules/chat/infra/client", "pkg/limit"],
     ["apps/engine/modules/chat/infra/peer", "pkg/limit"],
-    ["transport/desktop", "pkg/limit"],
+    ["pkg/server", "pkg/limit"],
     ["pkg/limit", "apps/engine/kernel/domain/digest"],
     ["pkg/limit", "apps/engine/kernel/app/port/clock"],
     ["pkg/limit", "pkg/clock"],
@@ -276,7 +276,7 @@ describe("the executable root Go architecture boundary", () => {
     ["apps/engine/modules/chat/desktop/turn", "pkg/limit"],
     ["apps/engine/modules/chat/desktop/turn", "pkg/ipc"],
     ["apps/engine/modules/chat/desktop/turn", "gen/desktop/v1"],
-    ["apps/engine/modules/chat/desktop/turn", "transport/desktop"],
+    ["apps/engine/modules/chat/desktop/turn", "pkg/server"],
     ["apps/engine/boot", "apps/engine/modules/chat/desktop/turn"],
     // ADR-0003 module-owned command adapter: own contracts/app/domain, kernel
     // domain/app, kits, pkg/ipc, the generated wire and the command kits.
@@ -341,7 +341,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/app/services/turn",
-      "transport/desktop",
+      "pkg/server",
       "GO_LAYER_DIRECTION",
     ],
     [
@@ -466,16 +466,12 @@ describe("the executable root Go architecture boundary", () => {
       "GO_KIT_DEPENDENCY",
     ],
     ["pkg/limit", "apps/engine/boot", "GO_KIT_DEPENDENCY"],
-    ["pkg/limit", "transport/desktop", "GO_KIT_DEPENDENCY"],
+    ["pkg/limit", "pkg/server", "GO_KIT_DEPENDENCY"],
     ["pkg/limit", "gen/desktop/v1", "GO_KIT_DEPENDENCY"],
     ["pkg/limit", "apps/engine/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
     ["pkg/ipc", "pkg/limit", "GO_IPC_DEPENDENCY"],
     ["apps/engine/cmd/farol", "pkg/limit", "GO_CMD_NOT_THIN"],
-    [
-      "transport/desktop",
-      "apps/engine/kernel/infra/peer",
-      "GO_TRANSPORT_DEPENDENCY",
-    ],
+    ["pkg/server", "apps/engine/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
     // ADR-0002 module-owned desktop adapter: own contracts/app/domain only.
     [
       "apps/engine/modules/chat/desktop/turn",
@@ -518,12 +514,12 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CONTRACT_LEAK",
     ],
     [
-      "transport/desktop",
+      "pkg/server",
       "apps/engine/modules/chat/desktop/turn",
-      "GO_TRANSPORT_DEPENDENCY",
+      "GO_KIT_DEPENDENCY",
     ],
     // ADR-0003 command adapter: never its own infra, another module, a desktop
-    // or command package, transport/desktop, kernel infrastructure, boot or cmd.
+    // or command package, a framed kit, kernel infrastructure, boot or cmd.
     [
       "apps/engine/modules/chat/command/recovery",
       "apps/engine/modules/chat/infra/client",
@@ -551,7 +547,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/command/recovery",
-      "transport/desktop",
+      "pkg/server",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
@@ -621,9 +617,9 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CROSS_MODULE",
     ],
     [
-      "transport/desktop",
+      "pkg/server",
       "apps/engine/modules/chat/command/recovery",
-      "GO_TRANSPORT_DEPENDENCY",
+      "GO_KIT_DEPENDENCY",
     ],
     [
       "pkg/command",
@@ -725,9 +721,9 @@ describe("the executable root Go architecture boundary", () => {
     ["pkg/ipc", "pkg/command", "GO_IPC_DEPENDENCY"],
     ["gen/desktop/v1", "pkg/command", "GO_GENERATED_DEPENDENCY"],
     ["apps/engine/cmd/farol", "pkg/command", "GO_CMD_NOT_THIN"],
-    ["transport/desktop", "pkg/command", "GO_TRANSPORT_DEPENDENCY"],
+    ["pkg/server", "pkg/command", "GO_KIT_DEPENDENCY"],
     ["pkg/command", "apps/engine/boot", "GO_KIT_DEPENDENCY"],
-    ["pkg/command", "transport/desktop", "GO_KIT_DEPENDENCY"],
+    ["pkg/command", "pkg/server", "GO_KIT_DEPENDENCY"],
     [
       "pkg/command",
       "apps/engine/modules/task/contracts/task",
@@ -766,7 +762,7 @@ describe("the executable root Go architecture boundary", () => {
       "gen/computer/v1",
       "gen/computer/v1/computerv1connect",
       "gen/desktop/v1",
-      "transport/desktop",
+      "pkg/server",
       "pkg/ipc",
     ])
       expect(
@@ -799,7 +795,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/computer/infra/filesystem",
       "apps/engine/modules/computer/desktop/connector",
       "apps/engine/modules/computer/command/launch",
-      "transport/desktop",
+      "pkg/server",
       "pkg/command",
       "pkg/limit",
       "pkg/ipc",
@@ -905,20 +901,21 @@ describe("the executable root Go architecture boundary", () => {
       "GO_DESKTOP_DEPENDENCY",
     ],
     [
-      "transport/desktop",
+      "pkg/server",
       "apps/engine/modules/computer/rpc/workspace",
-      "GO_TRANSPORT_DEPENDENCY",
+      "GO_KIT_DEPENDENCY",
     ],
-    ["transport/desktop", "gen/computer/v1", "GO_TRANSPORT_DEPENDENCY"],
+    ["pkg/server", "gen/computer/v1", "GO_KIT_DEPENDENCY"],
     ["gen/computer/v1", "gen/desktop/v1", "GO_GENERATED_DEPENDENCY"],
     ["gen/computer/v1", "gen/task/v1", "GO_GENERATED_DEPENDENCY"],
     ["gen/desktop/v1", "gen/computer/v1", "GO_GENERATED_DEPENDENCY"],
   ] as const)
     it(`rejects ${from} -> ${to}`, () =>
       denied(edge(from, to), code, `${from}/policy.go`));
-  it("admits no other transport, at the root or in shared code", () => {
+  it("admits no transport, at the root or in shared code", () => {
     for (const directory of [
       "transport/rpc",
+      "transport/desktop",
       "transport/cli",
       "pkg/transport",
       "pkg/rpc",
@@ -972,7 +969,6 @@ describe("the executable root Go architecture boundary", () => {
         "apps/engine/boot/container",
         "apps/engine/modules/chat/desktop/turn",
         "apps/engine/modules/computer/rpc/workspace",
-        "transport/desktop",
       ])
         expect(edge(from, kit).status, `${from} -> ${kit}`).toBe(0);
       for (const to of [
@@ -981,7 +977,6 @@ describe("the executable root Go architecture boundary", () => {
         "apps/engine/modules/chat/desktop/turn",
         "apps/engine/modules/computer/rpc/workspace",
         "gen/computer/v1",
-        "transport/desktop",
         "pkg/command",
         "apps/engine/kernel/infra/peer",
         "apps/engine/boot/container",
@@ -1030,46 +1025,23 @@ describe("the executable root Go architecture boundary", () => {
       }).status,
     ).toBe(0);
   });
-  it("lets the root transport only lose files", () => {
-    const file = "transport/desktop/server.go";
-    const row = {
-      code: "GO_TRANSPORT_ROOT",
-      file,
-      detail: "Inbound adapters live in modules, shared mechanics in kits",
-    };
-    const files = { [file]: "package desktop\n" };
-    const baseline = enforcement({ baseline: [row] });
-    const lasting = check({ ...files, [enforcementFile]: baseline });
-    expect(lasting.status, JSON.stringify(lasting.report)).toBe(0);
-    // A file without its row is new, also beside one that has it.
-    for (const extra of [
-      "transport/desktop/extra.go",
+  it("holds no folder of transports, whatever file is in it", () => {
+    for (const file of [
+      "transport/desktop/server.go",
       "transport/desktop/notes.md",
       "transport/README.md",
       "apps/engine/transport/notes.md",
     ])
       denied(
         check({
-          ...files,
-          [extra]: "package desktop\n",
-          [enforcementFile]: baseline,
+          [file]: "package desktop\n",
+          [enforcementFile]: enforcement({
+            migrated: migrate("GO_TRANSPORT_ROOT", "transport"),
+          }),
         }),
-        "GO_REPORT_NEW",
-        extra,
+        "GO_TRANSPORT_ROOT",
+        file,
       );
-    // A file that left takes its row along, and with the scope migrated the
-    // empty folder stays so.
-    denied(check({ [enforcementFile]: baseline }), "GO_BASELINE_STALE", file);
-    denied(
-      check({
-        ...files,
-        [enforcementFile]: enforcement({
-          migrated: migrate("GO_TRANSPORT_ROOT", "transport"),
-        }),
-      }),
-      "GO_TRANSPORT_ROOT",
-      file,
-    );
   });
   it("admits the names of a generator only in generated contracts", () => {
     const made = "// Code generated by a plugin. DO NOT EDIT.\n" + source();
@@ -1543,14 +1515,14 @@ var timestamp = time.Parse
     "app/services/task",
     "domain/task",
     "infra/peer/computer",
-  ])("rejects an import of a module by the shared transport: %s", (layer) => {
+  ])("rejects an import of a module by a framed kit: %s", (layer) => {
     const result = check({
-      "transport/desktop/server.go": source(
+      "pkg/server/server.go": source(
         prefix + "apps/engine/modules/task/" + layer,
       ),
       ["apps/engine/modules/task/" + layer + "/target.go"]: source(),
     });
-    denied(result, "GO_TRANSPORT_DEPENDENCY");
+    denied(result, "GO_KIT_DEPENDENCY");
   });
 });
 
