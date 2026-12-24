@@ -21,6 +21,7 @@ import {
   REFUSED,
   refusedPackets,
 } from "../../tooling/linux-electron.mjs";
+import { notRunLine } from "../support/electron.mjs";
 import { readWorkflow, taskCommands } from "../../tooling/delivery-policy.mjs";
 
 // An `iptables -nvxL OUTPUT` listing with the given packet count per rule.
@@ -360,6 +361,32 @@ describe("cancelling the Linux Electron lanes", () => {
     expect(await stand.run()).toEqual({ failed: 1, cancelled: true });
     expect(stand.launch).toHaveBeenCalledTimes(1);
     expect(stand.lanes[0].stdin.end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a passing Linux lane still shows", () => {
+  it("names on a kept line what did not run", async () => {
+    const stand = runner();
+    stand.launch.mockImplementationOnce((_command, _args, { stdio }) => {
+      const child = new EventEmitter();
+      child.stdin = Object.assign(new EventEmitter(), { end: vi.fn() });
+      fs.writeSync(
+        stdio[1],
+        `passed: receipt\n${notRunLine([{ name: "row", reason: "WHY" }])}`,
+      );
+      queueMicrotask(() => child.emit("close", 0));
+      return child;
+    });
+    await stand.run();
+    const printed = stand.printed.join("");
+    expect(printed).toContain(
+      'LINUX_ELECTRON_NOT_RUN [{"name":"row","reason":"WHY"}]\n',
+    );
+    expect(printed).not.toContain("passed: receipt");
+  });
+
+  it("writes no line when everything ran", () => {
+    expect(notRunLine([])).toBe("");
   });
 });
 
