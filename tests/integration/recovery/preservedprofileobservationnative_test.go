@@ -264,14 +264,14 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 				}
 			}
 			var diagnostic bytes.Buffer
-			before := role.Descriptors()
+			opened := role.Descriptors()
 			started := time.Now()
 			code := runPreservedProfileObservationDeadline(preservedCommandNativeArgs(profile.Binding(in.Profile)), input, output, &diagnostic, started.Add(700*time.Millisecond))
 			elapsed := time.Since(started)
 			// The command closed every descriptor it opened, its stream
 			// duplicates included, and none it did not open; the originals
 			// stay the test's.
-			role.SameDescriptors(t, before, role.Descriptors())
+			role.SameDescriptors(t, opened, role.Descriptors())
 			if fault == "vanished-output" {
 				if code != 1 || elapsed > 650*time.Millisecond || diagnostic.String() != "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n" {
 					t.Fatal("a vanished observer became a confirmed observation", code, elapsed)
