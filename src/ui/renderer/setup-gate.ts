@@ -145,7 +145,8 @@ function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
   if (last?.state !== "refused" || last.cancelled) return "";
   return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
     ? `${KEY_NOT_SAVED} `
-    : last.code === "CONNECTOR_ALREADY_RUNNING"
+    : last.code === "CONNECTOR_ALREADY_RUNNING" &&
+        last.connectorSetup?.credentials === "refused"
       ? "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac. "
       : "Farol did not take the last key. ";
 }
