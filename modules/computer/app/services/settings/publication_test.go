@@ -1047,3 +1047,31 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 		t.Fatal("served other than what the file holds", w.order())
 	}
 }
+
+// The owner's write which a Stop leaves unpublished is still what they last
+// confirmed: what an earlier refused write was to take away is no longer held,
+// and a publication once none restricts gives this document.
+func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
+	marked := ByOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
+	written, err := access("write")(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, written)
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		held, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return d.With("revision", d.Count("revision")+1).
+			With("computer.workspaces", []any{held.With("excludedPaths", []any{"/a/b"})}), nil
+	}}), Refused, "SETTINGS_WRITE_FAILED")
+	w.save, w.withdraw, w.restricted = nil, errPort, true
+	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
+	if err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+	w.withdraw, w.restricted, w.asked = nil, false, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if !w.served || !document.Same(w.published, w.file) {
+		t.Fatal("what the owner confirmed stays unpublished", w.order())
+	}
+}

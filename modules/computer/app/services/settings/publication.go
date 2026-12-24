@@ -195,9 +195,16 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
+	// unpublished: the file is saved while a Stop restricts.
+	var unpublished bool
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
+		}
+		// The owner's write ends what was held before it, also where a Stop
+		// keeps it unpublished: what is owed then is this document alone.
+		if unpublished && byOwner(ctx) {
+			s.asked = []*document.Object{saved}
 		}
 		// What is held back stays withdrawn over the saved document, and owed,
 		// until the owner writes.
@@ -243,7 +250,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 				if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(before, candidate) {
 					return err
 				}
-				publisher = nil
+				publisher, unpublished = nil, true
 			default:
 				attempted = true
 				if s.deps.Delivery {

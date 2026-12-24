@@ -240,7 +240,7 @@ func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
 // nor the next one serves more than it left.
 func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	t.Parallel()
-	fx, e, _ := changing(t, true)
+	fx, e, client := changing(t, true)
 	address := fx.runs(t)[0]
 	made := e.changed(e.ok("computer.authority.change", fx.another(t), "add"))
 	if made.Status != "unknown" || fx.unfinished(t) == "" {
@@ -262,10 +262,24 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	e.kill(t)
 	gone(t, address)
 	next := fx.start(t)
-	state, served := next.publish("publish-next")
-	if state.Served != "empty" || strings.Contains(string(served), fx.workspace) {
-		t.Fatalf("the next core serves %s: %s", state.Served, served)
+	narrow := func(operation string) {
+		t.Helper()
+		state, served := next.publish(operation)
+		if state.Served != "empty" || strings.Contains(string(served), fx.workspace) {
+			t.Fatalf("%s: the next core serves %s: %s", operation, state.Served, served)
+		}
 	}
+	narrow("publish-next")
+	next.push(client, false)
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
+	if stopped.Status != "done" {
+		t.Fatalf("Disconnect: %s %s", stopped.Status, value(stopped.Code))
+	}
+	if got := next.starts("start", "again"); got != "done" {
+		t.Fatal("a start of the next core:", got)
+	}
+	narrow("publish-started")
 	next.end(t)
 }
 
