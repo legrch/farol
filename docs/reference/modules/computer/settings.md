@@ -251,6 +251,8 @@ Go differs on purpose, in a Task route set aside and in the sentence for an
 unsupported version, `settings-document-differs.json` beside it lists each such
 row with a digest of what Go does there; such a row must still be the recorded
 one once those two differences are undone.
+One recorded refusal no longer holds: a reduction whose withdrawal failed is
+saved, and the test says so where it replays `fault/withdraw/approval`.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that

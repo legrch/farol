@@ -676,6 +676,15 @@ func TestDocumentRows(t *testing.T) {
 				got, answered := d.run(ctx)
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
+				if c.Name == "fault/withdraw/approval" && at == 1 {
+					// The desktop refused a reduction whose withdrawal failed. Go
+					// saves it, so that access can always be taken away, and what
+					// the desktop recorded after its refusal no longer applies.
+					if got != "ok" || step.R != "SETTINGS_WRITE_FAILED" || file == last || strings.Join(d.events, " ") != "withdraw-failed" {
+						t.Fatalf("%s: answered %s after %q, the file %s then %s", where, got, d.events, last, file)
+					}
+					return
+				}
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
 				}
