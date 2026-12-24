@@ -544,17 +544,17 @@ describe("a start that could not write to the disk", () => {
     [
       "ENOSPC",
       "Your disk is full",
-      "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
+      "Farol could not write to your disk because it is full, so it did not start. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
     ],
     [
       "EDQUOT",
       "Your disk is full",
-      "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
+      "Farol could not write to your disk because it is full, so it did not start. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
     ],
     [
       "EROFS",
       "Your disk is read-only",
-      "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.\n\nCode: DESKTOP_DISK_READ_ONLY",
+      "Farol could not write to your disk because it is read-only, so it did not start. Restart your Mac, then open Farol again.\n\nCode: DESKTOP_DISK_READ_ONLY",
     ],
   ])("says what is wrong after %s", async (code, title, message) => {
     expect(await shown(failure(code))).toEqual([title, message]);

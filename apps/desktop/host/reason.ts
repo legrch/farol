@@ -100,7 +100,7 @@ const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
     {
       title: "Your disk is full",
       message:
-        "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.",
+        "Farol could not write to your disk because it is full, so it did not start. Free up some space, then open Farol again.",
     },
   ],
   [
@@ -108,7 +108,7 @@ const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
     {
       title: "Your disk is read-only",
       message:
-        "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.",
+        "Farol could not write to your disk because it is read-only, so it did not start. Restart your Mac, then open Farol again.",
     },
   ],
   [
