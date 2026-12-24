@@ -125,14 +125,18 @@ never stored or restored.
 `Revisions.Head` names the commit a worktree is at, for a handoff that expects
 one. It reads Git metadata through the reader the boundary uses and starts no
 process, so no hook, configuration or environment of the repository takes part.
-It follows `HEAD` through at most five symbolic refs, reads a ref from its own
-file or else from `packed-refs` (at most 8 MiB), takes a worktree's own refs
-from its Git directory and every other from the common one, and accepts SHA-1 and
-SHA-256 names. A ref that is missing or odd, a name with characters outside
-letters, digits, `.`, `_` and `-`, and a reftable repository are unavailable,
-never guessed; the boundary accepts no reftable repository either. A read that a
-change crossed is made once more. The object itself is not read, and nothing
-keeps the folder at the answer.
+It follows at most four symbolic refs, `HEAD` among them, as Git does, reads a
+ref from its own file or else from `packed-refs` (at most 8 MiB), takes a
+worktree's own refs from its Git directory and every other from the common one,
+and accepts SHA-1 and SHA-256 names. A ref that is missing or odd, a name with
+characters outside letters, digits, `.`, `_` and `-`, and a reftable repository
+are unavailable, never guessed; the boundary accepts no reftable repository
+either. A read that a change crossed is made once more; one whose context ended
+is not, and keeps that error. The object itself is not read, and nothing keeps
+the folder at the answer. The length of a name is not checked against the
+repository's object format, which would mean reading its configuration. The
+answer is only shown, or compared with a revision a caller names: a corrupt ref
+equals no name that Git gave, and nothing is opened, run or stored by it.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`

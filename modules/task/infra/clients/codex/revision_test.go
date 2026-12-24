@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/domain/task"
 	"golang.org/x/sys/unix"
@@ -65,6 +66,18 @@ func gitLinked(t *testing.T, project string) string {
 	return side
 }
 
+// gitChain points HEAD at main through that many further symbolic refs.
+func gitChain(t *testing.T, project string, links int) {
+	t.Helper()
+	previous := "refs/heads/main"
+	for n := range links {
+		name := "refs/heads/link" + strconv.Itoa(n)
+		gitRun(t, project, "symbolic-ref", name, previous)
+		previous = name
+	}
+	gitRun(t, project, "symbolic-ref", "HEAD", previous)
+}
+
 func gitRoot(t *testing.T, worktree, project string) task.Root {
 	t.Helper()
 	var s unix.Stat_t
@@ -95,10 +108,8 @@ func TestRevisionsReadWhatGitReads(t *testing.T) {
 			}
 			return project
 		},
-		"a chain of symbolic refs": func(t *testing.T, project string) string {
-			gitRun(t, project, "symbolic-ref", "refs/heads/alias", "refs/heads/main")
-			gitRun(t, project, "symbolic-ref", "refs/heads/other", "refs/heads/alias")
-			gitRun(t, project, "symbolic-ref", "HEAD", "refs/heads/other")
+		"the longest chain of symbolic refs Git takes": func(t *testing.T, project string) string {
+			gitChain(t, project, gitSymbolicRefs-1) // HEAD is one of them.
 			return project
 		},
 		"a nested branch name": func(t *testing.T, project string) string {
@@ -162,14 +173,11 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 		"a name the reader does not follow": func(t *testing.T, project string) {
 			gitRun(t, project, "checkout", "-q", "-b", "plus+sign")
 		},
-		"a chain one too long": func(t *testing.T, project string) {
-			previous := "refs/heads/main"
-			for n := range gitSymbolicRefs {
-				name := "refs/heads/link" + strconv.Itoa(n)
-				gitRun(t, project, "symbolic-ref", name, previous)
-				previous = name
+		"the first chain Git refuses": func(t *testing.T, project string) {
+			gitChain(t, project, gitSymbolicRefs)
+			if got, err := gitAttempt(project, "rev-parse", "--verify", "HEAD"); err == nil {
+				t.Fatal("Git takes this chain", got)
 			}
-			gitRun(t, project, "symbolic-ref", "HEAD", previous)
 		},
 		"a cycle": func(t *testing.T, project string) {
 			gitRun(t, project, "symbolic-ref", "refs/heads/a", "refs/heads/b")
@@ -223,14 +231,17 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 	project := gitRepository(t)
 	moved := gitRoot(t, project, project)
 	moved.Inode += "1"
+	if got, err := (Revisions{}).Head(context.Background(), moved); got != "" || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("another directory", got, err)
+	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, ask := range map[string]struct {
-		ctx  context.Context
-		root task.Root
-	}{"another directory": {context.Background(), moved}, "a cancelled call": {cancelled, gitRoot(t, project, project)}} {
-		if got, err := (Revisions{}).Head(ask.ctx, ask.root); got != "" || !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal(name, got, err)
+	expired, stop := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer stop()
+	for want, ctx := range map[error]context.Context{context.Canceled: cancelled, context.DeadlineExceeded: expired} {
+		got, err := Revisions{}.Head(ctx, gitRoot(t, project, project))
+		if got != "" || !errors.Is(err, task.ErrUnavailable) || !errors.Is(err, want) {
+			t.Fatal("an ended context was not told", got, err)
 		}
 	}
 }

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	gitSymbolicRefs = 5       // as far as Git follows one ref to another
+	gitSymbolicRefs = 4       // HEAD among them: Git reads five refs in all
 	gitPackedBytes  = 8 << 20 // some hundred thousand refs
 )
 
@@ -29,7 +29,13 @@ type Revisions struct{}
 
 // Head names the commit of a worktree in lowercase hexadecimal. A ref that is
 // missing, odd or kept in a reftable is unavailable and never guessed. One that
-// moves under the read is read once more.
+// moves under the read is read once more; a context that ended is not, and its
+// error is kept beside the refusal.
+//
+// The length of a name is not checked against the repository's object format,
+// which would mean reading its configuration. The answer is only shown, or
+// compared with a revision a caller names: a corrupt ref equals no name that Git
+// gave, and nothing is opened, run or stored by it.
 func (Revisions) Head(ctx context.Context, root task.Root) (string, error) {
 	for range 2 {
 		id, err := gitHead(ctx, root)
@@ -38,6 +44,9 @@ func (Revisions) Head(ctx context.Context, root task.Root) (string, error) {
 		}
 		if errors.Is(err, errReftable) {
 			return "", errReftable
+		}
+		if ended := ctx.Err(); ended != nil {
+			return "", fmt.Errorf("%w: %w", task.ErrUnavailable, ended)
 		}
 	}
 	return "", task.ErrUnavailable
