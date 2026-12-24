@@ -55,6 +55,13 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 	if p.denies(parts) {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
+	// The wait holds nothing of the workspace, and the search's own time starts
+	// after it.
+	leave, err := w.searches.enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	root, binding, err := openedRoot(request.Workspace)
 	if err != nil {
 		return nil, err
@@ -251,25 +258,24 @@ func (s *searchScan) file(parent int, name, path string, explicit bool) error {
 		}
 		return nil
 	}
-	return s.lines(path, string(raw))
+	return s.lines(path, raw)
 }
-func (s *searchScan) lines(path, text string) error {
+
+// lines matches text where it was read: a copy of it, or of a whole line, would
+// hold the file twice.
+func (s *searchScan) lines(path string, text []byte) error {
 	// Empty input has no lines, and a final LF does not create a phantom hit.
-	for number := uint64(1); text != ""; number++ {
+	for number := uint64(1); len(text) != 0; number++ {
 		if err := s.checkpoint(); err != nil {
 			return err
 		}
 		if s.stop {
 			break
 		}
-		line, rest, found := strings.Cut(text, "\n")
-		if found {
-			text = rest
-		} else {
-			text = ""
-		}
-		line = strings.TrimSuffix(line, "\r")
-		location := s.expression.FindStringIndex(line)
+		line, rest, _ := bytes.Cut(text, []byte("\n"))
+		text = rest
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		location := s.expression.FindIndex(line)
 		if location == nil {
 			continue
 		}
