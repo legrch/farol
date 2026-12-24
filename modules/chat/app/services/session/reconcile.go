@@ -234,7 +234,8 @@ func (c *Continuity) withdrawUnsent(ctx context.Context) {
 			continue
 		}
 		current, found, err := c.deps.Store.Load(ctx, task.Binding)
-		if err != nil || !found || current.Phase != session.CheckpointRequested {
+		if err != nil || !found || current.Phase != session.CheckpointRequested ||
+			current.Operation.SummaryDispatch != session.NotObserved {
 			continue
 		}
 		asked := current.Operation.Request

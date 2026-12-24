@@ -84,25 +84,25 @@ memory only, so the first turn after a restart repeats the context once.
 finishes the compaction in another.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's execution fence through `ContextFence`, which
-boot serves with [computer's fence owner](../computer/connector.md). A prompt
-leaves only after `possible_send` is stored, and a recorded request is only
-observed. The fence comes down only when the turn is known to be over. A page
-sends into the conversation the reference names and no other, and resets it
-only while it still shows that one. A note of a send is granted only for the
+`ContextPages` and the connector's execution fence through `ContextFence`,
+which boot serves with [computer's fence owner](../computer/connector.md). A
+prompt leaves only after `possible_send` is stored, and a recorded request is
+only observed. The fence comes down only when the turn is known to be over. A
+page sends into the conversation the reference names and no other, and resets
+it only while it still shows that one. A note of a send is granted only for the
 address the attempt was prepared from and the turn it already recorded, and the
 page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, any lost before the submit, a page that cannot be had and a record
-that cannot be written before it leave the summary unsent and the session open; a submit it took stays unknown. Such a session holds no
-compaction, so the admission of that epoch holds nothing either: the next one the
-host asks for, under its new turn, withdraws the two records and is admitted, and
-the task can be closed. A completed turn with no usable
-output is stored blocked first, then its attempt goes, then its fence. Only a
-completed turn stores a code that says so: the desktop's check of a history sees
-no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
-in its place. A source is retired only once the desktop says the stored
-conversation address is cleared.
+that cannot be written before it leave the summary unsent and the session open;
+a submit it took stays unknown. Such a session holds no compaction, so the
+admission of that epoch holds nothing either: the next one the host asks for,
+under its new turn, withdraws the two records and is admitted, and the task can
+be closed. A completed turn with no usable output is stored blocked first, then
+its attempt goes, then its fence. Only a completed turn stores a code that says
+so: the desktop's check of a history sees no turn, and where it refuses with
+such a code `SUMMARY_CHECK_REFUSED` is stored in its place. A source is retired
+only once the desktop says the stored conversation address is cleared.
 
 What a summary may claim is read from the original history the store holds
 (`domain/session/evidence.go`): the receipts, the calls with no result and what
