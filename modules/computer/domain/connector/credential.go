@@ -105,6 +105,14 @@ func BeginCredential(settings Settings) (Delta, error) {
 	return Apply(settings, next, false)
 }
 
+// CredentialFenced reports the fence of a key change and nothing else that is
+// unknown: BeginCredential withdrew the live records, while a pending app check
+// has its own mark and an unknown runtime its record.
+func (s Settings) CredentialFenced() bool {
+	c := s.Connector
+	return s.Connect.OutcomeUnknown && !c.AppPending() && c.Runtime == nil && c.Challenge == nil && c.Attachment == nil
+}
+
 // CompleteCredential settles the exact pending key write: the fence is set, the
 // generation is the one BeginCredential published, and the runtime is not
 // itself unknown. A nil revision does not bind the document revision.

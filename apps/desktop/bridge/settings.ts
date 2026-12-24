@@ -84,6 +84,8 @@ export type OwnerAnswer = Readonly<{
 
 const changeMillis = 16000;
 const waitMillis = 15000;
+// How long a settled read waits for a write under way.
+const settleMillis = 5000;
 // A read the client could not write is asked again after this long.
 const resendMillis = 100;
 const refreshTries = 5;
@@ -213,6 +215,23 @@ export class SettingsDocuments {
     }
   }
 
+  /**
+   * Reads the state behind every change Go has under way, and shows it. False
+   * where there is none to read now.
+   */
+  async settled(): Promise<boolean> {
+    for (let tries = 1; this.stateValue === "running"; tries += 1) {
+      try {
+        return await this.next("0", true);
+      } catch (error) {
+        if (!(error instanceof RequestNotSentError) || tries === refreshTries)
+          break;
+        await pause();
+      }
+    }
+    return false;
+  }
+
   private async effect(
     method: string,
     body: Json,
@@ -335,14 +354,21 @@ export class SettingsDocuments {
     return true;
   }
 
-  // One read of the newest state after a sequence. It answers false once a
-  // retiring core is waited for no longer, and throws on anything else. What a
-  // read that outlived its time brings is still shown.
-  private async next(after: string): Promise<boolean> {
+  // One read of the newest state after a sequence, or of the settled one. It
+  // answers false once a retiring core is waited for no longer and where no
+  // settled state is to be had, and throws on anything else. What a read that
+  // outlived its time brings is still shown.
+  private async next(after: string, settled = false): Promise<boolean> {
     const id = randomUUID();
     const outcome = await this.client.request(
       "computer.settings.document.next",
-      { after, deadlineMillis: String(Date.now() + waitMillis - 1000) },
+      {
+        after,
+        deadlineMillis: String(
+          Date.now() + (settled ? settleMillis : waitMillis - 1000),
+        ),
+        ...(settled ? { settled } : {}),
+      },
       {
         id,
         timeoutMs: waitMillis,
@@ -359,7 +385,11 @@ export class SettingsDocuments {
     );
     if (!this.answers(outcome, id))
       throw new BridgeError("unknown", "settings_document_crossed");
-    if (outcome.code === "settings_document_quiet") return false;
+    if (
+      outcome.code === "settings_document_quiet" ||
+      outcome.code === "settings_document_unsettled"
+    )
+      return false;
     // Every handler of the core was taken: this read did not run.
     if (outcome.code === "handler_backpressure")
       throw new RequestNotSentError();

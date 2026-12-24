@@ -337,7 +337,15 @@ func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
 	o := &publishes{owner: owner{t: t}, saved: chosen(t, digest, `{}`, `{}`)}
 	m := new(Measured)
 	m.Enable(true)
-	d := Document{Owner: o, Claim: Lifetime(), Measured: m}
+	// A connector that runs refuses a publication, and no check: a check that is
+	// taken withdraws nothing.
+	held := 0
+	d := Document{Owner: o, Claim: Lifetime(), Measured: m, Hold: func(context.Context) (func(), string) {
+		if held++; held > 1 {
+			return nil, "CONNECTOR_STOP_REQUIRED"
+		}
+		return func() {}, ""
+	}}
 	body := func(asked Asked) string {
 		raw, err := json.Marshal(wire.SettingsDocumentPublish{Measured: new(string(asked.Input))})
 		if err != nil {
@@ -354,8 +362,12 @@ func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
 		t.Fatalf("another file %+v", answer)
 	}
 	_, answer = call(t, d, "computer.settings.document.publish", "publish-3", body(checked("/bin/codex", digest)))
-	if answer.Status != "done" || answer.State.Unproven != nil || m.Held() == nil || !slices.Equal(o.took, []bool{false, true}) {
-		t.Fatalf("the chosen file %+v %v", answer, o.took)
+	if answer.Status != "done" || answer.State.Unproven != nil || m.Held() == nil || !slices.Equal(o.took, []bool{false, true}) || held != 1 {
+		t.Fatalf("the chosen file %+v %v, held %d", answer, o.took, held)
+	}
+	_, answer = call(t, d, "computer.settings.document.publish", "publish-4", `{}`)
+	if answer.Status != "refused" || answer.Code == nil || *answer.Code != "CONNECTOR_STOP_REQUIRED" || held != 2 {
+		t.Fatalf("a publication beside a connector %+v", answer)
 	}
 }
 

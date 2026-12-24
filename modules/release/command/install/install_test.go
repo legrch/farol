@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,17 @@ type swapSpy struct {
 	deadline time.Time
 	bounded  bool
 	err      error
+	ahead    string
+	aheadEnd time.Time
+	aheadErr error
+	until    time.Time
+}
+
+func (s *swapSpy) writeAhead(staged string, until time.Time) error {
+	s.ahead, s.until = staged, until
+	time.Sleep(10 * time.Millisecond)
+	s.aheadEnd = time.Now()
+	return s.aheadErr
 }
 
 func (s *swapSpy) swap(ctx context.Context, cmd installapp.SwapCommand) (*installapp.SwapResult, error) {
@@ -67,7 +79,7 @@ func flags(evidence string) []string {
 func run(t *testing.T, spy *swapSpy, out *output, args ...string) (int, string) {
 	t.Helper()
 	var diagnostics bytes.Buffer
-	code := New(Dependencies{Swap: spy.swap}).Run(args, untouched{t}, out, &diagnostics)
+	code := New(Dependencies{Swap: spy.swap, WriteAhead: spy.writeAhead}).Run(args, untouched{t}, out, &diagnostics)
 	if out.closes != 0 {
 		t.Fatal("stdout closed")
 	}
@@ -75,7 +87,8 @@ func run(t *testing.T, spy *swapSpy, out *output, args ...string) (int, string) 
 }
 
 func TestNewNamesTheCommand(t *testing.T) {
-	command := New(Dependencies{Swap: (&swapSpy{}).swap})
+	spy := &swapSpy{}
+	command := New(Dependencies{Swap: spy.swap, WriteAhead: spy.writeAhead})
 	if command.Name != "run-install-release-swap" || command.Run == nil {
 		t.Fatalf("command = %q", command.Name)
 	}
@@ -118,7 +131,7 @@ func TestRunRefusesInvalidInput(t *testing.T) {
 			spy := &swapSpy{}
 			out := &output{}
 			code, diagnostics := run(t, spy, out, tc.args...)
-			if code != 2 || out.Len() != 0 || diagnostics != tc.diagnostics || spy.calls != 0 {
+			if code != 2 || out.Len() != 0 || diagnostics != tc.diagnostics || spy.calls != 0 || spy.ahead != "" {
 				t.Fatalf("code=%d stdout=%q diagnostics=%q calls=%d, want 2, nothing and %q", code, out.String(), diagnostics, spy.calls, tc.diagnostics)
 			}
 		})
@@ -144,6 +157,14 @@ func TestRunCompletes(t *testing.T) {
 	if installapp.Timeout != 45*time.Second || !spy.bounded || spy.deadline.Before(start.Add(installapp.Timeout)) || spy.deadline.After(time.Now().Add(installapp.Timeout)) {
 		t.Fatalf("deadline = %v bounded=%t, want start+%v", spy.deadline, spy.bounded, installapp.Timeout)
 	}
+	// Writing the staged tree out can take most of the limit: it comes first.
+	if !strings.HasSuffix(spy.ahead, "/staged.app") || spy.deadline.Add(-installapp.Timeout).Before(spy.aheadEnd) {
+		t.Fatalf("written ahead %q until %v, limit started %v", spy.ahead, spy.aheadEnd, spy.deadline.Add(-installapp.Timeout))
+	}
+	// The write has a limit of its own, far longer than the swap's.
+	if installapp.WriteAheadTimeout != 10*time.Minute || spy.until.Before(start.Add(installapp.WriteAheadTimeout)) || spy.until.After(spy.aheadEnd.Add(installapp.WriteAheadTimeout)) {
+		t.Fatalf("write-ahead limit = %v, want start+%v", spy.until, installapp.WriteAheadTimeout)
+	}
 }
 
 // L245: the success line is best effort; a failed write keeps exit 0.
@@ -166,5 +187,15 @@ func TestRunReportsTheSwapError(t *testing.T) {
 		if code != 1 || out.Len() != 0 || diagnostics != text+"\n" || spy.calls != 1 {
 			t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics)
 		}
+	}
+}
+
+// The tree did not reach the disk, and a later flush may not say so again.
+func TestRunStopsWhenTheStagedTreeCannotBeWritten(t *testing.T) {
+	spy := &swapSpy{aheadErr: errors.New("input/output error")}
+	out := &output{}
+	code, diagnostics := run(t, spy, out, flags("/private/tmp/farol-evidence")...)
+	if code != 1 || spy.calls != 0 || out.Len() != 0 || diagnostics != "INSTALL_SWAP_UNAVAILABLE\n" {
+		t.Fatalf("code=%d calls=%d stdout=%q diagnostics=%q", code, spy.calls, out.String(), diagnostics)
 	}
 }

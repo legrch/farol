@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AgentSpawnRequest } from "../../src/modules/agent/app/port/host";
 import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
@@ -471,6 +471,8 @@ class NativeAgentPeer implements CodexNativeAgentPeer {
 
 class SlowObservationPeer extends NativeAgentPeer {
   slowReads = false;
+  // How long after its own timeout a slow read ends.
+  overrunMs = 2;
   readonly readTimeouts: (number | null)[] = [];
 
   override async request(
@@ -483,7 +485,7 @@ class SlowObservationPeer extends NativeAgentPeer {
       // A bounded read ends just after its own timeout; an unbounded one
       // would hold the wait for seconds, far beyond any scheduling delay.
       await new Promise<void>((resolve) =>
-        setTimeout(resolve, (options?.timeoutMs ?? 3_000) + 2),
+        setTimeout(resolve, (options?.timeoutMs ?? 3_000) + this.overrunMs),
       );
       throw new Error("OBSERVATION_TIMEOUT");
     }
@@ -1149,6 +1151,45 @@ describe("native Codex Agent host", () => {
     expect(
       peer.readTimeouts.every((timeout) => timeout !== null && timeout <= 8),
     ).toBe(true);
+  });
+
+  it("calls a wait whose budget ended a read running, however early the timers", async () => {
+    const peer = new SlowObservationPeer();
+    const host = new CodexNativeAgentHost(
+      peer,
+      {
+        model: "gpt-6-astra",
+        runtimeRoot: "/private/tmp/farol-agent-runtime",
+        spawnTimeoutMs: 1_000,
+        waitTimeoutMs: 100,
+        pollIntervalMs: 1,
+        nonce: () => "proof-a",
+        now: () => 1,
+      },
+      verifiedWorkspaceProbe(),
+    );
+    const spawned = await host.spawn(request);
+    if (spawned.status !== "started") throw new Error("SPAWN_FAILED");
+    peer.slowReads = true;
+    // As the app server client does: the read ends on its own timeout, and
+    // Node can fire that timer a millisecond before Date.now reaches it.
+    peer.overrunMs = 0;
+    vi.useFakeTimers();
+    try {
+      const armed = globalThis.setTimeout;
+      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+        armed(run, ms > 1 ? ms - 1 : ms),
+      );
+      const waited = host.wait(spawned.correlation);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(waited).resolves.toEqual({
+        status: "running",
+        correlation: spawned.correlation,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it("rejoins a completed exact child without spawning another parent", async () => {
