@@ -71,11 +71,11 @@ func (d *disk) mark(w witnessed) error {
 
 // begin makes the first write of a journal that has neither name nor witness, in
 // an order that neither a kill nor a full disk leaves refused: the bytes under
-// their private name, then the witness, and only then the journal's name. A kill
-// before the witness leaves a journal that was never there, and one after it
-// leaves the bytes for finish to name. A failure that is reported here takes the
-// bytes away, so that an unknown first write stays the restrictive orphan it
-// always was.
+// their private name, then the witness, and only then the journal's name. Until
+// the witness may have its name, a failure takes the bytes away and leaves a
+// journal that was never there. From there on the bytes stay, the only good copy
+// of what the witness stands for: after a kill, or a failure that answers
+// unknown, the next opening's finish names them.
 func (d *disk) begin(w witnessed, raw []byte) error {
 	if err := d.check(); err != nil {
 		return err
@@ -87,18 +87,18 @@ func (d *disk) begin(w witnessed, raw []byte) error {
 	if err := d.stage(w.first(), raw); err != nil {
 		return refuse(err)
 	}
-	abandoned := func(failure error) error {
-		if err := unix.Unlinkat(d.dir, w.first(), 0); err != nil && !errors.Is(err, unix.ENOENT) {
-			return &CommitFailure{Unknown: true, cause: errors.Join(failure, err)}
-		}
-		return failure
-	}
 	// A witness that already has its name refuses here.
 	if err := d.mark(w); err != nil {
-		return abandoned(err)
+		if OutcomeUnknown(err) {
+			return err
+		}
+		if removed := unix.Unlinkat(d.dir, w.first(), 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
+			return &CommitFailure{Unknown: true, cause: errors.Join(err, removed)}
+		}
+		return err
 	}
 	if err := publish(d.dir, w.first(), w.name); err != nil {
-		return abandoned(&CommitFailure{Unknown: true, cause: err})
+		return &CommitFailure{Unknown: true, cause: err}
 	}
 	if err := d.syncDirectory(d.dir); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}
@@ -106,10 +106,10 @@ func (d *disk) begin(w witnessed, raw []byte) error {
 	return nil
 }
 
-// finish names the bytes of a first write that was killed between its witness
+// finish names the bytes of a first write that was stopped between its witness
 // and its journal's name. They were synced before the witness was made and are
-// under the name only that write uses. holds says they are a whole journal of
-// this store; whatever else is there is left, and the journal stays missing.
+// under the name only that write uses. holds says they are a whole first journal
+// of this store; whatever else is there is left, and the journal stays missing.
 func (d *disk) finish(w witnessed, maximum int64, holds func([]byte) bool) (err error) {
 	fd, err := unix.Openat(d.dir, w.first(), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {

@@ -187,6 +187,25 @@ func (d *disk) read() (raw []byte, err error) {
 }
 func digest(raw []byte) [32]byte { return sha256.Sum256(raw) }
 
+// unserved refuses where something only a served profile leaves stands without
+// its store: the lock's transition mark, or a journal or its witness. A store
+// made there would overlay a former life with an empty one.
+func (d *disk) unserved() error {
+	if marked, err := d.journalMarked(); err != nil || marked {
+		return refuse(unix.EEXIST, err)
+	}
+	for _, name := range []string{
+		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
+		historyCheckFile.name, historyCheckFile.witness,
+	} {
+		var info unix.Stat_t
+		if err := unix.Fstatat(d.dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+			return refuse(unix.EEXIST, err)
+		}
+	}
+	return nil
+}
+
 // create publishes the first snapshot and never replaces a file. It is written
 // and synced under a private name and only then given the store's, so that no
 // part of a store is ever at that name: a start that was killed, or met a full
@@ -208,6 +227,9 @@ func (d *disk) create(raw []byte) error {
 			return refuse(unix.EEXIST, err)
 		}
 		return nil
+	}
+	if err := d.unserved(); err != nil {
+		return err
 	}
 	if err := unix.Unlinkat(d.dir, firstName, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		return refuse(err)

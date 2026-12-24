@@ -607,6 +607,64 @@ it.each([
   },
 );
 
+it("neither creates over nor writes to a profile whose lock tells of a former life", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.file("/fixture/state/go-core/computer/computer-access.lock", "J");
+  fixture.mkdirs.length = 0;
+  fixture.writes.length = 0;
+  expect(() => openNativeProfileStorage("/fixture/state", "computer")).toThrow(
+    "native_profile_storage_invalid",
+  );
+  expect(fixture.mkdirs).toEqual(["/fixture/state/go-core"]);
+  expect(fixture.writes).toEqual([]);
+});
+
+it("keeps a marker that another provisioner made whole after it was judged cut", () => {
+  const marker = "/fixture/state/go-core/profile.json";
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.node(marker).content = "";
+  // The other one replaces the cut marker once it was judged: the second read,
+  // after the one that asks for a newer build.
+  const read = fixture.fs.readSync;
+  let reads = 0;
+  vi.spyOn(fixture.fs, "readSync").mockImplementation((...args) => {
+    const count = read(...args);
+    if (++reads === 2)
+      fixture.file(
+        marker,
+        JSON.stringify({
+          schema: "farol-native-profile/2",
+          profileId: "other-profile",
+          computerId: "computer",
+        }) + "\n",
+      );
+    return count;
+  });
+  expect(openNativeProfileStorage("/fixture/state", "computer").profileId).toBe(
+    "other-profile",
+  );
+});
+
+it("reads the named profile when its own file went as a leftover", () => {
+  const marker = "/fixture/state/go-core/profile.json";
+  vi.spyOn(fixture.fs, "linkSync").mockImplementationOnce((from) => {
+    fixture.file(
+      marker,
+      JSON.stringify({
+        schema: "farol-native-profile/2",
+        profileId: "other-profile",
+        computerId: "computer",
+      }) + "\n",
+    );
+    fixture.nodes.delete(from);
+    throw Object.assign(new Error("synthetic"), { code: "ENOENT" });
+  });
+  expect(openNativeProfileStorage("/fixture/state", "computer").profileId).toBe(
+    "other-profile",
+  );
+  expect(fixture.closed).toEqual(fixture.opened);
+});
+
 it("asks to create again over what an interrupted first start leaves", () => {
   openNativeProfileStorage("/fixture/state", "computer");
   const computer = "/fixture/state/go-core/computer";

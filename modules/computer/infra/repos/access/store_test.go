@@ -972,3 +972,29 @@ func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A store is never made over what only a served profile leaves without one.
+func TestCreateRefusesOverWhatOnlyAServedProfileLeaves(t *testing.T) {
+	left := map[string]string{lockName: journalMarker}
+	for _, name := range []string{
+		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
+		historyCheckFile.name, historyCheckFile.witness,
+	} {
+		left[name] = "{}"
+	}
+	for name, content := range left {
+		t.Run(name, func(t *testing.T) {
+			root := privateAccessRoot(t)
+			if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := Create(root, testBinding, newClock()); err == nil {
+				s.Close()
+				t.Fatal("created over it")
+			}
+			if _, err := os.Lstat(filepath.Join(root, stateName)); !os.IsNotExist(err) {
+				t.Fatal("a store was made", err)
+			}
+		})
+	}
+}

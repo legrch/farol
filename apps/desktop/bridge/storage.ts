@@ -149,11 +149,12 @@ const MARKER_UNPUBLISHED = /^\.profile-[A-Za-z0-9-]{1,36}\.tmp$/u;
 // served. Every other name, known or not, is a former life: then a missing
 // store stays missing and is refused.
 //
-// A served profile stripped back to exactly this cannot be told from it:
-// nothing beside go-core helps, as releases before the core wrote the settings
-// document and the launch root's lock. Its new store holds nothing. What is
-// served from then on is what the settings document says, and what only the
-// lost files restricted is gone with them.
+// A served profile stripped back to exactly this cannot be told from it, unless
+// its lock holds a transition mark (ownSkeleton): nothing beside go-core helps,
+// as releases before the core wrote the settings document and the launch root's
+// lock. Its new store holds nothing. What is served from then on is what the
+// settings document says, and what only the lost files restricted is gone with
+// them.
 function neverServed(root: string): boolean {
   const only = (directory: string, ...allowed: string[]): boolean =>
     names(directory).every((name) => allowed.includes(name));
@@ -172,7 +173,9 @@ function neverServed(root: string): boolean {
 }
 
 // Everything such a profile holds is this user's own and private. A link, or an
-// entry of another mode or owner, is neither repaired nor written through.
+// entry of another mode or owner, is neither repaired nor written through. The
+// core's lock is empty until a served profile marks its first transition in it:
+// one that holds anything tells of a former life.
 function ownSkeleton(root: string): void {
   const computer = path.join(root, "computer");
   for (const holder of [
@@ -192,7 +195,8 @@ function ownSkeleton(root: string): void {
       if (
         !stat.isFile() ||
         stat.uid !== BigInt(process.getuid!()) ||
-        (stat.mode & 0o777n) !== 0o600n
+        (stat.mode & 0o777n) !== 0o600n ||
+        (name === ACCESS_LOCK && stat.size !== 0n)
       )
         refused();
     }
@@ -200,8 +204,11 @@ function ownSkeleton(root: string): void {
 
 // The marker as it stands: absent, cut short so that it says nothing, as an
 // interrupted first run of an earlier release left it, or written. A written one
-// is for the full check.
-function marked(marker: string): "absent" | "partial" | "written" {
+// is for the full check. A cut one is named, to be told from any other file.
+type Marked =
+  { state: "absent" | "written" } | { state: "partial"; file: string };
+
+function marked(marker: string): Marked {
   let fd: number;
   try {
     fd = fs.openSync(
@@ -209,66 +216,88 @@ function marked(marker: string): "absent" | "partial" | "written" {
       fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
     );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      return { state: "absent" };
     throw error;
   }
   try {
-    if (!fs.fstatSync(fd, { bigint: true }).isFile()) return "written";
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!stat.isFile()) return { state: "written" };
     const bytes = Buffer.alloc(PROFILE_MARKER_MAX + 1);
     const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
-    if (count > PROFILE_MARKER_MAX) return "written";
+    if (count > PROFILE_MARKER_MAX) return { state: "written" };
     try {
       JSON.parse(bytes.subarray(0, count).toString("utf8"));
-      return "written";
+      return { state: "written" };
     } catch {
-      return "partial";
+      return { state: "partial", file: `${stat.dev}:${stat.ino}` };
     }
   } finally {
     fs.closeSync(fd);
   }
 }
 
-// Gives the profile its identity where it has none. The marker is written and
-// synced under a name of its own and then linked to the marker's, which never
-// replaces one: of two provisioners, one names the profile and both read that.
+// A cut marker goes only while it is still the file that was judged and still
+// says nothing: one that another provisioner made whole stays.
+function removeCut(marker: string, judged: string): void {
+  const again = marked(marker);
+  if (again.state === "partial" && again.file === judged)
+    fs.rmSync(marker, { force: true });
+}
+
+// Writes and syncs the marker under a name of its own and then links it to the
+// marker's, which never replaces one.
+function nameProfile(root: string, marker: string, computerId: string): void {
+  const temporary = path.join(root, `.profile-${randomUUID()}.tmp`);
+  const fd = fs.openSync(
+    temporary,
+    fs.constants.O_WRONLY |
+      fs.constants.O_CREAT |
+      fs.constants.O_EXCL |
+      fs.constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    fs.writeFileSync(
+      fd,
+      JSON.stringify({
+        schema: "farol-native-profile/2",
+        profileId: randomUUID(),
+        computerId,
+      }) + "\n",
+    );
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    fs.linkSync(temporary, marker);
+  } catch (error) {
+    // Another provisioner named the profile first: the link finds its marker, or
+    // this run's file is already gone as a leftover of a named profile.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (
+      code !== "EEXIST" &&
+      (code !== "ENOENT" || marked(marker).state !== "written")
+    )
+      throw error;
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
+// Gives the profile its identity where it has none: of two provisioners, one
+// names the profile and both read that.
 function publishMarker(root: string, computerId: string): void {
   const marker = path.join(root, "profile.json");
+  const found = marked(marker);
+  if (found.state === "partial") removeCut(marker, found.file);
+  if (found.state !== "written") nameProfile(root, marker, computerId);
+  // What a killed run left unnamed goes only now that the profile is named, so
+  // that no provisioner loses a file it still needs to name it.
   for (const name of names(root))
     if (MARKER_UNPUBLISHED.test(name))
       fs.rmSync(path.join(root, name), { force: true });
-  const found = marked(marker);
-  if (found === "partial") fs.rmSync(marker, { force: true });
-  if (found !== "written") {
-    const temporary = path.join(root, `.profile-${randomUUID()}.tmp`);
-    const fd = fs.openSync(
-      temporary,
-      fs.constants.O_WRONLY |
-        fs.constants.O_CREAT |
-        fs.constants.O_EXCL |
-        fs.constants.O_NOFOLLOW,
-      0o600,
-    );
-    try {
-      fs.writeFileSync(
-        fd,
-        JSON.stringify({
-          schema: "farol-native-profile/2",
-          profileId: randomUUID(),
-          computerId,
-        }) + "\n",
-      );
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    try {
-      fs.linkSync(temporary, marker);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    } finally {
-      fs.rmSync(temporary, { force: true });
-    }
-  }
   // Also one that was here before, perhaps never synced, is durable before the
   // core is started.
   const fd = fs.openSync(
