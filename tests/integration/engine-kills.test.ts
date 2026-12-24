@@ -108,8 +108,8 @@ type Flow = Readonly<{
   quits?: true;
   /** Whether Farol gives the connection back by itself after it. */
   resumes?: (mac: Machine) => boolean;
-  /** It changes the access: without an answer nothing is served after it. */
-  changes?: true;
+  /** It takes access away: not saved and not answered, nothing is served. */
+  takes?: true;
 }>;
 
 const key = "fixture-runtime-key-0000000000000000";
@@ -132,6 +132,8 @@ const add = (mac: Machine, desk: Desk) => {
   mac.picks = mac.at("two");
   return desk.ask({ kind: "computer.add-workspace", access: "read" });
 };
+const remove = (_: Machine, desk: Desk) =>
+  desk.ask({ kind: "computer.remove-workspace", workspaceId: folder(desk) });
 async function edit(desk: Desk, line = "one"): Promise<Reply> {
   const found = await desk.ask({
     kind: "computer.prepare-workspace-edit",
@@ -210,7 +212,6 @@ const flows: Record<string, Flow> = {
   "folder add": {
     through: ["computer.authority.change"],
     connected: true,
-    changes: true,
     act: add,
     did: (mac, desk) => folders(desk).includes(mac.at("two")),
     again: add,
@@ -219,26 +220,19 @@ const flows: Record<string, Flow> = {
     through: ["computer.authority.change"],
     connected: true,
     stops: "unrefused",
-    changes: true,
-    act: (_, desk) =>
-      desk.ask({
-        kind: "computer.remove-workspace",
-        workspaceId: folder(desk),
-      }),
+    takes: true,
+    act: remove,
     did: (mac, desk) => !folders(desk).includes(mac.at("one")),
-    again: (_, desk) =>
-      desk.ask({
-        kind: "computer.remove-workspace",
-        workspaceId: folder(desk),
-      }),
+    again: remove,
   },
   "key change": {
-    through: ["computer.custody.configure"],
+    through: ["computer.connector.connect"],
     connected: false,
-    stops: "unrefused",
     act: (_, desk) =>
       desk.ask({
-        kind: "connector.configure",
+        kind: "connector.save-and-connect",
+        operationId: randomUUID(),
+        buildId: build.buildId,
         tunnelId: `tunnel_${"b".repeat(32)}`,
         runtimeKey: key.replaceAll("0", "1"),
       }),
@@ -468,8 +462,11 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       expect(mac.clients(), "a client after the Stop").toEqual([]);
       expect(last.connector().runtime, "a saved runtime").toBeNull();
     }
-    if (flow.changes && !reply.ok && said === "unknown")
-      expect(held(last), "a change without an answer").toBe(NOT_SAVED);
+    // What was saved is found in the settings, and nothing is said of it.
+    if (!reply.ok && said === "unknown")
+      expect(held(last), "a change without an answer").toBe(
+        flow.takes && flow.did?.(mac, last) === false ? NOT_SAVED : undefined,
+      );
     // One start is one client, and only what ran comes back.
     if (!flow.connected && !flow.stops)
       expect(mac.runs() - runs, "clients").toBeLessThanOrEqual(2);
@@ -508,7 +505,7 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       expect(mac.sends, "messages after it").toBe(sends + (flow.sends ? 1 : 0));
     }
     if (
-      flow.through.includes("computer.custody.configure") &&
+      flow.through.includes("computer.connector.connect") &&
       last.settings().setup.connect.outcomeUnknown &&
       last.recovery() === null
     ) {
@@ -521,16 +518,6 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       );
       expect(mac.clients(), "a client without its key").toEqual([]);
     } else if (folders(last).length > 0) {
-      if (held(last) === NOT_SAVED) {
-        // Nothing is served until his next change, so nothing connects.
-        expect(refusal(await connects(mac, last)), "Connect").toBe(NOT_SAVED);
-        const name = "Studio";
-        expect(
-          refusal(await last.ask({ kind: "computer.rename", name })),
-          "his next change",
-        ).toBeUndefined();
-        expect(held(last), "after his next change").toBeUndefined();
-      }
       const on = await connects(mac, last);
       expect(refusal(on), "Connect").toBeUndefined();
       await shown(mac, last);
@@ -626,6 +613,52 @@ async function connectedMac(
     mac.remove();
   }
 }
+
+// The removal of a folder has no answer. The next engine looks whether it was
+// saved, and only one that was not is held, until the owner uses what the window
+// offers him.
+it.each([
+  ["saved", "unanswered", null],
+  ["not saved, and kept", "unread", "keep"],
+  ["not saved, and made again", "unread", "again"],
+] as const)(
+  "looks for a removal without an answer: %s",
+  (_name, how, then) =>
+    connectedMac(async (mac, desk) => {
+      desk.link.arm({ method: "computer.authority.change", nth: 1, how });
+      const reply = await remove(mac, desk);
+      expect(mappedOperationOutcome(refusal(reply)), "its answer").toBe(
+        "unknown",
+      );
+      await desk.restarted(1);
+      if (then === null) {
+        expect(folders(desk)).toEqual([]);
+        expect(held(desk), "of a saved one").toBeUndefined();
+        return desk;
+      }
+      expect(folders(desk)).toEqual([mac.at("one")]);
+      expect(desk.cells.desk.configuration.get()!.snapshot()).toMatchObject({
+        accessHeld: NOT_SAVED,
+        accessStays: { allowed: "folder" },
+      });
+      expect(refusal(await connects(mac, desk)), "Connect").toBe(NOT_SAVED);
+      expect(mac.clients(), "a client over it").toEqual([]);
+      const ended =
+        then === "keep"
+          ? await desk.ask({ kind: "computer.keep-settings" })
+          : await remove(mac, desk);
+      expect(refusal(ended), "his way out").toBeUndefined();
+      expect(held(desk), "after it").toBeUndefined();
+      if (then === "again") {
+        expect(folders(desk)).toEqual([]);
+        return desk;
+      }
+      expect(refusal(await connects(mac, desk)), "Connect").toBeUndefined();
+      await back(mac, desk);
+      return desk;
+    }),
+  60_000,
+);
 
 it(
   "comes back three times, and then waits for the owner",

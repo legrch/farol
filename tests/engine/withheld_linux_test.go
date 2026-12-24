@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -31,16 +32,13 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 }
 
 // succeeded has the engine after a killed one serve nothing until the owner
-// writes. withheld is what the desktop tells it.
-func (fx *fixture) succeeded(t *testing.T, withheld *bool, write wire.ComputerAuthorityChange) {
+// writes. left is the change that the desktop names to it.
+func (fx *fixture) succeeded(t *testing.T, left, write wire.ComputerAuthorityChange) {
 	t.Helper()
-	if withheld == nil || !*withheld {
-		t.Fatal("the change is not said to be withheld")
-	}
 	next := fx.start(t)
 	for _, operation := range []string{"publish", "publish-again"} {
 		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
-			next.call("computer.settings.document.publish", wire.SettingsDocumentPublish{Withheld: withheld}, operation))
+			next.call("computer.settings.document.publish", wire.SettingsDocumentPublish{Unanswered: &[]wire.SettingsDocumentChange{*left.Change}}, operation))
 		if answer.Status != "refused" || answer.State.Served != "none" || answer.State.Withheld == nil {
 			t.Fatalf("published after the restart: %s, %+v", answer.Status, answer.State)
 		}
@@ -78,7 +76,10 @@ func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 			}
 			withheld++
 			e.kill(t)
-			fx.succeeded(t, made.State.Withheld, fx.excludes("secrets"))
+			if made.State.Withheld == nil {
+				t.Fatal("the change is not said to be withheld")
+			}
+			fx.succeeded(t, fx.excludes("secrets"), fx.excludes("secrets"))
 		}) && more
 	}
 	if withheld == 0 {
@@ -101,34 +102,32 @@ func TestAFolderRemovedOverALostWriterStaysHeld(t *testing.T) {
 		t.Fatalf("the writer is not lost: %s %s, %+v; %v", widened.Status, value(widened.Code), widened.State, came)
 	}
 	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
-	if removed.Status == "done" {
-		t.Fatalf("a lost writer removed the folder: %+v", removed.State)
+	if removed.Status == "done" || removed.State.Withheld == nil {
+		t.Fatalf("a lost writer removed the folder: %s, %+v", removed.Status, removed.State)
 	}
 	e.kill(t)
-	fx.succeeded(t, removed.State.Withheld, fx.takeAway())
+	fx.succeeded(t, fx.takeAway(), fx.takeAway())
 }
 
-// The engine is killed once the approval is withdrawn and before the settings
-// are written. It says nothing any more: the desktop knows of the change without
-// an answer and tells the next engine.
-func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
+// killedAt has the engine die at one step of a change and answers what the file
+// held before it.
+func killedAt(t *testing.T, fx *fixture, at step, change func(*fixture) wire.ComputerAuthorityChange) string {
+	t.Helper()
 	faults := newDisk(t, fx)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	saved := string(fx.saved(t))
 	reached := make(chan struct{})
-	faults.arm(&saving, failure{name: "SIGKILL", errno: unix.EIO, then: func(thread int) {
+	faults.arm(&at, failure{name: "SIGKILL", errno: unix.EIO, then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGKILL)
 		close(reached)
 	}})
-	e.start("computer.authority.change", fx.takeAway(), "remove")
+	e.start("computer.authority.change", change(fx), "remove")
 	select {
 	case <-reached:
 	case <-time.After(answerBound):
 		came, _ := faults.disarm()
-		t.Fatal("the change came to no save: ", came)
+		t.Fatal("the change did not come to its step: ", came)
 	}
 	faults.disarm()
 	e.ended = true
@@ -138,9 +137,106 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 		t.Fatal("the killed engine was not reaped")
 	}
 	_ = e.input.Close()
-	if string(fx.saved(t)) != saved {
-		t.Fatal("the change was saved")
+	return saved
+}
+
+// The engine is killed once the approval is withdrawn and before the settings
+// are written. It says nothing any more: the desktop knows of the change without
+// an answer and names it to the next engine. The owner makes it again or keeps
+// what is saved.
+func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
+	t.Parallel()
+	for name, write := range map[string]func(*fixture) wire.ComputerAuthorityChange{
+		"made again": (*fixture).takeAway,
+		"kept": func(*fixture) wire.ComputerAuthorityChange {
+			return command("computer.keep-settings", "keep", map[string]any{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			if saved := killedAt(t, fx, saving, (*fixture).takeAway); string(fx.saved(t)) != saved {
+				t.Fatal("the change was saved")
+			}
+			fx.succeeded(t, fx.takeAway(), write(fx))
+		})
 	}
-	unanswered := true
-	fx.succeeded(t, &unanswered, fx.takeAway())
+}
+
+// The settings are written and the engine is killed before it answers. The next
+// one finds the change in them: nothing is withheld and nothing is said.
+func TestAChangeKilledAfterItsSaveIsHeldForNobody(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	if saved := killedAt(t, fx, publication, (*fixture).takeAway); string(fx.saved(t)) == saved {
+		t.Fatal("the change was not saved")
+	}
+	next := fx.start(t)
+	answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish",
+		wire.SettingsDocumentPublish{Unanswered: &[]wire.SettingsDocumentChange{*fx.takeAway().Change}}, "publish"))
+	if answer.Status != "done" || answer.State.Withheld != nil || answer.State.Served == "granted" {
+		t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	// The owner adds the folder again: nothing stands in the way.
+	next.approve(fx.workspace, "read")
+	next.end(t)
+}
+
+// An edit whose answer came too late is of unknown outcome, and holds the next
+// edit until the folder is checked again.
+func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
+	t.Parallel()
+	const patience = time.Second
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	file := fx.write(t, "workspace/status.txt", before)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	check := func(operation string) {
+		t.Helper()
+		e.authority(operation, wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+			Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	}
+	prepares := func(operation string) string {
+		return data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer",
+			e.ok("computer.folder.prepare", wire.FolderPrepareRequest{WorkspaceId: fx.folder}, operation)).Status
+	}
+	// edits asks for one confirmed edit and answers its operation.
+	edits := func(name string, within time.Duration) (string, wire.FolderMutationAnswer) {
+		t.Helper()
+		if got := prepares("prepare-" + name); got != "done" {
+			t.Fatalf("prepare %s: %s", name, got)
+		}
+		shown := data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", e.ok("computer.folder.preview",
+			wire.FolderPreviewRequest{WorkspaceId: fx.folder, Answer: "chosen", Path: &file}, "preview-"+name))
+		if shown.Preview == nil {
+			t.Fatalf("preview %s: %s %s", name, shown.Status, value(shown.Code))
+		}
+		id := shown.Preview.OperationId
+		return id, data[wire.FolderMutationAnswer](t, "FolderMutationAnswer", e.ok("computer.folder.apply",
+			wire.FolderApplyRequest{OperationId: id, OldText: "status", NewText: "state", DeadlineMillis: soon(within)}, "apply-"+name))
+	}
+	check("check")
+	// The record of the edit waits until nobody waits for its answer.
+	faults.arm(&step{"rename", "state/go-core/computer/mutations/*.json", 1}, failure{then: func(int) { time.Sleep(patience + 200*time.Millisecond) }})
+	operation, lost := edits("lost", patience)
+	if came, fired := faults.disarm(); !fired || lost.Status != "unknown" {
+		t.Fatalf("the edit has an answer: %s %s; %v", lost.Status, value(lost.Code), came)
+	}
+	e.ok("computer.folder.observe", wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(answerBound)}, "observe")
+	if told := data[wire.FolderAnswer](t, "FolderAnswer", e.ok("computer.folder.acknowledge",
+		wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(answerBound)}, "acknowledge")); told.Status != "done" {
+		t.Fatalf("acknowledge: %s %s", told.Status, value(told.Code))
+	}
+	if got := prepares("prepare-early"); got != "refused" {
+		t.Fatal("an edit over the lost one:", got)
+	}
+	must(t, os.WriteFile(file, []byte(before), 0600))
+	check("check-again")
+	if _, made := edits("next", answerBound); made.Status != "done" || made.Mutation == nil {
+		t.Fatalf("the edit after the check: %s %s", made.Status, value(made.Code))
+	}
+	content(t, file, "state = draft\n")
+	// What the lost edit left is known, so the engine retires.
+	e.stop(t)
 }
