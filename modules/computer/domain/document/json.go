@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 // ErrSyntax is text that is not one JSON document.
@@ -193,7 +195,7 @@ func appendValue(out []byte, value any, step, indent string) []byte {
 	case uint64:
 		return appendNumber(out, float64(typed))
 	case string:
-		return appendString(out, typed)
+		return codec.QuoteUTF16(out, typed)
 	case []any:
 		return appendMembers(out, '[', ']', len(typed), step, indent, func(out []byte, i int, inner string) []byte {
 			return appendValue(out, typed[i], step, inner)
@@ -203,7 +205,7 @@ func appendValue(out []byte, value any, step, indent string) []byte {
 			return append(out, "null"...)
 		}
 		return appendMembers(out, '{', '}', len(typed.keys), step, indent, func(out []byte, i int, inner string) []byte {
-			out = appendString(out, typed.keys[i])
+			out = codec.QuoteUTF16(out, typed.keys[i])
 			out = append(out, ':')
 			if step != "" {
 				out = append(out, ' ')
@@ -247,50 +249,6 @@ func appendNumber(out []byte, number float64) []byte {
 	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(number, 'e', -1, 64), "e")
 	out = append(append(out, mantissa...), 'e', exponent[0])
 	return append(out, strings.TrimLeft(exponent[1:], "0")...)
-}
-
-// surrogate reads an unpaired UTF-16 half, which a string holds as the three
-// bytes UTF-8 would give it.
-func surrogate(text string) (rune, bool) {
-	if len(text) < 3 || text[0] != 0xED || text[1] < 0xA0 || text[1] > 0xBF || text[2]&0xC0 != 0x80 {
-		return 0, false
-	}
-	return 0xD000 | rune(text[1]&0x3F)<<6 | rune(text[2]&0x3F), true
-}
-
-func appendString(out []byte, text string) []byte {
-	const digits = "0123456789abcdef"
-	escape := func(out []byte, r rune) []byte {
-		return append(out, '\\', 'u', digits[r>>12&15], digits[r>>8&15], digits[r>>4&15], digits[r&15])
-	}
-	out = append(out, '"')
-	for i := 0; i < len(text); {
-		switch c := text[i]; {
-		case c == '"' || c == '\\':
-			out = append(out, '\\', c)
-		case c == '\b':
-			out = append(out, '\\', 'b')
-		case c == '\t':
-			out = append(out, '\\', 't')
-		case c == '\n':
-			out = append(out, '\\', 'n')
-		case c == '\f':
-			out = append(out, '\\', 'f')
-		case c == '\r':
-			out = append(out, '\\', 'r')
-		case c < 0x20:
-			out = escape(out, rune(c))
-		default:
-			if half, ok := surrogate(text[i:]); ok {
-				out = escape(out, half)
-				i += 3
-				continue
-			}
-			out = append(out, c)
-		}
-		i++
-	}
-	return append(out, '"')
 }
 
 // Decode reads one JSON value as JSON.parse does: a repeated key keeps its

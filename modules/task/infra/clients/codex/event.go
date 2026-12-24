@@ -200,25 +200,31 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 }
 
 // Caller holds eventMu. This transient value-only check does not replace or
-// retarget the original execution-event stream when Message acknowledges.
+// reassign the original execution route, and retains no more than the last
+// ended reference. Only a running control refuses a malformed report.
 func (c *Client) steerNotification(m map[string]json.RawMessage) error {
-	witness := c.steer.Load()
-	if witness == nil || !equals(m, "method", "turn/completed") {
+	if !equals(m, "method", "turn/completed") {
 		return nil
 	}
+	witness := c.steer.Load()
 	params, ok := object(m, "params")
 	if !ok {
-		return protocolError()
-	}
-	if !equals(params, "threadId", witness.ref.ThreadID) {
+		if witness != nil {
+			return protocolError()
+		}
 		return nil
 	}
+	threadID, _ := str(params, "threadId")
 	turn, ok := object(params, "turn")
 	id, haveID := str(turn, "id")
 	if !ok || !haveID || !providerID(id) {
-		return protocolError()
+		if witness != nil && threadID == witness.ref.ThreadID {
+			return protocolError()
+		}
+		return nil
 	}
-	if id == witness.ref.TurnID {
+	c.ended = task.Reference{ThreadID: threadID, TurnID: id}
+	if witness != nil && witness.ref == c.ended {
 		witness.closed.Store(true)
 	}
 	return nil

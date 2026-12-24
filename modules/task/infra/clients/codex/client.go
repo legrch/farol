@@ -19,6 +19,7 @@ type Client struct {
 	eventMu         sync.Mutex
 	events          *eventRoute
 	steer           atomic.Pointer[steerWitness] // transient exact-target completion fence
+	ended           task.Reference               // last turn reported completed, under eventMu
 	selection       Selection
 	followup        FollowupQualification
 	interrupt       InterruptQualification
@@ -175,8 +176,10 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	return task.Capabilities{Create: true, Continue: c.followup.valid(c.selection), Message: true, Cancel: c.interrupt.valid(c.selection)}, nil
 }
 
+// refused names no lifecycle: nothing ran, and the journal settles a rejected
+// receipt only without one.
 func refused(code string) task.Receipt {
-	return task.Receipt{State: task.Rejected, Code: code, Lifecycle: task.Refused}
+	return task.Receipt{State: task.Rejected, Code: code}
 }
 func unknown(ref task.Reference) task.Receipt {
 	return task.Receipt{State: task.Uncertain, Code: "CODEX_TASK_OUTCOME_UNKNOWN", Reference: ref, Lifecycle: task.Unknown}

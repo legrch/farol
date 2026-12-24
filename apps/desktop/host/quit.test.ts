@@ -493,6 +493,7 @@ describe("quit assembly", () => {
     const turns = createRouteTurns({
       connect: () => go.link,
       closeUnderWay: () => null,
+      leftSummary: () => false,
       desktop: {
         stop: async () => "cancelled",
         tasksChanged: () => undefined,

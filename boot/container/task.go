@@ -218,7 +218,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal 
 // turn is trusted Root selection, never a renderer or wire body.
 func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
 	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ProfileClient(client)}, controlct.Parent(turn.Parent))
+		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: delegation.ChatCodex(codexclient.ProfileClient(client))}, controlct.Parent(turn.Parent))
 	})
 }
 

@@ -190,6 +190,33 @@ readiness run, its cleanup-failure run and the IPC-order run) under
 `xvfb-run`, with the same assertions, through `tooling/linux-electron.mjs`. The
 lanes still run on the Mac; the required checks have not moved.
 
+After them it runs journeys that no hosted Mac job runs. None needs the built
+application or its Go core:
+
+| Lane                    | What it drives                                                        |
+| ----------------------- | --------------------------------------------------------------------- |
+| `shell-rail`            | the shipping renderer over a synthetic preload, with native bounds    |
+| `chatgpt-public-source` | the production page scripts over synthetic ChatGPT documents          |
+| `chatgpt-clipboard`     | the production clipboard permission handlers                          |
+| `chatgpt-update-idle`   | the update idle probe, the composer scripts and the update-time close |
+
+Three rows of `chatgpt-clipboard` do not run on Linux. They are reported as
+`not-run`, and the log names each with its reason on a `LINUX_ELECTRON_NOT_RUN`
+line, which a passing lane keeps. A permission query and a delayed write need a document that has lost
+focus, which a hidden window cannot without a window manager. A Copy click in a
+frame of a foreign origin does not arrive under offscreen rendering; the same
+frame's permission query still has to be denied there.
+
+Where macOS pins the extracted `Electron.app` tree, Linux relies on the archive
+digest that `setup-ci` checks. The application's activation policy, hiding and
+Dock are asserted on macOS only; on every platform the windows must stay hidden
+and unfocused. A lane that uses Playwright passes `chromiumSandbox: true`,
+without which Playwright starts Electron on Linux with `--no-sandbox`.
+
+The journeys that start the built application are not lanes. `tooling/build.mjs`
+and `tooling/go-backend-build.mjs` compile the Go core and its native resources
+for macOS only, so a Linux runner has no `_output/build/app` with a core.
+
 - **Binary.** `setup-ci` with `electron: "true"` downloads the Linux x64 archive
   of the Electron version in `package-lock.json` and checks it against the
   SHA-256 committed in the action before unpacking it. The delivery policy
@@ -227,8 +254,6 @@ lanes still run on the Mac; the required checks have not moved.
 Differences that come from the platform are named beside the code: the Dock
 exists only on macOS, and Linux Electron would download a spelling dictionary,
 which the fixtures point at a closed loopback port.
-`tests/e2e/chatgpt-update-idle.e2e.mjs` is not part of the lanes; it has not been
-shown to be stable.
 
 ## Linux Go adapters
 

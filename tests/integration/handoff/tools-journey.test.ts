@@ -26,7 +26,7 @@ beforeAll(async () => {
   built = fs.mkdtempSync(path.join(os.tmpdir(), "farol-handoff-journey-"));
   bundle = path.join(built, "computer-mcp.cjs");
   await build({
-    entryPoints: [path.resolve("apps/desktop/computer-mcp/main.ts")],
+    entryPoints: [path.resolve("apps/desktop/mcp/main.ts")],
     outfile: bundle,
     bundle: true,
     platform: "node",

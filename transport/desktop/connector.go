@@ -39,8 +39,9 @@ var connectorProcessSlice = []string{"computer.process.start", "computer.process
 // to settle a lost answer by reading instead of repeating the effect.
 var connectorHandoffReads = []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 
-// connectorMethods is the closed list of what an attached adapter can be offered.
-// Each name maps to the methods that must be served beside it.
+// connectorMethods is the closed list of the shared methods (ConnectorConfig.Methods).
+// Each name maps to the methods that must be served beside it. Sessions may add
+// a connection's own member methods, which this list does not check.
 var connectorMethods = map[string][]string{
 	"computer.workspace.search": nil, "computer.workspace.read": nil, "computer.workspace.list": nil,
 	"computer.workspace.catalogue": nil, "computer.workspace.bootstrap": nil,

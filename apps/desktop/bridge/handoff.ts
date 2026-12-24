@@ -211,6 +211,7 @@ export class HandoffBridge {
   }
 
   // The status, with the text of its current turn where the caller asked for it.
+  // A text that cannot be read is named beside the status, which still holds.
   async status(
     input: TaskHandoffStatusRequest & { includeResult?: boolean },
     call: ComputerCall,
@@ -222,16 +223,27 @@ export class HandoffBridge {
     );
     const dispatchId = (status.data as TaskHandoffStatus | undefined)?.row
       .dispatchId;
-    if (!input.includeResult || status.status !== "ok" || !dispatchId)
-      return status;
+    if (!input.includeResult || status.status !== "ok") return status;
+    const also = (text: object): HandoffResult => ({
+      ...status,
+      data: { ...status.data, ...text },
+    });
+    if (!dispatchId)
+      return also({
+        resultUnavailable: { status: "refused", code: "TASK_STATE_REFUSED" },
+      });
     const result = await this.read(
       "task.handoff.result",
       { taskId: input.taskId, dispatchId },
       { ...call, requestId: randomUUID() },
     );
-    return result.status === "ok"
-      ? { ...status, data: { ...status.data, result: result.data } }
-      : { ...result, requestId: call.requestId };
+    return also(
+      result.status === "ok"
+        ? { result: result.data }
+        : {
+            resultUnavailable: { status: result.status, code: result.code },
+          },
+    );
   }
 
   private async request(
@@ -295,7 +307,11 @@ export class HandoffBridge {
         ...(operationId === undefined ? {} : { operationId }),
       });
     } catch (error) {
-      return error instanceof BridgeError && safeCode(error.code)
+      // The connector refuses a repeat of a request it still waits for: that
+      // one may be running, so the repeat is no refusal of the operation.
+      return error instanceof BridgeError &&
+        safeCode(error.code) &&
+        !(effect && error.code === "duplicate_operation_id")
         ? answer(error.state, error.code)
         : answer("unknown", unproven);
     }
@@ -329,6 +345,12 @@ export class HandoffBridge {
     } else if (receipt && status !== "ok") return answer("unknown", unproven);
     if (crossed(method, body, operationId, data, status))
       return answer("unknown", unproven);
-    return answer(status, code, structuredClone(out.data as object));
+    // A receipt can carry the worker's whole text. Only a status read gives
+    // that text out, where it was asked for.
+    const shown = structuredClone(out.data) as {
+      receipt?: { result?: string };
+    };
+    delete shown.receipt?.result;
+    return answer(status, code, shown);
   }
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 const name = "control-plane-api-key"
@@ -44,7 +45,7 @@ func Open(root string) (*File, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root), commit: func() error { return nil }, synced: syncDirectory, looked: func() {}}, nil
+	return &File{root: filepath.Clean(root), commit: func() error { return nil }, synced: durable.Directory, looked: func() {}}, nil
 }
 
 func (f *File) path() string { return filepath.Join(f.root, name) }
@@ -172,11 +173,7 @@ func (f *File) Reference() (string, error) {
 func (f *File) Store(value connector.Secret) (err error) {
 	renaming := false
 	var temporary string
-	var file *os.File
 	defer func() {
-		if file != nil {
-			_ = file.Close()
-		}
 		if temporary != "" {
 			_ = os.Remove(temporary)
 		}
@@ -199,18 +196,11 @@ func (f *File) Store(value connector.Secret) (err error) {
 	}
 	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
 	temporary = filepath.Join(f.root, fmt.Sprintf(".%s.%x-%x-%x-%x-%x.tmp", name, id[:4], id[4:6], id[6:8], id[8:10], id[10:]))
-	file, err = os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err = file.WriteString(value.Reveal()); err != nil {
-		return err
-	}
-	if err = file.Sync(); err != nil {
-		return err
-	}
-	err, file = file.Close(), nil
-	if err != nil {
+	if err = durable.Write(file, []byte(value.Reveal()), file.Sync); err != nil {
 		return err
 	}
 	if err = f.commit(); err != nil {
@@ -226,16 +216,4 @@ func (f *File) Store(value connector.Secret) (err error) {
 		return err
 	}
 	return f.synced(f.root)
-}
-
-func syncDirectory(root string) error {
-	directory, err := os.OpenFile(root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return err
-	}
-	err = directory.Sync()
-	if closed := directory.Close(); err == nil {
-		err = closed
-	}
-	return err
 }

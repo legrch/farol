@@ -182,6 +182,10 @@ that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as
 observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
+The client accepts completed, failed and interrupted parents, while
+`app/services/profile` `Selector.Continue` currently selects only a completed
+task with a closed admission, so neither a failed turn nor a stopped one is
+followed up through it.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
 
@@ -197,7 +201,8 @@ active-turn precondition prevents substituting a completed or replacement turn.
 The membership reread shares the original deadline/epoch and is a point-in-time
 witness; the vendor supplies no remote project/writer/model membership CAS.
 An exact completion notice during qualification/write-lock/owner-hook waiting
-also prevents the write. No thread, turn, reconnect or replacement is started.
+also prevents the write, and so does one for the last turn reported ended while
+nothing controlled it. No thread, turn, reconnect or replacement is started.
 
 Only an ACK naming the same exact turn publishes the existing reference once.
 Missing, crossed or malformed ACKs, failed persistence callbacks and post-effect
@@ -217,20 +222,22 @@ refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection.Interrupts` reports it. It is absent by default: no host
 inspection emits it and a publication has no field for it, so production
 composition cannot enable stop. Granting or withdrawing it changes the sealed
-snapshot like any other change of the publication. With it, Cancel takes the steps of Message: the same intent and
-admission checks (an empty message; a complete or absent parent), one unique
-active turn between two thread membership reads, the dispatch hook, and the
-refusal of a turn whose completion was already reported. It then sends one
-`turn/interrupt` with `threadId` and `turnId`; the vendor's matching reply is the
-acknowledgement, and the client reads nothing from its body. A known receipt is
-`running` with `cancelRequested`: the stop was requested and acknowledged, and
-only a later observation says how the turn ended, which may be `completed`. A
-refusal before the write is a known no-effect receipt. A lost reply, an RPC
-error, a failed persistence callback or a post-reply grant/account change is
-unknown and fences all later mutations, and so does a refusal at the write
-boundary. A client already fenced by an earlier uncertain mutation sends no
-interrupt. Through `DispatchObserved` the stopped turn keeps its original event
-sink.
+snapshot like any other change of the publication. Even over a granted
+selection, a Chat turn's task never advertises stop, because its lifetime's
+write hook refuses the interrupt. With a witness, Cancel takes the steps of
+Message: the same intent and admission checks (an empty message; a complete or
+absent parent), one unique active turn between two thread membership reads, the
+dispatch hook, and the refusal of the turn whose completion was reported last.
+It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
+matching reply is the acknowledgement, and the client reads nothing from its
+body. A known receipt is `running` with `cancelRequested`: the stop was
+requested and acknowledged, and only a later observation says how the turn
+ended, which may be `completed`. A refusal before the write is a known no-effect
+receipt. A lost reply, an RPC error, a failed persistence callback or a
+post-reply grant/account change is unknown and fences all later mutations, and
+so does a refusal at the write boundary. A client already fenced by an earlier
+uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
+turn keeps its original event sink.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
