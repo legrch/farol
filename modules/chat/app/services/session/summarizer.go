@@ -261,37 +261,22 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		OperationID: operation, Binding: binding, Source: original.Source,
 		SourceBoundary: original.SourceBoundary, Phase: session.Prepared, ConversationURL: text(prepared),
 	}
-	// withdraw takes back a request of which nothing left.
-	withdraw := func(receipt session.SummaryReceipt) (session.SummaryReceipt, error) {
-		if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
-			return blocked(summaryStoreFailed)
-		}
-		// A page that cannot be disposed of stays with the desktop that holds
-		// it: that refuses nothing.
-		_ = s.released(ctx, key)
-		release := s.lock()
-		delete(s.dispatched, key)
-		release()
-		return receipt, nil
+	withdraw := func(code string) (session.SummaryReceipt, error) {
+		return s.withdrawn(ctx, binding, operation, code)
 	}
 	// A write that was not proven may have left the record.
 	if s.deps.Traces.PutAttempt(record, attempt) != nil {
-		receipt, _ := unsent(summaryStoreFailed)
-		return withdraw(receipt)
+		return withdraw(summaryStoreFailed)
 	}
 	// The raise keeps the caller's context too: it may wait for another raise.
 	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {
 		// A raise whose reply was lost may stand.
-		s.lower(ctx, operation)
-		receipt, _ := unsent(summaryFenceAbsent)
-		return withdraw(receipt)
+		return withdraw(summaryFenceAbsent)
 	}
 	// A retained page is a live surface: a prompt never goes into another
 	// conversation than the one the attempt was prepared from.
 	if view, found = s.shown(ctx, held.ref); !found || shownURL(view) != prepared {
-		s.lower(ctx, operation)
-		receipt, _ := unsent(summarySourceMoved)
-		return withdraw(receipt)
+		return withdraw(summarySourceMoved)
 	}
 
 	release = s.lock()
@@ -319,9 +304,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		// after one, the turn may run elsewhere than recorded: a completion
 		// proves nothing here.
 		if attempt.Phase == session.Prepared {
-			s.lower(ctx, operation)
-			receipt, _ := unsent(summarySourceMoved)
-			return withdraw(receipt)
+			return withdraw(summarySourceMoved)
 		}
 		if answer.State == client.PageCompleted {
 			answer.State = client.PageUnknown
@@ -331,23 +314,19 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		// A submit the desktop never took typed nothing. Anything else may
 		// still be running on the page: the fence stays up.
 		if errors.Is(err, client.ErrAskUntaken) && attempt.Phase == session.Prepared {
-			s.lower(ctx, operation)
-			receipt, _ := unsent(summaryNotSubmitted)
-			return withdraw(receipt)
+			return withdraw(summaryNotSubmitted)
 		}
 		return unsettled(unresolved)
 	}
 	switch answer.State {
 	case client.PageNotSubmitted, client.PageSignedOut:
-		s.lower(ctx, operation)
 		code := summarySignIn
 		if answer.State == client.PageNotSubmitted {
 			if code = answer.Code; code == "" {
 				code = summaryNotSubmitted
 			}
 		}
-		receipt, _ := unsent(code)
-		return withdraw(receipt)
+		return withdraw(code)
 	case client.PageCompleted:
 		return s.settle(ctx, key, original, answer)
 	}
@@ -366,6 +345,23 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		return unsettled(summaryUsageLimited)
 	}
 	return unsettled(unresolved)
+}
+
+// withdrawn clears all that an ask of which nothing left still holds: its
+// fence, the page made for it, its mark and its attempt.
+func (s *SummaryTurns) withdrawn(ctx context.Context, binding session.Binding, operation, code string) (session.SummaryReceipt, error) {
+	key := keyOf(binding, operation)
+	s.lower(ctx, operation)
+	// A page that cannot be disposed of stays with the desktop that holds it:
+	// that refuses nothing.
+	_ = s.released(ctx, key)
+	release := s.lock()
+	delete(s.dispatched, key)
+	release()
+	if s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), binding, operation) != nil {
+		return blocked(summaryStoreFailed)
+	}
+	return unsent(code)
 }
 
 // Observe says what became of a summary request. It never submits.
@@ -408,14 +404,8 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		}
 		// The attempt is durable before anything can be typed: with none, and
 		// no turn held here, nothing left.
-		if !recorded && !pending {
-			return unsent(summaryNotSubmitted)
-		}
-		if recorded && attempt.Phase == session.Prepared {
-			if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
-				return blocked(summaryStoreFailed)
-			}
-			return unsent(summaryNotSubmitted)
+		if (!recorded && !pending) || (recorded && attempt.Phase == session.Prepared) {
+			return s.withdrawn(ctx, binding, operation, summaryNotSubmitted)
 		}
 		switch refusal, err := s.deps.Pages.Check(ctx, original); {
 		case err != nil:

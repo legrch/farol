@@ -610,6 +610,28 @@ func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
 	}
 }
 
+// Observing a request of which nothing left clears all that its ask holds, so a
+// later ask sends it.
+func TestObservingAnUnsentAskLeavesNothingHeld(t *testing.T) {
+	for name, recorded := range map[string]bool{"an attempt still prepared": true, "no attempt": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.s.dispatched[keyOf(binding, "operation-1")] = true
+			w.fence.raised["operation-1"] = true
+			if recorded {
+				w.traces.attempts["operation-1"] = session.Attempt{
+					OperationID: "operation-1", Binding: binding, Source: session.RetainedAgent,
+					SourceBoundary: "boundary-1", Phase: session.Prepared,
+				}
+			}
+			w.want(w.observe(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, false)
+			if got := w.request(); got.Outcome != session.ReceiptCompleted || w.pages.sends != 1 {
+				t.Fatal(got, w.pages.sends)
+			}
+		})
+	}
+}
+
 // A note that differs from what was granted leaves the summary unknown: the
 // send it was granted for may run, and nothing of the other turn is stored.
 func TestASendNoteThatContradictsTheGrantedOne(t *testing.T) {
