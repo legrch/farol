@@ -223,6 +223,31 @@ describe("a settled installer record", () => {
     }
   });
 
+  // The reader takes 4096 bytes. "completed" is two bytes longer than
+  // "pending", so a record that fits as written can stop fitting when settled.
+  it.each([
+    [4096, 1],
+    [4097, 0],
+  ])("of %d bytes is written %d times", async (size, writes) => {
+    const bytes = (value: unknown) =>
+      Buffer.byteLength(`${JSON.stringify(value)}\n`);
+    const long = `${profile}${"x".repeat(
+      size - bytes(pending({ phase: "completed" })),
+    )}`;
+    const record = pending({ profile: long });
+    const write = vi.fn(async () => undefined);
+    await completeInstallerPlacement({
+      record,
+      profile: long,
+      build: running,
+      read: async () => record,
+      hold: async () => async () => undefined,
+      installedDigest: async () => release.artifactSha256,
+      write,
+    });
+    expect(write).toHaveBeenCalledTimes(writes);
+  });
+
   // The production branch of startup itself: the real lock, the real tree
   // digest and the real record writer, in a home and a slot of the test's own.
   async function installation() {

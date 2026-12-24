@@ -10,6 +10,7 @@ import {
 import { treeDigest } from "../../../src/pkg/artifact-tree-digest/digest";
 import {
   ADOPTED_BASELINE_FILE,
+  INSTALLER_RECORD_BYTES,
   SHARED_SLOT,
   adoptedRecordFor,
   completeInstallerPlacement,
@@ -313,7 +314,7 @@ export function createStartup(ports: StartupPorts) {
           file,
           true,
           undefined,
-          4096,
+          INSTALLER_RECORD_BYTES,
         );
       // A double without the installer's lock proves nothing about it.
       const hold =

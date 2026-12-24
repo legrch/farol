@@ -203,6 +203,8 @@ export function adoptedRecordFor(input: {
 // The native installer durably closes placement before the shell launches the
 // app. Its verified manifest can anchor that first startup when GitHub is
 // unavailable; the ordinary captured baseline is still published afterwards.
+export const INSTALLER_RECORD_BYTES = 4096;
+
 const InstallerRecord = z.strictObject({
   schema: z.literal("farol.bootstrap-install/2"),
   id: z.string().regex(/^[0-9a-f]{32}$/u),
@@ -317,8 +319,13 @@ export async function completeInstallerPlacement(
   try {
     // Read again: the installer may have written before it let go.
     const record = unfinished(await input.read());
-    if (record && (await input.installedDigest()) === record.digest)
-      await input.write({ ...record, phase: "completed" });
+    if (record && (await input.installedDigest()) === record.digest) {
+      const completed = { ...record, phase: "completed" };
+      // Both readers stop at this size, and "completed" is the longer word: a
+      // record past it would refuse every later start and installation.
+      const bytes = Buffer.byteLength(`${JSON.stringify(completed)}\n`);
+      if (bytes <= INSTALLER_RECORD_BYTES) await input.write(completed);
+    }
     return await input.read();
   } finally {
     await release();
