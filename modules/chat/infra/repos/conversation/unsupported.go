@@ -24,6 +24,11 @@ func (*Repository) Save(context.Context, conversation.Record) repo.SavedConversa
 	return repo.SavedConversationRefused
 }
 
+// SetAside moves nothing on this system.
+func (*Repository) SetAside(context.Context) repo.SavedConversationWrite {
+	return repo.SavedConversationRefused
+}
+
 // Clear removes nothing on this system.
 func (*Repository) Clear(context.Context) repo.SavedConversationWrite {
 	return repo.SavedConversationRefused

@@ -8121,6 +8121,11 @@
           "optional": true,
           "description": "The retained address a start opens."
         },
+        "setAside": {
+          "type": "boolean",
+          "optional": true,
+          "description": "The start found a record it could never use, set it aside and started without one; absent otherwise."
+        },
         "dismissed": {
           "type": "string",
           "minBytes": 36,

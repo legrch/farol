@@ -37,6 +37,9 @@ func recovery(service *saved.Service) desktop.Method {
 		if answer.Address != "" {
 			out.Address = &answer.Address
 		}
+		if answer.SetAside {
+			out.SetAside = &answer.SetAside
+		}
 		return done(out)
 	})
 }

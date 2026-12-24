@@ -4,6 +4,8 @@ package engine
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -266,5 +268,36 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	next.forgets(turn.HandleId, "send-after-restart")
 	if p.sends+next.sends != 1 {
 		t.Fatalf("%d sends", p.sends+next.sends)
+	}
+}
+
+// A saved conversation that no run could use does not close the profile: the
+// start sets the file aside as it was, says so and serves a new conversation,
+// and the turns of other tasks are untouched.
+func TestADamagedSavedConversationIsSetAsideAndAnotherStarts(t *testing.T) {
+	t.Parallel()
+	const damaged = `{"schema":1,"state":"retained","operationId":"cut`
+	fx := newFixture(t)
+	directory := filepath.Join(fx.state, "chatgpt-conversation")
+	must(t, os.MkdirAll(directory, 0o700))
+	must(t, os.WriteFile(filepath.Join(directory, "chatgpt-conversation.json"), []byte(damaged), 0o600))
+
+	e := fx.start(t)
+	recovered := data[wire.ChatSaved](t, "ChatSaved", e.ok("chat.conversation.recover", wire.ChatSavedRecover{}, "recover"))
+	if recovered.View != "new" || recovered.Refusal != nil || recovered.SetAside == nil || !*recovered.SetAside {
+		t.Fatalf("recovered: %+v", recovered)
+	}
+	kept, err := os.ReadFile(filepath.Join(directory, "chatgpt-conversation.set-aside-1.json"))
+	if err != nil || string(kept) != damaged {
+		t.Fatalf("set aside: %q %v", kept, err)
+	}
+	e.ok("chat.history.list", wire.ChatHistoryListRequest{}, "")
+	e.ok("chat.conversation.remove", wire.Empty{}, "reset")
+
+	e.stop(t)
+	next := fx.start(t)
+	again := data[wire.ChatSaved](t, "ChatSaved", next.ok("chat.conversation.recover", wire.ChatSavedRecover{}, "recover-again"))
+	if again.View != "new" || again.SetAside != nil {
+		t.Fatalf("the next start: %+v", again)
 	}
 }

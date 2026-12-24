@@ -28,6 +28,11 @@ type shelf struct {
 
 func (s *shelf) Load(context.Context) (*conversation.Record, error) { return s.record, s.err }
 
+func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
+	s.record, s.err = nil, nil
+	return s.answer
+}
+
 func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
 	s.record = &record
 	return s.answer

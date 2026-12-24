@@ -74,6 +74,8 @@ const FAILED = "CHATGPT_CONVERSATION_STATE_FAILED";
 
 export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
+  // Go set a record it could not use aside: the owner is told.
+  setAside: () => void = () => {},
 ): RetainedConversation {
   let known = UNKNOWN;
   // How often what is known was set.
@@ -155,7 +157,9 @@ export function createRetainedConversation(
         ask((go) => go.recover(fixtureOrigin)),
         false,
       );
-      return answer.status === "done" ? (answer.value.address ?? null) : null;
+      if (answer.status !== "done") return null;
+      if (answer.value.setAside) setAside();
+      return answer.value.address ?? null;
     },
     reopen: async (fixtureOrigin) => {
       // A late answer of the old engine must not replace the new one's.
@@ -166,6 +170,7 @@ export function createRetainedConversation(
       const read =
         answer.status === "done" && answer.value.view !== "unavailable";
       unconfirmed = answer.status === "unknown" || (!read && unconfirmed);
+      if (answer.status === "done" && answer.value.setAside) setAside();
       keep(answer.status === "done" ? answer.value : UNKNOWN);
     },
     // A record that was not saved leaves the conversation unavailable, also

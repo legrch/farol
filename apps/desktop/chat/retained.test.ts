@@ -49,6 +49,28 @@ const shown = (owner: ReturnType<typeof createRetainedConversation>) => [
 ];
 const nothing = ["unavailable", "unavailable", failed];
 
+describe("a record that Go set aside", () => {
+  it("is told at the start and after the engine was replaced", async () => {
+    let answer = done("new", { setAside: true });
+    const told = vi.fn();
+    const owner = createRetainedConversation(
+      () => ({
+        recover: async () => answer,
+        remove: async () => done("new"),
+      }),
+      told,
+    );
+    await owner.recover(null);
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(shown(owner)).toEqual(["new", "not_observed", null]);
+    await owner.reopen(null);
+    expect(told).toHaveBeenCalledTimes(2);
+    answer = done("new");
+    await owner.reopen(null);
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("what is shown", () => {
   it("is nothing before Go answered", () => {
     expect(shown(saved().owner)).toEqual(nothing);

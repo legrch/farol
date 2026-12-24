@@ -33,6 +33,9 @@ type SavedConversationStore interface {
 	// Load returns nil and no error when nothing is saved. It never changes the
 	// record.
 	Load(context.Context) (*conversation.Record, error)
+	// SetAside moves whatever is at the record's name to a name of its own
+	// beside it, where no call reads it again; it never removes or replaces.
+	SetAside(context.Context) SavedConversationWrite
 	// Save replaces the record.
 	Save(context.Context, conversation.Record) SavedConversationWrite
 	// Clear removes the record; there being none is a written answer.

@@ -78,7 +78,11 @@ export function createPageNotice(now: () => number = () => performance.now()) {
     /** Another document took the page's place. */
     left(): void {
       pageSpoke = false;
-      if (shown !== null) set(null);
+      // What became of the saved conversation is not said of a document.
+      if (shown !== null && shown.kind !== "conversation-set-aside") set(null);
+    },
+    conversationSetAside(): void {
+      set({ kind: "conversation-set-aside" });
     },
     signInFailed(): void {
       if (shown?.kind !== "sign-in-failed") set({ kind: "sign-in-failed" });

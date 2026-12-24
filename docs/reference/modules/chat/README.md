@@ -308,9 +308,19 @@ The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
 outcome, an unknown one included, is saved. An address the next start would not
 open is refused, held to the same fixture origin the start named, and the
-earlier file stays. A start reads once, and writes only for the missed task
-below: a record that is corrupt, unsafe or unreadable, or whose retained address
-is not canonical, leaves the conversation `unavailable` and the file as it is. `Save`
+earlier file stays.
+
+A start reads once. A file that no run could use as the record, because it is
+damaged, cut short, of another schema or too large, is not a private file of this
+user, or cannot be opened by this user, and a record whose retained address is not
+canonical, is set aside: the entry is renamed to the first free
+`chatgpt-conversation.set-aside-<n>.json` beside it, never over another, never
+read, followed or removed. The start then goes on without a record, the answer
+says `setAside`, and the window says once that the file was kept aside. What was
+set aside settles nothing: a missed task below is still kept for review. A
+failure that may pass, as of the disk, an unsafe record directory and a rename
+that was refused leave the conversation `unavailable` and the file as it is; an
+unproven rename is answered `unknown`. `Save`
 and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
 record may have changed). Only `written` is success, and after any other answer
 to a `Save`, or an unproven `Clear`, the profile knows nothing of the record

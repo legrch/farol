@@ -128,6 +128,23 @@ describe("what the page asks for by itself", () => {
   });
 });
 
+describe("a saved conversation that was set aside", () => {
+  it("is said until dismissed, whatever document takes the page's place", () => {
+    const h = subject();
+    h.notice.conversationSetAside();
+    h.notice.left();
+    h.notice.refused("https://ads.example.net/", false);
+    const said = h.notice.current()!;
+    expect(PageNoticeSchema.parse(said)).toEqual({
+      id: said.id,
+      kind: "conversation-set-aside",
+    });
+    h.answer("dismiss", said.id);
+    expect(h.notice.current()).toBeNull();
+    expect(h.effects.openExternal).not.toHaveBeenCalled();
+  });
+});
+
 describe("a sign-in page that did not open", () => {
   it("is tried again only when asked, and dismissed otherwise", () => {
     const h = subject();

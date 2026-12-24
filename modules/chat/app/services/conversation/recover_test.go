@@ -37,27 +37,78 @@ func TestRecoverShowsWhatIsStored(t *testing.T) {
 	}
 }
 
-// An address that is not canonical, one with a host outside ASCII included, is
-// reported as unavailable and stays on disk.
-func TestRecoverRefusesAnAddressThatIsNotCanonical(t *testing.T) {
-	for _, other := range []string{
-		"https://чатгпт.com/c/12345678",
-		"https://chatgpt.com.xn--p1ai/c/12345678",
-		"https://example.com/elsewhere",
+// What no run could use is set aside, once, and the start goes on without a
+// record and says so: a file that holds none or is not private, and an address
+// that is not canonical, one with a host outside ASCII included.
+func TestRecoverSetsAsideWhatItCouldNeverUse(t *testing.T) {
+	ctx := context.Background()
+	other := func(address string) func(*disk) {
+		return func(d *disk) { d.record.Address = address }
+	}
+	for name, spoil := range map[string]func(*disk){
+		"damaged":         func(d *disk) { d.failure = repo.ErrSavedConversationCorrupt },
+		"not private":     func(d *disk) { d.failure = repo.ErrSavedConversationUnsafe },
+		"another script":  other("https://чатгпт.com/c/12345678"),
+		"another host":    other("https://chatgpt.com.xn--p1ai/c/12345678"),
+		"another service": other("https://example.com/elsewhere"),
 	} {
 		record := stored()
-		record.Address = other
 		d := written(record)
+		spoil(d)
+		service, got := recovered(t, d)
+		if got != (RecoverResult{Known: told("new"), SetAside: true}) || d.asides != 1 || d.saves != 0 || d.kept != record {
+			t.Error(name, got, d.asides, d.saves, d.kept)
+		}
+		// The same run says it again and moves nothing more.
+		if again, err := service.Recover(ctx, RecoverCommand{}); err != nil || *again != got || d.asides != 1 {
+			t.Error(name, again, err, d.asides)
+		}
+		if _, next := recovered(t, d); next != (RecoverResult{Known: told("new")}) || d.asides != 1 {
+			t.Error(name, "the next run", next, d.asides)
+		}
+	}
+}
+
+// What was set aside settles nothing: a message that may have left stays one to
+// review.
+func TestRecoverKeepsForReviewWhatASetAsideRecordHid(t *testing.T) {
+	d := written(stored())
+	d.failure = repo.ErrSavedConversationCorrupt
+	d.shared = shared(ledgerrules.Intended, "")
+	_, got := recovered(t, d)
+	if got != (RecoverResult{Known: told("review_required"), SetAside: true}) ||
+		d.record == nil || d.record.State != conversation.RecordUnresolved || d.record.OperationID != operation {
+		t.Error(got, d.record)
+	}
+}
+
+// A file that could not be set aside, and one that only could not be read just
+// now, stays: the profile knows nothing of it.
+func TestRecoverWhereNothingIsSetAside(t *testing.T) {
+	ctx := context.Background()
+	for name, row := range map[string]struct {
+		failure error
+		answer  repo.SavedConversationWrite
+		want    error
+		asides  int
+	}{
+		"the disk":           {errors.New("input/output error"), repo.SavedConversationWritten, ErrUnavailable, 0},
+		"damaged, stays":     {repo.ErrSavedConversationCorrupt, repo.SavedConversationRefused, ErrCorrupt, 1},
+		"not private, stays": {repo.ErrSavedConversationUnsafe, repo.SavedConversationRefused, ErrUnsafe, 1},
+		"not proven":         {repo.ErrSavedConversationCorrupt, repo.SavedConversationUnproven, ErrUnconfirmed, 1},
+	} {
+		d := written(stored())
+		d.failure, d.answer = row.failure, row.answer
 		service := started(t, d)
-		got, err := service.Recover(context.Background(), RecoverCommand{})
-		if got != nil || !errors.Is(err, ErrCorrupt) {
-			t.Error(other, got, err)
+		got, err := service.Recover(ctx, RecoverCommand{})
+		if got != nil || !errors.Is(err, row.want) || d.asides != row.asides || d.saves != 0 {
+			t.Error(name, got, err, d.asides, d.saves)
 		}
-		if removed, err := service.Remove(context.Background(), RemoveCommand{}); removed != nil || !errors.Is(err, ErrUnavailable) {
-			t.Error(other, removed, err)
+		if after, err := service.Recover(ctx, RecoverCommand{}); err != nil || *after != (RecoverResult{Known: told("unavailable")}) {
+			t.Error(name, after, err)
 		}
-		if d.saves != 0 || d.record != record {
-			t.Error(other, "the file was touched")
+		if removed, err := service.Remove(ctx, RemoveCommand{}); removed != nil || !errors.Is(err, ErrUnavailable) || d.saves != 0 {
+			t.Error(name, removed, err, d.saves)
 		}
 	}
 }
@@ -69,8 +120,8 @@ func TestRecoverOpensTheFixtureOnlyWithItsOrigin(t *testing.T) {
 	if err != nil || got.Address != record.Address {
 		t.Error(got, err)
 	}
-	if _, err := started(t, written(record)).Recover(context.Background(), RecoverCommand{}); !errors.Is(err, ErrCorrupt) {
-		t.Error(err)
+	if got, err := started(t, written(record)).Recover(context.Background(), RecoverCommand{}); err != nil || !got.SetAside || got.Address != "" {
+		t.Error("opened without its origin", got, err)
 	}
 }
 
