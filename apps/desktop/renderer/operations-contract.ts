@@ -322,18 +322,18 @@ export const OperationsSnapshotSchema = z.strictObject({
 export type OperationsSnapshot = z.infer<typeof OperationsSnapshotSchema>;
 
 /** A stretch of the rows held that stands as it was: from where, and how many. */
-export type KeptRows = readonly [from: number, count: number];
+type KeptRows = readonly [from: number, count: number];
 /** The rows a delta of the log stands for: in the log's order, the stretches of
  * the rows held that stand and every other row itself. A row is never a list. */
 export function rebuiltRows<T>(
   before: readonly T[],
   delta: readonly unknown[],
 ): T[] {
-  return delta.flatMap((part) =>
-    Array.isArray(part)
-      ? before.slice(part[0] as number, (part[0] + part[1]) as number)
-      : [part as T],
-  );
+  return delta.flatMap((part) => {
+    if (!Array.isArray(part)) return [part as T];
+    const [from, count] = part as unknown as KeptRows;
+    return before.slice(from, from + count);
+  });
 }
 /** What an action answered or threw, or the terminal frames of a model stream,
  * each as its closed view (operations/answer). The log owner reads from it how
