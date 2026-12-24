@@ -424,6 +424,42 @@ func TestNativeConnectorRetire(t *testing.T) {
 			t.Fatal("removed what was not its own", err)
 		}
 	}
+	// A file of the same kind put where the listener's own was is not its own.
+	for _, name := range []string{"computer.sock", connectorLaunchName} {
+		swapped := newNativeConnector(t, nil)
+		path, _, err := swapped.listener.PublishLaunch(ctx, []byte(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Dir(path)
+		clear(swapped.owned)
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
+		if err := swapped.listener.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// Made while the original still stands, so that it has an inode of its own.
+		other := filepath.Join(root, "replacement")
+		if name == connectorLaunchName {
+			if err := os.WriteFile(other, []byte(`{}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			replacement, err := net.ListenUnix("unix", &net.UnixAddr{Name: other, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			replacement.SetUnlinkOnClose(false)
+			t.Cleanup(func() { _ = replacement.Close() })
+		}
+		if err := os.Rename(other, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+		swapped.listener.Retire()
+		if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != name {
+			t.Fatal("not only the replacement is left", name, entries, err)
+		}
+	}
+
 	var none *ConnectorListener
 	none.Retire()
 }

@@ -27,6 +27,9 @@ type ConnectorListener struct {
 	config               ConnectorConfig
 	root                 string
 	rootInfo, socketInfo os.FileInfo
+	// launch is the file a publication created, zero where it created none. The
+	// publisher writes it, and Retire reads it once that worker has ended.
+	launch               fileIdentity
 	listener             *net.UnixListener
 	ctx                  context.Context
 	cancel               context.CancelFunc
@@ -42,6 +45,9 @@ type ConnectorListener struct {
 	closeDone            chan struct{}
 	closeErr             error
 }
+
+// fileIdentity is one file's device and inode. No file has the zero value.
+type fileIdentity struct{ device, inode uint64 }
 
 // connectorLaunchName is the one file a launch publication writes.
 const connectorLaunchName = "computer-go-launch.json"
@@ -95,6 +101,11 @@ func (s *ConnectorListener) PublishLaunch(ctx context.Context, data []byte) (pub
 			result = ErrConnectorUnavailable
 		}
 	}()
+	var made unix.Stat_t
+	if unix.Fstat(fd, &made) != nil {
+		return "", "", ErrConnectorUnavailable
+	}
+	s.launch = fileIdentity{uint64(made.Dev), made.Ino}
 	check := func(size int64) bool {
 		var held, entry unix.Stat_t
 		return unix.Fstat(fd, &held) == nil && unix.Fstatat(rootFD, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil &&
@@ -375,8 +386,9 @@ func (s *ConnectorListener) Close(ctx context.Context) error {
 // Retire removes a closed listener's private directory: its socket and launch
 // file, then the directory itself. The caller has proven that nobody reads them
 // again. Entries are removed only inside the directory this listener made, held
-// by descriptor, and the directory goes only empty: a replacement, or a file
-// somebody else put there, stays. A listener that has not closed is left alone.
+// by descriptor, only where they are the very files it made, and the directory
+// goes only empty: a replacement, or a file somebody else put there, stays. A
+// listener that has not closed is left alone.
 func (s *ConnectorListener) Retire() {
 	if s == nil {
 		return
@@ -396,9 +408,10 @@ func (s *ConnectorListener) Retire() {
 	if unix.Fstat(root, &held) != nil || uint64(held.Dev) != uint64(made.Dev) || held.Ino != made.Ino {
 		return
 	}
-	for name, kind := range map[string]uint32{"computer.sock": unix.S_IFSOCK, connectorLaunchName: unix.S_IFREG} {
+	socket := s.socketInfo.Sys().(*syscall.Stat_t)
+	for name, own := range map[string]fileIdentity{"computer.sock": {uint64(socket.Dev), socket.Ino}, connectorLaunchName: s.launch} {
 		var entry unix.Stat_t
-		if unix.Fstatat(root, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && uint32(entry.Mode)&unix.S_IFMT == kind {
+		if unix.Fstatat(root, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && (fileIdentity{uint64(entry.Dev), entry.Ino}) == own {
 			_ = unix.Unlinkat(root, name, 0)
 		}
 	}
