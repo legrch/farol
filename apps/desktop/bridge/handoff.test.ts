@@ -355,7 +355,8 @@ it.each(calls)(
     const sent = selected.sent[0]!;
     const effect = (effects as string[]).includes(method);
     expect(sent.method).toBe(method);
-    expect(sent.options.timeoutMs).toBe(18_000);
+    // The connector's own wait: it counts Go's silence, not the call's age.
+    expect(sent.options.timeoutMs).toBeUndefined();
     expect(sent.options.id).toBe(out.content.requestId);
     expect(sent.options.operationId).toBe(effect ? operationId : undefined);
     const { deadlineMillis, ...body } = sent.body;

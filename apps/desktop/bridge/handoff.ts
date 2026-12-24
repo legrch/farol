@@ -62,9 +62,9 @@ const reads = [
 const isRead = (method: HandoffMethod): boolean =>
   (reads as readonly HandoffMethod[]).includes(method);
 
-// Go's lease is 15 s: an effect expires with it, and the answer has 3 s more.
+// Go's execution lease: an effect expires with it. The request names no timeout,
+// so the connector waits for Go to reach it behind the calls sent before.
 const effectMillis = 15_000;
-const requestMillis = 18_000;
 
 export type HandoffResult = Readonly<{
   status: Outcome["status"];
@@ -144,25 +144,33 @@ function crossed(
 const safeCode = (code: unknown): code is string =>
   typeof code === "string" && /^[A-Za-z][A-Za-z0-9_]{0,127}$/u.test(code);
 
-// Go offers an effect only beside all the reads: a lost answer is settled by
-// reading, never by sending the effect again.
+// What of the handoff a backend offers, as Go's connector list has it: each
+// method named once, and an effect only beside all the reads, since a lost
+// answer is settled by reading and never by sending the effect again. Undefined
+// for any other set: none of it is offered then.
+export function handoffOffered(
+  capabilities: readonly string[],
+): ReadonlySet<HandoffMethod> | undefined {
+  const named = capabilities.filter((name): name is HandoffMethod =>
+    (methods as string[]).includes(name),
+  );
+  const offered = new Set(named);
+  return offered.size === named.length &&
+    (named.every(isRead) || reads.every((name) => offered.has(name)))
+    ? offered
+    : undefined;
+}
+
 export function handoffBridge(
   client: Pick<Client, "request">,
   identity: Identity,
 ): HandoffBridge | undefined {
-  const named = validate("Identity", identity)
-    ? identity.capabilities.filter((name): name is HandoffMethod =>
-        (methods as string[]).includes(name),
-      )
+  const offered = validate("Identity", identity)
+    ? handoffOffered(identity.capabilities)
     : undefined;
-  if (
-    !named ||
-    new Set(named).size !== named.length ||
-    (!named.every(isRead) && !reads.every((name) => named.includes(name)))
-  )
-    throw new BridgeError("refused", "TASK_CAPABILITY_UNAVAILABLE");
-  return named.length
-    ? new HandoffBridge(client, identity, new Set(named))
+  if (!offered) throw new BridgeError("refused", "TASK_CAPABILITY_UNAVAILABLE");
+  return offered.size
+    ? new HandoffBridge(client, identity, offered)
     : undefined;
 }
 
@@ -284,7 +292,6 @@ export class HandoffBridge {
     try {
       out = await this.client.request(method, body as Json, {
         id: call.requestId,
-        timeoutMs: requestMillis,
         ...(operationId === undefined ? {} : { operationId }),
       });
     } catch (error) {
