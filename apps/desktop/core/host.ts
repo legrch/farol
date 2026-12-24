@@ -132,6 +132,10 @@ const uncleanExit = (error: unknown): boolean =>
   error instanceof BridgeError &&
   error.code === "fresh_session_terminal_unconfirmed";
 
+/** The rejection of a cleanup that waited for the exit in vain. */
+const gaveUp = (error: unknown): boolean =>
+  error instanceof BridgeError && error.code === "backend_cleanup_unconfirmed";
+
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
 
@@ -590,11 +594,13 @@ export class DesktopGoCore {
   // Releases a core whose engine is gone: what a failed start releases, which
   // asks the engine nothing, and the views its browser opened. An engine that
   // crashed or was killed shows no clean exit, so that one rejection, which
-  // follows the cleanup, is expected. Any other is passed on.
+  // follows the cleanup, is expected. So is that of a cleanup that had given up
+  // before the exit came. Any other is passed on.
   async discard(): Promise<void> {
     const failures: unknown[] = [];
     await this.abortStartup().catch((error: unknown) => {
-      if (!uncleanExit(error)) failures.push(error);
+      if (!uncleanExit(error) && !(this.client.ended && gaveUp(error)))
+        failures.push(error);
     });
     try {
       this.browser?.dispose?.();

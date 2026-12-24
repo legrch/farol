@@ -411,6 +411,10 @@ export class Client {
       this.endListeners.delete(listener);
     };
   }
+  /** Whether `onEnded` told an exit that was seen. */
+  get ended(): boolean {
+    return this.end !== undefined && this.end.terminal !== "unobserved";
+  }
   private tellEnd(terminal: ClientEnd["terminal"]): void {
     const end = Object.freeze({ phase: this.endPhase, terminal });
     this.end = end;
