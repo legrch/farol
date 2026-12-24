@@ -24,14 +24,14 @@ vi.mock("electron", () => ({
   BrowserWindow: class {
     destroyed = false;
     events = new Map<string, () => void>();
-    options: unknown;
+    options: FakeWindow["options"];
     url = "";
     webContents = { setWindowOpenHandler: vi.fn(), on: vi.fn() };
     setBounds = vi.fn();
     show = vi.fn();
     showInactive = vi.fn();
     hide = vi.fn();
-    constructor(options: unknown) {
+    constructor(options: FakeWindow["options"]) {
       this.options = options;
       harness.windows.push(this);
     }
