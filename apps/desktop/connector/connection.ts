@@ -124,10 +124,13 @@ export function connectionCheckRuntimeReady(
   return Boolean(runtime?.isRunning() && !runtime.hasUnresolvedEffect());
 }
 
-/** Why the connector runtime cannot carry a Ping. PREREQUISITES_REQUIRED stays
- * the ChatGPT page; this names the connector causes so the owner is not sent to
- * the wrong place. Order: not set up, then an unresolved effect (including an unknown runtime outcome),
- * then a set-up connection that is down. */
+/** Why the connector cannot carry a check: the one ordered list of causes that
+ * Ping and Full check refuse through, so that one state has one name. An
+ * unconfirmed outcome comes first, then a connection not set up, then one that
+ * is down, then an app not chosen. Null where none of them holds; Ping keeps
+ * PREREQUISITES_REQUIRED for the ChatGPT page. "Not set up" means no folder or
+ * no tunnel: a connection that was stopped, or left by another build or
+ * generation, is down and not never set up. */
 export function connectionCheckRuntimeRefusal(input: {
   appSelected: boolean;
   workspaceKnown: boolean;
@@ -137,21 +140,19 @@ export function connectionCheckRuntimeRefusal(input: {
   generationsCurrent: boolean;
   running: boolean;
   unresolvedEffect: boolean;
-}): ConnectionCheckCode {
-  if (
-    !input.workspaceKnown ||
-    !input.tunnelPresent ||
-    input.runtimeState === "missing" ||
-    !input.buildCurrent ||
-    !input.generationsCurrent
-  )
-    return "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP";
+}): ConnectionCheckCode | null {
   if (input.unresolvedEffect || input.runtimeState === "outcome_unknown")
     return "CONNECTION_CHECK_SETUP_UNRESOLVED";
-  // A connected Mac with no app chosen for it is not an unfinished connection.
-  if (!input.appSelected && input.runtimeState === "ready" && input.running)
-    return "CONNECTOR_APP_TARGET_REQUIRED";
-  return "CONNECTION_CHECK_RUNTIME_NOT_RUNNING";
+  if (!input.workspaceKnown || !input.tunnelPresent)
+    return "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP";
+  if (
+    input.runtimeState !== "ready" ||
+    !input.buildCurrent ||
+    !input.generationsCurrent ||
+    !input.running
+  )
+    return "CONNECTION_CHECK_RUNTIME_NOT_RUNNING";
+  return input.appSelected ? null : "CONNECTOR_APP_TARGET_REQUIRED";
 }
 
 // Mechanical Desktop adapter only: Go retains identity, mode, nonce, phases and

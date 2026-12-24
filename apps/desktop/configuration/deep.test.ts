@@ -267,6 +267,24 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.unresolvedEffect = true),
       ],
       [
+        "stopped with an unresolved effect",
+        unresolved,
+        (f) => {
+          f.state.running = false;
+          f.state.unresolvedEffect = true;
+        },
+      ],
+      [
+        "unknown tunnel observation",
+        unresolved,
+        (f) => void (f.state.tunnelObservation = { state: "outcome_unknown" }),
+      ],
+      [
+        "an unconfirmed ChatGPT step",
+        unresolved,
+        (f) => void (f.settings.setup.chatgpt.outcomeUnknown = true),
+      ],
+      [
         "page not visible",
         offScreen,
         (f) => void (f.state.pageVisible = false),

@@ -10,6 +10,7 @@ import {
   ChatGptTaskJournalOperationIdSchema,
   type ChatGptTaskJournalRecord,
 } from "../../../src/apps/desktop/chatgpt/record";
+import { connectionCheckRuntimeRefusal } from "../connector/connection";
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
@@ -202,15 +203,35 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     )
       return refuse("SETTINGS_UNAVAILABLE");
     if (!deepTestRecoveryReady()) return refuse("CHATGPT_TASK_JOURNAL_FAILED");
-    if (
-      !connector ||
-      !binding ||
-      !connector.isRunning() ||
-      connector.getTunnelObservation() !== null
-    )
-      return refuse("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
-    if (connector.hasUnresolvedEffect())
-      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
+    const settings = snapshot.settings;
+    const live = settings.connectors.secureMcp.runtime;
+    // The same ordered causes as Ping, plus what only a Full check waits for.
+    const cause = connectionCheckRuntimeRefusal({
+      appSelected: selectedConnectorApp(settings.connectors.secureMcp) !== null,
+      workspaceKnown: true,
+      tunnelPresent: settings.connectors.secureMcp.tunnelId !== null,
+      runtimeState: live?.state ?? "missing",
+      // Without a binding nothing runs; it is not a connection never set up.
+      buildCurrent: !binding || binding.buildId === buildIdentity.buildId,
+      generationsCurrent:
+        !binding ||
+        binding.connectorGeneration ===
+          String(settings.connectors.secureMcp.generation),
+      running:
+        Boolean(binding) &&
+        connector?.isRunning() === true &&
+        connector.getTunnelObservation() === null,
+      unresolvedEffect:
+        connector?.hasUnresolvedEffect() === true ||
+        connector?.getTunnelObservation()?.state === "outcome_unknown" ||
+        connectorRuntimeUncertain(settings) ||
+        settings.connectors.secureMcp.appVerificationPending === true ||
+        settings.setup.chatgpt.outcomeUnknown ||
+        settings.setup.computer.outcomeUnknown ||
+        Boolean(settings.computer.pendingEdit) ||
+        !computerConnectorAdmission(summaryFenceRecovery()).admissible,
+    });
+    if (cause) return refuse(cause);
     if (
       routeTaskId !== expectedTaskId ||
       !route ||
@@ -224,14 +245,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       return refuse("CHATGPT_ROUTE_UNAVAILABLE");
     const conversationFailure = chatGptConversationAdmissionFailure();
     if (conversationFailure) return conversationFailure;
-    const settings = snapshot.settings;
-    if (
-      settings.computer.pendingEdit ||
-      settings.setup.computer.outcomeUnknown ||
-      connectorRuntimeUncertain(settings) ||
-      !computerConnectorAdmission(summaryFenceRecovery()).admissible
-    )
-      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
     const selected = settings.connectors.secureMcp;
     const attachment = currentConnectorAttachment(
       settings,
@@ -249,18 +262,9 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       challenge.buildId === runtime.buildId &&
       challenge.runtimeGeneration === runtime.runtimeGeneration &&
       challenge.computerGeneration === runtime.computerGeneration;
-    if (!appName) return refuse("CONNECTOR_APP_TARGET_REQUIRED");
-    if (!selected.tunnelId)
-      return refuse("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP");
-    if (selected.appVerificationPending === true)
-      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
-    if (
-      !runtime ||
-      runtime.state !== "ready" ||
-      binding.buildId !== buildIdentity.buildId ||
-      binding.connectorGeneration !== String(selected.generation)
-    )
-      return refuse("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
+    // The causes above have named each of these; the types still ask.
+    if (!appName || !selected.tunnelId || !runtime || !connector || !binding)
+      return refuse("CONNECTOR_APP_VERIFICATION_NOT_READY");
     if (!attachment && !challengeCurrent) {
       const issued = await owner.recordSecureMcpChallenge({
         challenge: randomUUID(),

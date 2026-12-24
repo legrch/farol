@@ -321,6 +321,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       runtimeEnvironment: "test",
       secureMcpConnectorRuntime: {
         isRunning: () => true,
+        getTunnelObservation: () => null,
         hasUnresolvedEffect: () => false,
       },
       connectorConnection: { sample: async () => {} },
@@ -523,6 +524,7 @@ it("Main refuses before Send when connector start remains unresolved", async () 
   const f = fixture("bootstrap");
   f.context.secureMcpConnectorRuntime = {
     isRunning: () => true,
+    getTunnelObservation: () => null,
     hasUnresolvedEffect: () => true,
   };
   expect(await f.run()).toMatchObject({

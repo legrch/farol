@@ -180,6 +180,7 @@ function build(mode: "pending" | "attached" = "pending") {
   const runtime = {
     isRunning: vi.fn(() => true),
     hasUnresolvedEffect: vi.fn(() => false),
+    getTunnelObservation: vi.fn(() => null as { state: string } | null),
   };
   const facts = openFacts();
   const admission = openAdmission(
@@ -733,12 +734,38 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     [
       "the runtime is another build",
       (f: Fixture) => void (f.connector.runtime!.buildId = "e".repeat(64)),
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    ],
+    [
+      "a stopped connection left no runtime record",
+      (f: Fixture) => {
+        f.connector.runtime = null as never;
+        f.runtime.isRunning.mockReturnValue(false);
+      },
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     [
       "the runtime is not running",
       (f: Fixture) => void f.runtime.isRunning.mockReturnValue(false),
       "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    ],
+    [
+      "a stopped client waits for an unconfirmed Setup step",
+      (f: Fixture) => {
+        f.settings.setup.connect.outcomeUnknown = true;
+        f.runtime.isRunning.mockReturnValue(false);
+      },
+      "CONNECTION_CHECK_SETUP_UNRESOLVED",
+    ],
+    [
+      "a stopped client waits for its tunnel's outcome",
+      (f: Fixture) => {
+        f.runtime.getTunnelObservation.mockReturnValue({
+          state: "outcome_unknown",
+        });
+        f.runtime.isRunning.mockReturnValue(false);
+      },
+      "CONNECTION_CHECK_SETUP_UNRESOLVED",
     ],
     [
       "the runtime has an unresolved effect",

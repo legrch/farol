@@ -19,7 +19,7 @@ const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
 };
 
 describe("Ping runtime refusal causes", () => {
-  it.each<[string, Partial<typeof ready>, ConnectionCheckCode]>([
+  it.each<[string, Partial<typeof ready>, ConnectionCheckCode | null]>([
     // The Mac is connected; only the app is left to choose.
     ["no app", { appSelected: false }, "CONNECTOR_APP_TARGET_REQUIRED"],
     [
@@ -32,10 +32,16 @@ describe("Ping runtime refusal causes", () => {
       { tunnelPresent: false },
       "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
     ],
+    // What a stopped connection leaves: no record to compare.
     [
       "no runtime record",
-      { runtimeState: "missing" },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      {
+        runtimeState: "missing",
+        buildCurrent: false,
+        generationsCurrent: false,
+        running: false,
+      },
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     [
       "unreachable runtime",
@@ -50,17 +56,23 @@ describe("Ping runtime refusal causes", () => {
     [
       "other build",
       { buildCurrent: false },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     [
       "stale generation",
       { generationsCurrent: false },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     ["not running", { running: false }, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"],
     [
       "unresolved effect",
       { unresolvedEffect: true },
+      "CONNECTION_CHECK_SETUP_UNRESOLVED",
+    ],
+    ["nothing wrong", {}, null],
+    [
+      "unresolved and not set up",
+      { unresolvedEffect: true, tunnelPresent: false },
       "CONNECTION_CHECK_SETUP_UNRESOLVED",
     ],
   ])("maps %s", (_name, change, code) => {
