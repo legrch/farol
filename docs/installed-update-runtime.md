@@ -80,6 +80,9 @@ unreadable or inconsistent record is never written over. Its check of the profil
 is unchanged: a profile that a launch created and that holds no completed update
 is still refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
 
+Before the move the installer writes the staged tree to the disk, so a power loss
+after it cannot leave the slot with empty files.
+
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before
 Farol can capture the private image. Snapshot authentication covers the resources

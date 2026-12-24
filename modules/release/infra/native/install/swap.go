@@ -8,13 +8,19 @@ import (
 	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
 	movenative "github.com/legrch/farol/modules/release/infra/native/move"
 	"github.com/legrch/farol/modules/release/infra/native/tree"
+	"golang.org/x/sys/unix"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 )
 
 // placement holds the evidence (the staged bundle's parent), the staged
 // bundle and the applications directory.
-type placement struct{ parent, stage, applications *os.File }
+type placement struct {
+	parent, stage, applications *os.File
+	flush                       func(*os.File) error
+}
 
 // OpenPlacement opens the evidence, the staged bundle and the applications
 // directory in that order without following links, and closes what it opened
@@ -35,7 +41,11 @@ func (f Files) OpenPlacement(evidence, staged string) (client.InstallPlacement, 
 		parent.Close()
 		return nil, err
 	}
-	return &placement{parent: parent, stage: stage, applications: applications}, nil
+	flush := f.flush
+	if flush == nil {
+		flush = func(file *os.File) error { return unix.Fsync(int(file.Fd())) }
+	}
+	return &placement{parent: parent, stage: stage, applications: applications, flush: flush}, nil
 }
 
 func (p *placement) StageIdentity() (installdomain.Identity, error) { return identity(p.stage) }
@@ -58,10 +68,45 @@ func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) e
 	return err
 }
 
-// Prepare prepares the one rename of staged.app from the held evidence into
-// Farol.app in the held applications directory. A fence refusal becomes a
-// certain move Failure with the refusal's code.
+// durable writes the staged tree to the disk. The files were copied moments
+// ago; a power loss after an unflushed rename can leave the slot holding an app
+// of empty files that no later start accepts. Links live in their directory's
+// entry and are not opened.
+func (p *placement) durable(until time.Time) error {
+	flush := func(path string) error {
+		if !time.Now().Before(until) {
+			return context.DeadlineExceeded
+		}
+		file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		return errors.Join(p.flush(file), file.Close())
+	}
+	err := filepath.WalkDir(p.stage.Name(), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
+			return err
+		}
+		return flush(path)
+	})
+	if err != nil {
+		return err
+	}
+	// The evidence directory names the staged bundle. Its full sync comes last:
+	// on macOS it is the one that empties the drive's cache for all of them.
+	if err := flush(p.parent.Name()); err != nil {
+		return err
+	}
+	return p.parent.Sync()
+}
+
+// Prepare flushes the staged tree and prepares the one rename of staged.app
+// from the held evidence into Farol.app in the held applications directory. A
+// fence refusal becomes a certain move Failure with the refusal's code.
 func (p *placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (client.InstallMove, error) {
+	if err := p.durable(until); err != nil {
+		return nil, err
+	}
 	left := movenative.Location{Parent: movenative.Directory{File: p.parent, Identity: movenative.Identity(parent), Kind: movenative.OwnedParent}, Name: "staged.app"}
 	right := movenative.Location{Parent: movenative.Directory{File: p.applications, Identity: movenative.Identity(applications), Kind: movenative.SharedApplicationsParent}, Name: "Farol.app"}
 	operation, err := movenative.PrepareRename(left, right, movenative.Identity(stage), until, certain(fence))
