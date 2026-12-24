@@ -3,6 +3,7 @@
 // tests/tooling/cloud-shards.test.mjs compares this plan with the real gate, so
 // a step added to the gate and not here fails there.
 import { createHash } from "node:crypto";
+import { goRaceTimeout } from "./core-test-plan.mjs";
 
 export const defaultShards = 4;
 export const maximumShards = 8;
@@ -81,7 +82,7 @@ export const gateSteps = Object.freeze([
 export const goLanes = Object.freeze(
   [
     {
-      ...step("go-root", 0, "go test -p=2 -race"),
+      ...step("go-root", 0, `go test -p=2 -race ${goRaceTimeout}`),
       module: "github.com/legrch/farol",
       prefix: "",
     },
@@ -141,6 +142,8 @@ export const goSeconds = Object.freeze({
   "modules/task/infra/repos/registry": 7,
   "modules/task/infra/workflow": 4,
   "pkg/kernel/domain/fence": 3,
+  // As measured on a hosted Linux machine.
+  "tests/engine": 680,
   "tests/integration/command": 8,
   "tests/native/computer": 4,
   "transport/desktop": 26,
