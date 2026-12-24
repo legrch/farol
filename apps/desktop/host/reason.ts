@@ -215,7 +215,6 @@ const BESIDE_AN_UPDATE_CODES = new Set([
   "UPDATE_HELPER_EXIT_UNCONFIRMED",
 ]);
 
-/** The owner's notice for a startup failure, or null beside a running update. */
 // GitHub's limit is named with the time it ends when the failure carries one.
 function userNotice(code: string, error: unknown): StartupNotice | undefined {
   const notice = USER_NOTICES.get(code);
@@ -236,6 +235,7 @@ function userNotice(code: string, error: unknown): StartupNotice | undefined {
   };
 }
 
+/** The owner's notice for a startup failure, or null beside a running update. */
 export function desktopStartupFailureNotice(
   code: string,
   outcomeUnknown = false,
