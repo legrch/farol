@@ -396,6 +396,19 @@ const scenes: readonly Scene[] = [
     says: /Open Connect this Mac first/u,
   },
   {
+    name: "a lost connection after a restart",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      disconnected(settings);
+    },
+    unchecked: true,
+    offers: "Open Connect this Mac",
+    says: /Finish Connect this Mac first/u,
+    never: /Finish Sign in/u,
+  },
+  {
     name: "a test blocked by both sign-in and workspaces",
     step: "attachment",
     owner: "new",

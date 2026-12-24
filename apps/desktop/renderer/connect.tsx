@@ -338,6 +338,14 @@ export function AddToChatGPT({
     gate.state !== "refused" &&
     gate.state !== "unknown";
   const owner = unknownOwner(snapshot, retainedSetupIntents(facade, snapshot));
+  // What keeps the test itself from running; workspace access does not.
+  const blocker =
+    owner ??
+    (!setup.embeddedReady
+      ? "signin"
+      : !setup.localConnectionCurrent
+        ? "connection"
+        : null);
   const dismissed = settings.setup.journey.dismissed;
   // The step that keeps the test from running, or a new owner from finishing
   // after it passed. A finished setup is led only to a step that holds an
@@ -352,9 +360,13 @@ export function AddToChatGPT({
     // An unconfirmed test is its own end; anything else unconfirmed belongs
     // to the step that holds it.
     !(waitingForConfirmation && unconfirmedTest) &&
-    gate.state !== "pending" &&
-    (gate.allowed || (testDisabled && !needsNewTest))
-      ? (owner ? [owner] : (["signin", "folders", "connection"] as const)).find(
+    gate.state !== "pending"
+      ? (gate.allowed
+          ? (["signin", "folders", "connection"] as const)
+          : testDisabled && !needsNewTest && blocker
+            ? [blocker]
+            : []
+        ).find(
           (step) =>
             !setupStepCheck(
               snapshot,
