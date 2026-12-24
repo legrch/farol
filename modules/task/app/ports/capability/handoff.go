@@ -17,7 +17,10 @@ var ErrHandoffHeld = errors.New("TASK_OPERATION_IN_PROGRESS")
 
 // HandoffCaller asks whether the participant that made a call may still make it:
 // the publication of its slot and the lease of the call. Nil means it may. It
-// waits for no task, journal or provider.
+// waits for no task, journal or provider. It is asked before every change that
+// is sent and before an answer is given; once a change was sent, recording it
+// does not ask. So a Stop sends nothing further, while reads under way may
+// finish and their answers are withheld.
 type HandoffCaller func(context.Context) error
 
 // HandoffGrant is what one read of the live publication found. The owner issues
