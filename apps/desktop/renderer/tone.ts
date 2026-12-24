@@ -30,6 +30,37 @@ export type ConnectionFacts = Readonly<{
   transport: ConnectionStatusView["state"] | null;
 }>;
 
+/** What main and the window each know of the connection, before any reading. */
+export type ConnectionInputs = Readonly<{
+  runtime: ConnectionRuntime;
+  /** What the settings keep of the runtime. */
+  saved: string | undefined;
+  current: boolean;
+  /** A limited session gives nothing back and checks nothing. */
+  limited: boolean;
+  /** A check or a command that ends by itself is under way. */
+  checking: boolean;
+  transport: ConnectionStatusView["state"] | null;
+}>;
+
+/** The one place that says which of those count. */
+export function connectionFacts(inputs: ConnectionInputs): ConnectionFacts {
+  const held =
+    !inputs.limited &&
+    (inputs.saved === "ready" || inputs.saved === "unreachable");
+  return {
+    runtime: inputs.runtime,
+    held,
+    current: inputs.current,
+    // A check does not bring a stopped connection back.
+    looking:
+      !inputs.limited &&
+      inputs.checking &&
+      !(held && inputs.runtime === "stopped"),
+    transport: inputs.transport,
+  };
+}
+
 const failed: ReadonlySet<ConnectionStatusView["state"]> = new Set([
   "reconnecting",
   "unavailable",

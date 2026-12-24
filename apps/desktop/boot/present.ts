@@ -5,10 +5,9 @@ import { createMenuBar } from "../shell/tray";
 import type { ProductConfigurationService } from "../configuration/product";
 import { readySettings } from "../chat/profile";
 import { holdStartup } from "../runtime/stage";
-import { connectionRuntime } from "../connector/projection";
 import { menuBarAttached } from "../shell/attached";
 import { applyStartupEntry, startupEntry } from "../shell/entry";
-import { attachMenuBar, menuBarConnection } from "../shell/menubar";
+import { attachMenuBar, menuBarReading } from "../shell/menubar";
 import { followMainWindow } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
@@ -68,16 +67,14 @@ export async function presentDesktop(
       quit: () => {
         app.quit();
       },
-      connection: () => {
-        const looking = cells.connector.startupChecking.get();
-        return menuBarConnection(
-          done.connectorHost.currentConnectionStatus(),
-          connectionRuntime(cells.desk.goCore.get(), looking),
-          readySettings(configuration),
-          buildIdentity.buildId,
-          looking,
-        );
-      },
+      connection: menuBarReading({
+        status: () => done.connectorHost.currentConnectionStatus(),
+        core: cells.desk.goCore.get,
+        startupChecking: cells.connector.startupChecking.get,
+        admission: () => done.connectorHost.connectionAdmissionInProgress(),
+        settings: () => readySettings(configuration),
+        buildId: buildIdentity.buildId,
+      }),
       attached: menuBarAttached({
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
         connectionStatusCurrent: done.connectorHost.connectionStatusCurrent,

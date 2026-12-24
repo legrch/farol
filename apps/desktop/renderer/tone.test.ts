@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  connectionFacts,
   connectionState,
   connectionTone,
   connectionWords,
@@ -76,5 +77,29 @@ describe("the one reading of the connection", () => {
   ])("says %s as %s: %s", (state, tone, words) => {
     expect(connectionTone(state)).toBe(tone);
     expect(connectionWords[state]).toBe(words);
+  });
+});
+
+describe("connectionFacts", () => {
+  const inputs = {
+    runtime: "stopped",
+    saved: "ready",
+    current: false,
+    limited: false,
+    checking: true,
+    transport: null,
+  } as const;
+
+  it.each<[string, object, boolean, boolean]>([
+    ["a check does not bring a stopped connection back", {}, true, false],
+    ["nothing is held", { saved: undefined }, false, true],
+    ["a saved connection on its way", { runtime: "restoring" }, true, true],
+    ["a limited session checks nothing", { limited: true }, false, false],
+    ["an unreachable one is held", { saved: "unreachable" }, true, false],
+  ])("%s", (_, over, held, looking) => {
+    expect(connectionFacts({ ...inputs, ...over })).toMatchObject({
+      held,
+      looking,
+    });
   });
 });

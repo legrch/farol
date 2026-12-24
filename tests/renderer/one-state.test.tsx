@@ -6,26 +6,31 @@ import { Setup } from "../../src/ui/renderer/setup";
 import { Shell } from "../../src/ui/renderer/shell";
 import { WindowController } from "../../src/ui/renderer/controller";
 import type {
+  ActivityEntry,
   RendererFacade,
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   unavailableConnectionStatus,
-  type ConnectionRuntime,
   type ConnectionStatusView,
 } from "../../apps/desktop/renderer/status";
+import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
 import {
-  menuBarConnection,
-  startMenuBar,
-} from "../../apps/desktop/shell/menubar";
+  connectionChecking,
+  connectionRuntime,
+} from "../../apps/desktop/connector/projection";
+import { connectorStatus } from "../../apps/desktop/connector/supervisor";
+import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/ports";
+import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";
 import { fixture } from "./fixture";
 import { buildId, readySettings } from "./setup-fixture";
 
 // One state of the connection against every place that speaks of it: Home, the
-// rail light, the menu bar icon, the tray and Connect. DOM and a scripted
-// native menu only.
+// rail light, the menu bar icon, the tray, Connect and the setup overview. A row
+// gives main's own facts, and both sides read them through the product's own
+// functions. DOM and a scripted native menu only.
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,17 +83,27 @@ afterEach(async () => {
 type Transport = ConnectionStatusView["state"];
 type State = Readonly<{
   name: string;
-  runtime: ConnectionRuntime;
+  /** What Go last said of its client; nothing where it said nothing. */
+  seen?: Partial<ConnectionSeen>;
+  /** Main's own launch check is under way. */
+  launching?: true;
+  /** A command of the window holds the connection's admission. */
+  admitted?: true;
+  /** That command is the app check, which the window's activity shows. */
+  verifying?: true;
+  /** A session that began over an earlier one and gives nothing back. */
+  limited?: true;
   transport: Transport;
   settings?: (value: ProductSettings) => void;
-  /** Go's launch check, which the window hears of by itself. */
-  launching?: true;
-  home: string;
+  /** Null where Home says nothing of the connection. */
+  home: string | null;
   rail: "calm" | "checking" | "attention";
   /** What Connect's own control and its result box say. */
   connect: readonly [string, string | null];
   line: string;
   icon: "filled" | "hollow" | "attention";
+  /** The Connect step of the setup overview, before setup is finished. */
+  overview: readonly [string, string];
 }>;
 
 /** Nothing saved to give back: the owner disconnected, or never connected. */
@@ -119,143 +134,234 @@ const connected = {
   line: "Connected",
 } as const;
 
+const running = { running: true } as const;
+const ready = ["Connected", "Ready"] as const;
+const lost = ["Connection needs attention", "Review"] as const;
+const unset = ["Connect this Mac with your tunnel", "Set up"] as const;
+const waiting = ["Checking…", "Checking"] as const;
+const idle = {
+  home: "Setup complete · connection needs attention",
+  rail: "attention",
+  connect: ["Connect", "Your next step"],
+  line: "Not connected",
+  icon: "attention",
+} as const;
+const stopped = {
+  home: "Not connected",
+  rail: "attention",
+  connect: ["Connect", "Your next step"],
+  line: "Not connected",
+  icon: "attention",
+} as const;
+
 const states: readonly State[] = [
   {
     name: "running, a recent server poll",
-    runtime: "running",
+    seen: running,
     transport: "recent_transport",
     ...connected,
     icon: "filled",
+    overview: ready,
   },
   {
     name: "running, no server poll seen yet",
-    runtime: "running",
+    seen: running,
     transport: "unobserved",
     ...connected,
     icon: "hollow",
+    overview: ready,
   },
   {
     name: "running, a health check under way",
-    runtime: "running",
+    seen: running,
     transport: "checking",
     ...connected,
     icon: "hollow",
+    overview: ready,
   },
   {
     name: "running, reconnecting",
-    runtime: "running",
+    seen: running,
     transport: "reconnecting",
     ...attention,
+    overview: lost,
   },
   {
     name: "running, the server not reached",
-    runtime: "running",
+    seen: running,
     transport: "unavailable",
     ...attention,
+    overview: lost,
   },
   {
     name: "running, the key refused",
-    runtime: "running",
+    seen: running,
     transport: "action_required",
     ...attention,
+    overview: lost,
   },
   {
     name: "disconnected by the owner",
-    runtime: "stopped",
     transport: "stopped",
     settings: nothingSaved,
-    home: "Setup complete · connection needs attention",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
+    ...idle,
     line: "Connection needs attention",
-    icon: "attention",
+    overview: lost,
   },
   {
     name: "saved, and nothing runs it",
-    runtime: "stopped",
     transport: "unobserved",
-    home: "Not connected",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
-    line: "Not connected",
-    icon: "attention",
+    ...stopped,
+    overview: unset,
   },
   {
     name: "saved, at launch before Go is asked",
-    runtime: "restoring",
-    transport: "unobserved",
     launching: true,
+    transport: "unobserved",
     ...again,
     connect: ["Connecting again…", "Checking…"],
+    overview: waiting,
   },
   {
     name: "Go giving the connection back",
-    runtime: "resuming",
+    seen: { restoring: true },
     transport: "unobserved",
     settings: nothingSaved,
     ...again,
     connect: ["Connecting again…", "Checking…"],
+    overview: waiting,
   },
   {
     name: "given back over a server that was not reached",
-    runtime: "resuming",
+    seen: { restoring: true },
     transport: "unavailable",
     ...again,
     connect: ["Connecting again…", "Checking…"],
+    overview: waiting,
   },
   {
     name: "a first start under way",
-    runtime: "restoring",
+    seen: { running: true, starting: true },
+    admitted: true,
     transport: "unobserved",
     settings: nothingSaved,
-    home: "Setup complete · connection needs attention",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
-    line: "Not connected",
-    icon: "attention",
-  },
-  {
-    name: "the launch check with nothing saved",
-    runtime: "restoring",
-    transport: "unobserved",
-    settings: nothingSaved,
-    launching: true,
     home: "Checking connection…",
     rail: "checking",
     connect: ["Connect", "Your next step"],
     line: "Checking connection…",
     icon: "hollow",
+    overview: waiting,
+  },
+  {
+    name: "a saved connection being repaired",
+    seen: { running: true, starting: true },
+    admitted: true,
+    transport: "unobserved",
+    ...again,
+    connect: ["Connecting again…", "Checking…"],
+    overview: waiting,
+  },
+  {
+    name: "the app check over a saved connection nothing runs",
+    admitted: true,
+    verifying: true,
+    transport: "unobserved",
+    ...stopped,
+    overview: unset,
+  },
+  {
+    name: "the launch check with nothing saved",
+    launching: true,
+    transport: "unobserved",
+    settings: nothingSaved,
+    home: "Checking connection…",
+    rail: "checking",
+    connect: ["Connect", "Your next step"],
+    line: "Checking connection…",
+    icon: "hollow",
+    overview: waiting,
+  },
+  {
+    name: "a limited session, the saved connection's server not reached",
+    limited: true,
+    transport: "unavailable",
+    ...attention,
+    home: null,
+    // Nothing runs it, so the step offers Connect.
+    connect: ["Connect", "Your next step"],
+    overview: lost,
+  },
+  {
+    name: "a limited session at launch over a saved connection",
+    limited: true,
+    launching: true,
+    transport: "unobserved",
+    ...stopped,
+    home: null,
+    overview: unset,
   },
   {
     name: "nothing saved, nothing running",
-    runtime: "stopped",
     transport: "unobserved",
     settings: nothingSaved,
-    home: "Setup complete · connection needs attention",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
-    line: "Not connected",
-    icon: "attention",
+    ...idle,
+    overview: unset,
   },
   {
     name: "running a runtime of another build",
-    runtime: "running",
+    seen: running,
     transport: "recent_transport",
     settings: (value) => {
       value.connectors.secureMcp.runtime!.buildId = "4".repeat(64);
     },
-    home: "Setup complete · connection needs attention",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
-    line: "Not connected",
-    icon: "attention",
+    ...idle,
+    overview: unset,
   },
 ];
+
+const appCheck: ActivityEntry = {
+  id: "app-check",
+  at: 10,
+  kind: "connector.verify-app",
+  outcome: "pending",
+  source: "Setup",
+  phase: "pending",
+  inFlight: true,
+  label: "ChatGPT app check",
+  code: null,
+  taskId: "task-1",
+  turnId: "task-1",
+  generation: 1,
+  operation: null,
+};
+
+/** Main's owners of a row's facts, as the product's own functions take them. */
+function mainOf(state: State) {
+  const core = {
+    backendAvailable: true,
+    limitedSession: state.limited === true,
+    connection: { seen: state.seen as ConnectionSeen | undefined },
+  };
+  const status = connectorStatus(
+    {
+      desktopGoCore: () => core,
+      connectorTaskAdmission: () => state.admitted === true,
+      connectorTaskAdmissionPurpose: () => null,
+    } as unknown as ConnectorSupervisorPorts,
+    {} as never,
+  );
+  return {
+    core: () => core,
+    startupChecking: () => state.launching === true,
+    admission: status.connectionAdmissionInProgress,
+  };
+}
 
 async function places(state: State) {
   const settings = readySettings(true);
   settings.setup.journey = { currentStep: "connect", dismissed: true };
   state.settings?.(settings);
+  const main = mainOf(state);
   const f = fixture();
   const c = new WindowController(f.api);
   await c.start();
@@ -268,7 +374,7 @@ async function places(state: State) {
     validUntilMillis: Date.now() + 60_000,
   };
   const window = async (
-    step: "home" | "connection",
+    step: "home" | "connection" | "overview",
     render: (
       snapshot: WindowSnapshot,
       facade: RendererFacade,
@@ -282,10 +388,28 @@ async function places(state: State) {
       status: "current",
       runtime: "ready",
       buildId,
-      configuration: { status: "ready", settings },
-      connectionRuntime: state.runtime,
+      configuration: {
+        status: "ready",
+        // The overview sums up live checks only until setup is finished.
+        settings:
+          step === "overview"
+            ? {
+                ...settings,
+                setup: {
+                  ...settings.setup,
+                  journey: { currentStep: "connect", dismissed: false },
+                },
+              }
+            : settings,
+      },
+      connectionRuntime: connectionRuntime(main.core(), main.startupChecking()),
       connectionStatus,
-      connectionChecking: state.launching === true,
+      connectionChecking: connectionChecking(
+        main.startupChecking,
+        main.admission,
+      ),
+      independentSession: main.core().limitedSession,
+      activity: state.verifying ? [appCheck] : [],
       signInObservation: {
         observationId: "synthetic-observation",
         buildId,
@@ -321,9 +445,11 @@ async function places(state: State) {
       </Services>
     </StrictMode>
   ));
-  const home = shell.querySelector(
-    ".home-candidate section:not(.home-recent, .home-attention) h2",
-  )!.textContent;
+  // A limited session's own notice stands above the reading of the connection.
+  const home =
+    shell.querySelector(
+      '.home-candidate section:not(.home-recent, .home-attention, [aria-label="New session with limited tools"]) h2',
+    )?.textContent ?? null;
   const light = shell.querySelector(".rail-connection")!;
   const rail =
     light.getAttribute("data-checking") === "true"
@@ -345,6 +471,15 @@ async function places(state: State) {
     page.querySelector(".setup-gate-status strong")?.textContent ?? null,
   ];
 
+  const overviewPage = await window("overview", (snapshot, facade) => (
+    <Setup snapshot={snapshot} facade={facade} />
+  ));
+  const overview = ["status", "state"].map(
+    (part) =>
+      overviewPage.querySelector(`#setup-overview-connection-${part}`)!
+        .textContent,
+  );
+
   const dispose = await startMenuBar({
     enabled: true,
     boundary: async (create) => create(),
@@ -354,14 +489,12 @@ async function places(state: State) {
     showTask() {},
     requestUpdates() {},
     quit() {},
-    connection: () =>
-      menuBarConnection(
-        connectionStatus,
-        state.runtime,
-        settings,
-        buildId,
-        state.launching,
-      ),
+    connection: menuBarReading({
+      ...main,
+      status: () => connectionStatus,
+      settings: () => settings,
+      buildId,
+    }),
     // Attachment is main's own check; here it holds whenever a poll is recent.
     attached: (value) => value === "recent_transport",
   });
@@ -374,7 +507,8 @@ async function places(state: State) {
     line: native.menu[0]!.label,
     tooltip: native.tooltip,
     icon: native.icon,
-    said: page.textContent,
+    overview,
+    said: `${page.textContent}${overviewPage.textContent}`,
   };
 }
 
@@ -388,8 +522,11 @@ describe("every place says the same of one connection", () => {
       line: `Farol · ${state.line}`,
       tooltip: `Farol · ${state.line}`,
       icon: state.icon,
+      overview: state.overview,
     });
     if (state.rail !== "calm")
-      expect(said).not.toMatch(/✓ Connected|This Mac is connected/u);
+      expect(said).not.toMatch(
+        /✓ Connected|This Mac is connected|Everything is ready/u,
+      );
   });
 });

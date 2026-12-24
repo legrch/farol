@@ -2,7 +2,9 @@ import type {
   ConnectionRuntime,
   ConnectionStatusView,
 } from "../renderer/status";
+import { connectionChecking, connectionRuntime } from "../connector/projection";
 import {
+  connectionFacts,
   connectionState,
   connectionTone,
   connectionWords,
@@ -33,21 +35,51 @@ export function menuBarConnection(
   runtime: ConnectionRuntime,
   settings: ProductSettings | null,
   buildId: string,
-  // The launch check, which the window hears of as its connection check.
-  looking = false,
+  // What the window hears of as its connection check.
+  looking: boolean,
+  limited: boolean,
 ): MenuBarConnection {
-  const saved = settings?.connectors.secureMcp.runtime?.state;
-  const state = connectionState({
-    runtime,
-    held: saved === "ready" || saved === "unreachable",
-    current: onboardingFacts(settings, buildId).runtimeCurrent,
-    looking,
-    transport: view.state,
-  });
+  const state = connectionState(
+    connectionFacts({
+      runtime,
+      saved: settings?.connectors.secureMcp.runtime?.state,
+      current: onboardingFacts(settings, buildId).runtimeCurrent,
+      limited,
+      checking: looking,
+      transport: view.state,
+    }),
+  );
   return {
     state: view.state,
     tone: connectionTone(state),
     label: connectionWords[state],
+  };
+}
+
+/** Main's facts, read from their owners each time the item is shown. */
+export function menuBarReading(
+  owners: Readonly<{
+    status: () => Readonly<{ state: MenuBarState }>;
+    core: () =>
+      | (NonNullable<Parameters<typeof connectionRuntime>[0]> &
+          Readonly<{ limitedSession: boolean }>)
+      | null;
+    startupChecking: () => boolean;
+    admission: () => boolean;
+    settings: () => ProductSettings | null;
+    buildId: string;
+  }>,
+): () => MenuBarConnection {
+  return () => {
+    const core = owners.core();
+    return menuBarConnection(
+      owners.status(),
+      connectionRuntime(core, owners.startupChecking()),
+      owners.settings(),
+      owners.buildId,
+      connectionChecking(owners.startupChecking, owners.admission),
+      core?.limitedSession === true,
+    );
   };
 }
 

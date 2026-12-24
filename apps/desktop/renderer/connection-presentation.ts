@@ -4,7 +4,12 @@ import { connectorVerificationInFlight } from "../../../src/ui/renderer/setup-ga
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { dependencyFences } from "../../../src/ui/renderer/command-eligibility";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
-import { connectionState, connectionTone, connectionWords } from "./tone";
+import {
+  connectionFacts,
+  connectionState,
+  connectionTone,
+  connectionWords,
+} from "./tone";
 
 /** Presentation only. Current work and the last confirmed result stay distinct. */
 export function connectionPresentation(
@@ -47,28 +52,26 @@ export function connectionPresentation(
   const verifying = connectorVerificationInFlight(snapshot, local);
   const windowCurrent =
     snapshot.status === "current" && snapshot.runtime === "ready";
-  const state = connectionState({
-    // What an out-of-date window holds of the runtime is not news.
-    runtime:
-      (windowCurrent ? snapshot.connectionRuntime : undefined) ?? "stopped",
-    held:
-      windowCurrent &&
-      !snapshot.independentSession &&
-      (connector?.runtime?.state === "ready" ||
-        connector?.runtime?.state === "unreachable"),
-    current: windowCurrent && computer.facts.runtimeCurrent,
-    // The app check of a verified app does not take its light away.
-    looking:
-      !snapshot.independentSession &&
-      snapshot.status !== "unavailable" &&
-      snapshot.status !== "incompatible" &&
-      (snapshot.connectionChecking === true ||
-        snapshot.status === "starting" ||
-        snapshot.runtime === "starting" ||
-        verifying) &&
-      !(verifying && computer.externalAccessVerified),
-    transport: snapshot.connectionStatus?.state ?? null,
-  });
+  const state = connectionState(
+    connectionFacts({
+      // What an out-of-date window holds of the runtime is not news.
+      runtime:
+        (windowCurrent ? snapshot.connectionRuntime : undefined) ?? "stopped",
+      saved: windowCurrent ? connector?.runtime?.state : undefined,
+      current: windowCurrent && computer.facts.runtimeCurrent,
+      limited: snapshot.independentSession === true,
+      // The app check of a verified app does not take its light away.
+      checking:
+        snapshot.status !== "unavailable" &&
+        snapshot.status !== "incompatible" &&
+        (snapshot.connectionChecking === true ||
+          snapshot.status === "starting" ||
+          snapshot.runtime === "starting" ||
+          verifying) &&
+        !(verifying && computer.externalAccessVerified),
+      transport: snapshot.connectionStatus?.state ?? null,
+    }),
+  );
   // While Go gives it back nothing may be saved: the start clears that first.
   const restoring = state === "connecting-again";
   const notConnected = state === "not-connected";

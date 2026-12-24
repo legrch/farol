@@ -342,8 +342,9 @@ export function Home({ snapshot, facade }: Props) {
     updating ||
     restoring ||
     checking ||
-    snapshot.connectionChecking === true ||
-    appChecking ||
+    // A check brings no stopped connection back, so it does not stand over one.
+    (!connection.notConnected &&
+      (snapshot.connectionChecking === true || appChecking)) ||
     (checklist.completed && connectionPending);
   const progress =
     !down &&

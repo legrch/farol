@@ -9,6 +9,7 @@ import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { connectionChecking } from "../connector/projection";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
@@ -238,8 +239,10 @@ export function createIpc(ports: IpcPorts) {
       const snapshot = await operationsStore().snapshot();
       return {
         ...snapshot,
-        connectionChecking:
-          startupConnectionChecking() || connectionAdmissionInProgress(),
+        connectionChecking: connectionChecking(
+          startupConnectionChecking,
+          connectionAdmissionInProgress,
+        ),
       };
     });
     ipcMain.handle(channels.selfTest, (event, value: unknown) =>

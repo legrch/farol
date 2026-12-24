@@ -110,18 +110,29 @@ describe("menuBarConnection", () => {
 
   it("reads main's facts as the window reads its own", () => {
     for (const link of ["restoring", "resuming"] as const)
-      expect(menuBarConnection(unseen, link, settings(), "b")).toEqual({
+      expect(
+        menuBarConnection(unseen, link, settings(), "b", false, false),
+      ).toEqual({
         state: "unobserved",
         tone: "checking",
         label: "Connecting again…",
       });
-    expect(menuBarConnection(unseen, "stopped", settings(), "b")).toEqual({
+    expect(
+      menuBarConnection(unseen, "stopped", settings(), "b", false, false),
+    ).toEqual({
       state: "unobserved",
       tone: "attention",
       label: "Not connected",
     });
     expect(
-      menuBarConnection({ state: "stopped" }, "stopped", null, "b"),
+      menuBarConnection(
+        { state: "stopped" },
+        "stopped",
+        null,
+        "b",
+        false,
+        false,
+      ),
     ).toEqual({
       state: "stopped",
       tone: "attention",
