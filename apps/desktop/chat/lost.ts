@@ -32,13 +32,19 @@ const naming: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
   "chatgpt.approve-readonly-account",
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
+  "chatgpt.cancel-attachment-task",
+]);
+// What gives a preview up, which its engine did by ending.
+const giving: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
+  "chatgpt.cancel-readonly-task",
+  "chatgpt.cancel-attachment-task",
 ]);
 
 export type LostChatPorts = Readonly<{
   conversation: Cell<GoReadonlyConversation | null>;
   directStart: Cell<DirectChatStart | null>;
   readonlyTask: Cell<PendingChatGptReadonlyTask | null>;
-  attachmentTask: Pick<Cell<PendingChatGptAttachmentTask | null>, "set">;
+  attachmentTask: Cell<PendingChatGptAttachmentTask | null>;
   configurationFailure: (
     error: "CHATGPT_CONVERSATION_UNCONFIRMED",
   ) => ProductConfigurationResult;
@@ -53,15 +59,18 @@ export function createLostChat(ports: LostChatPorts) {
 
   return Object.freeze({
     /**
-     * Once the engine is gone and before Chat is admitted again. A new
-     * conversation, a new preview and an update are possible from here on.
+     * Once the engine is gone and before Chat is admitted again. The desktop
+     * admits a new conversation, a new preview and an update from here on. The
+     * window is not told: it keeps the old conversation, its preview and the
+     * intent that holds a new one off, until it is loaded again.
      */
     engineReplaced(): void {
       const held = conversation.get()?.operationId;
       if (held !== undefined) sent.add(held);
-      const previewed = readonlyTask.get()?.operationId;
-      if (previewed !== undefined && !sent.has(previewed))
-        unsent.add(previewed);
+      // An attachment preview leaves its place before anything of it is sent.
+      for (const preview of [readonlyTask.get(), attachmentTask.get()])
+        if (preview && !sent.has(preview.operationId))
+          unsent.add(preview.operationId);
       conversation.set(null);
       directStart.set(null);
       readonlyTask.set(null);
@@ -75,10 +84,7 @@ export function createLostChat(ports: LostChatPorts) {
       if (sent.has(command.operationId))
         return ports.configurationFailure("CHATGPT_CONVERSATION_UNCONFIRMED");
       // The next engine gives an unsent preview up as it starts.
-      if (
-        command.kind === "chatgpt.cancel-readonly-task" &&
-        unsent.has(command.operationId)
-      )
+      if (giving.has(command.kind) && unsent.has(command.operationId))
         return { ok: true, snapshot: ports.snapshot() };
       return null;
     },
