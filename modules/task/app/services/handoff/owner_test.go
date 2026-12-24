@@ -201,7 +201,15 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	chat.Snapshot.Task.Parent = task.Parent{ThreadID: "thread", TurnID: "turn"}
 	ended := stored(9, task.Running, 15)
 	ended.Reported = task.Completed
-	rows = append(rows, other, chat, ended)
+	// A report ends only the running turn it was made of: not a turn about to
+	// start, though a message to the ended one may still be pending.
+	reported := func(n int, lifecycle task.Lifecycle, seen uint64, pending task.Action) repo.ProfileTask {
+		found := stored(n, lifecycle, seen)
+		found.Reported, found.Pending, found.Snapshot.Pending = task.Completed, pending, "next"
+		return found
+	}
+	rows = append(rows, other, chat, ended, reported(10, task.Completed, 1, task.Continue),
+		reported(11, task.Running, 2, task.Resume), reported(12, task.Running, 16, task.Message))
 	for n := range maxRows {
 		rows = append(rows, stored(100+n, task.Completed, 1))
 	}
@@ -215,9 +223,14 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	if err != nil || len(got) != maxRows {
 		t.Fatal(len(got), err)
 	}
-	for place, n := range []int{3, 5, 4, 9, 2, 100} {
+	for place, n := range []int{3, 11, 10, 5, 4, 12, 9, 2, 100} {
 		if want := fmt.Sprintf("t-%024d", n); got[place].TaskID != want {
 			t.Fatal(place, got[place].TaskID, want)
+		}
+	}
+	for place, want := range []task.Lifecycle{"", "", "", "", "", task.Completed, task.Completed} {
+		if got[place].Reported != want {
+			t.Fatal(place, got[place].TaskID, got[place].Reported)
 		}
 	}
 }

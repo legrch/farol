@@ -33,8 +33,10 @@ func NewOwner(d Dependencies, ways capability.HandoffOwners) (*Owner, error) {
 }
 
 // OwnedRow is a row as its owner is told it. Folder is where the task writes.
-// StartedAt, SeenAt and Reported are those of repo.ProfileTask. CanStop says that
-// a stop of DispatchID would be asked of Codex now, not that it will be taken.
+// StartedAt and SeenAt are those of repo.ProfileTask. Reported is the end Codex
+// reported of a turn that still reads as running, empty otherwise. CanStop says
+// that a stop of DispatchID would be asked of Codex now, not that it will be
+// taken.
 type OwnedRow struct {
 	Row
 	Folder            string
@@ -45,8 +47,8 @@ type OwnedRow struct {
 
 // List reads the journal and asks no provider. It has at most maxRows rows:
 // those that may be at work first, so that the limit never hides one of them
-// while fewer work, then the last heard of. A turn Codex reported as ended is
-// not at work, and no stop of it is offered. Rows the journal has no time for
+// while fewer work, then the last heard of. A running turn Codex reported as
+// ended is not at work, and no stop of it is offered. Rows the journal has no time for
 // come last, in the order of their IDs.
 func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 	stored, err := o.d.Journal.List(ctx)
@@ -55,7 +57,7 @@ func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 	}
 	stored = slices.DeleteFunc(slices.Clone(stored), func(found repo.ProfileTask) bool { return !o.owns(found.Snapshot.Task) })
 	idle := func(found repo.ProfileTask) int {
-		if t := found.Snapshot.Task; !found.Reported.Terminal() && t.Occupies(t.Binding.Writer, found.Snapshot.Pending) {
+		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding.Writer, found.Snapshot.Pending) {
 			return 0
 		}
 		return 1
@@ -67,9 +69,12 @@ func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 	rows := []OwnedRow{}
 	for _, found := range stored[:min(len(stored), maxRows)] {
 		t := found.Snapshot.Task
-		out := OwnedRow{Row: row(found), Folder: t.Binding.Writer.Path, StartedAt: found.Started, SeenAt: found.Seen, Reported: found.Reported}
+		out := OwnedRow{Row: row(found), Folder: t.Binding.Writer.Path, StartedAt: found.Started, SeenAt: found.Seen}
+		if over(found) {
+			out.Reported = found.Reported
+		}
 		// The way is looked for only where a stop could be asked.
-		if !found.Reported.Terminal() && t.Allows(task.Cancel, task.Capabilities{Cancel: true}) {
+		if !over(found) && t.Allows(task.Cancel, task.Capabilities{Cancel: true}) {
 			open, known := ways[t.Binding]
 			if !known {
 				open = o.open(ctx, t.Binding)
@@ -80,6 +85,14 @@ func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 		rows = append(rows, out)
 	}
 	return rows, nil
+}
+
+// over says that the report of Codex ends what the task still reads as running.
+// It is of the current turn: a message or a stop of that turn may still be
+// pending, but a pending start is another turn, of which it says nothing.
+func over(found repo.ProfileTask) bool {
+	return found.Reported.Terminal() && found.Snapshot.Task.Lifecycle == task.Running &&
+		(found.Pending == "" || found.Pending == task.Message || found.Pending == task.Cancel)
 }
 
 // owns is visible without a grant.
