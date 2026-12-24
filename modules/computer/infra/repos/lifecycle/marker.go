@@ -12,9 +12,18 @@ import (
 	"github.com/legrch/farol/pkg/limit"
 )
 
-func (r *Repo) Marker(name string) (there bool, err error) {
+func (r *Repo) Marker(name string) (bool, error) { return r.present(name, standing(name)) }
+
+func (r *Repo) Revocable(name string) (bool, error) { return r.present(name, domain.Revocable) }
+
+// standing judges what the marker of that name holds.
+func standing(name string) func(string) bool {
+	return func(content string) bool { return domain.Stands(name, content) }
+}
+
+func (r *Repo) present(name string, stands func(string) bool) (there bool, err error) {
 	err = r.in(0, func(dir int) error {
-		there, err = r.judge(dir, name)
+		there, err = r.judge(dir, name, stands)
 		return err
 	})
 	if errors.Is(err, unix.ENOENT) {
@@ -23,10 +32,10 @@ func (r *Repo) Marker(name string) (there bool, err error) {
 	return there && err == nil, err
 }
 
-// judge answers whether an entry is a private marker that stands. The stopping
-// marker may also be cut short, or the empty private directory an older
-// maintenance made.
-func (r *Repo) judge(dir int, name string) (bool, error) {
+// judge answers whether an entry is a private marker whose content stands. The
+// stopping marker may also be the empty private directory an older maintenance
+// made.
+func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, error) {
 	var info unix.Stat_t
 	if err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		if errors.Is(err, unix.ENOENT) {
@@ -57,7 +66,7 @@ func (r *Repo) judge(dir int, name string) (bool, error) {
 	if closed := file.Close(); closed != nil {
 		return false, closed
 	}
-	if errors.Is(err, limit.ErrTooLarge) || err == nil && !domain.Stands(name, string(raw)) {
+	if errors.Is(err, limit.ErrTooLarge) || err == nil && !stands(string(raw)) {
 		err = domain.ErrMarker
 	}
 	return err == nil, err
@@ -75,7 +84,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 	}
 	temporary := ".writing-" + id
 	err = r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
-		if there, err := r.judge(dir, name); there || err != nil {
+		if there, err := r.judge(dir, name, standing(name)); there || err != nil {
 			return false, err
 		}
 		fd, err := unix.Openat(dir, temporary, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
@@ -90,7 +99,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 			// Another writer may have taken the name in between.
 			if errors.Is(err, unix.EEXIST) {
 				var there bool
-				if there, err = r.judge(dir, name); err == nil && !there {
+				if there, err = r.judge(dir, name, standing(name)); err == nil && !there {
 					err = domain.ErrMarker
 				}
 			}
