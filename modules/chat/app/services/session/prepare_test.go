@@ -70,12 +70,17 @@ func TestPrepare(t *testing.T) {
 			refused(t, err, CheckpointInvalid)
 			w.phase(session.HandoffOffered, 1)
 		},
-		"blocks an ordinary request that omits the marker while compaction is unfinished": func(t *testing.T, w *world) {
+		"lets a thread go on as it stood while the host has not taken the offer": func(t *testing.T, w *world) {
 			c := w.start()
 			w.replaces(c, "turn-1")
-			_, err := c.Prepare(bg, markerless("turn-2"))
-			refused(t, err, ReconciliationFailed)
+			// No marker: the turn carries what the previous epoch left, here
+			// nothing, and the offer stays open for a host that did take it.
+			if got := w.prepares(c, markerless("turn-2"), false); got.CheckpointID != "" {
+				t.Error(got.CheckpointID)
+			}
 			w.phase(session.HandoffOffered, 1)
+			w.prepares(c, carrying("turn-3", w.checkpoint()), true)
+			w.phase(session.Active, 2)
 		},
 		"refuses a turn at once while another call about its thread runs": func(t *testing.T, w *world) {
 			c := w.start()

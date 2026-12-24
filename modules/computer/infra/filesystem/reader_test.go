@@ -41,10 +41,9 @@ func TestSearchNativeStopsInsideALongLine(t *testing.T) {
 	if took := time.Since(began); took > 3*time.Second {
 		t.Errorf("the search of one line took %s", took)
 	}
-	if out != nil || len(gate.places) != 0 {
-		t.Fatal("a cut search disclosed or kept its place:", out, len(gate.places))
+	if err != nil || len(out.Matches) != 0 || !out.ScanLimited || len(gate.places) != 0 {
+		t.Fatal("a cut search claimed to be whole or kept its place:", out, err, len(gate.places))
 	}
-	expectCode(t, err, "WORKSPACE_SEARCH_TIMEOUT")
 }
 
 // The wait is part of the lease: what is left of it is all the search has.
@@ -57,9 +56,11 @@ func TestSearchNativeThatWaitedEndsWithItsLease(t *testing.T) {
 	gate.places <- struct{}{}
 	time.AfterFunc(time.Second, func() { <-gate.places })
 	began := time.Now()
-	_, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "slow.txt", Pattern: "a.{0,1000}z"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "slow.txt", Pattern: "a.{0,1000}z"})
 	if took := time.Since(began); took < time.Second || took > 3*time.Second {
 		t.Errorf("a search that waited a second of a lease of one and a half ended after %s", took)
 	}
-	expectCode(t, err, "WORKSPACE_SEARCH_TIMEOUT")
+	if err != nil || !out.ScanLimited {
+		t.Fatal("a search cut by its lease claimed to be whole:", out, err)
+	}
 }

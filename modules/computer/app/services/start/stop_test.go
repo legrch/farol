@@ -118,7 +118,7 @@ func TestTheStopOfAFreshSession(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.binding = true, nil
 	outcome := stop(t, s, context.Background(), StopCommand{Owner: true})
-	if outcome.Status != Done || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+	if outcome.Status != Done || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 
@@ -454,6 +454,47 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	}
 }
 
+// A fresh session owns no tunnel, and yet an earlier run may have left a client:
+// only the tunnel's owner can say that it ended.
+func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.answers["tunnel-stop"] = true, "fail"
+	unconfirmedStop(t, "left", stop(t, s, context.Background(), StopCommand{Owner: true}))
+	if !w.called("tunnel-stop") || !w.called("close-session") {
+		t.Fatal(w.calls())
+	}
+	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
+		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+	clear(w.answers)
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// A start that waits for an earlier client's lock is woken by the Stop, which
+// waits for that start before it asks the tunnel.
+func TestTheStopWakesAStartThatWaitsForTheLock(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	waiting := make(chan struct{})
+	w.hooks["lock-held"] = func() { close(waiting) }
+	started := make(chan Outcome, 1)
+	go func() {
+		result, err := s.Start(context.Background(), StartCommand{})
+		if err == nil {
+			started <- result.Outcome
+		}
+		close(started)
+	}()
+	<-waiting
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	<-started
+	if w.called("waited-out") || w.called("start") || !w.called("tunnel-stop") {
+		t.Fatal(w.calls())
+	}
+}
+
 // A Stop that nobody confirmed restricts every start but a repair, which
 // confirms it: the fresh session's short way is closed until then.
 func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
@@ -605,7 +646,7 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 	// Confirmed, the short way is open again.
 	w.events = nil
 	stop(t, s, context.Background(), StopCommand{Owner: true})
-	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(w.calls())
 	}
 }

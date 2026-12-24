@@ -9,6 +9,11 @@ import { startStream, writeEvent } from "./http";
 // events well-formed and ends the response exactly once; whether the round is
 // still the turn's current one is the caller's to say.
 
+// Codex gives a stream up after 120 s without an event (`providerArguments` in
+// process.ts), and a comment line is not one. ChatGPT may think for longer
+// before it shows anything.
+const KEEPALIVE_MS = 30_000;
+
 // What the round needs to announce one issued native tool call.
 export type RoundToolCall = Readonly<{
   itemId: string;
@@ -26,6 +31,7 @@ export class ResponseRound {
   private textStarted = false;
   private textPhase: "commentary" | "final_answer" | null = null;
   private ended = false;
+  private keepalive: NodeJS.Timeout | undefined;
 
   constructor(
     private readonly response: ServerResponse,
@@ -39,8 +45,22 @@ export class ResponseRound {
 
   async open(): Promise<void> {
     startStream(this.response);
-    await writeEvent(this.response, "response.created", {
-      type: "response.created",
+    await this.progress("response.created");
+    this.keepalive = setInterval(() => {
+      // A response that is not being read needs no more to wait for.
+      if (this.response.writableEnded || this.response.writableNeedDrain)
+        return;
+      void this.progress("response.in_progress").catch(() => undefined);
+    }, KEEPALIVE_MS);
+    this.keepalive.unref?.();
+    this.response.once("close", () => clearInterval(this.keepalive));
+  }
+
+  private async progress(
+    type: "response.created" | "response.in_progress",
+  ): Promise<void> {
+    await writeEvent(this.response, type, {
+      type,
       response: {
         id: this.responseId,
         model: this.model,
@@ -271,7 +291,9 @@ export class ResponseRound {
         id: this.responseId,
         model: this.model,
         status: "failed",
-        error: { code },
+        // Codex shows the message of a word it does not know, and nothing
+        // of its code.
+        error: { code, message: code },
       },
     });
     this.end();
@@ -279,6 +301,7 @@ export class ResponseRound {
 
   private end(): void {
     this.ended = true;
+    clearInterval(this.keepalive);
     this.response.end();
   }
 }

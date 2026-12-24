@@ -248,6 +248,31 @@ describe("primary startup", () => {
     );
   });
 
+  // A launch beside an update must leave at once: the helper may be waiting
+  // for its promotion lease and opens the new version only once. That is why a
+  // busy promotion lease has no box: a modal box keeps this process alive, and
+  // the helper's open would activate it instead of starting the new version.
+  it.each([
+    ["UPDATE_HELPER_EXIT_UNCONFIRMED", []],
+    ["STARTUP_PROMOTION_BUSY", []],
+    [
+      "UPDATE_ADOPTION_NETWORK_FAILURE",
+      ["dialog:Farol can't verify this copy yet"],
+    ],
+  ])(
+    "shows a box only for a code with a notice, then exits: %s",
+    async (code, dialogs) => {
+      const { ports, log, startup } = build();
+      runPrimaryStartup(ports);
+      startup.reject(new Error(code));
+      await settle();
+      expect(log.filter((entry) => entry.startsWith("dialog:"))).toEqual(
+        dialogs,
+      );
+      expect(log.at(-1)).toBe("exit:1");
+    },
+  );
+
   it("starts nothing on the primary path after a failure and never reports started", async () => {
     const { ports, log, startup } = build({ env: { FAROL_E2E: "1" } });
     runPrimaryStartup(ports);

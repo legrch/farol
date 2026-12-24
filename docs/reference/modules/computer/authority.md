@@ -56,6 +56,64 @@ Where Go differs, on purpose:
 - The receipt removal refuses with a plain error. The desktop's names for those
   refusals never reached the window.
 
+## A stop left unfinished
+
+A drain that a death or a member that never left cut short stays in the stop
+journal as it was: it is history, never completed, repeated or acknowledged
+afterwards. Whom it binds:
+
+- While the core that wrote it lives, the authority store refuses every read,
+  stop, start and change. The settings stay readable: a publication is refused
+  with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
+  would move the approval writes nothing. The desktop starts over such a
+  refusal.
+- A later core is not bound once its
+  [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
+  finds no shell command unproven. The release is held in memory only: a fresh
+  start writes nothing of the journal. It gives the owner his saved settings and
+  his Stop back, and says nothing about commands.
+- A released stop still binds every start that is not the owner's own: the
+  launch's resume, a resume after sleep or a called-off update, and a recovery
+  are refused with `CONNECTOR_STOP_UNCONFIRMED`. The owner's Start connects over
+  what the stop left, and then drops the entry, so that the launches after it
+  resume as before. An automatic start refused for it first takes back the
+  runtime an earlier run saved as running, unless it is drained: nothing runs,
+  so the window offers Connect, and a later launch has nothing to resume.
+- The store of the run before is free once its tunnel client's end is confirmed,
+  where that core closed in order. After a kill the anchor ends the client
+  shortly afterwards, and a client that survives can join nothing, for its
+  contract is revoked.
+- While a shell command is unproven the later core stays bound too. Such a
+  command left a `shell-*` marker, which a fresh start renames to
+  `unresolved-shell-*`; either counts. Versions up to 0.5.34 wrote them, this one
+  writes none. There is no way out in the app: quit Farol, restart the Mac, which
+  ends whatever the command left, and delete those files from the
+  `execution-fence` folder under the profile's
+  `secure-mcp-connector/computer-authority`.
+
+The saved settings say what holds then. The interrupted change is not applied
+for the owner; the publication of the saved settings restores the approval.
+
+| Left at                                        | The settings file holds                      | The next fresh core                                  |
+| ---------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- |
+| `admission_intent`, `stop_intent`, `stop_ack`  | what it held before the change               | releases it                                          |
+| `settings_intent`                              | that, or the stopped settings: one whole one | releases it                                          |
+| `settings_ack`                                 | the stopped settings                         | releases it                                          |
+| `cleanup_intent`, `cleanup_ack`                | the stopped settings                         | releases it; the verification receipt may be gone    |
+| `unresolved`                                   | as at the phase it was left at               | releases it                                          |
+| `prerequisite_complete`, `refused_before_stop` | the stop is finished; the change may not be  | was never bound: a finished entry restricts no start |
+
+The stopped settings record the connector as stopped and keep the folders and
+their consent, so both documents are read as any other. A released entry is no
+certificate: a transition takes only a `prerequisite_complete` one.
+
+The journal is bounded, to 32 entries and 128 KiB, and each change of the
+folders under a running connector adds one. A new stop that does not fit takes
+the place of the oldest entry that restricts nothing. One a recorded transition
+names as its parent stays; where none can go, the new stop is refused. At most
+one entry is unfinished: a released one goes in the write that admits a new
+stop.
+
 ## A pending folder transition
 
 A drain refuses while a folder continuity transition is recorded or restricts.
@@ -88,7 +146,8 @@ published once. `host/authority.ts` pushes the facts first and asks only where G
 has them. A refusal shows its own code, `busy` and a held reservation read as
 `AUTHORITY_CHANGE_IN_PROGRESS`, and an answer that is lost is unknown: the window
 reads the settings again and nothing is sent twice. Without a core all of it is
-refused.
+refused. A hold granted after the desktop stopped waiting for it is ended at
+once, as any other hold is, for nobody else would end it.
 
 Go refuses it too: while the pushed facts say that the desktop quits, or that an
 installed update holds it, `Change`, `Reserve` and a choice of a folder answer

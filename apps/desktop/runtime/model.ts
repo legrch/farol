@@ -8,6 +8,7 @@ import type {
   DesktopIdentity,
 } from "../host/settings";
 import type { FarolModelProviderSpec } from "../model/block";
+import { takesRemoteCompaction } from "../model/build";
 import type { detectCodexHostPresence } from "../model/presence";
 import type {
   FarolModelLifecycle,
@@ -167,7 +168,13 @@ export function createModelHost(ports: ModelHostPorts) {
     }
     const token = await lifecycle.runtimeState.currentToken();
     if (!token) return null;
+    const snapshot = configuration()?.snapshot();
+    const version =
+      snapshot?.status === "ready"
+        ? snapshot.settings.nativeHosts.codex?.version
+        : undefined;
     return {
+      ...(takesRemoteCompaction(version) ? { remoteCompaction: true } : {}),
       providerName: FAROL_PROVIDER_ID,
       displayName: "Farol",
       baseUrl: `http://127.0.0.1:${status.port}`,

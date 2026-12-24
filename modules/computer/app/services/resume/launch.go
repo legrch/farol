@@ -15,6 +15,8 @@ type LaunchCommand struct {
 	// Settled: the check of the approved folders ended. Without it nothing is
 	// resumed, though a file mark is still settled.
 	Settled bool
+	// Successor: this core takes the place of one whose end the desktop saw.
+	Successor bool
 }
 
 // LaunchResult is what the launch resume came to.
@@ -121,7 +123,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	}
 	order, resumes := connector.Plan(connector.Launch{
 		Environment: launch.Environment, BuildEnvironment: launch.BuildEnvironment,
-		PreviousRunClean: launch.PreviousRunClean, Checked: checked,
+		PreviousRunClean: launch.PreviousRunClean, Successor: launch.Successor, Checked: checked,
 	}, saved, s.deps.BuildID)
 	// A write since the plan's document leaves nothing to check or start.
 	if now := s.current(); !resumes || now == nil || now.Count("revision") != before.Count("revision") {
@@ -130,7 +132,13 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	for _, id := range order {
 		answer := s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{WorkspaceID: id})
 		if answer.Status == capability.RecordUnknown {
-			return Unknown
+			// Whether it was recorded, the file says: it was where the file shows
+			// exactly this check. It is not sent again.
+			now := s.deps.Records.Reread(s.ctx)
+			if now == nil || !settings.OwnRefresh(before, now, id, s.deps.BuildID) {
+				return Unknown
+			}
+			answer = capability.ResumeAnswer{Status: capability.RecordDone}
 		}
 		if !succeeded(answer) || !may() {
 			return failed

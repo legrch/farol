@@ -262,6 +262,47 @@ it("withholds a previously dispatched catalogue across a controlled stop without
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["COMPUTER_MCP_STOPPING", "refused"],
+  ["AUTHORITY_EXPIRED", "unknown"],
+])(
+  "answers a search refused with %s across a Stop as %s",
+  async (code, status) => {
+    const entered = deferred<void>();
+    const releaseReply = deferred<void>();
+    let stopping = false;
+    const { tools } = await setup({
+      lifecycle: {
+        enterHandler: () => () => {},
+        isStopping: async () => stopping,
+      },
+      respond: (_method, _params, id) => {
+        entered.resolve();
+        return releaseReply.promise.then(() => ({
+          status: "refused",
+          requestId: id,
+          context,
+          code,
+        }));
+      },
+    });
+    const pending = tools
+      .get("computer_workspace_search")!
+      .executor(
+        { workspaceId: "workspace", relativePath: ".", pattern: "needle" },
+        handlerContext(new AbortController().signal),
+      );
+    await entered.promise;
+    stopping = true;
+    releaseReply.resolve();
+    expect((await pending).structuredContent).toMatchObject({
+      status,
+      code: "COMPUTER_MCP_STOPPING",
+      retry: "never",
+    });
+  },
+);
+
 it("offers a bounded diagnostic lookup without dispatching a file read", async () => {
   const diagnosticLookup = vi.fn(async (requestId: string) => ({
     status: "found" as const,
@@ -1344,6 +1385,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
       expect(result.structuredContent).toMatchObject({
         status: "refused",
         code: "COMPUTER_MCP_STOPPING",
+        message: "Farol is stopping.",
       });
       expect(request).not.toHaveBeenCalled();
       expect(release).toHaveBeenCalledTimes(mode === "no-handler" ? 0 : 1);
@@ -2440,7 +2482,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         refusalReason: "workspace_read_only",
         operationId: target.operationId,
         retry: "never",
-        message: `Nothing was ${effect}. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+        message: `This call ${effect === "removed" ? "removed" : "wrote"} nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
       });
     }
     expect(mutations.write).toHaveBeenCalledTimes(1);
@@ -2477,7 +2519,11 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         retry: "never",
       });
       expect(JSON.stringify(out)).not.toContain("Read & write");
-      expect(out.structuredContent).not.toHaveProperty("message");
+      // Only what is true of every refused write.
+      expect(out.structuredContent).toHaveProperty(
+        "message",
+        "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. A corrected call needs a new operationId.",
+      );
     }
   });
 });

@@ -33,6 +33,7 @@ type Store struct {
 	stopLedgerDigest  [32]byte
 	activeStopID      string // only a fresh confirmed first BeginStop can set it; never restored
 	stopWithdrawn     bool   // one original connector withdrawal attempt; never restored
+	inheritedStopID   string // the entry that was unfinished when this store opened
 	checks            check.Journal
 	checksPresent     bool     // the full history file exists
 	checksDigest      [32]byte // of the full history file

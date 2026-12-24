@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   connectGoSettings,
+  reconnectGoSettings,
+  type GoSettingsPorts,
   type SettingsCore,
   type SettingsOwner,
   type SettingsWindow,
@@ -10,6 +12,9 @@ function harness() {
   let announced: (() => void) | undefined;
   const owner = {
     attachDocuments: vi.fn((_link: unknown, changed?: () => void) => {
+      announced = changed;
+    }),
+    replaceDocuments: vi.fn(async (_link: unknown, changed?: () => void) => {
       announced = changed;
     }),
   };
@@ -23,14 +28,22 @@ function harness() {
     window: win as SettingsWindow | null,
     closed: false,
   };
-  connectGoSettings({
+  const ports: GoSettingsPorts = {
     configuration: () => state.configuration,
     core: () => state.core,
     window: () => state.window,
     admissionClosed: () => state.closed,
     configurationChanged: "configuration:changed",
-  });
-  return { owner, documents, send, state, announced: () => announced!() };
+  };
+  connectGoSettings(ports);
+  return {
+    owner,
+    documents,
+    send,
+    state,
+    ports,
+    announced: () => announced!(),
+  };
 }
 
 describe("go settings boundary", () => {
@@ -44,6 +57,19 @@ describe("go settings boundary", () => {
 
   it("tells the renderer of a write Go made while everything is current", () => {
     const h = harness();
+    h.announced();
+    expect(h.send).toHaveBeenCalledExactlyOnceWith("configuration:changed");
+  });
+
+  it("gives the owner the link of a core started in the lost one's place", async () => {
+    const h = harness();
+    const documents = {};
+    h.state.core = { documents } as unknown as SettingsCore;
+    await reconnectGoSettings(h.ports);
+    expect(h.owner.replaceDocuments).toHaveBeenCalledExactlyOnceWith(
+      documents,
+      expect.any(Function),
+    );
     h.announced();
     expect(h.send).toHaveBeenCalledExactlyOnceWith("configuration:changed");
   });

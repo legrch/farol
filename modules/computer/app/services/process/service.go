@@ -53,6 +53,9 @@ type Service struct {
 	completionAttempted, completionPending, completed      bool
 	completionOwner                                        *ownedSelection
 	completionFailure                                      error
+	// recorded: the journal held the operation before this engine reserved it,
+	// so the engine never had a child.
+	recorded bool
 }
 
 // New captures one already selected operation. Callers cannot replace its

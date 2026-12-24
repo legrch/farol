@@ -56,7 +56,7 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	want("operation-1", true)
 	want("operation-2", true)
 	want("operation-9", false)
-	ids, err := s.operations(binding)
+	ids, err := s.operations(binding, false)
 	check(t, err)
 	if len(ids) != 2 || !ids["operation-1"] || !ids["operation-2"] {
 		t.Errorf("%v", ids)

@@ -141,7 +141,7 @@ func (c *Compaction) summarized(ctx context.Context, current *session.Session, g
 		return &CompactResult{Session: *current}, nil
 	}
 	if receipt.Outcome == session.ReceiptNotSubmitted {
-		return ended(current.RestoreActiveBeforeSummaryDispatch())
+		return ended(current.WithdrawUnsent())
 	}
 	if current.Operation != nil && current.Operation.SummaryDispatch == session.NotObserved {
 		if err := save(current.MarkSummaryDispatchObserved()); err != nil {

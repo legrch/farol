@@ -251,6 +251,10 @@ code {
 .toolbar-title:focus-within {
   overflow: visible;
 }
+/* It wraps in a narrow window instead of being cut off. */
+.toolbar-title .engine-line {
+  white-space: normal;
+}
 .toolbar-title span {
   color: var(--muted);
   font-size: 12px;
@@ -801,6 +805,18 @@ kbd {
 }
 .notice button {
   margin-left: 12px;
+}
+.engine-stopped p {
+  margin: 0 0 8px;
+}
+.engine-stopped button {
+  margin: 0 12px 0 0;
+}
+.engine-stopped p:last-child {
+  margin: 8px 0 0;
+}
+.engine-stopped p:empty {
+  margin: 0;
 }
 .field {
   display: flex;

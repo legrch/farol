@@ -532,9 +532,10 @@ func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testi
 	b := &nativeReadLateBoundary{pipe: f.source.publication.f.task.pipe, started: make(chan struct{}), release: make(chan struct{}), process: &nativeReadLateProcess{waited: make(chan struct{})}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.release) }) })
-	f.source.publication.f.profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.source.publication.f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		s := selected.Selection
 		f.source.factories.Add(1)
-		client, err := codexclient.New(codexclient.Options{Selection: s, Followup: q, Boundary: b, Now: f.source.input.Now, Recheck: grant, RecheckDispatch: dispatch})
+		client, err := codexclient.New(codexclient.Options{Selection: s, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: b, Now: f.source.input.Now, Recheck: grant, RecheckDispatch: dispatch})
 		f.source.client = client
 		return client, err
 	}
@@ -784,8 +785,8 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 				}
 			case "claimed-client":
 				factory := profile.clients.New
-				profile.clients.New = func(s codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-					client, err := factory(s, q, grant, dispatch)
+				profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+					client, err := factory(selected, grant, dispatch)
 					if err != nil {
 						return client, err
 					}

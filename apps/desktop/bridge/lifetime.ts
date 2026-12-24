@@ -25,7 +25,7 @@ export class LifetimeUnanswered extends LifetimeFailure {
   }
 }
 
-// A timeout ends the whole client, so a call is given its time.
+// Losing an effect ends the client (client.ts), so a call is given its time.
 const timeoutMillis = 15_000;
 // Calls the client may make without an answer having taken them.
 const neverSent: readonly string[] = [

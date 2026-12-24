@@ -83,9 +83,6 @@ function ended(
   };
 }
 
-// The question is answered in turn, behind a command that may take the eight
-// seconds of its own, and a timeout ends the whole client.
-const questionLimitMs = 15_000;
 // Three things are kept one after another, each of which had eight.
 const finishLimitMs = 24_000;
 
@@ -117,8 +114,6 @@ export class PreparedTaskBridge {
       query as unknown as Json,
       "ChatTaskVerdict",
       false,
-      undefined,
-      questionLimitMs,
     );
   }
 

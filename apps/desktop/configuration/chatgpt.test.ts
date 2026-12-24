@@ -226,6 +226,7 @@ function scene() {
       events.push(`route.openForSignIn:${title}`);
       return { status: "opened" };
     }),
+    pageLost: vi.fn(() => false),
     retryFailedOpen: vi.fn(async (): Promise<{ status: string }> => {
       events.push("route.retryFailedOpen");
       return { status: "opened" };

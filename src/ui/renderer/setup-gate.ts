@@ -1,3 +1,4 @@
+import { folderLimitRefusal } from "../access";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -11,6 +12,8 @@ import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
@@ -65,6 +68,37 @@ const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
     "connector.check-attachment",
   ],
 };
+
+// The actions whose goal a passing step proves. A change the owner asked for
+// is not one: the step also passes when the change did not happen.
+const provenBySetup = {
+  folders: ["computer.check-folder", "computer.verify-workspace"],
+  connection: [
+    "connector.discover-client",
+    "connector.start",
+    "connector.repair",
+    "connector.check-health",
+  ],
+  attachment: [
+    "connector.verify-app",
+    "connector.verify-separate-app",
+    "connector.check-attachment",
+  ],
+} as const;
+
+/** Whether a passing setup step proves what this action was for. */
+export function setupProves(
+  intent: Intent,
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): boolean {
+  return (["folders", "connection", "attachment"] as const).some(
+    (step) =>
+      provenBySetup[step].some((command) =>
+        intent.id.startsWith(`settings:${command}:`),
+      ) && setupStepCheck(snapshot, step, false, local).state === "success",
+  );
+}
 
 export function connectorVerificationInFlight(
   snapshot: WindowSnapshot,
@@ -270,6 +304,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     rootRemedy ??
+    folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
@@ -323,7 +358,9 @@ export function setupStepCheck(
     : state === "success"
       ? successCopy[step]
       : state === "unknown"
-        ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+        ? intents.some(unconfirmedStop)
+          ? STOP_UNCONFIRMED
+          : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."

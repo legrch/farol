@@ -89,6 +89,31 @@ checks do not prove publisher identity. The existing correlated startup hint and
 operation journal remain in use. Historical private launch images are retained
 under their original operation owners; no background cleanup or replay is added.
 
+The reopened app waits for the helper that opened it and then measures the app
+itself, under separate bounds. A helper still running is polled for at most its
+own 600 seconds. Each observation has 180 seconds for reading and hashing, whole
+again after every poll, and the later recheck under the startup lease refuses a
+running helper. If either bound runs out the app does not start and says so in a
+native notice (`UPDATE_RELAUNCH_TIMEOUT`).
+
+While this lasts, up to the helper's 600 seconds and then 180 for measuring and
+the recheck under the startup lease, the reopened app has no window. A click on
+its Dock icon raises `activate`, and that process then shows the "Farol is
+starting" splash. Opening the app again from Finder is expected to arrive the
+same way, but that has not been observed on a Mac. A second copy of the same
+build hears nothing from it for 10 seconds, says in a native notice that Farol is
+already running and may still be starting, and exits. A copy of another build is
+answered at once: its notice says that a different version of Farol is running
+and must be quit first. A launch that finds the startup lease held by an update
+or by maintenance is still refused without a notice, because it must leave at
+once. No notice is shown to a background-only or non-interactive launch, or by
+Dev.
+
+Not covered: either second-copy notice is modal and keeps its process alive until
+it is dismissed. A copy still showing one when an update helper makes its ordinary
+first launch of the new version, which has no `-n`, may be brought forward in
+place of that launch.
+
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
 (GID 80). Neither launcher nor helper changes permissions or elevates. This
@@ -207,7 +232,7 @@ Adoption runs these steps and writes nothing unless all of them pass:
    `github-stable` or `github-owner-beta` channel.
 2. `findGithubReleaseManifest` reads the fixed releases catalogue and the single
    non-draft release whose version equals the running version, under the same size
-   and provenance checks as discovery. A full 100-entry page is incomplete; a
+   and provenance checks as discovery. A catalogue with no short page is incomplete; a
    duplicate exact version is invalid; an unpublished version is
    `UPDATE_ADOPTION_RELEASE_NOT_FOUND`.
 3. The published manifest must describe the running build: `buildId`,
