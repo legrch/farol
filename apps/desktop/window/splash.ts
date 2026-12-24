@@ -93,9 +93,12 @@ export function openStartupSplash(
       if (performance.now() - openedAt < READING_SAID_AFTER_MS) return;
       // The page runs no script; a style shows the sentence it already holds.
       said = true;
-      void contents.insertCSS(".reading{visibility:visible}").catch(() => {
-        said = false;
-      });
+      // An injected sheet comes before the page's own, which would win a tie.
+      void contents
+        .insertCSS(".reading{visibility:visible !important}")
+        .catch(() => {
+          said = false;
+        });
     },
     close() {
       const current = splash;

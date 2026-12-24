@@ -14,6 +14,7 @@ import {
   terminateDesktopStartup,
   windowFailureReporter,
 } from "./reason";
+import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/client";
 
 describe("an app reopened by an update", () => {
@@ -335,6 +336,13 @@ describe("desktop startup failure boundary", () => {
     });
     expect(write.mock.calls[0]?.[0]).not.toContain(privateMessage);
     expect(write.mock.calls[0]?.[0]).not.toContain("/Users/");
+  });
+
+  it("names a start that Quit gave up and that did not end cleanly", async () => {
+    const failure = await runDesktopStartupBoundary("go-core", () => {
+      throw new StartAbandoned(false);
+    }).catch((error: unknown) => error);
+    expect(desktopStartupFailureCode(failure)).toBe("GO_CORE_START_ABANDONED");
   });
 
   it("reports a profile from a newer build by its own code, not a generic refusal", () => {

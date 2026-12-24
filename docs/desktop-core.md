@@ -498,12 +498,15 @@ A start can take long: a large store, a volume that answers late, a predecessor
 that still holds the store. Quit ends it instead of waiting it out. While the
 desktop checks its own resources nothing was written and nothing was spawned, so
 the start ends at once ([`abandon.ts`](../apps/desktop/bridge/abandon.ts)). A
-spawned engine that has not answered the handshake is sent SIGTERM, which the
-engine does not handle: it ends where it is. Nothing was asked of it, and what
+spawned engine that has not answered the handshake is sent SIGTERM, also while it
+still reads or has not taken its Shell metadata. The engine does not handle that
+signal: it ends where it is. Nothing was asked of it, and what
 its start had written the next start finishes or removes, as after any kill,
 also on a profile no engine served yet. So Quit's receipt and the run marker say
 what they said before the start. An engine that had failed by itself, or had to
-be killed after the ordinary close's five seconds, leaves the start unconfirmed.
+be killed after the ordinary close's five seconds, leaves the start unconfirmed,
+and the trace of the Quit names why: the engine's own failure code, an
+unconfirmed cleanup, or `GO_CORE_START_ABANDONED`.
 Once the handshake answered, Quit drains the engine as before.
 
 ## Composition and next read slice
