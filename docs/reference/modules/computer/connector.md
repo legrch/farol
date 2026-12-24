@@ -316,25 +316,26 @@ native consent, the ChatGPT page and its admissions, and the 45 second app
 receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
 either.
 
-- `Configure` is one key change: the reservation, the checks in their order, the
-  fence begun in the settings document, the key file replaced, the fence settled
-  or released. A key file failure before its rename keeps the old key and
-  releases the fence; from the rename on it is unknown, the fence stays and
-  nothing is repeated. A settlement that failed is retained in memory, and the
-  same key and tunnel over the same document repeat only the settlement. A core
-  that dies between the first save and the settlement leaves the fence, and after
-  a restart nothing is retained. A new key from the owner reopens the connection
-  in both cases: it names the generation and revision of the fence it takes over, the connect
-  fence must be the only thing unknown (no runtime, challenge or attachment
-  record and no pending app check), and the lock each tunnel client holds
-  (`client.lock`) must be free, so that no client goes on with the old key. The
-  document is read once more after that wait, and one that moved is refused as
-  stale. What was retained is forgotten once the file may be replaced. The
-  key is stored, the file is read back, and the same generation is settled. The
-  file decides which key counts: nothing of the lost change can land later, since
-  its calls ended with its process. Anything that is not proven keeps the fence,
-  and the owner may enter a key again. A key that names no fence stays refused
-  with `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
+- `Configure` is one key change: the reservation, the checks in their order, for
+  a new key the proof that no tunnel client is left (the lock each one holds,
+  `client.lock`, is free, so that none goes on with the old key), the fence
+  begun in the settings document, the key file replaced, the fence settled or
+  released. A key file failure before its rename keeps the old key and releases
+  the fence; from the rename on it is unknown, the fence stays and nothing is
+  repeated. A settlement that failed is retained in memory, and the same key and
+  tunnel over the same document repeat only the settlement. A core that dies
+  between the first save and the settlement leaves the fence, and after a
+  restart nothing is retained. A new key from the owner reopens the connection
+  in both cases: it names the generation and revision of the fence it takes
+  over, the connect fence must be the only thing unknown (no runtime, challenge
+  or attachment record and no pending app check). The document is read once more
+  after the wait for that lock, and one that moved is refused as stale. What was
+  retained is forgotten once the file may be replaced. The key is stored, the
+  file is read back, and the same generation is settled. The file decides which
+  key counts: nothing of the lost change can land later, since its calls ended
+  with its process. Anything that is not proven keeps the fence, and the owner
+  may enter a key again. A key that names no fence stays refused with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
