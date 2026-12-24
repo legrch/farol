@@ -645,7 +645,10 @@ function fixture(
     startDesktop(base as never, done as never, signals, () => true);
 
   const dialog = vi.fn();
-  const messageBox = vi.fn(async () => ({ response: 0 }));
+  const messageBox = vi.fn(async () => ({
+    response: 0,
+    checkboxChecked: false,
+  }));
   const stderr: string[] = [];
   const run = () =>
     runPrimaryStartup({
