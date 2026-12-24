@@ -32,6 +32,18 @@ describe("fingerprint", () => {
   });
 });
 
+describe("a result that only waited for an earlier client", () => {
+  it("holds no latch, so that it may be pressed again", () => {
+    const waited: Intent = {
+      id: "settings:connector.start:",
+      state: "unknown",
+      code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+    };
+    expect(releasesLatch(waited, false)).toBe(true);
+    expect(releasesLatch(waited, true)).toBe(false);
+  });
+});
+
 describe("pending latch", () => {
   it("installs a pending in-flight intent and keeps the others", () => {
     const base = state({ intents: { other: result("applied") } });

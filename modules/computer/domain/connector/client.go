@@ -37,3 +37,16 @@ func reconfigure(settings Settings, connector Connector) (Delta, error) {
 	next.Connect = pendingReadiness(settings.Connect, next.Connector, "")
 	return Apply(settings, next, false)
 }
+
+// EarlierClient is what the window says about an earlier client that an answer
+// waited for.
+type EarlierClient string
+
+const (
+	// EarlierClosing: Farol asks by itself whether it closed.
+	EarlierClosing EarlierClient = "closing"
+	// EarlierOpen: Farol asked for the last time and it had not.
+	EarlierOpen EarlierClient = "open"
+	// EarlierClosed: it closed, and the Stop that was owed is done.
+	EarlierClosed EarlierClient = "closed"
+)

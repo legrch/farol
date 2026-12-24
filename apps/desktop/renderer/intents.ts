@@ -4,6 +4,7 @@ import {
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
 import {
+  earlierClientClosed,
   fencesNothing,
   STOP_UNCONFIRMED,
   unconfirmedStop,
@@ -115,6 +116,7 @@ export function useSettingsAttention(
       (intent) =>
         intent.state === "unknown" &&
         !fencesNothing(intent.id) &&
+        !earlierClientClosed(intent, snapshot) &&
         !settledEdit(intent, snapshot),
     ),
   );

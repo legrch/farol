@@ -198,7 +198,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	// No Stop is confirmed while that client lives, none signals it and none is
 	// final.
 	for range 2 {
-		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 			t.Fatalf("stop beside the client: %v", err)
 		}
 		if gone(left) || h.supervisor.State() != (client.TunnelState{}) {
@@ -223,7 +223,7 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	for name, withdraw := range map[string]func(*harness, *atomic.Bool){
 		// The lock is still held: the start is withdrawn, the Stop unconfirmed.
 		"by a Stop": func(h *harness, _ *atomic.Bool) {
-			if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+			if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) {
 				h.t.Fatal(err)
 			}
 		},

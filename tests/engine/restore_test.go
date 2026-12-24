@@ -128,7 +128,7 @@ func TestARefusedNarrowingStaysHeldThroughAStopConfirmedLater(t *testing.T) {
 	// A client that an earlier core left holds the tunnel's lock: the Stop has no
 	// confirmation while it does.
 	held := fx.left(t)
-	if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+	if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
 		t.Fatal("the stop beside the client:", got)
 	}
 	must(t, os.Chmod(fx.state, 0o700))
