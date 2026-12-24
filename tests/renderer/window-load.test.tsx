@@ -162,6 +162,13 @@ it("goes through the log again only when the log changed", async () => {
   await act(async () => w.c.toggleSidebar(true));
   expect(w.commits).toHaveBeenCalled();
   expect(activityGroups).not.toHaveBeenCalled();
+  // The activity page shows the whole log, and keeps what it has grouped.
+  await act(async () => w.c.navigate({ area: "activity" }));
+  expect(activityGroups).toHaveBeenCalled();
+  vi.mocked(activityGroups).mockClear();
+  await act(async () => w.c.toggleSidebar(false));
+  await act(async () => w.c.toggleSidebar(true));
+  expect(activityGroups).not.toHaveBeenCalled();
 }, 60_000);
 
 /** How many listeners the window and its document hold beyond the ones before. */
