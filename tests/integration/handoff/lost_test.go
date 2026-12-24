@@ -138,23 +138,27 @@ func TestALostStopIsToldByHowItsTurnEnds(t *testing.T) {
 	}
 }
 
-// Two callers that ask one operation at once get one effect. The second is told
-// that the operation is in progress, never that nothing was sent.
+// Two callers that ask one operation at once get one effect. The second is
+// answered from what is stored or told that the outcome is not known, never that
+// nothing was sent.
 func TestOneOperationAskedTwiceAtOnceIsSentOnce(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	arrived, release := m.codex.hold("turn/start")
 	first := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
 	<-arrived
-	second := <-m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
-	if second == nil || second.Result == nil || second.Result.Status != "unknown" || text(second.Result.Code) != "TASK_OPERATION_IN_PROGRESS" {
-		t.Error("the second caller ", told(second))
-	}
+	second := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
 	release()
-	if answer := <-first; answer == nil || answer.Result == nil || answer.Result.Status != "ok" {
+	answer := <-first
+	if answer == nil || answer.Result == nil || answer.Result.Status != "ok" {
 		t.Fatal("the first caller ", told(answer))
 	}
-	made := m.mutation("task.handoff.create", m.creating("goal"), "create-1", "ok")
+	made := read[wire.TaskHandoffMutation](t, "TaskHandoffMutation", *answer.Result)
+	again := <-second
+	if again == nil || again.Result == nil || again.Result.Status != "ok" && again.Result.Status != "unknown" ||
+		again.Result.Data != nil && read[wire.TaskHandoffMutation](t, "TaskHandoffMutation", *again.Result).TaskId != made.TaskId {
+		t.Fatal("the second caller ", told(again))
+	}
 	m.is(made, "create-1", "running")
 	m.reached(1, 1, 0, 0)
 }
