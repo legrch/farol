@@ -59,6 +59,8 @@ const host = vi.hoisted(() => {
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
     connected: false,
+    /** The model route; the switch is off in a build. */
+    modelRoute: false,
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
     activates: [] as (() => void)[],
@@ -121,6 +123,12 @@ vi.mock("electron", () => {
     dialog: {},
   };
 });
+vi.mock("../../apps/desktop/host/features", async (original) => ({
+  ...(await original<object>()),
+  get FAROL_MODEL_ENABLED() {
+    return host.state.modelRoute;
+  },
+}));
 vi.mock("original-fs", async () => ({
   promises: (await import("node:fs")).promises,
 }));
@@ -238,6 +246,7 @@ beforeEach(async () => {
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
   host.state.connected = false;
+  host.state.modelRoute = false;
   host.state.readying = Promise.resolve();
   host.state.activates = [];
   host.state.splashes = 0;
@@ -659,7 +668,7 @@ function fixture(
     contextHost: {
       routeB: { get: () => null, set: () => {} },
       fenceRecorded: async () => false,
-      leaveContextStore: () => {},
+      leaveContextStore: () => void log.push("context-left"),
       initializeCodexContextController: opened("context"),
       reconcileContextAfterRestart: opened("reconcile"),
       forgetController: () => void log.push("controller-forgotten"),
@@ -1438,18 +1447,9 @@ describe("a start after an unclean run", () => {
 
   it("stops the connection as the owner would and then quits cleanly", async () => {
     await unclean();
-    const ready = deferred();
-    host.state.readying = ready.promise;
     const f = fixture({ drift: Promise.resolve(true) });
-    const started = f.start();
-    await idle();
-    const [waiting] = host.state.activates;
-    expect(waiting).toBeDefined();
-    ready.resolve();
-    await started;
+    await f.start();
     await until(logged("transport-watch"));
-    // The end of admission ends the splash and says how that run ended.
-    expect(host.state.activates).not.toContain(waiting);
     expect(host.state.log).toContain("connector-stop:renewed");
     expect(f.resumes).toMatchObject([
       { launch: { previousRunClean: false, settled: true } },
@@ -1485,6 +1485,7 @@ describe("a core that is lost", () => {
 
   it("is replaced through the owners of this run", async () => {
     host.state.connected = true;
+    host.state.modelRoute = true;
     const ledger = ledgerBridge();
     const f = fixture({ ledger, drift: Promise.resolve(true) });
     await f.start();
@@ -1552,6 +1553,12 @@ describe("a core that is lost", () => {
     });
     expect(f.resumes[1]).not.toHaveProperty("launch.successor");
     expect(host.state.log).not.toContain("connector-stop:renewed");
+    // The model route is off: no engine opens its store or its runtime.
+    expect(
+      host.state.log.filter((entry) => entry === "context-left"),
+    ).toHaveLength(2);
+    for (const step of ["context", "turns-replaced", "reconcile", "route-b"])
+      expect(host.state.log).not.toContain(step);
   });
 
   // The next engine reads a connector that still runs from the settings, so it

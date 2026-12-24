@@ -93,8 +93,9 @@ export async function recoverEngineRecords(
 export async function recoverEngineContext(
   done: DesktopSteps,
   proceed: () => void,
+  moved?: () => void,
 ): Promise<void> {
-  await startEngineContext(done, process.env, proceed);
+  await startEngineContext(done, process.env, proceed, moved);
 }
 
 // Once for an app run: the managed ChatGPT route, which keeps its page when the

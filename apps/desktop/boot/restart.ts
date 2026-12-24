@@ -6,12 +6,13 @@ import { launchSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
 import type { Sequence } from "../host/sequence";
+import { startRouteRuntime } from "../task/launch";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
 import { noticeInterrupted, settingsPorts, startEngine } from "./owners";
 import { resumeConnector } from "./quit";
-import { recoverEngineRecords } from "./recover";
+import { recoverEngineContext, recoverEngineRecords } from "./recover";
 import type { Admission, DesktopSteps } from "./steps";
 
 // What each step of a restart is over the owners of this run; their order and
@@ -97,12 +98,11 @@ export function composeRestart(
         recoverWithin(RECORDS_MS, "restart_records_pending", recoverRecords),
       tasks: () => done.initializeLiveTaskState(),
       context: async () => {
-        await contextHost.initializeCodexContextController();
-        proceed();
-        contextHost.replaceRouteTurns();
-        await contextHost.reconcileContextAfterRestart();
+        await recoverEngineContext(done, proceed, () =>
+          contextHost.replaceRouteTurns(),
+        );
         // Startup could not open it over an engine that was already lost.
-        await contextHost.initializeRouteBRuntime();
+        await startRouteRuntime(done);
         // Go holds what the reconciliation found before it admits a start.
         await done.desktopFacts.changed();
       },
