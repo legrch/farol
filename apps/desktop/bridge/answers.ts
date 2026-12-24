@@ -358,7 +358,7 @@ const ofTool: Readonly<Record<string, string>> = {
   "computer_workspace_search WORKSPACE_FILE_TOO_LARGE":
     "Too large to search: read it in pieces with computer_workspace_read.",
   "computer_workspace_search WORKSPACE_INVALID_REQUEST":
-    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, do not repeat a group that holds | or a repetition, and put no repetition inside an alternative or beside another.",
+    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another.",
   "computer_mutation_read COMPUTER_MUTATION_OPERATION_CONFLICT":
     "This operationId belongs to another change: use the workspaceId and relativePath it was sent with.",
   "coding_task_operation_read TASK_NOT_FOUND":
