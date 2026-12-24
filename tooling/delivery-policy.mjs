@@ -56,7 +56,8 @@ const share = (number) =>
 const portableTask = (number) => [
   ...(number === 1 ? [{ task: "release:preflight" }] : []),
   `/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- ${share(number)}`,
-  { task: number === 1 ? "test:tooling" : "vm:test" },
+  ...(number === 1 ? [{ task: "test:tooling" }] : []),
+  ...(number === 2 ? [{ task: "vm:test" }] : []),
 ];
 const CHECKOUT_USES =
   "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";

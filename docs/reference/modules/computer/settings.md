@@ -57,6 +57,13 @@ of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime through the connection. A new
 kind is refused until this list admits it.
 
+`publish` withdraws and publishes under the [reservation](authority.md) that a
+start of the connector takes. The core of a connector serves only the publication
+it began with, so while one runs or starts it is refused with
+`CONNECTOR_STOP_REQUIRED`, and beside another holder with
+`AUTHORITY_CHANGE_IN_PROGRESS`, having withdrawn nothing. The desktop asks it when
+its core starts and for the preview of a picked file.
+
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered
 `settings_document_repeated`, which the desktop reads as unknown.
