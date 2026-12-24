@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -27,6 +28,13 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 		t.Fatal(err)
 	}
 	unforgotten := d.With("nativeHosts.codex.executablePath", "/opt/another")
+	updated := d.With("nativeHosts.codex.executableSha256", strings.Repeat("f", 64)).With("nativeHosts.codex.version", "0.154.0")
+	updateForgotten, err := ClearHost(updated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := d.With("nativeHosts.taskRoute.hostGeneration", 7.0)
+	approved := d.With("nativeHosts.taskRoute.approvedAt", "2026-12-24T00:00:00.000Z")
 	for name, row := range map[string]struct {
 		lowered, next, want *document.Object
 	}{
@@ -40,7 +48,11 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 		"the file policy":       {d.With("computer.filePolicy", ""), d, d.With("computer.filePolicy", "")},
 		"Codex":                 {forgotten, d, forgotten},
 		"another Codex since":   {forgotten, unforgotten, unforgotten.With("nativeHosts.taskRoute", nil)},
+		"Codex, updated since":  {forgotten, updated, updateForgotten},
 		"the Task route":        {unrouted, d, d.With("nativeHosts.taskRoute", nil)},
+		"the route of a check":  {unrouted, checked, checked.With("nativeHosts.taskRoute", nil)},
+		"a route approved anew": {unrouted, approved, approved},
+		"a checked route":       {checked, d, d},
 		"nothing":               {d.With("computer.name", "Desk"), d, d},
 	} {
 		got := Lowered(d, row.lowered, row.next)

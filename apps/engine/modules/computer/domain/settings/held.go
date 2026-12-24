@@ -69,16 +69,23 @@ func Lowered(before, lowered, next *document.Object) *document.Object {
 			out = out.Without("computer.filePolicy")
 		}
 	}
+	// The owner chose a file. What it holds is found by a check, also after an
+	// update of Codex.
 	had, now := before.At("nativeHosts.codex"), out.At("nativeHosts.codex")
-	if had != nil && now != nil && lowered.At("nativeHosts.codex") == nil &&
-		had.Text("executablePath") == now.Text("executablePath") && had.Text("executableSha256") == now.Text("executableSha256") {
+	if had != nil && now != nil && lowered.At("nativeHosts.codex") == nil && had.Text("executablePath") == now.Text("executablePath") {
 		out, _ = ClearHost(out)
 	}
-	route := before.Get("nativeHosts.taskRoute")
-	if route != nil && !document.Same(lowered.Get("nativeHosts.taskRoute"), route) && document.Same(out.Get("nativeHosts.taskRoute"), route) {
+	route := before.At("nativeHosts.taskRoute")
+	if route != nil && !sameRoute(lowered.At("nativeHosts.taskRoute"), route) && sameRoute(out.At("nativeHosts.taskRoute"), route) {
 		out = out.With("nativeHosts.taskRoute", nil)
 	}
 	return unbound(out)
+}
+
+// sameRoute reports the same approval of a Task route. The host generation in it
+// is no part of that: a check of the chosen Codex writes it anew.
+func sameRoute(a, b *document.Object) bool {
+	return a != nil && b != nil && document.Same(a.Without("hostGeneration"), b.Without("hostGeneration"))
 }
 
 // lessened is the folder without what left no longer gives of what had gave.

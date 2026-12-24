@@ -158,6 +158,56 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 	}
 }
 
+// A check of the chosen Codex writes its own findings into what the owner took
+// away: the generation into the route, a new digest after an update in place. The
+// file is still his choice, so the hold stands.
+func TestACheckOfCodexEndsNoHold(t *testing.T) {
+	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
+		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	updated := host
+	updated.ExecutableSHA256 = hex("d")
+	evidence, err := document.Decode([]byte(`{
+		"handoff":{"executablePath":"/x/codex","executableSha256":"` + hex("a") + `","baseSchemaSha256":"` + hex("b") + `","status":"supported",
+			"contract":{"version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + hex("d") + `","projectBoundCreateStatus":true}},
+		"followup":{"executablePath":"/x/codex","executableSha256":"` + hex("a") + `","baseSchemaSha256":"` + hex("b") + `","status":"supported",
+			"contract":{"kind":"codex-followup-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"` + hex("d") + `","schemaSha256":"` + hex("e") + `"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	supported := host
+	supported.TaskSource = evidence.(*document.Object)
+	for name, row := range map[string]struct {
+		take  ChangeCommand
+		found rules.Host
+		moved string
+	}{
+		"the route off, its file checked":        {ChangeCommand{Edit: rules.ClearRoute}, supported, "nativeHosts.taskRoute.hostGeneration"},
+		"Codex forgotten, then updated in place": {ChangeCommand{Edit: rules.ClearHost, Host: true}, updated, "nativeHosts.codex.executableSha256"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := routed(t)
+			s, w := open(t, saved)
+			w.served, w.moved, w.save = true, true, errPort
+			if got := owned(t, s, row.take); got.Status == Done || !got.Withheld {
+				t.Fatal(got.Status, got.Code, got.Withheld)
+			}
+			w.save = nil
+			got := change(t, s, ChangeCommand{Edit: rules.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
+			outcome(t, got, Done, "")
+			if before, now := saved.Get(row.moved), w.file.Get(row.moved); now == nil || before == now || !got.Withheld {
+				t.Fatal(before, now, got.Withheld)
+			}
+			withheld(t, s, w, true)
+			s = relaunch(t, w)
+			withheld(t, s, w, true)
+			w.moved = true
+			outcome(t, owned(t, s, row.take), Done, "")
+			withheld(t, s, w, false)
+			withheld(t, relaunch(t, w), w, false)
+		})
+	}
+}
+
 // Only what settles the hold ends it, here and after a relaunch alike.
 func TestWhatEndsAHold(t *testing.T) {
 	record := func(d *document.Object) (*document.Object, error) { return opensComputer(d) }
