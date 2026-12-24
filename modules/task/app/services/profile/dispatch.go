@@ -75,7 +75,11 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 	// The parent read may have waited, so the route is asked again, from memory,
 	// with nothing left to wait for before the write. The pending intention is
 	// already durable: a refusal here leaves the outcome unknown.
-	return selected.route.Sendable(intent.Action)
+	if err = selected.route.Sendable(intent.Action); err != nil {
+		return err
+	}
+	s.passed(record, intent.OperationID)
+	return nil
 }
 
 // dispatches says which actions the record's client may write. A Chat task is
