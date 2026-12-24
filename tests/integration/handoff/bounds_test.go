@@ -5,6 +5,7 @@ package handoff_test
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // The journeys of turns that hold more than the client of Codex reads.
@@ -20,7 +21,7 @@ func TestATurnWithoutAReadableTextEndsAndFreesTheFolder(t *testing.T) {
 			made := m.create("create-1", "goal")
 			m.codex.finish(t, threadOf(made), strings.Repeat("x", bytes))
 			m.is(made, "create-1", "completed")
-			m.result(made, "create-1", "")
+			m.unread(made, "create-1")
 			next := m.create("create-2", "more")
 			m.codex.finish(t, threadOf(next), "done")
 			m.is(next, "create-2", "completed")
@@ -45,6 +46,32 @@ func TestALostCorrectionInATurnLongerThanTheBoundIsNeverKnown(t *testing.T) {
 	}
 	m.codex.grow(t, threadOf(made), 3200)
 	m.codex.finish(t, threadOf(made), "done")
+	before, started := m.codex.pages(), time.Now()
+	m.is(made, "create-1", "completed")
+	// The search and the read of the answer, each to its bound.
+	t.Logf("%d pages of items in %s", m.codex.pages()-before, time.Since(started))
+	if stored := m.operation("message-1"); stored.Receipt.State != "outcome_unknown" || stored.Receipt.Code != "TASK_OUTCOME_NEVER_KNOWN" {
+		t.Fatalf("operation %+v", stored)
+	}
+	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	m.reached(1, 2, 0, 0)
+}
+
+// A correction that Codex never took is never known also where the page after it
+// is too large for the transport: no look reads past that page.
+func TestALostCorrectionBeforeAnUnreadableAnswerIsNeverKnown(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	arrived, _ := m.codex.delay("turn/steer")
+	asked := m.chat.ask("task.handoff.message", following(made, "create-1", "correction"), "message-1")
+	<-arrived
+	m.codex.disconnect()
+	if answer := <-asked; answer == nil || answer.Result == nil || answer.Result.Status != "unknown" {
+		t.Fatal("lost ", told(answer))
+	}
+	m.codex.grow(t, threadOf(made), 10)
+	m.codex.finish(t, threadOf(made), strings.Repeat("x", 9<<20))
 	m.is(made, "create-1", "completed")
 	if stored := m.operation("message-1"); stored.Receipt.State != "outcome_unknown" || stored.Receipt.Code != "TASK_OUTCOME_NEVER_KNOWN" {
 		t.Fatalf("operation %+v", stored)

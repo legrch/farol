@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
@@ -70,7 +72,14 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	}
 	text, unreadable := "", false
 	if lifecycle == task.Completed && final {
-		text, err = readFinal(ctx, read, ref)
+		// Few items at a time only for a handed off task, which only a publication
+		// with the message proof has: what reads a selected or a delegated turn
+		// asks for as many calls as ever.
+		limit, pages := pageSize, maxPages
+		if recheckSelection == nil && c.message.valid(c.selection) {
+			limit, pages = evidencePageLimit, evidencePageCount
+		}
+		text, err = readFinal(ctx, read, ref, limit, pages)
 		switch {
 		case errors.Is(err, errFinalUnreadable):
 			unreadable = true
@@ -182,22 +191,41 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 }
 
 // errFinalUnreadable says that the items of a completed turn give no one final
-// answer within the client's bounds.
-var errFinalUnreadable = errors.New("CODEX_FINAL_ANSWER_UNREADABLE")
+// answer within the client's bounds. It never leaves the client, so it has no
+// code of its own.
+var errFinalUnreadable = fmt.Errorf("%w", errProtocol)
 
-// readFinal reads the items as Evidence does, few at a time.
-func readFinal(ctx context.Context, read historyRead, ref task.Reference) (string, error) {
+// pagingWindow is the least time of a look whose end is taken as a bound of what
+// it pages through: one with less says nothing of what a later one would reach.
+const pagingWindow = callBudget / 4
+
+// paging says when the pages of one look have to stop, so that there is still
+// time to check what was read. A look with less than the window pages on until
+// its time is over, and is then unknown.
+func paging(ctx context.Context) (spent func() bool) {
+	deadline, bounded := ctx.Deadline()
+	window := time.Until(deadline)
+	if !bounded || window < pagingWindow {
+		return func() bool { return false }
+	}
+	reserve := window / 4
+	return func() bool { return time.Until(deadline) < reserve }
+}
+
+// readFinal reads the items of a turn, limit at a time over pages at most.
+func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit, pages int) (string, error) {
 	var cursor any
 	seen := map[string]bool{}
 	ids := map[string]bool{}
 	matches := 0
 	text := ""
-	for page := 0; page < evidencePageCount; page++ {
-		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit})
+	spent := paging(ctx)
+	for page := 0; page < pages && (page == 0 || !spent()); page++ {
+		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": limit})
 		if err != nil {
 			return "", err
 		}
-		rows, ok := array(m, "data", evidencePageLimit)
+		rows, ok := array(m, "data", limit)
 		if !ok {
 			return "", protocolError()
 		}

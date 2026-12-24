@@ -36,6 +36,7 @@ type appServer struct {
 	open    map[net.Conn]*peer
 	threads []*thread
 	counts  map[string]int // every mutation that reached the server
+	listed  int            // every page of items that was asked for
 	seen    map[string]int // the same by what the sender called it
 	drops   map[string]bool
 	holds   map[string]*hold
@@ -279,6 +280,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		}
 		return page(params, rows), nil
 	case "thread/items/list":
+		s.listed++
 		rows := []any{}
 		for _, each := range found.turns {
 			if each.id != text("turnId") {
@@ -568,6 +570,13 @@ func (s *appServer) answered() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.answers
+}
+
+// pages is how many pages of items were asked for.
+func (s *appServer) pages() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listed
 }
 
 // connections counts the proxies that reached the server.

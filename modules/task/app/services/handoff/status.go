@@ -106,7 +106,8 @@ type ResultQuery struct {
 }
 
 // ResultResult is of one dispatch, also after a later one. Text is final only
-// when Retained. Observed is that of StatusResult.
+// when Retained, which a completed turn whose text could not be read is not.
+// Observed is that of StatusResult.
 type ResultResult struct {
 	TaskID, DispatchID string
 	Lifecycle          task.Lifecycle
@@ -134,6 +135,10 @@ func (s *Service) Result(ctx context.Context, q ResultQuery) (*ResultResult, err
 		return nil, task.ErrUnknown
 	}
 	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID, Lifecycle: op.Receipt.Lifecycle, Retained: op.Receipt.Lifecycle.Terminal(), Observed: observed || op.Receipt.Lifecycle.Terminal(), Text: op.Receipt.Result}
+	// Codex always ends a completed turn with a text: none here was not read.
+	if op.Receipt.Lifecycle == task.Completed && op.Receipt.Result == "" {
+		out.Retained = false
+	}
 	if op.Receipt.State == task.Rejected {
 		out.Lifecycle, out.Observed = task.Refused, true
 	}

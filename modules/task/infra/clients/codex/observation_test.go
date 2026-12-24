@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
@@ -125,5 +126,62 @@ func TestSourceOnlyLifecycleReadsNoItem(t *testing.T) {
 	lifecycle, err := c.Lifecycle(context.Background(), c.selection.Binding, completeRef())
 	if err != nil || lifecycle != task.Completed || len(f.seen("thread/items/list")) != 0 || len(f.seen("thread/read")) != 2 {
 		t.Fatal(lifecycle, err, len(f.seen("thread/items/list")), len(f.seen("thread/read")))
+	}
+}
+
+// What reads a selected or a delegated turn asks for its items as ever. Only a
+// handed off task, which alone has the message proof, asks few at a time. Both
+// read to the same number of items.
+func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
+	const items = maxPages * pageSize
+	for name, tc := range map[string]struct {
+		proven, selected bool
+		limit, calls     int
+	}{
+		"a delegated turn":             {limit: pageSize, calls: maxPages},
+		"a selected turn":              {selected: true, limit: pageSize, calls: maxPages},
+		"a selected turn with a proof": {proven: true, selected: true, limit: pageSize, calls: maxPages},
+		"a handed off turn":            {proven: true, limit: evidencePageLimit, calls: evidencePageCount},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFixture(t)
+			if tc.proven {
+				c.message = messageQualification(c.selection)
+			}
+			served := 0
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method != "thread/items/list" {
+					return f.response(q)
+				}
+				limit, err := strconv.Atoi(string(q.params["limit"]))
+				if err != nil || limit != tc.limit {
+					return nil, true
+				}
+				rows := []any{}
+				for ; len(rows) < limit && served < items; served++ {
+					item := map[string]any{"id": "item-" + strconv.Itoa(served), "type": "reasoning"}
+					if served == items-1 {
+						item = map[string]any{"id": "final", "type": "agentMessage", "phase": "final_answer", "text": "done"}
+					}
+					rows = append(rows, map[string]any{"turnId": "turn-exact", "item": item})
+				}
+				var next any
+				if served < items {
+					next = "from-" + strconv.Itoa(served)
+				}
+				return map[string]any{"data": rows, "nextCursor": next}, false
+			}
+			var recheck func(context.Context) error
+			if tc.selected {
+				recheck = func(context.Context) error { return nil }
+			}
+			started := time.Now()
+			seen, err := c.observe(context.Background(), c.selection.Binding, completeRef(), recheck, true)
+			read := len(f.seen("thread/items/list"))
+			t.Logf("%d items in %d calls of %d, %s", items, read, tc.limit, time.Since(started))
+			if err != nil || seen.Result != "done" || seen.Unreadable || read != tc.calls {
+				t.Fatal(seen, err, read)
+			}
+		})
 	}
 }
