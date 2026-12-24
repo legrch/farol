@@ -50,7 +50,7 @@ export type ReplaceSteps<Core> = Readonly<{
   /** What only the desktop knows. Go admits nothing before it. */
   facts(): Promise<unknown>;
   /** The ledger, the prepared task and the saved conversation. */
-  records(): Promise<void>;
+  records(): Promise<unknown>;
   /** The live tasks are taken over. */
   tasks(): Promise<void>;
   /** The context, and the Route B turns behind it. */
@@ -160,7 +160,9 @@ export function createReplacement<Core extends Engine>(
       const news = told ? unseen && observed : held.used && held.lost;
       told = true;
       tell(observed);
-      if (news) ended(observed, policy.lost(observed));
+      // Under a Quit the engine is Quit's to end.
+      if (news && !conditions.quitting())
+        ended(observed, policy.lost(observed));
     });
     return held;
   }
@@ -173,7 +175,7 @@ export function createReplacement<Core extends Engine>(
     while (steps.pending()) {
       sequence.proceed();
       // No death of an engine: only the owner starts it after this.
-      if (conditions.now() >= until) throw new Error("RESTART_WORK_PENDING");
+      if (conditions.now() >= until) throw new Error("restart_work_pending");
       await pause();
     }
   }
@@ -198,7 +200,7 @@ export function createReplacement<Core extends Engine>(
           const decision = policy.spawning();
           if (decision.kind === "start") return;
           withheld.by = decision;
-          throw new Error("RESTART_WITHHELD");
+          throw new Error("restart_withheld");
         },
         () => {
           // A started engine's own client tells its end.
@@ -213,7 +215,7 @@ export function createReplacement<Core extends Engine>(
       await steps.put(started);
       const whole = () => {
         sequence.proceed();
-        if (next.lost) throw new Error("RESTART_ENGINE_LOST");
+        if (next.lost) throw new Error("restart_engine_lost");
       };
       whole();
       await steps.settings();

@@ -42,7 +42,8 @@ export type GoCoreStartPorts = Readonly<{
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
   browser: DesktopCoreSelection["browser"];
-  beforeSpawn?: (() => void) | undefined;
+  /** Asked at the spawn of a restart, and told that a child ended. */
+  watch?: Readonly<{ spawning: () => void; exited: () => void }> | undefined;
 }>;
 
 function startObservedDesktopGoCore(
@@ -73,6 +74,7 @@ export function coreArtifactRoot(
 
 export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
   const fresh = ports.freshStartup();
+  const { watch, reportOwnedBackendLifecycle } = ports;
   return startObservedDesktopGoCore(ports, {
     compiledArtifact: ports.compiledArtifact,
     compiledResources: ports.compiledResources,
@@ -98,13 +100,18 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
     stateRoot: ports.stateRoot,
     home: ports.home(),
     settings: ports.settings,
-    onLifecycleObservation: ports.reportOwnedBackendLifecycle,
+    onLifecycleObservation: watch
+      ? (observation) => {
+          reportOwnedBackendLifecycle(observation);
+          if (observation.event === "child-close") watch.exited();
+        }
+      : reportOwnedBackendLifecycle,
     ...(ports.runtimeEnvironment === "dev" || process.env.FAROL_E2E === "1"
       ? {
           onQualificationObservation: ports.reportQualificationObservation,
         }
       : {}),
     browser: ports.browser,
-    ...(ports.beforeSpawn ? { beforeSpawn: ports.beforeSpawn } : {}),
+    ...(watch ? { beforeSpawn: watch.spawning } : {}),
   });
 }

@@ -1069,7 +1069,7 @@ describe("normal Go host startup", () => {
       spawned = true;
       return transport().client;
     });
-    const withheld = new Error("RESTART_WITHHELD");
+    const withheld = new Error("restart_withheld");
     await expect(
       startDesktopGoCore({
         ...selection,
