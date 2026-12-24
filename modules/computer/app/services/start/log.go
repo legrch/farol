@@ -121,3 +121,18 @@ func (s *Service) endLeftOnClose() {
 		told(haltUnconfirmed)
 	}
 }
+
+// haltRow opens the row of a halt that has one of its own and answers what ends it.
+func (s *Service) haltRow(ctx context.Context, asked order) func(halting) {
+	source := asked.source
+	if stop := asked.ordinary; stop != nil {
+		s.mu.lock()
+		source, stop.told = stop.source, true
+		s.mu.unlock()
+	}
+	if source == "" {
+		return func(halting) {}
+	}
+	told := s.deps.Log.Begin(ctx, capability.ConnectorOperation{Kind: capability.LogStop, Source: source})
+	return func(end halting) { told(ctx, stopEnd(end)) }
+}
