@@ -1946,7 +1946,7 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
           report(
             "GO_BOOT_FILE",
             file,
-            "Boot has no subpackage but boot/container",
+            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/container")}`,
           );
         else if (!stems.has(key))
           report("GO_BOOT_FILE", file, `${owner} holds only ${listed(stems)}`);

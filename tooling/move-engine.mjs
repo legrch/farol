@@ -11,9 +11,8 @@
 // tree, and a tree that has nothing to move. When a branch is still to be merged,
 // merge it first and run this again on the result.
 //
-// This file, tooling/move-engine.test.ts.txt and the `if (engineRoot)` guard they
-// need in the architecture checker exist for the move alone. Delete the two files
-// in the final candidate.
+// This file and tooling/move-engine.test.ts.txt exist for the move alone. Delete
+// both in the final candidate.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
