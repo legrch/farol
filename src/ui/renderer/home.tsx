@@ -18,7 +18,7 @@ import {
   setupProves,
   unknownOwner,
 } from "./setup-gate";
-import { signInPresentation } from "./sign-in-presentation";
+import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -258,17 +258,14 @@ export function Home({ snapshot, facade }: Props) {
               "",
             )
           : undefined;
-  // A page seen signed out. Setup stays finished; the owner is told.
+  // A page seen signed out. Setup stays finished; the owner is told, unless a
+  // lost sign-in action is named first.
   const signedOut =
-    checklist.completed &&
-    signInPresentation(snapshot, local).label === "Signed out";
+    checklist.completed && owner !== "signin" && signedOutPage(snapshot);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const unresolved = unresolvedActions(snapshot, local).filter(
     (action) => !action.inProgress,
-  );
-  const actionable = unresolved.filter(
-    (action) => !action.id.startsWith("operation:"),
   );
   const tasks = snapshot.tasks.tasks.filter(
     (task) =>
@@ -324,19 +321,26 @@ export function Home({ snapshot, facade }: Props) {
         "connection.health",
       ].includes(entry.kind),
   );
+  const actionable = unresolved.filter(
+    (action) =>
+      !action.id.startsWith("operation:") &&
+      // Farol is settling that one itself.
+      !(checkingFolders && action.id === "setup:computer"),
+  );
   // What the engine does or could do is not said while it is down: its own
   // line and message say that. What was last read of tasks stays.
   const down = engineDown(snapshot.engine);
+  // What is under way and will end soon. A folder check can wait for as long
+  // as an Agent works, so it does not take the other rows with it.
+  const passing =
+    updating ||
+    restoring ||
+    checking ||
+    snapshot.connectionChecking === true ||
+    appChecking ||
+    (checklist.completed && connectionPending);
   const progress =
-    !down &&
-    !snapshot.independentSession &&
-    (updating ||
-      restoring ||
-      checking ||
-      checkingFolders ||
-      snapshot.connectionChecking === true ||
-      appChecking ||
-      (checklist.completed && connectionPending));
+    !down && !snapshot.independentSession && (passing || checkingFolders);
   const [progressTitle, progressDetail] = updating
     ? ["Restarting to update…", "Your saved setup stays in place."]
     : restoring
@@ -632,7 +636,7 @@ export function Home({ snapshot, facade }: Props) {
           )}
         </>
       )}
-      {!progress &&
+      {!(progress && passing) &&
         !snapshot.independentSession &&
         (checklist.completed || working || down) &&
         (signedOut ||

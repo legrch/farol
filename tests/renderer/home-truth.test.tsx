@@ -225,6 +225,40 @@ const rows: readonly Row[] = [
     offers: [["Checking the ChatGPT app", "unresolved-actions"]],
     rail: "calm",
   },
+  // Go waits for as long as an Agent works, so nothing else waits with it.
+  {
+    name: "a folder check that waits, and a failed task",
+    settings: fileMark,
+    folderCheck: "waiting",
+    snapshot: () => ({ tasks: failedTask() }),
+    title: "Checking workspaces…",
+    never: /Workspace access/u,
+    offers: [["Task 1", "chatgpt"]],
+    rail: "calm",
+  },
+  {
+    name: "a folder check that waits, and a signed-out page",
+    settings: fileMark,
+    folderCheck: "waiting",
+    snapshot: () => ({ signInObservation: observed("signed_out") }),
+    title: "Checking workspaces…",
+    offers: [["ChatGPT is signed out", "setup:signin"]],
+    rail: "calm",
+  },
+  {
+    name: "a folder check that waits, and a refused Full check",
+    settings: fileMark,
+    folderCheck: "waiting",
+    snapshot: () => ({
+      intents: intents(
+        "deep-test:run:00000000-0000-4000-8000-000000000001",
+        "refused",
+      ),
+    }),
+    title: "Checking workspaces…",
+    offers: [["An action could not finish", "activity"]],
+    rail: "calm",
+  },
   {
     name: "a folder check refused",
     settings: uncheck,
