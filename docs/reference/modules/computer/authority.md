@@ -12,9 +12,10 @@ see [what the desktop does](#what-the-desktop-does).
   done, refused (the change is not applied and nothing of the change itself was
   written or sent) or unknown. Unknown is never retried and no step is repeated.
   A change that answers none of the three is an unknown `SETTINGS_WRITE_FAILED`.
-- The answer of a drain also says whether the connector was confirmed stopped
-  and whether the stopped settings were written. Both can be true where the
-  change was then refused or lost.
+- The answer also says whether the connector was confirmed stopped and, of a
+  drain, whether the stopped settings were written. Both can be true where the
+  change was then refused or lost: the window then says the connection was
+  stopped.
 - `domain/admission` is the table of command kinds: what refuses each one, which
   change the authority and which stop a running connector themselves.
 - One reservation has one holder: an authority change, a connector start or an
@@ -34,11 +35,16 @@ see [what the desktop does](#what-the-desktop-does).
 former route with its answer, the order of its calls, what the stop journal was
 handed and the digest of the settings; `tests/integration/authority` replays
 them, and kills a drain after every step over the real stop journal. They and the
-receipt rows of `authority-change-digests.json` are frozen: the code they were
-recorded from is deleted.
+receipt rows of `authority-change-digests.json` are not recorded again: the code
+they were recorded from is deleted. Five rows were since edited by hand for a
+stop left unfinished: two have a new answer, three gained a read of the stop
+journal.
 
 Where Go differs, on purpose:
 
+- A change which only takes access away is no drain: a running connector is
+  stopped by the ordinary halt, and the `halt:` rows hold its calls. See
+  [taking access away](#taking-access-away).
 - A drain of a connector opened under another generation than the saved settings
   name is refused with nothing stopped. The journal could never take the
   settings of that stop, and the original-stop owner refuses the generation
@@ -57,6 +63,27 @@ Where Go differs, on purpose:
 - The receipt removal refuses with a plain error. The desktop's names for those
   refusals never reached the window.
 
+## Taking access away
+
+Removing a folder, making one read only and turning commands off only take
+access away. The settings owner withdraws the approval before it writes, so such
+a change waits for no stop that cannot be confirmed: over an unconfirmed Stop,
+an effect without a known end or a saved outcome that is not known it is
+applied all the same. A connector that runs is stopped by the ordinary halt, as
+a Stop stops it, and not by a drain: no original stop is journaled, so nothing
+is left to finish where the halt is not confirmed, and the next such change is
+not held by this one. Where nothing confirmed the stop, the write is told so
+and keeps the connector on record as of unknown outcome, under the new
+generation, so that Disconnect stays offered and a confirmed Stop settles it; a
+change that gives access is refused over it.
+
+A [stop left unfinished](#a-stop-left-unfinished) does not hold it either. The
+authority store then refuses every read, so nothing is served: the narrower
+settings are saved and nothing is published, and a restore makes no publication
+while the stop restricts. A running Agent still holds such a change, for it
+works under the folders it was given, which no withdrawal reaches; it ends
+first.
+
 ## A stop left unfinished
 
 A drain that a death or a member that never left cut short stays in the stop
@@ -66,8 +93,11 @@ afterwards. Whom it binds:
 - While the core that wrote it lives, the authority store refuses every read,
   stop, start and change. The settings stay readable: a publication is refused
   with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
-  would move the approval writes nothing. The desktop starts over such a
-  refusal.
+  would move the approval writes nothing, unless it only
+  [takes access away](#taking-access-away). The desktop starts over such a
+  refusal. Any other change of the authority's own, and the owner's Disconnect,
+  are answered `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of
+  Farol; only the key change is still answered `AUTHORITY_CHANGE_IN_PROGRESS`.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The release is held in memory only: a fresh

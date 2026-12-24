@@ -753,9 +753,12 @@ describe("credential recovery publication", () => {
         true,
       );
       expect(commandAllowed(window(shown), "connector.start")).toBe(false);
+      // Without the statement a key may still name the bare fence, for Go to
+      // judge, and nothing else passes it.
       expect(commandAllowed(window(null), "connector.save-and-connect")).toBe(
-        false,
+        true,
       );
+      expect(commandAllowed(window(null), "connector.start")).toBe(false);
 
       await h.saveAndConnect(NEW_KEY, shown);
 

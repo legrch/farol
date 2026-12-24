@@ -31,7 +31,15 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, unresolved: true},
 		"no answer":            {starts: starts{err: errors.New("lost")}, unresolved: true},
 	} {
-		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
+		left := errors.New("a client was left")
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts, Left: func(context.Context) error { return left }}
+		if process.Absent(context.Background()) || (Process{Tunnel: process.Tunnel, Starts: held.starts}).Absent(context.Background()) {
+			t.Fatal(name, "says that no client was left")
+		}
+		left = nil
+		if process.Absent(context.Background()) != (!held.running && !held.unresolved) {
+			t.Fatal(name, "of the absence")
+		}
 		if process.Running(context.Background()) != held.running || process.Unresolved(context.Background()) != held.unresolved {
 			t.Fatal(name)
 		}
