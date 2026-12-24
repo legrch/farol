@@ -36,6 +36,7 @@ import {
   WriteInputSchema,
 } from "./inputs.ts";
 import { encode, explainReadOnlyRefusal, withoutEcho } from "./outcome.ts";
+import { toolKinds } from "./answers.ts";
 import { explainAnswer } from "./partial.ts";
 import { trustedSnapshot } from "./snapshot.ts";
 import { operationTarget } from "./target.ts";
@@ -191,8 +192,10 @@ export function createGoComputerMcpServer(
       return true;
     }
   };
-  // The operation IDs under which this connection may have had an effect.
-  const sent = new Set<string>();
+  // The operation IDs under which this connection may have had an effect, by the
+  // family of the effect, with the calls that are under way or ended without a
+  // refusal.
+  const sent = new Map<string, { calls: number }>();
   const run = async (
     metadata: OperationMetadata,
     signal: AbortSignal,
@@ -207,8 +210,12 @@ export function createGoComputerMcpServer(
     changes = effect,
   ): Promise<CallToolResult> => {
     const started = performance.now();
-    const effectID = effect ? operationId : undefined;
-    const resent = effectID !== undefined && sent.has(effectID);
+    const effectID =
+      effect && operationId !== undefined
+        ? `${toolKinds[metadata.kind]!} ${operationId}`
+        : undefined;
+    let resent = effectID !== undefined && sent.has(effectID);
+    let mark: { calls: number } | undefined;
     const origin = options.executionOrigin;
     const reference = (id: string) =>
       origin && {
@@ -293,9 +300,16 @@ export function createGoComputerMcpServer(
       } else {
         dispatched = true;
         if (effectID !== undefined) {
-          // Bounded: an evicted ID is taken for new, as after a reconnect.
-          if (sent.size >= 1024) sent.delete(sent.values().next().value!);
-          sent.add(effectID);
+          // Asked again here: another call may have been sent since the start.
+          mark = sent.get(effectID);
+          resent = mark !== undefined;
+          if (!mark) {
+            // Bounded: an evicted ID is taken for new, as after a reconnect.
+            if (sent.size >= 1024) sent.delete(sent.keys().next().value!);
+            mark = { calls: 0 };
+            sent.set(effectID, mark);
+          }
+          mark.calls++;
         }
         const working = operation(call, resent);
         const answer = await unlessOverdue(working, lifecycle);
@@ -404,13 +418,16 @@ export function createGoComputerMcpServer(
       }
     }
     const content = result.structuredContent;
-    // A first call that is refused had no effect for a later one to point at.
+    // A refused call had no effect for a later one to point at. It takes back
+    // its own mark only: another call with this ID may have had one.
     if (
       effectID !== undefined &&
-      !resent &&
+      mark &&
       /^(?:refused|unavailable|unsupported)$/u.test(
         String((content as { status?: unknown } | undefined)?.status),
-      )
+      ) &&
+      --mark.calls === 0 &&
+      sent.get(effectID) === mark
     )
       sent.delete(effectID);
     // The log owner keeps the diagnostic only for the read's own path refusal.
