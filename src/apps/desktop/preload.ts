@@ -32,8 +32,8 @@ if (process.argv.includes("--farol-updates")) {
     },
     settleUpdates: (value: unknown) =>
       ipcRenderer.send(updatesChannels.settled, value),
-    operations: () =>
-      ipcRenderer.invoke(channels.operations) as Promise<unknown>,
+    operations: (known?: string) =>
+      ipcRenderer.invoke(channels.operations, known) as Promise<unknown>,
     selfTest: (command: unknown) =>
       ipcRenderer.invoke(channels.selfTest, command) as Promise<unknown>,
     installedUpdate: (command: unknown, operationId?: string) =>
