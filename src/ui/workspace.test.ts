@@ -858,8 +858,7 @@ describe("access acknowledgement and revocation boundaries", () => {
     expect(f.settings.computer.workspaces[0]!.access).toBe("read");
     expect(f.settings.connectors.secureMcp.runtime).toBeNull();
   });
-
-    });
+});
 
 it("changes command file scope only on an explicit plan, then verifies before reconnect", async () => {
   const f = fixture();

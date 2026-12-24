@@ -4,7 +4,7 @@ import {
   computerVerificationStale,
   routeReadiness,
   setupStepStale,
-  } from "./setup";
+} from "./setup";
 
 const readiness = {
   visited: true,
@@ -39,7 +39,7 @@ const verifiedRecord = {
 };
 
 describe("setup presentation", () => {
-            // UX34-03/04: one pure function is the single source of truth for whether
+  // UX34-03/04: one pure function is the single source of truth for whether
   // a route can be used right now. The header, New task control, Setup
   // checklist and Settings each call this instead of inlining their own
   // predicate, so they cannot silently drift out of agreement again.
@@ -113,8 +113,7 @@ describe("setup presentation", () => {
       ).toBe("checking");
     });
   });
-
-  });
+});
 
 // Setup and Settings must answer this from the same place. Settings computed
 // it, Setup did not ask at all, so an outgrown verification showed amber in
@@ -174,4 +173,3 @@ describe("one definition of a stale Computer verification", () => {
     }
   });
 });
-

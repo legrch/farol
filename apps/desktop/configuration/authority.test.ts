@@ -9,7 +9,7 @@ import {
 const failure = (error: string) => ({ ok: false, error }) as never;
 
 describe("the owner's commands over the authority", () => {
-    it.each([
+  it.each([
     ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
     ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConfigurationOutcome } from "./outcome";
-import {
-  workspaceEditToAcknowledge,
-} from "./delivery";
+import { workspaceEditToAcknowledge } from "./delivery";
 
 const operationId = "00000000-0000-4000-8000-000000000002";
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -121,4 +119,3 @@ describe("guarded edit delivery acknowledgement", () => {
     ).toBeNull();
   });
 });
-

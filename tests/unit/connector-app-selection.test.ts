@@ -3,13 +3,11 @@ import {
   ProductSettingsSchema,
   SecureMcpAppSelectionSchema,
 } from "../../src/pkg/product-settings/contract";
-import {
-  selectedConnectorApp,
-  } from "../../src/pkg/product-settings/connector-app-selection";
+import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 
 describe("explicit NEW connector app selection", () => {
-      it("has no legacy or environment-derived target in existing settings", () => {
+  it("has no legacy or environment-derived target in existing settings", () => {
     const connector = ProductSettingsSchema.parse(guidedSettingsFixture())
       .connectors.secureMcp;
     expect(selectedConnectorApp(connector)).toBeNull();

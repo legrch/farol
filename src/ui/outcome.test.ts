@@ -39,7 +39,7 @@ describe("classifyConfigurationResponse", () => {
     });
   });
 
-    it("classifies a valid refusal as refused and preserves its exact error code (positive control)", () => {
+  it("classifies a valid refusal as refused and preserves its exact error code (positive control)", () => {
     const transport: ConfigurationTransport = {
       settled: "fulfilled",
       value: { ok: false, error: "CONNECTOR_STOP_REQUIRED", snapshot },

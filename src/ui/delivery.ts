@@ -46,4 +46,3 @@ export function workspaceEditToAcknowledge(
     ? command.operationId
     : null;
 }
-
