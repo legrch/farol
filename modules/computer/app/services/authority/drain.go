@@ -58,7 +58,13 @@ func (s *Service) drained(
 		return s.refused(ctx, codeTransition)
 	}
 	defer free()
-	if pending, err := s.deps.Continuity.Pending(ctx); err != nil || pending {
+	// A record that cannot be read, as behind an Access Store left unread by a
+	// write of unknown end, is no change under way either.
+	pending, err := s.deps.Continuity.Pending(ctx)
+	if err != nil {
+		return s.refused(ctx, codeUnavailable)
+	}
+	if pending {
 		return s.refused(ctx, codeTransition)
 	}
 	requested, named := command.Member("workspaceId")
