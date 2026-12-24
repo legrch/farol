@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 	launch := abandonedRun(t)
 	before := retained(t, launch)
 	launch.StartupMode = "fresh"
-	opened := 0
+	var earlier []string
 	for _, gen := range []string{"fresh-a", "fresh-b"} {
 		r, err := role.Open(context.Background(), launch, gen)
 		if err != nil {
@@ -170,10 +171,10 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 			t.Fatal("old retirement route exposed")
 		}
 		sessions, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "*"))
-		if err != nil || len(sessions) <= opened {
+		if err != nil || !slices.ContainsFunc(sessions, func(file string) bool { return !slices.Contains(earlier, file) }) {
 			t.Fatal("Chat state was not opened under the new session root", sessions, err)
 		}
-		opened = len(sessions)
+		earlier = sessions
 		if out := r.Call(t, "core.fresh.close", "close-current", wire.CoreFreshClose{}); out.Status != "ok" {
 			t.Fatal(out)
 		}
