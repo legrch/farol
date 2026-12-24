@@ -71,3 +71,21 @@ func TestWhatTheEntriesAllow(t *testing.T) {
 		t.Fatal("digest")
 	}
 }
+
+func TestOnlyAStopStandsCutShort(t *testing.T) {
+	for _, content := range []string{"", "1", "1\n"} {
+		if !Stands(Stopping, content) {
+			t.Errorf("a Stop holding %q does not stand", content)
+		}
+		for _, name := range []string{Prepared("a"), Revoked("a"), Instance("a")} {
+			if Stands(name, content) != (content == Content) {
+				t.Errorf("%s holding %q", name, content)
+			}
+		}
+	}
+	for _, content := range []string{"2", "\n", "1\n\n", "1 "} {
+		if Stands(Stopping, content) {
+			t.Errorf("a Stop holding %q stands", content)
+		}
+	}
+}

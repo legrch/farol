@@ -91,6 +91,14 @@ var (
 	instance = regexp.MustCompile(`^active-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 )
 
+// Stands reports whether a marker file of that name holding content stands. A
+// Stop whose write was cut short, as by a full disk, left a beginning of its
+// content, the empty one included: it was on its way to closing admission and
+// stands as a whole one does. Every other marker counts only whole.
+func Stands(name, content string) bool {
+	return content == Content || name == Stopping && strings.HasPrefix(Content, content)
+}
+
 // Digest reports whether s names one launch contract.
 func Digest(s string) bool { return digest.MatchString(s) }
 

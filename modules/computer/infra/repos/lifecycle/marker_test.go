@@ -16,7 +16,8 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
-// Only a whole private marker counts, and only a missing one reads as absent.
+// Only a whole private marker counts, a Stop's apart, and only a missing one
+// reads as absent.
 func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 	repo := fixture(t)
 	if there, err := repo.Marker("m"); there || err != nil {
@@ -56,6 +57,44 @@ func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 		}
 		if err := errors.Join(os.RemoveAll(path), os.RemoveAll(path+"2")); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// A Stop cut short by its write stands: it is neither written over nor taken
+// for absent, and the owner's start removes it like a whole one.
+func TestAStopCutShortStands(t *testing.T) {
+	repo := fixture(t)
+	if err := repo.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(repo.directory, domain.Stopping)
+	for _, content := range []string{"", "1"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if there, err := repo.Marker(domain.Stopping); !there || err != nil {
+			t.Fatal(content, there, err)
+		}
+		if created, err := repo.Mark(domain.Stopping); created || err != nil {
+			t.Fatal(content, created, err)
+		}
+		if raw, err := os.ReadFile(path); err != nil || string(raw) != content {
+			t.Fatal("not left as it was", string(raw), err)
+		}
+		if err := repo.Resume(); err != nil {
+			t.Fatal(content, err)
+		}
+		if there, err := repo.Marker(domain.Stopping); there || err != nil {
+			t.Fatal(content, "stands after its removal", there, err)
+		}
+	}
+	for _, content := range []string{"2", "1\n\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if there, err := repo.Marker(domain.Stopping); there || !errors.Is(err, domain.ErrMarker) {
+			t.Fatal(content, there, err)
 		}
 	}
 }

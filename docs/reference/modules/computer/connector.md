@@ -845,11 +845,17 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. A start's fence reconciliation drops what the context store no
-  longer holds as running.
+  where it is, the `stopping` marker apart. A start's fence reconciliation drops
+  what the context store no longer holds as running.
+- A `stopping` marker that holds only a beginning of its content, the empty one
+  included, is a Stop whose write was cut short, as by a full disk, and stands as
+  a whole one does: admission stays closed until the ordinary confirmation under
+  the exclusive `lifetime.lock`, and the owner's next start of the connector
+  removes it. Nothing else ends it, and any other content is refused.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
-  a whole one. No rule reads a file that a crash left under the other name.
+  what its writer left. No rule reads a file that a crash left under the other
+  name.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive
