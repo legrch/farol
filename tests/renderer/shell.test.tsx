@@ -124,14 +124,24 @@ function button(host: Element, label: string) {
   if (!found) throw new Error(`BUTTON_MISSING:${label}`);
   return found;
 }
-it.each(["applied", "unknown"] as const)(
-  "acknowledges only a delivered Deep-test send request: %s",
-  async (state) => {
+// An unacknowledged result holds back updates and waits for the owner. The
+// window has said what happened, so it settles the result itself.
+it.each([
+  ["applied", true],
+  ["refused", true],
+  ["unknown", true],
+  // Refused before anything was retained: there is nothing to acknowledge.
+  ["refused", false],
+  ["unknown", false],
+] as const)(
+  "acknowledges every delivered Full check result: %s, retained %s",
+  async (state, retained) => {
     const { c, host } = await mount();
     const configure = vi.spyOn(c, "configure").mockResolvedValue({
       id: "fixture",
       state,
       code: null,
+      ...(retained ? { deepTestRetained: true as const } : {}),
     });
     await act(async () => c.overlay("connection-tests"));
     await act(async () => button(host, "Full check").click());
@@ -142,8 +152,8 @@ it.each(["applied", "unknown"] as const)(
       ([command]) => command.kind === "chatgpt.ack-deep-test",
     );
     expect(requests).toHaveLength(1);
-    expect(acknowledgements).toHaveLength(state === "applied" ? 1 : 0);
-    if (state === "applied")
+    expect(acknowledgements).toHaveLength(retained ? 1 : 0);
+    if (retained)
       expect(acknowledgements[0]![0]).toEqual({
         kind: "chatgpt.ack-deep-test",
         operationId: (requests[0]![0] as { operationId: string }).operationId,

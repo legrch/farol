@@ -139,6 +139,8 @@ export type Intent = Readonly<{
     ProductConfigurationEvidence,
     { kind: "chatgpt.readiness" }
   >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<

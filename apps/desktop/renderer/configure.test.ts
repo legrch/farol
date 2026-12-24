@@ -1172,7 +1172,11 @@ describe("configurationIntent", () => {
           },
         }),
       ),
-    ).toMatchObject({ id: "i", code: "CHATGPT_SEND_UNKNOWN" }));
+    ).toMatchObject({
+      id: "i",
+      code: "CHATGPT_SEND_UNKNOWN",
+      deepTestRetained: true,
+    }));
 
   it("carries the connector setup receipt", () =>
     expect(

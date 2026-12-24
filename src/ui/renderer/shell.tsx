@@ -557,13 +557,16 @@ export function Shell() {
                   `deep-test:run:${operationId}`,
                 )
                 .then((result) => {
-                  if (result.state === "applied")
-                    void facade
-                      .configure(
-                        { kind: "chatgpt.ack-deep-test", operationId },
-                        `deep-test:ack:${operationId}`,
-                      )
-                      .catch(() => undefined);
+                  // The toolbar now says how it ended, so the retained result
+                  // is delivered. Left unacknowledged it would hold back an
+                  // update until the owner found it.
+                  if (!result.deepTestRetained) return;
+                  void facade
+                    .configure(
+                      { kind: "chatgpt.ack-deep-test", operationId },
+                      `deep-test:ack:${operationId}`,
+                    )
+                    .catch(() => undefined);
                 })
                 .catch(() => facade.markDeepTestUnconfirmed(operationId))
                 .finally(() => {
