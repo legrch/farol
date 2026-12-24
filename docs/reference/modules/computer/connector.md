@@ -438,7 +438,10 @@ slot](#the-task-slot-in-checks-and-verifications).
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
-  and challenged as any start is.
+  and challenged as any start is. At most three recoveries within ten minutes
+  start a connector. A later one still records the lost one stopped, then answers
+  `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
+  again.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 

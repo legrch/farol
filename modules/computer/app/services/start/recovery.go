@@ -138,6 +138,11 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	if !holds() {
 		return a.end(connector.RefusedAuthority)
 	}
+	// The stop above is known. Only the owner starts a connector that keeps
+	// being lost.
+	if !s.restart() {
+		return a.end(connector.RefusedRecovery)
+	}
 	a.from, a.observed = &original.Binding, current
 	return a.start(false, false)
 }
