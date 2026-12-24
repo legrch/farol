@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {
@@ -311,6 +312,11 @@ export class HandoffBridge {
         ...(operationId === undefined ? {} : { operationId }),
       });
     } catch (error) {
+      if (neverWritten(error))
+        return answer(
+          effect ? "refused" : "unavailable",
+          (error as BridgeError).code,
+        );
       // The connector refuses a repeat of a request it still waits for: that
       // one may be running, so the repeat is no refusal of the operation.
       return error instanceof BridgeError &&

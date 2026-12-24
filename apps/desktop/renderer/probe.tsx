@@ -70,6 +70,10 @@ const text = (state: State): string => {
   return "";
 };
 
+/** What stopped a Ping that was refused. */
+export const pingRefusalText = (code: string | null): string =>
+  text({ phase: "refused", code, operationId: null });
+
 /** Presentation only. Both controls issue the SAME explicit original command.
  * Main and Go select/validate bootstrap or fresh status. An attachment, previous
  * setup completion, local health or a renderer result cannot authorize Send. */

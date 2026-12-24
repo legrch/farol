@@ -1,19 +1,13 @@
 // A scripted stand-in for the Go engine behind one connector socket, for the
-// coding task tools: real framing, no Codex, journal or authority. It keeps what
-// the handoff promises a caller, one create per operation ID, and nothing else.
-// The real engine replaces it once the service is wired.
+// coding task tools: no Codex, journal or authority. It keeps what the handoff
+// promises a caller, one create per operation ID, and nothing else. The real
+// engine replaces it once the service is wired.
 import { createHash } from "node:crypto";
-import net from "node:net";
-import { isDeepStrictEqual } from "node:util";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {
-  maxFrameBytes,
-  protocolMajor,
-  protocolMinor,
   validate,
   type ComputerConnectorBinding,
-  type Request,
 } from "../../apps/desktop/bridge/wire.ts";
+import { serveConnector, type Fields } from "./connector-engine.ts";
 
 export const handoffRevision = "0123456789abcdef0123456789abcdef01234567";
 
@@ -32,7 +26,6 @@ const effects = ["create", "message", "continue", "stop"].map(
   (name) => "task.handoff." + name,
 );
 
-type Fields = Record<string, unknown>;
 type Task = {
   taskId: string;
   dispatchId: string;
@@ -71,14 +64,15 @@ export async function startHandoffEngine(
   token: string,
   // Cuts the connection once, after the first create is stored and before it
   // is answered.
-  options: Readonly<{ cutAfterCreate?: boolean }> = {},
+  // With `unavailable` the service answers that it offers nothing now.
+  options: Readonly<{
+    cutAfterCreate?: boolean;
+    unavailable?: boolean;
+  }> = {},
 ): Promise<HandoffEngine> {
   const requests: HandoffEngine["requests"][number][] = [];
-  const rows: unknown[] = [];
   const operations = new Map<string, Fields>();
   const tasks = new Map<string, Task>();
-  const sockets = new Set<net.Socket>();
-  let admitted = 0;
   let created = 0;
   let cut = options.cutAfterCreate === true;
 
@@ -250,124 +244,36 @@ export async function startHandoffEngine(
     return { data: { taskId, ...also, accepted: true, receipt: kept } };
   }
 
-  function serve(socket: net.Socket): void {
-    const context = {
-      profileId: binding.profileId,
-      backendGeneration: binding.backendGeneration,
-    };
-    const decoder = new Decoder();
-    const waits = new Set<NodeJS.Timeout>();
-    let bound = false;
-    const send = (value: unknown) => {
-      if (!socket.destroyed) socket.write(frame(value));
-    };
-    const receive = (value: unknown): void => {
-      if (!bound) {
-        if (!isDeepStrictEqual(value, { binding, token })) {
-          socket.destroy();
-          return;
-        }
-        bound = true;
-        admitted++;
-        send(binding);
-        return;
-      }
-      if (!validate("Request", value)) {
-        socket.destroy();
-        return;
-      }
-      const { id, method, params } = value as Request;
-      const body = params.body as Fields;
-      const operationId = params.operationId;
-      const reply = (out: { data: unknown } | { code: string }) =>
-        send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            status: "code" in out ? "refused" : "ok",
-            requestId: id,
-            context,
-            ...(operationId === undefined ? {} : { operationId }),
-            ...out,
-          },
-        });
-      if (method === "core.handshake")
-        return reply({
-          data: {
-            protocolMajor,
-            protocolMinor,
-            maxFrameBytes,
-            buildId: binding.buildId,
-            ...context,
-            capabilities: [
-              "operation.log.append",
-              "operation.log.labels",
-              "operation.log.flush",
-              ...Object.keys(requestShapes),
-            ],
-          },
-        });
-      if (!isDeepStrictEqual(params.context, context)) {
-        socket.destroy();
-        return;
-      }
-      if (method === "computer.member.observe") {
-        // Go holds this read for five seconds.
-        waits.add(setTimeout(() => reply({ data: { stopping: false } }), 5000));
-        return;
-      }
-      if (method.startsWith("computer.member.")) return reply({ data: {} });
-      if (method === "operation.log.labels")
-        return reply({ data: { workspaces: [], saved: true } });
-      if (method === "operation.log.flush")
-        return reply({ data: { saved: true, drained: true } });
-      if (method === "operation.log.append") {
-        const entries = body.entries as unknown[];
-        rows.push(...entries);
-        return reply({
-          data: { entries: entries.map(() => "kept"), saved: true },
-        });
-      }
+  const server = await serveConnector(
+    socketPath,
+    binding,
+    token,
+    Object.keys(requestShapes),
+    (method, body, operationId) => {
       const shape = requestShapes[method];
       if (
         !shape ||
         !validate(shape, body) ||
         effects.includes(method) !== (operationId !== undefined)
       )
-        return reply({ code: "TASK_INPUT_INVALID" });
+        return { code: "TASK_INPUT_INVALID" };
       requests.push({ method, operationId, body });
+      if (options.unavailable)
+        return { status: "unavailable", code: "TASK_CAPABILITY_UNAVAILABLE" };
       const out = answer(method, body, operationId);
       if (cut && method === "task.handoff.create") {
         cut = false;
-        socket.destroy();
-        return;
+        return "cut";
       }
-      reply(out);
-    };
-    sockets.add(socket);
-    socket.on("data", (bytes) => decoder.push(bytes, receive));
-    socket.on("error", () => socket.destroy());
-    socket.on("close", () => {
-      sockets.delete(socket);
-      for (const wait of waits) clearTimeout(wait);
-    });
-  }
-
-  const server = net.createServer(serve);
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(socketPath, resolve);
-  });
+      return out;
+    },
+  );
   return {
     requests,
-    rows,
-    connections: () => admitted,
+    rows: server.rows,
+    connections: server.connections,
     creates: () => created,
     messages: () => [...tasks.values()].flatMap((task) => task.messages),
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const socket of sockets) socket.destroy();
-        server.close(() => resolve());
-      }),
+    close: server.close,
   };
 }

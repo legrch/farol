@@ -227,6 +227,31 @@
     "task.handoff.continue": "effect",
     "task.handoff.stop": "effect"
   },
+  "ordered": [
+    "chat.check.begin",
+    "chat.check.finish",
+    "chat.check.intent",
+    "chat.operation.acknowledge",
+    "chat.operation.recover",
+    "chat.task.cancel",
+    "chat.task.finish",
+    "chat.task.recover",
+    "chat.task.submit",
+    "computer.check.advance",
+    "computer.check.claim",
+    "computer.check.prepare",
+    "task.registry.admit",
+    "task.registry.begin",
+    "task.registry.cancel",
+    "task.registry.cancelled",
+    "task.registry.close",
+    "task.registry.drain",
+    "task.registry.edit",
+    "task.registry.launch",
+    "task.registry.observe",
+    "task.registry.open",
+    "task.registry.settle"
+  ],
   "definitions": {
     "Context": {
       "type": "object",
@@ -9052,7 +9077,8 @@
         "environment": { "type": "text" },
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
-        "settled": { "type": "boolean" }
+        "settled": { "type": "boolean" },
+        "successor": { "type": "boolean", "optional": true }
       }
     },
     "ComputerResumeSignal": {

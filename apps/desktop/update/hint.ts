@@ -75,7 +75,9 @@ export function relaunchPhaseInvalid(hint: Hint): boolean {
   return (
     (hint.action === "apply" &&
       !["completed", "rollback_completed"].includes(hint.phase)) ||
-    (hint.action === "rollback" && hint.phase !== "rollback_completed")
+    (hint.action === "rollback" &&
+      hint.phase !== "rollback_completed" &&
+      hint.phase !== "completed")
   );
 }
 

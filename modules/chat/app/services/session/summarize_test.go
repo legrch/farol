@@ -38,9 +38,16 @@ func TestSummaries(t *testing.T) {
 				t.Error(h.out.effects)
 			}
 		},
-		"does not accept not-submitted after dispatch was already observed": func(t *testing.T, h *harness) {
+		"takes back an observed dispatch that is proven unsent": func(t *testing.T, h *harness) {
 			s := h.at(session.CheckpointRequested)
 			h.store.sessions[binding] = step(t)(s.MarkSummaryDispatchObserved())
+			h.out.summary = session.SummaryReceipt{Outcome: session.ReceiptNotSubmitted}
+			if result := h.answers(session.Active, ""); result.Session.Operation != nil || result.Session.Epoch != 1 {
+				t.Errorf("%+v", result.Session)
+			}
+		},
+		"never takes back a received result on not-submitted": func(t *testing.T, h *harness) {
+			h.at(session.Validated)
 			h.out.summary = session.SummaryReceipt{Outcome: session.ReceiptNotSubmitted}
 			h.refuses(TransitionFailed)
 		},

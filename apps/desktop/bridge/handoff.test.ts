@@ -2,7 +2,7 @@ import { Client as McpClient } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
 import type { OperationsRecorder } from "../renderer/operations-contract";
-import { BridgeError, type Client } from "./client.ts";
+import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import { ComputerBridge } from "./computer.ts";
 import {
   handoffBridge,
@@ -762,3 +762,29 @@ it("sends bodies the wire shapes accept", async () => {
     ),
   ).toEqual([true, true, true, true]);
 });
+// Only where no byte of it was written to Go's socket.
+it.each([
+  new RequestNotSentError(),
+  new BridgeError("unavailable", "connector_unavailable"),
+])(
+  "says that nothing was done for a task call never sent (%s)",
+  async (error) => {
+    const selected = await mcp(every, () => {
+      throw error;
+    });
+    const created = await selected.call(
+      "coding_task_create",
+      effectCalls[0]![2],
+    );
+    expect(created.content).toMatchObject({
+      status: "refused",
+      code: error.code,
+    });
+    const read = await selected.call("coding_task_status", { taskId });
+    expect(read.content).toMatchObject({
+      status: "unavailable",
+      code: error.code,
+    });
+    expect(selected.onEffectUnknown).not.toHaveBeenCalled();
+  },
+);

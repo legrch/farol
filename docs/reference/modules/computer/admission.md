@@ -1,12 +1,12 @@
 # Computer selected-owner peer adapters
 
 Status: Computer-owned source adapter only. This slice starts from pinned
-dependency-only UNACCEPTED 94c2beb1e81a08f7f36656d88fb4a59885ea5992;
-accepted integration remains acb131d9e7d483296d4edac262cf881cddfb91bb.
-Chat/Task admission and Computer authority/lease/discovery dependencies are not
-production acceptance. There is no normal app registration, authority producer,
-real Chat/Task owner, persistence adapter, package or installed G1 qualification
-in this slice. Active TS/Python routes remain authoritative.
+dependency-only UNACCEPTED 94c2beb1e81a08f7f36656d88fb4a59885ea5992; accepted
+integration remains acb131d9e7d483296d4edac262cf881cddfb91bb. Chat/Task
+admission and Computer authority/lease/discovery dependencies are not production
+acceptance. There is no normal app registration, authority producer, real
+Chat/Task owner, persistence adapter, package or installed G1 qualification in
+this slice.
 
 ## Published owners and consumer mapping
 

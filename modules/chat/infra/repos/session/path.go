@@ -43,9 +43,10 @@ func (l Layout) Originals(b session.Binding) string { return filepath.Join(l.Tas
 
 func (l Layout) Summaries(b session.Binding) string { return filepath.Join(l.Task(b), "summaries") }
 
-func (l Layout) Attempts(b session.Binding) string {
-	return filepath.Join(l.Task(b), "summary-attempts")
-}
+func (l Layout) Attempts(b session.Binding) string { return attemptsIn(l.Task(b)) }
+
+// attemptsIn is where a task directory keeps its summary requests.
+func attemptsIn(task string) string { return filepath.Join(task, "summary-attempts") }
 
 // Keyed is a checkpoint, original, summary or attempt in its directory.
 func Keyed(directory, id string) string {

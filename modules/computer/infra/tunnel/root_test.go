@@ -52,6 +52,22 @@ func TestRemoveRuntimeFileRemovesOnlyAPlainOwnFile(t *testing.T) {
 	}
 }
 
+func TestTryLockTakesOnlyAFreePlainOwnFile(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "client.lock")
+	held, err := tryLock(file)
+	must(t, err)
+	defer held.Close()
+	if second, err := tryLock(file); second != nil || err != nil {
+		t.Fatalf("a held lock: %v %v", second, err)
+	}
+	planted := filepath.Join(directory, "planted")
+	must(t, os.Symlink(file, planted))
+	if lock, err := tryLock(planted); lock != nil || !errors.Is(err, errUnsafe) {
+		t.Fatalf("a link: %v %v", lock, err)
+	}
+}
+
 func TestReadHealthURLMatchesTypeScript(t *testing.T) {
 	var rows []struct {
 		Content, Code string

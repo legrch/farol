@@ -91,7 +91,7 @@ is attempted. Linux compilation is not native Linux persistence evidence.
 
 Application phase transitions, restore/retained/download record persistence,
 durable unknown reconciliation, installed migration and mandatory R4 remain open
-(boot/helper integration is composed by the selected Go helper entries). No active TypeScript/Python implementation is deleted.
+(boot/helper integration is composed by the selected Go helper entries).
 
 ## Fixed rejected-target persistence
 

@@ -51,6 +51,9 @@ type Client struct {
 	Adapter func() *Adapter
 	// Host names the host; false until it is known.
 	Host func() (Host, bool)
+	// Unowned is the Stop before any owner was built: a client that was left may
+	// live even then. It ends nothing. Nil asks nothing.
+	Unowned func() error
 }
 
 var (
@@ -112,7 +115,8 @@ func (c Client) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 	return owner.Start(ctx, start)
 }
 
-// Stop ends the tunnel. Without an owner there is none to end.
+// Stop ends the tunnel. Without an owner there is none to end, and Unowned
+// answers for one that was left.
 func (c Client) Stop() error {
 	adapter := c.Adapter()
 	if adapter == nil {
@@ -122,10 +126,13 @@ func (c Client) Stop() error {
 	adapter.stops++
 	owner := adapter.owner
 	adapter.mutex.Unlock()
-	if owner == nil {
-		return nil
+	switch {
+	case owner != nil:
+		return owner.Stop()
+	case c.Unowned != nil:
+		return c.Unowned()
 	}
-	return owner.Stop()
+	return nil
 }
 
 // Closing says that the tunnel is about to be ended, or is not after all.

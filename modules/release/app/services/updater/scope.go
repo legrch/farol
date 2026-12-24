@@ -41,6 +41,33 @@ type state struct {
 	// check passed. The preflight scope never sets it. The admission's Check
 	// verifies the update lease only when one exists, so it cannot prove this.
 	updateHeld bool
+	// effect records that the execution asked for an exchange of slots or for
+	// a launch: nothing may then be opened again, unless the first exchange was
+	// certainly refused.
+	effect bool
+}
+
+// recordEffect reports whether this call is the one that set the record.
+func (s *state) recordEffect() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := !s.effect
+	s.effect = true
+	return first
+}
+
+// withdrawEffect is for the caller that set the record and learned that
+// certainly nothing happened.
+func (s *state) withdrawEffect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.effect = false
+}
+
+func (s *state) effectRecorded() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.effect
 }
 
 // newState activates s with its own fresh gates and clock.
