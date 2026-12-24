@@ -927,6 +927,9 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
   summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
   way and holds new ones back until it has the fence, two seconds at the most.
+  A Task handoff call is told of the Stop and ends its own wait for Codex
+  (`Method.Settles`): a change among them answers what became of it, and what a
+  read found is not given out.
   Only `operation.log.{append,labels,flush}`, which record what the member did,
   need the join alone. A refused lookup in that log reaches the tool answer with
   its class and code.

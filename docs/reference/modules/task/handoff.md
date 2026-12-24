@@ -28,6 +28,9 @@ nothing of the handoff is built; a call answers `capability_unavailable`.
   "What the grant offers" for where the proofs come from.
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
+- A Stop of the connector, the owner's or that of a change of the approval, ends
+  every wait for Codex over it, so the Stop does not wait for a slow Codex. A
+  read answers nothing then. See "Lost answers" for a change.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
@@ -139,6 +142,13 @@ caller is gone for good by then. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
 an answer that does not come is unknown.
 
+A Stop of the connector ends the wait for such an answer, not the work: Codex
+runs on what it took. The change answers what is certain by then. Before its
+intent is stored it is `TASK_UNAVAILABLE`, stored but not sent it is refused with
+`TASK_NOT_SENT`, and after that it is unknown until a status over the next
+connector settles it. The client of the task goes with the wait, as with every
+lost answer.
+
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. The reading ends with
 the call that asked. A connection that was lost is replaced and asked once more.
@@ -232,6 +242,10 @@ for either, and the work of an ended turn is not read.
 
 ## Not built yet
 
+- A stop that is stored and then kept back before its first byte has already
+  settled the lost operation before it as never known, though the turn runs on.
+  The turn can still be stopped, and takes no message, as after every lost
+  answer.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
 - A check of the host that the desktop runs by itself after a start.
