@@ -253,16 +253,16 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 
 ## Opt-in original proxy lifetime qualification
 
-`process_test.go` authors one macOS-only target for the original
+`process_test.go` authors one target, built on macOS and Linux, for the original
 `NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
 unknown diagnostics are recorded under
 `_output/evidence/connection-reliability-20261009/task-native-proxy-26f1e19e/`.
-This is bounded adapter evidence, not provider or product acceptance.
-Native execution and integration belong to Lead. Ordinary test collection has
-no fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this
-target explicitly skips; a skip is not native qualification.
+This is bounded adapter evidence, not provider or product acceptance. Native
+execution and integration belong to Lead. Ordinary test collection has no
+fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this target
+explicitly skips; a skip is not native qualification.
 
 After freezing the source, Lead runs only this target from the repository root,
 upfront in the host-native lane, with the local Go toolchain/dependencies:
@@ -285,16 +285,17 @@ if the child exits promptly.
 Real signal refusal is not deliberately induced; existing hermetic refusal
 tests remain separate evidence, not native refusal qualification.
 
-Every case creates a fresh private `/private/tmp/farol-proxy-*` root, disposable
-Git repository, owned Unix socket and fixed synthetic executable bytes. The
-helper accepts exactly `app-server proxy --sock <owned socket>`; `/bin/bash`
-builtins alone install a TERM trap, write PID markers and self-exit after a
-ten-second deadline (a pending builtin read is bounded to one second). It has
-no descendants or provider protocol and never connects the socket. Verify uses
-normal host UID, executable, Git and filesystem semantics. Project and writer
-share this one fixture Git root; separate-worktree topology is not covered.
-The Client grant clock and authority callback remain controlled test ports;
-this does not qualify current owner consent or real host/provider selection.
+Every case creates a fresh private `farol-proxy-*` root in `temporaryRoot`
+(`/private/tmp` on macOS, `/tmp` on Linux), disposable Git repository, owned
+Unix socket and fixed synthetic executable bytes. The helper accepts exactly
+`app-server proxy --sock <owned socket>`; `/bin/bash` builtins alone install a
+TERM trap, write PID markers and self-exit after a ten-second deadline (a
+pending builtin read is bounded to one second). It has no descendants or
+provider protocol and never connects the socket. Verify uses normal host UID,
+executable, Git and filesystem semantics. Project and writer share this one
+fixture Git root; separate-worktree topology is not covered. The Client grant
+clock and authority callback remain controlled test ports; this does not qualify
+current owner consent or real host/provider selection.
 
 The suite has a 45-second shared context, three-second fixture Git init,
 two-second readiness and unchanged original two-second Client cleanup budgets.

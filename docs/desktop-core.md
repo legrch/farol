@@ -347,7 +347,7 @@ the complete outstanding cutover range.
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | One pending admission and one original effect    | `TestConcurrentBeginOnePending`, `TestOriginalEditAndSingleConsumedAttempt`, `TestRestoredPendingObserverOnlyAndOriginalGeneration` in `modules/computer/app/services/delivery/service_test.go`; `TestSettingsDeliveryRootApplyThenExactACK` in `boot/container/settingsdelivery_test.go` | Pure/injected ports and framed root at `8644de8`; exact packaged happy path at `bef6d56`                                       | Full packaged conflict/revocation/cancellation matrix                           |
 | Exact result offer/ACK and permanent uncertainty | `TestOfferAndACKExactReceipt`, `TestACKNeverClearsNewOrForeignPending`, `TestLostACKPermanentlyFencesDespiteLaterReadback`, `TestOutcomeRetentionAndUIACKCannotSettleEffectFence`                                                                                                         | Pure Go app at `8644de8`; real-process rejoin in `tests/integration/go-core-startup.test.ts`; packaged normal ACK at `bef6d56` | Cross-build migration and storage/power-failure qualification                   |
-| Typed mechanical adapter, C08 partial            | `apps/desktop/bridge/settings.test.ts`                                                                                                                                                                                                                                                    | Mocks plus real disposable config/native process; synchronous deadline and crossed-ACK sensitivity failures restored           | Browser worker allocation and provider Send policy are separate C08 obligations |
+| Typed mechanical adapter, C08 partial            | `apps/desktop/bridge/settings.test.ts`                                                                                                                                                                                                                                                    | A scripted peer only: no core, no file and no crossed ACK                                                                      | Browser worker allocation and provider Send policy are separate C08 obligations |
 | Independent evidence, C07 partial                | `mutationEffectWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` and their self-tests in `tests/e2e/lib/settings-mutation-witness.mjs`                                                                                                                                          | Independent file/journal/config reads and exact `bef6d56` package, not an independent Go RPC counter                           | Streaming oracle, DOM corpus and provider generation remain separate            |
 | One normal Settings owner, C12 partial           | `TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes`, bridge no-repeat tests and source-bound `--settings-edit-mutation`                                                                                                                                                          | Normal Go pending/offer/ACK route plus negative source tests                                                                   | Packaged qualification                                                          |
 
@@ -411,7 +411,7 @@ defects in the snapshot cutover; full-range formal acceptance remains open.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Full metadata and no Chat admission    | In process: `TestSnapshotFullReadMetadata` and `TestSnapshotPreservesNativeDigest` in `modules/computer/app/services/browse/snapshot_test.go`. Removed route: `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | App service tests. The physical file/hash observations are of the removed route in the package above; native size/BOM edges remain separate.                                                                     |
 | Current authority before disclosure    | In process: `TestSnapshotFinalPolicyChanges` and `TestSnapshotCancellationAndDependencies` in `modules/computer/app/services/browse/snapshot_test.go`                                                                                    | App service evidence. The framed withdrawal tests of the removed route, and the 13 regressions that removing its final authority gate caused, are history; real mid-read revocation is not this package witness. |
-| Exact host correlation and no fallback | `apps/desktop/core/authority.test.ts`                                                                                                                                                                                                    | Closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                            |
+| Exact host correlation and no fallback | Removed route. `apps/desktop/core/authority.test.ts` covers the Settings listing, not the snapshot.                                                                                                                                      | History: closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                   |
 | Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                                                                            | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does.                                             |
 
 ## React read-preview and explicit account confirmation
@@ -849,13 +849,13 @@ recovery reconnect, result replay or another tool execution. A lost confirmation
 after known Go settlement leaves the client uncertain; it does not undo the
 durable Go fact.
 
-CPU evidence covers the real framed Go Server/Chat/Computer composition, generated
-cross-language frames, the real relay server/client with in-memory network and
-filesystem boundaries, and the selected TypeScript adapter/bridge against a
-controlled Go transport. These are separate controlled witnesses, not one launched
-native/provider journey. `Returned=true` by itself is not evidence: the trusted
-parsed-result producer supplies the return edge, and provider consumption requires
-its separate observation.
+CPU evidence covers the real framed Go Server/Chat/Computer composition,
+generated cross-language frames, the real relay server/client with in-memory
+network and filesystem boundaries, and `ChatComputerBridge` against a controlled
+Go transport. No desktop adapter selects it. These are separate controlled
+witnesses, not one launched native/provider journey. `Returned=true` by itself
+is not evidence: the trusted parsed-result producer supplies the return edge,
+and provider consumption requires its separate observation.
 
 After an exact known return, the same running Chat handle can issue another
 distinct whole-file read within its original workspace ceiling. The relay retains the
@@ -866,11 +866,11 @@ Computer and Chat owners are checked on every lease and disclosure phase. A retu
 attempt or an observed settled owner does not replace the original known Root
 receipt; missing/unknown receipt keeps that chain closed.
 
-This remains one attachment for one running turn. Normal product routing must
-select the adapter for an actual Go conversation and qualify the complete path.
-A new turn/backend or follow-up cannot inherit this route; multi-turn Computer
-attachment remains pending. No native storage, package, install or live-provider
-acceptance is claimed.
+This remains one attachment for one running turn. Product routing is not built:
+nothing in the desktop selects this read for a conversation. A new turn/backend
+or follow-up cannot inherit this route; multi-turn Computer attachment remains
+pending. No native storage, package, install or live-provider acceptance is
+claimed.
 
 ## Internal Computer mutation source join
 
