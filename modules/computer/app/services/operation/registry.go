@@ -66,15 +66,15 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 	return entry
 }
 
-// Rest is what stays of the record once the journal can answer for it: its
-// target and, for an attempt that never ran, its refusal. A self-test run's
-// record stays whole.
+// Rest is what stays of the record once the journal can answer for it: the
+// mark that it left and, for an attempt that never ran, its refusal. A
+// self-test run's record stays whole.
 func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
 	was := r.Entry()
 	if !ledger.Rests(was) || r.Run != nil {
 		return nil, false
 	}
-	kept := &row[M, P, S]{Workspace: r.Workspace, Path: r.Path, Generation: r.Generation, Settled: true, ConnectorScope: true, Rested: true}
+	kept := &row[M, P, S]{Settled: true, ConnectorScope: true, Rested: true}
 	if unran, ok := any(r.Mutation).(interface{ Unran() bool }); ok && !was.Earlier && unran.Unran() {
 		kept.Failure = r.Failure
 	}

@@ -363,3 +363,14 @@ func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// What stays of a rested record holds no target and no attempt, so that a long
+// lifetime keeps the mark and the one failure alone.
+func TestARestedRecordKeepsNoTarget(t *testing.T) {
+	record := &row[*fileAttempt, *processAttempt, *fileAttempt]{Workspace: "work", Path: "a/long/path", Generation: 3,
+		Settled: true, ConnectorScope: true, Mutation: &fileAttempt{}}
+	kept, ok := record.Rest()
+	if !ok || !kept.Rested || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
+		t.Fatal(kept, ok)
+	}
+}
