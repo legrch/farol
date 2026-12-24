@@ -6,6 +6,7 @@ import {
   claimTemporary,
   releaseTemporary,
   sweepTemporaries,
+  takeEach,
 } from "../../../src/apps/desktop/farol-model-runtime-state";
 import {
   buildProviderBlockBody,
@@ -244,8 +245,7 @@ async function atomicWriteNoFollow(
   }
 }
 
-// The files beside the config that may hold a copy of the token.
-const COPIES = ["", BLOCK_BACKUP_SUFFIX, SELECTION_BACKUP_SUFFIX];
+const BACKUPS = [BLOCK_BACKUP_SUFFIX, SELECTION_BACKUP_SUFFIX];
 
 /** The same bytes with the token of Farol's own block withheld. */
 function withoutToken(bytes: Bytes): Bytes {
@@ -258,19 +258,21 @@ function withoutToken(bytes: Bytes): Bytes {
 
 /**
  * Removes every copy of the token that is no longer the config itself: what a
- * dead write left, and the token in a backup that an earlier version made.
+ * dead write left, and the token in a backup that an earlier version made. One
+ * that stays keeps no other from being removed.
  */
 async function removeTokenCopies(configPath: string): Promise<void> {
-  for (const suffix of COPIES) {
-    const target = `${configPath}${suffix}`;
-    await sweepTemporaries(target);
-    if (suffix === "") continue;
-    const backup = await readConfig(target);
-    if (backup.kind !== "file") continue;
-    const cleaned = withoutToken(backup.bytes);
-    if (cleaned !== backup.bytes)
-      await atomicWriteNoFollow(target, cleaned, 0o600);
-  }
+  const backups = BACKUPS.map((suffix) => `${configPath}${suffix}`);
+  await takeEach([
+    ...[configPath, ...backups].map((target) => () => sweepTemporaries(target)),
+    ...backups.map((target) => async () => {
+      const backup = await readConfig(target);
+      if (backup.kind !== "file") return;
+      const cleaned = withoutToken(backup.bytes);
+      if (cleaned !== backup.bytes)
+        await atomicWriteNoFollow(target, cleaned, 0o600);
+    }),
+  ]);
 }
 
 async function pathExists(target: string): Promise<boolean> {
@@ -609,7 +611,9 @@ export async function applyFarolModelConfigBlock(
  * every other byte, including anything the owner added since, untouched.
  * A file Farol created that has nothing left in it is removed. Never
  * restores a backup: a torn or moved marker is refused as `malformed`. Throws
- * when a copy of the token stays beside the config.
+ * when a copy of the token stays beside the config, or a file there is so young
+ * that another Farol may be writing it: the block is gone then, and asking again
+ * a minute later removes the rest.
  */
 export async function rollbackFarolModelConfigBlock(
   configPath: string,

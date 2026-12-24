@@ -73,11 +73,9 @@ describe("Farol Model runtime state", () => {
       () => state.rotateToken(),
       () => state.clearToken(),
     ]) {
-      await fs.writeFile(
-        path.join(root, `.model-endpoint-token.${died}.tmp`),
-        minted,
-        { mode: 0o600 },
-      );
+      const left = path.join(root, `.model-endpoint-token.${died}.tmp`);
+      await fs.writeFile(left, minted, { mode: 0o600 });
+      await fs.utimes(left, 1, 1);
       await look();
       const names = (await fs.readdir(root)).filter(
         (name) => name !== "model-endpoint-token",
@@ -85,6 +83,23 @@ describe("Farol Model runtime state", () => {
       expect(names.sort()).toEqual([...others, link].sort());
     }
     expect(await fs.readFile(outside, "utf8")).toBe("outside");
+  });
+
+  it("removes nothing behind a linked state folder", async () => {
+    const linked = await stateRoot();
+    await fs.mkdir(linked, { recursive: true, mode: 0o700 });
+    const other = path.join(
+      linked,
+      ".model-endpoint-token.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
+    );
+    await fs.writeFile(other, "other", { mode: 0o600 });
+    await fs.utimes(other, 1, 1);
+    const root = `${linked}-link`;
+    await fs.symlink(linked, root);
+    await expect(
+      new FarolModelRuntimeState(root).ensureToken(),
+    ).rejects.toThrow("FAROL_MODEL_STATE_UNSAFE");
+    expect(await fs.readFile(other, "utf8")).toBe("other");
   });
 
   it("mints twice at once without taking the other's file away", async () => {
