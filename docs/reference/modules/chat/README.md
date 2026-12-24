@@ -169,8 +169,7 @@ Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
 opened directory, the sweep included, so that repositories in one process or in
 several cannot remove each other's new records. A call waits for it for at most
 two seconds, or until its context ends, and then answers `unavailable`; there is
-no lock file. The TypeScript provider does not take the lock, so only one of the
-two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+no lock file. Darwin and Linux have the adapter; other systems admit
 nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
@@ -533,7 +532,7 @@ the one bridge of its Go core (`DesktopGoCore.connectRouteTurns`) and gives it
 to the Route B runtime. With no Go core every call of it is a lost answer; no
 request reaches one, since Farol's tasks are not open then.
 `apps/desktop/provider/remote.ts` is that `RouteTurnOwner` over the bridge, and
-the provider adapter serves it or the TypeScript one without asking which it has.
+the provider adapter knows it only by that port.
 
 A Go core counts its turns and epochs from 1, so `task/turns.ts` hands out its
 own numbers, which only grow, and knows the current core's from them. When

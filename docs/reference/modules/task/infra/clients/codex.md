@@ -253,7 +253,7 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 
 ## Opt-in original proxy lifetime qualification
 
-`nativeclose_test.go` authors one macOS-only target for the original
+`process_test.go` authors one macOS-only target for the original
 `NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
