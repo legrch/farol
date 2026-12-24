@@ -1,3 +1,5 @@
+import { updateResultMessage } from "../../../src/ui/update-block-message";
+import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { useState } from "react";
 import { setupChecklist } from "../../../src/ui/renderer/setup-navigation";
 import {
@@ -39,6 +41,17 @@ function codexNotice({ nativeHosts, setup }: PageProps["settings"]) {
     : setup.hosts.unavailable;
 }
 
+// The reason the check gave, as the update sheet says it.
+function refusedCheck(update: WindowSnapshot["update"]) {
+  return update.phase === "failed"
+    ? updateResultMessage(
+        "failed",
+        update.recoveryRequired,
+        update.code,
+        update.retryAt,
+      )
+    : "The update check could not be completed.";
+}
 export function General({ snapshot, settings, facade, actions }: PageProps) {
   const codex = codexNotice(settings);
   const [checking, setChecking] = useState(false);
@@ -139,7 +152,7 @@ export function General({ snapshot, settings, facade, actions }: PageProps) {
                       ? "Update check completed."
                       : result.state === "unknown"
                         ? "The update check could not be confirmed. Do not repeat it."
-                        : "The update check could not be completed.",
+                        : refusedCheck(facade.getSnapshot().update),
                   );
                 } finally {
                   setChecking(false);

@@ -1,4 +1,13 @@
 import { useSyncExternalStore } from "react";
+import { folderLimitRefusal } from "../../../src/ui/access";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+} from "../../../src/ui/remedy";
+import {
+  workspaceCheckRefusalReason,
+  workspaceRootChangeRemedy,
+} from "../../../src/ui/root";
 import {
   visibleSetupSection,
   type SetupSection,
@@ -127,6 +136,22 @@ export function useSettingsAttention(
     ),
   );
 }
+/** The sentence written for a refusal's code, for the command that drew it. */
+export function writtenRefusal(result: Intent): string | null {
+  if (result.state !== "refused") return null;
+  const kind = result.id.split(":")[1] ?? "";
+  return (
+    connectorRefusal(result.code) ??
+    folderLimitRefusal(result.code) ??
+    (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
+      ? (workspaceRootChangeRemedy(result.code) ??
+        workspaceCheckRefusalReason(result.code))
+      : null) ??
+    (/^connector\.(?:verify|test)/u.test(kind)
+      ? chatGptPreSubmitRemedy(result.code)
+      : null)
+  );
+}
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)
@@ -164,6 +189,8 @@ export function actionFeedback(result: Intent): string {
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   const kept = folderRefusal(result);
   if (kept) return kept;
+  const own = writtenRefusal(result);
+  if (own) return own;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

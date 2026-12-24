@@ -19,15 +19,18 @@ import {
   configurationEffectOutcome,
 } from "../../src/ui/outcome";
 import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+import { writtenRefusal } from "../../apps/desktop/renderer/intents";
 import {
-  workspaceCheckRefusalReason,
-  workspaceRootChangeRemedy,
-} from "../../src/ui/root";
-import { folderLimitRefusal } from "../../src/ui/access";
-import { connectorSetupCodes } from "../../src/pkg/product-settings/connector-setup-receipt";
+  everyStepRefusal,
+  folderRefusal,
+} from "../../src/ui/renderer/setup-gate";
+import {
+  connectorSetupCodes,
+  uncertainCodes,
+} from "../../src/pkg/product-settings/connector-setup-receipt";
 import { dismissedDialogs } from "../../apps/desktop/renderer/configure";
 import { openHoles, unsent } from "./window-refusals-open";
-import { mount, readySettings } from "./setup-fixture";
+import { mount, readySettings, selectionId } from "./setup-fixture";
 import { settings } from "./fixture";
 
 HTMLDialogElement.prototype.showModal = function () {
@@ -79,7 +82,9 @@ function refusal(
 ) {
   const reply = { ok: false, error: code, snapshot };
   if (command.kind !== "connector.save-and-connect") return reply;
-  const state = unconfirmedSetup.test(code) ? "unknown" : "refused";
+  const state = (uncertainCodes as ReadonlySet<string>).has(code)
+    ? "unknown"
+    : "refused";
   return {
     ...reply,
     connectorSetup: {
@@ -95,34 +100,19 @@ function refusal(
     },
   };
 }
-const unconfirmedSetup =
-  /^(SETTINGS_WRITE_FAILED|CONNECTOR_(STOP_UNCONFIRMED|EARLIER_CLIENT_ENDING|CREDENTIAL_OUTCOME_UNKNOWN|RUNTIME_OUTCOME_UNKNOWN|SETUP_STEP_UNCONFIRMED))$/u;
 
 // Surfaces that say a code in their own words.
 const ownWords =
   /Full check was not sent|ChatGPT is busy with another check or task/u;
-/** The sentence written for a code where this command's surface has one. */
+/** The sentence written for a code, as the product's own owners hold it. */
 function written(kind: string, code: string): string | null {
-  if (
-    /^(connector\.(verify|test)|chatgpt\.run-deep-test)/u.test(kind) &&
-    chatGptPreSubmitRemedy(code)
-  )
-    return chatGptPreSubmitRemedy(code);
-  if (/^computer\.(verify-workspace|check-folder)$/u.test(kind))
-    return workspaceRootChangeRemedy(code) ?? workspaceCheckRefusalReason(code);
-  if (kind.startsWith("computer.")) return folderLimitRefusal(code);
-  // The two the setup gate writes itself.
-  if (
-    code === "CONNECTOR_CREDENTIAL_STORE_FAILED" &&
-    /^connector\.(configure|save-and-connect)$/u.test(kind)
-  )
-    return "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
-  if (
-    code === "CONNECTOR_POLLING_EXPIRED" &&
-    /^connector\.(start|repair|check-health|save-and-connect)$/u.test(kind)
-  )
-    return "The connection started, but its health check did not finish. The connection is not confirmed.";
-  return null;
+  const refused = { id: `settings:${kind}:`, state: "refused", code } as const;
+  return (
+    everyStepRefusal(refused) ??
+    folderRefusal(refused) ??
+    writtenRefusal(refused) ??
+    (kind === "chatgpt.run-deep-test" ? chatGptPreSubmitRemedy(code) : null)
+  );
 }
 
 type Place = Readonly<{
@@ -164,9 +154,14 @@ function changed(edit: (value: ProductSettings) => void) {
   edit(value);
   return ProductSettingsSchema.parse(value);
 }
+const finished = (edit: (value: ProductSettings) => void) =>
+  changed((value) => {
+    value.setup.journey.dismissed = true;
+    edit(value);
+  });
 const fixtures: readonly (readonly [
   () => ProductSettings,
-  "signed_out" | "authenticated",
+  "signed_out" | "authenticated" | "unknown",
 ])[] = [
   [() => readySettings(true), "authenticated"],
   [
@@ -194,8 +189,50 @@ const fixtures: readonly (readonly [
     "authenticated",
   ],
   [() => settings(), "signed_out"],
+  [() => settings(), "unknown"],
+  [() => finished(() => undefined), "authenticated"],
+  [() => finished(() => undefined), "signed_out"],
+  [
+    () =>
+      finished((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+      }),
+    "authenticated",
+  ],
+  [
+    () =>
+      changed((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.tunnelClient = null;
+      }),
+    "authenticated",
+  ],
 ];
 
+// What main answers an accepted command with, as far as a flow needs it to go
+// on to its next one.
+function accepted(
+  command: ProductConfigurationCommand,
+  snapshot: { settings: ProductSettings },
+) {
+  const reply = { ok: true, snapshot };
+  if (command.kind === "computer.choose-workspace")
+    return {
+      ...reply,
+      evidence: { kind: "computer.workspace-pick", selectionId },
+    };
+  if (command.kind === "computer.add-workspace")
+    return {
+      ...reply,
+      evidence: {
+        kind: "computer.workspace-selection",
+        workspaceId: snapshot.settings.computer.workspaces[0]?.workspaceId,
+      },
+    };
+  return reply;
+}
 async function settle() {
   await act(async () => new Promise((done) => setTimeout(done, 0)));
 }
@@ -210,7 +247,7 @@ async function open(
     const code = answer(command);
     return code
       ? refusal(command, code, h.configuration())
-      : { ok: true, snapshot: h.configuration() };
+      : accepted(command, h.configuration());
   });
   await act(async () => h.c.navigate(place.destination as Destination));
   if (place.sheet) await act(async () => h.c.overlay(place.sheet!));
@@ -318,7 +355,7 @@ async function discover(): Promise<Send[]> {
           }
           if (
             !sent.length &&
-            path.length === 1 &&
+            path.length < 3 &&
             page.h.c.getSnapshot().destination === before
           )
             for (const { mark } of marks())
