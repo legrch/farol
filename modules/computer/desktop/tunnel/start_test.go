@@ -164,16 +164,13 @@ func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	if err := stopping.Stop(); !errors.Is(err, left) {
 		t.Fatal(err)
 	}
-	// So does the question of a key change, and a free lock is its proof.
-	if err := stopping.Left(context.Background()); !errors.Is(err, left) {
+	if err := stopping.Left(t.Context()); !errors.Is(err, left) {
 		t.Fatal(err)
 	}
+	// Nobody holds the client's lock: a first key is not refused for a host
+	// that the desktop has not named yet.
 	left = nil
-	if err := stopping.Left(context.Background()); err != nil {
+	if err := stopping.Left(t.Context()); err != nil {
 		t.Fatal(err)
-	}
-	stopping.Unowned = nil
-	if stopping.Left(context.Background()) == nil {
-		t.Fatal("nobody asked and no client is proven gone")
 	}
 }

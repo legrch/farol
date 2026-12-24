@@ -392,7 +392,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			// Until the stop is complete, or a fresh start has proven the run that
 			// wrote it over, no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
-			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
+			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
 				!pending && got.Status != service.Done {
 				t.Fatal("a change after the death", got.Status, got.Code)
 			}
