@@ -354,6 +354,23 @@ describe("after the engine was replaced", () => {
     },
   );
 
+  // Go reads once for a run: a repeat answers done with what it then knows,
+  // which after a failed read is nothing and proves nothing.
+  it("stays unconfirmed over a done answer that read no record", async () => {
+    const { go, owner } = saved({ retain: async () => unknown });
+    await retain(owner);
+    go.recover.mockResolvedValueOnce(unknown);
+    await owner.reopen(null);
+    go.recover.mockResolvedValueOnce(
+      done("unavailable", { refusal: failed }) as never,
+    );
+    await owner.reopen(null);
+    expect(shown(owner)).toEqual(nothing);
+    expect(await owner.saved()).toBe(false);
+    expect(await owner.remove()).toBeNull();
+    expect(go.remove).not.toHaveBeenCalled();
+  });
+
   // A preview's mark is old also where nothing was left unconfirmed.
   it("shows nothing where the new one refused a clean record", async () => {
     const { go, owner } = saved();

@@ -208,6 +208,44 @@ describe("after the engine was replaced", () => {
     await owner.seal(Date.now() + 1_000, Promise.resolve());
   });
 
+  it.each([
+    ["an unknown answer", "acknowledge", unknown],
+    ["a refused result", "finish", refused],
+  ] as const)(
+    "keeps %s that the new engine gave while it recovered",
+    async (_name, step, failed) => {
+      let recovered!: () => void;
+      const { second, owner, swap } = swapped(
+        {},
+        {
+          // The shared journal's recovery is held; the deep one answers at once.
+          recover: (deep) =>
+            deep
+              ? Promise.resolve({ status: "done", value: [] })
+              : new Promise(
+                  (resolve) =>
+                    (recovered = () => resolve({ status: "done", value: [] })),
+                ),
+          [step]: async () => failed,
+        },
+      );
+      swap();
+      const reopened = owner.reopen(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await (step === "finish"
+        ? owner.finish(id, {} as never)
+        : owner.acknowledge(null, id));
+      recovered();
+      await reopened;
+      expect(second[step]).toHaveBeenCalledTimes(1);
+      // A refused result holds back Quit alone; an unknown one an update too.
+      expect(await owner.saved()).toBe(failed === refused);
+      await expect(
+        owner.seal(Date.now() + 1_000, Promise.resolve()),
+      ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+    },
+  );
+
   it("gives back nothing that Quit claimed", async () => {
     const { second, owner, swap } = swapped({});
     owner.stop();
