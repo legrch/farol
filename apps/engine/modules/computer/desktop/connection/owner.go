@@ -48,8 +48,8 @@ func lost(code connector.Refusal) capability.ConnectionAnswer {
 }
 
 // Start runs one start or repair.
-func (s Starts) Start(ctx context.Context, repair, held bool) capability.ConnectionAnswer {
-	result, err := s.Owner.Start(ctx, start.StartCommand{Repair: repair, Held: held})
+func (s Starts) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+	result, err := s.Owner.Start(ctx, start.StartCommand{Repair: asked.Repair, Held: asked.Held, Change: asked.Change})
 	if err != nil {
 		return lost(connector.RefusedUnknown)
 	}

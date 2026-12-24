@@ -33,7 +33,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 			return &StartResult{refused(refusal)}, nil
 		}
 		defer s.commanded(ctx)()
-		answer := s.deps.Starts.Start(ctx, false, false)
+		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
 		s.started(answer)
 		return &StartResult{answered(answer)}, nil
 	}
@@ -58,7 +58,7 @@ func (s *Service) commanded(ctx context.Context) func() {
 // run makes one start of the owner's own and takes up its answer. One that was
 // not refused is his word over a Stop of his that was not saved.
 func (s *Service) run(mine *begun, repair, held bool) capability.ConnectionAnswer {
-	answer := s.deps.Starts.Start(mine.ctx, repair, held)
+	answer := s.deps.Starts.Start(mine.ctx, capability.ConnectionStart{Repair: repair, Held: held})
 	s.started(answer)
 	if answer.Status != Refused {
 		s.deps.Resume.Started(mine.word)

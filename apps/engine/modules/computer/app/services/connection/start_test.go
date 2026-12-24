@@ -194,7 +194,7 @@ func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 	if got, err := s.Start(ctx, StartCommand{Resume: true}); err != nil || got.Status != Done {
 		t.Fatal(got, err)
 	}
-	expect(t, w, "gives back", "supersede", "changing", "start", "answered")
+	expect(t, w, "gives back", "supersede", "changing", "start change", "answered")
 	w = &world{keeps: connector.RefusedDisconnected}
 	s = serve(t, w)
 	if got, err := s.Start(ctx, StartCommand{Resume: true}); err != nil || got.Status != Refused || got.Code != "CONNECTOR_STOPPED_BY_OWNER" {

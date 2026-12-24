@@ -101,14 +101,18 @@ const (
 	ConnectionAbandoned
 )
 
+// ConnectionStart is one start of the connector, or its repair. Held says that the
+// caller has the reservation and the slot, and Change that Farol asks it to give
+// back what a change of the folders ended.
+type ConnectionStart struct{ Repair, Held, Change bool }
+
 // ConnectionStarts is the owner of the connector's starts, stops and
 // supervision.
 type ConnectionStarts interface {
 	// State answers from memory.
 	State() ConnectionState
-	// Start runs one start or repair to its recorded end. held says that the
-	// caller has the reservation and the slot. Ending ctx withdraws it.
-	Start(ctx context.Context, repair, held bool) ConnectionAnswer
+	// Start runs one start or repair to its recorded end. Ending ctx withdraws it.
+	Start(ctx context.Context, asked ConnectionStart) ConnectionAnswer
 	// Stop withdraws what is under way and halts the connector. The end of ctx
 	// bounds the waiting, never the halt.
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionStopped

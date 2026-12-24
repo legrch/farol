@@ -23,7 +23,7 @@ func (s *Service) row(ctx context.Context, command StartCommand) func(outcome Ou
 	if command.Repair {
 		operation.Kind = capability.LogRepair
 	}
-	if command.Resume {
+	if command.Resume || command.Change {
 		operation.Source = capability.LogFarol
 	}
 	kept := context.WithoutCancel(ctx)

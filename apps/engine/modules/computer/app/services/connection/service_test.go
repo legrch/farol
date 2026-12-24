@@ -136,11 +136,13 @@ type starts struct{ *world }
 
 func (s starts) State() capability.ConnectionState { s.mu.Lock(); defer s.mu.Unlock(); return s.state }
 
-func (s starts) Start(ctx context.Context, repair, held bool) capability.ConnectionAnswer {
+func (s starts) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
 	switch {
-	case held:
+	case asked.Change:
+		s.note("start change")
+	case asked.Held:
 		s.note("start held")
-	case repair:
+	case asked.Repair:
 		s.note("repair")
 	default:
 		s.note("start")
