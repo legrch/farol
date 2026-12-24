@@ -234,7 +234,10 @@ describe("Quit reserves recording inside one absolute budget", () => {
     vi.useFakeTimers();
     vi.setSystemTime(startedAt);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -353,6 +356,35 @@ describe("Quit reserves recording inside one absolute budget", () => {
     expect(Date.now()).toBe(overallDeadline);
     expect(h.quit).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ends preparation and child drain only when the clock is at their deadlines, timers firing early", async () => {
+    // Node can fire a timer a millisecond before Date.now reaches its instant.
+    const armed = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+      armed(run, ms > 1 ? ms - 1 : ms),
+    );
+    let context!: QuitPreparationContext;
+    const h = harness({
+      prepare: (value) => {
+        context = value;
+        return deferred<QuitPreparationResult>().promise;
+      },
+      collect: () => [
+        { name: "original-child", close: () => deferred<void>().promise },
+      ],
+    });
+    h.drain.onBeforeQuit({ preventDefault() {} });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(context.canStartEffect()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(context.canStartEffect()).toBe(false);
+    await vi.advanceTimersByTimeAsync(47_999);
+    expect(h.receipts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.receipts).toEqual([
+      { drained: false, unconfirmed: ["preparation", "original-child"] },
+    ]);
   });
 
   it("fences late preparation work without cancelling its original rejected Promise", async () => {

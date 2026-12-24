@@ -1,5 +1,9 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
+import {
+  connectorRuntimeUncertain,
+  credentialFenced,
+  type CredentialRecovery,
+} from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import type { Intent, WindowSnapshot } from "./contract";
@@ -179,6 +183,29 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
     settings.revision === recovery.revision
   );
 }
+/**
+ * What a key entered now can settle: the recovery main retains, or the bare
+ * fence of a change that nobody can finish any more, which any new key settles.
+ * Go judges the name either way, so one that main could not tell in time is
+ * refused there.
+ */
+export function recoverableKeyFence(
+  snapshot: WindowSnapshot,
+): CredentialRecovery | null {
+  if (snapshot.credentialRecovery && credentialRecoveryMatches(snapshot))
+    return snapshot.credentialRecovery;
+  if (
+    snapshot.configuration?.status !== "ready" ||
+    !credentialFenced(snapshot.configuration.settings)
+  )
+    return null;
+  const { connectors, revision } = snapshot.configuration.settings;
+  return {
+    generation: connectors.secureMcp.generation,
+    revision,
+    tunnelId: null,
+  };
+}
 // The failed attempt of the one command that may recover the fence. Its
 // receipt is the uncertainty main holds the recovery for; it stops fencing only
 // that command, and only while the exact recovery is retained.
@@ -341,6 +368,8 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
+  // Told each intention that makes the outcome unknown.
+  holds?: (intent: Intent) => void,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -387,7 +416,10 @@ export function dependencyFences(
       return;
     // A writer may return a refusal after an uncertain save/read-back. A
     // refused receipt is not proof that its publication never happened.
-    if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
+    if (intent.code === "SETTINGS_WRITE_FAILED") {
+      unknown = true;
+      holds?.(intent);
+    }
     if (intent.state !== "pending" && intent.state !== "unknown") return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
@@ -425,6 +457,7 @@ export function dependencyFences(
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";
+    if (intent.state === "unknown") holds?.(intent);
   };
   Object.entries(snapshot.intents).forEach(([key, intent]) =>
     inspect(intent, key),
@@ -542,7 +575,7 @@ export function commandAllowed(
     kind === "connector.check-attachment" ||
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
-      credentialRecoveryMatches(snapshot),
+      recoverableKeyFence(snapshot) !== null,
     // The access check settles that mark.
     kind === "computer.verify-workspace",
   );

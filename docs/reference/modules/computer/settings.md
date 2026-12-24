@@ -275,7 +275,9 @@ refused, so a core started after it reads the file, which still grants what the
 owner asked to take away, and serves it. Nothing tells the owner then, and a core
 may be started anew without their doing anything. They are told when the change
 is refused and only then: a command of the authority that was refused for its
-write reads "This change was not saved. Make it again."
+write reads "This change was not saved. Make it again." on whatever page or setup
+step the owner is, or, where it had stopped the connection, says that it did and
+that the change is to be made again.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later

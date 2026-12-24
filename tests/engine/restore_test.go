@@ -165,9 +165,11 @@ func TestSettingsAreSavedWhileAnOriginalStopIsPending(t *testing.T) {
 	// A member that never leaves ends the change unconfirmed.
 	fx, e, _ := changing(t, true)
 	address := fx.runs(t)[0]
-	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
-	if removed.Status != "unknown" || fx.unfinished(t) == "" {
-		t.Fatalf("the change: %s %s, the Stop %q", removed.Status, value(removed.Code), fx.unfinished(t))
+	// A change which only takes access away would pass the member by: one that
+	// gives it leaves the original Stop.
+	made := e.changed(e.ok("computer.authority.change", fx.another(t), "add"))
+	if made.Status != "unknown" || fx.unfinished(t) == "" {
+		t.Fatalf("the change: %s %s, the Stop %q", made.Status, value(made.Code), fx.unfinished(t))
 	}
 	e.readable("publish-pending")
 
