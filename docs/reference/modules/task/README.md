@@ -571,11 +571,18 @@ its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
   nothing is offered without the owner.
 - One file behind several names is read once and shown once, with the strongest
   proof of any of its names.
-- The search is bounded at 25 seconds, one file at 10 and each signature run at 5;
-  after a first run that timed out the other questions are not asked. A file that
-  was not finished in time, and every place not reached, is left out, and the
-  answer says `incomplete`. A choice of a candidate that was not reached again is
-  refused as stale.
+- The search is bounded at 25 seconds. Within that, each listed directory, each
+  look at a name and each read of a file has 10 of its own, not what another left
+  over; each signature run has 5. After a first run that timed out the
+  other questions are not asked. A directory or file that was not finished in
+  time, and every place not reached, is left out, and the answer says
+  `incomplete`: it names no program it did not judge. A choice of a candidate
+  that was not reached again is refused as stale.
+- A file system call on a volume that hangs cannot be cancelled. Each read is
+  made beside the search (`app/services/discover/read.go`): at its bound it is
+  left to run and what it finds is dropped, and the search goes on with the other
+  places. While it still runs, no search begins another read of that path. Two
+  searches that overlap before the first gave up can each have one.
 - A missing or restarting core offers nothing
   (`CODEX_HOST_DISCOVERY_FAILED`); there is no desktop fallback.
 
