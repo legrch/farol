@@ -257,13 +257,21 @@ the core starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
+The hold is in the core's memory alone. Nothing stored says that a change was
+refused, so a core started after it reads the file, which still grants what the
+owner asked to take away, and serves it. Nothing tells the owner then, and a core
+may be started anew without their doing anything. They are told when the change
+is refused and only then: a command of the authority that was refused for its
+write reads "This change was not saved. Make it again."
+
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later
 state. The resume restores before it starts a connector and when it reads the
 file again. A restore reads the file and writes a test file as large as the
 publication's state before it takes the authority, as a key change does, so that
 no command of the owner is refused over a slow or full disk; nothing is published
-beside a change, a start, an unfinished original stop, Quit or an update. A
+beside a change, a start, an unfinished original stop, Quit or an update, and
+while an original stop is pending nothing is read or written for it either. A
 volume that took no test write is asked again after 30 seconds, because a
 publication that cannot be stored ends publishing until a restart. Retirement and
 close stop the restores and join the one under way before the publication is
@@ -271,7 +279,8 @@ closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
-that a pending original Stop refused is no such failure. A
+that a pending original Stop refused, which its refusal names, is no such
+failure. A
 Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:

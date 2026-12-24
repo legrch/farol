@@ -100,7 +100,9 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.owes() {
 		return s.done()
 	}
-	if s.deps.Hold == nil {
+	// A pending original Stop refuses the publication for as long as it lasts,
+	// and the asking comes all the time: the volume is not written meanwhile.
+	if s.deps.Hold == nil || s.restricted(ctx) {
 		return s.refused(codeAuthority)
 	}
 	// The file and the volume are asked first, outside the authority, so that no

@@ -166,6 +166,11 @@ func (s *Store) check(ctx context.Context) error {
 	// A pending or unknown continuity transition fences every current grant,
 	// including a previously published Store snapshot, not only the Chat route.
 	if s.transitionRestricted() {
+		// The refusal names a pending original Stop, so that who was refused
+		// need not ask afterwards, when the Stop may be over.
+		if s.stopPresent && s.stops.Pending() {
+			return refuse(transition.ErrStopPending)
+		}
 		return unavailable()
 	}
 	return nil
