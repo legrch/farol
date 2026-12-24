@@ -3,9 +3,11 @@ package route
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -43,7 +45,6 @@ func TestGrantStaysDeniedAfterAStopDeniedIt(t *testing.T) {
 			first := w.grant(r)
 			arrived, answer := w.page.held()
 			done := make(chan turn.Stop, 1)
-			w.strict = false
 			go func() { done <- w.cancel("t", r.epoch) }()
 			clicked := got(t, arrived)
 			w.report(r, first.Grant, turn.SendNothing)
@@ -118,6 +119,69 @@ func TestProvenStopBetweenAGrantAndItsDispatch(t *testing.T) {
 	}
 }
 
+// lingering is the record store of a test that acts as a record is released.
+type lingering struct {
+	*memory
+	releasing func(release func() repo.TurnRelease) repo.TurnRelease
+}
+
+func (l *lingering) Release(ctx context.Context, key string) repo.TurnRelease {
+	return l.releasing(func() repo.TurnRelease { return l.memory.Release(ctx, key) })
+}
+
+// A Cancel is answered before the goroutine of its page attempt has left the
+// Service: it takes the gate once more, to leave the count. A settlement that
+// runs meanwhile calls its ports while that goroutine holds the gate, which is
+// no call under it.
+func TestASettlementBesideAStopThatIsStillLeaving(t *testing.T) {
+	w := newWorld(t)
+	records := &lingering{memory: w.records}
+	parked, enter := make(chan struct{}), make(chan struct{})
+	inside, leave := make(chan struct{}), make(chan struct{})
+	records.releasing = func(release func() repo.TurnRelease) repo.TurnRelease {
+		close(enter)
+		got(t, inside)
+		defer close(leave)
+		if w.gate.mu.TryLock() {
+			w.gate.mu.Unlock()
+			t.Error("the attempt does not hold the gate")
+		}
+		return release()
+	}
+	w.service = w.open(records)
+	r := w.started("t", "a")
+	granted := w.grant(r)
+	// Once the host is told of the Cancel, the attempt takes the gate to free its
+	// place in the thread's line, and then to leave.
+	test := goroutine()
+	var told atomic.Bool
+	var takes atomic.Int32
+	w.at["host.changed"] = func() { told.Store(true) }
+	w.gate.around = func(id uint64, take func()) {
+		if id == test || !told.Load() || takes.Add(1) != 2 {
+			take()
+			return
+		}
+		close(parked)
+		<-enter
+		take()
+		close(inside)
+		<-leave
+	}
+	if stop := w.cancel("t", r.epoch); stop != turn.StopCancelled {
+		t.Fatal(stop)
+	}
+	got(t, parked)
+	if !w.report(r, granted.Grant, turn.SendWithheld) {
+		t.Fatal("report")
+	}
+	w.settle(r, turn.PageNotSubmitted)
+	if w.records.has(keyOf("t", "a")) || w.tasks.wrote("t") != "cancelled" {
+		t.Fatal(w.tasks.wrote("t"), w.tasks.seen())
+	}
+	w.close()
+}
+
 // Where the registry did not record the Cancel, a broken proof leaves unknown.
 func TestBrokenProofWithAnUnwrittenCancelLeavesTheTaskUnknown(t *testing.T) {
 	w := newWorld(t)
@@ -134,7 +198,6 @@ func TestBrokenProofWithAnUnwrittenCancelLeavesTheTaskUnknown(t *testing.T) {
 
 func TestUnprovenStopBetweenAGrantAndItsDispatch(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	w.page.stop = func(context.Context, string, uint64) turn.Stop { return turn.StopUnknown }
 	r := w.started("t", "a")
 	granted := w.grant(r)
