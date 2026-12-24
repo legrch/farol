@@ -273,7 +273,8 @@ stop:
   private folder that a grant of this run was read with while its route was live;
   a late read of an older route replaces nothing;
 - the file is measured again at every use, and the interrupt proof is the one of
-  that read, or of the running measurement where composition supplies one;
+  that read, or the one the desktop measured last of the same file, in a launch
+  with or without the rights. A proof measured of another file leaves no way;
 - it looks where a turn stands and interrupts it. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
@@ -325,9 +326,6 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   answer.
 - A way to Codex for the owner's stop after a restart of the engine with the
   route gone: nothing saved names the socket of the task.
-- A running measurement of the interrupt for the owner's stop. Composition
-  supplies none, so only a proof that a publication carried counts, and a
-  publication carries one only in a launch that may control tasks.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.

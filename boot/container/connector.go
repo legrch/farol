@@ -126,8 +126,9 @@ func closeConnection(s *connectionsvc.Service) error {
 
 // handoff composes the task methods of the connector where the launch turned
 // them on, and the owner's own methods of the host pipe with or without that.
-// Nothing opens until the first call.
-func (a *taskArea) handoff() *handoffdesktop.Ingress {
+// Nothing opens until the first call. measured is what the desktop proved last of
+// its Codex, which the owner's stop asks in every launch.
+func (a *taskArea) handoff(measured *policydesktop.Measured) *handoffdesktop.Ingress {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: current.taskPublication(), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
@@ -147,7 +148,7 @@ func (a *taskArea) handoff() *handoffdesktop.Ingress {
 		},
 		Owner: func() (handoffdesktop.Owned, error) {
 			p, err := shared.Open()
-			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants})
+			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured.Held)})
 		}})
 }
 

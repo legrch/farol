@@ -468,7 +468,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &owners{ingress: s.root},
 					read: delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
-				s.root.handoff = tasks.handoff()
+				s.root.handoff = tasks.handoff(nil)
 			})
 			handoff := func(methods map[string]desktop.Method) (named []string) {
 				for _, method := range slices.Sorted(maps.Keys(methods)) {

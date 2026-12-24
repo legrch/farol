@@ -318,7 +318,7 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	a.read = read
 	r.codexRead = a.codexRead()
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
-	r.handoff = a.handoff()
+	r.handoff = a.handoff(r.measured)
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
