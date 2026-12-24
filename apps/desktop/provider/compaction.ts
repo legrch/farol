@@ -81,3 +81,13 @@ export function compactionEvents(
     },
   ];
 }
+
+// What Codex shows its owner for a refused compaction, where the code alone
+// does not say what to do.
+const REFUSALS: Readonly<Record<string, string>> = {
+  HOST_COMPACTION_LOCAL_UNSUPPORTED:
+    "Farol cannot take this Codex's local compaction: the summary would be discarded. The thread is unchanged.",
+};
+
+export const compactionRefusal = (code: string): string | undefined =>
+  REFUSALS[code];

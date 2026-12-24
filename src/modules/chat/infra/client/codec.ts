@@ -32,6 +32,7 @@ export type HostCompactionErrorCode =
   | "HOST_COMPACTION_IDENTITY_INVALID"
   | "HOST_COMPACTION_IDENTITY_MISMATCH"
   | "HOST_COMPACTION_VARIANT_UNSUPPORTED"
+  | "HOST_COMPACTION_LOCAL_UNSUPPORTED"
   | "HOST_COMPACTION_TRIGGER_MISSING"
   | "HOST_COMPACTION_TRIGGER_INVALID"
   | "HOST_COMPACTION_BINDING_MISMATCH"
@@ -83,15 +84,10 @@ const metadataSchema = z.looseObject({
   request_kind: z.string().min(1).max(80).optional(),
 });
 
-const streamedCompactionMetadataSchema = z.looseObject({
-  request_kind: z.literal("compaction"),
-  compaction: z.looseObject({
-    implementation: z.literal("responses"),
-    phase: z.literal("standalone_turn"),
-    reason: z.literal("user_requested"),
-    strategy: z.literal("memento"),
-    trigger: z.literal("manual"),
-  }),
+// Codex's local compaction takes the assistant text of the answer as its
+// summary and drops a compaction item, then reports success.
+const localCompactionSchema = z.looseObject({
+  compaction: z.looseObject({ implementation: z.literal("responses") }),
 });
 
 const compactionRequestMetadataSchema = z.looseObject({
@@ -100,10 +96,6 @@ const compactionRequestMetadataSchema = z.looseObject({
 
 export function isHostCompactionRequestMetadata(candidate: unknown): boolean {
   return compactionRequestMetadataSchema.safeParse(candidate).success;
-}
-
-export function isStreamedHostCompactionMetadata(candidate: unknown): boolean {
-  return streamedCompactionMetadataSchema.safeParse(candidate).success;
 }
 
 function parseMetadata(candidate: unknown) {
@@ -265,14 +257,15 @@ export function parseHostCompactionRequest(
     if (parsed.data.stream !== true) {
       return failure("HOST_COMPACTION_VARIANT_UNSUPPORTED");
     }
-    const last = parsed.data.input.at(-1);
-    const explicitTrigger = isCompactionTrigger(last);
-    const metadataTrigger =
-      isStreamedHostCompactionMetadata(headerIdentity) ||
-      isStreamedHostCompactionMetadata(embeddedIdentity);
+    if (
+      [headerIdentity, embeddedIdentity].some(
+        (carrier) => localCompactionSchema.safeParse(carrier).success,
+      )
+    ) {
+      return failure("HOST_COMPACTION_LOCAL_UNSUPPORTED");
+    }
     // Both carriers may be present, but one must not contradict the other
-    // about the operation this request represents. Unknown automatic/native
-    // forms remain unsupported; a manual declaration cannot mask one.
+    // about the operation this request represents.
     if (
       headerIdentity &&
       embeddedIdentity &&
@@ -280,18 +273,14 @@ export function parseHostCompactionRequest(
         headerIdentity.compaction !== undefined) &&
       (embeddedIdentity.request_kind !== undefined ||
         embeddedIdentity.compaction !== undefined) &&
-      (headerIdentity.request_kind !== embeddedIdentity.request_kind ||
-        isStreamedHostCompactionMetadata(headerIdentity) !==
-          isStreamedHostCompactionMetadata(embeddedIdentity))
+      headerIdentity.request_kind !== embeddedIdentity.request_kind
     ) {
       return failure("HOST_COMPACTION_IDENTITY_MISMATCH");
     }
-    if (!explicitTrigger && !metadataTrigger) {
+    if (!isCompactionTrigger(parsed.data.input.at(-1))) {
       return failure("HOST_COMPACTION_TRIGGER_MISSING");
     }
-    history = explicitTrigger
-      ? parsed.data.input.slice(0, -1)
-      : parsed.data.input;
+    history = parsed.data.input.slice(0, -1);
     if (history.some(isCompactionTrigger)) {
       return failure("HOST_COMPACTION_TRIGGER_INVALID");
     }

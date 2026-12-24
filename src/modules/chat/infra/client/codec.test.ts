@@ -170,58 +170,42 @@ describe("native host compaction codec", () => {
     }
   });
 
-  it("recognizes the qualified manual trigger in the header, not only in embedded metadata", () => {
-    const trigger = JSON.stringify({
-      thread_id: "thread-atlantic",
-      turn_id: "turn-compact-1",
-      request_kind: "compaction",
-      compaction: {
-        implementation: "responses",
-        phase: "standalone_turn",
-        reason: "user_requested",
-        strategy: "memento",
-        trigger: "manual",
-      },
-    });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        { model: "chatgpt", stream: true, input: baseInput },
-        trigger,
-      ),
-    ).toMatchObject({ ok: true, value: { history: baseInput } });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt",
-          stream: true,
-          input: baseInput,
-          client_metadata: { "x-codex-turn-metadata": trigger },
+  it.each(["standalone_turn", "pre_turn", "mid_turn"])(
+    "refuses Codex's local compaction, which discards a compaction item (%s)",
+    (phase) => {
+      const declared = JSON.stringify({
+        thread_id: "thread-atlantic",
+        turn_id: "turn-compact-1",
+        request_kind: "compaction",
+        compaction: {
+          implementation: "responses",
+          phase,
+          reason: "user_requested",
+          strategy: "memento",
+          trigger: "manual",
         },
-        metadata,
-      ),
-    ).toMatchObject({ ok: true });
-    const conflicting = JSON.parse(trigger);
-    conflicting.compaction.trigger = "automatic";
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt",
-          stream: true,
-          input: baseInput,
-          client_metadata: {
-            "x-codex-turn-metadata": JSON.stringify(conflicting),
-          },
-        },
-        trigger,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: "HOST_COMPACTION_IDENTITY_MISMATCH" },
-    });
-  });
+      });
+      const body = {
+        model: "chatgpt",
+        stream: true,
+        input: [...baseInput, { type: "compaction_trigger" }],
+      };
+      const embedded = {
+        ...body,
+        client_metadata: { "x-codex-turn-metadata": declared },
+      };
+      for (const parsed of [
+        parseHostCompactionRequest("responses", body, declared),
+        parseHostCompactionRequest("responses", embedded, metadata),
+        parseHostCompactionRequest("responses", embedded, undefined),
+      ]) {
+        expect(parsed).toMatchObject({
+          ok: false,
+          error: { code: "HOST_COMPACTION_LOCAL_UNSUPPORTED" },
+        });
+      }
+    },
+  );
 
   it("parses unary replacement-history and streamed-item variants separately", () => {
     const unary = parseHostCompactionRequest(
@@ -253,43 +237,6 @@ describe("native host compaction codec", () => {
     expect(streamed).toMatchObject({
       ok: true,
       value: { variant: "streamed_compaction_item", history: baseInput },
-    });
-    const installedMetadata = JSON.stringify({
-      thread_id: "thread-atlantic",
-      turn_id: "turn-compact-installed",
-      compaction: {
-        implementation: "responses",
-        phase: "standalone_turn",
-        reason: "user_requested",
-        strategy: "memento",
-        trigger: "manual",
-      },
-      request_kind: "compaction",
-    });
-    const installed = parseHostCompactionRequest(
-      "responses",
-      {
-        model: "chatgpt-web/high",
-        stream: true,
-        input: baseInput,
-        client_metadata: {
-          thread_id: "thread-atlantic",
-          turn_id: "turn-compact-installed",
-          "x-codex-turn-metadata": installedMetadata,
-        },
-      },
-      undefined,
-    );
-    expect(installed).toMatchObject({
-      ok: true,
-      value: {
-        variant: "streamed_compaction_item",
-        history: baseInput,
-        identity: {
-          threadId: "thread-atlantic",
-          turnId: "turn-compact-installed",
-        },
-      },
     });
     if (unary.ok && streamed.ok) {
       expect(unary.value.sourceBoundary).not.toBe(
@@ -332,36 +279,6 @@ describe("native host compaction codec", () => {
     ).toMatchObject({
       ok: false,
       error: { code: "HOST_COMPACTION_IDENTITY_MISSING" },
-    });
-    expect(
-      parseHostCompactionRequest(
-        "responses",
-        {
-          model: "chatgpt-web/high",
-          stream: true,
-          input: baseInput,
-          client_metadata: {
-            thread_id: "thread-atlantic",
-            turn_id: "turn-not-compaction",
-            "x-codex-turn-metadata": JSON.stringify({
-              thread_id: "thread-atlantic",
-              turn_id: "turn-not-compaction",
-              compaction: {
-                implementation: "responses",
-                phase: "standalone_turn",
-                reason: "user_requested",
-                strategy: "memento",
-                trigger: "automatic",
-              },
-              request_kind: "compaction",
-            }),
-          },
-        },
-        undefined,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: "HOST_COMPACTION_TRIGGER_MISSING" },
     });
   });
 

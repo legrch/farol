@@ -44,6 +44,7 @@ import {
 import {
   compactionMetadataHeader,
   compactionEvents,
+  compactionRefusal,
   streamedCompactionRequestWith,
 } from "./compaction.ts";
 import { callDigest, mentionsOf, outputOf, replayOf } from "./continuation.ts";
@@ -1114,7 +1115,8 @@ async function handleCompaction(
     metadataHeader: compactionMetadataHeader(request),
   });
   if (!result.ok) {
-    refusal(response, 422, result.error.code);
+    const { code } = result.error;
+    refusal(response, 422, code, compactionRefusal(code));
     return;
   }
   const handoff = result.value;
