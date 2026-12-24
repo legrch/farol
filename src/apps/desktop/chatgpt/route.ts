@@ -1098,7 +1098,8 @@ export class ChatGptRoute {
     const plan = decideRetryFailedOpen({
       updateAdmission: this.updateAdmission,
       taskInFlight: this.taskInFlight,
-      signInMode: this.signInMode,
+      // A sign-in already reported as not opened holds nothing back.
+      signInMode: this.signInMode && !this.signInReported,
       opening: this.opening !== null,
       failedSurface:
         this.load === "failed" && Boolean(this.routeWindow),
@@ -1113,7 +1114,7 @@ export class ChatGptRoute {
         decideRetryAfterJoin(opened.status, {
           updateAdmission: this.updateAdmission,
           taskInFlight: this.taskInFlight,
-          signInMode: this.signInMode,
+          signInMode: this.signInMode && !this.signInReported,
         }) === "refuse"
       )
         return { status: "unreachable" };
@@ -1134,6 +1135,9 @@ export class ChatGptRoute {
   // ends the sign-in surface.
   async openForSignIn(title: string): Promise<ChatGptOpenResult> {
     if (this.updateAdmission) return { status: "unreachable" };
+    // "Sign in" is the owner asking for the page: a lost one is loaded anew.
+    if (!this.taskInFlight && this.opening === null && this.pageLost())
+      this.discardSurface();
     const attempt = ++this.signInAttempt;
     this.pendingSignInObservation = null;
     this.setTitle(title);

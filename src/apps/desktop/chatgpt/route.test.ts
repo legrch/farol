@@ -449,4 +449,15 @@ describe("the embedded page when something goes wrong", () => {
     expect(h.page().loadURL).toHaveBeenCalledWith(CONVERSATION);
   });
 
+  it.each([
+    ["opening it", (route: ChatGptRoute) => route.retryFailedOpen()],
+    ["signing in again", (route: ChatGptRoute) => route.openForSignIn("x")],
+  ])("can be had by %s after a sign-in found no network", async (_n, again) => {
+    const h = embeddedPage();
+    h.network(false);
+    await h.route.openForSignIn("Sign in");
+    h.network(true);
+    await expect(again(h.route)).resolves.toEqual({ status: "opened" });
+  });
+
 });
