@@ -1151,6 +1151,36 @@ and the owed Stop.
 replaced. They are frozen: the Go package replays them and nothing records them
 again.
 
+### Causes Farol cannot tell
+
+Of a failed server poll the client's health report gives a category and at most
+an HTTP status, no error text. 401, 403 and 404 ask the owner for the tunnel and
+the key; 429, 5xx, a timeout and a network error are retried. Any other 4xx reads
+as unavailable, of an unknown cause, never as connected.
+
+Open points, none guessed at meanwhile:
+
+- **Name resolution** is one `network_error` among the others. Telling it apart
+  takes a lookup of Farol's own, which is network behaviour it does not have
+  today. Recommended if the owner wants it: after a `network_error` only, one
+  lookup of the server's name by the system resolver, with no request to the
+  server.
+- **A clock that is far off** is not told. Go gets no answer from a remote server
+  while it connects, so it has no `Date` header to compare with, and a clock so
+  far off that certificates fail ends the handshake before any answer. Recommended:
+  leave it open.
+- **A proxy** does not reach the client. It gets a closed environment (`PATH`,
+  `HOME`, `TMPDIR`, its state directory, terminal and locale words), so no
+  `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY` of the owner's, and Farol passes no
+  proxy argument. The client of the pinned version would honour those variables,
+  `TUNNEL_CLIENT_HTTP_PROXY` and the per-target `CONTROL_PLANE_`, `MCP_` and
+  `HARPOON_HTTP_PROXY`, and the flags `--http-proxy`,
+  `--control-plane.http-proxy`, `--mcp.http-proxy` and `--harpoon.http-proxy`
+  (a URL or `env:NAME`); nothing was found that reads the macOS system proxy.
+  Behind a mandatory proxy the connection therefore fails as a network error.
+  Recommended: an owner setting of one proxy URL, refused when it carries a user
+  or a password, given to the client as `--control-plane.http-proxy`.
+
 ### The desktop calls
 
 `modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
