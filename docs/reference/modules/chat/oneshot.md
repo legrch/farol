@@ -129,8 +129,8 @@ nor the desktop begins another check in that process.
 | `chatgpt.recover-task-result` | show the result that the start read from the ledger                                         | desktop | nothing: it writes nothing                |
 | `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger      | desktop | the settings written, the result kept     |
 
-A reset is one Go command and the emptying of
-the page. The other two write the settings, whose owner is not Chat's.
+A reset is one Go command and the emptying of the page. The other two write the
+settings, whose owner is not Chat's.
 
 No control of the window sends the reset. It is kept because nothing else ends a
 stored `dispatch_intent` that has no result: the start leaves it and
