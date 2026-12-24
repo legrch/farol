@@ -305,7 +305,8 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 		"a read gone unknown":    {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", false},
 		"a stored create":        {nil, "unknown", "TASK_OUTCOME_UNKNOWN", true},
 		"an unknown create":      {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", true},
-		"a refused create":       {task.ErrBusy, "unavailable", "TASK_UNAVAILABLE", true},
+		// A repeat of a stored create can be answered with a refusal.
+		"a refused create":       {task.ErrIdentity, "unknown", "TASK_OUTCOME_UNKNOWN", true},
 		"a create held by other": {capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS", true},
 	} {
 		for how, withdraw := range map[string]func(*connector){

@@ -253,12 +253,13 @@ func (g *Ingress) writes(ctx context.Context) bool {
 }
 
 // withheld tells nothing of an answer whose caller may no longer have it. A
-// change that was stored, or may have been, must not read as one that was not.
+// change that ran may be stored, by this call or by the one it repeats, whatever
+// it answered: it never reads as one that was not.
 func withheld(effect bool, err error) error {
 	switch {
 	case errors.Is(err, capability.ErrHandoffHeld):
 		return capability.ErrHandoffHeld
-	case errors.Is(err, task.ErrUnknown), effect && err == nil:
+	case effect, errors.Is(err, task.ErrUnknown):
 		return task.ErrUnknown
 	default:
 		return task.ErrUnavailable
