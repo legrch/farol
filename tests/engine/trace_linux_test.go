@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -19,53 +18,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-// published says whether the profile has its Access Store, which is what a first
-// start publishes of it that no later start makes again.
-func (fx *fixture) published(t *testing.T) bool {
-	t.Helper()
-	_, err := os.Lstat(filepath.Join(fx.profile, "computer", "computer-access.json"))
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	return err == nil
-}
-
-// desktop sets what the desktop would ask of the next engine of a profile whose
-// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
-// fresh session: create while no store is published and the profile holds no
-// more than is made on the way to one, and else open. It answers what else is
-// there.
-func (fx *fixture) desktop(t *testing.T) []string {
-	t.Helper()
-	fx.before, fx.mode = dirty, "open"
-	if fx.published(t) {
-		return nil
-	}
-	var other []string
-	for directory, allowed := range map[string]string{
-		".":                  "chat computer profile.json task",
-		"chat":               "",
-		"task":               "",
-		"computer":           "mutations computer-access.lock .computer-access-first.tmp",
-		"computer/mutations": "",
-	} {
-		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
-		if os.IsNotExist(err) {
-			continue
-		}
-		must(t, err)
-		for _, entry := range entries {
-			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
-				other = append(other, directory+"/"+entry.Name())
-			}
-		}
-	}
-	if len(other) == 0 {
-		fx.mode = "create"
-	}
-	return other
-}
 
 // recovered is a start over what an interrupted first start left, on a disk with
 // space: it serves, and so does the one after it.
