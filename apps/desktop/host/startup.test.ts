@@ -103,7 +103,7 @@ describe("startup admission", () => {
   it.each([
     ["observed in this lease", true, false, 1],
     ["observed before the lease", false, false, 2],
-    ["observed in this lease, after an unclean run", true, true, 3],
+    ["observed in this lease, after an unclean run", true, true, 4],
   ])(
     "rechecks the package before each effect, %s",
     async (_name, observedInLease, unclean, rechecks) => {
