@@ -28,7 +28,7 @@ export function createConnectorStops(
   engine: () => Readonly<{ backendAvailable: boolean }> | null,
 ) {
   // Each command that stops the connector, until its answer says it is done.
-  const open = new Set<Readonly<{ kind: unknown }>>();
+  const open = new Set<Readonly<{ kind?: unknown; workspaceId?: unknown }>>();
   // Those that are still asked.
   const asked = new Set<Promise<unknown>>();
 
@@ -83,27 +83,35 @@ export function createConnectorStops(
       value: unknown,
       run: () => Promise<ProductConfigurationResult>,
     ): Promise<ProductConfigurationResult> => {
-      const kind = (value as Readonly<{ kind?: unknown }> | null)?.kind;
+      const { kind, workspaceId } = (value ?? {}) as Readonly<
+        Record<string, unknown>
+      >;
       const before = [...open];
-      const wish = { kind };
+      const wish = { kind, workspaceId };
       const core = engine();
       if (stops(kind)) open.add(wish);
       const result = await (open.has(wish) ? asking(run()) : run());
       if (result.ok) {
         open.delete(wish);
         for (const earlier of before)
-          if (SETTLES.has(kind) || earlier.kind === kind) open.delete(earlier);
+          if (
+            SETTLES.has(kind) ||
+            (earlier.kind === kind && earlier.workspaceId === workspaceId)
+          )
+            open.delete(earlier);
       }
+      // Where the engine was lost before the answer nobody else knows of it, and
+      // a command done since then may have taken it for one that has ended.
+      else if (
+        stops(kind) &&
+        mappedOperationOutcome(result.error) === "unknown" &&
+        !core?.backendAvailable
+      )
+        open.add(wish);
       // A Stop that was not done is still wanted, also one refused because the
       // engine was not there. A refused change was not made. One that an engine
-      // which lives answers as unknown stays that engine's own to restrict. Only
-      // where the engine was lost before the answer nobody else knows of it.
-      else if (
-        kind !== "connector.stop" &&
-        (mappedOperationOutcome(result.error) !== "unknown" ||
-          core?.backendAvailable)
-      )
-        open.delete(wish);
+      // which lives answers as unknown stays that engine's own to restrict.
+      else if (kind !== "connector.stop") open.delete(wish);
       return result;
     },
   });

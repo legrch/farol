@@ -14,6 +14,14 @@ import (
 // deadline, which bounds the waiting for the start under way and for the members.
 type StopCommand struct{ Owner, Update, Renewed bool }
 
+// source is who the operations log says asked for it.
+func (c StopCommand) source() string {
+	if c.Owner && !c.Renewed {
+		return capability.LogOwner
+	}
+	return capability.LogFarol
+}
+
 func (c StopCommand) ended() connector.SessionEnd {
 	switch {
 	case c.Owner:
@@ -37,24 +45,43 @@ type StopResult struct {
 type stopping struct {
 	done   chan struct{}
 	result StopResult
+	// source is whose the row is and told says that it is open, both under the
+	// owner's mu.
+	source string
+	told   bool
 }
 
 // Stop withdraws what is under way and halts the connector. One asked while
 // another runs joins it and answers as it did. No start is admitted until it
-// ends. It records nothing of the runtime: that is the caller's to do.
+// ends. It records nothing of the runtime: that is the caller's to do. The row
+// of a Stop the owner joined is the owner's; one that is open already as Farol's
+// stays that, and the owner's Stop has a row beside it.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
 	s.mu.lock()
 	if other := s.stop; other != nil {
+		joins := command.source() == capability.LogOwner && other.source != capability.LogOwner
+		beside := joins && other.told
+		if joins {
+			other.source = capability.LogOwner
+		}
 		s.mu.unlock()
+		end := haltUnconfirmed
+		if beside {
+			told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
+			defer func() { told(kept, stopEnd(end)) }()
+		}
 		select {
 		case <-other.done:
+			if other.result.Status == Done {
+				end = haltConfirmed
+			}
 			return &other.result, nil
 		case <-ctx.Done():
 			return &StopResult{Outcome: s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 		}
 	}
-	mine := &stopping{done: make(chan struct{})}
+	mine := &stopping{done: make(chan struct{}), source: command.source()}
 	s.stop = mine
 	s.mu.unlock()
 	mine.result.Outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
@@ -64,11 +91,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		close(mine.done)
 	}()
-	mine.result = s.stopNow(ctx, command)
+	mine.result = s.stopNow(ctx, command, mine)
 	return &mine.result, nil
 }
 
-func (s *Service) stopNow(until context.Context, command StopCommand) StopResult {
+func (s *Service) stopNow(until context.Context, command StopCommand, mine *stopping) StopResult {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
 	if !s.stopClear(kept) {
@@ -85,10 +112,7 @@ func (s *Service) stopNow(until context.Context, command StopCommand) StopResult
 	_, _ = s.Withdraw(kept, WithdrawCommand{})
 	if s.take(until) {
 		defer s.turn.unlock()
-		asked := order{ordinary: true, under: under, ended: command.ended(), source: capability.LogFarol}
-		if command.Owner && !command.Renewed {
-			asked.source = capability.LogOwner
-		}
+		asked := order{ordinary: mine, under: under, ended: command.ended()}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
 		case haltConfirmed:
 			return StopResult{Outcome: s.answer(kept, Done, "")}
@@ -231,14 +255,14 @@ func ended(stopped bool) halting {
 // order is what one halt is asked for. With nothing but ended it is the halt of
 // a caller which holds the reservation and the slot.
 type order struct {
-	// ordinary marks the Stop itself, which withdraws and waits for the start
-	// under way; under says there was one when it was asked.
-	ordinary, under bool
+	// ordinary is the Stop itself, which withdraws and waits for the start under
+	// way; under says there was one when it was asked.
+	ordinary *stopping
+	under    bool
 	// ended is why the session is closed.
 	ended connector.SessionEnd
-	// source marks a halt with a row of its own in the operations log and says
-	// who asked: the owner's Stop and a drain's, and as Farol's own Quit's and a
-	// recovery's.
+	// source marks another halt with a row of its own in the operations log and
+	// says who asked: a drain's, and as Farol's own a recovery's.
 	source string
 	// parent is the original stop it runs under, and admit records that stop;
 	// false asks nothing.
@@ -253,6 +277,21 @@ func stopEnd(end halting) capability.ConnectorEnd {
 		return capability.ConnectorEnd{}
 	}
 	return capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}
+}
+
+// row opens the row of a halt that has one of its own and answers what ends it.
+func (s *Service) row(ctx context.Context, asked order) func(halting) {
+	source := asked.source
+	if stop := asked.ordinary; stop != nil {
+		s.mu.lock()
+		source, stop.told = stop.source, true
+		s.mu.unlock()
+	}
+	if source == "" {
+		return func(halting) {}
+	}
+	told := s.deps.Log.Begin(ctx, capability.ConnectorOperation{Kind: capability.LogStop, Source: source})
+	return func(end halting) { told(ctx, stopEnd(end)) }
 }
 
 // take gets the one turn of a halt, waiting for another's until ctx ends. A free
@@ -328,15 +367,13 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	// follows another halt is a start, which takes the client's lock first.
 	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
 		var left error
-		if asked.ordinary {
+		if asked.ordinary != nil {
 			left = s.deps.Tunnel.Stop()
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		if left != nil {
 			// A client that was left makes this a stop with a row of its own.
-			if asked.source != "" {
-				s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})(kept, stopEnd(haltUnconfirmed))
-			}
+			s.row(kept, asked)(haltUnconfirmed)
 		}
 		if left != nil && err == nil && !s.unresolved() {
 			return closure, haltLeft
@@ -348,10 +385,8 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	}
 	// Opened only here, past every look that may refuse: a halt that asked
 	// nothing leaves no row, however often it is tried.
-	if asked.source != "" {
-		told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})
-		defer func() { told(kept, stopEnd(end)) }()
-	}
+	told := s.row(kept, asked)
+	defer func() { told(end) }()
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
 	// owner is told first, and told again where the stop failed.
 	s.deps.Tunnel.Closing(true)
@@ -360,7 +395,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	if begun {
 		*seen = revision
 	}
-	if asked.ordinary {
+	if asked.ordinary != nil {
 		err = errors.Join(err, s.settle(until))
 	}
 	if err == nil {
