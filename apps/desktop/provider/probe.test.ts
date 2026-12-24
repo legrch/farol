@@ -541,6 +541,55 @@ describe("Codex host probe", () => {
     30_000,
   );
 
+  // A check that is given up, as by Quit, ends like one past its time.
+  it("ends a running command and what it started when it is given up", async () => {
+    const selected = await fixture();
+    const wrapper = path.join(selected.root, "bin", "wrapper");
+    const noted = path.join(selected.root, "native.pid");
+    await fs.writeFile(
+      wrapper,
+      `#!/bin/sh\n(trap '' TERM; exec sleep 40) &\necho $! > '${noted}'\nwait\n`,
+      { mode: 0o700 },
+    );
+    const given = new AbortController();
+    const failed = expect(
+      probeCodexHost({
+        executablePath: wrapper,
+        scratchRoot: selected.scratchRoot,
+        signal: given.signal,
+      }),
+    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+    let native = 0;
+    await expect
+      .poll(
+        async () =>
+          (native = Number(await fs.readFile(noted, "utf8").catch(() => 0))),
+        { timeout: 3_000 },
+      )
+      .toBeGreaterThan(1);
+    given.abort();
+    await failed;
+    await expect.poll(() => running(native), { timeout: 5_000 }).toBe(false);
+    expect(await fs.readdir(selected.scratchRoot)).toEqual([]);
+  }, 30_000);
+
+  it("starts no command for a check given up beforehand", async () => {
+    const selected = await fixture();
+    const noting = path.join(selected.root, "bin", "noting");
+    const noted = path.join(selected.root, "started");
+    await fs.writeFile(noting, `#!/bin/sh\necho > '${noted}'\n`, {
+      mode: 0o700,
+    });
+    await expect(
+      probeCodexHost({
+        executablePath: noting,
+        scratchRoot: selected.scratchRoot,
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+    await expect(fs.access(noted)).rejects.toThrow("ENOENT");
+  });
+
   it("refuses a writable selected executable before starting it", async () => {
     const selected = await fixture();
     const target = await fs.realpath(selected.executablePath);

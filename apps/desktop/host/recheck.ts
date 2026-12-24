@@ -1,5 +1,15 @@
 import type { SettingsDocuments } from "../bridge/settings";
 import type { probeCodexHost } from "../provider/probe";
+import type { DesktopAdmission } from "./admission";
+
+type RecheckPorts = Readonly<{
+  documents: () =>
+    Pick<SettingsDocuments, "unproven" | "prove"> | null | undefined;
+  admission: Pick<DesktopAdmission, "closed" | "occupied" | "reserveAdmitted">;
+  probe: typeof probeCodexHost;
+  scratchRoot: () => string;
+  buildId: string;
+}>;
 
 /**
  * The proofs of the chosen Codex are held by the engine in memory only. Where it
@@ -7,20 +17,24 @@ import type { probeCodexHost } from "../provider/probe";
  * itself, once per engine start. The check only reads, and its result is saved
  * nowhere. A file that is no longer the chosen one, or a check that fails, gives
  * no proof and is not tried again; the owner is told nothing.
+ *
+ * It is a task of the Codex host like the owner's own check, and none begins
+ * beside one or once Farol is closing. Once given up it starts nothing, a running
+ * command is ended and nothing is handed to the engine.
  */
 export async function recheckCodexHost(
-  ports: Readonly<{
-    documents: () =>
-      Pick<SettingsDocuments, "unproven" | "prove"> | null | undefined;
-    probe: typeof probeCodexHost;
-    scratchRoot: () => string;
-    buildId: string;
-  }>,
+  ports: RecheckPorts,
+  signal: AbortSignal,
 ): Promise<void> {
   const documents = ports.documents();
   const chosen = documents?.unproven;
-  if (!documents || !chosen) return;
+  const { admission } = ports;
+  const over = () => signal.aborted || admission.closed();
+  if (!documents || !chosen || over()) return;
+  if (admission.occupied("codex-host-task")) return;
+  const reservation = admission.reserveAdmitted("codex-host-task");
   try {
+    if ((await reservation.refusal()) || over()) return;
     const probe = await ports.probe({
       executablePath: chosen.executablePath,
       scratchRoot: ports.scratchRoot(),
@@ -28,7 +42,9 @@ export async function recheckCodexHost(
         canonicalPath: chosen.executablePath,
         sha256: chosen.executableSha256,
       },
+      signal,
     });
+    if (over()) return;
     await documents.prove(
       JSON.stringify({
         executablePath: probe.executablePath,
@@ -43,5 +59,27 @@ export async function recheckCodexHost(
     );
   } catch {
     // Without a proof the actions that need one are refused by name, as before.
+  } finally {
+    reservation.release();
   }
+}
+
+/**
+ * Starts the check beside whatever is going on. It stands among the running host
+ * checks until it ends, so that Quit gives it up and waits for it.
+ */
+export function startCodexRecheck(
+  ports: RecheckPorts,
+  running: Set<Readonly<{ close: () => Promise<void> }>>,
+): void {
+  const given = new AbortController();
+  const done = recheckCodexHost(ports, given.signal);
+  const check = {
+    close: () => {
+      given.abort();
+      return done;
+    },
+  };
+  running.add(check);
+  void done.finally(() => running.delete(check));
 }

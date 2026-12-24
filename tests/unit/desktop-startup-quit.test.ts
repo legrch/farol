@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -772,6 +781,60 @@ const cleanQuit = async (f: ReturnType<typeof fixture>) => {
   expect(await f.marked()).toBe(false);
   expect(f.dialog).not.toHaveBeenCalled();
 };
+
+// The desktop checks the chosen Codex by itself beside the start. A Quit in the
+// middle of the schema command ends that command with everything it started.
+describe("a Quit during the desktop's own check of Codex", () => {
+  it("ends the schema command and hands nothing to the engine", async () => {
+    const home = await realpath(
+      await mkdtemp(path.join(os.tmpdir(), "farol-recheck-")),
+    );
+    onTestFinished(() => rm(home, { recursive: true, force: true }));
+    const [codex, noted, asked] = ["codex", "native.pid", "asked"].map((name) =>
+      path.join(home, name),
+    ) as [string, string, string];
+    const script = [
+      "#!/bin/sh",
+      '[ "$1" = --version ] && { echo codex-cli 1.2.3; exit 0; }',
+      `trap "echo > '${asked}'; exit 0" TERM`,
+      "(trap '' TERM; exec sleep 40) &",
+      `echo $! > '${noted}'`,
+      "wait",
+      "",
+    ].join("\n");
+    await writeFile(codex, script, { mode: 0o700 });
+    const f = fixture();
+    const prove = vi.fn();
+    Object.assign(f.core.documents, {
+      unproven: {
+        executablePath: codex,
+        executableSha256: createHash("sha256").update(script).digest("hex"),
+      },
+      prove,
+    });
+    // Startup ends while the schema command still runs.
+    await f.start();
+    const native = await vi.waitFor(
+      async () => {
+        const pid = Number(await readFile(noted, "utf8"));
+        expect(pid).toBeGreaterThan(1);
+        return pid;
+      },
+      { timeout: 10_000 },
+    );
+    host.app.quit();
+    // Asked to end; what has not by then is killed.
+    await vi.waitFor(() => readFile(asked), { timeout: 3_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await cleanQuit(f);
+    expect(prove).not.toHaveBeenCalled();
+    expect(f.cells.work.hostCheckClients.size).toBe(0);
+    await vi.waitFor(() => expect(() => process.kill(native, 0)).toThrow(), {
+      timeout: 5_000,
+    });
+    expect(await readdir(path.join(root, "codexHostProbe"))).toEqual([]);
+  }, 30_000);
+});
 
 // Admission has no window and can take minutes after an update.
 describe("a launch of the app while it is still being admitted", () => {

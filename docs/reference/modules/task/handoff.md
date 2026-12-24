@@ -237,16 +237,22 @@ create, continue or stop until Codex is checked again, and the work of an ended
 turn is not read. A turn lost to a start or a continue is looked for all the same.
 
 The desktop makes that check by itself, once per start of the engine and beside
-it. The engine asks for it in the state of the settings (`unproven`, the path and
+it. It is a task of the Codex host like the owner's check: none begins beside one
+or once Farol is closing, and Quit gives it up, ends its command with everything
+that command started and waits for it. The engine asks for it in the state of the settings (`unproven`, the path and
 digest of the saved executable) where the saved settings have a task route, no
 measurement of that file is held, and either the launch may control tasks or the
-journal holds a task no Chat turn started that is not seen at its end. The check
-reads only. Its result goes to the engine with
+journal holds a task no Chat turn started that is not seen at its end. In a
+launch that may not control tasks that last case serves one thing, the owner's
+stop of the task, so the two belong together: without that stop such a check has
+no reader. The check reads only. Its result goes to the engine with
 `computer.settings.document.publish` (`measured`), which writes nothing to the
 settings and withdraws nothing: the publication that serves them is told the
-proofs in place, so a connector that runs keeps running. A file that is no
-longer the saved one, or a check that fails, gives no proof, is not tried again
-and tells the owner nothing.
+proofs in place, so a connector that runs keeps running. A call under way and a
+selected read that was opened before go on: a proof that joins is no change to
+them, while one that is gone or different is. A file that is no longer the saved
+one, a version, protocol or schema that is not the saved one, or a check that
+fails, gives no proof, is not tried again and tells the owner nothing.
 
 ## Not built yet
 

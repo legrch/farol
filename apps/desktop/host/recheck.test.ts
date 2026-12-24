@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsDocuments } from "../bridge/settings";
 import type { probeCodexHost } from "../provider/probe";
-import { recheckCodexHost } from "./recheck";
+import { recheckCodexHost, startCodexRecheck } from "./recheck";
 
 const digest = "a".repeat(64);
 const chosen = {
@@ -21,19 +21,31 @@ const probed = {
 
 function engine(unproven: SettingsDocuments["unproven"]) {
   const prove = vi.fn(() => Promise.resolve({ status: "done" as const }));
-  const probe = vi.fn(() =>
+  const probe = vi.fn((_input: Parameters<typeof probeCodexHost>[0]) =>
     Promise.resolve(
       probed as unknown as Awaited<ReturnType<typeof probeCodexHost>>,
     ),
   );
-  const run = () =>
-    recheckCodexHost({
-      documents: () => ({ unproven, prove }),
-      probe,
-      scratchRoot: () => "/fixture/scratch",
-      buildId: "c".repeat(64),
-    });
-  return { prove, probe, run };
+  const desktop = { closed: false, occupied: false, refused: false };
+  const release = vi.fn();
+  const reserveAdmitted = vi.fn(() => ({
+    refusal: () =>
+      Promise.resolve(desktop.refused ? ("DESKTOP_BUSY" as never) : null),
+    release,
+  }));
+  const ports = {
+    documents: () => ({ unproven, prove }),
+    admission: {
+      closed: () => desktop.closed,
+      occupied: () => desktop.occupied,
+      reserveAdmitted,
+    },
+    probe,
+    scratchRoot: () => "/fixture/scratch",
+    buildId: "c".repeat(64),
+  };
+  const run = () => recheckCodexHost(ports, new AbortController().signal);
+  return { prove, probe, run, ports, desktop, reserveAdmitted, release };
 }
 
 describe("the check of Codex nobody asked for", () => {
@@ -49,6 +61,7 @@ describe("the check of Codex nobody asked for", () => {
             canonicalPath: "/fixture/codex",
             sha256: digest,
           },
+          signal: expect.any(AbortSignal),
         },
       ],
     ]);
@@ -67,14 +80,13 @@ describe("the check of Codex nobody asked for", () => {
   });
 
   it("runs nothing where nothing is wanted", async () => {
-    const { prove, probe, run } = engine(undefined);
+    const { prove, probe, run, ports, reserveAdmitted } = engine(undefined);
     await run();
-    await recheckCodexHost({
-      documents: () => undefined,
-      probe,
-      scratchRoot: () => "/fixture/scratch",
-      buildId: "c".repeat(64),
-    });
+    await recheckCodexHost(
+      { ...ports, documents: () => undefined },
+      new AbortController().signal,
+    );
+    expect(reserveAdmitted).not.toHaveBeenCalled();
     expect(probe).not.toHaveBeenCalled();
     expect(prove).not.toHaveBeenCalled();
   });
@@ -85,5 +97,63 @@ describe("the check of Codex nobody asked for", () => {
     await expect(run()).resolves.toBeUndefined();
     expect(probe.mock.calls.length).toBe(1);
     expect(prove).not.toHaveBeenCalled();
+  });
+
+  it("is a task of the Codex host from the check to the handover", async () => {
+    const { prove, run, reserveAdmitted, release } = engine(chosen);
+    prove.mockImplementation(() => {
+      expect(release).not.toHaveBeenCalled();
+      return Promise.resolve({ status: "done" as const });
+    });
+    await run();
+    expect(reserveAdmitted.mock.calls).toEqual([["codex-host-task"]]);
+    expect(prove).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["once Farol is closing", { closed: true }, 0],
+    ["beside another task of the host", { occupied: true }, 0],
+    ["that the engine refuses", { refused: true }, 1],
+  ])("begins none %s", async (_case, state, reserved) => {
+    const { prove, probe, run, desktop, release } = engine(chosen);
+    Object.assign(desktop, state);
+    await run();
+    expect(probe).not.toHaveBeenCalled();
+    expect(prove).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(reserved);
+  });
+
+  it("hands nothing over when closing began during the check", async () => {
+    const { prove, probe, run, desktop, release } = engine(chosen);
+    probe.mockImplementation(() => {
+      desktop.closed = true;
+      return Promise.resolve(
+        probed as unknown as Awaited<ReturnType<typeof probeCodexHost>>,
+      );
+    });
+    await run();
+    expect(prove).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("is given up and waited for through the running host checks", async () => {
+    const { prove, probe, ports, release } = engine(chosen);
+    probe.mockImplementation(
+      (input) =>
+        new Promise((_resolve, reject) =>
+          input.signal!.addEventListener("abort", () =>
+            reject(new Error("CODEX_HOST_PROBE_FAILED")),
+          ),
+        ),
+    );
+    const running = new Set<Readonly<{ close: () => Promise<void> }>>();
+    startCodexRecheck(ports, running);
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+    const [check] = [...running];
+    await check!.close();
+    expect(release).toHaveBeenCalledOnce();
+    expect(prove).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(running.size).toBe(0));
   });
 });
