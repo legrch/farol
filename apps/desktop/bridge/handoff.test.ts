@@ -429,20 +429,88 @@ it("reads the current turn's result only when asked", async () => {
   });
   expect(none.isError).toBe(false);
   expect(unstarted.sent).toHaveLength(1);
+  expect(none.content.data).toMatchObject({
+    resultUnavailable: { status: "refused", code: "TASK_STATE_REFUSED" },
+  });
+});
 
-  const withheld = await mcp(every, (out, sent) => {
-    if (sent.method === "task.handoff.result") out.data!.taskId = otherTask;
+it.each([
+  [
+    "crossed",
+    (out: Answer) => (out.data!.taskId = otherTask),
+    { status: "unknown", code: "TASK_OBSERVATION_UNKNOWN" },
+  ],
+  [
+    "refused",
+    (out: Answer) => {
+      out.status = "refused";
+      out.code = "TASK_TURN_STALE";
+      delete out.data;
+    },
+    { status: "refused", code: "TASK_TURN_STALE" },
+  ],
+])(
+  "keeps the status it read when the result read is %s",
+  async (_name, alter, unavailable) => {
+    const selected = await mcp(every, (out, sent) => {
+      if (sent.method === "task.handoff.result") alter(out);
+      return out;
+    });
+    const checked = await selected.call("coding_task_status", {
+      taskId,
+      includeResult: true,
+    });
+    expect(checked.isError).toBe(false);
+    expect(checked.content).toMatchObject({
+      status: "ok",
+      requestId: selected.sent[0]!.options.id,
+      data: {
+        row,
+        capabilities,
+        resultUnavailable: unavailable,
+      },
+    });
+    expect(checked.content.data).not.toHaveProperty("result");
+    expect(
+      selected.coding.find((tool) => tool.name === "coding_task_status")!
+        .description,
+    ).toContain("resultUnavailable");
+  },
+);
+
+it.each(effectCalls)(
+  "%s answers unknown while the same operation ID is still in flight",
+  async (tool, _method, args) => {
+    // What SocketConnectorClient throws for a repeat of a pending operation.
+    const selected = await mcp(every, () => {
+      throw new BridgeError("refused", "duplicate_operation_id");
+    });
+    const out = await selected.call(tool, args);
+    expect(out.content).toMatchObject({
+      status: "unknown",
+      code: "TASK_OUTCOME_UNKNOWN",
+      operationId,
+    });
+    expect(selected.onEffectUnknown).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(
+  calls.filter(
+    ([, method]) =>
+      method === "task.handoff.operation" ||
+      (effects as string[]).includes(method),
+  ),
+)("%s leaves the worker's text to the status", async (tool, _method, args) => {
+  const selected = await mcp(every, (out) => {
+    const data = out.data as { receipt: object };
+    data.receipt = { ...data.receipt, result: "PRIVATE worker text" };
     return out;
   });
-  const crossed = await withheld.call("coding_task_status", {
-    taskId,
-    includeResult: true,
-  });
-  expect(crossed.content).toMatchObject({
-    status: "unknown",
-    code: "TASK_OBSERVATION_UNKNOWN",
-  });
-  expect(crossed.content).not.toHaveProperty("data");
+  const out = await selected.call(tool, args);
+  expect(out.content.data).toHaveProperty("receipt.state");
+  expect(out.content.data).not.toHaveProperty("receipt.result");
+  expect(JSON.stringify(out.content)).not.toContain("PRIVATE worker text");
 });
 
 const alterations: readonly (readonly [
