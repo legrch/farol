@@ -82,6 +82,11 @@ stopped. A core that does not answer is not ended for it. Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
 
+`replaceDocuments` takes the link of a core started in place of a lost one. It
+waits for the configuration's turn, so that a change under way ends, unknown, on
+the link it was asked of; from then the old link shows nothing. Nothing composed
+starts a second core yet.
+
 Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
 (`configuration/store.ts`): it creates, repairs and migrates nothing. A first run

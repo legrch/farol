@@ -11,7 +11,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 
 export type SettingsOwner = Pick<
   ProductConfigurationService,
-  "attachDocuments"
+  "attachDocuments" | "replaceDocuments"
 >;
 
 export type SettingsCore = Pick<DesktopGoCore, "documents">;
@@ -30,9 +30,25 @@ export type GoSettingsPorts = Readonly<{
 }>;
 
 export function connectGoSettings(ports: GoSettingsPorts): void {
-  const settingsOwner = ports.configuration()!;
-  const settingsCore = ports.core()!;
-  settingsOwner.attachDocuments(settingsCore.documents, () => {
+  const owner = ports.configuration()!;
+  const core = ports.core()!;
+  owner.attachDocuments(core.documents, teller(ports, owner, core));
+}
+
+/** The same for a core started in place of a lost one. */
+export function reconnectGoSettings(ports: GoSettingsPorts): Promise<void> {
+  const owner = ports.configuration()!;
+  const core = ports.core()!;
+  return owner.replaceDocuments(core.documents, teller(ports, owner, core));
+}
+
+// Tells the window of a write Go made by itself.
+function teller(
+  ports: GoSettingsPorts,
+  settingsOwner: SettingsOwner,
+  settingsCore: SettingsCore,
+): () => void {
+  return () => {
     const window = ports.window();
     if (
       ports.configuration() === settingsOwner &&
@@ -47,5 +63,5 @@ export function connectGoSettings(ports: GoSettingsPorts): void {
         // Renderer delivery must not disturb the wait for the next state.
       }
     }
-  });
+  };
 }
