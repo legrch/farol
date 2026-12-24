@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
@@ -74,6 +75,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Resume: connectiondesktop.Resume{Owner: resume}, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
+		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	r.authority = area.calls(r.connectionCommanded)

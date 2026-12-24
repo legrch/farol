@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -19,10 +20,14 @@ type world struct {
 	mu    sync.Mutex
 	calls []string
 
-	closed   bool
-	state    capability.ConnectionState
-	busy     bool
-	taken    bool
+	closed bool
+	state  capability.ConnectionState
+	busy   bool
+	taken  bool
+	// earlier says that an earlier client still holds its lock; again is the
+	// answer to the Stop Farol asks by itself.
+	earlier  bool
+	again    capability.ConnectionAnswer
 	document *document.Object
 	// saves is the document a done key change leaves.
 	saves *document.Object
@@ -125,6 +130,12 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 }
 
 func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+	if asked.Since != nil {
+		s.note(fmt.Sprintf("stop again owner=%v since=%d", asked.Owner, *asked.Since))
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.world.again
+	}
 	switch asked {
 	case capability.ConnectionStop{Owner: true}:
 		s.note("stop owner")
@@ -207,8 +218,14 @@ func serve(t *testing.T, w *world) *Service {
 	w.times = make(chan time.Time)
 	names := 0
 	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w,
-		Taken:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
-		Busy:     func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
+		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
+		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
+		Earlier: func() bool {
+			w.note("lock")
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.earlier
+		},
 		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
 	t.Cleanup(func() {

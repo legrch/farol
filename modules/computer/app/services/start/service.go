@@ -87,6 +87,9 @@ type Outcome struct {
 	Document *document.Object
 	Attempt  *Attempt
 	Evidence *Evidence
+	// Begun is how many starts and recoveries had been begun at this answer of a
+	// start or a Stop. StopCommand.Since takes it.
+	Begun uint64
 }
 
 // Dependencies are the owners around a start.
@@ -122,9 +125,11 @@ type Service struct {
 	deps Dependencies
 	// mu guards the rest.
 	mu gate
-	// running is the start or recovery under way, stop the ordinary Stop.
+	// running is the start or recovery under way, stop the ordinary Stop, and
+	// begun counts the first of them.
 	running *underway
 	stop    *stopping
+	begun   uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
@@ -197,7 +202,8 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	own, cancel := context.WithCancel(ctx)
 	run := &underway{cancel: cancel, done: make(chan struct{})}
 	s.running = run
-	return &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx)}, func() {
+	s.begun++
+	return &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}, func() {
 		s.mu.lock()
 		s.running = nil
 		s.mu.unlock()

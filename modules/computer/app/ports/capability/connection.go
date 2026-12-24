@@ -31,6 +31,9 @@ type ConnectionAnswer struct {
 	Code     string
 	Attempt  *ConnectionAttempt
 	Evidence *ConnectionEvidence
+	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
+	// takes it.
+	Begun uint64
 }
 
 // ConnectionState is the connector process as this process holds it.
@@ -44,8 +47,12 @@ type ConnectionState struct {
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
-// Quit where neither is set.
-type ConnectionStop struct{ Owner, Update bool }
+// Quit where neither is set. Since, where set, finishes an earlier answer: the
+// Stop is refused where a start was begun after that answer.
+type ConnectionStop struct {
+	Owner, Update bool
+	Since         *uint64
+}
 
 // ConnectionReport is the content-free account of one recovery.
 type ConnectionReport struct {

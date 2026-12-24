@@ -520,6 +520,51 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 	}
 }
 
+// The Stop Farol asks by itself runs only where nothing was begun since the
+// answer it finishes, and nothing is under way; it is Farol's in the log.
+func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.answers["tunnel-stop"] = "held"
+	first := stop(t, s, context.Background(), StopCommand{Owner: true})
+	if first.Code != client.TunnelEarlierClient || first.Begun != 0 {
+		t.Fatal(first.Code, first.Begun)
+	}
+	clear(w.answers)
+	since := func(begun uint64) Outcome {
+		return stop(t, s, context.Background(), StopCommand{Owner: true, Since: &begun})
+	}
+	// A start that was begun since, though it did nothing but be refused.
+	refusedStart := run(t, s, StartCommand{})
+	if refusedStart.Begun != 1 || refusedStart.Status != Refused {
+		t.Fatal(refusedStart.Status, refusedStart.Code, refusedStart.Begun)
+	}
+	asked := len(w.calls())
+	if outcome := since(first.Begun); outcome.Status != Refused || len(w.calls()) != asked {
+		t.Fatal(outcome.Status, outcome.Code, w.calls()[asked:])
+	}
+	w.rows = nil
+	if outcome := since(refusedStart.Begun); outcome.Status != Done || outcome.Begun != 1 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+
+	// And not beside a start under way.
+	w, s = newWorld(t, "stopped")
+	waiting := make(chan struct{})
+	w.hooks["lock-held"] = func() { close(waiting) }
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		_, _ = s.Start(context.Background(), StartCommand{})
+	}()
+	<-waiting
+	one := uint64(1)
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &one}); outcome.Status != Refused || w.called("tunnel-stop") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	<-started
+}
+
 // A start that waits for an earlier client's lock is woken by the Stop, which
 // waits for that start before it asks the tunnel.
 func TestTheStopWakesAStartThatWaitsForTheLock(t *testing.T) {

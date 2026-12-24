@@ -1,0 +1,140 @@
+package connection
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+// maxAsks bounds how often Farol looks, once a supervision period, whether an
+// earlier client closed.
+const maxAsks = 20
+
+// debt is the Stop Farol still owes after an answer that only waited for an
+// earlier client to close.
+type debt struct {
+	// owner says that it finishes the owner's Stop and records it.
+	owner bool
+	// since is the Begun of that answer: with a start begun after it nothing is
+	// owed any more.
+	since uint64
+	asked int
+}
+
+// owe takes up such an answer. The caller holds mu.
+func (s *Service) owe(owner bool, begun uint64) {
+	s.owed, s.earlierClosed = &debt{owner: owner, since: begun}, false
+}
+
+// cancelOwed drops the debt: a command of the owner speaks for itself.
+func (s *Service) cancelOwed() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.owed = nil
+}
+
+// started takes up the answer of a start that only waited for an earlier client:
+// its runtime is saved as unknown, which the Stop settles. A Stop that runs
+// beside it, or ran, decides for itself.
+func (s *Service) started(answer capability.ConnectionAnswer) {
+	if answer.Code != client.TunnelEarlierClient {
+		return
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.stopping == 0 && s.owed == nil {
+		s.owe(false, answer.Begun)
+	}
+}
+
+// earlier is what the window says. The caller holds mu.
+func (s *Service) earlier() connector.EarlierClient {
+	switch {
+	case s.owed != nil && s.owed.asked < maxAsks:
+		return connector.EarlierClosing
+	case s.owed != nil:
+		return connector.EarlierOpen
+	case s.earlierClosed:
+		return connector.EarlierClosed
+	}
+	return ""
+}
+
+// askAgain asks whether the earlier client still holds its lock and, once it
+// does not, runs the one Stop that is owed. It starts nothing.
+func (s *Service) askAgain() {
+	s.mu.lock()
+	owed := s.owed
+	due := owed != nil && owed.asked < maxAsks && !s.closed && s.stopping == 0 && len(s.starts) == 0
+	s.mu.unlock()
+	if !due || s.deps.Desktop.Closed() {
+		return
+	}
+	if s.deps.Earlier() {
+		s.asked(owed)
+		return
+	}
+	// As during the owner's own Stop: no check and no start of the owner goes
+	// beside it and its record.
+	defer s.deps.Slot.Stop()()
+	s.mu.lock()
+	if s.owed != owed || s.stopping > 0 || len(s.starts) > 0 {
+		s.mu.unlock()
+		return
+	}
+	s.stopping++
+	s.mu.unlock()
+	s.move()
+	defer func() {
+		s.mu.lock()
+		s.stopping--
+		s.mu.unlock()
+		s.move()
+	}()
+	// The start owner refuses it where a start was begun since the answer.
+	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
+	switch {
+	case halted.Code == client.TunnelEarlierClient:
+		s.asked(owed)
+	case halted.Status != Done:
+		s.paid(owed, false)
+	default:
+		s.paid(owed, s.recordOwed(context.WithoutCancel(s.ctx), owed))
+	}
+}
+
+// recordOwed saves what the confirmed Stop settles: the owner's Stop as the
+// owner's own, and otherwise the unknown runtime alone.
+func (s *Service) recordOwed(ctx context.Context, owed *debt) bool {
+	recorded := capability.Recorded{Status: Done}
+	switch {
+	case s.clientEnded(ctx):
+		recorded = s.deps.Records.Settled(ctx)
+	case owed.owner:
+		recorded = s.deps.Records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
+	}
+	return recorded.Status == Done && (!owed.owner || s.deps.Receipts.Clear(ctx) == nil)
+}
+
+// asked counts one question the client outlasted.
+func (s *Service) asked(owed *debt) {
+	s.mu.lock()
+	owed.asked++
+	last := owed.asked == maxAsks
+	s.mu.unlock()
+	if last {
+		s.move()
+	}
+}
+
+// paid ends the debt; closed says that the client ended and what was owed is
+// saved.
+func (s *Service) paid(owed *debt, closed bool) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.owed == owed {
+		s.owed, s.earlierClosed = nil, closed
+	}
+}

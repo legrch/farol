@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -42,6 +43,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	s.mu.lock()
 	s.stopping++
 	s.withdraw()
+	// This Stop speaks for itself, whatever an earlier answer still owed.
+	before := s.owed
+	s.owed = nil
 	s.mu.unlock()
 	s.move()
 	defer func() {
@@ -63,6 +67,17 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
 	result := &StopResult{Outcome: answered(halted)}
+	if command.By != Quit {
+		s.mu.lock()
+		switch {
+		case halted.Code == client.TunnelEarlierClient:
+			s.owe(command.By == Owner, halted.Begun)
+		case halted.Status == Done && before != nil:
+			// A confirmed halt asked the lock: that client is gone.
+			s.earlierClosed = true
+		}
+		s.mu.unlock()
+	}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
 	}

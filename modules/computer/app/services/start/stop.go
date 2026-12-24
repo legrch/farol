@@ -12,8 +12,13 @@ import (
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
 // or an installed update's where Owner is false. The context of Stop carries
 // Quit's deadline, which bounds the waiting for the start under way and for the
-// members.
-type StopCommand struct{ Owner, Update bool }
+// members. Since, where set, makes it a Stop Farol asks by itself to finish an
+// earlier answer with that Begun: it is refused, having done nothing, where a
+// start was begun since or anything is under way.
+type StopCommand struct {
+	Owner, Update bool
+	Since         *uint64
+}
 
 func (c StopCommand) ended() connector.SessionEnd {
 	switch {
@@ -41,6 +46,11 @@ type stopping struct {
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
 	s.mu.lock()
+	// Looked at under the lock which admits a start: none comes between.
+	if since := command.Since; since != nil && (s.running != nil || s.stop != nil || s.begun != *since) {
+		s.mu.unlock()
+		return &StopResult{s.refused(kept, connector.RefusedAuthority)}, nil
+	}
 	if other := s.stop; other != nil {
 		s.mu.unlock()
 		select {
@@ -52,6 +62,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	mine := &stopping{done: make(chan struct{})}
 	s.stop = mine
+	begun := s.begun
 	s.mu.unlock()
 	mine.outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 	defer func() {
@@ -61,6 +72,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		close(mine.done)
 	}()
 	mine.outcome = s.stopNow(ctx, command)
+	mine.outcome.Begun = begun
 	return &StopResult{mine.outcome}, nil
 }
 
@@ -81,7 +93,7 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	if s.take(until) {
 		defer s.turn.unlock()
 		asked := order{ordinary: true, under: under, ended: command.ended(), source: capability.LogFarol}
-		if command.Owner {
+		if command.Owner && command.Since == nil {
 			asked.source = capability.LogOwner
 		}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {

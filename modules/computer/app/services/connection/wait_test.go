@@ -1,0 +1,244 @@
+package connection
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
+
+// held is a world whose Stop and start only waited for an earlier client, which
+// still holds its lock; the Stop Farol asks by itself is done.
+func held(change ...func(*world)) *world {
+	answer := capability.ConnectionAnswer{Status: Unknown, Code: client.TunnelEarlierClient, Begun: 7}
+	w := &world{stop: answer, start: answer, stopped: Done, earlier: true,
+		again: capability.ConnectionAnswer{Status: Done}}
+	for _, one := range change {
+		one(w)
+	}
+	return w
+}
+
+// tick passes one supervision period. It returns once it was taken up, which is
+// after what the period before did.
+func (w *world) tick(t *testing.T) {
+	t.Helper()
+	select {
+	case w.times <- time.Time{}:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the supervision does not take its timer")
+	}
+}
+
+// ticks passes n periods.
+func (w *world) ticks(t *testing.T, n int) {
+	t.Helper()
+	for range n {
+		w.tick(t)
+	}
+}
+
+// since is what was asked of the owners after the first from calls.
+func (w *world) since(from int) []string { return w.noted()[from:] }
+
+// comes waits until that much was asked since from, and requires exactly want.
+func (w *world) comes(t *testing.T, from int, want ...string) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); len(w.since(from)) < len(want) && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	if got := w.since(from); !slices.Equal(got, want) {
+		t.Fatalf("asked %q, want %q", got, want)
+	}
+}
+
+// stays requires that further periods ask nothing beyond want.
+func (w *world) stays(t *testing.T, from int, want ...string) {
+	t.Helper()
+	w.ticks(t, 3)
+	w.comes(t, from, want...)
+}
+
+// says waits until the window is told want about the earlier client.
+func says(t *testing.T, s *Service, want connector.EarlierClient) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		seen := watch(t, s, 0).Earlier
+		if seen == want {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the window is told %q, want %q", seen, want)
+		}
+	}
+}
+
+func stopBy(t *testing.T, s *Service, by Stopper) *StopResult {
+	t.Helper()
+	got, err := s.Stop(context.Background(), StopCommand{By: by})
+	if err != nil {
+		t.Fatal(got, err)
+	}
+	return got
+}
+
+func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
+	const owners, others = "stop again owner=true since=7", "stop again owner=false since=7"
+	unknown := func(w *world) { w.document = unknownRuntime() }
+	for name, one := range map[string]struct {
+		by    Stopper
+		world *world
+		then  []string
+	}{
+		// The owner's Stop is finished as the owner's own.
+		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", owners, "record stop", "receipt"}},
+		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", owners, "settle", "receipt"}},
+		// Nothing is recorded as the owner's for an update's.
+		"an update's":                         {Update, held(), []string{"lock", "lock", "lock", others}},
+		"an update's over an unknown runtime": {Update, held(unknown), []string{"lock", "lock", "lock", others, "settle"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := one.world
+			s := serve(t, w)
+			if got := stopBy(t, s, one.by); got.Status != Unknown || got.Code != client.TunnelEarlierClient {
+				t.Fatal(got)
+			}
+			says(t, s, connector.EarlierClosing)
+			from := len(w.noted())
+			w.ticks(t, 1)
+			w.comes(t, from, "lock")
+			w.ticks(t, 1)
+			w.comes(t, from, "lock", "lock")
+			w.set(func() { w.earlier = false })
+			w.ticks(t, 1)
+			says(t, s, connector.EarlierClosed)
+			// Nothing is owed any more, and nothing was started.
+			w.stays(t, from, one.then...)
+		})
+	}
+}
+
+// A start and a save-and-connect that only waited leave their runtime unknown:
+// the Stop owed for them settles it and records no Stop of the owner.
+func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {
+	for name, start := range map[string]func(*Service) error{
+		"a start": func(s *Service) error { _, err := s.Start(context.Background(), StartCommand{}); return err },
+		"a repair": func(s *Service) error {
+			_, err := s.Start(context.Background(), StartCommand{Repair: true})
+			return err
+		},
+		"save and connect": func(s *Service) error {
+			_, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "t"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := held(func(w *world) {
+				w.document, w.earlier = unknownRuntime(), false
+				w.key, w.saves = capability.KeyAnswer{Status: Done}, saved("t").
+					With("connectors.secureMcp.runtime", document.New(document.Pair{Key: "state", Value: "outcome_unknown"}))
+			})
+			s := serve(t, w)
+			if err := start(s); err != nil {
+				t.Fatal(err)
+			}
+			from := len(w.noted())
+			w.ticks(t, 1)
+			says(t, s, connector.EarlierClosed)
+			w.stays(t, from, "lock", "stop again owner=false since=7", "settle")
+		})
+	}
+}
+
+func TestFarolAsksAboutAnEarlierClientTwentyTimes(t *testing.T) {
+	w := held()
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	from := len(w.noted())
+	asked := slices.Repeat([]string{"lock"}, maxAsks)
+	w.ticks(t, maxAsks-1)
+	w.comes(t, from, asked[1:]...)
+	says(t, s, connector.EarlierClosing)
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierOpen)
+	// No more is asked, even once it closed.
+	w.set(func() { w.earlier = false })
+	w.stays(t, from, asked...)
+	says(t, s, connector.EarlierOpen)
+}
+
+func TestACommandOfTheOwnerCancelsWhatWasOwed(t *testing.T) {
+	done := capability.ConnectionAnswer{Status: Done}
+	for name, one := range map[string]struct {
+		command func(*testing.T, *world, *Service)
+		then    connector.EarlierClient
+	}{
+		"a start": {func(t *testing.T, w *world, s *Service) {
+			w.set(func() { w.start = done })
+			if _, err := s.Start(context.Background(), StartCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		"a change of the authority": {func(t *testing.T, _ *world, s *Service) {
+			if _, err := s.Commanded(context.Background(), CommandedCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		"a Stop that fails otherwise": {func(t *testing.T, w *world, s *Service) {
+			w.set(func() { w.stop = capability.ConnectionAnswer{Status: Unknown, Code: "U"} })
+			stopBy(t, s, Owner)
+		}, ""},
+		"Quit": {func(t *testing.T, _ *world, s *Service) { stopBy(t, s, Quit) }, ""},
+		// The next Stop found it closed: nothing is owed, and it is said.
+		"a Stop that is done": {func(t *testing.T, w *world, s *Service) {
+			w.set(func() { w.stop = done })
+			stopBy(t, s, Owner)
+		}, connector.EarlierClosed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := held()
+			s := serve(t, w)
+			stopBy(t, s, Owner)
+			one.command(t, w, s)
+			says(t, s, one.then)
+			w.set(func() { w.earlier = false })
+			w.stays(t, len(w.noted()))
+		})
+	}
+}
+
+// A start begun after the answer is what the start owner refuses the second Stop
+// for: nothing is recorded and nothing more is asked.
+func TestAStartBegunSinceEndsWhatWasOwed(t *testing.T) {
+	w := held(func(w *world) {
+		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedAuthority)}
+	})
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, "")
+	w.stays(t, from, "lock", "stop again owner=true since=7")
+}
+
+// Where the client holds the lock again as the Stop asks it, the question stays.
+func TestAnEarlierClientThatIsBackIsAskedAboutFurther(t *testing.T) {
+	w := held(func(w *world) {
+		w.earlier = false
+		w.again = w.stop
+	})
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	from := len(w.noted())
+	once := []string{"lock", "stop again owner=true since=7"}
+	w.ticks(t, 1)
+	w.comes(t, from, once...)
+	w.ticks(t, 1)
+	w.comes(t, from, append(once, once...)...)
+	says(t, s, connector.EarlierClosing)
+}

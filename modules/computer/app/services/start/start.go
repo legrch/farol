@@ -35,6 +35,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning), false)}, nil
 	}
 	outcome := s.admitted(ctx, run, command)
+	outcome.Begun = run.nth
 	return &StartResult{ended(outcome, run.left)}, nil
 }
 
@@ -67,6 +68,8 @@ type attempt struct {
 	ctx, kept context.Context
 	// seen orders this start against the lifecycle's Stops.
 	seen capability.StartRevision
+	// nth is the count of the starts begun, this one included.
+	nth uint64
 	// from and observed are a recovery's: the closed binding, and whether what
 	// it saw still stands, which decides up to the launch.
 	from     *connector.Binding

@@ -95,6 +95,7 @@ func (s *Service) Commanded(ctx context.Context, command CommandedCommand) (*Com
 	if command.Answered {
 		s.deps.Resume.Answered()
 	} else {
+		s.cancelOwed()
 		s.deps.Starts.Signal(ctx, capability.ConnectionChanging)
 	}
 	s.move()
