@@ -187,10 +187,12 @@ func (d *disk) read() (raw []byte, err error) {
 }
 func digest(raw []byte) [32]byte { return sha256.Sum256(raw) }
 
-// create publishes the first snapshot and never replaces one. It is written and
-// synced under a private name and only then given the store's, so that no part
-// of a store is ever at that name: a start that was killed, or met a full disk,
-// leaves at most that private file, and the next create goes through.
+// create publishes the first snapshot and never replaces a file. It is written
+// and synced under a private name and only then given the store's, so that no
+// part of a store is ever at that name: a start that was killed, or met a full
+// disk, leaves at most that private file, and the next create goes through. A
+// store that is that very snapshot is what this create would publish: a core
+// that still ran when the desktop chose to create made it.
 func (d *disk) create(raw []byte) error {
 	if err := d.check(); err != nil {
 		return err
@@ -198,7 +200,14 @@ func (d *disk) create(raw []byte) error {
 	// Alone under the held lock, so what is absent stays absent until the rename.
 	var standing unix.Stat_t
 	if err := unix.Fstatat(d.dir, stateName, &standing, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
-		return refuse(unix.EEXIST, err)
+		if err != nil {
+			return refuse(err)
+		}
+		held, err := d.read()
+		if err != nil || !bytes.Equal(held, raw) {
+			return refuse(unix.EEXIST, err)
+		}
+		return nil
 	}
 	if err := unix.Unlinkat(d.dir, firstName, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		return refuse(err)
@@ -213,7 +222,7 @@ func (d *disk) create(raw []byte) error {
 		err = f.Sync()
 	}
 	if err = errors.Join(err, d.closeFile(f)); err == nil {
-		err = unix.Renameat(d.dir, firstName, d.dir, stateName)
+		err = publish(d.dir, firstName, stateName)
 	}
 	if err != nil {
 		return refuse(err, unix.Unlinkat(d.dir, firstName, 0))

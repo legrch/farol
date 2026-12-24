@@ -16,15 +16,20 @@ owner-owned, and mode 0700. `Binding` supplies the exact profile, owner and
 Computer identities from trusted host state. None comes from a workspace body.
 
 `Create` is an explicit new-state operation: it writes an empty current view and
-never replaces an existing file. It does not fabricate approval or participants.
-`Open` restores an existing protected view; missing, unsafe or corrupt state is
+never replaces a file. It does not fabricate approval or participants. `Open`
+restores an existing protected view; missing, unsafe or corrupt state is
 unavailable. Do not turn an `Open` failure into a `Create` fallback. A possibly
-published creation is observed through `Open`, not repeated.
+published creation is observed through `Open`, or through another `Create`, which
+accepts a store that is byte for byte the empty first snapshot of the same binding
+and refuses every other one. That is what a core that outlived its desktop made
+while the next desktop was choosing to create.
 
 `Create` writes the first snapshot under the private name
-`.computer-access-first.tmp`, syncs it and renames it into place, so no part of a
-store is ever at the store's name: a creation that was killed or met a full disk
-published nothing and can be run again. The desktop asks its core to create
+`.computer-access-first.tmp`, syncs it and renames it into place without
+replacing, so no part of a store is ever at the store's name: a creation that was
+killed or met a full disk published nothing and can be run again.
+
+The desktop asks its core to create
 until the store is published, and only over a profile holding no more than what
 is made before that. Anything else there is a former life, and a missing store
 stays refused (`apps/desktop/bridge/storage.ts`).
