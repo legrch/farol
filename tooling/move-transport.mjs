@@ -118,7 +118,7 @@ const edits = {
   ],
   "docs/reference/modules/computer/connector.md": [
     [
-      "`Method.Ahead` in `transport/desktop/server.go`",
+      "`Method.Ahead` in `transport/desktop/envelope.go`",
       "`Method.Ahead` in `pkg/envelope/envelope.go`",
     ],
   ],
@@ -155,8 +155,15 @@ const edits = {
 // Decision records keep what they say of the day they were made.
 const kept = ["docs/decisions/"];
 
-// The engine's move adds these two, so before it neither is there.
+// These stand only once another branch is merged: the engine's move, or the one
+// that takes the workspace handlers out of the folder.
 const later = {
+  "modules/computer/rpc/workspace/refusal.go": [
+    [
+      "shared mapping of transport/desktop reads",
+      "shared mapping of pkg/envelope reads",
+    ],
+  ],
   "AGENTS.md": [
     ["the kits in `pkg`, `transport`\n  and", "the kits in `pkg`\n  and"],
   ],
@@ -456,9 +463,12 @@ for (const file of tracked) {
 }
 if (unknown.length)
   fail("MOVE_TRANSPORT_UNKNOWN_NAME", [...new Set(unknown)].join("\n  "));
+// The engine's files stand under apps/engine after its move.
+const standing = (name) =>
+  [name, `apps/engine/${name}`].find((file) => tracked.includes(file));
 for (const [name, changes] of Object.entries(edits)) {
-  const file = tracked.includes(name) ? name : `apps/engine/${name}`;
-  if (!tracked.includes(file)) fail("MOVE_TRANSPORT_EDIT_LOST", file);
+  const file = standing(name);
+  if (!file) fail("MOVE_TRANSPORT_EDIT_LOST", name);
   let text = results.get(file) ?? read(file);
   for (const [from, to] of changes) {
     if (text.split(from).length !== 2)
@@ -467,8 +477,10 @@ for (const [name, changes] of Object.entries(edits)) {
   }
   results.set(file, text);
 }
-for (const [file, changes] of Object.entries(later))
+for (const [name, changes] of Object.entries(later))
   for (const [from, to] of changes) {
+    const file = standing(name);
+    if (!file) continue;
     const text = results.get(file) ?? read(file);
     if (text.includes(from))
       results.set(
