@@ -273,14 +273,16 @@ full disk, a `ps` that timed out, a preflight that changed its mind), or only fo
 an exchange that was certainly refused, such as `exchange_unsupported`, opens the
 installed app once: the source of an apply with the hint phase
 `rollback_completed`, the target of a rollback with `completed`. An attempt that
-could not write a journal phase after a swap opens the slot's build once as well,
-when every exchange it asked for returned success: the target after an apply's
-exchange (`completed`, after its executable signatures are checked), the source
-after a compensated apply or a rollback's exchange (`rollback_completed`). The
-failed write leaves the runtime unable to do anything further, and startup
-settles by the installed content, whatever phase the journal kept. A phase counts
-as not written whatever stopped the write, a custody check that failed inside it
-too; custody is checked again before the open.
+could not write a journal phase, or the rejected-target record of a
+compensation, after a swap opens the slot's build once as well, when every
+exchange it asked for returned success: the target after an apply's exchange
+(`completed`, after its executable signatures are checked), the source after a
+compensated apply or a rollback's exchange (`rollback_completed`). The failed
+write leaves the runtime unable to do anything further, and startup settles by
+the installed content, whatever phase the journal kept; it reads no
+rejected-target record. Either counts as not written whatever stopped the write,
+a custody check that failed inside it too; custody is checked again before the
+open.
 
 Each of these opens happens only on certainty: the wait saw the process gone, or
 signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
