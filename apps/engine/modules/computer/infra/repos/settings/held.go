@@ -1,0 +1,122 @@
+package settings
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+const (
+	heldName = "resume-held"
+	// heldVersion is the format: {"version":1,"unknown":false,"lowered":[...]},
+	// each entry a settings document as the owner lowered it.
+	heldVersion = 1.0
+	heldMaximum = 4 * maximum
+)
+
+// Mark is the held-access mark of one state folder.
+type Mark struct{ beside *File }
+
+var _ repo.HeldMark = Mark{}
+
+// Held is the mark beside this document. Fence does not close it: a writer that
+// is lost still says what it could not save.
+func (f *File) Held() Mark { return Mark{f} }
+
+func (m Mark) path() string { return filepath.Join(m.beside.root, heldName) }
+
+// Read answers nothing held only where there is no mark.
+func (m Mark) Read() repo.HeldAccess {
+	unknown := repo.HeldAccess{Unknown: true}
+	file, err := os.OpenFile(m.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return repo.HeldAccess{}
+	case err != nil:
+		return unknown
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || !private(info) {
+		return unknown
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, heldMaximum+1))
+	if err != nil || len(raw) > heldMaximum {
+		return unknown
+	}
+	held, err := heldFrom(raw)
+	if err != nil {
+		return unknown
+	}
+	return held
+}
+
+// heldFrom reads exactly what heldText writes.
+func heldFrom(raw []byte) (repo.HeldAccess, error) {
+	value, err := document.Decode(raw)
+	if err != nil {
+		return repo.HeldAccess{}, err
+	}
+	mark, _ := value.(*document.Object)
+	entries, listed := mark.Get("lowered").([]any)
+	unknown, said := mark.Get("unknown").(bool)
+	if mark.Get("version") != heldVersion || !listed || !said || len(mark.Keys()) != 3 {
+		return repo.HeldAccess{}, settings.Corrupt
+	}
+	held := repo.HeldAccess{Unknown: unknown}
+	for _, entry := range entries {
+		lowered, err := document.Parse(entry)
+		if err != nil {
+			return repo.HeldAccess{}, err
+		}
+		held.Lowered = append(held.Lowered, lowered)
+	}
+	if held.None() {
+		return repo.HeldAccess{}, settings.Corrupt
+	}
+	return held, nil
+}
+
+func heldText(held repo.HeldAccess) []byte {
+	lowered := make([]any, 0, len(held.Lowered))
+	for _, entry := range held.Lowered {
+		lowered = append(lowered, entry)
+	}
+	return append(document.Compact(document.New(document.Pair{Key: "version", Value: heldVersion},
+		document.Pair{Key: "unknown", Value: held.Unknown}, document.Pair{Key: "lowered", Value: lowered})), '\n')
+}
+
+// Write replaces the mark through a synced sibling. What does not fit, or would
+// not be read back, is written as unknown.
+func (m Mark) Write(held repo.HeldAccess) error {
+	raw := heldText(held)
+	if _, err := heldFrom(raw); err != nil || len(raw) > heldMaximum {
+		raw = heldText(repo.HeldAccess{Unknown: true})
+	}
+	if err := m.beside.prepare(); err != nil {
+		return err
+	}
+	temporary, err := m.beside.stage(heldName, raw)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(temporary, m.path()); err != nil {
+		return errors.Join(err, os.Remove(temporary))
+	}
+	return m.beside.sync()
+}
+
+// Remove is durable once it answers no error: a removal that was not synced is
+// synced by the next one.
+func (m Mark) Remove() error {
+	if err := os.Remove(m.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return m.beside.sync()
+}

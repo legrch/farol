@@ -44,7 +44,13 @@ const (
 	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
 	codeLeaseLost     = "WORKSPACE_MUTATION_PROMOTION_PENDING"
 	codeAlreadyServed = "COMPUTER_AUTHORITY_ALREADY_BOUND"
+	// What the owner took away is neither saved, or not known as saved, nor
+	// marked: this engine withholds it, and the next start of Farol may not.
+	codeNotSavedHeldHere    = "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART"
+	codeUnconfirmedHeldHere = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
 )
+
+var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
 
 // ruled are the refusals a rule may answer with. Another one means the rule
 // could not read the request: no rule ruled.
@@ -63,6 +69,7 @@ var (
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
 	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+	errNoMark     = errors.New("no mark of withheld access is kept")
 )
 
 // gate is a lock held by filling it.
@@ -92,6 +99,9 @@ type Outcome struct {
 // nothing excludes a guarded edit from an update.
 type Dependencies struct {
 	Documents repo.Documents
+	// Held is the mark of what the owner took away and is not known as saved. It
+	// may be absent: then only this service withholds that, and says so.
+	Held repo.HeldMark
 	// History is asked before a first document is saved over none.
 	History repo.DocumentHistory
 	// Stops is asked whether a pending original Stop refuses every serving call
@@ -149,14 +159,22 @@ type Service struct {
 	retry     time.Time
 	restoring chan struct{}
 	stopped   bool
+	// unmarked says that the mark could not be brought to what it is to say; it is
+	// tried again beside the window's asking, not before remark.
+	unmarked bool
+	remark   time.Time
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
-	// asked are the documents that writes since the last publication asked for
-	// to take something away: until the owner writes, what is published gives no
-	// more than any of them. A nil one stands for a change that is not known.
-	asked []*document.Object
+	// asked are the reductions that are not known as saved: what is published
+	// gives no more than any of them; see held.go.
+	asked []reduction
+	// announced is the owner's reduction under way. recalled says the mark was
+	// read, onDisk what it was last given to say, and recorded that it does.
+	announced          *document.Object
+	recalled, recorded bool
+	onDisk             repo.HeldAccess
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool
@@ -209,7 +227,7 @@ type SnapshotResult struct {
 	Error    string
 	Held     string
 	// Withheld says that the document grants what a refused write was to take
-	// away, so that it is not published until the owner writes.
+	// away, so that it is not published until that is settled.
 	Withheld bool
 	Sequence uint64
 	Served   peer.Served

@@ -43,6 +43,9 @@ type ChangeCommand struct {
 	// Finishing moves setup to finished, which the first time needs Proof.
 	Finishing bool
 	Proof     func(*document.Object) bool
+	// Keep is the owner's word that the saved settings are what he wants: it ends
+	// every hold, once it is saved. No other change does.
+	Keep bool
 }
 
 // ChangeResult is its answer.
@@ -52,10 +55,12 @@ type ChangeResult struct{ Outcome }
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	if s.lost() {
-		return &ChangeResult{s.missed(ctx, s.change(ctx, command))}, nil
+	lost := s.lost()
+	change := command.Rule
+	if change == nil {
+		change = command.Edit
 	}
-	return &ChangeResult{s.change(ctx, command)}, nil
+	return &ChangeResult{s.ended(ctx, lost, change, s.change(ctx, command))}, nil
 }
 
 func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
@@ -75,7 +80,8 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	if command.Require != nil && (current == nil || !command.Require(current)) {
 		return s.refused(codeInvalid)
 	}
-	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle}
+	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle,
+		keep: command.Keep && byOwner(ctx)}
 	changed := false
 	var written, replaced checks
 	if command.Settle {
@@ -122,7 +128,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 		if command.Admit != nil && !command.Admit() {
 			return s.refused(codeAuthority)
 		}
-		if command.SkipUnchanged && next == before && !s.confirms(ctx) {
+		if command.SkipUnchanged && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }
@@ -225,13 +231,28 @@ func (s *Service) Route(ctx context.Context, command RouteCommand) (*RouteResult
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
+	lost := s.lost()
+	outcome := s.route(ctx, command, revision)
+	return &RouteResult{s.ended(ctx, lost, Routed(command.Route), outcome)}, nil
+}
+
+// Routed puts the route itself into the document: when it was approved, and over
+// which revision, is no part of what it gives.
+func Routed(route *document.Object) settings.Change {
+	return func(held *document.Object) (*document.Object, error) {
+		return held.With("nativeHosts.taskRoute", route), nil
+	}
+}
+
+// route is Route for a caller that holds the turn and captured the revision.
+func (s *Service) route(ctx context.Context, command RouteCommand, revision uint64) Outcome {
 	if s.lost() {
-		return &RouteResult{s.missed(ctx, s.refused(codeUnavailable))}, nil
+		return s.refused(codeUnavailable)
 	}
 	// A revision captured from a document never read back names nothing.
 	recapture := command.Revision == nil && s.unread
 	if !s.readable() {
-		return &RouteResult{s.refused(codeReadFailed)}, nil
+		return s.refused(codeReadFailed)
 	}
 	current := s.current()
 	if recapture && current != nil {
@@ -239,12 +260,12 @@ func (s *Service) Route(ctx context.Context, command RouteCommand) (*RouteResult
 	}
 	switch {
 	case current == nil:
-		return &RouteResult{s.refused(codeUnavailable)}, nil
+		return s.refused(codeUnavailable)
 	case current.Count("revision") != revision || s.deps.Models == nil || s.lost() ||
 		!s.deps.Models.Ready(ctx, revision, current.Get("tasks")) || s.unmoved(current) != nil:
-		return &RouteResult{s.refused(codeInvalid)}, nil
+		return s.refused(codeInvalid)
 	}
-	return &RouteResult{s.commit(ctx, writing{change: settings.RecordRoute(command.Route, revision, command.Now)})}, nil
+	return s.commit(ctx, writing{change: settings.RecordRoute(command.Route, revision, command.Now)})
 }
 
 // ClearCommand acknowledges an undelivered edit of the historical journal.
@@ -258,7 +279,7 @@ func (s *Service) Clear(ctx context.Context, command ClearCommand) (*ClearResult
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.lost() {
-		return &ClearResult{s.missed(ctx, s.refused(codeUnavailable))}, nil
+		return &ClearResult{s.missed(ctx, settings.ClearEdit, s.refused(codeUnavailable))}, nil
 	}
 	if !s.readable() {
 		return &ClearResult{s.refused(codeReadFailed)}, nil

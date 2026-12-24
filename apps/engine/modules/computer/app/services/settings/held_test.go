@@ -1,0 +1,336 @@
+package settings
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+const otherID = "00000000-0000-4000-8000-000000000003"
+
+var (
+	removal = ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Remove(s, folderID) })}
+	rename  = ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Rename(s, "Desk") })}
+	keep    = ChangeCommand{Rule: func(d *document.Object) (*document.Object, error) { return d, nil }, SkipUnchanged: true, Keep: true}
+)
+
+// another adds a second folder, or removes it again.
+func another(there bool) ChangeCommand {
+	return ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		folders := slices.DeleteFunc(d.List("computer.workspaces"), func(member any) bool {
+			folder, _ := member.(*document.Object)
+			return folder.Text("workspaceId") == otherID
+		})
+		if there {
+			folder, _ := document.Decode([]byte(`{"workspaceId":"` + otherID + `","root":"/b","label":"B","access":"read","excludedPaths":[],"rootIdentity":{"device":"1","inode":"3"}}`))
+			folders = append(folders, folder)
+		}
+		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", folders), nil
+	}}
+}
+
+// relaunch is the next start of Farol over the same disk, with nothing said to
+// it by the desktop. It publishes what it may.
+func relaunch(t *testing.T, w *world) *Service {
+	t.Helper()
+	next := &world{t: t, file: w.file, served: true, mark: mark{held: w.mark.held}}
+	s, _ := started(t, next)
+	if _, err := s.Publish(t.Context(), PublishCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	*w = world{t: t, file: next.file, served: next.served, published: next.published, mark: next.mark}
+	s, _ = started(t, w)
+	answer(t)(s.Publish(t.Context(), PublishCommand{}))
+	w.asked, w.mark.asked = nil, nil
+	return s
+}
+
+// withheld checks what a state shows, what is served and whether a mark is there.
+func withheld(t *testing.T, s *Service, w *world, want bool) {
+	t.Helper()
+	shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+	if err != nil || shown.Withheld != want || w.served == want || w.mark.held.None() == want {
+		t.Fatal(shown.Withheld, w.served, w.mark.held, err)
+	}
+}
+
+// Whatever kept a removal from being saved, neither this engine nor the next two
+// starts serve the folder, though nobody tells them of it.
+func TestARemovalThatIsNotSavedOutlivesARelaunch(t *testing.T) {
+	for name, fail := range map[string]func(*Service, *world){
+		"a save that failed":              func(_ *Service, w *world) { w.save = errPort },
+		"a save that is not read back":    func(_ *Service, w *world) { w.submit, w.loads = errPort, 2 },
+		"a withdrawal that failed too":    func(_ *Service, w *world) { w.withdraw, w.save = errPort, errPort },
+		"a writer that is lost":           func(s *Service, _ *world) { s.lose() },
+		"a writer lost during the change": func(s *Service, w *world) { w.on = map[string]func(){"withdraw": s.lose} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := verified(t)
+			s, w := open(t, saved)
+			fail(s, w)
+			if got := owned(t, s, removal); got.Status == Done || got.Code != codeWriteFailed && got.Code != codeUnavailable || !got.Withheld {
+				t.Fatal(got.Status, got.Code, got.Withheld)
+			}
+			// The disk may hold either document after an unknown write: the old one.
+			w.file = saved
+			withheld(t, relaunch(t, w), w, true)
+			s = relaunch(t, w)
+			withheld(t, s, w, true)
+			if got := owned(t, s, removal); got.Status != Done {
+				t.Fatal(got.Code)
+			}
+			withheld(t, s, w, false)
+			withheld(t, relaunch(t, w), w, false)
+		})
+	}
+}
+
+// Only what settles the hold ends it, here and after a relaunch alike.
+func TestWhatEndsAHold(t *testing.T) {
+	record := func(d *document.Object) (*document.Object, error) { return opensComputer(d) }
+	for name, row := range map[string]struct {
+		do    func(*testing.T, *Service)
+		ended bool
+	}{
+		"the change again": {func(t *testing.T, s *Service) { outcome(t, owned(t, s, removal), Done, "") }, true},
+		"his word":         {func(t *testing.T, s *Service) { outcome(t, owned(t, s, keep), Done, "") }, true},
+		"a rename":         {func(t *testing.T, s *Service) { outcome(t, owned(t, s, rename), Done, "") }, false},
+		"another folder":   {func(t *testing.T, s *Service) { outcome(t, owned(t, s, another(true)), Done, "") }, false},
+		"write for it": {func(t *testing.T, s *Service) {
+			outcome(t, owned(t, s, ChangeCommand{Edit: access("write")}), Done, "")
+		}, false},
+		"a record of Farol":    {func(t *testing.T, s *Service) { outcome(t, change(t, s, ChangeCommand{Edit: record}), Done, "") }, false},
+		"his word in a record": {func(t *testing.T, s *Service) { change(t, s, keep) }, false},
+		"another folder and the change again": {func(t *testing.T, s *Service) {
+			outcome(t, owned(t, s, another(true)), Done, "")
+			outcome(t, owned(t, s, removal), Done, "")
+		}, true},
+		"another folder come and gone": {func(t *testing.T, s *Service) {
+			outcome(t, owned(t, s, another(true)), Done, "")
+			outcome(t, owned(t, s, another(false)), Done, "")
+		}, false},
+	} {
+		for when, relaunched := range map[string]bool{"in this engine": false, "after a relaunch": true} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.save = errPort
+				outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+				w.save = nil
+				if relaunched {
+					s = relaunch(t, w)
+				}
+				row.do(t, s)
+				withheld(t, s, w, !row.ended)
+				withheld(t, relaunch(t, w), w, !row.ended)
+			})
+		}
+	}
+}
+
+// A mark that says no more than that something is held ends by his word alone.
+func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
+	w := &world{t: t, file: verified(t), mark: mark{held: repo.HeldAccess{Unknown: true}}}
+	s := relaunch(t, w)
+	for _, command := range []ChangeCommand{removal, another(true), rename} {
+		outcome(t, owned(t, s, command), Done, "")
+		withheld(t, s, w, true)
+	}
+	outcome(t, owned(t, s, keep), Done, "")
+	withheld(t, s, w, false)
+}
+
+// A start over settings that hold the change already says nothing and removes the
+// mark; one over settings that cannot be read keeps it.
+func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
+	saved := verified(t)
+	s, w := open(t, saved)
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	held := w.mark.held
+	made, err := removal.Rule(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = &world{t: t, file: made, mark: mark{held: held}}
+	withheld(t, relaunch(t, w), w, false)
+	w = &world{t: t, file: saved, loads: 1, mark: mark{held: held}}
+	s = New(Dependencies{Documents: w, Held: &w.mark, History: w, Delivery: true, NewID: func() string { return computerID }})
+	if got, err := s.Initialize(t.Context(), InitializeCommand{}); err != nil || got.Status == Done || !got.Withheld || w.mark.held.None() {
+		t.Fatal(got, err)
+	}
+}
+
+// The mark is there before anything else happens for the change, and until it is
+// saved: a kill at any point leaves it, or the saved document.
+func TestTheMarkIsRaisedBeforeTheChangeAndRemovedAfterIt(t *testing.T) {
+	s, w := open(t, verified(t))
+	points := []string{}
+	w.on = map[string]func(){}
+	for _, point := range []string{"withdraw", "saved", "load"} {
+		w.on[point] = func() {
+			points = append(points, point)
+			if w.mark.held.None() {
+				t.Error("no mark at", point)
+			}
+		}
+	}
+	outcome(t, owned(t, s, removal), Done, "")
+	if !slices.Equal(points, []string{"withdraw", "saved", "load"}) || !slices.Equal(w.mark.asked, []string{"write", "remove"}) {
+		t.Fatal(points, w.mark.asked)
+	}
+	// A change that takes nothing, and a record of Farol, touch no mark.
+	w.mark.asked = nil
+	outcome(t, owned(t, s, another(true)), Done, "")
+	outcome(t, change(t, s, another(false)), Done, "")
+	w.save = errPort
+	outcome(t, change(t, s, another(true)), Refused, codeWriteFailed)
+	if len(w.mark.asked) != 0 {
+		t.Fatal(w.mark.asked)
+	}
+}
+
+// Announced, the mark is there before anything is stopped. The change that is
+// then not made leaves none, and one refused before stays in it.
+func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
+	s, w := open(t, verified(t))
+	mine := ByOwner(t.Context())
+	announce := func(command ChangeCommand) {
+		t.Helper()
+		answer(t)(s.Announce(mine, AnnounceCommand{Change: command.Rule}))
+	}
+	announce(rename)
+	answer(t)(s.Announce(t.Context(), AnnounceCommand{Change: removal.Rule}))
+	if len(w.mark.asked) != 0 {
+		t.Fatal("marked", w.mark.asked)
+	}
+	announce(removal)
+	if len(w.mark.held.Lowered) != 1 || w.order() != "" {
+		t.Fatal(w.mark.held)
+	}
+	// The same change writes the mark no second time.
+	outcome(t, owned(t, s, removal), Done, "")
+	if !slices.Equal(w.mark.asked, []string{"write", "remove"}) {
+		t.Fatal(w.mark.asked)
+	}
+	s, w = open(t, verified(t))
+	announce(removal)
+	answer(t)(s.Retract(mine, RetractCommand{}))
+	if !w.mark.held.None() {
+		t.Fatal("left by a change that was not made", w.mark.held)
+	}
+	// Over a lost writer nothing can be made, and the mark names the change.
+	s.lose()
+	announce(removal)
+	answer(t)(s.Retract(mine, RetractCommand{}))
+	if len(w.mark.held.Lowered) != 1 || w.mark.held.Unknown {
+		t.Fatal(w.mark.held)
+	}
+	withheld(t, relaunch(t, w), w, true)
+}
+
+// Without a mark the access is withdrawn and the save is tried all the same. A
+// saved change is a success; any other says that only this engine withholds.
+func TestAMarkThatCannotBeWrittenIsSaidUnlessTheChangeIsSaved(t *testing.T) {
+	for name, row := range map[string]struct {
+		fail   func(*Service, *world)
+		status Status
+		code   string
+	}{
+		"saved":     {func(*Service, *world) {}, Done, ""},
+		"not saved": {func(_ *Service, w *world) { w.save = errPort }, Refused, codeNotSavedHeldHere},
+		"unknown":   {func(_ *Service, w *world) { w.submit, w.loads = errPort, 2 }, Unknown, codeUnconfirmedHeldHere},
+		"lost":      {func(s *Service, _ *world) { s.lose() }, Refused, codeNotSavedHeldHere},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			w.served, w.mark.write, w.mark.remove = true, errPort, errPort
+			row.fail(s, w)
+			got := owned(t, s, removal)
+			outcome(t, got, row.status, row.code)
+			if got.Withheld != (row.status != Done) {
+				t.Fatal("withheld", got.Withheld)
+			}
+			// A change that takes nothing keeps its own answer.
+			w.save = errPort
+			if other := owned(t, s, rename); other.Status == Done || other.Code == codeNotSavedHeldHere && name != "lost" {
+				t.Fatal(other.Status, other.Code)
+			}
+		})
+	}
+}
+
+// What the disk did not take is written once it does, beside the window's asking
+// and not at once, whether it is the mark or its removal.
+func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {
+	asked := func(t *testing.T, s *Service) {
+		t.Helper()
+		answer(t)(s.StartRestore(t.Context(), StartRestoreCommand{}))
+		s.mu.lock()
+		over := s.restoring
+		s.mu.unlock()
+		if over != nil {
+			ends(t, "the restore", over)
+		}
+	}
+	s, w := open(t, verified(t))
+	w.save, w.mark.write = errPort, errPort
+	outcome(t, owned(t, s, removal), Refused, codeNotSavedHeldHere)
+	w.save, w.mark.write, w.mark.asked = nil, nil, nil
+	asked(t, s)
+	if len(w.mark.asked) != 0 {
+		t.Fatal("asked at once")
+	}
+	w.now = w.now.Add(roomRetry)
+	asked(t, s)
+	withheld(t, s, w, true)
+	withheld(t, relaunch(t, w), w, true)
+
+	s, w = open(t, verified(t))
+	w.mark.remove = errPort
+	outcome(t, owned(t, s, removal), Done, "")
+	if w.mark.held.None() || !w.served {
+		t.Fatal(w.mark.held, w.served)
+	}
+	w.mark.remove = nil
+	w.now = w.now.Add(roomRetry)
+	asked(t, s)
+	withheld(t, s, w, false)
+}
+
+// Each reduction is held by itself, and one that is made again ends alone.
+func TestTwoReductionsAreHeldEachByItself(t *testing.T) {
+	d, err := another(true).Edit(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, d)
+	readOnly := ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetCommands(s, authority.NoCommands) })}
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	outcome(t, owned(t, s, readOnly), Refused, codeWriteFailed)
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	if len(w.mark.held.Lowered) != 2 {
+		t.Fatal(len(w.mark.held.Lowered))
+	}
+	w.save = nil
+	s = relaunch(t, w)
+	outcome(t, owned(t, s, removal), Done, "")
+	withheld(t, s, w, true)
+	outcome(t, owned(t, s, readOnly), Done, "")
+	withheld(t, s, w, false)
+}
+
+// A writer without a mark withholds by itself and says so.
+func TestAWriterWithoutAMarkSaysSo(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.deps.Held = nil
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeNotSavedHeldHere)
+	if w.served {
+		t.Fatal("served")
+	}
+}

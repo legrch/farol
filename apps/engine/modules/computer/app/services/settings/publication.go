@@ -25,6 +25,8 @@ type writing struct {
 	settling bool
 	// adopt reports a write as applied when only its first readback failed.
 	adopt bool
+	// keep is the owner's word that what is saved is what he wants.
+	keep bool
 }
 
 // sourceChanged is a durable document that is no longer the one a credential
@@ -80,7 +82,7 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 // serving records that a publication is about to be asked: none is owed, and
 // the withdrawal before it is used up.
 func (s *Service) serving() {
-	s.withdrawn, s.asked, s.inherited = false, nil, false
+	s.withdrawn, s.inherited = false, false
 	s.mu.lock()
 	s.owed, s.heldBack = false, false
 	s.mu.unlock()
@@ -115,9 +117,8 @@ func (s *Service) unwritten(err error) bool {
 }
 
 // unserved records that a Stop kept a publication from being made: the approval
-// is still owed, and what was held back still is. The caller holds the turn.
-func (s *Service) unserved(asked []*document.Object) {
-	s.asked = asked
+// is still owed. The caller holds the turn.
+func (s *Service) unserved() {
 	s.mu.lock()
 	s.owed = true
 	s.mu.unlock()
@@ -181,15 +182,14 @@ func (s *Service) serve(ctx context.Context) Outcome {
 	}
 	publisher, err := s.withdraw(ctx)
 	if refusedByStop(err) {
-		s.unserved(s.asked)
+		s.unserved()
 		return s.refused(codeAuthority)
 	}
 	if err == nil {
-		asked := s.asked
 		s.serving()
 		err = publisher.Publish(ctx, s.floored(current))
 		if s.unwritten(err) {
-			s.unserved(asked)
+			s.unserved()
 			return s.refused(codeAuthority)
 		}
 	}
@@ -228,10 +228,10 @@ func takes(before, candidate *document.Object) bool {
 }
 
 // takesAway reports a candidate that takes something away, whatever else it
-// gives: of the approval, or the chosen Codex.
+// gives: of the approval, of the commands the owner chose, or the chosen Codex.
 func takesAway(before, candidate *document.Object) bool {
 	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
-	return forgets || !settings.Covers(candidate, before)
+	return forgets || settings.FewerCommands(before, candidate) || !settings.Covers(candidate, before)
 }
 
 // sameChoice reports that after chooses no other Codex than before: each member
@@ -249,8 +249,21 @@ func sameChoice(before, after *document.Object) bool {
 // commit is the one order of a write: the change, every invalidation, the
 // refusal that protects an unknown connector outcome, the withdrawal of a
 // moved approval, the replacement, its readback and the publication.
+//
+// What the owner takes away is marked on disk before all of that. The mark goes
+// once the change is known as saved, and a change that is neither saved nor
+// marked is answered as one that only this engine withholds.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
-	return s.judged(s.store(ctx, w))
+	outcome := s.store(ctx, w)
+	var asked *document.Object
+	if byOwner(ctx) {
+		asked, s.announced = s.announced, nil
+	}
+	s.settleMark()
+	if outcome.Status != Done && s.unkept(asked) {
+		outcome.Code = heldHere[outcome.Status]
+	}
+	return s.judged(outcome)
 }
 
 func (s *Service) store(ctx context.Context, w writing) Outcome {
@@ -270,11 +283,17 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	case err != nil:
 		return s.refused(codeInvalid)
 	}
+	if byOwner(ctx) {
+		s.announced = his(before, candidate)
+	}
+	// What was held before stays held over either document.
+	marked := s.over(before, candidate, false)
+	s.record(marked)
 	var publisher peer.DocumentPublisher
 	// written: the change is saved and published, or said as held.
 	written := false
 	defer func() {
-		s.owe(publisher, before, candidate)
+		s.owe(ctx, publisher, before, candidate)
 		if !written && s.lost() {
 			s.refrain(ctx, before, candidate)
 		}
@@ -282,37 +301,33 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
-	// unpublished: the file is saved while a Stop restricts, or over a
-	// withdrawal that failed.
-	var unpublished bool
 	// held: that withdrawal failed, and is what the answer says.
 	var held string
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
 		}
-		// The owner's write ends what was held before it, also where a Stop
-		// keeps it unpublished: what is owed then is this document alone.
-		if unpublished && byOwner(ctx) {
-			s.asked = []*document.Object{saved}
+		// The saved document ends what it no longer grants, and the owner's word
+		// for it ends everything, also where a Stop keeps it unpublished.
+		ended := s.asked
+		if w.keep {
+			s.asked = nil
+		} else {
+			s.asked = s.over(before, saved, byOwner(ctx))
+			s.drop(saved)
 		}
-		// What is held back stays withdrawn over the saved document, and owed,
-		// until the owner writes.
-		if publisher == nil || !byOwner(ctx) && !s.covered(saved) {
+		// Any other change leaves the rest withdrawn over the saved document, and
+		// owed.
+		if publisher == nil || !s.covered(saved) {
 			return nil
 		}
-		asked := s.asked
 		s.serving()
 		err := publisher.Publish(ctx, saved)
-		switch {
-		case err == nil:
-		case s.unwritten(err):
-			// The owner's write ends what was held back, served or not.
-			if !byOwner(ctx) {
-				s.asked = asked
-			}
-		case s.deps.Delivery:
+		if err != nil && !s.unwritten(err) && s.deps.Delivery {
 			s.distrust(err)
+			if w.keep {
+				s.asked = ended
+			}
 		}
 		return err
 	}
@@ -341,7 +356,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			} else {
 				s.withdrawn = true
 			}
-			publisher, unpublished = nil, true
+			publisher = nil
 		}
 		if (changed || s.confirms(ctx)) && s.authority != nil {
 			// A withdrawal that failed is not asked again.
@@ -356,17 +371,17 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 				// Nothing is served while the Stop restricts, and what this
 				// write was to take away stays held after it. Access that is
 				// only taken away is saved all the same, unpublished.
-				s.keep(before, candidate)
+				s.keep(ctx, before, candidate)
 				if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(before, candidate) {
 					return err
 				}
-				publisher, unpublished = nil, true
+				publisher = nil
 			case takes(before, candidate):
 				// What only takes away is saved whatever the withdrawal came
 				// to, unpublished, and nothing is published before the owner
 				// writes again.
 				s.doubt(err)
-				s.keep(before, candidate)
+				s.keep(ctx, before, candidate)
 				unrecorded()
 			case !calling && !changed:
 				// Nothing is moved that a publication holds, as when the same
@@ -403,6 +418,10 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			},
 		})
 		attempted = attempted || sent
+		if sent {
+			// Either document may be the saved one, and both are held to the same.
+			s.asked = marked
+		}
 		if err != nil {
 			return err
 		}

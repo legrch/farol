@@ -30,11 +30,16 @@ type route struct {
 	held      service.HoldCommand
 	refuses   bool
 	released  []service.Released
+	// announces has a change announced and taken back before it is made.
+	announces bool
 }
 
 func (r *route) Facts() capability.ResumeFacts { return r.facts }
 
 func (r *route) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	if r.announces && command.Announce != nil {
+		command.Announce(ctx)()
+	}
 	recorded, err := command.Apply(ctx)
 	return &service.ChangeResult{Outcome: service.Outcome{Status: recorded.Status, Code: recorded.Code}, ConnectorStopped: true, SettingsStopped: true}, err
 }
@@ -118,6 +123,28 @@ func TestAChangeCarriesWhatItsOwnerSaid(t *testing.T) {
 		`{"command":"{\"kind\":\"computer.verify-workspace\",\"workspaceId\":\"w\"}","verify":{"workspaceId":"w","expectedRevision":"7"}}`)
 	if checked.WritableByOthers == nil || !*checked.WritableByOthers || *r.verified.ExpectedRevision != 7 || !r.verified.Facts.Connecting {
 		t.Fatalf("%+v %+v", checked, r.verified)
+	}
+}
+
+// A change of the settings is announced by the one who knows it, and no other.
+func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
+	r := &route{announces: true}
+	calls := r.calls()
+	announced := []string{}
+	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func() {
+		return func(context.Context) func() {
+			announced = append(announced, body.Kind)
+			return func() { announced = append(announced, "retracted") }
+		}
+	}
+	for _, body := range []string{
+		`{"command":"{\"kind\":\"computer.rename\"}","change":{"kind":"rename","now":"n","input":"{\"name\":\"a\"}"}}`,
+		`{"command":"{\"kind\":\"computer.add-workspace\",\"access\":\"read\"}","add":{"selectionId":"s","access":"read"}}`,
+	} {
+		ask[wire.ComputerAuthorityChanged](t, calls, "computer.authority.change", body)
+	}
+	if strings.Join(announced, " ") != "rename retracted" {
+		t.Fatal(announced)
 	}
 }
 

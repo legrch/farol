@@ -68,12 +68,14 @@ func (s *Service) initialize(ctx context.Context, command InitializeCommand) Out
 	if s.lost() {
 		return s.refused(codeReadFailed)
 	}
+	s.recall()
 	loaded, submitted, err := s.load(ctx)
 	if err != nil {
 		s.mu.lock()
 		s.held, s.fault = nil, fault(err)
 		s.mark()
 		s.mu.unlock()
+		s.judge()
 		if submitted {
 			return s.unknown(fault(err))
 		}
@@ -82,6 +84,7 @@ func (s *Service) initialize(ctx context.Context, command InitializeCommand) Out
 	if !s.adopt(s.floored(loaded)) {
 		return s.refused(codeReadFailed)
 	}
+	s.compare()
 	// Older builds used one flag for an external Send and a credential write;
 	// only the exact pending-app record can be separated.
 	if settings.Separable(s.current()) {

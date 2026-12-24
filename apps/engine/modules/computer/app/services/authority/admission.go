@@ -17,6 +17,10 @@ type ChangeCommand struct {
 	// Apply makes the change once it is admitted and answers what became of it.
 	// It runs under the reservation of a command that holds it.
 	Apply func(context.Context) (capability.Recorded, error)
+	// Announce tells the owner of what the change writes that it is about to be
+	// made, once the command is admitted and before anything is stopped for it.
+	// Where the change is then not made, retract is called. It may be absent.
+	Announce func(context.Context) (retract func())
 }
 
 // ChangeResult is its answer. Applied says Apply ran, and the outcome is its
@@ -84,6 +88,17 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// An answer that says nothing says nothing about the file.
 		return s.unknown(ctx, codeWrite)
 	}
+	announce := func() func() {
+		if command.Announce == nil {
+			return func() {}
+		}
+		retract := command.Announce(ctx)
+		return func() {
+			if !result.Applied {
+				retract()
+			}
+		}
+	}
 	// The connector key change is one of these: its owner asks Reserve itself.
 	if !rule.Changes() {
 		return apply()
@@ -122,6 +137,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		case admission.Unconfirmed:
 			return s.stopUnproven(ctx)
 		case admission.Drain:
+			defer announce()()
 			return s.drained(ctx, command.Command, result, apply)
 		}
 	}
@@ -163,13 +179,15 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// original stop that would have to be finished, and the change is made
 		// whether or not the stop is confirmed.
 		unstopped = failed != nil || unconfirmed || unread != nil || restricted || s.unsettled(ctx)
+		runs := s.deps.Connector.Running()
+		if runs && s.unsaved(ctx, command.Command) {
+			return s.refused(ctx, codeTransition)
+		}
+		defer announce()()
 		// running says a connector ran that nothing confirmed stopped.
 		var running bool
 		switch {
-		case s.deps.Connector.Running():
-			if s.unsaved(ctx, command.Command) {
-				return s.refused(ctx, codeTransition)
-			}
+		case runs:
 			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
 			result.ConnectorStopped = err == nil
 			unstopped = err != nil || s.deps.Connector.Unresolved()
@@ -192,6 +210,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		}
 		return outcome
 	}
+	defer announce()()
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)

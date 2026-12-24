@@ -69,7 +69,7 @@ var edits = map[string]func(input *document.Object, now string) (service.ChangeC
 	// The owner's word that the saved settings are what he wants.
 	"keep": func(*document.Object, string) (service.ChangeCommand, error) {
 		same := func(held *document.Object) (*document.Object, error) { return held, nil }
-		return service.ChangeCommand{Rule: same, SkipUnchanged: true}, nil
+		return service.ChangeCommand{Rule: same, SkipUnchanged: true, Keep: true}, nil
 	},
 	"general": func(in *document.Object, _ string) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.General(in)}, nil
@@ -194,12 +194,8 @@ func (d *decided) Change(_ context.Context, command service.ChangeCommand) (*ser
 	return &service.ChangeResult{}, nil
 }
 
-// Route puts the route itself into the document: when it was approved, and over
-// which revision, is no part of what it gives.
 func (d *decided) Route(_ context.Context, command service.RouteCommand) (*service.RouteResult, error) {
-	d.change = func(held *document.Object) (*document.Object, error) {
-		return held.With("nativeHosts.taskRoute", command.Route), nil
-	}
+	d.change = service.Routed(command.Route)
 	return &service.RouteResult{}, nil
 }
 

@@ -1,0 +1,70 @@
+package settings
+
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
+
+// edited is d with its one folder changed.
+func edited(d *document.Object, path string, value any) *document.Object {
+	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+	return d.With("computer.workspaces", []any{folder.With(path, value)})
+}
+
+// What was to be taken away stays taken over another document, and nothing else
+// of the document it was asked for does.
+func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
+	d := rich(t)
+	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+	other := folder.With("workspaceId", "00000000-0000-4000-8000-0000000000bb").With("root", "/other")
+	forgotten, err := ClearHost(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unrouted, err := ClearRoute(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unforgotten := d.With("nativeHosts.codex.executablePath", "/opt/another")
+	for name, row := range map[string]struct {
+		lowered, next, want *document.Object
+	}{
+		"a folder removed, another added": {d.With("computer.workspaces", []any{}),
+			d.With("computer.workspaces", []any{folder, other}), d.With("computer.workspaces", []any{other})},
+		"read only":             {edited(d, "access", "read"), d.With("computer.name", "Desk"), edited(d, "access", "read").With("computer.name", "Desk")},
+		"no Git history":        {edited(d, "gitHistoryApproved", false), d, edited(d, "gitHistoryApproved", false)},
+		"a path beside another": {edited(d, "excludedPaths", []any{docRoot + "/a"}), edited(d, "excludedPaths", []any{docRoot + "/b"}), edited(d, "excludedPaths", []any{docRoot + "/b", docRoot + "/a"})},
+		"commands":              {d.With("computer.commands", "none"), d, d.With("computer.commands", "none")},
+		"fewer commands since":  {d.With("computer.commands", "verification"), d.With("computer.commands", "none"), d.With("computer.commands", "none")},
+		"the file policy":       {d.With("computer.filePolicy", ""), d, d.With("computer.filePolicy", "")},
+		"Codex":                 {forgotten, d, forgotten},
+		"another Codex since":   {forgotten, unforgotten, unforgotten.With("nativeHosts.taskRoute", nil)},
+		"the Task route":        {unrouted, d, d.With("nativeHosts.taskRoute", nil)},
+		"nothing":               {d.With("computer.name", "Desk"), d, d},
+	} {
+		got := Lowered(d, row.lowered, row.next)
+		// What a check proved of the approval is judged by unbound alone.
+		if want := unbound(row.want); !document.Same(got, want) {
+			t.Errorf("%s\n%s\n%s", name, document.Compact(got), document.Compact(want))
+		}
+		if again := Lowered(row.next, got, got); !document.Same(again, got) {
+			t.Error(name, "is not the same over itself")
+		}
+	}
+}
+
+func TestFewerCommandsReadsTheChoice(t *testing.T) {
+	d := rich(t)
+	for name, row := range map[string]struct {
+		before, after string
+		fewer         bool
+	}{
+		"none for all": {"workspace", "none", true}, "some for all": {"workspace", "verification", true},
+		"the same": {"none", "none", false}, "more": {"none", "verification", false},
+	} {
+		if FewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
+			t.Error(name)
+		}
+	}
+}

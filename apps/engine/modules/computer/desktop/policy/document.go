@@ -23,6 +23,8 @@ type Owner interface {
 	Writes
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Withhold(context.Context, service.WithholdCommand) (*service.WithholdResult, error)
+	Announce(context.Context, service.AnnounceCommand) (*service.AnnounceResult, error)
+	Retract(context.Context, service.RetractCommand) (*service.RetractResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
 	Settled(context.Context, service.SettledQuery) (*service.SettledResult, error)
@@ -176,6 +178,21 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		return capability.Recorded{Status: recorded[outcome.Status], Code: outcome.Code, Document: outcome.Document,
 			SourceChanged: outcome.SourceChanged}, nil
 	}, nil
+}
+
+// Announced tells the owner of the settings of a change that Applied reads, for
+// the owner of the authority: before anything is stopped for it, and where it is
+// then not made. An input that is no change announces nothing.
+func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Context) (retract func()) {
+	return func(ctx context.Context) func() {
+		change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+		if err != nil {
+			return func() {}
+		}
+		// Neither answers an error: what cannot be marked is said by the change.
+		_, _ = d.Owner.Announce(ctx, service.AnnounceCommand{Change: change})
+		return func() { _, _ = d.Owner.Retract(ctx, service.RetractCommand{}) }
+	}
 }
 
 func (d Document) change(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {

@@ -1,0 +1,74 @@
+package settings
+
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
+
+// commandChoices are the choices of the commands from the least to the most.
+var commandChoices = []string{"none", "verification", "workspace"}
+
+// FewerCommands reports that the owner's choice of the commands in after is less
+// than the one in before, whatever the folder checks make of either.
+func FewerCommands(before, after *document.Object) bool {
+	return slices.Index(commandChoices, after.Text("computer.commands")) < slices.Index(commandChoices, before.Text("computer.commands"))
+}
+
+// Lowered is next without what lowered takes away from before: a folder, the
+// writing in one, its Git history, a path of one, the commands, the file policy,
+// the chosen Codex and the Task route. What next has that before had not stays.
+// So a reduction that is not saved is still told apart after another change was.
+func Lowered(before, lowered, next *document.Object) *document.Object {
+	folders := []any{}
+	for _, member := range next.List("computer.workspaces") {
+		folder, _ := member.(*document.Object)
+		had, _ := folderAt(before.List("computer.workspaces"), folder.Text("workspaceId"))
+		left, _ := folderAt(lowered.List("computer.workspaces"), folder.Text("workspaceId"))
+		switch {
+		case had != nil && left == nil:
+			continue
+		case had != nil:
+			folder = lessened(had, left, folder)
+		}
+		folders = append(folders, folder)
+	}
+	out := next.With("computer.workspaces", folders)
+	if FewerCommands(before, lowered) && FewerCommands(next, lowered) {
+		out = out.With("computer.commands", lowered.Text("computer.commands"))
+	}
+	if policy, held := lowered.At("computer").Member("filePolicy"); lowered.Text("computer.filePolicy") != before.Text("computer.filePolicy") {
+		if held {
+			out = out.With("computer.filePolicy", policy)
+		} else {
+			out = out.Without("computer.filePolicy")
+		}
+	}
+	had, now := before.At("nativeHosts.codex"), out.At("nativeHosts.codex")
+	if had != nil && now != nil && lowered.At("nativeHosts.codex") == nil &&
+		had.Text("executablePath") == now.Text("executablePath") && had.Text("executableSha256") == now.Text("executableSha256") {
+		out, _ = ClearHost(out)
+	}
+	route := before.Get("nativeHosts.taskRoute")
+	if route != nil && !document.Same(lowered.Get("nativeHosts.taskRoute"), route) && document.Same(out.Get("nativeHosts.taskRoute"), route) {
+		out = out.With("nativeHosts.taskRoute", nil)
+	}
+	return unbound(out)
+}
+
+// lessened is the folder without what left no longer gives of what had gave.
+func lessened(had, left, folder *document.Object) *document.Object {
+	if had.Text("access") == "write" && left.Text("access") == "read" {
+		folder = folder.With("access", "read")
+	}
+	if had.Flag("gitHistoryApproved") && !left.Flag("gitHistoryApproved") && folder.Flag("gitHistoryApproved") {
+		folder = folder.With("gitHistoryApproved", false)
+	}
+	before, excluded := had.List("excludedPaths"), folder.List("excludedPaths")
+	for _, path := range left.List("excludedPaths") {
+		if !slices.Contains(before, path) && !slices.Contains(excluded, path) {
+			excluded = append(excluded, path)
+		}
+	}
+	return folder.With("excludedPaths", excluded)
+}
