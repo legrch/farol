@@ -110,7 +110,7 @@ const unchanged =
   "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.";
 const unstarted =
   "This call started nothing; if this operationId was sent before, that command may have run: read it with computer_shell_read by its handle.";
-const another = "A corrected call needs a new operationId.";
+const another = "A new attempt needs a new operationId.";
 
 it.each([false, true])(
   "says of a refused start with write=%s only what this call did",
@@ -156,19 +156,22 @@ it.each(["write", "edit", "remove"])(
   },
 );
 
+const stopped =
+  "Farol is stopping and takes no more calls until the owner connects this Mac again in Setup → Connect this Mac.";
+
 it.each([...changes, "computer_shell_start"])(
   "says that Farol is stopping where a Stop refused %s",
   (tool) => {
     const text = said(tool, "COMPUTER_MCP_STOPPING", { write: true });
     expect(text).toBe(
-      `Farol is stopping. ${tool === "computer_shell_start" ? unstarted : unchanged}`,
+      `${stopped} ${tool === "computer_shell_start" ? unstarted : unchanged}`,
     );
   },
 );
 
 it("says only that Farol is stopping where a Stop refused a read", () => {
   expect(said("computer_workspace_search", "COMPUTER_MCP_STOPPING")).toBe(
-    "Farol is stopping.",
+    stopped,
   );
 });
 
@@ -177,7 +180,7 @@ it.each(["AUTHORITY_PATH_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED"])(
   "gives the Read only advice for a write=true start refused with %s",
   (code) => {
     expect(said("computer_shell_start", code, { write: true })).toContain(
-      "If the workspace is Read only, use write=false, or ask the owner to allow writing.",
+      "If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces.",
     );
     expect(said("computer_shell_start", code)).not.toContain("Read only");
   },
@@ -197,10 +200,12 @@ it.each([
 it("says that a change read back as refused was not made", () => {
   const code = "WORKSPACE_EDIT_NO_MATCH";
   expect(said("computer_mutation_read", code, { data: {} })).toMatch(
-    /^That change was not made\. An oldText .* A corrected call needs a new operationId\.$/,
+    /^That change was not made\. An oldText .* A new attempt needs a new operationId\.$/,
   );
   // Without a record the refusal is of the read itself.
-  expect(said("computer_mutation_read", code)).toBeUndefined();
+  expect(said("computer_mutation_read", code)).toMatch(
+    /^This says nothing about whether that change was made\./,
+  );
 });
 
 it.each([{ observed: false }, { result: { observed: false } }])(
@@ -217,6 +222,46 @@ it.each([{ observed: false }, { result: { observed: false } }])(
 it("adds nothing to a task's state seen now", () => {
   const answer = { status: "ok", data: { observed: true } };
   expect(explainAnswer("coding_task_status", answer)).not.toHaveProperty(
+    "message",
+  );
+});
+
+it.each([
+  ["computer_shell_start", {}, "computer_shell_read by this operationId"],
+  [
+    "computer_shell_cancel",
+    { status: "requested" },
+    "does not show that the command ended",
+  ],
+  [
+    "computer_shell_cancel",
+    { status: "already_terminal" },
+    "had already ended, so nothing was cancelled",
+  ],
+  ["computer_workspace_bootstrap", { complete: false }, "not all instructions"],
+  ["coding_task_list", { rows: [], next: "n" }, "pass next as cursor"],
+  ["coding_task_stop", { ended: false }, "requested, not confirmed"],
+  ["coding_task_status", { resultUnavailable: {} }, "result text was not read"],
+  [
+    "coding_task_operation_read",
+    { receipt: { state: "outcome_unknown" } },
+    "do not send it again",
+  ],
+])("says where an ok answer of %s stops short", (tool, data, note) => {
+  const answer: { status: string; data: object; message?: string } = {
+    status: "ok",
+    data,
+  };
+  expect(explainAnswer(tool, answer).message).toContain(note);
+});
+
+it.each([
+  ["computer_workspace_bootstrap", { complete: true }],
+  ["coding_task_list", { rows: [] }],
+  ["coding_task_stop", { ended: true }],
+  ["coding_task_status", { observed: true }],
+])("adds nothing to a whole answer of %s", (tool, data) => {
+  expect(explainAnswer(tool, { status: "ok", data })).not.toHaveProperty(
     "message",
   );
 });
