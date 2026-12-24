@@ -1242,7 +1242,6 @@ describe("independent lost-start message schema witness", () => {
   it.each([
     ["neither field", [noClientMessageId, noClientId]],
     ["a turn start that takes no client message ID", [noClientMessageId]],
-    ["a steer that takes no client message ID", [noSteerMessageId]],
     ["a user message that gives none back", [noClientId]],
     ["an item list that takes no order", [noItemOrder]],
   ])(
@@ -1261,6 +1260,19 @@ describe("independent lost-start message schema witness", () => {
       ).rejects.toThrow("CODEX_HOST_MESSAGE_UNAVAILABLE");
     },
   );
+
+  // The handoff itself asks a steer for the field, so no proof stands without it.
+  it("serves no handoff and no message proof where a steer takes no client message ID", async () => {
+    const root = await messageSchemaRoot();
+    await noSteerMessageId(root);
+    for (const inspect of [
+      inspectCodexHandoffHostContract,
+      inspectCodexMessageHostContract,
+    ])
+      await expect(inspect(root, "codex-cli 0.200.0")).rejects.toThrow(
+        "CODEX_HOST_HANDOFF_UNAVAILABLE",
+      );
+  });
 });
 
 const interruptParams = () => ({
