@@ -137,10 +137,9 @@ running helper. If either bound runs out the app does not start and says so in a
 native notice (`UPDATE_RELAUNCH_TIMEOUT`).
 
 While this lasts, up to the helper's 600 seconds and then 180 for measuring and
-the recheck under the startup lease, the reopened app has no window. A click on
-its Dock icon raises `activate`, and that process then shows the "Farol is
-starting" splash. Opening the app again from Finder is expected to arrive the
-same way, but that has not been observed on a Mac. A second copy of the same
+the recheck under the startup lease, the reopened app has no main window. The
+"Farol is starting" splash is its first window: it opens before the startup lease
+is asked for and stays until the main window is shown. A second copy of the same
 build is told after 5 seconds that Farol is still starting, and exits without a
 notice; the window opens in the running one when it can. A copy that hears
 nothing for 10 seconds asks for the instance lock again and looks at the startup
@@ -156,7 +155,9 @@ Either second-copy notice is modal and keeps its process alive until it is
 dismissed. It does not stand in the way of an update: every launch a helper or
 the installer makes passes `-n`, so it starts a new process, and the copy showing
 the notice holds no instance lock. A startup refused beside an update is the
-first instance and holds that lock, which is why it shows nothing.
+first instance and holds that lock, which is why it shows no notice. It does show
+the splash, from its launch until it is refused, because whether it is refused is
+known only once the lease has been asked for.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
