@@ -42,7 +42,8 @@ func (m *memory) SaveConditional(_, next *document.Object, fence repo.DocumentFe
 	return repo.DocumentWrite{Publication: repo.DocumentCommitted, Document: next}
 }
 
-func (m *memory) Fence() {}
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
 
 // ready is the saved document of a running connector, as the recorded rows
 // hold it.

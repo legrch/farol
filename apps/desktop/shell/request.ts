@@ -1,9 +1,8 @@
-// The two owner requests the application menu and the menu bar raise: open the
-// updates view, and open settings. Each one reads its owners when it runs, not
-// when it is built, and each is a no-op once admission has closed. The updates
-// request opens the window first, contained so a failed open is recovered and
-// never becomes an unhandled rejection; settings acts only on a window that
-// already exists.
+// The owner requests the application menu and the menu bar raise: open the
+// updates view, open settings, and the menu's commands on the window. Each one reads its owners when it runs, not
+// when it is built, and each is a no-op once admission has closed. Each opens
+// the window first, contained so a failed open is recovered and never becomes
+// an unhandled rejection.
 
 export type ShellRequestPorts = Readonly<{
   closed: () => boolean;
@@ -22,12 +21,21 @@ export type ShellRequestPorts = Readonly<{
 }>;
 
 export function createShellRequests(ports: ShellRequestPorts) {
-  function requestUpdates(): void {
+  // The menus outlive the window, so a command for it opens it first.
+  function inWindow(
+    run: (window: NonNullable<ReturnType<ShellRequestPorts["window"]>>) => void,
+  ): void {
     if (ports.closed()) return;
     void ports.contain(async () => {
       await ports.ensureWindow();
       const window = ports.window();
       if (ports.closed() || !window || window.isDestroyed()) return;
+      run(window);
+    });
+  }
+
+  function requestUpdates(): void {
+    inWindow((window) => {
       ports.publishShellAction("open-updates", "update-command");
       window.webContents.focus();
       void ports.requestUpdateCheck();
@@ -35,12 +43,11 @@ export function createShellRequests(ports: ShellRequestPorts) {
   }
 
   function requestSettings(): void {
-    if (ports.closed()) return;
-    const window = ports.window();
-    if (!window) return;
-    ports.publishShellAction("open-settings", "settings-command");
-    window.webContents.focus();
+    inWindow((window) => {
+      ports.publishShellAction("open-settings", "settings-command");
+      window.webContents.focus();
+    });
   }
 
-  return { requestUpdates, requestSettings };
+  return { inWindow, requestUpdates, requestSettings };
 }

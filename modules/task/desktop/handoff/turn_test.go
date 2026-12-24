@@ -109,6 +109,10 @@ func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Refe
 	c.until["observe"], _ = ctx.Deadline()
 	return c.turns[at.TurnID], nil
 }
+func (c *providerStub) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	seen, err := c.Observe(ctx, binding, at)
+	return seen.Lifecycle, err
+}
 func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -118,6 +122,9 @@ func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Refer
 	return clientport.TurnEvidence{Reference: at, Lifecycle: task.Completed,
 		ReportedCommands: []clientport.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
 		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []clientport.EvidenceGap{clientport.GapHistory}}, nil
+}
+func (c *providerStub) Steered(context.Context, task.Binding, task.Reference, string) (bool, error) {
+	return false, task.ErrUnsupported
 }
 func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()

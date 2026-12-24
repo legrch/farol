@@ -1,13 +1,13 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { build } from "esbuild";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { connectorLaunchBasename } from "../../../apps/desktop/bridge/connector-launch.ts";
 import {
+  bundleComputerMcp,
+  computerMcp,
+  connectorRoot,
+  type ComputerMcp,
+} from "../../fixtures/computer-mcp-process.ts";
+import {
+  handoffRevision,
   startHandoffEngine,
   type HandoffEngine,
 } from "../../fixtures/handoff-engine.ts";
@@ -15,123 +15,27 @@ import {
 // A whole journey as ChatGPT makes it: an MCP client over stdio, the bundled
 // Computer MCP process of the package, its real socket client and framing, and a
 // scripted engine. No Go engine, Codex, tunnel or app.
-
-// Linux has no /private/tmp: its shared temporary directory stands in for the
-// connector's parent, in this bundle only. The application keeps "/private/tmp".
-const parent = process.platform === "linux" ? "/tmp" : "/private/tmp";
-let bundle = "";
-let built = "";
-
+let built: Awaited<ReturnType<typeof bundleComputerMcp>>;
 beforeAll(async () => {
-  built = fs.mkdtempSync(path.join(os.tmpdir(), "farol-handoff-journey-"));
-  bundle = path.join(built, "computer-mcp.cjs");
-  await build({
-    entryPoints: [path.resolve("apps/desktop/mcp/main.ts")],
-    outfile: bundle,
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    target: "node24",
-    logLevel: "silent",
-    plugins: [
-      {
-        name: "connector-parent",
-        setup(setup) {
-          setup.onLoad({ filter: /[\\/]bridge[\\/]parent\.ts$/ }, () => ({
-            contents: `export const connectorParent = ${JSON.stringify(parent)};`,
-            loader: "ts",
-          }));
-        },
-      },
-    ],
-  });
+  built = await bundleComputerMcp();
 }, 60_000);
-afterAll(() => fs.rmSync(built, { recursive: true, force: true }));
+afterAll(() => built.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   while (cleanup.length) await cleanup.pop()!();
 });
 
-// One connector root as the Go backend makes it, with the engine on its socket.
-async function connector(cutAfterCreate = false) {
-  const root = fs.mkdtempSync(path.join(parent, "farol-mcp-journey-"));
-  cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
-  const socketPath = path.join(root, "computer.sock");
-  const binding = {
-    buildId: "build",
-    profileId: "profile",
-    backendGeneration: "backend",
-    runtimeId: "runtime",
-    connectorGeneration: "1",
-  };
-  const token = randomBytes(32).toString("hex");
-  const engine = await startHandoffEngine(socketPath, binding, token, {
-    cutAfterCreate,
-  });
-  cleanup.push(() => engine.close());
-  const launch = path.join(root, connectorLaunchBasename);
-  fs.writeFileSync(
-    launch,
-    JSON.stringify({
-      schema: "farol-go-connector/1",
-      lifecycleRoot: path.join(root, "lifecycle"),
-      challengeSha256: "c".repeat(64),
-      opened: {
-        endpoint: { binding, socketPath, token },
-        execution: {
-          ownerId: "owner",
-          sessionId: "session",
-          taskId: "task",
-          taskEpoch: "1",
-          participantId: "participant",
-          turnId: "turn",
-          generation: "1",
-        },
-        admissionOperationId: "admission",
-      },
-    }),
-    { mode: 0o600 },
+const connector = (options: Parameters<typeof startHandoffEngine>[3] = {}) =>
+  connectorRoot(cleanup, (socketPath, binding, token) =>
+    startHandoffEngine(socketPath, binding, token, options),
   );
-  return { engine, launch };
-}
-
-// One adapter process, spoken to as ChatGPT's side speaks to it.
-async function adapter(launch: string) {
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [bundle, "--launch-contract", launch],
-    env: { PATH: "/usr/bin:/bin" },
-    stderr: "pipe",
-  });
-  let said = "";
-  transport.stderr!.on("data", (bytes) => (said += String(bytes)));
-  const client = new Client({ name: "chatgpt-journey", version: "1" });
-  const ended = new Promise<void>((resolve) => (client.onclose = resolve));
-  cleanup.push(() => client.close());
-  await client.connect(transport);
-  return {
-    ended,
-    stderr: () => said,
-    close: () => client.close(),
-    tools: async () => (await client.listTools()).tools.map((t) => t.name),
-    call: async (name: string, args: Record<string, unknown> = {}) => {
-      const out = await client.callTool({ name, arguments: args });
-      return out.structuredContent as {
-        status: string;
-        code?: string;
-        operationId?: string;
-        data?: Record<string, unknown>;
-      };
-    },
-  };
-}
-type Adapter = Awaited<ReturnType<typeof adapter>>;
+const adapter = (launch: string) => computerMcp(cleanup, built.bundle, launch);
 
 const goal =
   "PRIVATE goal: fix the test in src only; run it; report what changed";
 
-async function listProjects(chat: Adapter) {
+async function listProjects(chat: ComputerMcp) {
   const listed = await chat.call("coding_project_list");
   expect(listed.status).toBe("ok");
   const [project] = listed.data!.projects as {
@@ -149,7 +53,11 @@ async function listProjects(chat: Adapter) {
 
 // From a started task to its result: status until running, correct it, stop it,
 // wait for the end and read what it left.
-async function follow(chat: Adapter, engine: HandoffEngine, taskId: string) {
+async function follow(
+  chat: ComputerMcp,
+  engine: HandoffEngine,
+  taskId: string,
+) {
   const status = async (includeResult = false) => {
     const out = await chat.call("coding_task_status", {
       taskId,
@@ -201,7 +109,7 @@ const methods = (engine: HandoffEngine, method: string) =>
 it("takes a task from the project list to its result", async () => {
   const { engine, launch } = await connector();
   const chat = await adapter(launch);
-  expect(await chat.tools()).toEqual(
+  expect((await chat.tools()).map((tool) => tool.name)).toEqual(
     expect.arrayContaining([
       "coding_project_list",
       "coding_task_list",
@@ -240,16 +148,15 @@ it("takes a task from the project list to its result", async () => {
 }, 60_000);
 
 it("settles a create whose answer was cut off, without a second start", async () => {
-  const { engine, launch } = await connector(true);
+  const { engine, launch } = await connector({ cutAfter: "create" });
   const chat = await adapter(launch);
   const args = await listProjects(chat);
   const operationId = randomUUID();
-  // The connection ends under the call: ChatGPT gets an unknown answer, or
-  // none at all where the process is gone first.
-  const lost = await chat
-    .call("coding_task_create", { ...args, operationId })
-    .catch(() => undefined);
-  if (lost) expect(lost).toMatchObject({ status: "unknown", operationId });
+  // The connection ends under the call: ChatGPT is told before the process
+  // goes.
+  expect(
+    await chat.call("coding_task_create", { ...args, operationId }),
+  ).toMatchObject({ status: "unknown", operationId });
   await chat.ended;
   expect(engine.creates()).toBe(1);
   expect(methods(engine, "task.handoff.create")).toHaveLength(1);
@@ -272,3 +179,66 @@ it("settles a create whose answer was cut off, without a second start", async ()
   await follow(again, engine, taskId);
   expect(engine.creates()).toBe(1);
 }, 60_000);
+
+it("passes on that the service offers nothing now, never as unknown", async () => {
+  const { engine, launch } = await connector({ unavailable: true });
+  const chat = await adapter(launch);
+  const code = "TASK_CAPABILITY_UNAVAILABLE";
+  expect(await chat.call("coding_project_list")).toMatchObject({
+    status: "unavailable",
+    code,
+  });
+  const operationId = randomUUID();
+  expect(
+    await chat.call("coding_task_create", {
+      operationId,
+      projectId: "project",
+      expectedRevision: handoffRevision,
+      message: goal,
+    }),
+  ).toMatchObject({ status: "unavailable", code, operationId });
+  expect(engine.creates()).toBe(0);
+}, 60_000);
+
+it("registers no coding tool where the handoff is switched off", async () => {
+  const { engine, launch } = await connector({ off: true });
+  const chat = await adapter(launch);
+  expect(
+    (await chat.tools()).filter((tool) => tool.name.startsWith("coding_")),
+  ).toEqual([]);
+  expect(engine.requests).toEqual([]);
+}, 60_000);
+
+it.each(["message", "stop"] as const)(
+  "tells a lost %s answer as unknown and does not send it again",
+  async (action) => {
+    const { engine, launch } = await connector({ cutAfter: action });
+    const chat = await adapter(launch);
+    const created = await chat.call("coding_task_create", {
+      ...(await listProjects(chat)),
+      operationId: randomUUID(),
+    });
+    const taskId = created.data!.taskId as string;
+    // The first read after the start does not know the outcome yet.
+    await chat.call("coding_task_status", { taskId });
+    const status = await chat.call("coding_task_status", { taskId });
+    const { dispatchId } = status.data!.row as { dispatchId: string };
+    const operationId = randomUUID();
+    expect(
+      await chat.call(`coding_task_${action}`, {
+        operationId,
+        taskId,
+        dispatchId,
+        ...(action === "message" ? { message: "PRIVATE correction" } : {}),
+      }),
+    ).toMatchObject({ status: "unknown", operationId });
+    await chat.ended;
+
+    const again = await adapter(launch);
+    expect(
+      await again.call("coding_task_operation_read", { operationId }),
+    ).toMatchObject({ status: "ok", data: { operationId, accepted: true } });
+    expect(methods(engine, `task.handoff.${action}`)).toHaveLength(1);
+  },
+  60_000,
+);

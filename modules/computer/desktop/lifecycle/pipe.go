@@ -27,29 +27,36 @@ type Custody interface {
 	Fresh(context.Context, app.FreshCommand) (*app.FreshResult, error)
 }
 
-// Drains takes the fence alone for work that replaces the product.
-type Drains interface {
+// Fences takes the fence alone for work that replaces the product, and says
+// whether a record stands in it.
+type Fences interface {
 	Drain(context.Context, fence.DrainCommand) (*fence.DrainResult, error)
+	Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error)
 }
 
 // Pipe is what the desktop asks of one launch root. It holds the one drain the
 // desktop took until the desktop releases it or goes away.
 type Pipe struct {
 	lifetime Custody
-	fence    Drains
+	fence    Fences
 
 	mu     sync.Mutex
 	held   *fence.Hold
 	closed bool
 }
 
-func NewPipe(lifetime Custody, raised Drains) *Pipe {
+func NewPipe(lifetime Custody, raised Fences) *Pipe {
 	return &Pipe{lifetime: lifetime, fence: raised}
 }
 
 // Earlier is what the start knows of the run before it. Drained: the host saw
 // it end, and start refuses where no recorded retirement proves that.
-type Earlier struct{ Fresh, Drained bool }
+type Earlier struct {
+	Fresh, Drained bool
+	// Stop releases the original Stop an earlier run left unfinished, once a
+	// fresh start has proven it over. Nil where the core holds none.
+	Stop func(context.Context, bool) (bool, error)
+}
 
 // leaving is how long the start of a core waits for a member of a run that
 // ended.
@@ -69,7 +76,7 @@ func (p *Pipe) Begin(ctx context.Context, earlier Earlier, start func(context.Co
 		}
 		return err
 	}
-	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start})
+	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start, Inherited: earlier.Stop})
 	return err
 }
 
@@ -122,8 +129,11 @@ func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*desktop.Outcome, err
 	if err != nil {
 		return answer(err)
 	}
+	// A fence that cannot be listed counts as holding a record.
+	standing, err := p.fence.Standing(ctx, fence.StandingQuery{})
 	shaped := wire.ComputerLaunchState{LifecycleId: proven.Revision.Lifetime, StopRevision: strconv.Itoa(proven.Revision.Stop),
-		Stopping: now.Stopping, Unconfirmed: now.Unconfirmed, Interrupted: now.Interrupted}
+		Stopping: now.Stopping, Unconfirmed: now.Unconfirmed, Interrupted: now.Interrupted,
+		Fenced: err != nil || standing.Recorded}
 	if proof := proven.Proof; proof != nil {
 		shaped.Proof = &wire.ComputerLaunchProof{LifecycleId: proof.Lifetime,
 			StopRevision: strconv.Itoa(proof.Stop), PreparationRevision: strconv.Itoa(proof.Preparation)}

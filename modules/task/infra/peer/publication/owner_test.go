@@ -13,6 +13,7 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	ctx := context.Background()
 	source, _ := granting("on-request")
 	g, scratch, _ := grants(source)
+	g.Retained = new(Retained)
 	granted, err := g.Current(ctx)
 	if err != nil {
 		t.Fatal(err)

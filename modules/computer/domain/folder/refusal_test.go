@@ -35,6 +35,13 @@ func TestTheRefusalTablesAreTheDesktopsOwn(t *testing.T) {
 	}
 }
 
+// A code added since the desktop's tables were frozen.
+func TestAnEditKeepsTheRefusalOfAReplacement(t *testing.T) {
+	if got := Mutations.Code("WORKSPACE_METADATA_NOT_KEPT"); got != "WORKSPACE_METADATA_NOT_KEPT" {
+		t.Fatal(got)
+	}
+}
+
 func TestOnlyAKnownCauseKeepsItsCode(t *testing.T) {
 	if got := Causes.Code("AUTHORITY_EXPIRED"); got != "AUTHORITY_EXPIRED" {
 		t.Fatal(got)

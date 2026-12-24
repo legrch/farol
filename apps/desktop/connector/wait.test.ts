@@ -177,4 +177,20 @@ describe("one-click connector verification receipt", () => {
     ).toBeNull();
     expect(readback).toHaveBeenCalledTimes(1);
   });
+
+  it("starts no other read when the timer of a stalled probe ends before the clock", async () => {
+    let elapsed = 0;
+    const readback = vi.fn(() => new Promise<never>(() => {}));
+    expect(
+      await waitForConnectorAppReceipt(readback, () => true, {
+        timeoutMs: 30,
+        intervalMs: 30,
+        now: () => elapsed,
+        pause: async () => {
+          elapsed = 31;
+        },
+      }),
+    ).toBeNull();
+    expect(readback).toHaveBeenCalledTimes(1);
+  });
 });

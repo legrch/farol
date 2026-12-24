@@ -7,6 +7,7 @@ import {
   array,
   child,
   contractError,
+  record,
   type JsonRecord,
 } from "../hostschema/json";
 import { readSchemaFile } from "../hostschema/read";
@@ -40,6 +41,10 @@ export type CodexHostContract = Readonly<{
   }>;
 }>;
 
+/** What `codex --version` prints; the capture is the version. */
+export const CODEX_VERSION_OUTPUT =
+  /^codex-cli ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)\s*$/u;
+
 async function inspectBaseHostSnapshot(
   root: string,
   versionOutput: string,
@@ -64,10 +69,7 @@ async function inspectBaseHostSnapshot(
     contractError("CODEX_HOST_SCHEMA_UNSAFE");
   }
 
-  const versionMatch =
-    /^codex-cli ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)\s*$/u.exec(
-      versionOutput,
-    );
+  const versionMatch = CODEX_VERSION_OUTPUT.exec(versionOutput);
   if (!versionMatch?.[1]) contractError("CODEX_HOST_VERSION_INVALID");
 
   const entries = await Promise.all(
@@ -328,53 +330,31 @@ export type CodexFollowupSchemaWitness = Readonly<{
   schemaSha256: string;
 }>;
 
-/** Independent source evidence for completed-parent follow-up; no serving grant. */
-export async function inspectCodexFollowupHostContract(
+// One digest over the baseline snapshot and the files of one further control.
+// It never certifies a running provider or account.
+async function inspectControlWitness<Kind extends string>(
   root: string,
   versionOutput: string,
-): Promise<CodexFollowupSchemaWitness> {
+  kind: Kind,
+  code: string,
+  names: readonly string[],
+  proves: (schemas: ReadonlyMap<string, JsonRecord>) => boolean,
+) {
   const base = await inspectCodexHandoffHostContract(root, versionOutput);
-  const names = [
-    "ClientRequest.json",
-    "v2/ThreadTurnsListParams.json",
-    "v2/ThreadTurnsListResponse.json",
-    "v2/TurnStartParams.json",
-    "v2/TurnStartResponse.json",
-  ] as const;
   const entries = await Promise.all(
     names.map(async (name) => ({
       name,
       ...(await readSchemaFile(root, name)),
     })),
   );
-  const schemas = new Map(entries.map((entry) => [entry.name, entry.value]));
-  const client = schemas.get("ClientRequest.json");
-  const turns = schemas.get("v2/ThreadTurnsListParams.json");
-  if (
-    !hasRequestMethod(
-      client,
-      "thread/turns/list",
-      "ThreadTurnsListParams",
-      turns,
-    ) ||
-    !hasRequestMethod(
-      client,
-      "turn/start",
-      "TurnStartParams",
-      schemas.get("v2/TurnStartParams.json"),
-    ) ||
-    !hasShape(
-      child(turns, "properties", "sortDirection"),
-      "nullable-ref:SortDirection",
-    ) ||
-    !hasEnumValues(child(turns, "definitions", "SortDirection"), "desc")
-  )
-    contractError("CODEX_HOST_FOLLOWUP_UNAVAILABLE");
-  // Refuse mixed snapshots. This does not certify a running provider or account.
+  const proven = proves(
+    new Map(entries.map((entry) => [entry.name, entry.value])),
+  );
+  // Refuse mixed snapshots, before anything is said of what Codex lacks.
   const after = await inspectCodexHandoffHostContract(root, versionOutput);
   if (after.schemaSha256 !== base.schemaSha256)
-    contractError("CODEX_HOST_FOLLOWUP_UNAVAILABLE");
-  const kind = "codex-followup-schema/v1" as const;
+    contractError("CODEX_HOST_TASK_SOURCE_CHANGED");
+  if (!proven) contractError(code);
   const digest = createHash("sha256");
   digest.update(kind);
   digest.update("\0");
@@ -394,6 +374,108 @@ export async function inspectCodexFollowupHostContract(
   };
 }
 
+/** Independent source evidence for completed-parent follow-up; no serving grant. */
+export async function inspectCodexFollowupHostContract(
+  root: string,
+  versionOutput: string,
+): Promise<CodexFollowupSchemaWitness> {
+  return inspectControlWitness(
+    root,
+    versionOutput,
+    "codex-followup-schema/v1",
+    "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
+    [
+      "ClientRequest.json",
+      "v2/ThreadTurnsListParams.json",
+      "v2/ThreadTurnsListResponse.json",
+      "v2/TurnStartParams.json",
+      "v2/TurnStartResponse.json",
+    ],
+    (schemas) => {
+      const client = schemas.get("ClientRequest.json");
+      const turns = schemas.get("v2/ThreadTurnsListParams.json");
+      return (
+        hasRequestMethod(
+          client,
+          "thread/turns/list",
+          "ThreadTurnsListParams",
+          turns,
+        ) &&
+        hasRequestMethod(
+          client,
+          "turn/start",
+          "TurnStartParams",
+          schemas.get("v2/TurnStartParams.json"),
+        ) &&
+        hasShape(
+          child(turns, "properties", "sortDirection"),
+          "nullable-ref:SortDirection",
+        ) &&
+        hasEnumValues(child(turns, "definitions", "SortDirection"), "desc")
+      );
+    },
+  );
+}
+
+export type CodexInterruptSchemaWitness = Readonly<{
+  kind: "codex-interrupt-schema/v1";
+  protocol: "codex-app-server/v2";
+  baseSchemaSha256: string;
+  schemaSha256: string;
+}>;
+
+/**
+ * Source evidence for stopping one exact turn: the request takes the thread and
+ * the turn and nothing else, and a turn can be reported interrupted. It grants
+ * nothing, and no settings document has a place for it.
+ */
+export async function inspectCodexInterruptHostContract(
+  root: string,
+  versionOutput: string,
+): Promise<CodexInterruptSchemaWitness> {
+  return inspectControlWitness(
+    root,
+    versionOutput,
+    "codex-interrupt-schema/v1",
+    "CODEX_HOST_INTERRUPT_UNAVAILABLE",
+    [
+      "ClientRequest.json",
+      "v2/TurnInterruptParams.json",
+      "v2/TurnInterruptResponse.json",
+      "v2/ThreadTurnsListResponse.json",
+    ],
+    (schemas) => {
+      const params = schemas.get("v2/TurnInterruptParams.json");
+      const fields = ["threadId", "turnId"];
+      const properties = child(params, "properties");
+      return (
+        hasRequestMethod(
+          schemas.get("ClientRequest.json"),
+          "turn/interrupt",
+          "TurnInterruptParams",
+          params,
+        ) &&
+        child(params, "type") === "object" &&
+        record(properties) &&
+        Object.keys(properties).length === fields.length &&
+        fields.every((name) => hasShape(properties[name], "string")) &&
+        array(child(params, "required")).length === fields.length &&
+        hasRequired(params, ...fields) &&
+        child(schemas.get("v2/TurnInterruptResponse.json"), "type") ===
+          "object" &&
+        hasEnumValues(
+          child(
+            schemas.get("v2/ThreadTurnsListResponse.json"),
+            "definitions",
+            "TurnStatus",
+          ),
+          "interrupted",
+        )
+      );
+    },
+  );
+}
+
 export type CodexMessageSchemaWitness = Readonly<{
   kind: "codex-message-schema/v1";
   protocol: "codex-app-server/v2";
@@ -402,81 +484,57 @@ export type CodexMessageSchemaWitness = Readonly<{
 }>;
 
 /**
- * Independent source evidence that a turn start takes a client message ID, that
- * the turn's user message gives it back and that a turn's items can be asked
- * oldest first, which a lost start of a handed off task is known again by. It
- * decides nothing else; no serving grant.
+ * Independent source evidence that a turn start and a steer take a client message
+ * ID, that the turn's user message gives it back and that a turn's items can be
+ * asked oldest first, which a lost send of a handed off task is known again by.
+ * It decides nothing else; no serving grant.
  */
 export async function inspectCodexMessageHostContract(
   root: string,
   versionOutput: string,
 ): Promise<CodexMessageSchemaWitness> {
-  const base = await inspectCodexHandoffHostContract(root, versionOutput);
-  const names = [
-    "v2/TurnStartParams.json",
-    "v2/ThreadItemsListParams.json",
-    "v2/ThreadItemsListResponse.json",
-  ] as const;
-  const entries = await Promise.all(
-    names.map(async (name) => ({
-      name,
-      ...(await readSchemaFile(root, name)),
-    })),
+  return inspectControlWitness(
+    root,
+    versionOutput,
+    "codex-message-schema/v1",
+    "CODEX_HOST_MESSAGE_UNAVAILABLE",
+    [
+      "v2/TurnStartParams.json",
+      "v2/TurnSteerParams.json",
+      "v2/ThreadItemsListParams.json",
+      "v2/ThreadItemsListResponse.json",
+    ],
+    (schemas) => {
+      const givenBack = array(
+        child(
+          schemas.get("v2/ThreadItemsListResponse.json"),
+          "definitions",
+          "ThreadItem",
+          "oneOf",
+        ),
+      ).some(
+        (variant) =>
+          array(child(variant, "properties", "type", "enum")).includes(
+            "userMessage",
+          ) &&
+          hasRequired(variant, "id", "type") &&
+          hasShape(child(variant, "properties", "clientId"), "string|null"),
+      );
+      const items = schemas.get("v2/ThreadItemsListParams.json");
+      return (
+        givenBack &&
+        hasShape(
+          child(items, "properties", "sortDirection"),
+          "nullable-ref:SortDirection",
+        ) &&
+        hasEnumValues(child(items, "definitions", "SortDirection"), "asc") &&
+        ["v2/TurnStartParams.json", "v2/TurnSteerParams.json"].every((name) =>
+          hasShape(
+            child(schemas.get(name), "properties", "clientUserMessageId"),
+            "string|null",
+          ),
+        )
+      );
+    },
   );
-  const schemas = new Map(entries.map((entry) => [entry.name, entry.value]));
-  const givenBack = array(
-    child(
-      schemas.get("v2/ThreadItemsListResponse.json"),
-      "definitions",
-      "ThreadItem",
-      "oneOf",
-    ),
-  ).some(
-    (variant) =>
-      array(child(variant, "properties", "type", "enum")).includes(
-        "userMessage",
-      ) &&
-      hasRequired(variant, "id", "type") &&
-      hasShape(child(variant, "properties", "clientId"), "string|null"),
-  );
-  const items = schemas.get("v2/ThreadItemsListParams.json");
-  if (
-    !givenBack ||
-    !hasShape(
-      child(items, "properties", "sortDirection"),
-      "nullable-ref:SortDirection",
-    ) ||
-    !hasEnumValues(child(items, "definitions", "SortDirection"), "asc") ||
-    !hasShape(
-      child(
-        schemas.get("v2/TurnStartParams.json"),
-        "properties",
-        "clientUserMessageId",
-      ),
-      "string|null",
-    )
-  )
-    contractError("CODEX_HOST_MESSAGE_UNAVAILABLE");
-  // Refuse mixed snapshots. This does not certify a running provider or account.
-  const after = await inspectCodexHandoffHostContract(root, versionOutput);
-  if (after.schemaSha256 !== base.schemaSha256)
-    contractError("CODEX_HOST_MESSAGE_UNAVAILABLE");
-  const kind = "codex-message-schema/v1" as const;
-  const digest = createHash("sha256");
-  digest.update(kind);
-  digest.update("\0");
-  digest.update(base.schemaSha256);
-  digest.update("\0");
-  for (const entry of entries) {
-    digest.update(entry.name);
-    digest.update("\0");
-    digest.update(entry.bytes);
-    digest.update("\0");
-  }
-  return {
-    kind,
-    protocol: base.protocol,
-    baseSchemaSha256: base.schemaSha256,
-    schemaSha256: digest.digest("hex"),
-  };
 }

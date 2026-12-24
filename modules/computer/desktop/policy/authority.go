@@ -21,6 +21,8 @@ type Authority struct {
 	Publish    func(context.Context, string, authority.Approval, wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error)
 	NewID      func() (string, error)
 	Now        func() time.Time
+	// Measured is what each publication says beside the saved facts.
+	Measured *Measured
 
 	mu     sync.Mutex
 	served peer.Served
@@ -44,6 +46,9 @@ func (a *Authority) serve(served peer.Served) {
 	a.served = served
 }
 
+// Behind reports a measurement that no publication has carried yet.
+func (a *Authority) Behind() bool { return a.Measured.behind() }
+
 // Withdraw stops serving the current approval under its own operation.
 func (a *Authority) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	a.serve(peer.Served{Kind: peer.ServedNone})
@@ -65,10 +70,14 @@ type publication struct {
 
 // Publish serves the approval of the document read back. Folders that are saved
 // and not yet verified are no explicit empty selection: nothing is published.
+// Nothing is published either for more folders or excluded paths than an
+// approval holds, which an earlier version could save: asking to serve them
+// would end as unknown.
 func (p publication) Publish(ctx context.Context, saved *document.Object) error {
 	now := p.authority.Now()
 	derived, err := settings.Publishable(saved, now)
-	if err != nil || derived.Unbound {
+	if err != nil || derived.Unbound || len(derived.Approval.Workspaces) > authority.ApprovedWorkspaces ||
+		len(derived.Approval.ExcludedPaths) > authority.ApprovedExclusions {
 		return err
 	}
 	operation, err := p.authority.NewID()
@@ -83,6 +92,7 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 		TaskCurrentSettings: &wire.TaskCurrentSourceFacts{
 			Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
 			NowMillis: desktop.Decimal(uint64(now.UnixMilli())),
+			Controls:  p.authority.Measured.publishing(),
 		},
 	})
 	if err != nil {

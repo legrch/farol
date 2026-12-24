@@ -828,6 +828,27 @@ kbd {
 .notice button {
   margin-left: 12px;
 }
+/* As tall as the strip main leaves above the ChatGPT page. */
+.notice.page-notice {
+  box-sizing: border-box;
+  height: 56px;
+  margin: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 0;
+}
+/* An origin is never cut off: it wraps, and scrolls if it must. */
+.notice.page-notice span {
+  flex: 1;
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.notice.page-notice button {
+  margin: 0;
+}
 .engine-stopped p {
   margin: 0 0 8px;
 }

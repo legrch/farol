@@ -60,7 +60,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
-	g.Retained.retain(snapshot)
+	g.Retained.retain(snapshot, g.Now())
 	return &capability.HandoffGrant{
 		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,

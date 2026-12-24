@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthorityReply } from "../bridge/authority";
 import {
   authorityFailure,
-  changesComputerAuthority,
   createAuthorityCommands,
   type AuthorityCommand,
 } from "./authority";
@@ -10,31 +9,9 @@ import {
 const failure = (error: string) => ({ ok: false, error }) as never;
 
 describe("the owner's commands over the authority", () => {
-  it("know the commands that change what the Computer authorizes", () => {
-    for (const kind of [
-      "computer.rename",
-      "computer.add-workspace",
-      "computer.verify-workspace",
-      "computer.update-commands",
-      "host.verify-codex",
-      "host.remove-codex",
-      "host.clear-codex-tasks",
-    ])
-      expect(changesComputerAuthority(kind)).toBe(true);
-    for (const kind of [
-      "computer.choose-workspace",
-      "computer.apply-workspace-edit",
-      "connector.start",
-      "connector.stop",
-      "connector.configure",
-      "chatgpt.verify",
-      "setup.progress",
-    ])
-      expect(changesComputerAuthority(kind)).toBe(false);
-  });
-
   it.each([
     ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
+    ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],

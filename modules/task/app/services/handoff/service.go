@@ -49,6 +49,11 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 	if err := caller(ctx); err != nil {
 		return nil, err
 	}
+	return s.granted(ctx)
+}
+
+// granted reads the live grant.
+func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error) {
 	grant, err := s.d.Grants.Current(ctx)
 	if err != nil || grant == nil || grant.Selection == nil || grant.Authority == nil || grant.Origin != s.d.Origin || !grant.See || !s.d.Clock.Now().Before(grant.ExpiresAt) {
 		return nil, task.ErrUnavailable

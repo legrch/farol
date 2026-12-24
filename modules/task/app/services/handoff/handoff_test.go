@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,10 @@ type codex struct {
 	// order has the turns as they started, and messages the ID each opens with.
 	order    []string
 	messages map[string]string
+	// steered has the IDs of the messages each turn took. unnamed is a Codex that
+	// keeps none, and unread one whose turn's items cannot be read.
+	steered         map[string][]string
+	unnamed, unread bool
 	// sinks take what a running turn reports after its dispatch has answered.
 	sinks map[string]func(task.ExecutionEvent) error
 	// lost is where the answer to a write goes missing, empty for nowhere: "start"
@@ -88,17 +93,14 @@ func (c *codexClient) Supports(context.Context, task.Binding) (task.Capabilities
 
 // Dispatch records a thread before it starts a turn in it, and a control only
 // once it was taken, as the real one does. It asks before each write, and one that
-// it kept back is a refusal of a start only.
+// it kept back is a refusal.
 func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
-	kept := func(err error) (task.Receipt, error) {
+	kept := func() (task.Receipt, error) {
 		c.blocked.Store(true)
-		if d.Intent.Action == task.Create || d.Intent.Action == task.Continue {
-			return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
-		}
-		return task.Receipt{}, err
+		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
 	}
-	if err := c.dispatch(ctx, d.Intent); err != nil {
-		return kept(err)
+	if c.dispatch(ctx, d.Intent) != nil {
+		return kept()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -112,6 +114,12 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 	if c.lost == "start" {
 		return unknown, nil
 	}
+	if i.Action == task.Message {
+		if c.steered == nil {
+			c.steered = map[string][]string{}
+		}
+		c.steered[at.TurnID] = append(c.steered[at.TurnID], i.OperationID)
+	}
 	if i.Action == task.Create {
 		at.ThreadID = "thread-" + i.TaskID
 		if err := record(at); err != nil {
@@ -122,8 +130,8 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 		return unknown, nil
 	}
 	if i.Action == task.Create {
-		if err := c.dispatch(ctx, i); err != nil {
-			return kept(err)
+		if c.dispatch(ctx, i) != nil {
+			return kept()
 		}
 	}
 	if i.Action == task.Create || i.Action == task.Continue {
@@ -199,6 +207,25 @@ func (c *codexClient) connected(ctx context.Context) bool {
 		c.severed.Store(true)
 	}
 	return !c.severed.Load() && !c.closed.Load()
+}
+
+func (c *codexClient) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case binding != c.binding || !at.Complete(task.Codex):
+		return false, task.ErrIdentity
+	case c.unnamed:
+		return false, task.ErrUnsupported
+	case c.unread || !c.connected(ctx):
+		return false, task.ErrUnknown
+	}
+	return slices.Contains(c.steered[at.TurnID], messageID), nil
+}
+
+func (c *codexClient) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	seen, err := c.Observe(ctx, binding, at)
+	return seen.Lifecycle, err
 }
 
 // NewTurn finds the one turn after the known one, if that opens with the message.
@@ -307,8 +334,14 @@ type adapter struct {
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
 }
+func (a adapter) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	return a.client.Lifecycle(ctx, binding, at)
+}
 func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	return a.client.NewTurn(ctx, binding, known, messageID)
+}
+func (a adapter) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+	return a.client.Steered(ctx, binding, at, messageID)
 }
 func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Receipt, error) {
 	switch e.Action {
@@ -331,7 +364,7 @@ func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Re
 		}
 		return out.Receipt, nil
 	}
-	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected})
+	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
 	if err != nil {
 		return task.Receipt{}, err
 	}

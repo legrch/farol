@@ -75,6 +75,14 @@ describe("isolated owner launch snapshot", () => {
     });
   });
 
+  it.each(["CI", "FAROL_NONINTERACTIVE"])(
+    "keeps %s, which says nobody is watching the launch",
+    (name) => {
+      expect(ownerLaunchEnvironment({ [name]: "1" })[name]).toBe("1");
+      expect(ownerLaunchEnvironment({ [name]: "" })).not.toHaveProperty(name);
+    },
+  );
+
   it("refuses cleanup descriptors that do not name an owned snapshot", async () => {
     const unrelated = await fs.mkdtemp(
       path.join(os.tmpdir(), "farol-launch-unrelated-"),

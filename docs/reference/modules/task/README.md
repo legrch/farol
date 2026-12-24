@@ -231,9 +231,9 @@ with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips
-otherwise. The hosted `native` job runs it through `task test:core`; the Linux
-`portable_core` job skips it. Both packages build for macOS and Linux and answer
-unavailable elsewhere.
+otherwise. The hosted `native` job runs it through `task test:core:native`; on
+Linux the `portable_core_rest` job skips it. Both packages build for macOS and
+Linux and answer unavailable elsewhere.
 
 ## Live task service and its desktop methods
 
@@ -248,8 +248,10 @@ order of their revisions.
 Go reads one request after the other, so any request waits behind a running
 save. A `read`, `steps`, `task.model.resolve` or `task.models.describe` that is not
 answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
-runs before it; one that is lost even then is unknown, is never sent again and ends
-the desktop's client. The
+runs before it. Then the desktop asks whether Go still answers, and an answer of the
+command that comes before that one still counts, unless Quit, an update or an
+owner's Stop is waiting. A command without any is unknown, is never sent again and
+ends the desktop's client. The
 [client's rule](../../../desktop-core.md#wire-and-generation) decides both.
 
 The host names the state directory with the launch flag
@@ -415,9 +417,9 @@ another turn took the binding and, for every action but a delivery or an admitte
 cancellation, once the route was fenced or admission was withdrawn. A
 cancellation withheld for those would stay pending while the provider runs. The
 intention is already durable at that point, so the outcome stays unknown, except
-at the Codex write boundary for a task without a Chat parent: its create or
-follow-up that is kept back there is settled as refused with `TASK_NOT_SENT`, for
-the client knows that no byte was written. Damage
+at the Codex write boundary for a task without a Chat parent: its effect that is
+kept back there is settled as refused with `TASK_NOT_SENT`, for the client knows
+that no byte was written. Damage
 that no operation has met yet is not detected: this check does no IO.
 
 For the same reason a cancellation whose route was fenced or revoked while its

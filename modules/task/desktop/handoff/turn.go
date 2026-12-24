@@ -82,7 +82,7 @@ func (t turn) Apply(ctx context.Context, e capability.HandoffEffect) (none task.
 		}
 		return out.Receipt, nil
 	case task.Cancel:
-		out, err := t.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected})
+		out, err := t.service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
 		if err != nil {
 			return none, err
 		}
@@ -91,18 +91,30 @@ func (t turn) Apply(ctx context.Context, e capability.HandoffEffect) (none task.
 	return none, task.ErrUnsupported
 }
 
-// Observe and NewTurn take only the execution part of the call: a look that used
-// all of it would leave no time to tell what is already known.
+// The reads take only the execution part of the call: a look that used all of it
+// would leave no time to tell what is already known.
 func (t turn) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	execution, cancel := t.budget.Execution(ctx)
 	defer cancel()
 	return t.client.Observe(execution, binding, at)
 }
 
+func (t turn) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	execution, cancel := t.budget.Execution(ctx)
+	defer cancel()
+	return t.client.Lifecycle(execution, binding, at)
+}
+
 func (t turn) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	execution, cancel := t.budget.Execution(ctx)
 	defer cancel()
 	return t.client.NewTurn(execution, binding, known, messageID)
+}
+
+func (t turn) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+	execution, cancel := t.budget.Execution(ctx)
+	defer cancel()
+	return t.client.Steered(execution, binding, at, messageID)
 }
 
 // Served joins the handoff operations to the lifetime that runs their tasks.

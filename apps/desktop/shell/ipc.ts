@@ -139,6 +139,7 @@ export type IpcPorts = Readonly<{
     "get"
   >;
   applyRendererLayout: (value: unknown) => void;
+  pageNotice: (request: unknown) => unknown;
 }>;
 
 export function createIpc(ports: IpcPorts) {
@@ -180,6 +181,7 @@ export function createIpc(ports: IpcPorts) {
     chatGptRoute,
     liveTaskRoutes,
     applyRendererLayout,
+    pageNotice,
   } = ports;
 
   function install(): void {
@@ -369,6 +371,11 @@ export function createIpc(ports: IpcPorts) {
         ...route?.navigationHistory(),
       };
     });
+    ipcMain.handle(channels.pageNotice, (event, value: unknown) =>
+      desktopAdmission.closed() || !isTrustedIpcSender(event, window())
+        ? null
+        : pageNotice(value),
+    );
     ipcMain.on(channels.layout, (event, value: unknown) => {
       if (!isTrustedIpcSender(event, window())) return;
       // Once admission is closed the window moves nothing, except that the

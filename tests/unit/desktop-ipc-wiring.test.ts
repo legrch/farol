@@ -82,6 +82,7 @@ describe("IPC table wiring in main", () => {
       "runContextFixtureControl",
       "liveTaskRoutes: done.liveTaskRoutes",
       "applyRendererLayout: done.applyRendererLayout",
+      "pageNotice: answerPageNotice",
     ])
       expect(body).toContain(` ${lent},`);
     expect(body).toContain(

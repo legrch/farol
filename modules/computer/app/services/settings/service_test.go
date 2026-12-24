@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -25,6 +26,10 @@ var errPort = errors.New("PORT_FAILURE")
 // world is every port: a file in memory and the owners around it, each with the
 // failure a test gives it, and the order they were asked in.
 type world struct {
+	// full is a volume that takes no write as large as a publication.
+	full error
+	// now is the owner's clock.
+	now   time.Time
 	t     *testing.T
 	file  *document.Object
 	asked []string
@@ -40,6 +45,8 @@ type world struct {
 	// question.
 	approved bool
 	history  error
+	// restricted says a pending original Stop restricts the access store.
+	restricted bool
 	// fenced is set from whichever call marks a loss.
 	fenced atomic.Bool
 	// on runs inside the named port call, before it answers.
@@ -52,6 +59,8 @@ type world struct {
 	// the model policy was last asked about.
 	published *document.Object
 	judged    uint64
+	// behind says the authority measured something it has not published.
+	behind bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -81,6 +90,8 @@ func (w *world) Load() (*document.Object, error) {
 }
 
 func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.history }
+
+func (w *world) StopRestricted(context.Context) (bool, error) { return w.restricted, nil }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	defer w.reached("saved")
@@ -118,6 +129,13 @@ func (w *world) Fence() {
 	if w.onFence != nil {
 		w.onFence()
 	}
+}
+
+func (w *world) Behind() bool { return w.behind }
+
+func (w *world) Room() error {
+	w.reached("room")
+	return w.full
 }
 
 func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
@@ -215,8 +233,8 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
-		WithTimeout: context.WithTimeout})
+	s := New(Dependencies{Documents: w, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
 		t.Fatal(result, err)

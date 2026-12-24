@@ -106,7 +106,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "desktop.codex-probe",
       "apps/desktop/provider/probe.ts",
       "runCodexProbe",
-      "execFile",
+      "spawn",
       "command.executablePath",
       "optional-user-executable",
     ),

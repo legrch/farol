@@ -1,5 +1,6 @@
-import { app, dialog, ipcMain, nativeImage } from "electron";
+import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
@@ -20,6 +21,7 @@ import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
@@ -28,6 +30,7 @@ import { runSelfTestCommand } from "../window/diagnostic";
 import { noHandoff, runHandoffCommand } from "../window/handoff";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
+import { bindPageNotice } from "../chat/notice";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
@@ -214,12 +217,15 @@ export function composeStatus(
     );
   }
 
-  const { reportQualificationObservation, reportOwnedBackendLifecycle } =
-    createCoreReporters({
-      runtimeEnvironment,
-      buildIdentity,
-      operationsStore: done.operationsStore,
-    });
+  const {
+    reportQualificationObservation,
+    reportOwnedBackendLifecycle,
+    recentEnds,
+  } = createCoreReporters({
+    runtimeEnvironment,
+    buildIdentity,
+    operationsStore: done.operationsStore,
+  });
 
   // Go asks the picked file; without its runtime nothing is run and the host
   // answers that the probe failed.
@@ -238,7 +244,7 @@ export function composeStatus(
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
       probeTunnelClient,
       env: process.env,
     }));
@@ -264,6 +270,13 @@ export function composeStatus(
   ): Promise<unknown> {
     return contextFixture().runContextFixtureControl(taskId, action);
   }
+
+  const answerPageNotice = bindPageNotice(base.pageNotice, {
+    window: cells.view.window.get,
+    applyLayout: () => done.applyLayout(),
+    openExternal: (url) => shell.openExternal(url),
+    again: () => cells.chat.route.get()?.reloadPage(),
+  });
 
   function installIpc(): void {
     createIpc({
@@ -304,6 +317,7 @@ export function composeStatus(
       selectedTaskId: cells.surface.selectedTaskId.get,
       chatGptRoute: cells.chat.route.get,
       liveTaskRoutes: done.liveTaskRoutes,
+      pageNotice: answerPageNotice,
       applyRendererLayout: done.applyRendererLayout,
     }).install();
   }
@@ -326,6 +340,10 @@ export function composeStatus(
       writeInstanceAcknowledgement,
       waitForInstanceAcknowledgement,
       foreignAcknowledgementCount,
+      dialog,
+      env: process.env,
+      argv: process.argv,
+      promotionLeaseHeld: isPromotionLeaseHeldSync,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;
@@ -354,6 +372,7 @@ export function composeStatus(
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,
+    recentEnds,
     installIpc,
     instance,
     stopRuntime,

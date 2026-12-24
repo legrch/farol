@@ -28,13 +28,18 @@ func (c *Client) Message(parent context.Context, d client.Dispatch, progress fun
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
 	}
 	i := d.Intent
+	params := map[string]any{
+		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
+		"input": []any{map[string]any{"type": "text", "text": d.Message}},
+	}
+	// Named as a start is, so that Steered can tell a message whose reply was lost.
+	if c.message.valid(c.selection) {
+		nameMessage(params, i)
+	}
 	return c.control(parent, d, progress, turnControl{
-		valid:  i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
-		method: "turn/steer",
-		params: map[string]any{
-			"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
-			"input": []any{map[string]any{"type": "text", "text": d.Message}},
-		},
+		valid:        i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
+		method:       "turn/steer",
+		params:       params,
 		acknowledged: func(m map[string]json.RawMessage) bool { return equals(m, "turnId", i.Expected.TurnID) },
 	})
 }
@@ -114,10 +119,13 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 		return refused("CODEX_SELECTION_CHANGED"), nil
 	}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(i.Expected), nil }
-	// Every error from this write boundary is uncertain. No RPC error, missing
+	// Every error from the first byte on is uncertain. No RPC error, missing
 	// ACK or callback failure attests that the vendor did not accept the control.
 	m, err := c.mutationRPC(ctx, t.method, t.params, i, qualified)
-	if err != nil || !t.acknowledged(m) {
+	if err != nil {
+		return c.unanswered(err, i, i.Expected)
+	}
+	if !t.acknowledged(m) {
 		return uncertain()
 	}
 	if err := publish(progress, i.Expected); err != nil {

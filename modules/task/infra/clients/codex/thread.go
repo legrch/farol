@@ -85,7 +85,7 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req thread.Request) (*t
 		return nil, selectedReadFailure(err)
 	}
 	ref := selectedReference(r.selected.Reference)
-	out, err := r.client.observe(ctx, selectedBinding(r.selected.Binding), ref, r.check)
+	out, err := r.client.observe(ctx, selectedBinding(r.selected.Binding), ref, r.check, true)
 	if err != nil {
 		var failure *thread.Failure
 		if errors.As(err, &failure) {
@@ -95,6 +95,10 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req thread.Request) (*t
 	}
 	if out.Reference != ref || !out.Lifecycle.Valid() || out.Lifecycle == task.Unknown || out.Lifecycle == task.Refused {
 		return nil, &thread.Failure{Code: "TASK_OBSERVATION_UNKNOWN"}
+	}
+	// A completed turn without its text is no answer to a read of it.
+	if out.Unreadable {
+		return nil, selectedReadFailure(task.ErrUnknown)
 	}
 	response := &thread.Response{Selection: r.selected, Lifecycle: control.Lifecycle(out.Lifecycle), Source: "stored", Snapshot: "non_atomic"}
 	if out.Lifecycle == task.Completed {

@@ -141,11 +141,32 @@ func recordKey(i domain.Identity) (string, error) {
 	digest := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(digest[:]) + ".json", nil
 }
+
+// notKeptCode is a refusal that the release before this one does not read.
+const notKeptCode = "WORKSPACE_METADATA_NOT_KEPT"
+
+// durable is state as its record holds it. A release that does not know a code
+// refuses to start over the record that has it, and a rollback lands on such a
+// release: so this one saves the refusal that release reads, while the answer
+// in memory keeps the exact code. The next release saves the code itself.
+func durable(state *domain.State) (*domain.State, error) {
+	if state == nil || state.Failure() == nil || state.Failure().Code != notKeptCode {
+		return state, nil
+	}
+	refused := *state.Failure()
+	refused.Code = "WORKSPACE_PATH_REFUSED"
+	out, err := domain.Restore(state.Binding(), state.Phase(), nil, &refused)
+	if err != nil {
+		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+	}
+	return out, nil
+}
+
 func v1Failure(f domain.Failure) bool {
 	if f.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		return f.Source == "native-workspace" || f.Source == "operation-store"
 	}
-	code := domain.NativeCode(f.Code)
+	code := domain.NativeCode(f.Code) && f.Code != notKeptCode
 	switch f.Code {
 	case "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "AUTHORITY_NETWORK_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED":
 		code = true

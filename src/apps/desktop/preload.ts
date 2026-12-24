@@ -130,6 +130,15 @@ if (process.argv.includes("--farol-updates")) {
       return () =>
         ipcRenderer.removeListener(channels.browserHistoryState, wrapped);
     },
+    pageNotice: (request: unknown) =>
+      ipcRenderer.invoke(channels.pageNotice, request) as Promise<unknown>,
+    onPageNotice: (listener: (value: unknown) => void) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
+        listener(value);
+      ipcRenderer.on(channels.pageNoticeState, wrapped);
+      return () =>
+        ipcRenderer.removeListener(channels.pageNoticeState, wrapped);
+    },
     onTaskSurfaceState: (listener: (status: unknown) => void) => {
       const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
         listener(value);

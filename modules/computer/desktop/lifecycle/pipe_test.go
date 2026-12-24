@@ -58,23 +58,35 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 			t.Fatal(got, said)
 		}
 	}
-	observed(`"stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false}`)
+	observed(`"stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false,"fenced":false}`)
 	p.prepare(t, a)
 	member := p.connect()
 	expect(t, member.join(t, a), "ok")
 	p.stop(t)
-	observed(`"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false}`)
+	observed(`"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false,"fenced":false}`)
 	expect(t, member.leave(t, false), "ok")
 	// A wait proves nothing for good: the tunnel may still be running.
 	if err := (Owner{Custody: p.lifetime}).WaitForStop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	observed(`"stopping":true,"unconfirmed":true,"interrupted":false}`)
+	observed(`"stopping":true,"unconfirmed":true,"interrupted":false,"fenced":false}`)
 	if err := p.confirm(); err != nil {
 		t.Fatal(err)
 	}
 	observed(`"unconfirmed":false`)
 	observed(`"stopRevision":"1","preparationRevision":"1"`)
+}
+
+// A desktop that would leave the context store alone asks this first.
+func TestTheDesktopSeesARecordInTheFence(t *testing.T) {
+	p := compose(t)
+	_, ask := p.pipe(t)
+	if _, err := p.fence.Raise(ctx, fence.RaiseCommand{Operation: execution.Operation{ID: "summary", Task: "task"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, said := ask("computer.launch.observe", struct{}{}); got != "ok" || !strings.Contains(said, `"fenced":true`) {
+		t.Fatal(got, said)
+	}
 }
 
 func TestAMalformedDesktopCallChangesNothing(t *testing.T) {
@@ -120,7 +132,7 @@ func TestADrainIsHeldUntilItIsReleasedOrTheDesktopGoes(t *testing.T) {
 
 	drain("ok")
 	drain("refused EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
-	expect(t, member.write(t), "refused COMPUTER_SUMMARY_PHASE_ACTIVE")
+	expect(t, member.write(t), "refused COMPUTER_UPDATE_DRAIN_ACTIVE")
 	release()
 	release()
 	expect(t, member.write(t), "ok")

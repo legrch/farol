@@ -1,5 +1,11 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { maybeChanged } from "./partial.ts";
 
+// One answer, sent twice, which about doubles its bytes. Both copies stay: a
+// client that takes no structuredContent reads the text, which MCP asks a tool
+// with structured content to send, and which copy ChatGPT reads is not known
+// here. No tool declares an output schema, so nothing but clients holds the
+// second copy.
 export function encode(value: object, isError = false): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(value) }],
@@ -16,7 +22,7 @@ export function explainReadOnlyRefusal<
 >(
   result: T,
   workspace: string,
-  effect: "written" | "removed" = "written",
+  effect: "wrote" | "removed" = "wrote",
 ): T | (T & { message: string }) {
   if (
     result.status !== "refused" ||
@@ -25,6 +31,6 @@ export function explainReadOnlyRefusal<
     return result;
   return {
     ...result,
-    message: `Nothing was ${effect}. Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+    message: `This call ${effect} nothing; ${maybeChanged} Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
   };
 }

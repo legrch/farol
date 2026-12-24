@@ -81,9 +81,11 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	var retained *Attempt
 	var service *Service
 	var workspace ObservationWorkspace
+	var kept *released
+	var facts TerminalResult
 	stored := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		attempt, exists := held.Attempt(operation)
+		attempt, exists := original(held, operation)
 		switch {
 		case !exists:
 			stored = true
@@ -93,6 +95,9 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 			err = uncertain()
 		default:
 			retained, service, workspace = attempt, attempt.service, attempt.workspace
+			if kept = attempt.released; kept != nil {
+				facts = *attempt.result
+			}
 		}
 	})
 	if stored {
@@ -100,6 +105,9 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	}
 	if err != nil {
 		return nil, err
+	}
+	if kept != nil {
+		return c.stored(ctx, leased.Lease, operation, retained, *kept, facts, workspace, query.Request)
 	}
 	if service == nil || workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -195,7 +203,7 @@ type guard struct {
 // publication has a wait witness. A finished attempt without its ACK stays
 // unknown.
 func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
-	attempt, exists := held.Attempt(g.operation)
+	attempt, exists := original(held, g.operation)
 	p := g.original
 	if p == nil && exists || p != nil && (attempt != p || held.Entry(g.operation).Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
 		return nil, uncertain()

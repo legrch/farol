@@ -13,7 +13,7 @@ func Restorable(d *document.Object) (connector.Restorable, error) {
 	held, err := record(d)
 	return connector.Restorable{
 		Settings:          held,
-		TaskRoute:         d.Get("nativeHosts.taskRoute") != nil,
+		TaskRoute:         relying(d),
 		PendingEdit:       d.Get("computer.pendingEdit") != nil,
 		ComputerReachable: connector.Reachability(d.Text("setup.computer.reachable")),
 		ComputerUnknown:   d.Flag("setup.computer.outcomeUnknown"),

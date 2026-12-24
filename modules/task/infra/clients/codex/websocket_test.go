@@ -40,6 +40,26 @@ func TestSourceOnlyFragmentedWebSocketAndInvalidFrames(t *testing.T) {
 	}
 }
 
+// Only a message over the bound is told apart from other broken frames. A ping
+// between the fragments of one that is within it adds nothing to its size.
+func TestSourceOnlyWebSocketTellsAMessageOverTheBound(t *testing.T) {
+	over := binary.BigEndian.AppendUint64([]byte{0x81, 127}, maxMessageBytes+1)
+	if _, err := newWebsocket(&memoryStream{Reader: bytes.NewReader(over)}).receive(); !errors.Is(err, errOversize) || !errors.Is(err, errProtocol) {
+		t.Fatal("over the bound", err)
+	}
+	if _, err := newWebsocket(&memoryStream{Reader: bytes.NewReader([]byte{0x82, 0})}).receive(); errors.Is(err, errOversize) {
+		t.Fatal("a binary frame", err)
+	}
+	var frames bytes.Buffer
+	whole := binary.BigEndian.AppendUint64([]byte{0x01, 127}, maxMessageBytes)
+	frames.Write(append(whole, bytes.Repeat([]byte("x"), maxMessageBytes)...))
+	frames.Write([]byte{0x89, 1, 'p', 0x80, 0})
+	got, err := newWebsocket(&memoryStream{Reader: bytes.NewReader(frames.Bytes())}).receive()
+	if err != nil || len(got) != maxMessageBytes {
+		t.Fatal("a ping inside the largest message", len(got), err)
+	}
+}
+
 // These cases exercise bytes over in-memory streams, not a native Codex route.
 func TestSourceOnlyWebSocketPayloadLengthBoundaries(t *testing.T) {
 	for _, tc := range []struct {

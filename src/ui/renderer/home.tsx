@@ -3,7 +3,15 @@ import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
-import { connectorVerificationInFlight, setupStepCheck } from "./setup-gate";
+import {
+  busyPingRefusal,
+  pingRefusalText,
+} from "../../../apps/desktop/renderer/probe";
+import {
+  connectorVerificationInFlight,
+  setupStepCheck,
+  setupProves,
+} from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -118,6 +126,40 @@ function eventState(phase: string | null) {
   if (phase === "cancelled") return "Interrupted";
   return "Recorded";
 }
+// What a refused row calls the action the owner asked for.
+const actionNames: Readonly<Record<string, string>> = {
+  "chatgpt.open-browser": "Opening ChatGPT",
+  "chatgpt.open-sign-in": "Opening sign-in",
+  "chatgpt.present-browser": "Opening ChatGPT",
+  "chatgpt.verify": "Checking sign-in",
+  "computer.add-workspace": "Adding a workspace",
+  "computer.check-folder": "Checking a workspace",
+  "computer.remove-workspace": "Removing a workspace",
+  "computer.rename": "Renaming a workspace",
+  "computer.update-access": "Changing workspace access",
+  "computer.update-commands": "Changing allowed commands",
+  "computer.update-file-policy": "Changing file rules",
+  "computer.update-git-history": "Changing Git history access",
+  "computer.verify-workspace": "Checking a workspace",
+  "connector.check-attachment": "Checking the ChatGPT app",
+  "connector.check-health": "Checking the connection",
+  "connector.configure": "Saving the connection",
+  "connector.discover-client": "Finding the connection helper",
+  "connector.repair": "Repairing the connection",
+  "connector.save-and-connect": "Saving and connecting",
+  "connector.select-chatgpt-app": "Choosing the ChatGPT app",
+  "connector.start": "Connecting",
+  "connector.stop": "Disconnecting",
+  "connector.verify-app": "Checking the ChatGPT app",
+  "connector.verify-separate-app": "Checking the ChatGPT app",
+  "support.export": "Exporting the support file",
+};
+const deepTestNames: Readonly<Record<string, string>> = {
+  run: "The Full check",
+  status: "Reading the Full check results",
+  ack: "Confirming the Full check result",
+};
+
 /** A read-only landing page with explicit local diagnostics on demand. */
 export function Home({ snapshot, facade }: Props) {
   const local = useSetupIntents(facade, snapshot);
@@ -162,11 +204,19 @@ export function Home({ snapshot, facade }: Props) {
         task.agent?.phase ?? task.lifecycle,
       ),
   );
+  // A refusal stays only while it can still be true: no later attempt went
+  // through, and no passing setup step proves what it was for. A busy Ping
+  // sent nothing and ends by itself; the Ping button says it.
   const refused = Object.values(snapshot.intents).filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
-      !refusalAnswered(intent, snapshot.intents),
+      !refusalAnswered(intent, snapshot.intents) &&
+      !(
+        intent.id.startsWith("connection-test:run:") &&
+        busyPingRefusal(intent.code)
+      ) &&
+      !setupProves(intent, snapshot, local),
   );
   const recent = activityGroups(
     [...snapshot.activity]
@@ -558,19 +608,46 @@ export function Home({ snapshot, facade }: Props) {
                   <span className="home-link">Review</span>
                 </button>
               ))}
-              {refused.map((intent) => (
-                <button
-                  className="home-row"
-                  key={intent.id}
-                  onClick={() => facade.navigate({ area: "setup" })}
-                >
-                  <span className="home-row-label">
-                    An action could not finish
-                    <small>Review setup before trying again</small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              ))}
+              {refused.map((intent) => {
+                const [group, kind = ""] = intent.id.split(":");
+                const ping = group === "connection-test";
+                const action =
+                  group === "deep-test"
+                    ? deepTestNames[kind]
+                    : actionNames[kind];
+                // The click goes where the row's words point.
+                const inSetup =
+                  !ping &&
+                  (!action || /^(computer|connector|chatgpt)\./u.test(kind));
+                const keySaved = intent.connectorSetup?.credentials === "saved";
+                return (
+                  <button
+                    className="home-row"
+                    key={intent.id}
+                    onClick={() =>
+                      facade.navigate({
+                        area: inSetup ? "setup" : "activity",
+                      })
+                    }
+                  >
+                    <span className="home-row-label">
+                      {ping
+                        ? "Ping did not go through"
+                        : "An action could not finish"}
+                      <small>
+                        {ping
+                          ? pingRefusalText(intent.code)
+                          : keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : action
+                              ? `${action} did not go through.`
+                              : "Review setup before trying again"}
+                      </small>
+                    </span>
+                    <span className="home-link">Review</span>
+                  </button>
+                );
+              })}
             </section>
           )}
         </>

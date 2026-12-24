@@ -1115,7 +1115,12 @@ func newLifecycleFixtureWithExecutable(t *testing.T, base *compositionFixture, e
 func (f *lifecycleFixture) input(t *testing.T, action string) []byte {
 	t.Helper()
 	f.config.Request.Action, f.owner.request.Action = action, action
-	r := f.config.Request
+	return requestWire(t, f.config.Request)
+}
+
+// requestWire is the request as the desktop writes it, checked to parse back.
+func requestWire(t *testing.T, r release.HelperRequest) []byte {
+	t.Helper()
 	build := func(b release.HelperBuild) map[string]any {
 		return map[string]any{"digest": b.Digest, "version": b.Version, "buildId": b.BuildID}
 	}
@@ -1719,10 +1724,10 @@ func TestMilestoneRecoverRelaunchCompletesAfterReconcilingToVerified(t *testing.
 		}
 	}
 	arguments := f.fake.arguments[0]
-	if len(arguments) != 5 || arguments[0] != "/usr/bin/open" || arguments[2] != f.app {
+	if len(arguments) != 6 || arguments[0] != "/usr/bin/open" || arguments[1] != "-n" || arguments[3] != f.app {
 		t.Fatalf("argv %q (image %s)", arguments, f.app)
 	}
-	hint := relaunchHintOf(t, arguments[4])
+	hint := relaunchHintOf(t, arguments[5])
 	if hint.OperationID != f.config.Request.OperationID || hint.Action != "recover" || hint.Phase != "completed" ||
 		hint.BuildID != f.config.Request.Target.BuildID || hint.Helper.ProcessStart != relaunchSelfStart {
 		t.Fatalf("hint %+v", hint)
@@ -1813,8 +1818,8 @@ func TestMilestoneRecoverRelaunchRollbackRepairLaunchesSource(t *testing.T) {
 		t.Fatal("the interrupted rollback was not repaired", result)
 	}
 	f.physical(t, f.repo, "rollback_completed")
-	if f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
-		t.Fatal("restored source not relaunched")
+	if f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
+		t.Fatal("restored source not relaunched", f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)
 	lifecycleRequireTree(t, filepath.Join(f.path, "failed.app"), f.target)
@@ -2161,10 +2166,10 @@ func TestMilestoneRelaunchApplyCompletes(t *testing.T) {
 	// The one open names the owner's slot and carries the protocol hint built
 	// with phase "completed" and this helper's own identity.
 	arguments := f.fake.arguments[0]
-	if len(arguments) != 5 || arguments[0] != "/usr/bin/open" || arguments[1] != "-a" || arguments[2] != f.app || arguments[3] != "--args" {
+	if len(arguments) != 6 || arguments[0] != "/usr/bin/open" || arguments[1] != "-n" || arguments[2] != "-a" || arguments[3] != f.app || arguments[4] != "--args" {
 		t.Fatalf("argv %q (image %s)", arguments, f.app)
 	}
-	hint := relaunchHintOf(t, arguments[4])
+	hint := relaunchHintOf(t, arguments[5])
 	if hint.OperationID != f.config.Request.OperationID || hint.Action != "apply" || hint.Phase != "completed" ||
 		hint.BuildID != f.config.Request.Target.BuildID || hint.Helper.PID != int64(os.Getpid()) || hint.Helper.ProcessStart != relaunchSelfStart {
 		t.Fatalf("hint %+v", hint)
@@ -2257,10 +2262,10 @@ func TestMilestoneRelaunchRollbackLaunchesRestoredSource(t *testing.T) {
 	}
 	f.physical(t, f.repo, "rollback_completed")
 	requirePredecessorCompatibleJournal(t, f.path, "rollback_completed")
-	if f.measures != 1 || f.builds != 0 || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if f.measures != 1 || f.builds != 0 || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal("restored source did not launch once", f.measures, f.builds, f.fake.opens)
 	}
-	hint := relaunchHintOf(t, f.fake.arguments[0][4])
+	hint := relaunchHintOf(t, f.fake.arguments[0][5])
 	if hint.BuildID != f.config.Request.Source.BuildID || hint.Phase != "rollback_completed" {
 		t.Fatal("wrong source launch hint", hint)
 	}
@@ -2398,7 +2403,7 @@ func TestPostSwapContentMismatchRollsBackAndRelaunchesPrevious(t *testing.T) {
 	if err != nil {
 		t.Fatal(describe(err))
 	}
-	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal(result, f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)
@@ -2426,10 +2431,10 @@ func TestSidecarPostSwapCompensationRelaunchesPrevious(t *testing.T) {
 	if err != nil {
 		t.Fatal(describe(err))
 	}
-	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][2] != f.app {
+	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal(result, f.fake.arguments)
 	}
-	if len(f.fake.arguments[0]) != 7 || f.fake.arguments[0][5] != "--preview-window-mode=secondary-visible" || f.fake.arguments[0][6] != "--sidecar-display-only" {
+	if len(f.fake.arguments[0]) != 8 || f.fake.arguments[0][6] != "--preview-window-mode=secondary-visible" || f.fake.arguments[0][7] != "--sidecar-display-only" {
 		t.Fatal("compensation dropped Sidecar", f.fake.arguments)
 	}
 	lifecycleRequireTree(t, f.app, f.source)

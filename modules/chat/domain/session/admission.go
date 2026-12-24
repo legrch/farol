@@ -29,6 +29,13 @@ func (a Admission) Conflict(asked Admission) Conflict {
 	return ""
 }
 
+// Abandoned reports that an admitted compaction left nothing: the session is
+// active again at the epoch it was admitted for, so its summary never left and
+// no later call takes it up.
+func (s Session) Abandoned(a Admission) bool {
+	return s.Phase == Active && s.Operation == nil && s.Binding == a.Binding && s.Epoch == a.SourceEpoch
+}
+
 // Grant is the hold on the admission of one session.
 type Grant struct{ SessionKey, Token string }
 

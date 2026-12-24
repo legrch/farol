@@ -28,6 +28,13 @@ type TunnelStart struct {
 	ConnectorGeneration, ComputerGeneration uint64
 	BuildID, LaunchContractSHA256           string
 	Check                                   func(context.Context) error
+	// Wait is asked as long as Start waits for an earlier client's lock, so
+	// that the start's own withdrawal ends the wait: Confirm is asked once.
+	// Nil asks nothing.
+	Wait func(context.Context) error
+	// Recheck confirms again what the client runs from. It is asked after that
+	// wait, right before the spawn: an error spawns nothing. Nil asks nothing.
+	Recheck func(context.Context) error
 	// Confirm is asked once, after everything else, right before the spawn. It
 	// may wait for the caller's yes. Nil asks nothing.
 	Confirm func(context.Context) error
@@ -70,6 +77,11 @@ const (
 	TunnelUnreachable TunnelOutcome = "unreachable"
 	TunnelUnknown     TunnelOutcome = "outcome_unknown"
 )
+
+// TunnelEarlierClient is the unknown answer of a start or a Stop where a client
+// this process does not own holds the client's lock, and only that keeps the
+// answer from being known.
+const TunnelEarlierClient = "CONNECTOR_EARLIER_CLIENT_ENDING"
 
 // The codes of a start that did not become ready.
 const (
@@ -165,9 +177,11 @@ type Tunnel interface {
 	// tunnel running until Stop.
 	Start(context.Context, TunnelStart) (*TunnelStarted, error)
 	// Stop ends the owned process group and reports success only when the
-	// group is proven gone. It is bounded and takes no cancellation: an end
-	// once begun is finished. It does not wait for a preparation: a start that
-	// has spawned nothing is withdrawn and never spawns.
+	// group is proven gone and the client's lock is free: a client this owner
+	// does not own may hold it, which is waited for and never ended. It is
+	// bounded and takes no cancellation: an end once begun is finished. It does
+	// not wait for a preparation: a start that has spawned nothing is withdrawn
+	// and never spawns.
 	Stop() error
 	// Shutdown is the owner's own close. It ends what Stop left unconfirmed.
 	Shutdown() error

@@ -256,6 +256,19 @@ describe("Farol Model managed provider block", () => {
     expect(contents.match(/BEGIN FAROL MANAGED BLOCK/gu)?.length).toBe(1);
   });
 
+  it("previews a block written without the compaction capability as an update", async () => {
+    const configPath = await disposableConfig("");
+    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    const preview = await previewFarolModelConfigBlock(configPath, {
+      ...envKeySpec,
+      remoteCompaction: true,
+    });
+    expect(preview).toMatchObject({
+      status: "update",
+      diff: expect.stringContaining("remote_compaction"),
+    });
+  });
+
   it("rotating the token (bearer-token delivery) rewrites the block and is still idempotent", async () => {
     const configPath = path.join(await disposableRoot(), "config.toml");
 

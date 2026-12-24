@@ -15,7 +15,7 @@ void import("./main").catch((error: unknown) => {
       write: (message) => process.stderr.write(message),
       exit: (code) => app.exit(code),
       // The existing startup failure dialog; no userData is touched to show it.
-      ...(startupNoticeAllowed(process.env)
+      ...(startupNoticeAllowed(process.env, process.argv)
         ? {
             notify: (title: string, message: string) =>
               dialog.showErrorBox(title, message),

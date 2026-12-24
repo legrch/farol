@@ -14,8 +14,18 @@ import {
 } from "./contract";
 
 import * as hostContracts from "./contract";
+import * as schemaReader from "../hostschema/read";
 
 const roots: string[] = [];
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -420,6 +430,56 @@ describe("Codex host probe", () => {
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 
+  // A Codex, or a wrapper of one, that does not end on the request to end must
+  // not hold the check, and with it the owner's action, for as long as it runs.
+  it("ends a Codex that ignores the request to end", async () => {
+    const selected = await fixture();
+    const stubborn = path.join(selected.root, "bin", "stubborn");
+    await fs.writeFile(
+      stubborn,
+      "#!/bin/sh\ntrap '' TERM\ni=0\nwhile [ $i -lt 40 ]; do sleep 1; i=$((i+1)); done\n",
+      { mode: 0o700 },
+    );
+    const started = Date.now();
+    await expect(
+      probeCodexHost({
+        executablePath: stubborn,
+        scratchRoot: selected.scratchRoot,
+      }),
+    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+
+  // The npm entry of Codex is a wrapper around the native program. Ending the
+  // wrapper alone would leave that program running after every refused check.
+  it.each([
+    ["hangs", "wait"],
+    ["floods the output", "while :; do echo output; done"],
+  ])(
+    "ends what a wrapper that %s has started with it",
+    async (_case, then) => {
+      const selected = await fixture();
+      const wrapper = path.join(selected.root, "bin", "wrapper");
+      const noted = path.join(selected.root, "native.pid");
+      // The native program here ignores the request to end; the wrapper does not.
+      await fs.writeFile(
+        wrapper,
+        `#!/bin/sh\n(trap '' TERM; exec sleep 40) &\necho $! > '${noted}'\n${then}\n`,
+        { mode: 0o700 },
+      );
+      await expect(
+        probeCodexHost({
+          executablePath: wrapper,
+          scratchRoot: selected.scratchRoot,
+        }),
+      ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+      const native = Number(await fs.readFile(noted, "utf8"));
+      expect(native).toBeGreaterThan(1);
+      await expect.poll(() => running(native), { timeout: 5_000 }).toBe(false);
+    },
+    30_000,
+  );
+
   it("refuses a writable selected executable before starting it", async () => {
     const selected = await fixture();
     const target = await fs.realpath(selected.executablePath);
@@ -510,10 +570,58 @@ describe("Codex host probe", () => {
         },
         { run: runner },
       ),
-    ).rejects.toThrow("CODEX_HOST_INCOMPATIBLE");
+    ).rejects.toMatchObject({
+      message: "CODEX_HOST_INCOMPATIBLE",
+      // Which check of the baseline inspector refused, and of what version.
+      refused: {
+        code: "CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE",
+        version: "0.153.4",
+      },
+    });
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 });
+
+// What a host that can stop one exact turn adds to the Task schema.
+async function writeInterruptSchema(root: string): Promise<void> {
+  const params = {
+    type: "object",
+    required: ["threadId", "turnId"],
+    properties: { threadId: { type: "string" }, turnId: { type: "string" } },
+  };
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptParams.json"),
+    JSON.stringify(params),
+  );
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptResponse.json"),
+    JSON.stringify({ type: "object" }),
+  );
+  const file = path.join(root, "ClientRequest.json");
+  const client = JSON.parse(await fs.readFile(file, "utf8")) as {
+    oneOf: unknown[];
+    definitions: Record<string, unknown>;
+  };
+  client.oneOf.push({
+    type: "object",
+    required: ["id", "method", "params"],
+    properties: {
+      method: { type: "string", enum: ["turn/interrupt"] },
+      params: { $ref: "#/definitions/TurnInterruptParams" },
+    },
+  });
+  client.definitions.TurnInterruptParams = params;
+  await fs.writeFile(file, JSON.stringify(client));
+  const list = path.join(root, "v2/ThreadTurnsListResponse.json");
+  const turns = JSON.parse(await fs.readFile(list, "utf8")) as {
+    definitions: Record<string, unknown>;
+  };
+  turns.definitions.TurnStatus = {
+    type: "string",
+    enum: ["completed", "interrupted", "failed", "inProgress"],
+  };
+  await fs.writeFile(list, JSON.stringify(turns));
+}
 
 function fakeSchemaRunner(
   write: (schemaRoot: string) => Promise<void>,
@@ -552,13 +660,16 @@ describe("Task source witnesses from the original generated schema run", () => {
     });
     const {
       taskSource,
-      handoffMessage,
+      taskControls,
+      taskControlsRefused,
       executablePath,
       executableSha256,
       ...contract
     } = result;
     expect(contract).toEqual(base);
-    expect(handoffMessage).toBeNull();
+    expect(taskControls).toEqual({});
+    // The handoff's own refusal is the one to name.
+    expect(taskControlsRefused).toEqual({ message: null, interrupt: null });
     expect(taskSource.handoff).toEqual({
       executablePath,
       executableSha256: selected.executableSha256,
@@ -681,10 +792,91 @@ describe("Task source witnesses from the original generated schema run", () => {
       });
       expect(result.taskSource.handoff.status).toBe("supported");
       expect(result.taskSource.followup.status).toBe("supported");
-      expect(result.handoffMessage).toEqual(expected);
-      expect(result.handoffMessage === null).toBe(lacking !== null);
+      expect(result.taskControls.message ?? null).toEqual(expected);
+      expect("message" in result.taskControls).toBe(lacking === null);
+      expect(result.taskControlsRefused.message).toBe(
+        lacking === null ? null : "CODEX_HOST_MESSAGE_UNAVAILABLE",
+      );
+      expect(result.taskControls.messageLacking).toBe(
+        lacking === null ? undefined : true,
+      );
     },
   );
+
+  // The handoff reads every file the message proof reads, so only a read that
+  // fails for a while can fail the message proof alone. It says nothing of
+  // Codex: a lost message is given up only where its schema was read.
+  it("does not call the message proof lacking when its own read failed", async () => {
+    vi.spyOn(
+      hostContracts,
+      "inspectCodexMessageHostContract",
+    ).mockRejectedValueOnce(
+      Object.assign(new Error("EMFILE: too many open files"), {
+        code: "EMFILE",
+      }),
+    );
+    const { result } = await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+    });
+    expect(result.taskSource.handoff.status).toBe("supported");
+    expect(result.taskControlsRefused.message).toBe(
+      "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+    );
+    expect("message" in result.taskControls).toBe(false);
+    expect("messageLacking" in result.taskControls).toBe(false);
+  });
+
+  it("does not call the message proof lacking over a mixed snapshot", async () => {
+    const read = schemaReader.readSchemaFile;
+    await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+      // No ID comes back, so the proof is not there either.
+      const lacking = "v2/ThreadItemsListResponse.json";
+      const file = path.join(root, lacking);
+      const schema = JSON.parse(await fs.readFile(file, "utf8")) as {
+        definitions: {
+          ThreadItem: { oneOf: { properties: Record<string, unknown> }[] };
+        };
+      };
+      for (const variant of schema.definitions.ThreadItem.oneOf)
+        delete variant.properties.clientId;
+      await fs.writeFile(file, JSON.stringify(schema));
+      // Its second read is the message proof's own: the snapshot moves under it.
+      let reads = 0;
+      const moving = vi
+        .spyOn(schemaReader, "readSchemaFile")
+        .mockImplementation(async (from, relative) => {
+          const value = await read(from, relative);
+          if (relative === lacking && ++reads === 2)
+            await fs.appendFile(
+              path.join(from, "v2/ProjectListParams.json"),
+              "\n",
+            );
+          return value;
+        });
+      await expect(
+        inspectCodexMessageHostContract(root, "codex-cli 0.153.4"),
+      ).rejects.toThrow("CODEX_HOST_TASK_SOURCE_CHANGED");
+      expect(reads).toBe(3);
+      moving.mockRestore();
+    });
+  });
+
+  it.each([
+    ["with its own schema", null],
+    ["without its schema", "CODEX_HOST_SCHEMA_UNSAFE"],
+  ])("holds the interrupt fact in memory %s", async (_name, refused) => {
+    const { result } = await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+      if (refused === null) await writeInterruptSchema(root);
+    });
+    expect(result.taskSource.handoff.status).toBe("supported");
+    expect(result.taskControlsRefused.interrupt).toBe(refused);
+    expect(result.taskControls.interrupt?.kind ?? null).toBe(
+      refused === null ? "codex-interrupt-schema/v1" : null,
+    );
+    expect(result.taskSource).not.toHaveProperty("interrupt");
+  });
 
   it("keeps create/status supported when optional completed-parent follow-up is absent", async () => {
     const { result } = await taskProbe((root) => writeTaskSchema(root, false));
@@ -744,7 +936,7 @@ describe("Task source witnesses from the original generated schema run", () => {
       });
       const result = await probeCodexHost(selected, { run: runner });
       expect(result.executableSha256).toBe(selected.executableSha256);
-      expect(result.handoffMessage).toBeNull();
+      expect(result.taskControls).toEqual({});
       expect(result.taskSource.handoff).toMatchObject({
         status: "unavailable",
         code: "CODEX_HOST_TASK_SOURCE_CHANGED",

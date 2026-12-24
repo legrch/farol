@@ -33,6 +33,7 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	if err != nil {
 		return nil, err
 	}
+	s.takeWaited()
 	s.move()
 	return &LaunchResult{Outcome: ran(run), Run: run}, nil
 }
@@ -78,6 +79,7 @@ func (s *Service) CalledOff(ctx context.Context, command CalledOffCommand) (*Cal
 	if err != nil {
 		return nil, err
 	}
+	s.takeWaited()
 	s.move()
 	return &CalledOffResult{Outcome: ran(run), Run: run}, nil
 }
@@ -95,6 +97,7 @@ func (s *Service) Commanded(ctx context.Context, command CommandedCommand) (*Com
 	if command.Answered {
 		s.deps.Resume.Answered()
 	} else {
+		s.cancelOwed()
 		s.deps.Starts.Signal(ctx, capability.ConnectionChanging)
 	}
 	s.move()

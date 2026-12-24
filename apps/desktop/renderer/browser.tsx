@@ -28,6 +28,13 @@ export function ChatBrowser({
   const unknown = relevant.some((intent) => intent?.state === "unknown");
   const pending = relevant.some((intent) => intent?.state === "pending");
   const failed = snapshot.route === "failed" || relevant.length > 0;
+  const signingIn =
+    !unknown &&
+    !pending &&
+    relevant.some((intent) => intent?.code === "CHATGPT_SIGN_IN_IN_PROGRESS");
+  const setupDone =
+    snapshot.configuration?.status === "ready" &&
+    snapshot.configuration.settings.setup.journey.dismissed;
   return (
     <div className="native-browser-placeholder">
       <p
@@ -38,26 +45,47 @@ export function ChatBrowser({
           ? "Opening ChatGPT is unconfirmed. Review Unresolved actions before repeating this action."
           : pending
             ? "Opening ChatGPT…"
-            : relevant.some(
-                  (intent) => intent?.code === "CHATGPT_SIGN_IN_IN_PROGRESS",
-                )
-              ? "Sign-in is already open in ChatGPT. Finish there, then check sign-in in Connection."
+            : signingIn
+              ? `Sign-in is already open in ChatGPT. Finish there${setupDone ? "" : ", then check it in Setup"}.`
               : failed
                 ? snapshot.route === "failed"
-                  ? "ChatGPT could not be opened. The page failed to load. Return to Setup to check sign-in; navigation does not retry the page."
+                  ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check Connection in Setup."
                   : "ChatGPT could not be opened. Check Connection in Setup for details."
                 : "ChatGPT page status has not been confirmed. Check Connection for details."}
       </p>
-      {(unknown || pending || !snapshot.setupSignInReturn) && (
+      {(unknown ||
+        pending ||
+        (!snapshot.setupSignInReturn && !(signingIn && setupDone))) && (
         <div className="control-row">
           <button
             onClick={() =>
               unknown || pending
                 ? facade.overlay("unresolved-actions")
-                : facade.navigate({ area: "setup", setupStep: "connection" })
+                : facade.navigate({
+                    area: "setup",
+                    setupStep: signingIn ? "signin" : "connection",
+                  })
             }
           >
-            {unknown || pending ? "Unresolved actions" : "Connection"}
+            {unknown || pending
+              ? "Unresolved actions"
+              : signingIn
+                ? "Sign-in"
+                : "Connection"}
+          </button>
+        </div>
+      )}
+      {!unknown && !pending && snapshot.route === "failed" && (
+        <div className="control-row">
+          <button
+            onClick={() =>
+              void facade.configure(
+                { kind: "chatgpt.open-browser" },
+                "settings:chatgpt.open-browser:",
+              )
+            }
+          >
+            Reload ChatGPT
           </button>
         </div>
       )}

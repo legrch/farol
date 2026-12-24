@@ -58,6 +58,9 @@ type StartSlot interface {
 // start while one is not over.
 type StartStops interface {
 	Status(context.Context) (journal.StopLedger, error)
+	// ForgetReleasedStop drops the released Stop, which the owner's own start
+	// has now connected over.
+	ForgetReleasedStop(context.Context) error
 }
 
 // StartRevision orders what the lifecycle owner is asked against its Stops: the

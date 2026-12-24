@@ -83,13 +83,20 @@ function ConnectMac({
           runtimeKey: key,
         }).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
+  // A connect under way has cleared the key it was given; nothing is wrong.
+  const invalidField =
+    busy || valid || (tunnelId.length === 0 && key.length === 0)
+      ? null
+      : !ProductConfigurationCommandSchema.safeParse({
+            kind: "connector.configure",
+            tunnelId,
+            runtimeKey: null,
+          }).success
+        ? "tunnel"
+        : "key";
   const fieldError =
-    !valid && (tunnelId.length > 0 || key.length > 0)
-      ? !ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId,
-          runtimeKey: null,
-        }).success
+    invalidField !== null
+      ? invalidField === "tunnel"
         ? "Copy the complete tunnel ID from OpenAI Tunnels, without spaces."
         : key.length === 0
           ? "Paste the key shown when you created it in OpenAI."
@@ -179,6 +186,30 @@ function ConnectMac({
   }
   const helperMissing =
     Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
+  const down = engineDown(snapshot.engine);
+  const recoveryHint = !connected && recovering !== null && !down;
+  const nextHint = !connected && !failed && !helperMissing && !busy && !down;
+  const allowed = actions.allowed("connector.save-and-connect");
+  // What holds Connect, said once: the first that applies, and only by an id
+  // that is on the page. The gate's cause stands where nothing closer does.
+  const pause = allowed ? null : actions.computerPauseReason;
+  const reason = busy
+    ? undefined
+    : fieldError
+      ? "connection-field-error"
+      : down
+        ? "engine-notice"
+        : recoveryHint && key.length === 0
+          ? "connection-recovery"
+          : !allowed
+            ? pause
+              ? "connection-blocked"
+              : "setup-gate-cause"
+            : valid
+              ? undefined
+              : nextHint
+                ? "connection-next"
+                : "setup-gate-cause";
   return (
     <>
       <section aria-label="Create a tunnel and a key">
@@ -224,6 +255,10 @@ function ConnectMac({
             }}
             required
             disabled={busy}
+            aria-invalid={invalidField === "tunnel" || undefined}
+            aria-describedby={
+              invalidField === "tunnel" ? "connection-field-error" : undefined
+            }
           />
         </label>
         <label className="setting-row">
@@ -246,7 +281,12 @@ function ConnectMac({
               );
             }}
             disabled={busy}
-            aria-describedby="connection-key-hint"
+            aria-invalid={invalidField === "key" || undefined}
+            aria-describedby={
+              invalidField === "key"
+                ? "connection-key-hint connection-field-error"
+                : "connection-key-hint"
+            }
           />
         </label>
         <p className="description connection-key-hint" id="connection-key-hint">
@@ -254,8 +294,12 @@ function ConnectMac({
             ? "Key saved on this Mac. Paste a new key only to replace it."
             : "Your key is saved privately on this Mac."}
         </p>
-        {!connected && recovering && !engineDown(snapshot.engine) && (
-          <p className="description connection-recovery-hint" role="status">
+        {recoveryHint && recovering && (
+          <p
+            className="description connection-recovery-hint"
+            id="connection-recovery"
+            role="status"
+          >
             {recovering.tunnelId === null
               ? "The last key change did not finish saving. Enter the same key again to complete it."
               : `The last key change for tunnel ${recovering.tunnelId} did not finish saving. Enter the same key for that tunnel again to complete it.`}
@@ -265,13 +309,14 @@ function ConnectMac({
           {!connected && (
             <button
               className="primary"
+              aria-describedby={reason}
               disabled={
                 busy ||
                 connected ||
                 !valid ||
                 // The retry is the key's own: nothing else can complete it.
                 (recovering !== null && key.length === 0) ||
-                !actions.allowed("connector.save-and-connect")
+                !allowed
               }
             >
               {busy
@@ -313,20 +358,21 @@ function ConnectMac({
       </form>
       <HandoffRunningNote facade={facade} changed={settings.revision} />
       {fieldError && (
-        <p className="description" role="status">
+        <p className="description" id="connection-field-error" role="status">
           {fieldError}
         </p>
       )}
 
-      {!connected &&
-        !failed &&
-        !helperMissing &&
-        !busy &&
-        !engineDown(snapshot.engine) && (
-          <p className="description">
-            Enter your tunnel ID and key, then connect.
-          </p>
-        )}
+      {reason === "connection-blocked" && (
+        <p className="description" id="connection-blocked">
+          {pause}
+        </p>
+      )}
+      {nextHint && (
+        <p className="description" id="connection-next">
+          Enter your tunnel ID and key, then connect.
+        </p>
+      )}
     </>
   );
 }
