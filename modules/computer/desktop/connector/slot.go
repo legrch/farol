@@ -160,7 +160,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 		}
 	}
 	if c.Log != nil {
-		maps.Copy(methods, c.Log.Socket(methods["computer.workspace.readdiagnosticauthorize"]))
+		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization()))
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil

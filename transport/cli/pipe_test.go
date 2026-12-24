@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -243,5 +245,35 @@ func TestClaimRefusesAndClosesAnotherKind(t *testing.T) {
 	}
 	if pipe, err := Claim(fd, "test-pipe"); pipe != nil || err != io.ErrUnexpectedEOF || open(fd) {
 		t.Fatal("regular file claimed or left open", err)
+	}
+}
+
+// Notified, a write to a standard output nobody reads is EPIPE and the process
+// goes on. A child does not inherit the signal ignored: it still ends by it.
+func TestBrokenPipeIsAnErrorAndNoIgnoredSignal(t *testing.T) {
+	const own = "FAROL_TEST_BROKEN_PIPE"
+	if os.Getenv(own) != "" {
+		defer BrokenPipeIsAnError()()
+		if _, err := os.Stdout.Write([]byte("lost")); !errors.Is(err, syscall.EPIPE) {
+			os.Exit(3)
+		}
+		var ended *exec.ExitError
+		if err := exec.Command("/bin/sh", "-c", "kill -s PIPE $$").Run(); !errors.As(err, &ended) || ended.Sys().(syscall.WaitStatus).Signal() != syscall.SIGPIPE {
+			os.Exit(4)
+		}
+		os.Exit(0)
+	}
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer write.Close()
+	if err := read.Close(); err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command(os.Args[0], "-test.run=^TestBrokenPipeIsAnErrorAndNoIgnoredSignal$")
+	child.Env, child.Stdout = []string{own + "=1"}, write
+	if err := child.Run(); err != nil {
+		t.Fatal(err)
 	}
 }

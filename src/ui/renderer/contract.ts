@@ -119,6 +119,8 @@ export type Intent = Readonly<{
   code: string | null;
   /** Current dispatcher promise only; not a settlement or authority receipt. */
   inFlight?: true;
+  /** A start that the owner's own confirmed Stop overtook: no failure. */
+  cancelled?: true;
   /** UI access observation; the original transport outcome is preserved. */
   workspaceReadback?: Readonly<{
     requestId: number;
@@ -250,6 +252,11 @@ export type WindowSnapshot = Readonly<{
    * was sent, by intent id. Never persisted, never sent back as authority.
    */
   recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
+  /**
+   * Window-local: by intent id, the connector generation a save-and-connect
+   * had to pass, so that the window knows when its key is written.
+   */
+  keySaves?: Readonly<Record<string, number>>;
   route: "loading" | "loaded" | "failed";
   signInObservation: SignInObservation | null;
   /** Presentation context only; never evidence that sign-in succeeded. */

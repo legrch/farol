@@ -722,3 +722,32 @@ func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Con
 	}
 	return r.Conversation, err
 }
+
+// A gone page is told as such by each call that waits for it; every other
+// failure of the exchange stays an unsettled call.
+func TestAGonePagePassesThroughEveryWait(t *testing.T) {
+	for _, failure := range []error{client.ErrPageGone, errors.New("lost")} {
+		a, e, _ := adapterFixture(t)
+		e.hook = func(context.Context, bridge.Command) (bridge.Reply, error) { return nil, failure }
+		var want error = Unsettled
+		if failure == client.ErrPageGone {
+			want = client.ErrPageGone
+		}
+		verify, send := verifyFixture(), sendFixture()
+		prepare := client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline, Target: conversation.Target{Required: verify.Required, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}}
+		for name, call := range map[string]func() error{
+			"prepare":     func() error { _, err := a.Prepare(prepare); return err },
+			"verify-send": func() error { _, err := a.VerifySend(verify); return err },
+			"send":        func() error { _, err := a.Send(send); return err },
+			"observe": func() error {
+				_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 1, DeadlineMillis: send.DeadlineMillis})
+				return err
+			},
+		} {
+			before := len(e.calls)
+			if err := call(); err != want || len(e.calls) != before+1 {
+				t.Errorf("%s: %v, want %v", name, err, want)
+			}
+		}
+	}
+}

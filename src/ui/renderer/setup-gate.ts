@@ -209,6 +209,7 @@ export function setupStepCheck(
   const refusals = intents.filter(
     (intent) =>
       intent.state === "refused" &&
+      !intent.cancelled &&
       // Missing order cannot establish that a refusal predates this check.
       (!snapshot.setupCheckOrder?.[intent.id] ||
         snapshot.setupCheckOrder[intent.id]! >= latestConfirmation),

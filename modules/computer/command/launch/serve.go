@@ -111,6 +111,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		}
 		launch.Shell = selection
 	}
+	// The desktop may be gone with both ends of its pipe. A reply or the
+	// diagnostic line then fails as a write and does not end the process before
+	// serve has saved and closed what it owns.
+	defer cli.BrokenPipeIsAnError()()
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1

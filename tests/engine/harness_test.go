@@ -291,6 +291,7 @@ type engine struct {
 	lifetime string
 	command  *exec.Cmd
 	input    io.WriteCloser
+	output   io.Closer // the desktop's end of the engine's answers
 	stderr   *bytes.Buffer
 	exited   chan struct{}
 	exit     error
@@ -344,7 +345,7 @@ func (fx *fixture) start(t *testing.T) *engine {
 	must(t, send.Close())
 	e.input = input
 	go func() { e.exit = e.command.Wait(); close(e.exited) }()
-	e.peer = newPeer(t, input, receive)
+	e.peer, e.output = newPeer(t, input, receive), receive
 	t.Cleanup(func() {
 		// Also when ending it fails: why an engine left is in its standard error.
 		defer func() {

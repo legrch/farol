@@ -28,7 +28,6 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
@@ -358,13 +357,11 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 	return connector, err
 }
 
-// ownerMethods is the closed Settings-read and continuity surface. An approval
-// is published and withdrawn in process only, by the settings' writer.
+// ownerMethods is the closed Settings-read surface. An approval is published
+// and withdrawn in process only, by the settings' writer.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
-	methods := s.settingsReads().Methods()
-	maps.Copy(methods, continuity.ForOwner(s.continuityOwner).Methods())
-	return methods
+	return s.settingsReads().Methods()
 }
 
 // Methods registers everything once before Server.New copies the registry. The

@@ -47,10 +47,45 @@ desktop keeps the marker of a waiting preview, which holds an update back, while
 Go may still have the preview. A cancel drops it when Go knows no such preview or
 the core that held it is gone.
 
-The launch check measures all saved folders within 20 seconds. A folder not
-measured by then, as on a volume that hangs, is unmeasured and keeps its check.
-A later check waits for the look
-already under way there and starts no second one.
+## A folder on a volume that hangs
+
+A file system call on a dead network volume never returns and cannot be
+cancelled. A command reads folders within one bound of 20 seconds
+(`app/services/folder/read.go`) and then answers. The read runs on beside it;
+what it finds later is dropped, and it writes nothing: no record and no renewal
+of the approval, for the read is told to end. Nothing is withdrawn because of a
+time-out, and the reservation and the connector's slot are given back with the
+answer.
+
+| Command      | Read within the bound                 | Answer at the bound                                                                                   |
+| ------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| add          | the measurement of the picked folder  | refused, `WORKSPACE_ROOT_CHANGED`, as for any failed measurement there                                |
+| check        | the measurement and the inspection    | refused, `WORKSPACE_READ_FAILED`; unknown under that code once the inspection began                   |
+| verify       | both measurements and the inspection  | refused, `WORKSPACE_VERIFICATION_FAILED`; unknown, `WORKSPACE_READ_FAILED`, once the inspection began |
+| list, search | the listing or the search             | refused, `WORKSPACE_READ_FAILED`                                                                      |
+| preview      | the identity of the chosen file       | refused, `WORKSPACE_READ_FAILED`                                                                      |
+| launch check | the measurements of all saved folders | a folder not measured by then is unmeasured and keeps its check                                       |
+| resume       | its measurement before its own check  | it waits and looks again: no attempt is counted and nothing is withdrawn                              |
+
+The measurement of the resume also ends when the core closes, so that a Quit does
+not wait for it.
+
+While a read that was given up still runs, no other read of that root begins:
+each command is refused at once with its code above, having read and recorded
+nothing, an approved edit is refused as `WORKSPACE_MUTATION_FAILED` before
+anything is saved or sent, and the launch check names the folder unmeasured. A later launch check waits for
+the look already under way there and starts no second one. Reads of a root that
+are within their bound do not refuse each other.
+
+The desktop waits 16 seconds for a list, a search and a preview, so there it
+reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers.
+
+Not bounded:
+
+- an edit already under way, which writes, and runs under its request's deadline
+  only as far as the file system honours it;
+- the measurement the desktop makes itself at a pick
+  (`apps/desktop/configuration/workspace.ts`).
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a

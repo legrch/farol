@@ -87,13 +87,11 @@ func askedAgain(t *testing.T, code connector.Refusal) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, ready())
 			w.start = busy
-			if got := given(w); got != Waiting || w.pending() != 1 {
-				t.Fatal(got, w.pending())
+			if got := given(w); got != Waiting {
+				t.Fatal(got)
 			}
 			w.fire()
-			if w.pending() != 1 {
-				t.Fatal("given up")
-			}
+			w.armed()
 			w.set(func() { w.start = nil })
 			w.fire()
 			if w.pending() != 0 || !w.State().Running {
@@ -116,6 +114,7 @@ func askedAgain(t *testing.T, code connector.Refusal) {
 			if got := w.launch(); got != Waiting {
 				t.Fatal(got)
 			}
+			w.armed()
 			w.events()
 			ends(w)
 			if _, err := w.service.Idle(context.Background(), IdleQuery{}); err != nil {

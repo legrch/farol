@@ -367,7 +367,7 @@ It is unsigned `io.github.legrch.farol`, version `0.1.10-owner.beta.1`, build
 `12`. Matching version metadata does not make it the separately installed access
 hotfix from source `569bd4d`. This React/Go package was neither installed nor released.
 
-In the package below, the source-selected `computer.settings.snapshot` route
+In the package below, the source-selected `computer.settings.snapshot` route, since removed,
 performed one full Go native read under the current owner approval, with a fixed
 lease of at most 15 seconds and final publication/policy checks. Its closed reply
 contains only root identity, relative path, raw byte count and SHA-256. It admits
@@ -412,12 +412,12 @@ Go-adapted regression was preserved. The harness has 838 browser-free checks,
 including 68 snapshot checks. Independent bounded source review found no actionable
 defects in the snapshot cutover; full-range formal acceptance remains open.
 
-| Required boundary                      | Executable evidence                                                                                                                                                              | Layer and remaining witness                                                                                                                                          |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full metadata and no Chat admission    | `TestSettingsSnapshotUsesPublishedOwnerWithoutChatOrText` in `boot/computersettingssnapshot_test.go`; `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | Injected composition plus exact packaged physical file/hash observations; native size/BOM edges remain separate.                                                     |
-| Current authority before disclosure    | `TestSettingsSnapshotFinalCurrentGuard` and `TestSettingsSnapshotWireWithdrawalWhileNativeWaits` in `boot/computersettingssnapshot_test.go`; app snapshot policy tests           | Pure/framed Go owner evidence; removing the final app authority gate caused 13 owning regressions to fail. Real mid-read revocation is not this package witness.     |
-| Exact host correlation and no fallback | `apps/desktop/core/authority.test.ts` and `apps/desktop/core/workspace.test.ts`                                                                                                  | Closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                |
-| Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                    | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does. |
+| Required boundary                      | Executable evidence                                                                                                                                                                                                                      | Layer and remaining witness                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full metadata and no Chat admission    | In process: `TestSnapshotFullReadMetadata` and `TestSnapshotPreservesNativeDigest` in `modules/computer/app/services/browse/snapshot_test.go`. Removed route: `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | App service tests. The physical file/hash observations are of the removed route in the package above; native size/BOM edges remain separate.                                                                     |
+| Current authority before disclosure    | In process: `TestSnapshotFinalPolicyChanges` and `TestSnapshotCancellationAndDependencies` in `modules/computer/app/services/browse/snapshot_test.go`                                                                                    | App service evidence. The framed withdrawal tests of the removed route, and the 13 regressions that removing its final authority gate caused, are history; real mid-read revocation is not this package witness. |
+| Exact host correlation and no fallback | `apps/desktop/core/authority.test.ts` and `apps/desktop/core/workspace.test.ts`                                                                                                                                                          | Closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                            |
+| Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                                                                            | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does.                                             |
 
 ## React read-preview and explicit account confirmation
 
@@ -538,9 +538,9 @@ Regenerating types alone cannot change framing or admission.
 Every request on a connection (the inherited desktop pipe or one connector
 socket stream) is sequenced under one random per-connection nonce. Ordinary
 requests use `desktop-call:<nonce>:<uint64 sequence>`, starting at 1 with the
-handshake. The four registered read-only reciprocal polls (`chat.browser.next`,
-`computer.settings.document.next`, `computer.connector.health`,
-`computer.process.audit`) use their own lanes,
+handshake. The three registered read-only reciprocal polls (`chat.browser.next`,
+`computer.settings.document.next` and `computer.connector.health`) use their own
+lanes,
 `desktop-poll-<lane>:<nonce>:<uint64 sequence>`. The Go reader keeps only the
 nonce, the last ordinary sequence and one counter per poll lane, so state is
 constant and memory is bounded by in-flight work. Any other ID is refused as

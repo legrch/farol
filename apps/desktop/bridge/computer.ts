@@ -20,7 +20,6 @@ import {
   type ComputerReadRequest,
   type ComputerReadResponse,
   type ComputerReadRefusal,
-  type ComputerReadDiagnosticAuthorizationResponse,
   type ComputerListRequest,
   type ComputerListResponse,
   type ComputerListRefusal,
@@ -86,7 +85,6 @@ const names = {
   catalogue: "ComputerCatalogue",
   bootstrap: "ComputerBootstrap",
   read: "ComputerRead",
-  readdiagnosticauthorize: "ComputerRead",
   list: "ComputerList",
   search: "ComputerSearch",
 } as const;
@@ -351,21 +349,6 @@ export class ComputerBridge {
     return this.invoke("read", request, call, read);
   }
 
-  authorizeReadDiagnostic(
-    request: ComputerReadRequest,
-    call: ComputerCall,
-  ): Promise<ComputerResult<ComputerReadDiagnosticAuthorizationResponse>> {
-    return this.invoke("readdiagnosticauthorize", request, call, (value) => {
-      const result = dto<ComputerReadDiagnosticAuthorizationResponse>(
-        "ComputerReadDiagnosticAuthorizationResponse",
-        value,
-      );
-      if (!/^[a-f0-9]{64}$/u.test(result.diagnosticBinding))
-        throw Error("invalid_computer_result");
-      return result;
-    });
-  }
-
   list(
     request: ComputerListRequest,
     call: ComputerCall,
@@ -472,15 +455,7 @@ export class ComputerBridge {
         if (Object.hasOwn(result, "code"))
           throw Error("invalid_computer_result");
         const data = parse(result.data, body);
-        if (
-          !matches(
-            body,
-            method === "readdiagnosticauthorize"
-              ? (data as ComputerReadDiagnosticAuthorizationResponse).request
-              : data,
-            method === "readdiagnosticauthorize",
-          )
-        )
+        if (!matches(body, data, false))
           return failure("unknown", "crossed_computer_response");
         return Object.freeze({ ...identity, status: "ok", data });
       }
@@ -493,7 +468,7 @@ export class ComputerBridge {
           refusal.code !== code ||
           (refusal.request !== undefined &&
             !matches(body, refusal.request, true)) ||
-          ((method === "read" || method === "readdiagnosticauthorize") &&
+          (method === "read" &&
             !validReadDiagnostic(refusal as ComputerReadRefusal))
         )
           return failure("unknown", "crossed_computer_response");

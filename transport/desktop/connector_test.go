@@ -58,7 +58,7 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 		Methods: map[string]Method{"computer.workspace.list": handler},
 	}
 	for _, name := range []string{
-		"computer.workspace.search", "computer.workspace.read", "computer.workspace.readdiagnosticauthorize",
+		"computer.workspace.search", "computer.workspace.read",
 		"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.connector.verify",
 		"computer.connector.catalogueverify", "computer.connector.verification", "computer.workspace.write",
 		"computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read",
@@ -67,7 +67,7 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 	} {
 		config.Methods[name] = handler
 	}
-	if len(config.Methods) != 21 || validateConnectorConfig(config) != nil {
+	if len(config.Methods) != 20 || validateConnectorConfig(config) != nil {
 		t.Fatal("complete selected capability set rejected")
 	}
 	delete(config.Methods, "computer.process.cancel")

@@ -298,24 +298,6 @@ func TestComputerRenewalSettingsFixedLeaseAllowsOnlyAcknowledgedTimeChange(t *te
 	}
 }
 
-func TestComputerRenewalSettingsSnapshotAcrossKnownCommit(t *testing.T) {
-	s, store, _, _ := renewalFixture(t, true)
-	clock := store.clock
-	clock.now = store.approval.ExpiresAt.Add(-authority.ApprovalRefreshLeadTime - time.Millisecond)
-	native := &settingsSnapshotNative{}
-	s.root.native = native
-	native.after = func() {
-		clock.now = clock.now.Add(2 * time.Millisecond)
-		if err := s.root.refreshCurrentApproval(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, err := s.root.settingsReads().Snapshot(context.Background(), wire.ComputerSettingsSnapshotRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "note.md"})
-	if err != nil || out == nil || out.Bytes != 10 || store.updates != 1 || native.calls != 1 {
-		t.Fatalf("snapshot across known commit: %+v %v", out, err)
-	}
-}
-
 func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing.T) {
 	for _, change := range []string{"bounded", "withdraw", "root", "excluded", "capability", "participant", "backend", "publication", "unknown", "unacknowledged-expiry"} {
 		t.Run(change, func(t *testing.T) {

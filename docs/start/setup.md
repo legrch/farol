@@ -65,7 +65,7 @@ Do not substitute a full-access or admin key. Never paste the key into a chat, r
 ## 5. Connect this Mac
 
 1. Confirm the **Tunnel ID** is present and paste the key into Farol's masked **Key** field.
-2. Choose **Connect** once. Wait for the existing result; do not resubmit while it is pending or unknown.
+2. Choose **Connect** once. Wait for the existing result; do not resubmit while it is pending or unknown. While it connects, **Cancel** stops it; with a new key, Cancel becomes available once the key is saved.
 3. Continue after **✓ Connected**. This confirms the local connection, not the ChatGPT attachment. If Farol says **Key saved**, leaving the field empty retains it; do not create or paste a replacement just because the field cleared.
 
 ![Use the tunnel ID and masked key, connect once, and wait for Connected; illustrated with synthetic data](../media/guide/output/Farol-05-connect-this-mac-dark.gif)

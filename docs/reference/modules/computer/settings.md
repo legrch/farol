@@ -41,13 +41,11 @@ The desktop writes nothing and judges nothing about the file.
 | Method    | What it asks                                                                             |
 | --------- | ---------------------------------------------------------------------------------------- |
 | `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
-| `clear`   | Acknowledge the pending edit of an older delivery.                                       |
-| `release` | Give up the hold of a guarded edit.                                                      |
 | `publish` | Serve the approval of the saved document anew.                                           |
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
-The desktop no longer asks `clear` or `release`: the
-[folder commands](folder.md) acknowledge and give up a guarded edit in Go. The
+Acknowledging an older delivery's pending edit and giving up a guarded edit have
+no method: the [folder commands](folder.md) do both in Go. The
 stopped document of an original stop has no method: the [drain](authority.md)
 publishes it in Go.
 
@@ -153,6 +151,12 @@ nothing and is a failed check for the owner.
   or when the folder's path holds another directory or cannot be measured, the
   folders lose their access checks, so the window shows the ordinary access
   problem with its ordinary check action. The mark stays.
+- A measurement that did not end within the
+  [bound](folder.md#a-folder-on-a-volume-that-hangs), Farol's own look before the
+  check too, or an inspection that was not begun, judged nothing: it costs no
+  attempt, nothing is withdrawn and Farol looks again. A time-out inside the
+  inspection is unknown: it withdraws nothing, is not sent again while the mark
+  stands and leaves the ordinary check of the folder to the owner.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.

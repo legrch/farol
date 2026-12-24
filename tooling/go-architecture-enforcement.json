@@ -320,11 +320,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/container/computercontinuitystatus_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/container/computercontinuitywithdraw_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -356,16 +351,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/container/computersettings_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/container/computersettingssearch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/container/computersettingssnapshot_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {

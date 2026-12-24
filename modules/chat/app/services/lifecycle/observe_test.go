@@ -294,3 +294,29 @@ func (g *onceGate) Unlock() {
 		hook()
 	}
 }
+
+// A cut read keeps what is known. It is no fault, and another turn that still
+// has to write its end is not held back by it.
+func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
+	s, c, b, j := sentConversation(t)
+	observeOK(t, c)
+	before, err := s.queue.Snapshot(identity(c.handle.fixed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := j.count()
+	b.gone = "observe"
+	if err := c.Observe(context.Background(), 100); err != Unsettled {
+		t.Fatalf("Observe=%v", err)
+	}
+	after, err := s.queue.Snapshot(identity(c.handle.fixed))
+	if err != nil || after != before || j.count() != writes || len(b.sent) != 1 || s.unknown {
+		t.Fatal(after, err, j.count()-writes, len(b.sent), s.unknown)
+	}
+	if _, err := admitOn(s, context.Background(), route("other"), intentDigest); err != nil {
+		t.Fatal("another turn cannot write:", err)
+	}
+	if err := closes(s); err != nil {
+		t.Fatal("the close has a fault:", err)
+	}
+}

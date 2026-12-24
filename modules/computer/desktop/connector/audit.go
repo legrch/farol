@@ -7,7 +7,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -64,27 +63,6 @@ func (c *Connector) ProcessEnd(ctx context.Context, operationID, buildID, runtim
 		return nil
 	}
 	return terminalFact(ctx, c.ProcessConnector(), processsvc.AuditQuery{OperationID: operationID, BuildID: buildID, RuntimeID: runtimeID})
-}
-
-// AuditMethod is a read-only host-pipe method, not an MCP capability. A
-// missing fact says only that this owner has not observed a publication.
-// connector returns the process operations over the root's current state.
-func AuditMethod(lifetime context.Context, connector func() *processsvc.Connector) desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-		if ctx == nil || ctx.Err() != nil || connector == nil || lifetime.Err() != nil || r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerProcessAuditRequest", r.Body) != nil {
-			return desktop.InvalidRequest()
-		}
-		var request wire.ComputerProcessAuditRequest
-		if json.Unmarshal(r.Body, &request) != nil {
-			return desktop.InvalidRequest()
-		}
-		result := wire.ComputerProcessAuditResult{State: "not_observed"}
-		query := processsvc.AuditQuery{OperationID: request.OperationId, BuildID: request.BuildId, RuntimeID: request.RuntimeId}
-		if value := terminalFact(ctx, connector(), query); value != nil {
-			result.State, result.Fact = "observed", value
-		}
-		return desktop.Result(result, nil)
-	}}
 }
 
 // AuditCodec owns the encoded form of the audit details this adapter sends;

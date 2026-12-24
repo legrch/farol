@@ -10,7 +10,6 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
@@ -40,7 +39,7 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 	}
 }
 
-func TestProcessAuditHostMethodDoesNotDiscloseRawOutput(t *testing.T) {
+func TestProcessEndDoesNotDiscloseRawOutput(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	s.AuditFilter = nil // Explicitly exercise the unavailable-filter path.
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
@@ -50,24 +49,15 @@ func TestProcessAuditHostMethodDoesNotDiscloseRawOutput(t *testing.T) {
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	request := wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: journal.scope.Host.BuildID, RuntimeId: journal.scope.Host.RuntimeID}
-	body, err := json.Marshal(request)
-	if err != nil {
-		t.Fatal(err)
+	end := processEndBytes(t, s, start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+	if strings.Contains(string(end), `"text":"saved"`) || strings.Contains(string(end), `"text":"err"`) {
+		t.Fatal("process end disclosed raw output")
 	}
-	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
-	if err != nil || out.Status != "ok" || wire.Validate("ComputerProcessAuditResult", out.Data) != nil || strings.Contains(string(out.Data), `"text":"saved"`) || strings.Contains(string(out.Data), `"text":"err"`) {
-		t.Fatal("invalid audit response or disclosure", err)
+	var fact wire.ComputerProcessTerminalAudit
+	if json.Unmarshal(end, &fact) != nil || fact.OperationId != start.OperationID || fact.AuditDetails == nil || fact.AuditDetails.Stdout.State != "unavailable" {
+		t.Fatal("missing original process end")
 	}
-	var result wire.ComputerProcessAuditResult
-	if json.Unmarshal(out.Data, &result) != nil || result.State != "observed" || result.Fact == nil || result.Fact.OperationId != start.OperationID || result.Fact.AuditDetails == nil || result.Fact.AuditDetails.Stdout.State != "unavailable" {
-		t.Fatal("missing original audit observation")
-	}
-	request.RuntimeId = "other"
-	body, _ = json.Marshal(request)
-	out, err = s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
-	result = wire.ComputerProcessAuditResult{}
-	if err != nil || json.Unmarshal(out.Data, &result) != nil || result.State != "not_observed" || result.Fact != nil {
+	if processEndBytes(t, s, start.OperationID, journal.scope.Host.BuildID, "other") != nil {
 		t.Fatal("foreign runtime was disclosed")
 	}
 }
@@ -163,7 +153,7 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	}
 }
 
-func TestAuditHostMethodNeverTransportsRawProcessSecrets(t *testing.T) {
+func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 	for _, filterAvailable := range []bool{false, true} {
 		s, _, journal, child, _ := connectorProcessFixture(t)
 		publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
@@ -181,18 +171,13 @@ func TestAuditHostMethodNeverTransportsRawProcessSecrets(t *testing.T) {
 		done := processCollectionDone(s, start.OperationID)
 		close(child.completed)
 		awaitProcessCollectionDone(t, done)
-		body, err := json.Marshal(wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: journal.scope.Host.BuildID, RuntimeId: journal.scope.Host.RuntimeID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		result, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
-		if err != nil || result.Status != "ok" || wire.Validate("ComputerProcessAuditResult", result.Data) != nil || strings.Contains(string(result.Data), "PRIVATE-") {
-			t.Fatal("audit transport exposed source material")
+		if end := processEndBytes(t, s, start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); end == nil || strings.Contains(string(end), "PRIVATE-") {
+			t.Fatal("process end exposed source material")
 		}
 	}
 }
 
-func TestProductionAuditHostMethodMasksLibraryCredential(t *testing.T) {
+func TestProductionProcessEndMasksLibraryCredential(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations().dependencies.Repository = publisher
@@ -207,22 +192,18 @@ func TestProductionAuditHostMethodMasksLibraryCredential(t *testing.T) {
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	body, err := json.Marshal(wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: journal.scope.Host.BuildID, RuntimeId: journal.scope.Host.RuntimeID})
-	if err != nil {
-		t.Fatal(err)
+	end := processEndBytes(t, s, start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+	var fact wire.ComputerProcessTerminalAudit
+	if json.Unmarshal(end, &fact) != nil || fact.AuditDetails == nil {
+		t.Fatal("original process end unavailable")
 	}
-	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
-	var result wire.ComputerProcessAuditResult
-	if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &result) != nil || result.Fact == nil || result.Fact.AuditDetails == nil {
-		t.Fatal("original terminal audit unavailable")
-	}
-	if strings.Contains(string(out.Data), secret) || result.Fact.AuditDetails.Stdout.Text == nil || *result.Fact.AuditDetails.Stdout.Text != "[REDACTED]" || result.Fact.AuditDetails.Stderr.Text == nil || *result.Fact.AuditDetails.Stderr.Text != string(child.stderrData) {
+	if strings.Contains(string(end), secret) || fact.AuditDetails.Stdout.Text == nil || *fact.AuditDetails.Stdout.Text != "[REDACTED]" || fact.AuditDetails.Stderr.Text == nil || *fact.AuditDetails.Stderr.Text != string(child.stderrData) {
 		t.Fatal("production audit did not protect the secret and retain the diagnostic")
 	}
 }
 
-// An owner observation may only transport already filtered command and output.
-func TestAuditHostMasksCredentialArgumentsBeforeTransport(t *testing.T) {
+// A process end may only carry already filtered command and output.
+func TestProcessEndMasksCredentialArguments(t *testing.T) {
 	for _, value := range []string{"curl " + "-ufake:FAKE_SECRET example.test", "--auth FAKE_SECRET", "ftp://fake:FAKE_SECRET@example.test"} {
 		s, _, journal, child, _ := connectorProcessFixture(t)
 		publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
@@ -237,38 +218,33 @@ func TestAuditHostMasksCredentialArgumentsBeforeTransport(t *testing.T) {
 		done := processCollectionDone(s, start.OperationID)
 		close(child.completed)
 		awaitProcessCollectionDone(t, done)
-		body, err := json.Marshal(wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: journal.scope.Host.BuildID, RuntimeId: journal.scope.Host.RuntimeID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
-		if err != nil || out.Status != "ok" || strings.Contains(string(out.Data), "FAKE_SECRET") || !strings.Contains(string(out.Data), "[REDACTED]") {
-			t.Fatal("credential escaped audit transport", err)
+		end := processEndBytes(t, s, start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+		if strings.Contains(string(end), "FAKE_SECRET") || !strings.Contains(string(end), "[REDACTED]") {
+			t.Fatal("credential escaped the process end")
 		}
 	}
 }
 
-func processAuditInvoke(t *testing.T, s *computerConnector, operation string, body any) *desktop.Outcome {
+// processEndBytes is the encoded end of one process as the operations log
+// receives it, nil where none was observed. It holds to the closed shape.
+func processEndBytes(t *testing.T, s *computerConnector, operation, build, runtime string) []byte {
 	t.Helper()
-	raw, ok := body.([]byte)
-	if !ok {
-		var err error
-		if raw, err = json.Marshal(body); err != nil {
-			t.Fatal(err)
-		}
+	end := s.ProcessEnd(context.Background(), operation, build, runtime)
+	if end == nil {
+		return nil
 	}
-	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
-	if err != nil || out == nil {
-		t.Fatal(out, err)
+	data, err := json.Marshal(end)
+	if err != nil || wire.Validate("ComputerProcessTerminalAudit", data) != nil {
+		t.Fatal("process end outside its shape", err)
 	}
-	return out
+	return data
 }
 
-// The audit method's exact replies: refusals, the not-observed fact, and the
-// observed fact of each original publication with its own details. A second
+// The exact ends of processes: nothing for one that was not observed, and the
+// fact of each original publication with its own details. A second
 // retained operation never lends its facts or excerpts to the first, and the
 // command, stdout and stderr excerpts keep their places.
-func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
+func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations().dependencies.Repository = publisher
@@ -299,25 +275,18 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 	s.mutations().fixture().Gate().Unlock()
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
 	fact := func(id, exit, command, stdout, stderr string) string {
-		return `{"state":"observed","fact":{"operationId":"` + id + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":` + exit +
+		return `{"operationId":"` + id + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":` + exit +
 			`,"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
-			`"auditDetails":{"command":{"state":"filtered","text":"` + command + `"},"stdout":{"state":"filtered","text":"` + stdout + `"},"stderr":{"state":"filtered","text":"` + stderr + `"}}}}`
+			`"auditDetails":{"command":{"state":"filtered","text":"` + command + `"},"stdout":{"state":"filtered","text":"` + stdout + `"},"stderr":{"state":"filtered","text":"` + stderr + `"}}}`
 	}
-	for _, tc := range []struct {
-		name, operation string
-		body            any
-		want            desktop.Outcome
-	}{
-		{"effect", "audit-op", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}},
-		{"malformed", "", []byte(`{"operationId":"audit-a"}`), desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}},
-		{"not-observed", "", wire.ComputerProcessAuditRequest{OperationId: "absent", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(`{"state":"not_observed"}`)}},
-		{"first", "", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-a", "7", "git status", "alpha-out", "alpha-err"))}},
-		{"second", "", wire.ComputerProcessAuditRequest{OperationId: "audit-b", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-b", "3", "ls -la", "beta-out", "beta-err"))}},
-		{"first-again", "", wire.ComputerProcessAuditRequest{OperationId: "audit-a", BuildId: build, RuntimeId: runtime}, desktop.Outcome{Status: "ok", Data: []byte(fact("audit-a", "7", "git status", "alpha-out", "alpha-err"))}},
+	for _, tc := range []struct{ name, operation, want string }{
+		{"not-observed", "absent", ""},
+		{"first", "audit-a", fact("audit-a", "7", "git status", "alpha-out", "alpha-err")},
+		{"second", "audit-b", fact("audit-b", "3", "ls -la", "beta-out", "beta-err")},
+		{"first-again", "audit-a", fact("audit-a", "7", "git status", "alpha-out", "alpha-err")},
 	} {
-		out := processAuditInvoke(t, s, tc.operation, tc.body)
-		if out.Status != tc.want.Status || out.Code != tc.want.Code || out.RefusalReason != "" || out.NativeRefusalReason != "" || string(out.Data) != string(tc.want.Data) {
-			t.Fatalf("%s: %s %s %s, want %s", tc.name, out.Status, out.Code, out.Data, tc.want.Data)
+		if got := string(processEndBytes(t, s, tc.operation, build, runtime)); got != tc.want {
+			t.Fatalf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
 	if child.spawns != 1 || publisher.publishes != 1 {
@@ -327,7 +296,7 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 
 // Without a filter the observed fact keeps its terminal facts and reports
 // every excerpt unavailable, in exact bytes.
-func TestProcessAuditHostMethodExactBytesWithoutFilter(t *testing.T) {
+func TestProcessEndExactBytesWithoutFilter(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	s.AuditFilter = nil
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
@@ -338,11 +307,10 @@ func TestProcessAuditHostMethodExactBytesWithoutFilter(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
-	out := processAuditInvoke(t, s, "", wire.ComputerProcessAuditRequest{OperationId: start.OperationID, BuildId: build, RuntimeId: runtime})
-	want := `{"state":"observed","fact":{"operationId":"` + start.OperationID + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":7,` +
+	want := `{"operationId":"` + start.OperationID + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":7,` +
 		`"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
-		`"auditDetails":{"command":{"state":"unavailable","reason":"filter_unavailable"},"stdout":{"state":"unavailable","reason":"filter_unavailable"},"stderr":{"state":"unavailable","reason":"filter_unavailable"}}}}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want {
-		t.Fatalf("%s %s %s", out.Status, out.Code, out.Data)
+		`"auditDetails":{"command":{"state":"unavailable","reason":"filter_unavailable"},"stdout":{"state":"unavailable","reason":"filter_unavailable"},"stderr":{"state":"unavailable","reason":"filter_unavailable"}}}`
+	if got := string(processEndBytes(t, s, start.OperationID, build, runtime)); got != want {
+		t.Fatal(got)
 	}
 }

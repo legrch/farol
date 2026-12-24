@@ -21,7 +21,7 @@ At least one workspace is required in this guided flow, and every listed workspa
 1. In **Connect this Mac**, choose **Open OpenAI Tunnels**, signed in to the organization you intend to use.
 2. Create or select a tunnel associated with your intended **ChatGPT workspace**. A tunnel belonging only to a Platform organization may not appear in ChatGPT.
 3. Copy the complete tunnel ID and paste it into Farol before copying the key. Obtain a **Restricted** runtime key scoped to **Tunnels Read and Use** only. Use the tunnel/key instructions shown in Farol; do not substitute an admin or full-access key.
-4. Enter **Tunnel ID** and **Key** in Farol. Choose **Connect** once, then wait for **✓ Connected**.
+4. Enter **Tunnel ID** and **Key** in Farol. Choose **Connect** once, then wait for **✓ Connected**. **Cancel** stops the connecting once the key is saved.
 
 Connect discovers and validates the connection helper before using it. If it is unavailable, follow the displayed cause and [helper troubleshooting](../guides/troubleshooting.md#connection-helper-needed). A discovered candidate is not proof that it is usable.
 

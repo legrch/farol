@@ -10,7 +10,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
@@ -95,21 +94,6 @@ func TestAFolderThatMayNotBeReadIsStillThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone(t, "a link", denied.Reachable(link))
-}
-
-func TestTheResumeMeasuresAsTheFoldersOwnerDoes(t *testing.T) {
-	_, folder, _, link := tree(t)
-	var resume capability.ResumeRoots = Roots{}
-	var owner repo.FolderRoots = Roots{}
-	first, err := resume.Identity(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second, err := owner.Identity(folder); err != nil || second != first || first.Inode == "" {
-		t.Fatal(first, second, err)
-	}
-	_, err = resume.Identity(link)
-	gone(t, "a link", err)
 }
 
 func TestWhatCannotBeAskedIsUnknown(t *testing.T) {

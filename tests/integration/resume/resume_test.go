@@ -167,7 +167,7 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Roots: d, Desktop: d,
+	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d,
 		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build})
 }
 
@@ -479,16 +479,16 @@ func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
 	return capability.ResumeAnswer{Status: capability.RecordDone}
 }
 
-func (d *desktop) Identity(string) (authority.RootIdentity, error) {
+func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
 	call, _ := d.answer("measure", nil, "")
 	d.note("measure")
 	d.during("measure", call)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.inode == nil {
-		return authority.RootIdentity{}, errors.New("unmeasured")
+		return authority.RootIdentity{}, false, errors.New("unmeasured")
 	}
-	return *d.inode, nil
+	return *d.inode, false, nil
 }
 
 func (d *desktop) Facts() capability.ResumeFacts {

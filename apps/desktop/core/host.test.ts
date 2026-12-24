@@ -307,10 +307,7 @@ function transport(fault?: Fault) {
     verifiedContext: context,
     verifiedCapabilities: Object.freeze([
       "core.status",
-      "computer.settings.inspect",
       "computer.settings.list",
-      "computer.settings.search",
-      "computer.settings.snapshot",
       "chat.archive.list",
       "chat.archive.read",
     ]),
