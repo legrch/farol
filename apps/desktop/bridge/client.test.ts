@@ -422,6 +422,77 @@ describe("a read that is not answered in time", () => {
     expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
   });
 
+  it.each([
+    ["within its own time", 29_000, 1],
+    ["after it", 35_000, 2],
+  ])(
+    "knows the late answer of a question that an effect outlasted, answered %s",
+    async (_name, answeredAtMillis, questions) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const slow = f.client.request(
+        "chat.task.finish",
+        {},
+        { operationId: "effect", timeoutMs: 24_000 },
+      );
+      const expired = failure(
+        f.client.request(
+          "computer.tunnel.observe",
+          {},
+          { timeoutMs: 10_000, late: () => {} },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(answeredAtMillis);
+      expect(await expired).toBeInstanceOf(ReadExpiredError);
+      expect(f.asked("core.status")).toHaveLength(questions);
+      for (const request of [...f.sent]) f.reply(request);
+      await expect(slow).resolves.toMatchObject({ status: "ok" });
+      await vi.advanceTimersByTimeAsync(2 * behindSaveMillis);
+      expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+      expect(f.client.lifecycleObservations).toEqual([]);
+    },
+  );
+
+  it.each(["everything is answered", "a question is", "nothing is"])(
+    "gives an effect its own time after a question that was out already, and %s",
+    async (what) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const edit = f.client.request(
+        "task.registry.edit",
+        {},
+        { operationId: "effect", timeoutMs: 8000 },
+      );
+      const outcome = failure(edit);
+      void failure(
+        f.client.request(
+          "computer.tunnel.observe",
+          {},
+          { timeoutMs: 10_000, late: () => {} },
+        ),
+      );
+      // Asked at 10 s and given up at 25, where the edit has waited two of its
+      // fifteen seconds: another question goes out for it.
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(f.asked("core.status")).toHaveLength(2);
+      if (what === "everything is answered") {
+        for (const request of [...f.sent]) f.reply(request);
+        await expect(edit).resolves.toMatchObject({ status: "ok" });
+        await vi.advanceTimersByTimeAsync(2 * behindSaveMillis);
+        expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+        return;
+      }
+      if (what === "a question is") f.reply(f.asked("core.status")[1]!);
+      else {
+        await vi.advanceTimersByTimeAsync(7_999);
+        expect(f.client.verifiedContext).toBeDefined();
+      }
+      await vi.advanceTimersByTimeAsync(2);
+      expect(await outcome).toMatchObject({ code: "response_timeout" });
+      expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+    },
+  );
+
   it("takes an answer to the question that a stall of this process held up", async () => {
     vi.useFakeTimers();
     const f = await connected();

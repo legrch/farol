@@ -569,6 +569,7 @@ up. After such an expiry the client asks `core.status` once, for 15 seconds, and
 question is out at a time. Any answer keeps the connection. None ends it, unless a
 call whose loss ends the connection is still within its time then: that call may
 hold Go's reader, so the question decides nothing and that call decides by itself.
+The late answer of such a question is known for what it is.
 
 The answer of any other call is final for somebody. That is every effect without a
 receiver, and the methods that are reads by their wire kind but hand something out
@@ -582,7 +583,9 @@ timeout its caller names. A final call is given those 15 seconds on top of its o
 time, up to 30 in all. An absolute host deadline cuts either shorter.
 
 An effect in the list below is not given up at that limit: the client asks the same
-question and lets the effect wait until that is settled, at most 15 seconds more.
+question and lets the effect wait until that is settled, at most 15 seconds more. A
+question that was out already may end sooner: then it asks once more, and the effect
+keeps its 15 seconds.
 This holds only for an engine that is there and silent. One whose end is seen, or
 whose pipe closes, ends the wait at once. An effect with a host deadline is not
 waited for longer, and none is while Quit or an update is under way or an owner's

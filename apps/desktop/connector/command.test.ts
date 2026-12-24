@@ -103,17 +103,19 @@ const failure = (result: ProductConfigurationResult) =>
 describe("the owner's connector commands", () => {
   it("hurries slow effects while a Stop runs, and for nothing else", async () => {
     const h = harness();
+    // Counted here and judged below: a Stop keeps what its link throws.
+    const during: number[] = [];
     h.link.start.mockImplementation(async () => {
-      expect(h.hurried.count).toBe(0);
+      during.push(h.hurried.count);
       return { status: "refused" };
     });
     await h.commands.start(false);
     h.link.stop.mockImplementation(async () => {
-      expect(h.hurried.count).toBe(1);
+      during.push(h.hurried.count);
       throw new Error("lost");
     });
     await h.commands.stop().catch(() => undefined);
-    expect(h.link.stop).toHaveBeenCalledTimes(1);
+    expect(during).toEqual([0, 1]);
     expect(h.hurried.count).toBe(0);
   });
 

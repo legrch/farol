@@ -115,7 +115,7 @@ type Pending = {
   }>;
   observation?: PollingObservation;
   healthObservation?: HealthObservation;
-  // Past its limit, and kept only for the question that was asked then.
+  // Past its limit, and kept for as long as a question may be out.
   overdue?: true;
   // Where the answer of a read goes if it comes after its deadline.
   late?: (outcome: Outcome) => void;
@@ -161,7 +161,7 @@ export class Client {
       late?: ((outcome: Outcome) => void) | undefined;
     }>
   >();
-  private asking: Promise<void> | undefined;
+  private asking: Promise<boolean> | undefined;
   private hurried = 0;
   // Every wire request carries the next sequence of its lane under this
   // connection nonce: ordinary calls share one lane, each registered read-only
@@ -579,20 +579,25 @@ export class Client {
           answeredInOrder(method)
         ) {
           pending.overdue = true;
-          void this.askWhetherAlive().then(() => {
-            if (this.pending.has(wireId)) this.fail("response_timeout");
-          });
+          pending.timer = setTimeout(() => {
+            pending.timeoutCheck = setImmediate(() =>
+              this.fail("response_timeout"),
+            );
+          }, behindSaveMillis);
+          void this.askUntilSettled(wireId);
           return;
         }
         const diagnostic = diagnosticObservation(pending);
         this.pending.delete(wireId);
-        if (pending.late || kind === "read") {
+        const remember = () =>
           this.expiredCalls.set(wireId, {
             method,
             callerId: pending.callerId,
             operationId: pending.operationId,
             late: pending.late,
           });
+        if (pending.late || kind === "read") {
+          remember();
           pending.reject(
             pending.late
               ? new ReadExpiredError()
@@ -612,7 +617,9 @@ export class Client {
           kind === "question" &&
           [...this.pending.values()].some((item) => item.kind === "final")
         ) {
-          // That call may hold Go's reader. Its own expiry decides.
+          // That call may hold Go's reader. Its own expiry decides, and this
+          // answer comes after its own.
+          remember();
           pending.reject(new BridgeError("unknown", "response_timeout"));
           return;
         }
@@ -711,10 +718,11 @@ export class Client {
   // at a time tells which: any answer keeps the client. None ends it, unless a
   // final call is still within its time. One that is still out was sent after any
   // final call that expires meanwhile, since that one has waited longer than a
-  // question may.
-  private askWhetherAlive(): Promise<void> {
-    const settled = (): void => {
+  // question may. Says whether there was an answer.
+  private askWhetherAlive(): Promise<boolean> {
+    const settled = (answered: boolean): boolean => {
       this.asking = undefined;
+      return answered;
     };
     return (this.asking ??= this.send(
       "core.status",
@@ -722,7 +730,18 @@ export class Client {
       randomUUID(),
       behindSaveMillis,
       { kind: "question" },
-    ).then(settled, settled));
+    ).then(
+      () => settled(true),
+      (error: BridgeError) => settled(error.code !== "response_timeout"),
+    ));
+  }
+  // An answer that leaves the effect before it open is the end. The question may
+  // be one that was out already and ends sooner than the time of this effect:
+  // then another one is asked, and that time, its own timer, is the end.
+  private async askUntilSettled(wireId: string): Promise<void> {
+    while (this.pending.has(wireId))
+      if (await this.askWhetherAlive())
+        if (this.pending.has(wireId)) this.fail("response_timeout");
   }
   private receive(value: unknown): void {
     if (this.stopped) return;
