@@ -1,22 +1,51 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { coreTestSteps, coreProtocolFiles } from "./core-test-plan.mjs";
+import {
+  coreTestSteps,
+  coreProtocolFiles,
+  corePartSteps,
+} from "./core-test-plan.mjs";
+
+// Without an argument: the whole gate. `--part=<name>`: one part of it, as a
+// pull request job runs it. Nothing else is an argument of this gate.
+const args = process.argv.slice(2);
+const part = args.length === 1 ? /^--part=(.+)$/u.exec(args[0])?.[1] : null;
+if (args.length && !part) throw Error("CORE_ARGUMENT_INVALID");
 
 const nested = fs.existsSync("resources/native/go/go.mod");
-const steps = coreTestSteps({ nested, node: process.execPath, go: "go" });
+const whole = coreTestSteps({ nested, node: process.execPath, go: "go" });
+// `-race` as in the run itself, so that both see the same build constraints.
+const listPackages = () =>
+  execFileSync("go", ["list", "-race", "./..."], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+    .split("\n")
+    .filter(Boolean);
+const steps = part ? corePartSteps(whole, part, listPackages) : whole;
 for (const step of steps) {
   if (step.message) process.stdout.write(step.message + "\n");
-  else
+  else {
+    const start = Date.now();
     execFileSync(step.executable, step.args, {
       cwd: step.cwd ?? process.cwd(),
       stdio: "inherit",
     });
+    process.stdout.write(
+      `core-step ${step.id} ${Math.round((Date.now() - start) / 1000)}s\n`,
+    );
+  }
 }
 // This is completion of the unchanged required command chain, not invented
-// Go case counts or proof of general descendant/process-tree containment.
+// Go case counts or proof of general descendant/process-tree containment. A
+// part has its own schema, so it is never taken for the whole gate.
 process.stdout.write(
   JSON.stringify({
-    schema: "farol-core-test-completion/1",
+    schema: part
+      ? "farol-core-part-completion/1"
+      : "farol-core-test-completion/1",
+    ...(part ? { part } : {}),
     completedSteps: steps.map((step) => step.id),
     nested,
     protocolFiles: coreProtocolFiles,

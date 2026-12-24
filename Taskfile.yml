@@ -80,6 +80,21 @@ tasks:
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs
 
+  test:core:computer:
+    desc: One of the three parts of test:core that pull requests run side by side (tooling/core-test-plan.mjs)
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=computer
+
+  test:core:modules:
+    desc: The part of test:core with the race tests of the chat, release and task modules
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=modules
+
+  test:core:rest:
+    desc: The part of test:core with the other race tests and every step that is not the root race run
+    cmds:
+      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs --part=rest
+
   test:core:native:
     desc: >-
       The Darwin part of test:core - race tests for the Go packages that differ by platform, vet of

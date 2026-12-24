@@ -4,6 +4,35 @@
 // included), timeout, `needs`, `if` and runner. Change them only in a
 // reviewed change that also explains the new behaviour.
 
+// One part of the core gate (tooling/core-test-plan.mjs) on its own runner.
+function corePart(part) {
+  return {
+    needs: "changes",
+    if: "needs.changes.outputs.docs_only != 'true'",
+    "runs-on": "ubuntu-24.04",
+    "timeout-minutes": 25,
+    steps: [
+      {
+        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+        with: { "fetch-depth": 0, "persist-credentials": false },
+      },
+      { uses: "./.github/actions/setup-ci" },
+      {
+        name: "Require the checked-out candidate",
+        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+      },
+      {
+        name: "Run one part of the portable core gate",
+        run: `task test:core:${part}`,
+      },
+      {
+        name: "Require unchanged source",
+        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+      },
+    ],
+  };
+}
+
 export const REVIEWED_JOBS = {
   changes: {
     "runs-on": "ubuntu-24.04",
@@ -75,25 +104,29 @@ export const REVIEWED_JOBS = {
       },
     ],
   },
+  portable_core_computer: corePart("computer"),
+  portable_core_modules: corePart("modules"),
+  portable_core_rest: corePart("rest"),
   portable_core: {
-    needs: "changes",
-    if: "needs.changes.outputs.docs_only != 'true'",
+    needs: [
+      "changes",
+      "portable_core_computer",
+      "portable_core_modules",
+      "portable_core_rest",
+    ],
+    if: "always() && needs.changes.outputs.docs_only != 'true'",
     "runs-on": "ubuntu-24.04",
-    "timeout-minutes": 20,
+    "timeout-minutes": 2,
     steps: [
       {
-        uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-        with: { "fetch-depth": 0, "persist-credentials": false },
-      },
-      { uses: "./.github/actions/setup-ci" },
-      {
-        name: "Require the checked-out candidate",
-        run: 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
-      },
-      { name: "Run the portable core gate", run: "task test:core" },
-      {
-        name: "Require unchanged source",
-        run: 'git diff --check\nstatus=$(git status --porcelain=v1)\ntest -z "$status"\ntest "$(git rev-parse HEAD)" = "$GITHUB_SHA"\n',
+        name: "Require every part of the core gate",
+        env: {
+          CHANGES: "${{ needs.changes.result }}",
+          COMPUTER: "${{ needs.portable_core_computer.result }}",
+          MODULES: "${{ needs.portable_core_modules.result }}",
+          REST: "${{ needs.portable_core_rest.result }}",
+        },
+        run: 'test "$CHANGES" = success\ntest "$COMPUTER" = success\ntest "$MODULES" = success\ntest "$REST" = success\n',
       },
     ],
   },
@@ -177,7 +210,7 @@ export const SETUP_CI = {
   steps: [
     {
       uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
-      with: { "node-version": "24.20.0", cache: "npm" },
+      with: { "node-version": "24.20.0" },
     },
     {
       name: "Provide the local main branch",
@@ -190,14 +223,24 @@ export const SETUP_CI = {
       run: 'case "$(uname -s)-$(uname -m)" in\n  Darwin-arm64)\n    archive=go1.27.3.darwin-arm64.tar.gz\n    sha256=dd3908cf20959d798c1e06ebe5b72213f0505ce01373b40ce3110975a6cd99c2 ;;\n  Linux-x86_64)\n    archive=go1.27.3.linux-amd64.tar.gz\n    sha256=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40 ;;\n  *) echo "GO_SDK_PLATFORM_UNSUPPORTED" >&2; exit 1 ;;\nesac\ncurl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://go.dev/dl/$archive"\necho "$sha256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -\nmkdir -p "$RUNNER_TEMP/go-sdk"\ntar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/go-sdk"\nrm "$RUNNER_TEMP/$archive"\necho "$RUNNER_TEMP/go-sdk/go/bin" >> "$GITHUB_PATH"\n"$RUNNER_TEMP/go-sdk/go/bin/go" version\n',
     },
     {
-      uses: "actions/cache@5a3ec84eff668545956fd18022155c47e93e2684",
+      uses: "actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684",
+      id: "npm-downloads",
+      with: {
+        path: "~/.npm",
+        key: "npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}",
+      },
+    },
+    {
+      uses: "actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684",
+      id: "go-modules",
       with: {
         path: "~/go/pkg/mod",
         key: "go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'resources/native/go/go.sum') }}",
       },
     },
     {
-      uses: "actions/cache@5a3ec84eff668545956fd18022155c47e93e2684",
+      uses: "actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684",
+      id: "electron-downloads",
       with: {
         path: "${{ runner.temp }}/electron-cache",
         key: "electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}",
@@ -227,6 +270,33 @@ export const SETUP_CI = {
       name: "Install gate tools and resolve Go inputs",
       shell: "bash",
       run: 'go install github.com/go-task/task/v3/cmd/task@v3.44.1\ngo install github.com/zricethezav/gitleaks/v8@v8.28.0\necho "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\ngo mod download\n(cd resources/native/go && go mod download)\n',
+    },
+    {
+      name: "Save the npm downloads for main",
+      if: "github.ref == 'refs/heads/main' && steps.npm-downloads.outputs.cache-hit != 'true'",
+      uses: "actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684",
+      with: {
+        path: "~/.npm",
+        key: "${{ steps.npm-downloads.outputs.cache-primary-key }}",
+      },
+    },
+    {
+      name: "Save the Go module downloads for main",
+      if: "github.ref == 'refs/heads/main' && steps.go-modules.outputs.cache-hit != 'true'",
+      uses: "actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684",
+      with: {
+        path: "~/go/pkg/mod",
+        key: "${{ steps.go-modules.outputs.cache-primary-key }}",
+      },
+    },
+    {
+      name: "Save the Electron download for main",
+      if: "github.ref == 'refs/heads/main' && inputs.native == 'true' && steps.electron-downloads.outputs.cache-hit != 'true'",
+      uses: "actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684",
+      with: {
+        path: "${{ runner.temp }}/electron-cache",
+        key: "${{ steps.electron-downloads.outputs.cache-primary-key }}",
+      },
     },
     {
       name: "Select native tools at the existing clean search paths",
@@ -268,5 +338,23 @@ export const LINUX_ELECTRON_JOB = {
       },
     },
     REVIEWED_JOBS.portable.steps.at(-1),
+  ],
+};
+
+// The daily run of main that keeps the Linux downloads in main's cache scope.
+export const WARM_JOB = {
+  if: "github.repository == 'legrch/farol' && github.ref == 'refs/heads/main'",
+  "runs-on": "ubuntu-24.04",
+  "timeout-minutes": 10,
+  steps: [
+    {
+      uses: "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+      with: {
+        ref: "${{ github.sha }}",
+        "fetch-depth": 0,
+        "persist-credentials": false,
+      },
+    },
+    { uses: "./.github/actions/setup-ci" },
   ],
 };
