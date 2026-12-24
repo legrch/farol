@@ -539,6 +539,8 @@ describe("quitCollect and the live task saves", () => {
       turn?: boolean;
       budgetMs?: number;
       flushFails?: boolean;
+      /** The disk takes nothing: the first save fails when the test says so. */
+      diskFails?: boolean;
     }> = {},
   ) {
     const log: string[] = [];
@@ -564,6 +566,8 @@ describe("quitCollect and the live task saves", () => {
         const save = deferred();
         const index = saves.push(save);
         log.push(`save-begin:${index}`);
+        // What the failed one left owed is asked again before the drain.
+        if (options.diskFails && index > 1) save.reject(new Error("disk"));
         return save.promise.finally(() => log.push(`save-end:${index}`));
       },
     });
@@ -717,7 +721,7 @@ describe("quitCollect and the live task saves", () => {
   });
 
   it("records a failed save as unconfirmed and still closes the core", async () => {
-    const h = await harness({ routesSave: true });
+    const h = await harness({ routesSave: true, diskFails: true });
     h.beforeQuit();
     await vi.waitFor(() => expect(h.saves).toHaveLength(1));
     h.saves[0]!.reject(new Error("disk"));

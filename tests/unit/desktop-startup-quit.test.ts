@@ -727,7 +727,6 @@ function fixture(
       conversation: cells.chat.readonlyConversation,
       directStart: cells.chat.directStart,
       readonlyTask: cells.chatTask.readonlyTask,
-      attachmentTask: cells.chatTask.attachmentTask,
       configurationFailure: () => ({}) as never,
       snapshot: () => ({}) as never,
     }),

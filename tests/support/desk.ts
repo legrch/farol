@@ -460,7 +460,6 @@ export async function launch(mac: Machine) {
         conversation: cells.chat.readonlyConversation,
         directStart: cells.chat.directStart,
         readonlyTask: cells.chatTask.readonlyTask,
-        attachmentTask: cells.chatTask.attachmentTask,
         configurationFailure: failure,
         snapshot: () => cells.desk.configuration.get()!.snapshot(),
       }),
