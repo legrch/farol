@@ -13,6 +13,7 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
+import { HandoffRunningNote } from "./handoff";
 import { retainedSetupIntents, useSettingsFeedback } from "./intents";
 import { Command, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
@@ -310,6 +311,7 @@ function ConnectMac({
           )}
         </div>
       </form>
+      <HandoffRunningNote facade={facade} changed={settings.revision} />
       {fieldError && (
         <p className="description" role="status">
           {fieldError}

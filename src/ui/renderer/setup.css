@@ -201,6 +201,13 @@
 .setup-success {
   color: var(--good);
 }
+.handoff-switch {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+.handoff-switch > .description {
+  margin-top: 6px;
+}
 .setup-workspaces {
   margin-bottom: 20px;
 }

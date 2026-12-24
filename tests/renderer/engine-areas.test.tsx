@@ -3,12 +3,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stopRowCause } from "../../apps/desktop/renderer/actions";
 import { actionFeedback } from "../../apps/desktop/renderer/intents";
+import { runHandoffCommand } from "../../apps/desktop/window/handoff";
+import { fakeHandoff, handoffTask } from "../fixtures/handoff-port";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { Services } from "../../src/ui/renderer/services";
 import { Shell } from "../../src/ui/renderer/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
 import { bootstrap, fixture, task } from "./fixture";
-import { readySettings } from "./setup-fixture";
+import { readySettings, workspaceId } from "./setup-fixture";
 
 // Every area of the window over a scripted bootstrap that says the engine is
 // down: what it says, and what it still offers to press.
@@ -61,7 +63,7 @@ const untrue =
   /[Rr]efresh|[Oo]bserve |press Disconnect|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
 // Actions that need the engine.
 const needsEngine =
-  /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name)/u;
+  /^(Refresh|Observe|Record result|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name|Stop$|Allow$|Turn coding tasks off)/u;
 
 async function window_(dismissed: boolean) {
   const f = fixture();
@@ -102,7 +104,21 @@ async function window_(dismissed: boolean) {
     ],
   });
   vi.mocked(f.api.bootstrap).mockResolvedValue(payload("running"));
-  const c = new WindowController(f.api);
+  // Coding tasks as they would show once served: allowed, and one at work.
+  const { port } = fakeHandoff({
+    allowed: {
+      workspaceId,
+      until: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+    tasks: [handoffTask(1)],
+  });
+  const handoff = (command: unknown) =>
+    runHandoffCommand(
+      () => port,
+      () => true,
+      command,
+    );
+  const c = new WindowController({ ...f.api, handoff });
   await c.start();
   const host = document.createElement("div");
   document.body.append(host);

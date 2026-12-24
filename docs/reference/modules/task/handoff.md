@@ -64,3 +64,7 @@ is not stored, so a repeat is answered whatever revision it names.
 
 Message, continue, stop, and settling a lost answer by reading Codex. The
 lifetime already accepts these actions at its write boundary.
+
+The desktop window has a switch for each approved folder and a list of started
+tasks behind a typed port, `apps/desktop/window/handoff.ts`. No build lends that
+port, so the window shows none of it.

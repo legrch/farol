@@ -34,6 +34,7 @@ import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
+import { HandoffTasks } from "../../../apps/desktop/renderer/handoff";
 import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
 import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
@@ -532,6 +533,11 @@ export function Shell() {
                   Review unresolved actions
                 </button>
               )}
+              <HandoffTasks
+                facade={facade}
+                changed={state.status}
+                down={down}
+              />
               <Activity
                 snapshot={state}
                 facade={facade}

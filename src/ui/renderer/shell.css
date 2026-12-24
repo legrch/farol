@@ -735,6 +735,28 @@ kbd {
   background: var(--sheet);
   margin: 28px 0;
 }
+.handoff-tasks {
+  list-style: none;
+  padding: 0;
+}
+.handoff-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.handoff-tasks li > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.handoff-tasks li > small {
+  color: var(--muted);
+}
+.handoff-tasks li > p {
+  flex-basis: 100%;
+}
 .setting-row {
   display: flex;
   justify-content: space-between;

@@ -8,6 +8,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { HandoffSwitch, HandoffUnread, useHandoff } from "./handoff";
 import { intention, soleIntent } from "./intents";
 import type { PageProps } from "./page";
 
@@ -19,6 +20,8 @@ export const folderSetupByWindow = new WeakMap<
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
   const [adding, setAdding] = useState(false);
+  const handoff = useHandoff(facade, settings.revision);
+  const down = engineDown(snapshot.engine);
   let flow = folderSetupByWindow.get(facade);
   if (!flow) {
     flow = { access: new GuidedWorkspaceAccess(), busy: false };
@@ -395,6 +398,13 @@ export function Folders(props: PageProps) {
                   Other users of this Mac can change files in this folder.
                 </p>
               )}
+              <HandoffSwitch
+                handoff={handoff}
+                workspace={workspace}
+                workspaces={settings.computer.workspaces}
+                ready={snapshot.status === "current"}
+                down={down}
+              />
               <button
                 type="button"
                 className="text-button"
@@ -413,6 +423,7 @@ export function Folders(props: PageProps) {
           );
         })}
       </div>
+      <HandoffUnread handoff={handoff} down={down} />
       <button
         type="button"
         className={
