@@ -54,8 +54,9 @@ export type OperationLedger = Readonly<
     /**
      * The engine was replaced. Once every admitted command and call has ended,
      * so that nothing of the old one is counted or recovered over later, the new
-     * one recovers both journals. Only two done answers end what the old one
-     * left unproven; what Quit claimed stays claimed.
+     * one recovers both journals. Only two done answers end what was unproven
+     * before them, not what a call leaves while they are asked; what Quit
+     * claimed stays claimed.
      */
     reopen(fresh: boolean): Promise<
       Readonly<{
@@ -104,10 +105,14 @@ export function createOperationLedger(
 ): OperationLedger {
   // A call of this run may have changed a file.
   let reached = false;
-  // One was answered unknown.
-  let unconfirmed = false;
-  // A known result was refused: the ledger still holds only its intent.
-  let lost = false;
+  // Calls answered unknown, and known results refused, of which the ledger
+  // still holds only the intent. A reopen ends those counted before it asked.
+  let unknowns = 0;
+  let refusals = 0;
+  let unknownsEnded = 0;
+  let refusalsEnded = 0;
+  const unconfirmed = () => unknowns > unknownsEnded;
+  const lost = () => refusals > refusalsEnded;
   // Quit: nothing new is started, and later nothing at all is sent.
   let stopped = false;
   let sealed = false;
@@ -134,7 +139,7 @@ export function createOperationLedger(
       .catch((): LedgerAnswer<T> => ({ status: "unknown", code: FAILED }))
       .then((result) => {
         if (writes && result.status !== "refused") reached = true;
-        if (writes && result.status === "unknown") unconfirmed = true;
+        if (writes && result.status === "unknown") unknowns += 1;
         return result;
       });
     flying.add(answer);
@@ -147,7 +152,7 @@ export function createOperationLedger(
     send: () => Promise<LedgerAnswer<T>>,
   ): Promise<LedgerAnswer<T>> {
     const answer = await count(send, true);
-    lost ||= answer.status === "refused";
+    if (answer.status === "refused") refusals += 1;
     return answer;
   }
 
@@ -213,10 +218,13 @@ export function createOperationLedger(
     recover,
     reopen: async (fresh) => {
       await idle();
+      const before = { unknowns, refusals };
       const task = await recover(false, fresh);
       const deep = await recover(true, fresh);
-      if (task.status === "done" && deep.status === "done")
-        unconfirmed = lost = false;
+      if (task.status === "done" && deep.status === "done") {
+        unknownsEnded = before.unknowns;
+        refusalsEnded = before.refusals;
+      }
       return { task, deep };
     },
     read: (attempt) => call((go) => go.read(attempt), false),
@@ -235,7 +243,7 @@ export function createOperationLedger(
       if (!reached) return true;
       // Go answers a read after the change it was running.
       const answer = await call((go) => go.read(null), false);
-      return answer.status === "done" && !unconfirmed;
+      return answer.status === "done" && !unconfirmed();
     },
     seal: async (deadlineAt, beside) => {
       stopped = true;
@@ -247,7 +255,7 @@ export function createOperationLedger(
         sealed = true;
       }
       if (others.status === "rejected") throw others.reason;
-      if (unconfirmed || lost) throw new Error(FAILED);
+      if (unconfirmed() || lost()) throw new Error(FAILED);
     },
   };
 }
