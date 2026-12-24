@@ -1,6 +1,8 @@
 package evidence
 
 import (
+	"regexp"
+
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
@@ -16,17 +18,36 @@ type Operations struct {
 	Active     []string
 }
 
-// value claims an operation as under way only from a read that lost nothing,
-// and never one whose end the read holds: the desktop may have named it before
-// that end was written.
-func (o Operations) value() *document.Object {
+// The shapes of what names a rejected report: words of Farol's own schema, with
+// no room for a path, a command line or a sentence.
+var (
+	kindShape = regexp.MustCompile(`^[A-Za-z0-9_.<>-]{1,80}$`)
+	pathShape = regexp.MustCompile(`^[A-Za-z0-9_#?.()…]{1,120}$`)
+	codeShape = regexp.MustCompile(`^[a-z_]{1,40}$`)
+)
+
+// unrecognized stands for a value that is none Farol writes there.
+const unrecognized = "unrecognized"
+
+func shaped(value string, shape *regexp.Regexp) string {
+	if shape.MatchString(value) {
+		return value
+	}
+	return unrecognized
+}
+
+// value is the log without its omitted oldest entries, which come first.
+// It claims an operation as under way only from a read that lost nothing, and
+// never one whose end the read holds: the desktop may have named it before that
+// end was written.
+func (o Operations) value(omitted int) *document.Object {
 	rejections := []any{}
 	for _, rejection := range o.Counters.RecentRejections {
 		issues := []any{}
 		for _, issue := range rejection.Issues {
-			issues = append(issues, object("path", issue.Path, "code", issue.Code))
+			issues = append(issues, object("path", shaped(issue.Path, pathShape), "code", shaped(issue.Code, codeShape)))
 		}
-		rejections = append(rejections, object("kind", rejection.Kind, "issues", issues))
+		rejections = append(rejections, object("kind", shaped(rejection.Kind, kindShape), "issues", issues))
 	}
 	active := []any{}
 	if !o.Incomplete && o.Corrupt == 0 && o.Counters.WriteFailures == 0 && o.Counters.DroppedEntries == 0 {
@@ -42,8 +63,8 @@ func (o Operations) value() *document.Object {
 			}
 		}
 	}
-	entries := make([]any, len(o.Entries))
-	for i, each := range o.Entries {
+	entries := make([]any, len(o.Entries)-omitted)
+	for i, each := range o.Entries[omitted:] {
 		entries[i] = entry(each)
 	}
 	members := []any{"unmappedCodes", float64(o.Counters.UnmappedCodes), "writeFailures", float64(o.Counters.WriteFailures),
@@ -53,6 +74,9 @@ func (o Operations) value() *document.Object {
 		"activeLifecycleIds", active}
 	if o.Incomplete {
 		members = append(members, "readIncomplete", true)
+	}
+	if omitted > 0 {
+		members = append(members, "omittedEntries", float64(omitted))
 	}
 	return object(append(members, "entries", entries, "corruptLines", float64(o.Corrupt))...)
 }

@@ -29,6 +29,43 @@ type Facts struct {
 	Capabilities Capabilities
 	Embedded     Embedded
 	Tasks        Tasks
+	// OSVersion, EngineSHA256, Update, Tunnel and Ends are what a fault is
+	// found by. Each is nil or empty where the desktop did not know it.
+	OSVersion    *string
+	EngineSHA256 *string
+	Update       *Update
+	Tunnel       *Tunnel
+	Ends         []End
+}
+
+// Update is where the updater stands.
+type Update struct {
+	Phase     string
+	Code      *string
+	BlockedBy *string
+	Version   *string
+}
+
+// Tunnel is the tunnel as the desktop last knew it.
+type Tunnel struct {
+	Running    bool
+	Unresolved bool
+	Exited     *bool
+	ExitCode   *int32
+	Signal     *string
+}
+
+// End is one end of the engine or of the tunnel, as its owner observed it.
+type End struct {
+	At       string
+	Source   string
+	Phase    string
+	Event    string
+	Code     string
+	State    string
+	ExitCode *int32
+	Signal   *string
+	Forced   bool
 }
 
 // Build is the identity of the running build.
@@ -77,42 +114,61 @@ type Tasks struct {
 // Report is the file of one support report. operations is nil where the report
 // holds none.
 func Report(facts Facts, operations *Operations, settings Settings) ([]byte, error) {
-	var members []document.Pair
-	if operations != nil {
-		members = append(members, document.Pair{Key: "operations", Value: operations.value()})
-	}
-	members = append(members,
-		document.Pair{Key: "schema", Value: 2.0},
-		document.Pair{Key: "kind", Value: "farol_support"},
-		document.Pair{Key: "generatedAt", Value: facts.GeneratedAt},
-		document.Pair{Key: "build", Value: facts.Build.value()},
-		document.Pair{Key: "runtime", Value: object(
+	members := []document.Pair{
+		{Key: "schema", Value: 2.0},
+		{Key: "kind", Value: "farol_support"},
+		{Key: "generatedAt", Value: facts.GeneratedAt},
+		{Key: "build", Value: facts.Build.value()},
+		{Key: "runtime", Value: object(
 			"state", facts.Runtime.State, "errorCode", nil, "identity", optional(facts.Runtime.Identity))},
-		document.Pair{Key: "capabilities", Value: object(
+		{Key: "capabilities", Value: object(
 			"nativeFilesystem", facts.Capabilities.NativeFilesystem,
 			"nativeAgent", facts.Capabilities.NativeAgent,
 			"liveProvider", facts.Capabilities.LiveProvider)},
-		document.Pair{Key: "embedded", Value: object(
+		{Key: "embedded", Value: object(
 			"node", facts.Embedded.Node, "electron", optional(facts.Embedded.Electron), "chrome", optional(facts.Embedded.Chrome))},
+	}
+	members = append(members, facts.found()...)
+	members = append(members,
 		document.Pair{Key: "configuration", Value: settings.configuration()},
 		document.Pair{Key: "nativeAgentVerification", Value: settings.verification()},
 		document.Pair{Key: "tasks", Value: object(
 			"total", float64(facts.Tasks.Total), "running", float64(facts.Tasks.Running),
 			"waiting", float64(facts.Tasks.Waiting), "failed", float64(facts.Tasks.Failed), "countsFrom", "current")},
 	)
-	report := document.New(members...)
-	content := append(document.Indented(report), '\n')
-	limit := reportBytes
+	rest := document.New(members...)
+	alone := append(document.Indented(rest), '\n')
 	if operations != nil {
-		if len(document.Indented(report.Without("operations"))) > reportBytes {
+		// The limit is on the members, not on the file that holds them alone.
+		if len(alone)-1 > reportBytes {
 			return nil, failure.New(failure.Refused, CodeTooLarge)
 		}
-		limit = totalBytes
+		return fitted(members, *operations)
 	}
-	if len(content) > limit {
+	if len(alone) > reportBytes {
 		return nil, failure.New(failure.Refused, CodeTooLarge)
 	}
-	return content, nil
+	return alone, nil
+}
+
+// fitted is the report with its operations, which come oldest first. A full log
+// does not fit a report: the newest entries that do are what it holds, and it
+// counts the others.
+func fitted(rest []document.Pair, operations Operations) ([]byte, error) {
+	for omitted := 0; ; {
+		members := append([]document.Pair{{Key: "operations", Value: operations.value(omitted)}}, rest...)
+		content := append(document.Indented(document.New(members...)), '\n')
+		excess := len(content) - totalBytes
+		if excess <= 0 {
+			return content, nil
+		}
+		left := len(operations.Entries) - omitted
+		if left == 0 {
+			return nil, failure.New(failure.Refused, CodeTooLarge)
+		}
+		// The oldest go, in proportion to what is over and a little more.
+		omitted += min(left, 1+left*excess/len(content)+left/100)
+	}
 }
 
 func (b Build) value() *document.Object {

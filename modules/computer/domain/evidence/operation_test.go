@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -44,11 +45,11 @@ func TestActiveOperationsNeedACompleteRead(t *testing.T) {
 		"dropped":      {Counters: audit.Counters{DroppedEntries: 1}},
 	} {
 		operations.Active = []string{"running"}
-		if got := operations.value().List("activeLifecycleIds"); len(got) != 0 {
+		if got := operations.value(0).List("activeLifecycleIds"); len(got) != 0 {
 			t.Fatal(name, got)
 		}
 	}
-	complete := Operations{Active: []string{"running"}}.value()
+	complete := Operations{Active: []string{"running"}}.value(0)
 	if got := complete.List("activeLifecycleIds"); len(got) != 1 || got[0] != "running" || complete.Get("readIncomplete") != nil {
 		t.Fatal(got)
 	}
@@ -61,8 +62,62 @@ func TestAnEndedOperationIsNotUnderWay(t *testing.T) {
 		return audit.Entry{Lifecycle: &audit.Lifecycle{ID: id, Phase: phase}}
 	}
 	got := Operations{Entries: []audit.Entry{step("running", "started"), step("ended", "observed"), {}},
-		Active: []string{"running", "ended", "unwritten"}}.value().List("activeLifecycleIds")
+		Active: []string{"running", "ended", "unwritten"}}.value(0).List("activeLifecycleIds")
 	if len(got) != 2 || got[0] != "running" || got[1] != "unwritten" {
+		t.Fatal(got)
+	}
+}
+
+// A stored line is read by a closed schema. The path inside a workspace is the
+// one text of the owner's that the report carries.
+func TestNothingPlantedInAStoredLineLeaves(t *testing.T) {
+	in := input(t, "verified")
+	if in.Log == nil || len(in.Log.Lines) == 0 {
+		t.Fatal("no lines")
+	}
+	settings, err := document.Read(in.Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := Settings{Document: settings}.Labels()
+	stored := 0
+	for _, line := range in.Log.Lines {
+		var shape any
+		if err := json.Unmarshal(line, &shape); err != nil {
+			t.Fatal(err)
+		}
+		for _, spot := range spots(shape, nil) {
+			var mutated any
+			if err := json.Unmarshal(line, &mutated); err != nil {
+				t.Fatal(err)
+			}
+			set(mutated, spot, canary)
+			raw, err := json.Marshal(mutated)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, ok := audit.Stored(raw, labels)
+			if !ok {
+				continue
+			}
+			stored++
+			for _, leak := range reported(t, &Operations{Entries: []audit.Entry{entry}}, Settings{}) {
+				if leak != ".operations.entries[].target.relativePath" {
+					t.Error(spot, leak)
+				}
+			}
+		}
+	}
+	if stored == 0 {
+		t.Fatal("no planted line was read")
+	}
+}
+
+func TestNothingPlantedInTheCountsLeaves(t *testing.T) {
+	counters := audit.Counters{RejectedMetadata: 1, RecentRejections: []audit.Rejection{
+		{Kind: canary, Issues: []audit.Issue{{Path: canary, Code: canary}}},
+	}}
+	if got := reported(t, &Operations{Counters: counters}, Settings{}); len(got) != 0 {
 		t.Fatal(got)
 	}
 }
