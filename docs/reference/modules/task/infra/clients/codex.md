@@ -195,6 +195,54 @@ retry. Steering preserves the original execution dispatch's event sink, includin
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A lookup needs the message witness below, and a
+known turn also the follow-up witness, which covers the newest-first order.
+
+Not found is a complete, valid read without exactly one such turn. A lookup that
+could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+found": an unavailable client, a lost connection or an elapsed budget, another
+thread, a missing message witness, a page without rows or cursor, a malformed or
+repeated row, a thread that ends without its known turn, a page that holds no
+known turn although it had room for it, a page with a cursor and no turn at all,
+a newer turn after one that still runs, a `clientId` that is neither null nor a
+string, and a first user message that may be on a page that was not read.
+
+Not found never says that there will be no turn. A server that accepted a start
+may run it later, after the sending client and its connection are gone, and no
+method read here names a queued request or bounds that delay.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is not found, never a guess.
+
+That the schema has `TurnStartParams.clientUserMessageId`, the user message's
+`clientId` and the `asc` order of `thread/items/list`, which makes the first
+message read the first one sent, is a fact of its own: a
+`codex-message-schema/v1` witness from
+`inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
+whole selection like the follow-up one. The handoff witness does not ask for the
+any of them, so a Codex without them keeps everything else. Without the witness
+this client refuses create and follow-up of a handed off task with
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
+an error before it reads anything.
+
+The host probe computes the schema fact beside the handoff witness and keeps it
+in memory; no saved form has a place for it, and nothing carries it to the
+publication yet, so `Published` never sets `Message`. That an installed Codex
+gives the ID back is established by its schema only, not by a recorded run.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
@@ -253,16 +301,16 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 
 ## Opt-in original proxy lifetime qualification
 
-`nativeclose_test.go` authors one macOS-only target for the original
+`process_test.go` authors one target, built on macOS and Linux, for the original
 `NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
 unknown diagnostics are recorded under
 `_output/evidence/connection-reliability-20261009/task-native-proxy-26f1e19e/`.
-This is bounded adapter evidence, not provider or product acceptance.
-Native execution and integration belong to Lead. Ordinary test collection has
-no fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this
-target explicitly skips; a skip is not native qualification.
+This is bounded adapter evidence, not provider or product acceptance. Native
+execution and integration belong to Lead. Ordinary test collection has no
+fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this target
+explicitly skips; a skip is not native qualification.
 
 After freezing the source, Lead runs only this target from the repository root,
 upfront in the host-native lane, with the local Go toolchain/dependencies:
@@ -285,16 +333,17 @@ if the child exits promptly.
 Real signal refusal is not deliberately induced; existing hermetic refusal
 tests remain separate evidence, not native refusal qualification.
 
-Every case creates a fresh private `/private/tmp/farol-proxy-*` root, disposable
-Git repository, owned Unix socket and fixed synthetic executable bytes. The
-helper accepts exactly `app-server proxy --sock <owned socket>`; `/bin/bash`
-builtins alone install a TERM trap, write PID markers and self-exit after a
-ten-second deadline (a pending builtin read is bounded to one second). It has
-no descendants or provider protocol and never connects the socket. Verify uses
-normal host UID, executable, Git and filesystem semantics. Project and writer
-share this one fixture Git root; separate-worktree topology is not covered.
-The Client grant clock and authority callback remain controlled test ports;
-this does not qualify current owner consent or real host/provider selection.
+Every case creates a fresh private `farol-proxy-*` root in `temporaryRoot`
+(`/private/tmp` on macOS, `/tmp` on Linux), disposable Git repository, owned
+Unix socket and fixed synthetic executable bytes. The helper accepts exactly
+`app-server proxy --sock <owned socket>`; `/bin/bash` builtins alone install a
+TERM trap, write PID markers and self-exit after a ten-second deadline (a
+pending builtin read is bounded to one second). It has no descendants or
+provider protocol and never connects the socket. Verify uses normal host UID,
+executable, Git and filesystem semantics. Project and writer share this one
+fixture Git root; separate-worktree topology is not covered. The Client grant
+clock and authority callback remain controlled test ports; this does not qualify
+current owner consent or real host/provider selection.
 
 The suite has a 45-second shared context, three-second fixture Git init,
 two-second readiness and unchanged original two-second Client cleanup budgets.

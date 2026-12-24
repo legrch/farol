@@ -103,7 +103,7 @@ func (s *Store) DeleteSource(ctx context.Context, binding session.Binding, opera
 			return refused(sourceRetained)
 		}
 	}
-	traced, err := s.operations(binding)
+	traced, err := s.operations(binding, false)
 	if err != nil {
 		return err
 	}

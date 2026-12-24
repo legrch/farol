@@ -548,3 +548,63 @@ describe("run marker", () => {
     }
   });
 });
+
+// ps prints a start time in the zone of the machine at the time of reading, so
+// after the owner changes zone the writer reads differently while it runs.
+describe("run marker after a time zone change", () => {
+  const marker = {
+    schema: 1 as const,
+    pid: 4242,
+    startedAt: "2026-12-20T11:42:07.512Z",
+    bootTime: BOOT,
+    processStart: "Sun Dec 20 14:42:06 2026", // written at UTC+3
+  };
+  const classify = (utc: string | null, written = marker) =>
+    classifyRunMarker(written, {
+      bootTime: BOOT,
+      isAlive: () => true,
+      // Moved to UTC-4 since.
+      processStart: (_pid, zone) => (zone ? utc : "Sun Dec 20 07:42:06 2026"),
+    });
+
+  it("still knows its own writer", () => {
+    expect(classify("Sun Dec 20 11:42:06 2026")).toBe("running");
+    expect(
+      classify("Sun Dec  6 11:42:06 2026", {
+        ...marker,
+        startedAt: "2026-12-06T11:42:07.512Z",
+        processStart: "Sun Dec  6 17:27:06 2026",
+      }),
+    ).toBe("running");
+  });
+
+  it("refuses a different or unreadable start", () => {
+    for (const utc of [
+      "Sun Dec 20 11:42:07 2026",
+      "Sun Dec 20 12:00:00 2026",
+      "",
+      null,
+    ])
+      expect(classify(utc)).toBe("boot_unknown");
+    expect(
+      classify("Sun Dec 20 11:42:06 2026", {
+        ...marker,
+        processStart: "birth",
+      }),
+    ).toBe("boot_unknown");
+    // A marker written long after its process cannot say which quarter hour.
+    expect(
+      classify("Sun Dec 20 11:42:06 2026", {
+        ...marker,
+        startedAt: "2026-12-20T12:42:07.512Z",
+      }),
+    ).toBe("boot_unknown");
+  });
+
+  it("reads the start in UTC from ps when asked", (context) => {
+    const utc = readProcessStart(process.pid, "UTC0");
+    context.skip(utc === null, "a sandbox denies ps");
+    const started = Date.now() - process.uptime() * 1_000;
+    expect(Math.abs(Date.parse(`${utc!} UTC`) - started)).toBeLessThan(5_000);
+  });
+});

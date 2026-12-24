@@ -99,7 +99,6 @@ const HANDOFF_FIELDS: readonly SchemaField[] = (
     ["ThreadTurnsListParams", "cursor", "string|null"],
     ["ThreadTurnsListParams", "limit", "integer|null"],
     ["ThreadTurnsListParams", "itemsView", "nullable-ref:TurnItemsView"],
-    ["ThreadTurnsListResponse", "data", "array:Turn"],
     ["ThreadTurnsListResponse", "nextCursor", "string|null"],
     ["ThreadItemsListParams", "threadId", "string"],
     ["ThreadItemsListParams", "turnId", "string|null"],
@@ -128,8 +127,6 @@ const HANDOFF_DEFINITION_FIELDS: readonly SchemaField[] = (
     ["ThreadReadResponse", "Thread", "cwd", "ref:AbsolutePathBuf"],
     ["ThreadReadResponse", "Thread", "model", "string|null"],
     ["ThreadReadResponse", "Thread", "name", "string|null"],
-    ["ThreadTurnsListResponse", "Turn", "id", "string"],
-    ["ThreadTurnsListResponse", "Turn", "status", "ref:TurnStatus"],
     ["ThreadItemsListResponse", "ThreadItemEntry", "turnId", "string"],
     ["ThreadItemsListResponse", "ThreadItemEntry", "item", "ref:ThreadItem"],
   ] as readonly (readonly [string, string, string, string])[]
@@ -138,6 +135,26 @@ const HANDOFF_DEFINITION_FIELDS: readonly SchemaField[] = (
   path: ["definitions", definition, "properties", name],
   shape,
 }));
+
+// The rows of thread/turns/list are proven by the definition their reference
+// names, which a Codex may call other than Turn. Only id and status are read.
+function supportsTurnRows(schema: unknown): boolean {
+  const data = child(schema, "properties", "data");
+  const ref = child(data, "items", "$ref");
+  const name =
+    typeof ref === "string"
+      ? /^#\/definitions\/([A-Za-z0-9_]+)$/u.exec(ref)?.[1]
+      : undefined;
+  if (name === undefined) return false;
+  const row = child(schema, "definitions", name);
+  return (
+    hasShape(data, `array:${name}`) &&
+    child(row, "type") === "object" &&
+    hasRequired(row, "id", "status") &&
+    hasShape(child(row, "properties", "id"), "string") &&
+    hasShape(child(row, "properties", "status"), "ref:TurnStatus")
+  );
+}
 
 function supportsSandboxPolicy(schema: unknown): boolean {
   const variants = array(child(schema, "oneOf"));
@@ -257,7 +274,6 @@ const HANDOFF_REQUIRED: readonly (readonly [
   ["ThreadReadResponse", ["Thread"], ["id", "projectId", "cwd"]],
   ["ThreadTurnsListParams", [], ["threadId"]],
   ["ThreadTurnsListResponse", [], ["data"]],
-  ["ThreadTurnsListResponse", ["Turn"], ["id", "status"]],
   ["ThreadItemsListParams", [], ["threadId"]],
   ["ThreadItemsListResponse", [], ["data"]],
   ["ThreadItemsListResponse", ["ThreadItemEntry"], ["item", "turnId"]],
@@ -300,6 +316,7 @@ export function supportsHandoff(
     supportsThreadItemsCursor(schemas.get("v2/ThreadItemsListParams.json")) &&
     hasFieldShapes(schemas, HANDOFF_DEFINITION_FIELDS) &&
     hasRequiredFields(schemas) &&
+    supportsTurnRows(schemas.get("v2/ThreadTurnsListResponse.json")) &&
     supportsHandoffValues(
       client,
       schemas.get("v2/ThreadTurnsListResponse.json"),

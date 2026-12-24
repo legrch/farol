@@ -3,7 +3,12 @@ import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
-import { connectorVerificationInFlight, setupStepCheck } from "./setup-gate";
+import { pingRefusalText } from "../../../apps/desktop/renderer/probe";
+import {
+  connectorVerificationInFlight,
+  setupStepCheck,
+  setupProves,
+} from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -161,11 +166,14 @@ export function Home({ snapshot, facade }: Props) {
         task.agent?.phase ?? task.lifecycle,
       ),
   );
+  // A refusal stays only while it can still be true: no later attempt went
+  // through, and no passing setup step proves what it was for.
   const refused = Object.values(snapshot.intents).filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
-      !refusalAnswered(intent, snapshot.intents),
+      !refusalAnswered(intent, snapshot.intents) &&
+      !setupProves(intent, snapshot, local),
   );
   const recent = activityGroups(
     [...snapshot.activity]
@@ -546,19 +554,30 @@ export function Home({ snapshot, facade }: Props) {
                   <span className="home-link">Review</span>
                 </button>
               ))}
-              {refused.map((intent) => (
-                <button
-                  className="home-row"
-                  key={intent.id}
-                  onClick={() => facade.navigate({ area: "setup" })}
-                >
-                  <span className="home-row-label">
-                    An action could not finish
-                    <small>Review setup before trying again</small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              ))}
+              {refused.map((intent) => {
+                const ping = intent.id.startsWith("connection-test:run:");
+                return (
+                  <button
+                    className="home-row"
+                    key={intent.id}
+                    onClick={() =>
+                      facade.navigate({ area: ping ? "activity" : "setup" })
+                    }
+                  >
+                    <span className="home-row-label">
+                      {ping
+                        ? "Ping did not go through"
+                        : "An action could not finish"}
+                      <small>
+                        {ping
+                          ? pingRefusalText(intent.code)
+                          : "Review setup before trying again"}
+                      </small>
+                    </span>
+                    <span className="home-link">Review</span>
+                  </button>
+                );
+              })}
             </section>
           )}
         </>

@@ -4,9 +4,9 @@ import { createCodexContextController } from "../provider/context";
 import { computerConnectorAdmission } from "../recovery/fence";
 import { createBridge } from "../runtime/bridge";
 import { createContextHost, type ContextHostPorts } from "./context";
-import { startContextStage } from "./launch";
+import { startEngineContext, startModelRoute } from "./launch";
 
-// The context stage over the real context host and caller relay owner. What
+// What a launch starts, over the real context host and caller relay owner. What
 // listens or makes a token is behind the starters, and the context store is
 // behind the connection to Go: all three are fakes that only count.
 
@@ -56,11 +56,9 @@ async function launch(environment: Record<string, string> = {}) {
     isolatedE2EHome: undefined,
     startCodexCallerRelay: startCodexCallerRelay as never,
   });
-  await startContextStage(
-    { contextHost, bridge },
-    environment,
-    () => undefined,
-  );
+  const proceed = () => undefined;
+  await startEngineContext({ contextHost }, environment, proceed);
+  await startModelRoute({ contextHost, bridge }, environment, proceed);
   return {
     contextHost,
     connectContextSession,
@@ -70,7 +68,7 @@ async function launch(environment: Record<string, string> = {}) {
   };
 }
 
-describe("context stage of a launch", () => {
+describe("what a launch starts for the model route", () => {
   it("starts nothing for a model route that is off", async () => {
     const started = await launch();
 

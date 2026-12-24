@@ -78,12 +78,15 @@ describe("relay wiring in main", () => {
   });
 
   it("starts the relay between context recovery and Route B", async () => {
-    expect(composition("recover")).toContain(
-      "startContextStage(done, process.env, proceed)",
+    const code = composition("recover")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/\s+/g, " ");
+    expect(code).toContain(
+      'await runDesktopStartupBoundary("context", async () => { await recoverEngineContext(done, proceed); await startModelRoute(done, process.env, proceed); });',
     );
     const source = await readFile(launchSource, "utf8");
     expect(source.replace(/\s+/g, " ")).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
+      "await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     expect(source.match(/bridge\.initializeCallerRelay\(/g)).toHaveLength(1);
   });

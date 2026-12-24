@@ -1,3 +1,4 @@
+import type { Dialog } from "electron";
 import {
   acknowledgementFailureCode,
   decideSecondInstance,
@@ -10,6 +11,7 @@ import {
   type writeInstanceAcknowledgement,
 } from "./peer";
 import { containWindowOpenFailure } from "../window/policy";
+import { startupNoticeAllowed } from "./reason";
 import { primaryStartupReady, type PrimaryStartup } from "./single";
 import type { DesktopAdmission } from "./admission";
 
@@ -65,6 +67,8 @@ export type InstancePorts = Readonly<{
   writeInstanceAcknowledgement: typeof writeInstanceAcknowledgement;
   waitForInstanceAcknowledgement: typeof waitForInstanceAcknowledgement;
   foreignAcknowledgementCount: typeof foreignAcknowledgementCount;
+  dialog: Pick<Dialog, "showErrorBox">;
+  env: NodeJS.ProcessEnv;
 }>;
 
 export function createInstance(ports: InstancePorts) {
@@ -85,6 +89,8 @@ export function createInstance(ports: InstancePorts) {
     writeInstanceAcknowledgement,
     waitForInstanceAcknowledgement,
     foreignAcknowledgementCount,
+    dialog,
+    env,
   } = ports;
 
   function isPrimaryReady(): boolean {
@@ -179,6 +185,31 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
+  // A launch opened by hand that leaves without a window says why. Never in
+  // Dev: its launcher's allowlist drops the variables that mark a launch as
+  // unattended, and a modal box would hang it.
+  function tell(title: string, message: string): void {
+    if (
+      instanceRequest.backgroundOnly ||
+      launchIdentity.environment === "dev" ||
+      !startupNoticeAllowed(env)
+    )
+      return;
+    try {
+      dialog.showErrorBox(title, message);
+    } catch {
+      // The result line is already written; the quit below still happens.
+    }
+  }
+
+  // A primary still being admitted, for minutes after an update, answers no one.
+  function unanswered(): void {
+    tell(
+      "Farol is already running",
+      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+    );
+  }
+
   // A launch that did not get the lock waits for the primary's acknowledgement
   // and exits with what it learned.
   function settleSecondInstance(): void {
@@ -211,6 +242,12 @@ export function createInstance(ports: InstancePorts) {
             stderr.write(
               `${secondInstanceAcknowledgementPrefix}${foreign === 0 ? "absent" : `foreign:${foreign}`}\n`,
             );
+            unanswered();
+          } else if (acknowledgement.status === "identity-mismatch") {
+            tell(
+              "A different version of Farol is running",
+              "Quit the running Farol first, then open this one again.",
+            );
           }
           app.quit();
           return;
@@ -223,6 +260,7 @@ export function createInstance(ports: InstancePorts) {
       })
       .catch(() => {
         stderr.write(`${secondInstanceResultPrefix}unverified\n`);
+        unanswered();
         app.quit();
       });
   }

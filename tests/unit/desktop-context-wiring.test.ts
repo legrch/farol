@@ -202,13 +202,20 @@ describe("Route B and context host wiring in main", () => {
   });
 
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
-    const { flat: steps } = await read();
-    expect(steps).toContain(
-      'runDesktopStartupBoundary("context", () => startContextStage(done, process.env, proceed), );',
+    const { source } = await read();
+    const code = source.replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, " ");
+    expect(code).toContain(
+      "proceed: () => void, ): Promise<void> { await startEngineContext(done, process.env, proceed); }",
+    );
+    expect(code).toContain(
+      'await runDesktopStartupBoundary("context", async () => { await recoverEngineContext(done, proceed); await startModelRoute(done, process.env, proceed); });',
     );
     const flat = (await readFile(launchSource, "utf8")).replace(/\s+/g, " ");
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); }",
+    );
+    expect(flat).toContain(
+      "await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     for (const call of [
       "initializeCodexContextController",
