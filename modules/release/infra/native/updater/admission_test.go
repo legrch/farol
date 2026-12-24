@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,8 @@ import (
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"golang.org/x/sys/unix"
 )
 
 func TestClosedHelperDeterministicProcessMapping(t *testing.T) {
@@ -215,5 +220,221 @@ func TestClosedProcessObserverRefusesAnyOtherProcess(t *testing.T) {
 			t.Fatal("unprobed process classified", state)
 		}
 		certain(t, err)
+	}
+}
+
+// quitPredecessor scripts what Quit asks of the handoff owner. The promotion
+// lease beside it is the real kernel lock on a disposable state directory.
+type quitPredecessor struct {
+	predecessor
+	ran      error
+	observed int
+}
+
+func (p *quitPredecessor) CheckUpdateStopped(context.Context) error { return p.ran }
+
+func (p *quitPredecessor) ObserveUpdateQuit(context.Context) (string, error) {
+	p.observed++
+	return "", p.ran
+}
+
+func borrowedState(t *testing.T, path string) (*os.File, route.Identity) {
+	t.Helper()
+	state, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { state.Close() })
+	var s unix.Stat_t
+	if err := unix.Fstat(int(state.Fd()), &s); err != nil {
+		t.Fatal(err)
+	}
+	return state, route.Identity{Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)}
+}
+
+// holdPromotion takes the lease as a launch does; release is idempotent.
+func holdPromotion(t *testing.T, state string) (release func()) {
+	t.Helper()
+	file, err := os.OpenFile(filepath.Join(state, "promotion.lease"), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { file.Close() })
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	return func() { file.Close() }
+}
+
+// waitingAdmission is a live admission whose predecessor has already exited.
+func waitingAdmission(t *testing.T, bound time.Duration) (*liveAdmission, *quitPredecessor, string) {
+	t.Helper()
+	path := t.TempDir()
+	if err := os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	state, identity := borrowedState(t, path)
+	stopped := &quitPredecessor{}
+	a := &liveAdmission{files: route.Files{State: state, StateIdentity: identity}, until: time.Now().Add(bound), live: stopped}
+	a.phase.Store(phaseMarked)
+	t.Cleanup(func() {
+		if a.promotion != nil {
+			a.promotion.Close()
+		}
+	})
+	return a, stopped, path
+}
+
+func leaseCode(err error) string {
+	var failure *lock.Failure
+	if errors.As(err, &failure) {
+		return failure.Code
+	}
+	return ""
+}
+
+// A launch in the window after the old app exits holds the lease while it
+// hashes the app, then refuses itself. The helper must not give up to it.
+func TestLiveQuitAsksAgainWhileALaunchHoldsPromotion(t *testing.T) {
+	a, stopped, state := waitingAdmission(t, time.Minute)
+	timer := time.AfterFunc(600*time.Millisecond, holdPromotion(t, state))
+	defer timer.Stop()
+	if err := a.Quit(context.Background()); err != nil {
+		t.Fatal("a lease held for a moment lost the update", err)
+	}
+	if a.promotion == nil || a.phase.Load() != phaseQuit || stopped.observed != 1 {
+		t.Fatal("the released lease was not taken", a.phase.Load(), stopped.observed)
+	}
+}
+
+func TestLiveQuitRefusesAPromotionLeaseHeldToTheDeadline(t *testing.T) {
+	a, stopped, state := waitingAdmission(t, time.Second)
+	holdPromotion(t, state)
+	started := time.Now()
+	err := a.Quit(context.Background())
+	if leaseCode(err) != "owner_lease_held" {
+		t.Fatal("held lease refusal changed", err)
+	}
+	if waited := time.Since(started); waited < 500*time.Millisecond || waited > 10*time.Second {
+		t.Fatal("the lease was not asked for up to the deadline", waited)
+	}
+	if a.promotion != nil || a.phase.Load() != phaseMarked || stopped.observed != 0 {
+		t.Fatal("a refused wait kept custody")
+	}
+}
+
+func TestLiveQuitStopsWaitingForAnAppThatWentOnToRun(t *testing.T) {
+	a, stopped, state := waitingAdmission(t, time.Minute)
+	holdPromotion(t, state)
+	stopped.ran = handoff.ErrRunningMarker
+	started := time.Now()
+	if err := a.Quit(context.Background()); !errors.Is(err, handoff.ErrRunningMarker) {
+		t.Fatal("a running app did not end the wait", err)
+	}
+	if time.Since(started) > 10*time.Second || a.promotion != nil || stopped.observed != 0 {
+		t.Fatal("the helper went on beside a running app")
+	}
+}
+
+func TestLiveQuitCancellationEndsTheLeaseWait(t *testing.T) {
+	a, _, state := waitingAdmission(t, time.Minute)
+	holdPromotion(t, state)
+	ctx, cancel := context.WithCancel(context.Background())
+	timer := time.AfterFunc(600*time.Millisecond, cancel)
+	defer timer.Stop()
+	started := time.Now()
+	if err := a.Quit(ctx); !errors.Is(err, context.Canceled) || a.promotion != nil {
+		t.Fatal("canceled wait went on", err)
+	}
+	if time.Since(started) > 10*time.Second {
+		t.Fatal("cancellation did not end the wait")
+	}
+}
+
+// Only "held" is asked again: every other refusal is final at once.
+func TestLiveQuitDoesNotAskAgainAfterAnotherRefusal(t *testing.T) {
+	a, stopped, _ := waitingAdmission(t, time.Minute)
+	stopped.ran = handoff.ErrRunningMarker
+	if err := a.Quit(context.Background()); leaseCode(err) != "owner_lease_type" {
+		t.Fatal("a missing lease file was not refused as itself", err)
+	}
+}
+
+type exitedWaiter struct{}
+
+func (exitedWaiter) ConfirmIdentity(context.Context, time.Time) error { return nil }
+func (exitedWaiter) WaitExit(context.Context, time.Time) error        { return nil }
+
+// The real marker owner beside the real lease: a refused launch leaves the
+// running marker alone and the helper takes the lease after it; a launch that
+// went on to run has published its own marker and ends the wait. Root-scheduled
+// because route opening walks the physical home.
+func TestLiveQuitNativeAfterALaunchInTheWindow(t *testing.T) {
+	if os.Getenv("FAROL_HELPER_NATIVE") != "1" {
+		t.Skip("Root-scheduled physical Live route")
+	}
+	for _, ran := range []bool{false, true} {
+		t.Run(fmt.Sprintf("launched-app-ran-%t", ran), func(t *testing.T) {
+			homePath, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(homePath, "Library", "Application Support", "io.github.legrch.farol", "farol-state")
+			if err := os.MkdirAll(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			home, _ := borrowedState(t, homePath)
+			state, identity := borrowedState(t, path)
+			marker := func(pid int) {
+				wire := fmt.Sprintf(`{"schema":1,"pid":%d,"startedAt":"2026-10-18T00:00:00.000Z","bootTime":null,"processStart":"birth"}`, pid)
+				if err := os.WriteFile(filepath.Join(path, "running.json"), []byte(wire), 0600); err != nil {
+					t.Error(err)
+				}
+			}
+			marker(42)
+			until := time.Now().Add(time.Minute)
+			live, err := handoff.NewLive(homePath, home, state, handoff.Identity(identity), 42, "birth", exitedWaiter{}, until)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := &liveAdmission{files: route.Files{State: state, StateIdentity: identity}, until: until, live: live}
+			release := holdPromotion(t, path)
+			ctx := context.Background()
+			if err := a.Capture(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Wait(ctx, until); err != nil {
+				t.Fatal(err)
+			}
+			// The predecessor's confirmed Quit removed its marker.
+			if err := os.Remove(filepath.Join(path, "running.json")); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			timer := time.AfterFunc(600*time.Millisecond, func() {
+				defer close(done)
+				if ran {
+					marker(43) // and the launch keeps the lease
+					return
+				}
+				release()
+			})
+			defer timer.Stop()
+			err = a.Quit(ctx)
+			<-done
+			if ran {
+				if !errors.Is(err, handoff.ErrRunningMarker) || a.promotion != nil {
+					t.Fatal("the wait went on beside a running app", err)
+				}
+				return
+			}
+			if err != nil || a.promotion == nil {
+				t.Fatal("a refused launch lost the update", err)
+			}
+			defer a.promotion.Close()
+			if err := a.live.CheckUpdateStopped(ctx); err != nil {
+				t.Fatal("custody check refused after the refused launch", err)
+			}
+		})
 	}
 }
