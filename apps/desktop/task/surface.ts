@@ -19,7 +19,10 @@ export type TaskSurfacePorts<Result> = Readonly<{
   }> | null;
   demoMode: boolean;
   channels: Readonly<{ tasksState: string }>;
-  desktopAdmission: Readonly<{ closed: () => boolean }>;
+  desktopAdmission: Readonly<{
+    closed: () => boolean;
+    quitInProgress: boolean;
+  }>;
   owner: Pick<TaskOwner, "state" | "ref" | "observe">;
   liveTaskRoutes: Map<string, Pick<ChatGptRoute, "open">>;
   taskSurfaceFailures: Map<string, string>;
@@ -76,8 +79,9 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
         : null;
     };
     const recordSurfaceFailure = () => {
-      // A page that a Quit or an update cut off has not failed.
-      if (desktopAdmission.closed() || !currentTask()) return;
+      // A page that Quit cut off has not failed. An update's admission may be
+      // called off, so a load that fails under it is recorded.
+      if (desktopAdmission.quitInProgress || !currentTask()) return;
       const error = "TASK_SURFACE_UNREACHABLE";
       taskSurfaceFailures.set(taskId, error);
       try {

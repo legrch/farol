@@ -61,6 +61,7 @@ function build(
   const state = {
     window: options.window === false ? null : {},
     closed: options.closed ?? false,
+    quitInProgress: false,
   };
   const registry = new TestRegistry(5);
   const routes = new Map<string, Pick<ChatGptRoute, "open">>();
@@ -88,7 +89,12 @@ function build(
           },
     demoMode: options.demoMode ?? false,
     channels: { tasksState: tasksChannel },
-    desktopAdmission: { closed: () => state.closed },
+    desktopAdmission: {
+      closed: () => state.closed,
+      get quitInProgress() {
+        return state.quitInProgress;
+      },
+    },
     owner,
     liveTaskRoutes: routes,
     taskSurfaceFailures: failures,
@@ -309,13 +315,14 @@ describe("openLiveTaskSurface", () => {
 
   // Quit disposes the route under a load that is still going.
   it.each(["ends unreachable", "rejects"] as const)(
-    "records no failure for a page that %s after admission closed",
+    "records no failure for a page that %s after Quit began",
     async (end) => {
       const h = build();
       const saved = h.admit();
       const { pending } = h.route(saved.taskId);
       const opening = h.subject.openLiveTaskSurface(saved.taskId);
       h.state.closed = true;
+      h.state.quitInProgress = true;
       if (end === "rejects") pending.reject(new Error("ROUTE_DISPOSED"));
       else pending.resolve(unreachable);
       expect(await opening).toBe(false);
@@ -326,6 +333,20 @@ describe("openLiveTaskSurface", () => {
       expect(h.persist).not.toHaveBeenCalled();
     },
   );
+
+  // The update may be called off, and the page has failed all the same.
+  it("records a load that fails while an update holds admission", async () => {
+    const h = build();
+    const saved = h.admit();
+    const { pending } = h.route(saved.taskId);
+    const opening = h.subject.openLiveTaskSurface(saved.taskId);
+    h.state.closed = true;
+    pending.resolve(unreachable);
+    expect(await opening).toBe(false);
+    await h.owner.saved();
+    expect(h.failures.get(saved.taskId)).toBe("TASK_SURFACE_UNREACHABLE");
+    expect(h.registry.get(saved.taskId)?.lifecycle).toBe("failed");
+  });
 
   it("refuses without opening when admission is closed", async () => {
     const h = build({ closed: true });

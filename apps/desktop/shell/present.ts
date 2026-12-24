@@ -9,7 +9,12 @@ export function presentLaunch(
   }>,
 ): void {
   if (ports.platform === "darwin") {
-    ports.setDockIcon();
+    try {
+      ports.setDockIcon();
+    } catch {
+      // An icon that cannot be read ends nothing: the lease and package checks
+      // behind it say what is wrong with the installation.
+    }
   }
   // Ordinary owner launch only: show a window at once while Go core,
   // settings, journals and task state start. Tests and background

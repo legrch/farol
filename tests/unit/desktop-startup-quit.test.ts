@@ -492,6 +492,8 @@ function fixture(
     shell?: Promise<void>;
     /** The displays of a Dev window; without them it is an ordinary window. */
     displays?: { id: number }[];
+    /** Reads the icon of the application. */
+    icon?: () => unknown;
   }> = {},
 ) {
   const { log } = host.state;
@@ -601,7 +603,7 @@ function fixture(
       log.push("splash");
     },
     closeStartupSplash: () => void log.push("splash-closed"),
-    desktopBrandImage: () => ({}),
+    desktopBrandImage: options.icon ?? (() => ({})),
     operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
     openedOperationsStore: () => undefined,
     connectorHost: connector,
@@ -1304,6 +1306,22 @@ describe("Quit at each step of startup", () => {
     runtime.resolve("ready");
     await cleanQuit(f);
     expect(host.state.log).not.toContain("native-exit");
+  });
+});
+
+describe("a Dock icon that cannot be read", () => {
+  it("still reaches admission, which starts as usual", async () => {
+    asMac();
+    const f = fixture({
+      icon: () => {
+        throw new Error("BRAND_IMAGE_UNREADABLE");
+      },
+    });
+    await f.start();
+    const { log } = host.state;
+    expect(log).toContain("splash");
+    expect(log).toContain("admission");
+    expect(log).toContain("window");
   });
 });
 
