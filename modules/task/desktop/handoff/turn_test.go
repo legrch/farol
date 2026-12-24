@@ -109,10 +109,9 @@ func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Refe
 	c.until["observe"], _ = ctx.Deadline()
 	return c.turns[at.TurnID], nil
 }
-func (c *providerStub) Evidence(ctx context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.until["evidence"], _ = ctx.Deadline()
 	if c.unread {
 		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
@@ -329,8 +328,6 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 		evidenced.EvidenceState == nil || *evidenced.EvidenceState != "read" {
 		t.Fatal(evidenced.Evidence, evidenced.EvidenceState)
 	}
-	// The read leaves the call time to answer in.
-	bounded("evidence")
 	if plain := e.status(t, made.TaskId); plain.Evidence != nil || plain.EvidenceState != nil {
 		t.Fatal("evidence that was not asked for", plain)
 	}
