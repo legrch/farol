@@ -75,7 +75,11 @@ const stdinBytes = () =>
 
 // Every number a description may hold, with where it comes from.
 const said = (): Record<string, string[]> => ({
-  computer_workspace_write: [`${size(argumentBytes)} of UTF-8`],
+  computer_workspace_write: [
+    `${size(argumentBytes)} of UTF-8`,
+    `at most ${size(fileBytes())}`,
+  ],
+  computer_workspace_remove: [`at most ${size(fileBytes())}`],
   computer_workspace_edit: [
     `1 to ${go("domain/mutation/operation", "MaxEdits = N")} exact`,
     `at most ${size(fileBytes())}`,
@@ -128,6 +132,21 @@ it("says no number that is not one of Go's limits", async () => {
       rest.replace(/sha256|SHA-256|RE2|UTF-8|Base64/giu, ""),
       tool.name,
     ).not.toMatch(/[0-9]/u);
+  }
+});
+
+it("names as refused only patterns that Go's own test refuses", async () => {
+  const model = await chat();
+  const described = (await model.tools()).find(
+    (tool) => tool.name === "computer_workspace_search",
+  )!.description!;
+  const refused = fs.readFileSync(
+    "modules/computer/infra/filesystem/input_test.go",
+    "utf8",
+  );
+  for (const pattern of ["(a+)+", "(ab|cd)+", "https?|ftp", "a+b+"]) {
+    expect(described).toContain(pattern);
+    expect(refused).toContain(`\`${pattern}\``);
   }
 });
 
@@ -221,6 +240,8 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     [edit([{ oldText: "a", newText: "a" }]), "must differ from newText"],
     [search("a".repeat(pattern + 1)), String(pattern)],
     [search("a", "../x"), "no . or .. part"],
+    [search("a", "a//b"), "doubled /"],
+    [search("a", "a\nb"), "control character"],
   ] as const)
     expect(await model.text(name, args), name).toContain(words);
   expect(model.asked.length).toBe(before);

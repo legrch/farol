@@ -22,6 +22,7 @@ import {
   BootstrapInputSchema,
   EditInputSchema,
   IdentifierSchema,
+  idRule,
   ListInputSchema,
   MutationTargetSchema,
   ProcessIDSchema,
@@ -503,7 +504,7 @@ export function createGoComputerMcpServer(
       {
         title: "Write an approved workspace file",
         description:
-          "Write through the selected Go owner. Supply a new operationId; never retry an effect. expectedSha256=null is create-only; replacement requires the exact preimage hash. Content is bounded to 256 KiB of UTF-8. Missing parent folders are made. The workspace must be Read & write. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
+          "Write through the selected Go owner. Supply a new operationId; never retry an effect. expectedSha256=null is create-only; replacement requires the exact preimage hash. Content is bounded to 256 KiB of UTF-8. Missing parent folders are made. A file it replaces may hold at most 8 MiB. The workspace must be Read & write. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
         inputSchema: WriteInputSchema,
         annotations: effectAnnotations,
       },
@@ -587,7 +588,7 @@ export function createGoComputerMcpServer(
         {
           title: "Remove one approved workspace file",
           description:
-            "Remove one ordinary file through the selected Go owner using its exact current SHA-256. The workspace must be Read & write. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
+            "Remove one ordinary file through the selected Go owner using its exact current SHA-256. The file may hold at most 8 MiB. The workspace must be Read & write. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
           inputSchema: RemoveInputSchema,
           annotations: effectAnnotations,
         },
@@ -802,7 +803,7 @@ export function createGoComputerMcpServer(
       kind,
       target: operationTarget({}),
     });
-    const id = z.string().refine((value) => validate("id", value));
+    const id = z.string().refine((value) => validate("id", value), idRule);
     const taskId = z.string().regex(/^t-[0-9a-f]{24}$/u);
     const message = z
       .string()
@@ -812,6 +813,7 @@ export function createGoComputerMcpServer(
           validUnicode(value) &&
           !value.includes("\0") &&
           Buffer.byteLength(value, "utf8") <= 8192,
+        "Expected at most 8 KiB of UTF-8 without NUL",
       );
     // A UUID, so that two conversations cannot pick the same operation ID.
     const operationId = z.string().uuid();
@@ -851,7 +853,10 @@ export function createGoComputerMcpServer(
             cursor: z
               .string()
               .min(1)
-              .refine((value) => Buffer.byteLength(value, "utf8") <= 128)
+              .refine(
+                (value) => Buffer.byteLength(value, "utf8") <= 128,
+                "Expected at most 128 bytes",
+              )
               .optional(),
           }),
           annotations,
@@ -1142,7 +1147,7 @@ export function createGoComputerMcpServer(
     {
       title: "Search approved workspace text",
       description:
-        "Search text in one approved workspace subtree through the selected Go owner. Accepts a conservative RE2 subset, not full Python regex: Python-only constructs and shorthand escapes such as \\w, \\d, \\s and \\b are refused as WORKSPACE_INVALID_REQUEST, with no fallback. Patterns are bounded to 4096 UTF-8 bytes. A repetition inside a repeated group or an alternative, and two repetitions side by side (as in a+b+), are refused too. Matching is line by line. Files over 8 MiB are not searched, and one call reads at most 64 MiB and runs about 5 seconds; scanLimited says so. Returns at most 100 matches with workspace-relative paths, one-based decimal-string line numbers and excerpts of at most 500 Unicode scalars. Per-match truncated, resultLimited and scanLimited are independent; empty limited results do not prove absence or complete coverage. No writes, commands, network or additional authority. Request abort suppresses disclosure but does not prove backend cancellation. A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths, so no match is not proof of absence; put an ignored file in relativePath to search it.",
+        "Search text in one approved workspace subtree through the selected Go owner. Accepts a conservative RE2 subset, not full Python regex: Python-only constructs and shorthand escapes such as \\w, \\d, \\s and \\b are refused as WORKSPACE_INVALID_REQUEST, with no fallback. Patterns are bounded to 4096 UTF-8 bytes. A repetition (*, +, ?, {n}) may not hold another one or alternatives (as in (a+)+ or (ab|cd)+), alternatives may not hold a repetition (as in https?|ftp), and two repetitions may not stand side by side (as in a+b+). Matching is line by line. Files over 8 MiB are not searched, and one call reads at most 64 MiB and runs about 5 seconds; scanLimited says so. Returns at most 100 matches with workspace-relative paths, one-based decimal-string line numbers and excerpts of at most 500 Unicode scalars. Per-match truncated, resultLimited and scanLimited are independent; empty limited results do not prove absence or complete coverage. No writes, commands, network or additional authority. Request abort suppresses disclosure but does not prove backend cancellation. A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths, so no match is not proof of absence; put an ignored file in relativePath to search it.",
       inputSchema: SearchInputSchema,
       annotations,
     },

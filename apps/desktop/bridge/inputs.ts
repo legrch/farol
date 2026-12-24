@@ -23,10 +23,10 @@ export function relativePath(value: string, root: boolean): boolean {
 // What a refusal says of an argument: the SDK gives the caller these words. They
 // are not part of the advertised schema.
 const pathRule =
-  "a path inside the workspace with / between its parts: no leading or trailing /, no . or .. part, no backslash, at most 4096 characters";
+  "a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters";
 const scopeRule = `Expected "." or ${pathRule}`;
 const fileRule = `Expected ${pathRule}`;
-const idRule =
+export const idRule =
   "Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit";
 const textRule = "Expected UTF-8 text of at most 256 KiB without NUL";
 export const ScopePathSchema = z
