@@ -9,16 +9,16 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// asks is a start of the folder flow, which no owner pressed.
-func (e *engine) asks(operation string) string {
+// flowStarts is a start of the folder flow, which no owner pressed.
+func (e *engine) flowStarts(operation string) string {
 	e.t.Helper()
 	made := data[wire.ComputerConnectorStarted](e.t, "ComputerConnectorStarted",
 		e.ok("computer.connector.start", wire.ComputerConnectorStart{Kind: "start", Resume: new(true)}, operation))
 	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 
-// halts is the Stop of the folder flow.
-func (e *engine) halts(operation string) string {
+// flowStops is the Stop of the folder flow.
+func (e *engine) flowStops(operation string) string {
 	e.t.Helper()
 	made := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", Resume: new(true)}, operation))
@@ -36,7 +36,7 @@ func (e *engine) verifies(operation string) {
 var folderChanges = map[string]func(t *testing.T, e *engine, second string){
 	"add": func(t *testing.T, e *engine, _ string) { e.authority("change", e.fx.adds(t, "third")) },
 	"update": func(t *testing.T, e *engine, _ string) {
-		if got := e.halts("flow-stop"); got != "done" {
+		if got := e.flowStops("flow-stop"); got != "done" {
 			t.Fatal("the flow's stop:", got)
 		}
 		e.authority("change", e.fx.access("read"))
@@ -100,7 +100,7 @@ func TestAFolderChangeGivesBackOnlyWhatItEnded(t *testing.T) {
 					row.during(t, e)
 				}
 				e.verifies("verify-again")
-				if got := e.asks("flow-start"); got != row.want || len(fx.runs(t)) != row.ran {
+				if got := e.flowStarts("flow-start"); got != row.want || len(fx.runs(t)) != row.ran {
 					t.Fatalf("the flow's start: %s, %d clients ran", got, len(fx.runs(t)))
 				}
 				if row.want == "done" {
@@ -109,7 +109,7 @@ func TestAFolderChangeGivesBackOnlyWhatItEnded(t *testing.T) {
 						t.Fatal("stop:", got)
 					}
 				}
-				if got := e.asks("flow-start-again"); got != byOwner || len(fx.runs(t)) != row.ran {
+				if got := e.flowStarts("flow-start-again"); got != byOwner || len(fx.runs(t)) != row.ran {
 					t.Fatalf("a second start: %s, %d clients ran", got, len(fx.runs(t)))
 				}
 				if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != row.ran+1 {
@@ -127,7 +127,7 @@ func TestTheFolderFlowDoesNotEndTheHold(t *testing.T) {
 	fx, e, _ := resumable(t)
 	drained := e.drains("update")
 	e.stopsUnsaved(t, "disconnect")
-	if got := e.asks("flow-start"); got != byOwner {
+	if got := e.flowStarts("flow-start"); got != byOwner {
 		t.Error("the flow's start:", got)
 	}
 	if off := e.callsOff("called-off", drained); off != "start-refused" || len(fx.runs(t)) != 1 {
@@ -140,7 +140,7 @@ func TestTheFolderFlowDoesNotEndTheHold(t *testing.T) {
 func TestADisconnectWinsOverTheFolderFlowsStart(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := resumable(t)
-	if got := e.halts("flow-stop"); got != "done" {
+	if got := e.flowStops("flow-stop"); got != "done" {
 		t.Fatal("the flow's stop:", got)
 	}
 	hold := fx.write(t, filepath.Join("home", holdName), "")
@@ -154,7 +154,7 @@ func TestADisconnectWinsOverTheFolderFlowsStart(t *testing.T) {
 	if made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", e.outcome(asked)); made.Status == "done" {
 		t.Fatal("the withdrawn start is told as done")
 	}
-	if got := e.asks("flow-start-again"); got != byOwner || e.connection().Running || len(fx.runs(t)) != 2 {
+	if got := e.flowStarts("flow-start-again"); got != byOwner || e.connection().Running || len(fx.runs(t)) != 2 {
 		t.Fatal("the flow starts after the Disconnect:", got)
 	}
 	if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != 3 {
@@ -168,12 +168,12 @@ func TestADisconnectWinsOverTheFolderFlowsStart(t *testing.T) {
 func TestTheNextEngineGivesNothingBackToAFolderFlow(t *testing.T) {
 	t.Parallel()
 	fx, e, client := resumable(t)
-	if got := e.halts("flow-stop"); got != "done" {
+	if got := e.flowStops("flow-stop"); got != "done" {
 		t.Fatal("the flow's stop:", got)
 	}
 	e.kill(t)
 	next := fx.next(t, client)
-	if got := next.asks("flow-start"); got != "refused CONNECTOR_START_FAILED" || len(fx.runs(t)) != 1 {
+	if got := next.flowStarts("flow-start"); got != "refused CONNECTOR_START_FAILED" || len(fx.runs(t)) != 1 {
 		t.Fatalf("the flow's start: %s, %d clients ran", got, len(fx.runs(t)))
 	}
 	if got := next.starts("start", "start"); got != "done" || len(fx.runs(t)) != 2 {

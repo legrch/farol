@@ -1,7 +1,7 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
-import { mount, readySettings, selectionId } from "./setup-fixture";
+import { change, mount, readySettings, selectionId } from "./setup-fixture";
 
 // The folder flow of the window over a scripted engine, which gives back only
 // what a folder change ended and nothing after a Disconnect of the owner. The
@@ -26,7 +26,7 @@ async function page(during?: "disconnect" | typeof lost) {
   let connects = 0;
   // What the engine remembers: who ended its last live connection.
   let ended: "" | "change" | "owner" = "";
-  const change = (edit: (settings: typeof saved.settings) => void) => {
+  const edits = (edit: (settings: typeof saved.settings) => void) => {
     const settings = structuredClone(saved.settings);
     settings.revision += 1;
     edit(settings);
@@ -34,7 +34,7 @@ async function page(during?: "disconnect" | typeof lost) {
     return { ok: true as const, snapshot: saved };
   };
   const end = (by: "change" | "owner") =>
-    change((s) => {
+    edits((s) => {
       if (s.connectors.secureMcp.runtime !== null && ended !== "owner")
         ended = by;
       if (by === "owner") ended = by;
@@ -58,7 +58,7 @@ async function page(during?: "disconnect" | typeof lost) {
       case "computer.add-workspace":
         end("change");
         return {
-          ...change((s) => {
+          ...edits((s) => {
             s.computer.generation += 1;
             s.computer.workspaces.push({
               ...structuredClone(s.computer.workspaces[0]!),
@@ -75,7 +75,7 @@ async function page(during?: "disconnect" | typeof lost) {
         };
       case "computer.remove-workspace":
         end("change");
-        return change((s) => {
+        return edits((s) => {
           s.computer.generation += 1;
           s.computer.workspaces = s.computer.workspaces.filter(
             (w) => w.workspaceId !== command.workspaceId,
@@ -86,7 +86,7 @@ async function page(during?: "disconnect" | typeof lost) {
         checks += 1;
         if (checks === 1 && during === "disconnect") void disconnect();
         if (checks === 1 && during === lost) ended = "";
-        return change((s) => {
+        return edits((s) => {
           const folder = s.computer.workspaces.find(
             (w) => w.workspaceId === command.workspaceId,
           )!;
@@ -117,7 +117,7 @@ async function page(during?: "disconnect" | typeof lost) {
         }
         ended = "";
         connects += 1;
-        return change((s) => {
+        return edits((s) => {
           s.connectors.secureMcp.runtime = {
             ...runtime,
             computerGeneration: s.computer.generation,
@@ -140,10 +140,7 @@ async function page(during?: "disconnect" | typeof lost) {
       const access = h.host.querySelector<HTMLSelectElement>(
         'select[aria-label="Access for scratch"]',
       )!;
-      await act(async () => {
-        access.value = "write";
-        access.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      await change(access, "write");
     },
   };
   /** The flow ended: its buttons are free again. */
