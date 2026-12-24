@@ -258,7 +258,7 @@ func sameChoice(before, after *document.Object) bool {
 // changes with it, and a mark that cannot be ended would hold them again after a
 // restart. Then the word is refused and the hold stays.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
-	if w.keep && !s.release() {
+	if w.keep && !s.unmark() {
 		s.settleMark()
 		return s.judged(s.refused(codeWriteFailed))
 	}

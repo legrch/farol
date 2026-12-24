@@ -166,10 +166,10 @@ func (s *Service) record(asked []reduction) {
 	}
 }
 
-// release ends the mark for the owner's word that the saved settings stand, and
+// unmark ends the mark for the owner's word that the saved settings stand, and
 // reports that the next start finds nothing held. What was asked stays held here
 // until that word is saved.
-func (s *Service) release() bool {
+func (s *Service) unmark() bool {
 	s.announced = nil
 	s.record(nil)
 	return s.recorded || s.deps.Held == nil
