@@ -1007,9 +1007,14 @@ it("promises a later result only for work that is still running", async () => {
   try {
     await show({ ...entries[2]!, inFlight: true });
     expect(host.textContent).toContain("Waiting for the result");
-    // A start whose end a crash, a Quit or a lost answer took.
-    await show(entries[2]!);
+    // A start this window cannot vouch for: the core's own work never has
+    // inFlight, and an untrusted snapshot names no active lifecycle.
+    const id = "11111111-2222-4333-8444-555555555555";
+    await show({ ...entries[2]!, lifecycle: { id, phase: "started" } });
     expect(host.textContent).not.toContain("Waiting for the result");
+    expect(host.textContent).not.toContain("No final result is recorded");
+    expect(host.textContent).toContain("The operation may still be running");
+    await show({ ...entries[2]!, lifecycle: { id, phase: "observed" } });
     expect(host.textContent).toContain("No final result is recorded");
   } finally {
     await act(async () => root.unmount());

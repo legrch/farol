@@ -181,7 +181,9 @@ export function OperationsActivity({
         <p role="status">
           {row.inFlight
             ? "Waiting for the result. This entry updates when the operation finishes."
-            : "No final result is recorded in this entry. Check what the operation did before repeating it."}
+            : row.lifecycle?.phase === "started"
+              ? "No result is recorded yet. The operation may still be running. Check what it did before repeating it."
+              : "No final result is recorded in this entry. Check what the operation did before repeating it."}
         </p>
       )}
       {row.outcome === "unknown" && (
