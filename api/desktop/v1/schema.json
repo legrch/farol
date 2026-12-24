@@ -4094,7 +4094,21 @@
         "publication": {
           "type": "ComputerAuthorityPublication",
           "optional": true
-        }
+        },
+        "unproven": { "type": "SettingsDocumentUnproven", "optional": true }
+      }
+    },
+    "SettingsDocumentUnproven": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "executableSha256": { "type": "digest" }
+      }
+    },
+    "SettingsDocumentPublish": {
+      "type": "object",
+      "fields": {
+        "measured": { "type": "string", "maxBytes": 65536, "optional": true }
       }
     },
     "ComputerCustodyRecovery": {

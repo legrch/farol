@@ -56,6 +56,57 @@ func TestAfterARestartAProofIsMeasuredAgain(t *testing.T) {
 	m.reached(1, 1, 0, 1)
 }
 
+// After a restart the engine holds no proof and says which Codex to check. The
+// check the desktop makes by itself writes nothing to the settings, works while
+// the connector runs and gives the actions back.
+func TestTheDesktopsOwnCheckGivesTheActionsBack(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "done")
+	m.is(made, "create-1", "completed")
+	m.restart("killed")
+	wanted := m.published(wire.SettingsDocumentPublish{})
+	if wanted.Unproven == nil || wanted.Unproven.ExecutableSha256 != m.sha256 || wanted.Unproven.ExecutablePath != m.executable {
+		t.Fatalf("wanted %+v", wanted.Unproven)
+	}
+	m.connect()
+	m.refused("task.handoff.continue", following(made, "create-1", "next"), "continue-0", "TASK_CAPABILITY_UNAVAILABLE")
+	saved := text(wanted.Document)
+	proven := m.proves()
+	if proven.Unproven != nil || text(proven.Document) != saved {
+		t.Fatal("the check wrote, or is still wanted")
+	}
+	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	m.reached(1, 2, 0, 0)
+}
+
+// Without the right to control nothing is checked unless an earlier launch left a
+// task that is not seen at its end, which its owner may have to stop.
+func TestALaunchWithoutTheRightWantsACheckOnlyOverAnUnfinishedTask(t *testing.T) {
+	t.Parallel()
+	for name, finished := range map[string]bool{"unfinished": false, "finished": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := ready(t, control)
+			made := m.create("create-1", "goal")
+			if finished {
+				m.codex.finish(t, threadOf(made), "done")
+				m.is(made, "create-1", "completed")
+			}
+			m.rights = ""
+			m.restart("killed")
+			state := m.published(wire.SettingsDocumentPublish{})
+			if (state.Unproven != nil) == finished {
+				t.Fatalf("wanted %+v", state.Unproven)
+			}
+			if !finished && m.proves().Unproven != nil {
+				t.Fatal("still wanted")
+			}
+		})
+	}
+}
+
 // A status with evidence reports the work of a turn that was seen to end, and none
 // of a turn that runs.
 func TestAStatusReportsTheWorkOfAnEndedTurn(t *testing.T) {

@@ -35,6 +35,33 @@ type filesystemNative struct {
 	hasLast, closed bool
 }
 
+// peekImage reads the published image of the root without the lease: the writer
+// replaces it by a rename, so what is read is one whole image.
+func peekImage(root FilesystemRoot) ([]byte, error) {
+	fd, err := unix.Open(root.Path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	directory := os.NewFile(uintptr(fd), "task-journal-root")
+	defer directory.Close()
+	var held unix.Stat_t
+	if unix.Fstat(fd, &held) != nil || uint64(held.Dev) != root.Device || uint64(held.Ino) != root.Inode {
+		return nil, task.ErrUnavailable
+	}
+	fd, err = unix.Openat(int(directory.Fd()), filesystemImageName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	image := os.NewFile(uintptr(fd), "task-journal-image")
+	defer image.Close()
+	var stat unix.Stat_t
+	n := filesystemNative{uid: uint32(os.Geteuid())}
+	if unix.Fstat(fd, &stat) != nil || !n.privateFile(stat, filesystemMaxBytes) {
+		return nil, task.ErrUnavailable
+	}
+	return limit.Read(image, filesystemMaxBytes)
+}
+
 func openFilesystemStorage(root FilesystemRoot) (filesystemStorage, error) {
 	if !task.ID(root.ProfileID) || !task.Text(root.Path, 4096) || root.Inode == 0 || !filepath.IsAbs(root.Path) || filepath.Clean(root.Path) != root.Path || root.Path == "/" || strings.ContainsAny(root.Path, "\x00\r\n\t\\") {
 		return nil, task.ErrInvalid

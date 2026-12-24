@@ -169,12 +169,13 @@ A message that steers is named the same way, and the turn gives its ID back with
 it. A history that could not be read is never taken for one without the message:
 the message stays pending, its task running and its folder held, until a status
 reads it. A turn longer than the client ever reads, in items, in the size of one
-page or in the time of a look, is judged by what was read. A turn that still runs can be stopped all the same. The proof that Codex gives the ID back
-is held in memory, so after a restart of the engine it is missing until Codex
-is checked again, and a message is not looked for without it: it stays pending
-like one in a history not read. So it does after a check that could not read the
-message schema. A Codex whose schema was read and gives no ID back shows nothing,
-and its lost message is never known once the turn has ended.
+page or in the time of a look, is judged by what was read. A turn that still runs
+can be stopped all the same. The proof that Codex gives the ID back is held in
+memory, so after a restart of the engine it is missing until Codex is checked
+again, and a message is not looked for without it: it stays pending like one in a
+history not read. So it does after a check that could not read the message
+schema. A Codex whose schema was read and gives no ID back shows nothing, and its
+lost message is never known once the turn has ended.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its
@@ -224,14 +225,24 @@ whether its last write arrived takes no stop until the engine is started again.
 Create and continue need the message proof of the published Codex, stop needs its
 interrupt proof; a Codex without one has that action refused by name, and keeps
 the rest. Both are read from the schema the Codex generates when the desktop
-checks the host. They are saved nowhere: a launch that may control tasks holds
-the last ones measured and puts them into the publications of the same
-executable, so after a restart there is no create, continue or stop until Codex
-is checked again. Until then a turn lost to a start or a continue is not looked
-for either, and the work of an ended turn is not read.
+checks the host. They are saved nowhere: the engine holds the last ones measured,
+also for the owner's stop, and only a launch that may control tasks puts them
+into the publications of the same executable. So after a restart there is no
+create, continue or stop until Codex is checked again, and the work of an ended
+turn is not read. A turn lost to a start or a continue is looked for all the same.
+
+The desktop makes that check by itself, once per start of the engine and beside
+it. The engine asks for it in the state of the settings (`unproven`, the path and
+digest of the saved executable) where the saved settings have a task route, no
+measurement of that file is held, and either the launch may control tasks or the
+journal holds a task no Chat turn started that is not seen at its end. The check
+reads only. Its result goes to the engine with
+`computer.settings.document.publish` (`measured`), which writes nothing to the
+settings and may run beside a connector. A file that is no longer the saved one,
+or a check that fails, gives no proof, is not tried again and tells the owner
+nothing.
 
 ## Not built yet
 
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
-- A check of the host that the desktop runs by itself after a start.

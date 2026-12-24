@@ -33,6 +33,18 @@ type TaskChild interface {
 	TaskRoot() (profile.Root, error)
 }
 
+// Owed asks unfinished of the profile's Task child, when it is called. A child
+// that cannot be named owes nothing.
+func Owed(child TaskChild, unfinished func(profile.Root) bool) func() bool {
+	return func() bool {
+		if Missing(child) {
+			return false
+		}
+		root, err := child.TaskRoot()
+		return err == nil && unfinished(root)
+	}
+}
+
 // OpenChild opens the journal of the selected profile's Task child and never
 // creates a missing one. The child is read before and after opening: a journal
 // over a child that changed is released and never used.

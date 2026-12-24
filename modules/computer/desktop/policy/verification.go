@@ -21,6 +21,7 @@ type Measured struct {
 	mu           sync.Mutex
 	enabled      bool
 	held, served *wire.TaskSourceControls
+	owed         func() bool
 }
 
 // Enable lets the measurements travel. A launch that turned no task control on
@@ -32,6 +33,60 @@ func (m *Measured) Enable(on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.enabled = on
+}
+
+// Owe has a check asked for also where nothing is published: unfinished says that
+// the journal holds a task the owner may have to stop. It is asked once, when the
+// first state needs it.
+func (m *Measured) Owe(unfinished func() bool) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.owed = sync.OnceValue(unfinished)
+}
+
+// wanted reports that something would use a measurement.
+func (m *Measured) wanted() bool {
+	m.mu.Lock()
+	enabled, owed := m.enabled, m.owed
+	m.mu.Unlock()
+	return enabled || owed != nil && owed()
+}
+
+// unproven names the Codex the saved document chose for its tasks, where a
+// measurement of it is wanted and none is held. The desktop checks it by itself.
+func (m *Measured) unproven(saved *document.Object) *wire.SettingsDocumentUnproven {
+	if m == nil || saved == nil || saved.Get("nativeHosts.taskRoute") == nil || saved.Get("nativeHosts.codex.localVerification") == nil {
+		return nil
+	}
+	chosen := &wire.SettingsDocumentUnproven{ExecutablePath: saved.Text("nativeHosts.codex.executablePath"), ExecutableSha256: saved.Text("nativeHosts.codex.executableSha256")}
+	if held := m.Held(); held != nil && held.ExecutableSha256 == chosen.ExecutableSha256 || !m.wanted() {
+		return nil
+	}
+	return chosen
+}
+
+// recheck takes the measurement of a check nobody asked for, only of the file the
+// saved document chose and only where none of it is held: one an owner's check
+// took meanwhile stands. The caller holds the owner's turn.
+func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
+	chosen := m.unproven(saved)
+	if chosen == nil {
+		return false
+	}
+	value, err := document.Decode(asked.Input)
+	if err != nil {
+		return false
+	}
+	input, err := document.Input(asked.Kind, value)
+	if err != nil || input.Text("executablePath") != chosen.ExecutablePath || input.Text("executableSha256") != chosen.ExecutableSha256 {
+		return false
+	}
+	m.read(asked)
+	held := m.Held()
+	return held != nil && held.ExecutableSha256 == chosen.ExecutableSha256
 }
 
 // read takes what the input of a host record says was proven of it, so that the

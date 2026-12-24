@@ -80,8 +80,8 @@ var recorded = map[service.Status]capability.RecordStatus{
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
 // state is one snapshot of the owner on the wire.
-func state(sequence uint64, shown *document.Object, fault string, served peer.Served) wire.SettingsDocumentState {
-	state := wire.SettingsDocumentState{Sequence: desktop.Decimal(sequence), Served: served.Kind}
+func (d Document) state(sequence uint64, shown *document.Object, fault string, served peer.Served) wire.SettingsDocumentState {
+	state := wire.SettingsDocumentState{Sequence: desktop.Decimal(sequence), Served: served.Kind, Unproven: d.Measured.unproven(shown)}
 	if p := served.Publication; p != nil {
 		state.Publication = &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
 			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
@@ -101,8 +101,8 @@ func state(sequence uint64, shown *document.Object, fault string, served peer.Se
 
 // answer is one outcome on the wire. An outcome without a document names why
 // the settings cannot be shown.
-func answer(outcome service.Outcome) (*desktop.Outcome, error) {
-	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Served)}
+func (d Document) answer(outcome service.Outcome) (*desktop.Outcome, error) {
+	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: d.state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Served)}
 	if outcome.Code != "" {
 		body.Code = &outcome.Code
 	}
@@ -119,7 +119,7 @@ func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error)
 	if err != nil {
 		return wire.SettingsDocumentState{}, err
 	}
-	return state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil
+	return d.state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil
 }
 
 // refused answers an input no change could be read from.
@@ -128,7 +128,7 @@ func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return answer(service.Outcome{Status: service.Refused, Code: codeInput, Document: shown.Document, Sequence: shown.Sequence,
+	return d.answer(service.Outcome{Status: service.Refused, Code: codeInput, Document: shown.Document, Sequence: shown.Sequence,
 		Error: shown.Error, Served: shown.Served})
 }
 
@@ -203,19 +203,27 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	if err != nil {
 		return nil, err
 	}
-	return answer(outcome)
+	return d.answer(outcome)
 }
 
+// publish serves the approval anew. With the measurement of a check the desktop
+// made by itself it only takes that, and serves where publications carry it:
+// nothing is written to the settings.
 func (d Document) publish(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-	var body wire.Empty
-	if !effected(request, "Empty", &body) {
+	var body wire.SettingsDocumentPublish
+	if !effected(request, "SettingsDocumentPublish", &body) {
 		return desktop.InvalidRequest()
 	}
-	result, err := d.Owner.Publish(ctx, service.PublishCommand{})
+	command := service.PublishCommand{}
+	if body.Measured != nil {
+		asked := Asked{Kind: hostKind, Input: []byte(*body.Measured)}
+		command.Takes = func(saved *document.Object) bool { return d.Measured.recheck(saved, asked) }
+	}
+	result, err := d.Owner.Publish(ctx, command)
 	if err != nil {
 		return nil, err
 	}
-	return answer(result.Outcome)
+	return d.answer(result.Outcome)
 }
 
 // next answers the state after the one the caller has, waiting until its
@@ -245,7 +253,7 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	if shown.Quiet {
 		return &desktop.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
 	}
-	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
+	return desktop.Result(d.state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
 }
 
 // StopRestores ends what the writer publishes by itself, before the
