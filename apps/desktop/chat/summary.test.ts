@@ -134,7 +134,8 @@ describe("the budget of a summary prompt", () => {
     const value = { ...link().value, history: async () => long };
     for (const [source, url, budget] of [
       ["canonical_history", undefined, 128 * 1_024],
-      ["retained_agent", "https://chatgpt.test/c/a", 40 * 1_024],
+      // A retained conversation may never have had the older items.
+      ["retained_agent", "https://chatgpt.test/c/a", 128 * 1_024],
     ] as const) {
       const driver = pages();
       const asked = (kind: string) => ask(kind, { source, url });
@@ -151,10 +152,30 @@ describe("the budget of a summary prompt", () => {
       const page = source === "retained_agent" ? driver.retained : driver.made;
       const [prompt = ""] = page.state.typed;
       expect(prompt.length).toBeLessThanOrEqual(budget);
+      // Nearly the whole room, not a short tail.
+      expect(prompt.length).toBeGreaterThan(budget / 2);
       expect(prompt).toContain("step 39 ");
       expect(prompt).not.toContain("step 0 ");
       expect(prompt).toContain("[Farol: ");
     }
+  });
+
+  it("puts the earlier checkpoint in the prompt once", async () => {
+    const carried = historyFacts.find((row) => row.carried)!.history[0];
+    const { encrypted_content: marker } = carried as {
+      encrypted_content: string;
+    };
+    const marked = [
+      { ...history[0]!, content: [{ type: "input_text", text: marker }] },
+      ...history,
+    ];
+    const driver = pages();
+    const value = { ...link().value, history: async () => marked };
+    await driver.driver.ask(ask("open"), value);
+    await driver.driver.ask(ask("submit"), value);
+    const [prompt] = driver.retained.state.typed;
+    expect(prompt).toContain("the previous checkpoint stands here");
+    expect(prompt).not.toContain(marker);
   });
 
   it("answers a check by the composed prompt", async () => {

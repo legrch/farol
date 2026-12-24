@@ -267,11 +267,14 @@ async function runStarted(
   observer: Parameters<CodexChatGptConversation["run"]>[1],
 ): Promise<CodexChatGptConversationResult> {
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
-  const conversation =
+  const shown = () =>
     surface.currentConversationUrl?.() ??
     surface.retainedConversationUrl?.() ??
     null;
-  let prompt = observer.promptFor?.(conversation) ?? input.prompt;
+  const chosen = observer.promptFor?.(shown());
+  // A prompt cut for one conversation goes into no other.
+  const pinned = chosen?.conversation ?? null;
+  let prompt = chosen?.prompt ?? input.prompt;
   if (input.tools.length > 0 && relay) {
     try {
       toolTurn = relay.openTurn({
@@ -301,8 +304,13 @@ async function runStarted(
           }
           await observer.onVisibleItem(item);
         },
-        ...(sends
-          ? { grant: sends, beforeSend: () => sends.open?.() !== false }
+        ...(sends ? { grant: sends } : {}),
+        ...(sends || pinned !== null
+          ? {
+              beforeSend: () =>
+                sends?.open?.() !== false &&
+                (pinned === null || shown() === pinned),
+            }
           : {}),
       }),
     );

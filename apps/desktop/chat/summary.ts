@@ -14,6 +14,7 @@ import {
 import type { ChatSessionAsk, Json } from "../bridge/wire";
 import {
   boundedHistory,
+  carriesCheckpoint,
   summaryHistory,
   type HostCheckpointContent,
 } from "../provider/continuity";
@@ -71,9 +72,6 @@ export type CheckpointShapeIsExact = MustBeTrue<
     : false
 >;
 
-// How much of its newest history a conversation that already holds it is sent.
-const RETAINED_TAIL_CHARACTERS = 32 * 1_024;
-
 // The checkpoint is in the prompt already, spelled out.
 const CHECKPOINT_STANDS_HERE = {
   type: "message",
@@ -98,24 +96,14 @@ function summaryPrompt(
       previousCheckpoint: carried.checkpoint?.content ?? null,
       history: items,
     });
-  const retained = ask.source === "retained_agent";
-  const room = budget - compose([]).length;
+  // A retained conversation may not have had the older items (a thread begun
+  // elsewhere, a turn refused as too large), so it gets the whole room too.
   const shown = boundedHistory(
     history.map((item) =>
-      (item as { type?: unknown } | null)?.type === "compaction"
-        ? CHECKPOINT_STANDS_HERE
-        : item,
+      carriesCheckpoint(item) ? CHECKPOINT_STANDS_HERE : item,
     ),
-    retained ? Math.min(room, RETAINED_TAIL_CHARACTERS) : room,
-    {
-      measure: (item) => JSON.stringify(item).length,
-      ...(retained
-        ? {
-            leftOut:
-              "[Farol: earlier items are not repeated here. This conversation already holds them.]",
-          }
-        : {}),
-    },
+    budget - compose([]).length,
+    (item) => JSON.stringify(item).length,
   );
   return shown
     ? { prompt: compose(shown) }

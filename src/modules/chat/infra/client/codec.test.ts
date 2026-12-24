@@ -656,4 +656,90 @@ describe("native host compaction codec", () => {
   it("refuses a history whose newest item cannot be kept", () => {
     expect(boundedHistory([userMessage("x".repeat(9_000))], 60)).toBeNull();
   });
+
+  it("keeps text that only begins like a data URL", () => {
+    const history = [
+      userMessage(`data: {"x":1}\n\n${"y".repeat(400)}`),
+      pair("a", `data:${"z".repeat(400)}`),
+    ].flat();
+    expect(boundedHistory(history, 100_000)).toEqual(history);
+  });
+
+  it("cuts texts further before it gives a history up", () => {
+    const many = {
+      type: "message",
+      role: "user",
+      content: Array.from({ length: 20 }, () => ({
+        type: "input_text",
+        text: "x".repeat(4_000),
+      })),
+    };
+    const open = Array.from({ length: 12 }, (_, n) => ({
+      ...unanswered,
+      call_id: `open-${n}`,
+      arguments: "y".repeat(4_000),
+    }));
+    for (const history of [[many], [...open, userMessage("last")]]) {
+      const kept = boundedHistory(history, 16_000);
+      expect(kept).toHaveLength(history.length);
+      expect(bytes(kept)).toBeLessThanOrEqual(16_000);
+    }
+  });
+
+  it("keeps the proof of an answered call whose text is left out", () => {
+    const history = [
+      ...pair("old", "receipt-token-1"),
+      ...pair("long", "a long answer ".repeat(100)),
+      ...Array.from({ length: 30 }, (_, n) =>
+        userMessage(`message ${n} ${"x".repeat(1_000)}`),
+      ),
+    ];
+    const kept = boundedHistory(history, 12_000) as Record<string, unknown>[];
+    expect(kept).toContainEqual({
+      type: "function_call",
+      call_id: "old",
+      name: "exec",
+      arguments: "",
+    });
+    expect(kept).toContainEqual({
+      type: "function_call_output",
+      call_id: "old",
+      output: "receipt-token-1",
+    });
+    expect(JSON.stringify(kept)).not.toContain("a long answer");
+    expect(kept).toContainEqual({
+      type: "function_call_output",
+      call_id: "long",
+      output: "[left out]",
+    });
+    expect(bytes(kept)).toBeLessThanOrEqual(12_000);
+  });
+
+  it("returns a unary replacement's user messages as they were sent", () => {
+    const sent = {
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        { type: "input_text", text: "w".repeat(40_000) },
+      ],
+    };
+    const parsed = value(
+      parseHostCompactionRequest(
+        "responses_compact",
+        { model: "chatgpt-web/high", input: [sent] },
+        metadata,
+      ),
+    );
+    const handoff = value(
+      buildHostCompactionHandoff(parsed, checkpointFor(parsed), {
+        maximumCheckpointContentBytes: 16_384,
+        retainedTailMaximumBytes: 256 * 1_024,
+        maximumHandoffBytes: 512 * 1_024,
+      }),
+    );
+    expect(handoff).toMatchObject({
+      response: { output: [sent, expect.anything()] },
+    });
+  });
 });

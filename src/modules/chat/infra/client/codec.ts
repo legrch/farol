@@ -22,6 +22,9 @@ export type ParsedHostCompaction = Readonly<{
   }>;
   sourceBoundary: string;
   history: readonly unknown[];
+  // The newest user messages as they were sent, which a unary replacement
+  // gives back.
+  sentMessages?: readonly unknown[];
 }>;
 
 export type HostCompactionEndpoint = "responses_compact" | "responses";
@@ -250,6 +253,12 @@ const KEPT_HISTORY_ITEMS = 4_000;
 const KEPT_TEXT_UNITS = 32 * 1_024;
 const ATTACHMENT_LEFT_OUT =
   "[Farol: an image or file was left out of this history.]";
+// Text is cut no shorter than this before a history is given up.
+const KEPT_TEXT_FLOOR = 256;
+// A longer output is no receipt: `tokenPoints` in the context owner.
+const RECEIPT_CHARACTERS = 160;
+const SENT_MESSAGE_BYTES = 2 * 1_024 * 1_024;
+const BASE64_DATA_URL = /^data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,/u;
 
 const stored = (item: unknown): number =>
   Buffer.byteLength(JSON.stringify(item), "utf8");
@@ -263,14 +272,14 @@ const object = (candidate: unknown): candidate is Item =>
 
 // A compaction item and a marker line carry the earlier checkpoint. Neither is
 // cut or left out: a history that no longer names it carries none.
-const carriesCheckpoint = (item: unknown): boolean =>
+export const carriesCheckpoint = (item: unknown): boolean =>
   object(item) &&
   (item.type === "compaction" ||
     messageText(item).includes(HOST_CHECKPOINT_PREFIX));
 
 function slimmed(value: unknown, textUnits: number): unknown {
   if (typeof value === "string") {
-    if (value.startsWith("data:") && value.length > 256) {
+    if (BASE64_DATA_URL.test(value)) {
       return ATTACHMENT_LEFT_OUT;
     }
     if (value.length <= textUnits) return value;
@@ -322,76 +331,149 @@ function units(history: readonly unknown[]) {
   return all.sort((a, b) => b.last - a.last);
 }
 
-// A history cut to `maximum`, the same for the same history: attachments are
-// replaced, and when it is still too large long texts are cut and only the
-// newest items are kept, beside the ones that must stay. One marker stands for
-// what was left out. Null when not even the newest item fits.
-export function boundedHistory(
+// What is left of an answered call whose text is not kept: enough to say that
+// it ran and ended, with the receipt its output was, if it was one.
+function stub(item: unknown): unknown {
+  if (!object(item)) return null;
+  const { type, call_id, name, output } = item;
+  if (type === "function_call") {
+    return { type, call_id, name, arguments: "" };
+  }
+  if (type === "custom_tool_call") return { type, call_id, name, input: "" };
+  if (type !== "function_call_output" && type !== "custom_tool_call_output") {
+    return null;
+  }
+  const receipt =
+    typeof output === "string" &&
+    output.length <= RECEIPT_CHARACTERS &&
+    !/\s/u.test(output);
+  return { type, call_id, output: receipt ? output : "[left out]" };
+}
+
+type Measure = (item: unknown) => number;
+
+// One attempt at cutting a history, with texts no longer than `textUnits`.
+function cutHistory(
   history: readonly unknown[],
   maximum: number,
-  options: Readonly<{
-    measure?: (item: unknown) => number;
-    leftOut?: string;
-  }> = {},
+  measure: Measure,
+  textUnits: number,
 ): unknown[] | null {
-  if (maximum < 1) return null;
-  const measure = options.measure ?? stored;
   // An item and the comma after it.
   const size = (item: unknown) => measure(item) + 1;
   const total = (items: readonly unknown[]) =>
     items.reduce<number>((sum, item) => sum + size(item), 0);
-  const fits = (items: readonly unknown[]) =>
-    items.length <= KEPT_HISTORY_ITEMS && total(items) <= maximum;
-  const whole = history.map((item) =>
-    carriesCheckpoint(item) ? item : slimmed(item, Number.MAX_SAFE_INTEGER),
-  );
-  if (fits(whole)) return whole;
-  const textUnits = Math.min(KEPT_TEXT_UNITS, Math.floor(maximum / 8));
   const items = history.map((item) =>
     carriesCheckpoint(item) ? item : slimmed(item, textUnits),
   );
-  if (fits(items)) return items;
+  if (items.length <= KEPT_HISTORY_ITEMS && total(items) <= maximum) {
+    return items;
+  }
   const marker = (count: number) => ({
     type: "message",
     role: "user",
     content: [
       {
         type: "input_text",
-        text:
-          options.leftOut ??
-          `[Farol: ${count} earlier items of this history were left out to fit.]`,
+        text: `[Farol: ${count > 0 ? `${count} earlier items of this history were left out to fit; ` : ""}of some tool calls only that they ran is kept.]`,
       },
     ],
   });
   const all = units(items);
-  const chosen = new Set(all.filter((u) => u.kept).flatMap((u) => u.at));
-  let used =
-    size(marker(items.length)) + total([...chosen].map((at) => items[at]));
-  let newest = false;
-  for (const unit of all) {
-    if (unit.kept) continue;
-    const bytes = total(unit.at.map((at) => items[at]));
+  const chosen = new Map<number, unknown>();
+  let used = size(marker(items.length));
+  for (const at of all.filter((u) => u.kept).flatMap((u) => u.at)) {
+    chosen.set(at, items[at]);
+    used += size(items[at]);
+  }
+  // Every answered call first stays as a stub, newest first, in half of what
+  // is left: the text of the newest units takes the rest.
+  const answered = all.filter((u) => !u.kept && u.at.length > 1);
+  const room = used + Math.floor((maximum - used) / 2);
+  for (const unit of answered) {
+    const stubs = unit.at.map((at) => stub(items[at]));
+    const bytes = total(stubs);
     if (
-      used + bytes > maximum ||
-      chosen.size + unit.at.length >= KEPT_HISTORY_ITEMS
+      used + bytes > room ||
+      chosen.size + stubs.length >= KEPT_HISTORY_ITEMS
     ) {
       break;
     }
-    unit.at.forEach((at) => chosen.add(at));
+    unit.at.forEach((at, index) => chosen.set(at, stubs[index]));
+    used += bytes;
+  }
+  let newest = false;
+  const optional = all.filter((u) => !u.kept);
+  for (const unit of optional) {
+    const added = unit.at.filter((at) => !chosen.has(at)).length;
+    const bytes =
+      total(unit.at.map((at) => items[at])) -
+      total(unit.at.flatMap((at) => (chosen.has(at) ? [chosen.get(at)] : [])));
+    if (used + bytes > maximum || chosen.size + added >= KEPT_HISTORY_ITEMS) {
+      break;
+    }
+    unit.at.forEach((at) => chosen.set(at, items[at]));
     used += bytes;
     newest = true;
   }
-  if (!newest || used > maximum) return null;
+  if ((optional.length > 0 && !newest) || used > maximum) return null;
   const result: unknown[] = [];
   let marked = false;
-  items.forEach((item, at) => {
-    if (chosen.has(at)) result.push(item);
+  const left = items.length - chosen.size;
+  items.forEach((_item, at) => {
+    if (chosen.has(at)) result.push(chosen.get(at));
     else if (!marked) {
-      result.push(marker(items.length - chosen.size));
+      result.push(marker(left));
       marked = true;
     }
   });
+  // Only stubs differ from the history: say so as well.
+  if (!marked) result.unshift(marker(0));
   return result;
+}
+
+// A history cut to `maximum`, the same for the same history. One that fits and
+// has no attachment is returned as it is. Otherwise attachments are replaced,
+// texts are cut and only the newest items are kept whole, beside the ones that
+// must stay and a stub of every answered call that fits; texts are cut shorter
+// still before a history is given up. One marker stands for what was left out.
+export function boundedHistory(
+  history: readonly unknown[],
+  maximum: number,
+  measure: Measure = stored,
+): unknown[] | null {
+  if (maximum < 1) return null;
+  const whole = history.map((item) =>
+    carriesCheckpoint(item) ? item : slimmed(item, Number.MAX_SAFE_INTEGER),
+  );
+  if (
+    whole.length <= KEPT_HISTORY_ITEMS &&
+    whole.reduce<number>((sum, item) => sum + measure(item) + 1, 0) <= maximum
+  ) {
+    return whole;
+  }
+  let textUnits = Math.max(
+    KEPT_TEXT_FLOOR,
+    Math.min(KEPT_TEXT_UNITS, Math.floor(maximum / 8)),
+  );
+  for (;;) {
+    const cut = cutHistory(history, maximum, measure, textUnits);
+    if (cut || textUnits === KEPT_TEXT_FLOOR) return cut;
+    textUnits = Math.max(KEPT_TEXT_FLOOR, Math.floor(textUnits / 2));
+  }
+}
+
+// The newest user messages a replacement may give back, as they were sent.
+function newestMessages(history: readonly unknown[]): unknown[] {
+  const messages = history.filter(isRetainableUserMessage);
+  let bytes = 0;
+  let first = messages.length;
+  while (first > 0) {
+    bytes += stored(messages[first - 1]);
+    if (bytes > SENT_MESSAGE_BYTES && first < messages.length) break;
+    first -= 1;
+  }
+  return structuredClone(messages.slice(first));
 }
 
 function sourceBoundary(
@@ -514,6 +596,9 @@ export function parseHostCompactionRequest(
       history,
     ),
     history: structuredClone(kept),
+    ...(variant === "unary_replacement_history"
+      ? { sentMessages: newestMessages(history) }
+      : {}),
   });
 }
 
@@ -715,7 +800,7 @@ export function buildHostCompactionHandoff(
       : failure("COMPACTION_BUDGET_EXCEEDED");
   }
   const retained = retainedUserTail(
-    request.history,
+    request.sentMessages ?? request.history,
     options.retainedTailMaximumBytes,
   );
   if (!retained.ok) return retained;

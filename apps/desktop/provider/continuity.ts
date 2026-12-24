@@ -11,6 +11,7 @@ import {
 import {
   boundedHistory,
   buildHostCompactionHandoff,
+  carriesCheckpoint,
   parseHostCompactionRequest,
   renderTrustedCheckpointContext,
   replayHostCheckpoint,
@@ -25,7 +26,7 @@ import type {
 } from "./chatgpt";
 
 // A summary's prompt cuts its history as the kept original was cut.
-export { boundedHistory };
+export { boundedHistory, carriesCheckpoint };
 
 // The ceilings of a handoff, as Go's context owner names them when it opens.
 export type HandoffLimits = ChatSessionOpened;
@@ -141,6 +142,7 @@ export class CodexContextContinuity implements CodexChatGptCompaction {
       input.body,
       input.metadataHeader,
     );
+    input.parsed?.();
     if (!parsed.ok) return parsed;
     const request = parsed.value;
     const operation = operationId(request);
