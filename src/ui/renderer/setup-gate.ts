@@ -1,3 +1,4 @@
+import { folderLimitRefusal } from "../access";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -270,6 +271,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     rootRemedy ??
+    folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."

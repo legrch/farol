@@ -1,6 +1,10 @@
 import { useState } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
-import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
+import {
+  folderAccessChecked,
+  folderDisplayName,
+  folderLimitNotice,
+} from "../../../src/ui/access";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
 import type {
@@ -268,6 +272,7 @@ export function Folders(props: PageProps) {
   }
   const paused =
     adding || folderFlow.busy || folderFlow.access.requiresReadback();
+  const tooMany = folderLimitNotice(settings.computer.workspaces);
   const commandsReady =
     settings.computer.commands === "workspace" &&
     settings.computer.filePolicy === "approved-roots-v1" &&
@@ -410,6 +415,11 @@ export function Folders(props: PageProps) {
           );
         })}
       </div>
+      {tooMany && (
+        <p className="description" role="status">
+          {tooMany}
+        </p>
+      )}
       <button
         type="button"
         className={

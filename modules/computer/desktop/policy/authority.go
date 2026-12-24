@@ -65,12 +65,14 @@ type publication struct {
 
 // Publish serves the approval of the document read back. Folders that are saved
 // and not yet verified are no explicit empty selection: nothing is published.
-// Nothing is published either for a longer list than an approval holds, which an
-// earlier version could save: asking to serve it would end as unknown.
+// Nothing is published either for more folders or excluded paths than an
+// approval holds, which an earlier version could save: asking to serve them
+// would end as unknown.
 func (p publication) Publish(ctx context.Context, saved *document.Object) error {
 	now := p.authority.Now()
 	derived, err := settings.Publishable(saved, now)
-	if err != nil || derived.Unbound || len(derived.Approval.Workspaces) > authority.ApprovedWorkspaces {
+	if err != nil || derived.Unbound || len(derived.Approval.Workspaces) > authority.ApprovedWorkspaces ||
+		len(derived.Approval.ExcludedPaths) > authority.ApprovedExclusions {
 		return err
 	}
 	operation, err := p.authority.NewID()

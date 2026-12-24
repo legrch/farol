@@ -99,6 +99,16 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 		t.Fatalf("a longer list: %+v %d", got, len(published))
 	}
 
+	// So is a document with more excluded paths in all than an approval holds.
+	excluded := []any{}
+	for i := range authority.ApprovedExclusions + 1 {
+		excluded = append(excluded, fmt.Sprintf("/a/p%d", i))
+	}
+	longer := kept(t, bound).With("computer.workspaces", []any{first.With("excludedPaths", excluded)})
+	if got := serve(longer); got.Kind != "none" || len(published) != sent {
+		t.Fatalf("more excluded paths: %+v %d", got, len(published))
+	}
+
 	fail = errors.New("lost")
 	if _, err := a.Withdraw(t.Context()); err == nil || a.Served().Kind != "none" {
 		t.Fatalf("a lost withdrawal: %v %+v", err, a.Served())

@@ -70,11 +70,46 @@ func TestAFullListOfFoldersRefusesAnother(t *testing.T) {
 		t.Fatal("the last place was refused", err)
 	}
 	for _, full := range [][]snapshot.Workspace{saved, append(slices.Clone(saved), snapshot.Workspace{WorkspaceID: "more", Root: "/more"})} {
-		if d, err := add(full, "/new"); !errors.Is(err, InputInvalid) || d.Revision != nil {
+		if d, err := add(full, "/new"); !errors.Is(err, FoldersFull) || d.Revision != nil {
 			t.Fatal(len(full), d, err)
 		}
 		if d, err := add(full, "/w0"); err != nil || d.Added != nil {
 			t.Fatal("a folder of the list", d, err)
+		}
+	}
+}
+
+// A publication holds 32 excluded paths in all, so no change makes more. A list
+// may still shrink, or keep its length, while the document holds more.
+func TestExclusionsAreBoundedInAll(t *testing.T) {
+	paths := func(root string, n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("%s/p%d", root, i)
+		}
+		return out
+	}
+	exclude := func(mine, others, asked int) (Delta, error) {
+		state := State{Computer: snapshot.Computer{Workspaces: []snapshot.Workspace{
+			{WorkspaceID: "a", Root: "/a", ExcludedPaths: paths("/a", mine)},
+			{WorkspaceID: "b", Root: "/b", ExcludedPaths: paths("/b", others)},
+		}}}
+		return Exclude(state, "a", paths("/a", asked))
+	}
+	for name, row := range map[string]struct {
+		mine, others, asked int
+		refused             bool
+	}{
+		"up to the limit":                 {0, 20, 12, false},
+		"past the limit":                  {0, 20, 13, true},
+		"one folder alone":                {0, 0, 32, false},
+		"grown past the limit":            {12, 20, 13, true},
+		"shrunk while still over it":      {12, 30, 11, false},
+		"as long as before while over it": {12, 30, 12, false},
+		"grown while over it":             {1, 32, 2, true},
+	} {
+		if _, err := exclude(row.mine, row.others, row.asked); errors.Is(err, InputInvalid) != row.refused || !row.refused && err != nil {
+			t.Error(name, err)
 		}
 	}
 }

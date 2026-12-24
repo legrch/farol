@@ -1089,3 +1089,28 @@ describe("a refused workspace check names its reason", () => {
     expect(result.cause).toContain(text);
   });
 });
+
+describe("an add that found the folder list full says so", () => {
+  it.each([
+    ["success-current", "success"],
+    ["success-stale", "refused"],
+  ] as const)("over folders %s", async (base, state) => {
+    const h = await mount({ step: "folders" });
+    const snapshot = syntheticSnapshot(h.c.getSnapshot(), "folders", base);
+    const id = "settings:computer.add-workspace:";
+    const result = setupStepCheck(
+      {
+        ...snapshot,
+        intents: {
+          [id]: { id, state: "refused", code: "WORKSPACE_LIMIT_REACHED" },
+        },
+      },
+      "folders",
+      base === "success-stale",
+    );
+    expect(result.state).toBe(state);
+    expect(result.actionError?.cause ?? result.cause).toBe(
+      "Farol can hold 32 folders. Remove one first.",
+    );
+  });
+});

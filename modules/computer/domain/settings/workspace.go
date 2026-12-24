@@ -32,9 +32,12 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 	if slices.ContainsFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.Root == cmd.Root }) {
 		return settle(state, state), nil
 	}
-	// A publication serves no longer list, so none is made.
-	if !authority.CanonicalPath(cmd.Root) || len(state.Computer.Workspaces) >= authority.ApprovedWorkspaces {
+	if !authority.CanonicalPath(cmd.Root) {
 		return Delta{}, InputInvalid
+	}
+	// A publication serves no longer list, so none is made.
+	if len(state.Computer.Workspaces) >= authority.ApprovedWorkspaces {
+		return Delta{}, FoldersFull
 	}
 	next := authorize(state)
 	next.Computer.Workspaces = append(slices.Clip(next.Computer.Workspaces), snapshot.Workspace{
@@ -74,6 +77,16 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 	}
 	if slices.Equal(current.ExcludedPaths, paths) {
 		return settle(state, state), nil
+	}
+	// Nor more excluded paths in all. A list may shrink while there are more.
+	total := len(paths)
+	for _, w := range state.Computer.Workspaces {
+		if w.WorkspaceID != workspaceID {
+			total += len(w.ExcludedPaths)
+		}
+	}
+	if len(paths) > len(current.ExcludedPaths) && total > authority.ApprovedExclusions {
+		return Delta{}, InputInvalid
 	}
 	prefix := strings.TrimSuffix(current.Root, "/") + "/"
 	seen := map[string]bool{}

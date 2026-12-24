@@ -1,6 +1,7 @@
 //go:build darwin || linux
 
-// The thirty-third folder, over the composed core of recovery_test.go.
+// The thirty-third folder and the thirty-third excluded path, over the composed
+// core of recovery_test.go.
 package settings_test
 
 import (
@@ -74,7 +75,7 @@ func TestTheThirtyThirdFolderIsRefusedAndNothingIsLost(t *testing.T) {
 	}
 	root, identity := another(t, base, 33)
 	got := c.add("one-more", root, identity)
-	if got.Status != "refused" || got.Code == nil || *got.Code != "SETTINGS_INPUT_INVALID" {
+	if got.Status != "refused" || got.Code == nil || *got.Code != "WORKSPACE_LIMIT_REACHED" {
 		t.Fatalf("%s %v", got.Status, got.Code)
 	}
 	if state := c.next(); c.folderCount() != 32 || !c.served(state) || !c.readable() {
@@ -114,6 +115,104 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 	})}))
 	if removed.Status != service.Done {
 		t.Fatal(removed.Status, removed.Code)
+	}
+	if state := c.next(); !c.served(state) || !c.readable() {
+		t.Fatal("not served again", state.Served)
+	}
+}
+
+const secondFolder = "00000000-0000-4000-8000-000000000102"
+
+// two is a composed core with a second folder, and the roots of both.
+func two(t *testing.T) (*composed, map[string]string) {
+	t.Helper()
+	c := compose(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	root, identity := another(t, base, 2)
+	added := folderroute.Records{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
+		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity})
+	if added.Status != capability.RecordDone {
+		t.Fatal(added.Status, added.Code)
+	}
+	return c, map[string]string{composedFolder: filepath.Join(c.base, "home", "work"), secondFolder: root}
+}
+
+func inside(root string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s/p%d", root, i)
+	}
+	return out
+}
+
+// exclude is the window replacing the excluded paths of a folder.
+func (c *composed) exclude(operation, id string, paths []string) wire.ComputerAuthorityChanged {
+	c.t.Helper()
+	input, err := json.Marshal(map[string]any{"workspaceId": id, "excludedPaths": paths})
+	must(c.t, err)
+	command, err := json.Marshal(map[string]any{"kind": "computer.update-exclusions", "workspaceId": id, "excludedPaths": paths})
+	must(c.t, err)
+	body, err := json.Marshal(map[string]any{"command": string(command),
+		"change": map[string]any{"kind": "exclude", "now": "2026-12-24T09:00:00.000Z", "input": string(input)}})
+	must(c.t, err)
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+		transport.Request{OperationID: operation, Body: body})
+	must(c.t, err)
+	var changed wire.ComputerAuthorityChanged
+	must(c.t, json.Unmarshal(outcome.Data, &changed))
+	return changed
+}
+
+func TestAnExcludedPathPastThePublicationsIsRefusedAndNothingIsLost(t *testing.T) {
+	c, roots := two(t)
+	if got := c.exclude("first", composedFolder, inside(roots[composedFolder], 20)); got.Status != "done" {
+		t.Fatalf("%+v", got)
+	}
+	got := c.exclude("past", secondFolder, inside(roots[secondFolder], 13))
+	if got.Status != "refused" || got.Code == nil || *got.Code != "SETTINGS_INPUT_INVALID" {
+		t.Fatalf("%s %v", got.Status, got.Code)
+	}
+	if state := c.next(); !c.served(state) || !c.readable() {
+		t.Fatal("the refused change took something away", state.Served)
+	}
+	if got := c.exclude("last", secondFolder, inside(roots[secondFolder], 12)); got.Status != "done" {
+		t.Fatalf("%+v", got)
+	}
+	if state := c.next(); !c.served(state) || !c.readable() {
+		t.Fatal("32 in all are not served", state.Served)
+	}
+}
+
+// A document that already holds more keeps opening and can be shortened.
+func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
+	ctx := context.Background()
+	c, roots := two(t)
+	longer := answered(c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		folders := []any{}
+		for _, member := range d.List("computer.workspaces") {
+			folder := member.(*document.Object)
+			paths := []any{}
+			for _, path := range inside(roots[folder.Text("workspaceId")], 17) {
+				paths = append(paths, path)
+			}
+			folders = append(folders, folder.With("excludedPaths", paths))
+		}
+		return d.With("revision", d.Count("revision")+1).
+			With("computer.generation", d.Count("computer.generation")+1).
+			With("computer.workspaces", folders), nil
+	}}))
+	if longer.Status != service.Done {
+		t.Fatal(longer.Status, longer.Code)
+	}
+	if state := c.next(); state.Served != "none" || c.readable() {
+		t.Fatal("served", state.Served)
+	}
+	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done {
+		t.Fatal(opened.Status, opened.Code)
+	}
+	if got := c.exclude("fewer", secondFolder, inside(roots[secondFolder], 15)); got.Status != "done" {
+		t.Fatalf("%+v", got)
 	}
 	if state := c.next(); !c.served(state) || !c.readable() {
 		t.Fatal("not served again", state.Served)
