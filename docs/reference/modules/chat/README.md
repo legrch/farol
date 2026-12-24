@@ -142,6 +142,44 @@ prepared or deleted. Tests that drive the bridge against it on any platform
 use `tests/fixtures/context-session`: `farol serve` takes a state directory only
 with a macOS profile.
 
+### Codex compaction forms
+
+Measured against a loopback fake, without an account, on Codex 0.177.4 (every
+row), and for the second row also on 0.179.0, 0.180.0 and 0.180.0-alpha.5.1.
+All requests are streamed `/v1/responses` with `request_kind: "compaction"` and
+`strategy: "memento"`, the same in the header and the body.
+
+| Provider table                                | `implementation`; trigger, reason, phase                                                                                                  | Answer Codex takes                                                                            | Next request holds                                      | Farol   |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------- |
+| no capability                                 | `responses`; manual, `user_requested`, `standalone_turn`; auto, `context_limit`, `pre_turn` or `mid_turn`                                 | assistant text; a compaction item is dropped and the thread's last answer becomes the summary | every user message, the summary as one more, no answers | refuses |
+| `capabilities = { remote_compaction = "v2" }` | `responses_compaction_v2`, last item `compaction_trigger`; manual, `user_requested`, `standalone_turn`; auto, `context_limit`, `pre_turn` | exactly one `compaction` item                                                                 | user messages and that item                             | takes   |
+| same                                          | same, `mid_turn`                                                                                                                          | the same item                                                                                 | the item, without the waiting tool result               | refuses |
+
+The unary `/responses/compact` was asked for by none of these versions; its
+handling is unchanged and unmeasured. `model_downshift` and `comp_hash_changed`
+were not provoked and are refused.
+
+A failed manual compaction leaves the thread as it was and it goes on. A failed
+automatic one fails that turn and every later one until a compaction succeeds;
+no answer skips it. After `context_length_exceeded` Codex compacts before a
+later turn, with the whole history. Farol sends no token usage, so Codex has no
+other reason to compact on its own, and `mid_turn` does not arise here.
+
+A Codex that does not know a key under `model_providers` given by `-c` does not
+start: 0.179.0 and 0.180.0 always, 0.177.4 under `--strict-config`, which the
+bounded children use. Older versions could not be measured. So
+`apps/desktop/provider/process.ts` starts Codex once more without the capability
+when a start with it fails, and that Codex's compaction is refused.
+
+A compaction request may be 16 MiB, a turn 3 MiB, and one compaction above the
+turn bound is read at a time. Of its history the codec keeps what the record of
+an original holds (960 KiB, 4000 items), the same for the same request:
+attachments are replaced, long texts cut, the newest items kept beside every
+unanswered call and the earlier checkpoint, and one marker stands for the rest.
+The source boundary is still the digest of the history as sent. The summary
+prompt takes the newest items that fit, and a bounded tail where the
+conversation already holds the history.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port

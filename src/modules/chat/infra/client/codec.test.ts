@@ -531,7 +531,7 @@ describe("native host compaction codec", () => {
                 stream: true,
                 input: [...baseInput, { type: "compaction_trigger" }],
               },
-          metadata,
+          endpoint === "responses" ? manual : metadata,
         ),
       );
       const checkpoint = checkpointFor(parsed);

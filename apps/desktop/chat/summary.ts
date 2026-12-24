@@ -12,8 +12,8 @@ import {
   type PageNote,
 } from "../bridge/session";
 import type { ChatSessionAsk, Json } from "../bridge/wire";
-import { boundedHistory } from "../../../src/modules/chat/infra/client/codec";
 import {
+  boundedHistory,
   summaryHistory,
   type HostCheckpointContent,
 } from "../provider/continuity";

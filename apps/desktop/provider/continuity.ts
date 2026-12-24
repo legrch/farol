@@ -9,6 +9,7 @@ import {
   type Result,
 } from "../../../src/pkg/kernel/domain/result";
 import {
+  boundedHistory,
   buildHostCompactionHandoff,
   parseHostCompactionRequest,
   renderTrustedCheckpointContext,
@@ -22,6 +23,9 @@ import type {
   CodexChatGptCompaction,
   CodexChatGptCompactionErrorCode,
 } from "./chatgpt";
+
+// A summary's prompt cuts its history as the kept original was cut.
+export { boundedHistory };
 
 // The ceilings of a handoff, as Go's context owner names them when it opens.
 export type HandoffLimits = ChatSessionOpened;

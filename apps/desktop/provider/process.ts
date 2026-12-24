@@ -198,41 +198,22 @@ function providerArguments(
   ];
 }
 
-type LaunchInput = Readonly<{
-  executablePath: string;
-  cwd: string;
-  homePath: string;
-  tempPath: string;
-  clientVersion: string;
-  codexHomePath?: string;
-  providerRoute?: Readonly<{ baseUrl: string; token: string }>;
-  toolProfile?: CodexAppServerToolProfile;
-}>;
-
 // A Codex that does not know the capability refuses to start over it (0.179.0
 // and later always, earlier ones under --strict-config), so a start that
 // failed is made once more without it. Farol then refuses that Codex's
-// compaction; everything else works.
+// compaction; everything else works. A policy that could not be verified is no
+// failed start and is not tried again.
 export async function launchCodexAppServer(
-  input: LaunchInput,
-): Promise<CodexAppServerClient> {
-  try {
-    return await launch(input, true);
-  } catch (cause) {
-    if (
-      !input.providerRoute ||
-      (cause instanceof Error &&
-        cause.message === "CODEX_APP_SERVER_LAUNCH_INPUT_INVALID")
-    ) {
-      throw cause;
-    }
-    return launch(input, false);
-  }
-}
-
-async function launch(
-  input: LaunchInput,
-  remoteCompaction: boolean,
+  input: Readonly<{
+    executablePath: string;
+    cwd: string;
+    homePath: string;
+    tempPath: string;
+    clientVersion: string;
+    codexHomePath?: string;
+    providerRoute?: Readonly<{ baseUrl: string; token: string }>;
+    toolProfile?: CodexAppServerToolProfile;
+  }>,
 ): Promise<CodexAppServerClient> {
   if (
     !absolutePath(input.executablePath) ||
@@ -265,9 +246,6 @@ async function launch(
     environment.FAROL_PROVIDER_TOKEN = input.providerRoute.token;
   }
 
-  const provider = input.providerRoute
-    ? providerArguments(input.providerRoute.baseUrl, remoteCompaction)
-    : [];
   const start = (arguments_: readonly string[]): CodexAppServerClient => {
     const child = spawn(input.executablePath, [...arguments_], {
       cwd: input.cwd,
@@ -282,54 +260,74 @@ async function launch(
     });
   };
 
-  let mcpServerNames: string[] = [];
-  if (input.toolProfile) {
-    const discovery = start([
+  const attempt = async (
+    remoteCompaction: boolean,
+  ): Promise<CodexAppServerClient> => {
+    const provider = input.providerRoute
+      ? providerArguments(input.providerRoute.baseUrl, remoteCompaction)
+      : [];
+    let mcpServerNames: string[] = [];
+    if (input.toolProfile) {
+      const discovery = start([
+        "app-server",
+        "--stdio",
+        ...provider,
+        ...boundedArguments(input.toolProfile, []),
+      ]);
+      try {
+        await discovery.initialize({ deferReady: true });
+        mcpServerNames = configuredMcpServerNames(
+          await discovery.request("config/read", {
+            cwd: input.cwd,
+            includeLayers: false,
+          }),
+        );
+      } finally {
+        await discovery.close().catch(() => undefined);
+      }
+    }
+
+    const client = start([
       "app-server",
       "--stdio",
       ...provider,
-      ...boundedArguments(input.toolProfile, []),
+      ...(input.toolProfile
+        ? boundedArguments(input.toolProfile, mcpServerNames)
+        : []),
     ]);
     try {
-      await discovery.initialize({ deferReady: true });
-      mcpServerNames = configuredMcpServerNames(
-        await discovery.request("config/read", {
-          cwd: input.cwd,
-          includeLayers: false,
-        }),
-      );
-    } finally {
-      await discovery.close().catch(() => undefined);
+      await client.initialize({ deferReady: input.toolProfile !== undefined });
+      if (input.toolProfile) {
+        verifyBoundedConfig(
+          await client.request("config/read", {
+            cwd: input.cwd,
+            includeLayers: false,
+          }),
+          input.toolProfile,
+          mcpServerNames,
+        );
+        client.markReady();
+      }
+      return client;
+    } catch (cause) {
+      await client.close().catch(() => undefined);
+      throw cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED"
+        ? cause
+        : new Error("CODEX_APP_SERVER_START_FAILED");
     }
-  }
+  };
 
-  const client = start([
-    "app-server",
-    "--stdio",
-    ...provider,
-    ...(input.toolProfile
-      ? boundedArguments(input.toolProfile, mcpServerNames)
-      : []),
-  ]);
   try {
-    await client.initialize({ deferReady: input.toolProfile !== undefined });
-    if (input.toolProfile) {
-      verifyBoundedConfig(
-        await client.request("config/read", {
-          cwd: input.cwd,
-          includeLayers: false,
-        }),
-        input.toolProfile,
-        mcpServerNames,
-      );
-      client.markReady();
-    }
-    return client;
+    return await attempt(true);
   } catch (cause) {
-    await client.close().catch(() => undefined);
-    throw cause instanceof Error &&
-      cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED"
-      ? cause
-      : new Error("CODEX_APP_SERVER_START_FAILED");
+    if (
+      !input.providerRoute ||
+      (cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED")
+    ) {
+      throw cause;
+    }
+    return attempt(false);
   }
 }
