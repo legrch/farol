@@ -39,6 +39,9 @@ type Dependencies struct {
 	Limits     audit.Limits
 	Generation string
 	Gate       Gate
+	// Interrupted names each command that never settled by a key of its own, which
+	// every launch gives it again, and tells when it began.
+	Interrupted func() map[string]time.Time
 }
 
 // Service owns the log of one backend lifetime.
@@ -96,11 +99,13 @@ func (s *Service) failed(dropped int64) {
 // add writes entries. A write that failed may have written a part.
 func (s *Service) add(entries []audit.Entry) error {
 	s.known = false
+	s.forget()
 	return s.Repository.Append(entries)
 }
 
 func (s *Service) prune() {
 	s.pruned, s.known = s.Clock.Now(), false
+	s.forget()
 	if s.Repository.Prune() != nil {
 		s.failed(0)
 	}
@@ -121,6 +126,7 @@ func (s *Service) keep(writer string, counters []byte) bool {
 	if len(counters) == 0 {
 		return true
 	}
+	s.forget()
 	value, ok := audit.ParseCounters(counters)
 	return ok && audit.Writer(writer) && s.Repository.SaveCounters(writer, value) == nil
 }

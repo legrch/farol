@@ -24,6 +24,7 @@ import type {
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
+import { notSaved } from "../connector/unrecorded";
 import { authorityFailure } from "./authority";
 import type { ProductConfigurationService } from "./product";
 
@@ -241,7 +242,10 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   ): ProductConfigurationResult {
     if (reply.code !== undefined) {
       try {
-        return ports.configurationFailure(reply.code as Refused);
+        const code = reply.code as Refused;
+        return ports.configurationFailure(
+          reply.status === "refused" ? notSaved(code) : code,
+        );
       } catch {
         // Not one of the codes of a result.
       }

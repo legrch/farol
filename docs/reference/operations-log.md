@@ -59,7 +59,12 @@ asked for.
 At startup Desktop asks `operation.log.interrupted` when the last run left a
 command under way. The core writes the `FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN`
 row only when it read the whole log and the row is not in it, under the same
-lock as every append, so it is written once. An append that is not confirmed is
+lock as every append, so it is written once for each command. The `id` of the
+row is derived from the key of the command's unsettled journal record, so a clock
+that was set back neither hides a command nor tells it twice. A row of an earlier
+version has a random `id`: it stands for the commands whose record is older. One
+row stands for all commands older than the 30 days the log keeps. An append that
+is not confirmed is
 counted as an unrecorded uncertain entry and is not written again. The request
 is repeated only while provably not taken.
 
@@ -453,6 +458,13 @@ its queue up to one second to reach the log, and exports whether or not it did.
 Damaged lines and lost or dropped writes hide no running operation in Activity:
 the desktop knows what it has under way, and the counts say the log has gaps.
 The support report is narrower and names one only when nothing was lost.
+
+The core does not read an unchanged log again for a snapshot. It tells from the
+names and file facts of what it would read, the workspace names and its own
+counts whether anything changed, and answers from the read it holds until
+something did or a row or count ages out of the window. A log that did not read
+whole, with a file that did not open or an append that may be in flight, is read
+every time.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100

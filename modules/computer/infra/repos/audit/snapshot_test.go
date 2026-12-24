@@ -141,3 +141,29 @@ func TestASegmentThatCannotBeReadCutsWhatPrecedesIt(t *testing.T) {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
 	}
 }
+
+// What a file's own size or bytes settle reads the same until the file changes,
+// so the read may stand. A file that did not open may open next time.
+func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		t.Fatal(err)
+	}
+	large := filepath.Join(directory, r.name(start+1)+".jsonl")
+	err := errors.Join(
+		os.WriteFile(large, make([]byte, audit.Kept.SegmentBytes+audit.Slack+1), 0o600),
+		os.WriteFile(filepath.Join(directory, r.name(start)+".diagnostics.json"), []byte("{"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read := r.Read(nil); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
+		t.Fatal(read.Corrupt, len(read.Entries), read.Until)
+	}
+	if err := os.Chmod(large, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if read := r.Read(nil); read.Corrupt != 2 || read.Until != 0 {
+		t.Fatal(read.Corrupt, read.Until)
+	}
+}
