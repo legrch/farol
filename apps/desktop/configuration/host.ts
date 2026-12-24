@@ -720,11 +720,12 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
             probe.protocol !== selected.protocol
           ) {
             const refusal = "failed" in probe ? probe.failed : null;
-            const invalidated = await configuration()!.recordCodexHostFailure(
-              ...(refusal
-                ? (["unsupported", refusal.version] as const)
-                : (["unreachable"] as const)),
-            );
+            const invalidated = refusal
+              ? await configuration()!.recordCodexHostFailure(
+                  "unsupported",
+                  refusal.version,
+                )
+              : await configuration()!.recordCodexHostFailure("unreachable");
             if (!invalidated.ok) {
               return ProductConfigurationResultSchema.parse(invalidated);
             }
