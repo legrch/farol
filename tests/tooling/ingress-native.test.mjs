@@ -1,5 +1,7 @@
-// The judge of the gated boot tests, over hand-written `go test -json` events.
+// The judge of the gated tests, over hand-written `go test -json` events.
 // The step itself is pinned with the core plans and the cloud split.
+import { execFileSync } from "node:child_process";
+import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ingressNativeArgs,
@@ -9,7 +11,7 @@ import {
   ingressNativePackages,
 } from "../../tooling/check-ingress-native.mjs";
 
-const [boot, container] = ingressNativePackages;
+const [container, retirement, startup] = ingressNativePackages;
 const lines = (events) =>
   events.map((event) => JSON.stringify(event)).join("\n") + "\n";
 const test = (Package, Test, Action, Output) => [
@@ -18,16 +20,32 @@ const test = (Package, Test, Action, Output) => [
 ];
 const finished = (Package, Action = "pass") => [{ Action, Package }];
 const passing = () => [
-  ...test(boot, "TestNativeChat", "pass"),
-  ...finished(boot),
+  ...test(retirement, "TestNativeChat", "pass"),
+  ...finished(retirement),
+  ...test(startup, "TestNativeCustody", "pass"),
+  ...finished(startup),
   ...test(container, "TestNativeStart", "pass"),
 ];
 
-describe("the gated boot tests", () => {
-  it("runs both whole packages with the flag, one at a time", () => {
+describe("the gated tests", () => {
+  it("runs the whole packages with the flag, one at a time", () => {
     expect(ingressNativeArgs.join(" ")).toBe(
-      "test -json -count=1 -p=1 ./boot ./boot/container -ingress-native",
+      "test -json -count=1 -p=1 ./boot/container ./tests/integration/retirement ./tests/integration/startup -ingress-native",
     );
+  });
+
+  // A gated test elsewhere would be skipped in every run and stay green.
+  it("lists every package whose tests take the flag", () => {
+    const gated = execFileSync(
+      "git",
+      ["grep", "-lE", 'role\\.Native\\(|"ingress-native"', "--", "*_test.go"],
+      { encoding: "utf8" },
+    );
+    const packages = gated
+      .split("\n")
+      .filter(Boolean)
+      .map((file) => "github.com/legrch/farol/" + dirname(file));
+    expect([...new Set(packages)].sort()).toEqual([...ingressNativePackages]);
   });
 
   it("counts a run whose other skips name another constraint", () => {
@@ -42,9 +60,9 @@ describe("the gated boot tests", () => {
       ...finished(container),
     ]);
     expect(ingressNativeCounts(output)).toMatchObject({
-      passed: 2,
+      passed: 3,
       skipped: 1,
-      packages: 2,
+      packages: 3,
     });
   });
 
@@ -67,7 +85,7 @@ describe("the gated boot tests", () => {
   it("refuses a run in which a package or nothing ran", () => {
     expect(() =>
       ingressNativeCounts(
-        lines([...test(boot, "TestA", "pass"), ...finished(boot)]),
+        lines([...test(retirement, "TestA", "pass"), ...finished(retirement)]),
       ),
     ).toThrow("GO_TEST_REPORT_INCOMPLETE");
     expect(() =>
@@ -89,8 +107,10 @@ describe("the gated boot tests", () => {
 
   it("does not let one package hide another that only skipped", () => {
     const output = lines([
-      ...test(boot, "TestNativeChat", "pass"),
-      ...finished(boot),
+      ...test(retirement, "TestNativeChat", "pass"),
+      ...finished(retirement),
+      ...test(startup, "TestNativeCustody", "pass"),
+      ...finished(startup),
       ...test(container, "TestShell", "skip", "a_test.go:1: macOS only\n"),
       ...finished(container),
     ]);
@@ -117,8 +137,8 @@ describe("the gated boot tests", () => {
 
   it("prints what the failed tests and builds said and nothing else", () => {
     const output = lines([
-      ...test(boot, "TestGood", "pass", "quiet\n"),
-      ...test(boot, "TestBad", "fail", "a_test.go:9: broke\n"),
+      ...test(retirement, "TestGood", "pass", "quiet\n"),
+      ...test(retirement, "TestBad", "fail", "a_test.go:9: broke\n"),
       {
         Action: "build-output",
         ImportPath: container,

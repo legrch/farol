@@ -119,9 +119,9 @@ is exercised. It requires the exclusive native lane. The adjacent
 `TestNativeSettingsMutation*` suites protect the shared owner's Settings and
 retirement behavior, with explicit fixture terminal/host facts.
 
-The gated tests of `boot` and `boot/container` skip in a plain `go test`. The
-core gate runs them in the `ingress-native` step
-(`node tooling/check-ingress-native.mjs`): both whole packages with
+The gated tests skip in a plain `go test`. The core gate runs them in the
+`ingress-native` step (`node tooling/check-ingress-native.mjs`): every package
+that has one, listed there, as a whole with
 `-ingress-native`, one package at a time and without `-race`. The step is part of
 `task test:core` (the `portable_core_rest` job, the `linux.yml` job of that
 part and `task ci`) and of `task test:core:native` (the Mac core lane), and these run it

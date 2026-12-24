@@ -1,25 +1,27 @@
-// The boot tests behind `-ingress-native`: real descriptors, pipes, sockets and
+// The tests behind `-ingress-native`: real descriptors, pipes, sockets and
 // stores over disposable profiles. A plain `go test` skips them, so the core
-// gate runs their two packages again with the flag.
+// gate runs their packages again with the flag.
 import { execFileSync, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { goCounts } from "./test-scopes.mjs";
 
 export const ingressNativePackages = Object.freeze([
-  "github.com/legrch/farol/boot",
   "github.com/legrch/farol/boot/container",
+  "github.com/legrch/farol/tests/integration/retirement",
+  "github.com/legrch/farol/tests/integration/startup",
 ]);
 
 // Whole packages, so that no name filter can miss a new gated test. No `-race`:
 // it stretches these journeys past their real deadlines, and the ordinary run
-// already races both packages. `-p=1` keeps the two from sharing the machine.
+// already races them all. `-p=1` keeps two packages from sharing the machine.
 export const ingressNativeArgs = Object.freeze([
   "test",
   "-json",
   "-count=1",
   "-p=1",
-  "./boot",
-  "./boot/container",
+  ...ingressNativePackages.map((name) =>
+    name.replace("github.com/legrch/farol", "."),
+  ),
   "-ingress-native",
 ]);
 
@@ -54,7 +56,7 @@ const events = (output) =>
     .map((line) => JSON.parse(line));
 
 /**
- * The counts of a passing run. Other tests of the two packages pass without the
+ * The counts of a passing run. Other tests of these packages pass without the
  * flag, so a zero exit does not show that the gated ones ran: each names the
  * flag when it skips, and no test may do that here.
  */
