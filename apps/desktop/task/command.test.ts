@@ -270,6 +270,7 @@ async function build(
     session: null as Readonly<{ taskId: string }> | null,
     settings: settingsOf() as ProductSettings | null,
     admissionClosed: false,
+    engineDown: false,
     admissionReady: true,
     route: {} as unknown,
     pending: null as string | null,
@@ -319,6 +320,7 @@ async function build(
         log("admission");
         return state.admissionClosed;
       },
+      engineDown: () => state.engineDown,
     },
     demoMode: false,
     taskMutations: gate,
@@ -598,6 +600,25 @@ describe("the refusal guards at the top", () => {
       expect(h.gate.inFlight()).toBe(false);
     },
   );
+
+  it("refuses every command itself while the engine is not there", async () => {
+    const h = await build({ tasks: [task(1)] });
+    const steps = vi.spyOn(h.owner, "steps");
+    h.state.engineDown = true;
+    const taskId = h.state.selected;
+    for (const command of [
+      { kind: "task.create-chatgpt" },
+      { kind: "task.activate", taskId },
+      { kind: "task.cancel", taskId },
+      { kind: "task.close", taskId },
+    ])
+      await expect(h.run(command)).resolves.toEqual(
+        h.failure("TASK_OPERATION_IN_PROGRESS"),
+      );
+    expect(steps).not.toHaveBeenCalled();
+    expect(h.events).toEqual([]);
+    expect(h.gate.inFlight()).toBe(false);
+  });
 
   it("shows no page over a lost judgement where the desktop takes no command", async () => {
     const h = await build({ tasks: [task(1)] });

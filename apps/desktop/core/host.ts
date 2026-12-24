@@ -420,6 +420,10 @@ export class DesktopGoCore {
       return false;
     }
   }
+  /** Tells at once that this backend was lost; `onEnded` tells how it ended. */
+  onLost(listener: () => void): () => void {
+    return this.client.onLost(listener);
+  }
   /**
    * Tells how this backend ended, also after this core was closed. Only an exit
    * that was seen lets another backend take its place.

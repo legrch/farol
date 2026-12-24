@@ -160,7 +160,10 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     parseCommand: (value: unknown) => ProductTaskCommandSchema.safeParse(value),
     taskFailure: (error: string) => error,
     taskSuccess: () => "done",
-    desktopAdmission: { closed: () => facts.closed === "1" },
+    desktopAdmission: {
+      closed: () => facts.closed === "1",
+      engineDown: () => false,
+    },
     demoMode: facts.demo === "1",
     taskMutations: gate,
     owner: {

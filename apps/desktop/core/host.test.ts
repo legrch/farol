@@ -524,6 +524,16 @@ describe("normal Go host startup", () => {
     await host.close();
     expect(host.backendAvailable).toBe(false);
   });
+  it("tells the loss of its own backend", () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onLost = vi.fn(() => remove);
+    Object.assign(f.client, { onLost });
+    const host = new DesktopGoCore(f.client, () => settings);
+    const listener = vi.fn();
+    expect(host.onLost(listener)).toBe(remove);
+    expect(onLost).toHaveBeenCalledExactlyOnceWith(listener);
+  });
   it("tells how its own backend ended, also once it is closed", async () => {
     const f = transport();
     const remove = vi.fn();

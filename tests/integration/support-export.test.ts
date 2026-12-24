@@ -189,6 +189,7 @@ async function scene(
       hostCheck: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
+      engineDown: () => false,
     }),
     deliverConfigurationReply: dispatch.deliverConfigurationReply,
     configureAdmittedProduct: dispatch.configureAdmittedProduct,

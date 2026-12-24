@@ -217,6 +217,7 @@ function scene() {
     hostCheck: () => false,
     connectorStart: () => false,
     engineRestart: () => false,
+    engineDown: () => false,
   });
   const route = {
     open: vi.fn(async (): Promise<{ status: string }> => {

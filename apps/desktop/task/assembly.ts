@@ -129,6 +129,11 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     },
   });
 
+  // Not while the engine is lost, up to the end of its restart: the tasks are
+  // open on the new one before the turns and the context are.
+  const writable = () =>
+    taskOwner.writable() && !ports.desktopAdmission().engineDown();
+
   function taskRoutes() {
     return (taskRoutesCache ??= createTaskRoutes({
       window,
@@ -295,7 +300,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
     tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
-    writable: taskOwner.writable,
+    writable,
     liveTaskRoutes,
     agent,
     admissionReady: ports.chatGptTaskAdmissionReady,
@@ -313,7 +318,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     demoMode,
     taskMutations,
     owner: taskOwner,
-    writable: taskOwner.writable,
+    writable,
     liveTaskRoutes,
     selectedTaskId: ports.selectedTaskId,
     setSelectedTaskId: ports.setSelectedTaskId,

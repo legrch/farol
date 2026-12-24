@@ -50,6 +50,7 @@ function fixture(
     hostCheck: () => false,
     connectorStart: () => false,
     engineRestart: () => false,
+    engineDown: () => false,
   });
   const configuration =
     options.settings === false

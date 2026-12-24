@@ -177,6 +177,8 @@ export class Client {
   private endLimit: ReturnType<typeof setTimeout> | undefined;
   private end: ClientEnd | undefined;
   private readonly endListeners = new Set<(end: ClientEnd) => void>();
+  private lost = false;
+  private readonly lossListeners = new Set<() => void>();
   private terminalObservation: Promise<ChildTerminalObservation> | undefined;
   private forcedTermination = false;
   private detachStreams: (() => void)[] = [];
@@ -385,24 +387,38 @@ export class Client {
     };
   }
   /**
+   * Tells in the same tick that a connected backend is gone although nobody
+   * asked for its end, which `onEnded` may tell only seconds later. A loss that
+   * came before is told to a new listener at once.
+   */
+  onLost(listener: () => void): () => void {
+    this.lossListeners.add(listener);
+    if (this.lost) this.hear(listener);
+    return () => {
+      this.lossListeners.delete(listener);
+    };
+  }
+  /**
    * Tells how the child ended. A child whose exit is not seen in time is told
    * as unobserved, and once more if its exit is seen after all. An end that was
    * told already is told to a new listener at once.
    */
   onEnded(listener: (end: ClientEnd) => void): () => void {
     this.endListeners.add(listener);
-    if (this.end) this.hearEnd(listener, this.end);
+    const { end } = this;
+    if (end) this.hear(() => listener(end));
     return () => {
       this.endListeners.delete(listener);
     };
   }
   private tellEnd(terminal: ClientEnd["terminal"]): void {
-    this.end = Object.freeze({ phase: this.endPhase, terminal });
-    for (const listener of this.endListeners) this.hearEnd(listener, this.end);
+    const end = Object.freeze({ phase: this.endPhase, terminal });
+    this.end = end;
+    for (const listener of this.endListeners) this.hear(() => listener(end));
   }
-  private hearEnd(listener: (end: ClientEnd) => void, end: ClientEnd): void {
+  private hear(tell: () => void): void {
     try {
-      listener(end);
+      tell();
     } catch {
       // A listener cannot change what ended.
     }
@@ -870,6 +886,10 @@ export class Client {
     if (this.stopped) return;
     this.stopped = true;
     this.endPhase = this.phase;
+    if (this.endPhase === "active") {
+      this.lost = true;
+      for (const listener of this.lossListeners) this.hear(listener);
+    }
     // Closing a quiet transport is not an operation with an unknown result.
     // Outstanding requests, unexpected failures and unconfirmed child cleanup
     // retain their original UNKNOWN evidence; terminal observation is separate.

@@ -53,6 +53,7 @@ function harness() {
     hostCheck: busy,
     connectorStart: busy,
     engineRestart: () => false,
+    engineDown: () => false,
   });
   const inFlight: boolean[] = [];
   const observed: string[] = [];

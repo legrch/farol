@@ -219,6 +219,7 @@ function build(options: Options = {}) {
       hostCheck: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
+      engineDown: () => false,
     },
     facts,
   );

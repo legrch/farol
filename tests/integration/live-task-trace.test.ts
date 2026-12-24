@@ -545,7 +545,7 @@ function main(
     },
     displayProductName: "Farol",
     runtimeEnvironment: "production",
-    desktopAdmission: () => ({ closed: () => false }),
+    desktopAdmission: () => ({ closed: () => false, engineDown: () => false }),
     selectedTaskId: () => selected,
     setSelectedTaskId: (value: string) => {
       selected = value;

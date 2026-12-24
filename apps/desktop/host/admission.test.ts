@@ -12,6 +12,7 @@ function fixture() {
     hostCheck: false,
     connectorStart: false,
     engineRestart: false,
+    engineDown: false,
   };
   const pending = Object.fromEntries(
     Object.keys(flags).map((key) => [
@@ -131,6 +132,22 @@ describe("DesktopAdmission", () => {
     expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
     flags[key] = false;
     expect(admission.updateBlocker(true)).toBe("UPDATE_CONNECTOR_ACTIVE");
+  });
+
+  it("is closed while the engine is not there, which is no leaving", () => {
+    const { admission, flags } = fixture();
+    expect(admission.closed()).toBe(false);
+    flags.engineDown = true;
+    expect(admission.closed()).toBe(true);
+    expect(admission.acquire("chatgpt-task")).toBeNull();
+    expect(admission.leaving()).toBe(false);
+    // An update may take the place of an engine that is given up on.
+    expect(admission.updateBlocker(true)).toBeNull();
+    flags.engineDown = false;
+    expect(admission.closed()).toBe(false);
+    admission.beginQuit();
+    expect(admission.leaving()).toBe(true);
+    expect(admission.engineDown()).toBe(false);
   });
 
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(

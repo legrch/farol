@@ -357,6 +357,7 @@ const admission = () =>
     hostCheck: idle,
     connectorStart: idle,
     engineRestart: () => false,
+    engineDown: () => false,
   });
 
 describe("Quit and an installed update around a change", () => {

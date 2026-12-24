@@ -12,6 +12,7 @@ import type { ActiveCodexAgentCheck } from "../configuration/host";
 import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { RuntimeReady } from "../runtime/start";
+import type { EngineState } from "../../../src/pkg/ipc/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
@@ -174,8 +175,8 @@ export function runtimeCells() {
     ready: createCell<RuntimeReady | null>(null),
     state: createCell<"starting" | "ready">("starting"),
     stopping: createCell(false),
-    // A lost Go core is being started again; only the restart sets it.
-    restarting: createCell(false),
+    // What became of the Go core; only the owner of its restart sets it.
+    engine: createCell<EngineState>("running"),
   };
 }
 

@@ -192,6 +192,7 @@ function build(mode: "pending" | "attached" = "pending") {
       hostCheck: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
+      engineDown: () => false,
     },
     facts,
   );
