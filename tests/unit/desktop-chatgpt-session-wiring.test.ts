@@ -142,11 +142,14 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
-    for (const [setter, member] of [
-      ["setRecoverableTask", "task"],
-      ["setObservationPersisted", "observationPersisted"],
+    // Neither does once the recovery was given up on.
+    for (const [setter, value, member] of [
+      ["setRecoverableTask", "task", "task"],
+      ["setObservationPersisted", "persisted", "observationPersisted"],
     ])
-      expect(recovery).toContain(` ${setter}: cells.recovery.${member}.set,`);
+      expect(recovery).toContain(
+        ` ${setter}: (${value}) => { current(); cells.recovery.${member}.set(${value}); },`,
+      );
     // Go recovers both kinds of journal, each told how this start began.
     for (const deep of [false, true])
       expect(recovery).toContain(
