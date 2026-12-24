@@ -80,12 +80,16 @@ are within their bound do not refuse each other.
 The desktop waits 16 seconds for a list, a search and a preview, so there it
 reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers.
 
-Not bounded:
+The desktop measures the folder itself at a pick
+(`apps/desktop/configuration/workspace.ts`): that identity is what the add
+compares with, so it stays with the dialog. It is bounded at 10 seconds, after
+which the pick is `invalid`, as for any failed measurement there, and the add is
+refused. The calls are left to run and what they find is dropped; while they do,
+the same folder is refused at once and not measured again. While the calls of two
+folders hang, every pick is refused that way.
 
-- an edit already under way, which writes, and runs under its request's deadline
-  only as far as the file system honours it;
-- the measurement the desktop makes itself at a pick
-  (`apps/desktop/configuration/workspace.ts`).
+Not bounded is an edit already under way, which writes, and runs under its
+request's deadline only as far as the file system honours it.
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a
