@@ -107,7 +107,7 @@ func TestOwnerListAnswersTheSharedExample(t *testing.T) {
 	r := ownerComposed(Rights{})
 	r.owned.rows = []handoffsvc.OwnedRow{
 		{Row: handoffsvc.Row{TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", Lifecycle: task.Running, Revision: 3}, Folder: "/fixture/project",
-			StartedAt: millis("2026-12-24T01:00:00Z"), SeenAt: millis("2026-12-24T01:05:00Z"), CanStop: true},
+			StartedAt: millis("2026-12-24T01:00:00Z"), SeenAt: millis("2026-12-24T01:05:00Z"), Reported: task.Completed},
 		{Row: handoffsvc.Row{TaskID: "t-000000000000000000000002", Lifecycle: task.Unknown, Pending: task.Create}, Folder: "/fixture/other"},
 	}
 	raw, err := os.ReadFile("../../../../api/desktop/v1/fixtures/task-handoff.json")

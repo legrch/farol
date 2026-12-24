@@ -162,6 +162,27 @@ func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 	}
 }
 
+// A turn that ended by itself while nobody looked still reads as running: the
+// report of Codex is told beside that, and no stop is offered.
+func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	way := &ownerWay{e: e}
+	o := e.switchedOff().owner(way)
+	found, err := e.store.Read(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.RecordEvent(context.Background(), task.ExecutionEvent{RunID: id, DispatchID: "op", EventID: "ended", StreamID: "stream", Generation: 1, SourceSequence: 1, TimestampMillis: 7,
+		Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed, Source: task.RuntimeEvidence, Reference: found.Task.Reference}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := o.List(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || rows[0].SeenAt != 7 || way.asked != 0 {
+		t.Fatal(rows, err, way.asked)
+	}
+}
+
 type listed struct {
 	repo.ProfileJournal
 	rows []repo.ProfileTask
@@ -183,7 +204,9 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	other, chat := stored(7, task.Running, 99), stored(8, task.Running, 99)
 	other.Snapshot.Task.Admission.Binding.OwnerID = "another"
 	chat.Snapshot.Task.Parent = task.Parent{ThreadID: "thread", TurnID: "turn"}
-	rows = append(rows, other, chat)
+	ended := stored(9, task.Running, 15)
+	ended.Reported = task.Completed
+	rows = append(rows, other, chat, ended)
 	for n := range maxRows {
 		rows = append(rows, stored(100+n, task.Completed, 1))
 	}
@@ -197,7 +220,7 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	if err != nil || len(got) != maxRows {
 		t.Fatal(len(got), err)
 	}
-	for place, n := range []int{3, 5, 4, 2, 100} {
+	for place, n := range []int{3, 5, 4, 9, 2, 100} {
 		if want := fmt.Sprintf("t-%024d", n); got[place].TaskID != want {
 			t.Fatal(place, got[place].TaskID, want)
 		}
