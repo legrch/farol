@@ -462,7 +462,7 @@ describe("linear Setup", () => {
     expect(h.button("Continue")?.disabled).toBe(false);
     await h.click("Continue");
     expect(h.c.getSnapshot().destination.setupStep).toBe("folders");
-    await h.click("Back");
+    await h.click("Previous step");
     expect(h.c.getSnapshot().destination.setupStep).toBe("signin");
     expect(h.button("Skip for now")).toBeUndefined();
   });
