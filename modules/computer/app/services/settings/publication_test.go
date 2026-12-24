@@ -897,6 +897,34 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	owners(t, s, w)
 }
 
+// Each kind of write that a Stop refuses holds what it was to take away, by
+// itself: the other ones do not run here.
+func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
+	for name, write := range map[string]func(*testing.T, *Service){
+		"a change": func(t *testing.T, s *Service) {
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+		},
+		"an edit delivery": func(t *testing.T, s *Service) {
+			got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
+			if got.Publication != repo.DocumentNotWritten {
+				t.Fatal(got.Publication)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			w.withdraw, w.restricted = errPort, true
+			write(t, s)
+			w.withdraw, w.restricted, w.asked = nil, false, nil
+			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.served {
+				t.Fatal("served what the refused write was to take away", got, err)
+			}
+			w.asked = nil
+			owners(t, s, w)
+		})
+	}
+}
+
 // With nothing refused but the publications themselves, the approval is served
 // again once the Stop is released, and a restore makes it without being asked.
 func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {

@@ -102,6 +102,57 @@ func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
 	e.stop(t)
 }
 
+// A refused narrowing stays held while the owner's Stop has no answer, and the
+// Stop that is confirmed afterwards publishes nothing of it, nor does anything
+// but the owner's next change.
+func TestARefusedNarrowingStaysHeldThroughAStopConfirmedLater(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	// The next engine after a kill: the saved connection still reads as running,
+	// so a Stop has something to record.
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	refused := next.changed(next.ok("computer.authority.change", fx.access("read"), "narrow"))
+	if refused.Status != "refused" || refused.State.Served != "none" {
+		t.Fatalf("the refused write: %s %s, served %s", refused.Status, value(refused.Code), refused.State.Served)
+	}
+	// A client that an earlier core left holds the tunnel's lock: the Stop has no
+	// confirmation while it does.
+	held := fx.left(t)
+	if got := next.stops("stop-held"); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
+		t.Fatal("the stop beside the client:", got)
+	}
+	must(t, os.Chmod(fx.state, 0o700))
+	must(t, held.Close())
+	if got := next.stops("stop-after"); got != "done" {
+		t.Fatal("the stop after the client ended:", got)
+	}
+
+	answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+		next.call("computer.settings.document.publish", wire.Empty{}, "publish-after"))
+	if answer.Status != "refused" || answer.State.Served != "none" {
+		t.Fatalf("an asked publication after the Stop: %s %s, served %s", answer.Status, value(answer.Code), answer.State.Served)
+	}
+	state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", next.ok("computer.settings.document.next",
+		wire.SettingsDocumentNext{After: answer.State.Sequence, DeadlineMillis: soon(time.Second)}, ""))
+	if state.Served != "none" {
+		t.Fatalf("served after the Stop: %+v", state)
+	}
+	if made := next.authority("narrow-again", fx.access("read")); made.State.Served != "granted" {
+		t.Fatalf("the owner's write published nothing: %+v", made.State)
+	}
+	next.end(t)
+}
+
 // A check writes when it fails and before it has succeeded, and so does the
 // record of a failed Codex check: none of them is the owner's word on what a
 // refused removal was to take away.

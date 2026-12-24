@@ -132,7 +132,14 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 // serve is Publish over a readable document, for a caller that holds the turn.
 func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
-	if current == nil || s.lost() || s.authority == nil || !s.covered(s.floored(current)) {
+	if current == nil || s.lost() || s.authority == nil {
+		return s.refused(codeUnavailable)
+	}
+	if !s.covered(s.floored(current)) {
+		// Held back. While a Stop restricts, that is still what is answered.
+		if s.restricted(ctx) {
+			return s.refused(codeAuthority)
+		}
 		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
