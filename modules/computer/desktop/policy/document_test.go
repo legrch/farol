@@ -50,6 +50,11 @@ func (o *owner) Publish(context.Context, service.PublishCommand) (*service.Publi
 	return &service.PublishResult{Outcome: o.outcome}, nil
 }
 
+func (o *owner) Withhold(context.Context, service.WithholdCommand) (*service.WithholdResult, error) {
+	o.asked = append(o.asked, "withhold")
+	return &service.WithholdResult{}, nil
+}
+
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
@@ -125,6 +130,13 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	if _, answer = call(t, d, "computer.settings.document.publish", "op-made", `{}`); answer.Status != "done" || held ||
 		!slices.Equal(o.asked, []string{"publish"}) {
 		t.Fatalf("a publication: %+v, asked %v, held %v", answer, o.asked, held)
+	}
+	// What the lost engine withheld is kept also where the publication is refused.
+	refusal, o.asked = "CONNECTOR_STOP_REQUIRED", nil
+	o.outcome.Withheld = true
+	if _, answer = call(t, d, "computer.settings.document.publish", "op-withheld", `{"withheld":true}`); answer.Status != "refused" ||
+		!slices.Equal(o.asked, []string{"withhold"}) {
+		t.Fatalf("a withheld publication: %+v, asked %v", answer, o.asked)
 	}
 }
 

@@ -103,6 +103,42 @@ func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
 	e.stop(t)
 }
 
+// The hold is in the engine's memory: the engine that takes the place of a killed
+// one is told of it, and serves nothing until the owner writes.
+func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	refused := e.changed(e.ok("computer.authority.change", fx.access("read"), "narrow"))
+	must(t, os.Chmod(fx.state, 0o700))
+	held := refused.State.Withheld
+	if refused.Status != "refused" || held == nil || !*held {
+		t.Fatalf("the refused write: %s, %+v", refused.Status, refused.State)
+	}
+	e.kill(t)
+
+	next := fx.start(t)
+	for _, body := range []wire.SettingsDocumentPublish{{Withheld: held}, {}} {
+		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
+			next.call("computer.settings.document.publish", body, "publish-"+strconv.FormatBool(body.Withheld != nil)))
+		if answer.Status != "refused" || answer.State.Served != "none" || answer.State.Withheld == nil {
+			t.Fatalf("published after the restart: %s, %+v", answer.Status, answer.State)
+		}
+	}
+	made := next.authority("narrow-again", fx.access("read"))
+	if made.State.Served != "granted" || made.State.Withheld != nil {
+		t.Fatalf("the owner's write published nothing: %+v", made.State)
+	}
+	next.end(t)
+}
+
 // A refused narrowing stays held while the owner's Stop has no answer, and the
 // Stop that is confirmed afterwards publishes nothing of it, nor does anything
 // but the owner's next change.

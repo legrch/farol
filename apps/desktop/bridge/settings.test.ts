@@ -134,6 +134,28 @@ describe("the settings document bridge", () => {
     expect(h.call("document.next")[1]!.body).toMatchObject({ after: "5" });
   });
 
+  it("keeps what a lost core withheld, and says what this one withholds", async () => {
+    const h = harness();
+    expect(h.documents.withheld).toBeUndefined();
+    const reply = h.documents.publish(true);
+    const [asked] = h.call("document.publish");
+    expect(asked!.body).toEqual({ withheld: true });
+    asked!.answer({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { ...state("7"), withheld: true },
+      } as unknown as Json,
+    });
+    await expect(reply).resolves.toMatchObject({ status: "refused" });
+    expect(h.documents.withheld).toBe(true);
+    const next = h.documents.publish();
+    expect(h.call("document.publish")[1]!.body).toEqual({});
+    h.call("document.publish")[1]!.answer(done("8"));
+    await next;
+    expect(h.documents.withheld).toBe(false);
+  });
+
   it("shows what was answered before anyone followed", async () => {
     const h = harness();
     const reply = h.documents.publish();

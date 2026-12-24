@@ -153,11 +153,12 @@ describe("argument object", () => {
 
   it("asks a restart at the spawn and tells it of the end of a child", async () => {
     const { ports, selections } = build();
-    const watch = { spawning: vi.fn(), exited: vi.fn() };
+    const watch = { spawning: vi.fn(), exited: vi.fn(), withheld: true };
     reportOwnedBackendLifecycle.mockClear();
     await startGoCore({ ...ports, watch });
     const { beforeSpawn, onLifecycleObservation } = selections[0]!;
     expect(beforeSpawn).toBe(watch.spawning);
+    expect(selections[0]!.withheld).toBe(true);
     expect(watch.spawning).not.toHaveBeenCalled();
     const seen = [{ event: "pipe-lost" }, { event: "child-close" }] as never[];
     onLifecycleObservation!(seen[0]!);

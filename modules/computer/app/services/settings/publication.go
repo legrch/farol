@@ -152,7 +152,7 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
-	return &PublishResult{s.serve(ctx)}, nil
+	return &PublishResult{s.judged(s.serve(ctx))}, nil
 }
 
 // serve is Publish over a readable document, for a caller that holds the turn.
@@ -165,6 +165,17 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		// Held back. While a Stop restricts, that is still what is answered.
 		if s.restricted(ctx) {
 			return s.refused(codeAuthority)
+		}
+		// What the engine before this one published may still be there.
+		if slices.Contains(s.asked, nil) && !s.withdrawn {
+			switch _, err := s.withdraw(ctx); {
+			case refusedByStop(err):
+				return s.refused(codeAuthority)
+			case err != nil:
+				s.doubt(err)
+				return s.unknown(codeUnavailable)
+			}
+			s.withdrawn = true
 		}
 		return s.refused(codeUnavailable)
 	}
@@ -233,6 +244,10 @@ func sameChoice(before, after *document.Object) bool {
 // refusal that protects an unknown connector outcome, the withdrawal of a
 // moved approval, the replacement, its readback and the publication.
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
+	return s.judged(s.store(ctx, w))
+}
+
+func (s *Service) store(ctx context.Context, w writing) Outcome {
 	original := s.current()
 	if original == nil {
 		return s.refused(codeUnavailable)

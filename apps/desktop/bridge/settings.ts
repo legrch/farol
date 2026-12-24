@@ -163,9 +163,24 @@ export class SettingsDocuments {
     );
   }
 
-  /** Serves the approval of the saved document anew. */
-  publish(): Promise<SettingsReply> {
-    return this.effect("publish", {}, "Empty");
+  /**
+   * Whether Go keeps the saved document unpublished because it grants what a
+   * refused change was to take away. Undefined before its first state.
+   */
+  get withheld(): boolean | undefined {
+    return this.latest && this.latest.withheld === true;
+  }
+
+  /**
+   * Serves the approval of the saved document anew. `withheld`: a core before
+   * this one kept it unpublished, and so does this one until the owner's change.
+   */
+  publish(withheld = false): Promise<SettingsReply> {
+    return this.effect(
+      "publish",
+      withheld ? { withheld } : {},
+      "SettingsDocumentPublish",
+    );
   }
 
   /** One command of the connector key's owner, asked once. */

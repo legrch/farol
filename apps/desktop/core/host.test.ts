@@ -688,6 +688,24 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
+  it("keeps the host over what the lost core withheld", async () => {
+    const f = transport();
+    publishing(f, () => ({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { sequence: "1", served: "none", withheld: true },
+      },
+    }));
+    const host = await startDesktopGoCore({ ...selection, withheld: true });
+    expect(f.request).toHaveBeenCalledWith(
+      "computer.settings.document.publish",
+      { withheld: true },
+      expect.anything(),
+    );
+    await host.close();
+  });
+
   // The document is shown as it stands: the Stop refuses the publication alone.
   it("keeps the host over a publication that a Stop left unfinished refuses", async () => {
     const f = transport();

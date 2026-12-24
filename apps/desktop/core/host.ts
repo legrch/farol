@@ -123,6 +123,8 @@ export type DesktopCoreSelection = Readonly<{
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   // Called in the tick of the spawn: what it throws starts no process.
   beforeSpawn?: () => void;
+  /** The lost core before this one kept the settings unpublished. */
+  withheld?: boolean;
   onQualificationObservation?: QualificationObserver;
 }>;
 
@@ -347,14 +349,15 @@ export class DesktopGoCore {
     throw unpublished(status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
-  // nothing, and so does a Stop left unfinished; neither ends the app. An
-  // unknown answer and a failed request do.
-  async publishStarted(): Promise<void> {
-    const { status, code } = await this.documents.publish();
+  // nothing, and so do a Stop left unfinished and what a lost core withheld;
+  // none ends the app. An unknown answer and a failed request do.
+  async publishStarted(withheld = false): Promise<void> {
+    const { status, code } = await this.documents.publish(withheld);
     if (status === "done") return;
     if (
       status === "refused" &&
       (this.documents.fault !== undefined ||
+        this.documents.withheld ||
         code === "AUTHORITY_CHANGE_IN_PROGRESS")
     )
       return;
@@ -898,7 +901,7 @@ export async function startDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishStarted();
+    await host.publishStarted(selection.withheld);
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

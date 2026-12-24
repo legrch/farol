@@ -79,10 +79,11 @@ type Outcome struct {
 	Document *document.Object
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
-	// Error, Held and Served belong to that same state.
-	Error  string
-	Held   string
-	Served peer.Served
+	// Error, Held, Withheld and Served belong to that same state.
+	Error    string
+	Held     string
+	Withheld bool
+	Served   peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -129,8 +130,10 @@ type Service struct {
 	// holding says that a reduction was saved over a withdrawal that failed: the
 	// code of that answer, shown until this engine ends.
 	holding string
-	floor   uint64
-	fenced  bool
+	// withheld is what the asked documents say of the held one; see judge.
+	withheld bool
+	floor    uint64
+	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
 	sequence uint64
 	changed  chan struct{}
@@ -152,7 +155,8 @@ type Service struct {
 	withdrawn bool
 	// asked are the documents that writes since the last publication asked for
 	// to take something away: until the owner writes, what is published gives no
-	// more than any of them.
+	// more than any of them. A nil one stands for those of the engine before this
+	// one, of which only that is known.
 	asked []*document.Object
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
@@ -202,6 +206,9 @@ type SnapshotResult struct {
 	Document *document.Object
 	Error    string
 	Held     string
+	// Withheld says that the document grants what a refused write was to take
+	// away, so that it is not published until the owner writes.
+	Withheld bool
 	Sequence uint64
 	Served   peer.Served
 }
@@ -217,9 +224,9 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 // its place in the order of shown states. The caller holds mu.
 func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return &SnapshotResult{Error: s.fault, Held: s.holding, Sequence: s.sequence, Served: s.served}
+		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
@@ -242,7 +249,7 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Served: shown.Served}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.

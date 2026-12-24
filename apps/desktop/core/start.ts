@@ -43,7 +43,14 @@ export type GoCoreStartPorts = Readonly<{
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
   browser: DesktopCoreSelection["browser"];
   /** Asked at the spawn of a restart, and told that a child ended. */
-  watch?: Readonly<{ spawning: () => void; exited: () => void }> | undefined;
+  watch?:
+    | Readonly<{
+        spawning: () => void;
+        exited: () => void;
+        /** The lost core kept the settings unpublished. */
+        withheld: boolean;
+      }>
+    | undefined;
 }>;
 
 function startObservedDesktopGoCore(
@@ -112,6 +119,6 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
         }
       : {}),
     browser: ports.browser,
-    ...(watch ? { beforeSpawn: watch.spawning } : {}),
+    ...(watch ? { beforeSpawn: watch.spawning, withheld: watch.withheld } : {}),
   });
 }

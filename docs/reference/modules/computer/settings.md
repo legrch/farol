@@ -276,14 +276,18 @@ the approval stays withdrawn over later refused writes, over the writes Farol
 makes itself and over `publish`, which the desktop also asks on its own. It ends
 with a change the owner makes (`computer.authority.change`), also one that
 changes nothing served, since the file is then what they last confirmed, or when
-the core starts anew. A check of a folder (`computer.verify-workspace`) and the
+the app starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
 The hold is in the core's memory alone. Nothing stored says that a change was
-refused, so a core started after it reads the file, which still grants what the
-owner asked to take away, and serves it. Nothing tells the owner then, and a core
-may be started anew without their doing anything. They are told when the change
+refused, so the state says it (`withheld`), and the desktop tells the core that it
+starts by itself in the place of a lost one: `publish` with `withheld` takes back
+what the lost one may have left published, publishes nothing and holds on until a
+change of the owner. What each refused change asked for is not known there, so
+that core holds the whole approval. After a relaunch of the app the core reads the
+file, which still grants what the owner asked to take away, and serves it. Nothing
+tells the owner then. They are told when the change
 is refused and only then: a command of the authority that was refused for its
 write reads "This change was not saved. Make it again." on whatever page or setup
 step the owner is, or, where it had stopped the connection, says that it did and

@@ -3979,6 +3979,12 @@
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
+    "SettingsDocumentPublish": {
+      "type": "object",
+      "fields": {
+        "withheld": { "type": "boolean", "optional": true }
+      }
+    },
     "SettingsDocumentNext": {
       "type": "object",
       "fields": {
@@ -4001,6 +4007,7 @@
           ],
           "optional": true
         },
+        "withheld": { "type": "boolean", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",

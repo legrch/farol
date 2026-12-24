@@ -44,7 +44,51 @@ func (s *Service) keep(before, candidate *document.Object) {
 // covered reports that publishing saved gives back nothing that a refused write
 // was to take away. The caller holds the turn.
 func (s *Service) covered(saved *document.Object) bool {
-	return !slices.ContainsFunc(s.asked, func(asked *document.Object) bool { return !settings.Covers(asked, saved) })
+	return !slices.ContainsFunc(s.asked, func(asked *document.Object) bool {
+		return asked == nil || !settings.Covers(asked, saved)
+	})
+}
+
+// judge shows whether the document is withheld, which a write and a publication
+// may have changed. What cannot be read is, where anything was refused. The
+// caller holds the turn.
+func (s *Service) judge() {
+	current := s.current()
+	withheld := len(s.asked) > 0 && (current == nil || !s.covered(s.floored(current)))
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.withheld != withheld {
+		s.withheld = withheld
+		s.mark()
+	}
+}
+
+// judged is an outcome with the state after judge.
+func (s *Service) judged(outcome Outcome) Outcome {
+	s.judge()
+	s.mu.lock()
+	defer s.mu.unlock()
+	outcome.Sequence, outcome.Withheld = s.sequence, s.withheld
+	return outcome
+}
+
+// WithholdCommand says that the engine before this one ended while it withheld
+// the document.
+type WithholdCommand struct{}
+
+// WithholdResult is its answer.
+type WithholdResult struct{}
+
+// Withhold goes on with that: nothing is published until the owner writes.
+func (s *Service) Withhold(context.Context, WithholdCommand) (*WithholdResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	s.asked = append(s.asked, nil)
+	s.mu.lock()
+	s.owed, s.heldBack = true, true
+	s.mu.unlock()
+	s.judge()
+	return &WithholdResult{}, nil
 }
 
 type ownerKey struct{}
@@ -144,6 +188,7 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.again() {
 		return s.refused(codeReadFailed)
 	}
+	defer s.judge()
 	// The file as it was would give back what a refused write was to take away:
 	// the approval stays unpublished.
 	withheld := !s.covered(s.floored(s.current()))

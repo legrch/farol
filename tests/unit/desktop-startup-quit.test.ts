@@ -59,6 +59,8 @@ const host = vi.hoisted(() => {
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
     connected: false,
+    /** What the last start was told of the settings a lost core withheld. */
+    withheld: undefined as boolean | undefined,
     /** The model route; the switch is off in a build. */
     modelRoute: false,
     readying: Promise.resolve() as Promise<void>,
@@ -186,13 +188,14 @@ vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: (ports: {
-    watch?: { spawning(): void };
+    watch?: { spawning(): void; withheld: boolean };
     freshStartup(): boolean;
   }) => {
     host.state.log.push(
       ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
     );
     ports.watch?.spawning();
+    host.state.withheld = ports.watch?.withheld;
     return host.state.core;
   },
 }));
@@ -527,6 +530,8 @@ function fixture(
     icon?: () => unknown;
     /** What Go answers to a Stop of the connector. */
     stops?: "unknown";
+    /** Go keeps the settings unpublished after a refused change. */
+    withheld?: true;
   }> = {},
 ) {
   const { log } = host.state;
@@ -545,7 +550,7 @@ function fixture(
     interruptedCommand: async () => false,
     historyContext: null,
     shellAvailable: false,
-    documents: {},
+    documents: { withheld: options.withheld },
     connection: {
       seen: { restarts: [{ atMillis: "1" }] },
       resume: async (signal: unknown) => {
@@ -1487,7 +1492,11 @@ describe("a core that is lost", () => {
     host.state.connected = true;
     host.state.modelRoute = true;
     const ledger = ledgerBridge();
-    const f = fixture({ ledger, drift: Promise.resolve(true) });
+    const f = fixture({
+      ledger,
+      drift: Promise.resolve(true),
+      withheld: true,
+    });
     await f.start();
     await until(logged("transport-watch"));
     const from = host.state.log.length;
@@ -1500,6 +1509,8 @@ describe("a core that is lost", () => {
     await until(settled);
     expect(f.cells.run.engine.get()).toBe("restarted");
     expect(f.cells.run.engineRestarts.get()).toBe(1);
+    // It serves nothing that the lost one kept back.
+    expect(host.state.withheld).toBe(true);
     expect(
       host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
     ).toEqual([
@@ -1558,6 +1569,7 @@ describe("a core that is lost", () => {
     });
     expect(f.resumes[1]).not.toHaveProperty("launch.successor");
     expect(host.state.log).not.toContain("connector-stop:renewed");
+    expect(host.state.withheld).toBe(false);
     // The model route is off: no engine opens its store or its runtime.
     expect(
       host.state.log.filter((entry) => entry === "context-left"),

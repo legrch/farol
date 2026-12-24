@@ -851,6 +851,62 @@ func TestAnAskedPublicationKeepsARefusedNarrowingHeld(t *testing.T) {
 	owners(t, s, w)
 }
 
+// The state says that a refused narrowing is held, for as long as it is, and the
+// next engine is told: it withdraws what the last one may have left published,
+// and goes on until the owner writes.
+func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
+	saved := verified(t)
+	s, w := open(t, saved)
+	outcome(t, change(t, s, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Done, "")
+	w.save = errPort
+	got := change(t, s, ChangeCommand{Edit: narrow})
+	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
+	if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || !got.Withheld || !shown.Withheld || shown.Sequence != got.Sequence {
+		t.Fatal("not said", got, shown, err)
+	}
+
+	for name, on := range map[string]error{"": nil, "a Stop is pending": errStop} {
+		next, w := open(t, saved)
+		w.withdraw, w.restricted = on, on != nil
+		if _, err := next.Withhold(t.Context(), WithholdCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		first, err := next.Publish(t.Context(), PublishCommand{})
+		if err != nil || first.Status != Refused || !first.Withheld || w.served {
+			t.Fatal(name, first, err)
+		}
+		w.withdraw, w.restricted = nil, false
+		for range 2 {
+			if got, err := next.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || !got.Withheld {
+				t.Fatal(name, got, err)
+			}
+		}
+		if order := w.order(); order != "withdraw" {
+			t.Fatal(name, "withdrawn once:", order)
+		}
+		outcome(t, restore(t, next, &holds{}), Done, "")
+		outcome(t, change(t, next, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Done, "")
+		if w.served {
+			t.Fatal(name, "served by a write of Farol")
+		}
+		w.asked = nil
+		owners(t, next, w)
+		if shown, err := next.Snapshot(t.Context(), SnapshotQuery{}); err != nil || shown.Withheld {
+			t.Fatal(name, "still said after the owner's write", err)
+		}
+	}
+}
+
+// A narrowing that was saved is no longer to be held, published or not: the next
+// engine publishes the file.
+func TestASavedNarrowingIsNotWithheld(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.withdraw = errPort
+	if got := change(t, s, ChangeCommand{Edit: narrow}); got.Status != Done || got.Held == "" || got.Withheld {
+		t.Fatal(got)
+	}
+}
+
 // A write Farol makes itself is saved, and publishes nothing of what a refused
 // write was to take away.
 func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {

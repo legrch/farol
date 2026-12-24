@@ -172,6 +172,9 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   and Quit is not confirmed, so that the next start is an unclean one. An unclean start asks for the same Stop, because the run
   before may have lost one: a clean Quit after it leaves nothing to resume
   either. A lost change of access stays unknown; only the connection is stopped.
+- What a refused change was to take away is served by the new engine no more than
+  by the lost one: it is told so with its first publication, and serves nothing
+  until the owner's next change.
 - The reading of the records is given up after 60 seconds, for the owner to
   start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A

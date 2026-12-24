@@ -72,6 +72,7 @@ func publication(p repo.DocumentPublication) *ReplaceResult { return &ReplaceRes
 func (s *Service) Replace(ctx context.Context, command ReplaceCommand) (*ReplaceResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	defer s.judge()
 	return s.replace(ctx, command), nil
 }
 
