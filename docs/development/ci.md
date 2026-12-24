@@ -123,6 +123,11 @@ and its build, when `main` changed, for macOS. After a change of `go.sum` or
 `package-lock.json`, runs download again until that next daily run. Build
 outputs are never cached.
 
+The setup action builds `task` and `gitleaks` from their pinned versions, about
+half a minute of every job. A job that runs neither passes `gate-tools: "false"`,
+as the focus jobs of a development run do; every job of the workflows above
+builds both.
+
 ### Go on the Mac
 
 Go packages that do not differ by platform are tested on Linux only, in the

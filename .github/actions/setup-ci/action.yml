@@ -7,6 +7,9 @@ inputs:
   electron:
     description: Install the pinned Linux x64 Electron runtime
     default: "false"
+  gate-tools:
+    description: Build task and gitleaks, which the gate jobs run
+    default: "true"
 runs:
   using: composite
   steps:
@@ -91,12 +94,18 @@ runs:
     - name: Prepare the pinned Tunnel Client build input
       shell: bash
       run: node tooling/prepare-tunnel-client.mjs --download
+    # A job that runs neither tool turns this off: building the two takes about
+    # half a minute of every job.
     - name: Install gate tools and resolve Go inputs
       shell: bash
+      env:
+        GATE_TOOLS: ${{ inputs.gate-tools }}
       run: |
-        go install github.com/go-task/task/v3/cmd/task@v3.44.1
-        go install github.com/zricethezav/gitleaks/v8@v8.28.0
-        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+        if [ "$GATE_TOOLS" != false ]; then
+          go install github.com/go-task/task/v3/cmd/task@v3.44.1
+          go install github.com/zricethezav/gitleaks/v8@v8.28.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+        fi
         go mod download
         (cd resources/native/go && go mod download)
     # Right after the downloads, so that a later failure of the job's own work
