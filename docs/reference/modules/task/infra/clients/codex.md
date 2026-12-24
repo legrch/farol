@@ -136,6 +136,10 @@ that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as
 observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
+The client accepts completed, failed and interrupted parents, while
+`app/services/profile` `Selector.Continue` currently selects only a completed
+task with a closed admission, so neither a failed turn nor a stopped one is
+followed up through it.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
 
@@ -151,7 +155,8 @@ active-turn precondition prevents substituting a completed or replacement turn.
 The membership reread shares the original deadline/epoch and is a point-in-time
 witness; the vendor supplies no remote project/writer/model membership CAS.
 An exact completion notice during qualification/write-lock/owner-hook waiting
-also prevents the write. No thread, turn, reconnect or replacement is started.
+also prevents the write, and so does one for the last turn reported ended while
+nothing controlled it. No thread, turn, reconnect or replacement is started.
 
 Only an ACK naming the same exact turn publishes the existing reference once.
 Missing, crossed or malformed ACKs, failed persistence callbacks and post-effect

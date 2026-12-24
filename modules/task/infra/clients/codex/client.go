@@ -19,6 +19,7 @@ type Client struct {
 	eventMu         sync.Mutex
 	events          *eventRoute
 	steer           atomic.Pointer[steerWitness] // transient exact-target completion fence
+	ended           task.Reference               // last turn reported completed, under eventMu
 	selection       Selection
 	followup        FollowupQualification
 	interrupt       InterruptQualification
