@@ -30,14 +30,13 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 		map[string]any{"workspaceId": fx.folder, "excludedPaths": excluded}, "workspaceId")
 }
 
-// succeeded kills the engine and has the next one serve nothing until the owner
-// writes. withheld is what the desktop tells that one.
-func (fx *fixture) succeeded(t *testing.T, e *engine, withheld *bool, write wire.ComputerAuthorityChange) {
+// succeeded has the engine after a killed one serve nothing until the owner
+// writes. withheld is what the desktop tells it.
+func (fx *fixture) succeeded(t *testing.T, withheld *bool, write wire.ComputerAuthorityChange) {
 	t.Helper()
 	if withheld == nil || !*withheld {
 		t.Fatal("the change is not said to be withheld")
 	}
-	e.kill(t)
 	next := fx.start(t)
 	for _, operation := range []string{"publish", "publish-again"} {
 		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
@@ -78,7 +77,8 @@ func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 				return
 			}
 			withheld++
-			fx.succeeded(t, e, made.State.Withheld, fx.excludes("secrets"))
+			e.kill(t)
+			fx.succeeded(t, made.State.Withheld, fx.excludes("secrets"))
 		}) && more
 	}
 	if withheld == 0 {
@@ -104,7 +104,8 @@ func TestAFolderRemovedOverALostWriterStaysHeld(t *testing.T) {
 	if removed.Status == "done" {
 		t.Fatalf("a lost writer removed the folder: %+v", removed.State)
 	}
-	fx.succeeded(t, e, removed.State.Withheld, fx.takeAway())
+	e.kill(t)
+	fx.succeeded(t, removed.State.Withheld, fx.takeAway())
 }
 
 // The engine is killed once the approval is withdrawn and before the settings
@@ -118,7 +119,7 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	saved := string(fx.saved(t))
 	reached := make(chan struct{})
-	faults.arm(&saving, failure{name: "SIGKILL", then: func(thread int) {
+	faults.arm(&saving, failure{name: "SIGKILL", errno: unix.EIO, then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGKILL)
 		close(reached)
 	}})
@@ -130,9 +131,16 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 		t.Fatal("the change came to no save: ", came)
 	}
 	faults.disarm()
+	e.ended = true
+	select {
+	case <-e.exited:
+	case <-time.After(answerBound):
+		t.Fatal("the killed engine was not reaped")
+	}
+	_ = e.input.Close()
 	if string(fx.saved(t)) != saved {
 		t.Fatal("the change was saved")
 	}
 	unanswered := true
-	fx.succeeded(t, e, &unanswered, fx.takeAway())
+	fx.succeeded(t, &unanswered, fx.takeAway())
 }
