@@ -268,7 +268,7 @@ const causes = table([
   ],
   [
     "PROCESS_NATIVE_REFUSED PROCESS_NATIVE_UNAVAILABLE",
-    "The system did not let the command run (see nativeRefusalReason): tell the owner.",
+    "macOS did not let the command run (see nativeRefusalReason): tell the owner.",
   ],
   [
     "PROCESS_PREPARATION_UNAVAILABLE",
