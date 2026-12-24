@@ -212,7 +212,7 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
     <div className="notice engine-stopped">
       {/* The sentence alone is the alert, so it is announced once. */}
       <p id="engine-notice" role="alert">
-        Farol's engine keeps stopping.
+        Farol's engine keeps stopping. Try again, or quit Farol.
       </p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>
