@@ -129,6 +129,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	if now := s.current(); !resumes || now == nil || now.Count("revision") != before.Count("revision") {
 		return idle
 	}
+	s.restores(true, stops)
 	for _, id := range order {
 		answer := s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{WorkspaceID: id})
 		if answer.Status == capability.RecordUnknown {

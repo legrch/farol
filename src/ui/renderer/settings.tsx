@@ -1,5 +1,6 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
 import { folderRefusal, setupStepCheck } from "./setup-gate";
+import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -425,6 +426,16 @@ export function Settings({
           retainedSetupIntents(facade, snapshot),
         )
       : null;
+  // A saved connection that is not live still lets the owner go on; its result
+  // says what every other place says, not that this Mac is connected.
+  const notLive =
+    setupStep === "connection" &&
+    gate?.state === "success" &&
+    connectionPresentation(snapshot, retainedSetupIntents(facade, snapshot))
+      .transportNeedsAttention;
+  const stepAction = notLive
+    ? ({ kind: "refresh", label: "Refresh status" } as const)
+    : gate?.action;
   // On the overview the step's panel is mounted and hidden.
   const hidden = snapshot.destination.setupStep !== setupStep;
   // The folder change whose reason nothing else on the page says.
@@ -472,37 +483,47 @@ export function Settings({
               failures={gate.actionError || refusedChange ? [] : gate.failures}
               unseen={hidden}
               className="setup-gate-status setup-result"
-              state={gate.state}
+              state={notLive ? "refused" : gate.state}
             >
               <strong>
-                {gate.state === "success"
-                  ? setupStep === "signin"
-                    ? "✓ Sign-in checked"
-                    : "Ready to continue"
-                  : gate.state === "pending"
-                    ? "Checking…"
-                    : gate.state === "unknown" && gate.action
-                      ? "Check the last result"
-                      : gate.state === "refused"
-                        ? "This step needs attention"
-                        : "Your next step"}
+                {notLive
+                  ? "Connection needs attention"
+                  : gate.state === "success" &&
+                      (gate.actionError || refusedChange)
+                    ? // The saved step still passes; an action over it did not.
+                      "An action was refused"
+                    : gate.state === "success"
+                      ? setupStep === "signin"
+                        ? "✓ Sign-in checked"
+                        : "Ready to continue"
+                      : gate.state === "pending"
+                        ? "Checking…"
+                        : gate.state === "unknown" && gate.action
+                          ? "Check the last result"
+                          : gate.state === "refused"
+                            ? "This step needs attention"
+                            : "Your next step"}
               </strong>
-              <p id="setup-gate-cause">{gate.cause}</p>
-              {gate.action && (
+              <p id="setup-gate-cause">
+                {notLive
+                  ? `The connection is saved, but Farol cannot confirm that it is live. ${snapshot.connectionStatus?.detail ?? ""}`
+                  : gate.cause}
+              </p>
+              {stepAction && (
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => {
-                    if (gate.action?.kind === "refresh") void actions.refresh();
-                    else if (gate.action?.kind === "chatgpt") openChatGpt();
+                    if (stepAction.kind === "refresh") void actions.refresh();
+                    else if (stepAction.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
-                        destination: gate.action?.destination ?? "setup-guide",
+                        destination: stepAction.destination ?? "setup-guide",
                       });
                   }}
                 >
-                  {gate.action.label}
+                  {stepAction.label}
                 </button>
               )}
             </GateNotice>

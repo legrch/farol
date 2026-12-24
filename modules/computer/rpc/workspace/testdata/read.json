@@ -1,0 +1,215 @@
+{
+  "whole file": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"\ud83c\udf0a \\u003ca href=\\\"x\\\"\\u003e \\u0026 \\u2028\\t\\n\",\"bytes\":\"25\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+  },
+  "whole file with its digest": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"4\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fileSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}"
+  },
+  "first part": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"4\",\"sha256\":\"\",\"page\":{\"offset\":\"0\",\"size\":\"9\",\"nextOffset\":\"4\"}}"
+  },
+  "last part": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"4\",\"sha256\":\"\",\"fileSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"page\":{\"offset\":\"4\",\"size\":\"8\"}}"
+  },
+  "empty file from its start": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"\",\"bytes\":\"0\",\"sha256\":\"\",\"page\":{\"offset\":\"0\",\"size\":\"0\"}}"
+  },
+  "largest numbers": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"18446744073709551615\",\"sha256\":\"\",\"page\":{\"offset\":\"18446744073709551615\",\"size\":\"18446744073709551615\",\"nextOffset\":\"18446744073709551615\"}}"
+  },
+  "length spelled as a real number": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"4\",\"sha256\":\"\",\"page\":{\"offset\":\"0\",\"size\":\"9\",\"nextOffset\":\"4\"}}"
+  },
+  "cancelled before": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "cancelled during": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "cancelled during and answered": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"text\":\"text\",\"bytes\":\"4\",\"sha256\":\"\"}"
+  },
+  "old generation": {
+    "status": "refused",
+    "code": "AUTHORITY_COMPUTER_MISMATCH",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"AUTHORITY_COMPUTER_MISMATCH\",\"source\":\"computer-policy\",\"retry\":\"never\"}"
+  },
+  "access refused at admission": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "access refused by the use case": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\",\"range\":{\"offset\":\"0\",\"length\":4}},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "path refused with its reason": {
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_PATH_REFUSED\",\"source\":\"native-workspace\",\"retry\":\"never\",\"stage\":\"policy\",\"reason\":\"policy_denied\",\"diagnosticBinding\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}"
+  },
+  "path refused with a private reason": {
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_PATH_REFUSED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "use case fails without a class": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "use case returns nothing": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "answer over the frame": {
+    "status": "refused",
+    "code": "output_bound",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"note.md\"},\"code\":\"output_bound\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "crossed answer": {
+    "status": "unknown"
+  },
+  "answer outside the wire": {
+    "status": "unknown"
+  },
+  "no factory": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "no owner": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "admission unknown": {
+    "status": "unknown"
+  },
+  "admission fails in another vocabulary": {
+    "status": "unknown"
+  },
+  "admission that may be repeated": {
+    "status": "unknown"
+  },
+  "admission outside the wire": {
+    "status": "unknown"
+  },
+  "empty body": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "empty object": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "cut off": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "unknown field": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "null for a string": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "null for the range": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "name in snake case": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "both spellings of a name": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "name in another case": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a string": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a decimal": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal past its range": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal with a sign": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "field given twice": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "no path": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "length of nothing": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "length under its bound": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "length over its bound": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "length with a fraction": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "offset as a number": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "unknown field in the range": {
+    "status": "refused",
+    "code": "invalid_read_request",
+    "data": "{\"code\":\"invalid_read_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  }
+}

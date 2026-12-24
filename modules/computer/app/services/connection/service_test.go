@@ -24,6 +24,8 @@ type world struct {
 	state  capability.ConnectionState
 	busy   bool
 	taken  bool
+	// restoring: Farol is giving the saved connection back by itself.
+	restoring bool
 	// earlier says that an earlier client still holds its lock; again is the
 	// answer to the Stop Farol asks by itself.
 	earlier  bool
@@ -50,6 +52,8 @@ type world struct {
 	resumeHeld bool
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
+	// haltTaken says that a Stop has taken the two.
+	haltTaken bool
 	// withheld counts the Stops that let no check begin.
 	withheld int
 	run      string
@@ -159,7 +163,12 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 	default:
 		s.note("stop")
 	}
-	if s.halting != nil {
+	s.mu.Lock()
+	waits := s.halting != nil && !s.haltTaken
+	s.haltTaken = true
+	s.mu.Unlock()
+	// Only the first of two Stops waits.
+	if waits {
 		close(s.halting)
 		<-s.halted
 	}
@@ -214,8 +223,10 @@ func (r resumes) Stopped() {
 }
 func (r resumes) Suspend() { r.note("suspend") }
 func (r resumes) Wake()    { r.note("wake") }
-func (r resumes) View(context.Context) connector.FolderCheck {
-	return ""
+func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return "", r.restoring
 }
 func (r resumes) Close(context.Context) error { r.note("resume close"); return nil }
 

@@ -75,8 +75,14 @@ type routeWorkspace struct{ store.Workspace }
 
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()
-	methods := Selected(wire.Context{}, func() (*Route, error) { return nil, refusal })
-	socket := (&Route{}).Methods(wire.Context{})
+	typed := Typed{Read: func(resolve desktop.ReadFactory, _ wire.Context) desktop.Method {
+		return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+			_, err := resolve(ctx, desktop.ReadOperation{RequestID: r.RequestID})
+			return nil, err
+		}}
+	}}
+	methods := Selected(wire.Context{}, typed, func() (*Route, error) { return nil, refusal })
+	socket := (&Route{}).Methods(wire.Context{}, typed)
 	if len(methods) != 5 || len(socket) != 5 {
 		t.Fatal("workspace methods", len(methods))
 	}
@@ -98,7 +104,11 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 		t.Fatal("unclassified selection", out, err)
 	}
 	refusal = nil
-	methods = Selected(wire.Context{}, func() (*Route, error) { return &Route{}, nil })
+	methods = Selected(wire.Context{}, typed, func() (*Route, error) { return &Route{}, nil })
+	var unavailable *workspacect.Failure
+	if out, err := methods["computer.workspace.read"].Handle(context.Background(), desktop.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		t.Fatal("the typed read did not ask the selected route", out, err)
+	}
 	if out, err := methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{Body: []byte("{")}); err != nil || out.Code != "invalid_list_request" {
 		t.Fatal("selected route", out, err)
 	}

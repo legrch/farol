@@ -191,7 +191,7 @@ func (p *Attempt) HasService() bool { return p.service != nil || p.released != n
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
 	facts := ledger.Process{Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
-		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown}
+		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone
 	}

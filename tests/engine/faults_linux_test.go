@@ -718,7 +718,10 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 }
 
 // The first start writes the default settings. With one of its steps failed, the
-// same launch or the next one has to serve a folder.
+// same launch or the next one has to serve a folder. It is the desktop's own
+// first start: a fresh session that creates. A start that creates without one,
+// which no desktop with a core asks, can leave some of the three claims of
+// Chat's own root, and every fresh session refuses that root.
 func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
@@ -729,6 +732,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(nil, failure{})
+		fx.first(t)
 		e := fx.start(t)
 		e.served()
 		steps, _ = faults.disarm()
@@ -761,6 +765,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
 		faults.arm(&one.at, one.how)
+		fx.first(t)
 		e := fx.launch(t)
 		answered := e.shake()
 		if _, fired := faults.disarm(); !fired {
@@ -777,12 +782,13 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 				t.Errorf("the settings file holds %q, which no normal run writes", member)
 			}
 		}
-		// The way on: this engine where it came up, else the next launch, which
-		// opens: the desktop asks to create only as it makes the profile.
+		// The way on: this engine where it came up, else the next launch, asked as
+		// the desktop asks it: to create until the store is published.
 		came := "came up"
 		if !answered {
 			came = "left"
 			t.Logf("the engine left: %s", e.left())
+			fx.desktop(t)
 			e = fx.launch(t)
 			if !e.shake() {
 				left := e.left()
@@ -804,6 +810,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		said, served, fault := add(e)
 		here, first := said == "done" && served == "granted", came+", add "+said
 		e.kill(t)
+		fx.desktop(t)
 		next := fx.start(t)
 		next.call("computer.settings.document.publish", wire.Empty{}, "publish-next")
 		if !here {
@@ -861,5 +868,61 @@ func (e *engine) shake() bool {
 	case <-time.After(answerBound):
 		e.t.Fatal("no answer to the handshake and the engine stays")
 		return false
+	}
+}
+
+// published says whether the profile has its Access Store, which is what a first
+// start publishes of it that no later start makes again.
+func (fx *fixture) published(t *testing.T) bool {
+	t.Helper()
+	_, err := os.Lstat(filepath.Join(fx.profile, "computer", "computer-access.json"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// desktop sets what the desktop would ask of the next engine of a profile whose
+// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
+// fresh session: create while no store is published and the profile holds no
+// more than is made on the way to one, and else open. It answers what else is
+// there.
+func (fx *fixture) desktop(t *testing.T) []string {
+	t.Helper()
+	fx.before, fx.mode = dirty, "open"
+	if fx.published(t) {
+		return nil
+	}
+	var other []string
+	for directory, allowed := range map[string]string{
+		".":                  "chat computer profile.json task",
+		"chat":               "",
+		"task":               "",
+		"computer":           "mutations computer-access.lock .computer-access-first.tmp",
+		"computer/mutations": "",
+	} {
+		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
+		if os.IsNotExist(err) {
+			continue
+		}
+		must(t, err)
+		for _, entry := range entries {
+			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
+				other = append(other, directory+"/"+entry.Name())
+			}
+		}
+	}
+	if len(other) == 0 {
+		fx.mode = "create"
+	}
+	return other
+}
+
+// first is the command of a desktop whose engine never served. An interrupted
+// start that leaves what makes the desktop ask to open over no store fails.
+func (fx *fixture) first(t *testing.T) {
+	t.Helper()
+	if other := fx.desktop(t); len(other) != 0 {
+		t.Fatal("the desktop would ask to open over", other)
 	}
 }

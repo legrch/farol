@@ -314,3 +314,33 @@ func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
 		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
 	}
 }
+
+// describedTest is a coded failure that shows more than its code.
+type describedTest struct {
+	*codedTest
+	data string
+}
+
+func (d describedTest) FailureData() json.RawMessage { return json.RawMessage(d.data) }
+
+// The data a module gives its refusal reaches the caller with the code, and
+// never makes a refusal of an outcome that is not known.
+func TestResultCarriesTheDataOfARefusal(t *testing.T) {
+	refused := describedTest{codedTest: refusal("DENIED"), data: `{"why":"policy"}`}
+	out, err := Result(nil, fmt.Errorf("read: %w", refused))
+	if err != nil || out.Status != "refused" || out.Code != "DENIED" || string(out.Data) != refused.data {
+		t.Fatal(out, err)
+	}
+	if out, err := Result(nil, refusal("DENIED")); err != nil || out.Data != nil {
+		t.Fatal("data nobody gave", out, err)
+	}
+	for _, uncertain := range []error{
+		errors.Join(refused, errors.New("no answer")),
+		failure.Wrap(failure.Unknown, "unknown", refused),
+		describedTest{codedTest: &codedTest{Code: "DENIED", kind: failure.Failed}, data: refused.data},
+	} {
+		if out, err := Result(nil, uncertain); out != nil || err != uncertain {
+			t.Fatal("an unknown outcome became an answer", out, err)
+		}
+	}
+}

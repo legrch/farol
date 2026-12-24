@@ -185,7 +185,9 @@ the generated wire and flat `pkg` kits. Under
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md) each module's
 desktop handlers move into its own `modules/<module>/desktop/<feature>`
 adapter, which may also use its own application services; the common transport
-remains the shared server. `boot` owns concrete composition and lifetimes and
+remains the shared server. A call with a protobuf contract is served by
+`modules/<module>/rpc/<feature>` instead, the only module layer that may import
+the contract libraries ([Typed contracts](desktop-core.md#typed-contracts)). `boot` owns concrete composition and lifetimes and
 holds no logic.
 
 `boot/boot.go` holds the build identity, the command table and the exit code.

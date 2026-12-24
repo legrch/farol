@@ -79,6 +79,14 @@ func (s *Service) spend(key string) bool {
 	return s.supervision.Spend(key)
 }
 
+func (s *Service) restart() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	allowed := s.supervision.Restart(s.deps.Now())
+	s.gaveUp = !allowed
+	return allowed
+}
+
 // check is one capture with its samples.
 func (s *Service) check(ctx context.Context, result *ObserveResult) {
 	s.mu.lock()

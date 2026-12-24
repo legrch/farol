@@ -16,7 +16,8 @@ import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncer
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
 import type { RuntimeReady } from "./start";
-import { withEarlierClient } from "../connector/launch";
+import { withGoSays } from "../connector/launch";
+import type { ConnectionRuntime } from "../renderer/status";
 
 // The renderer's runtime status: the bootstrap payload the renderer reads once
 // at load and the product mark. Main keeps every owner: each `let` there is a
@@ -77,6 +78,7 @@ export type RuntimeStatusPorts = Readonly<{
   e2eBudget: typeof e2eBudget;
   productTasksState: () => ProductTasksState;
   currentConnectionStatus: () => unknown;
+  connectionRuntime: () => ConnectionRuntime;
   /** The fenced document main can still settle, or null; read afresh. */
   credentialRecovery: () => CredentialRecovery | null;
   chatGptConversationState: () => unknown;
@@ -113,6 +115,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     e2eBudget,
     productTasksState,
     currentConnectionStatus,
+    connectionRuntime,
     credentialRecovery,
     chatGptConversationState,
     productAgentCapabilityAvailable,
@@ -133,7 +136,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       build: buildIdentity,
       demoMode,
       legacySetupTestMode,
-      configuration: withEarlierClient(
+      configuration: withGoSays(
         configuration()?.snapshot() ?? {
           status: "error",
           error: "SETTINGS_READ_FAILED",
@@ -158,6 +161,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
         )?.navigationHistory(),
       },
       connectionStatus: currentConnectionStatus(),
+      connectionRuntime: connectionRuntime(),
       credentialRecovery: credentialRecovery(),
       runtimeError: null,
       runtimeIdentity: runtime()?.identity ?? null,

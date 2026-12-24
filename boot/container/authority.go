@@ -72,7 +72,11 @@ func (a *authorityArea) compose() {
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: startdesktop.Keys{Custody: r.custody.Custody}, Receipts: r.launch.receipts, Desktop: a.facts,
-		Log:     auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
+		Log: auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
+		Held: func() bool {
+			host, known := a.host()
+			return !known || tunnelinfra.Held(host.Root)
+		},
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID, Wait: systemclock.System{}.Wait,
 	})
 }

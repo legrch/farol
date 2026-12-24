@@ -9,7 +9,8 @@ import (
 
 // The codes are the desktop app's own words.
 var (
-	// ErrUnavailable: nothing was written, and no more is known.
+	// ErrUnavailable: no more is known. Nothing was written, except that a start
+	// may have set its record aside before it failed.
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_CONVERSATION_STATE_FAILED")
 	// ErrUnsafe and ErrCorrupt: the stored record is refused as it is, and the
 	// file stays.

@@ -123,13 +123,17 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		var publisher peer.DocumentPublisher
 		defer func() { s.owe(publisher, s.floored(original), candidate) }()
 		if changed && s.authority != nil {
+			// A withdrawal that failed is not asked again.
+			if s.doubted != nil {
+				return publication(repo.DocumentNotWritten), nil
+			}
 			if publisher, err = s.withdraw(ctx); err != nil {
 				if refusedByStop(err) {
 					s.keep(s.floored(original), candidate)
 					return publication(repo.DocumentNotWritten), nil
 				}
 				// The call may have completed: the uncertainty is kept, not retried.
-				s.distrust(err)
+				s.doubt(err)
 				return publication(repo.DocumentUnknown), nil
 			}
 			s.withdrawn = true

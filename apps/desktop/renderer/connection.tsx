@@ -13,8 +13,12 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
-import { retainedSetupIntents, useSettingsFeedback } from "./intents";
-import { Command, type PageProps } from "./page";
+import {
+  actionFeedback,
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "./intents";
+import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
 export function Connection(props: PageProps) {
@@ -70,7 +74,10 @@ function ConnectMac({
   const stopUnconfirmed = unconfirmedStop(snapshot.intents[STOP_INTENT]);
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
-  const transportConnected = connectionPresentation(snapshot).connected;
+  const presentation = connectionPresentation(snapshot);
+  const transportConnected = presentation.connected;
+  // Farol is giving the saved connection back: nothing is asked of the owner.
+  const restoring = presentation.restoring && !draftChanged;
   const valid =
     key.length > 0
       ? ProductConfigurationCommandSchema.safeParse({
@@ -186,7 +193,13 @@ function ConnectMac({
   const recoveryHint =
     !connected && !busy && !starting && recovering !== null && !down;
   const nextHint =
-    !connected && !failed && !helperMissing && !busy && !recovering && !down;
+    !connected &&
+    !failed &&
+    !helperMissing &&
+    !busy &&
+    !recovering &&
+    !down &&
+    !restoring;
   const allowed = actions.allowed("connector.save-and-connect");
   // What holds Connect, said once: the first that applies, and only by an id
   // that is on the page. The gate's cause stands where nothing closer does.
@@ -311,6 +324,7 @@ function ConnectMac({
               disabled={
                 busy ||
                 connected ||
+                restoring ||
                 !valid ||
                 // The retry is the key's own: nothing else can complete it.
                 (recovering !== null && key.length === 0) ||
@@ -319,13 +333,15 @@ function ConnectMac({
             >
               {busy
                 ? "Connecting…"
-                : connected
-                  ? transportConnected
-                    ? "Connected"
-                    : "Connection saved"
-                  : draftChanged && connector.runtime !== null
-                    ? "Save and connect"
-                    : "Connect"}
+                : restoring
+                  ? "Connecting again…"
+                  : connected
+                    ? transportConnected
+                      ? "Connected"
+                      : "Connection saved"
+                    : draftChanged && connector.runtime !== null
+                      ? "Save and connect"
+                      : "Connect"}
             </button>
           )}
           {connected && (
@@ -336,12 +352,19 @@ function ConnectMac({
               {transportConnected ? "✓ Connected" : "Connection saved"}
             </span>
           )}
-          {(starting || connector.runtime !== null || stopUnconfirmed) && (
+          {(starting ||
+            stopUnconfirmed ||
+            presentation.restoring ||
+            (connector.runtime !== null && !presentation.notConnected)) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
               admit={(current) =>
                 unconfirmedStop(current.intents[STOP_INTENT]) ||
+                connectionPresentation(
+                  current,
+                  retainedSetupIntents(facade, current),
+                ).restoring ||
                 pendingStarts(current, retainedSetupIntents(facade, current))
                   .length > 0 ||
                 (current.configuration?.status === "ready" &&
@@ -374,7 +397,19 @@ function ConnectMac({
   );
 }
 function SignInStep({ snapshot, facade, actions }: PageProps) {
+  const opened = snapshot.intents["settings:chatgpt.open-browser:"];
   const signIn = signInPresentation(snapshot);
+  const order = (id: string) => snapshot.setupCheckOrder?.[id] ?? 0;
+  const later = snapshot.intents["settings:chatgpt.open-sign-in:"];
+  // An opening refused is old news once ChatGPT was reached since.
+  const refused =
+    opened?.state === "refused" &&
+    !opened.cancelled &&
+    !signIn.signedIn &&
+    !signIn.pending &&
+    !(later?.state === "applied" && order(later.id) > order(opened.id))
+      ? opened
+      : null;
   const verified = setupStepCheck(
     snapshot,
     "signin",
@@ -409,6 +444,16 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
                 ? "Open ChatGPT"
                 : "Sign in"}
           </Command>
+          {/* The step's gate reads checks and sign-ins, not this opening. */}
+          {refused && (
+            <GateNotice
+              facade={facade}
+              failures={[`${refused.id}#${order(refused.id)}`]}
+              className="description"
+            >
+              {actionFeedback(refused)}
+            </GateNotice>
+          )}
         </>
       )}
     </section>
