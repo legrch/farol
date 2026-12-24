@@ -55,7 +55,7 @@ export function engineHandoff(
         throw new Error("coding tasks could not be read");
       return HandoffViewSchema.parse({
         allowed: await switches.allowed(),
-        tasks: (answer.data as TaskHandoffOwnedList).rows,
+        tasks: (answer.data as unknown as TaskHandoffOwnedList).rows,
       });
     },
     async stop(taskId, dispatchId) {

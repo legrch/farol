@@ -7,6 +7,7 @@ import {
   knownMethod,
   requiresOperationID,
   validate,
+  type Json,
   type Outcome,
 } from "../bridge/wire";
 import { engineHandoff, noHandoff, runHandoffCommand } from "./handoff";
@@ -118,7 +119,7 @@ describe("the port over the engine's owner methods", () => {
   const rows = (
     JSON.parse(
       fs.readFileSync("api/desktop/v1/fixtures/task-handoff.json", "utf8"),
-    ) as { TaskHandoffOwnedList: { rows: Record<string, unknown>[] } }
+    ) as { TaskHandoffOwnedList: { rows: { [key: string]: Json }[] } }
   ).TaskHandoffOwnedList.rows;
   const stopped = { taskId: "t-000000000000000000000001", requested: true };
   type Asked = Parameters<Client["request"]>;
