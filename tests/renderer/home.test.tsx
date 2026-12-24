@@ -370,12 +370,12 @@ it("says what stopped a refused Ping instead of sending to Setup", async () => {
   const h = await mount({
     ...working(),
     intents: {
-      [id]: { id, state: "refused", code: "CHATGPT_TASK_IN_PROGRESS" },
+      [id]: { id, state: "refused", code: "CONNECTION_CHECK_BLOCKED" },
     },
   });
   expect(h.host.textContent).toContain("Ping did not go through");
   expect(h.host.textContent).toContain(
-    "ChatGPT is busy with another check or task.",
+    "Farol's check record refused this ping.",
   );
   expect(h.host.textContent).not.toContain("Review setup");
   const row = [...h.host.querySelectorAll("button")].find((button) =>
@@ -1003,4 +1003,88 @@ it("keeps saved Setup checking neutral until current transport is confirmed", as
     attention: false,
     text: "Connected",
   });
+});
+// Nothing was sent and the work ends by itself; the Ping button says it where
+// it was pressed.
+it.each(["CHATGPT_TASK_IN_PROGRESS", "CONNECTION_CHECK_PENDING"])(
+  "keeps no row for a Ping refused as busy: %s",
+  async (code) => {
+    const id = "connection-test:run:11111111-1111-4111-8111-111111111111";
+    const h = await mount({
+      ...working(),
+      intents: { [id]: { id, state: "refused", code } },
+    });
+    expect(h.host.textContent).not.toContain("Ping did not go through");
+  },
+);
+it("sends a refusal it cannot name to Setup, as its words say", async () => {
+  const id = "settings:general.update:";
+  const h = await mount({
+    ...working(),
+    intents: { [id]: { id, state: "refused", code: null } },
+  });
+  const row = [...h.host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Review setup before trying again"),
+  )!;
+  await act(async () => row.click());
+  expect(h.c.getSnapshot().destination.area).toBe("setup");
+});
+it.each([
+  ["settings:connector.stop:", "Disconnecting", "setup"],
+  ["settings:computer.remove-workspace:app", "Removing a workspace", "setup"],
+  ["settings:support.export:", "Exporting the support file", "activity"],
+  [
+    "deep-test:run:11111111-1111-4111-8111-111111111111",
+    "The Full check",
+    "activity",
+  ],
+  [
+    "deep-test:status:11111111-1111-4111-8111-111111111111",
+    "Reading the Full check results",
+    "activity",
+  ],
+  [
+    "deep-test:ack:11111111-1111-4111-8111-111111111111",
+    "Confirming the Full check result",
+    "activity",
+  ],
+])("names the refused action of %s", async (id, name, area) => {
+  const h = await mount({
+    ...working(),
+    intents: { [id]: { id, state: "refused", code: null } },
+  });
+  const row = [...h.host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes(`${name} did not go through.`),
+  )!;
+  expect(row.textContent).toContain("An action could not finish");
+  await act(async () => row.click());
+  expect(h.c.getSnapshot().destination.area).toBe(area);
+});
+it("says the key is saved when saving it worked and connecting did not", async () => {
+  const id = "settings:connector.save-and-connect:";
+  const h = await mount({
+    ...working(),
+    intents: {
+      [id]: {
+        id,
+        state: "refused",
+        code: null,
+        connectorSetup: {
+          kind: "connector.save-and-connect",
+          operationId: "11111111-1111-4111-8111-111111111111",
+          buildId: "a".repeat(64),
+          state: "refused",
+          stoppedAt: "connect",
+          credentials: "saved",
+          connection: "refused",
+          code: null,
+          externalVerification: "not-proven",
+        } as never,
+      },
+    },
+  });
+  expect(h.host.textContent).toContain(
+    "The key is saved, but Farol did not connect.",
+  );
+  expect(h.host.textContent).not.toContain("did not go through");
 });

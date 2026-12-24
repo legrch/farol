@@ -69,11 +69,7 @@ const text = (state: State): string => {
   if (state.phase === "unknown")
     return "Could not confirm that ChatGPT reached this Mac. You can ping again.";
   if (state.phase === "refused") {
-    // Transient: the refusal clears by itself once the other work ends.
-    if (
-      state.code === "CHATGPT_TASK_IN_PROGRESS" ||
-      state.code === "CONNECTION_CHECK_PENDING"
-    )
+    if (busyPingRefusal(state.code))
       return "ChatGPT is busy with another check or task. Nothing was sent. Try again when it finishes.";
     // Persistent: pinging again hits the same refusal, so name the remedy.
     if (state.code === "CONNECTION_CHECK_SETUP_UNRESOLVED")
@@ -89,6 +85,10 @@ const text = (state: State): string => {
   }
   return "";
 };
+
+/** A refusal that ends by itself once ChatGPT's other work does. */
+export const busyPingRefusal = (code: string | null): boolean =>
+  code === "CHATGPT_TASK_IN_PROGRESS" || code === "CONNECTION_CHECK_PENDING";
 
 /** What stopped a Ping that was refused. */
 export const pingRefusalText = (code: string | null): string =>

@@ -8,6 +8,7 @@ import {
 import {
   commandAllowed,
   dependencyFences,
+  earlierClientSaid,
   fencesNothing,
   folderCheck,
   onlyFileMark,
@@ -111,11 +112,15 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+      ? (earlierClientSaid(
+          [...Object.values(snapshot.intents), ...retained(snapshot)],
+          snapshot,
+        ) ??
+        ([snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
           unconfirmedStop,
         )
-        ? STOP_UNCONFIRMED
-        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+          ? STOP_UNCONFIRMED
+          : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -342,7 +347,11 @@ export function Settings({
         {!setupStep && <h2>Settings</h2>}
         {!down && (
           <>
-            <p className="notice">
+            {/* In Setup this is why Continue is dimmed. */}
+            <p
+              className="notice"
+              id={setupStep ? "setup-gate-cause" : undefined}
+            >
               Settings are unavailable. Refresh the current state before making
               changes.
             </p>
@@ -433,7 +442,7 @@ export function Settings({
                         ? "This step needs attention"
                         : "Your next step"}
               </strong>
-              <p>{gate.cause}</p>
+              <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
                 <button
                   type="button"

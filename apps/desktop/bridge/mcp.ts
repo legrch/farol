@@ -186,21 +186,6 @@ export function createGoComputerMcpServer(
       metadata.kind.startsWith("coding_")
     )
       metadata.requestId = call.requestId;
-    // Under way from its first wait, so that a closing process answers it.
-    let release = lifecycle?.enterHandler();
-    if (
-      (metadata.kind === "computer_workspace_read" ||
-        metadata.kind === "computer_workspace_diagnostic_read") &&
-      !signal.aborted &&
-      release !== null &&
-      options.refreshWorkspaceLabels
-    ) {
-      try {
-        await options.refreshWorkspaceLabels();
-      } catch {
-        // Activity is observational and cannot change the actual operation.
-      }
-    }
     const finish =
       (references &&
         options.operations?.beginExecution?.(metadata, references)) ??
@@ -228,14 +213,15 @@ export function createGoComputerMcpServer(
         "computer_mcp_aborted_before_dispatch",
         performance.now() - started,
       );
-      release?.();
       return failure("refused", "computer_mcp_aborted_before_dispatch");
     }
+    let release: (() => void) | null | undefined;
     let dispatched = false;
     // Answered by a closing process while the engine still had the call.
     let cut = false;
     let result: CallToolResult;
     try {
+      release = lifecycle?.enterHandler();
       if ((lifecycle && !release) || (await stopping())) {
         result = failure("refused", "COMPUTER_MCP_STOPPING");
       } else if (signal.aborted) {
@@ -325,6 +311,30 @@ export function createGoComputerMcpServer(
           options.onEffectUnknown?.();
       };
       retainUnknown();
+      // A Read only refusal names the workspace as its owner does now. The
+      // names are asked for only here, once the engine's refusal is judged: a
+      // Stop during that wait cannot make it an unknown effect.
+      const refusal = said() as
+        { status: string; refusalReason?: string } | undefined;
+      if (
+        effect &&
+        refusal?.status === "refused" &&
+        refusal.refusalReason === "workspace_read_only"
+      ) {
+        try {
+          await options.refreshWorkspaceLabels?.();
+        } catch {
+          // The last names known, or the ID, serve.
+        }
+        result = encode(
+          explainReadOnlyRefusal(
+            refusal,
+            workspaceName(metadata.target.workspace!),
+            metadata.kind === "computer_workspace_remove" ? "removed" : "wrote",
+          ),
+          true,
+        );
+      }
       try {
         release?.();
       } catch {
@@ -521,18 +531,15 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
-              await mutations.write(
-                {
-                  ...input,
-                  ...(expectedSha256 === null
-                    ? {}
-                    : { expectedSHA256: expectedSha256 }),
-                },
-                operationId,
-                call,
-              ),
-              workspaceName(input.workspaceId),
+            await mutations.write(
+              {
+                ...input,
+                ...(expectedSha256 === null
+                  ? {}
+                  : { expectedSHA256: expectedSha256 }),
+              },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -557,13 +564,10 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
-              await mutations.edit(
-                { ...input, expectedSHA256: expectedSha256 },
-                operationId,
-                call,
-              ),
-              workspaceName(input.workspaceId),
+            await mutations.edit(
+              { ...input, expectedSHA256: expectedSha256 },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -611,14 +615,10 @@ export function createGoComputerMcpServer(
             },
             ctx.mcpReq.signal,
             async (call) =>
-              explainReadOnlyRefusal(
-                await removal.remove(
-                  { ...input, expectedSHA256: expectedSha256 },
-                  operationId,
-                  call,
-                ),
-                workspaceName(input.workspaceId),
-                "removed",
+              await removal.remove(
+                { ...input, expectedSHA256: expectedSha256 },
+                operationId,
+                call,
               ),
             operationId,
             undefined,

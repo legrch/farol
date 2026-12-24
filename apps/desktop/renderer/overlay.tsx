@@ -2,6 +2,14 @@ import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "./icon";
 
+// What opened each sheet, so a sheet opened from it returns there too.
+const openers = new WeakMap<Element, Element | null>();
+function opener(): Element | null {
+  const active = document.activeElement;
+  const sheet = active?.closest("dialog");
+  return (sheet && openers.get(sheet)) || active;
+}
+
 export function Overlay({
   title,
   children,
@@ -24,12 +32,13 @@ export function Overlay({
   const ref = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
   // Capture before React commits autofocus descendants, including StrictMode.
-  const trigger = useRef(document.activeElement);
+  const trigger = useRef(opener());
   close.current = onClose;
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     const restore = trigger.current;
+    openers.set(dialog, restore);
     dialog.showModal();
     const target = initialFocus?.current;
     if (target && dialog.contains(target)) target.focus();

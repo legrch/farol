@@ -203,6 +203,8 @@ export class WindowController implements RendererFacade {
   private startPromise: Promise<void> | null = null;
   private disposed = false;
   private booting = true;
+  /** The menu asked for the sidebar: the saved default does not hide it. */
+  private sidebarAsked = false;
   private readonly configOrder = new ConfigurationRequestOrder();
   private browserRouteRevision = 0;
   private browserHistoryRevision = 0;
@@ -442,8 +444,16 @@ export class WindowController implements RendererFacade {
     const order = this.configOrder.begin();
     if (this.api.operations) {
       void this.readOperations();
-      const timer = setInterval(() => void this.readOperations(), 1500);
-      this.disposers.push(() => clearInterval(timer));
+      // A window nobody can see needs no refresh; it reads again once shown.
+      const seen = () => {
+        if (document.visibilityState !== "hidden") void this.readOperations();
+      };
+      const timer = setInterval(seen, 1500);
+      document.addEventListener("visibilitychange", seen);
+      this.disposers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", seen);
+      });
     }
     this.startPromise = (async () => {
       try {
@@ -522,7 +532,11 @@ export class WindowController implements RendererFacade {
           this.state.configuration?.status === "ready"
         ) {
           const settings = this.state.configuration.settings;
-          this.patch({ sidebar: settings.general.sidebarDefault });
+          this.patch({
+            sidebar: this.sidebarAsked
+              ? "full"
+              : settings.general.sidebarDefault,
+          });
           if (
             !this.pendingSectionNavigation &&
             settings.setup.journey.dismissed
@@ -1383,6 +1397,12 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private showSidebar(): void {
+    if (this.disposed || this.state.update.phase === "applying") return;
+    this.sidebarAsked = true;
+    this.patch({ sidebar: "full" });
+    this.presentation();
+  }
   private sheetsHeld(): boolean {
     return (
       this.state.update.phase === "applying" && this.state.engine !== "stopped"
@@ -1496,6 +1516,7 @@ export class WindowController implements RendererFacade {
         this.travel(action.action === "history-back" ? -1 : 1);
     } else if (action.action === "toggle-sidebar")
       this.toggleSidebar(this.compactViewport());
+    else if (action.action === "show-sidebar") this.showSidebar();
     else if (action.action === "open-quick-switcher") this.overlay("search");
     else if (action.action === "close-overlay") this.dismissOverlay();
     else if (action.action === "open-updates") {

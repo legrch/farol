@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -19,25 +20,18 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	if err = checkMutation(ctx, request, walk); err != nil {
 		return err
 	}
-	name, err := m.fs.name()
-	if err != nil || !stageName(name) {
-		return refusal("WORKSPACE_PATH_REFUSED")
-	}
-	if err = m.fs.mkdir(parent, name, 0700); err != nil {
-		if deterministicNoEffect(err) {
-			return refusal("WORKSPACE_PATH_REFUSED")
+	// What cannot be kept refuses the edit while nothing is staged yet.
+	var held keptMetadata
+	if previous != nil {
+		if held, err = m.metadata(parent, leaf, *previous); err != nil {
+			return err
 		}
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
-	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	name, stage, directory, err := m.openStage(parent)
 	if err != nil {
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
+		return err
 	}
 	defer m.fs.close(stage)
-	directory, err := m.fs.stat(stage)
-	if err != nil || directory.mode&unix.S_IFMT != unix.S_IFDIR || directory.mode&0777 != 0700 || directory.uid != m.fs.uid() {
-		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
 	const candidate = "candidate"
 	// owned is nonnil only while the staging name is proven ours to delete.
 	// settled prevents any extra cleanup/undo after an uncertain one-attempt call.
@@ -59,6 +53,15 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
 	}()
+	// The content of a replacement is never staged under a list that the folder
+	// passes down to what is created in it. A new file is: it takes those
+	// entries from the kernel, so on macOS whoever they admit can read its
+	// content before publication, also when publication is then refused.
+	if previous != nil {
+		if err = m.fs.private(stage); err != nil {
+			return err
+		}
+	}
 	fd, err := m.fs.open(stage, candidate, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return refusal("WORKSPACE_PATH_REFUSED")
@@ -83,8 +86,15 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	if previous != nil {
 		mode = previous.mode & 07777
 	}
-	if err = m.fs.write(fd, payload); err == nil {
+	err = m.fs.write(fd, payload)
+	if err == nil && previous != nil {
+		err = m.fs.keep(fd, held)
+	}
+	if err == nil {
 		err = m.fs.chmod(fd, mode)
+	}
+	if err == nil && previous != nil {
+		err = m.fs.seal(fd, held)
 	}
 	if err == nil {
 		err = m.fs.sync(fd)
@@ -104,6 +114,11 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 		}
 	}
 	m.fs.close(fd)
+	// The deferred cleanup removes the candidate that could not be given what
+	// the old file has.
+	if isNotKept(err) {
+		return err
+	}
 	if err != nil || statErr != nil {
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
@@ -231,6 +246,31 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	return nil
 }
+
+// metadata inspects the file that previous names. A later change of anything
+// read here changes its status time, which the rechecks before the exchange
+// refuse.
+func (m *Mutable) metadata(parent int, leaf string, previous fileVersion) (keptMetadata, error) {
+	fd, err := m.fs.open(parent, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return keptMetadata{}, openError(err)
+	}
+	defer m.fs.close(fd)
+	if opened, err := m.fs.stat(fd); err != nil || opened != previous {
+		return keptMetadata{}, refusal("WORKSPACE_MUTATION_CONFLICT")
+	}
+	return m.fs.inspect(fd)
+}
+
+const codeMetadataNotKept = "WORKSPACE_METADATA_NOT_KEPT"
+
+func notKept() error { return refusal(codeMetadataNotKept) }
+
+func isNotKept(err error) bool {
+	var failure *authority.Failure
+	return errors.As(err, &failure) && failure.Code == codeMetadataNotKept
+}
+
 func stageName(name string) bool {
 	if len(name) < 20 || len(name) > 100 {
 		return false
@@ -242,6 +282,63 @@ func stageName(name string) bool {
 	}
 	return true
 }
+
+// openStage makes the private stage directory of one operation in parent and
+// opens it. A default access list on the folder can take from the owner's rights
+// on what is made in it: a stage that cannot be opened is removed while it is
+// still empty, and an opened one gets its mode back.
+func (m *Mutable) openStage(parent int) (string, int, fileVersion, error) {
+	fail := func(err error) (string, int, fileVersion, error) { return "", -1, fileVersion{}, err }
+	name, err := m.fs.name()
+	if err != nil || !stageName(name) {
+		return fail(refusal("WORKSPACE_PATH_REFUSED"))
+	}
+	if err = m.fs.mkdir(parent, name, 0700); err != nil {
+		if deterministicNoEffect(err) {
+			return fail(refusal("WORKSPACE_PATH_REFUSED"))
+		}
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		// Only an empty directory can be removed this way.
+		if errors.Is(err, unix.EACCES) && m.fs.unlink(parent, name, true) == nil && m.fs.sync(parent) == nil {
+			return fail(refusal("WORKSPACE_PATH_REFUSED"))
+		}
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	directory, err := m.stageDirectory(stage)
+	if err != nil {
+		m.fs.close(stage)
+		return fail(mutationError("MUTATION_OUTCOME_UNKNOWN"))
+	}
+	return name, stage, directory, nil
+}
+
+// stageDirectory proves the directory just made: ours, and open to the owner
+// alone. A default access list on the folder can take from the owner part of the
+// mode it was created with, which is then set again; the special bits stay,
+// among them the group a new file takes.
+func (m *Mutable) stageDirectory(fd int) (fileVersion, error) {
+	ours := func() (fileVersion, error) {
+		v, err := m.fs.stat(fd)
+		if err == nil && (v.mode&unix.S_IFMT != unix.S_IFDIR || v.uid != m.fs.uid()) {
+			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
+		}
+		return v, err
+	}
+	v, err := ours()
+	if err == nil && v.mode&0777 != 0700 {
+		if err = m.fs.chmod(fd, v.mode&07000|0700); err == nil {
+			v, err = ours()
+		}
+	}
+	if err == nil && v.mode&0777 != 0700 {
+		err = mutationError("MUTATION_OUTCOME_UNKNOWN")
+	}
+	return v, err
+}
+
 func deterministicNoEffect(err error) bool {
 	return errors.Is(err, unix.EEXIST) || errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) || errors.Is(err, unix.EROFS) || errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.ENAMETOOLONG) || errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EINVAL)
 }

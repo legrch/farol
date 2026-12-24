@@ -98,6 +98,20 @@ const idle: ComputerTunnelState = Object.freeze({
 const pause = (millis: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, millis));
 
+type Known = Readonly<{
+  running: boolean;
+  unresolved: boolean;
+  exit?: NonNullable<ComputerTunnelState["exit"]>;
+}>;
+
+type SupportedTunnel = Readonly<{
+  current: boolean;
+  running?: boolean;
+  wasRunning?: boolean;
+  unresolved: boolean;
+  exit?: NonNullable<ComputerTunnelState["exit"]>;
+}>;
+
 export class SecureMcpConnectorRuntime {
   private state: ComputerTunnelState = idle;
   // The core that said the kept state: revisions compare within one core.
@@ -106,6 +120,8 @@ export class SecureMcpConnectorRuntime {
   private bound: TunnelLink | null = null;
   // The core whose end the host observed, and its tunnel with it.
   private ended: TunnelLink | null = null;
+  // What was last known of the tunnel of an ended core.
+  private past: Known | null = null;
   private readonly waiting = new Map<
     string,
     (done: ComputerTunnelDone | null) => void
@@ -128,6 +144,9 @@ export class SecureMcpConnectorRuntime {
    * Called before `core()` gives a successor: it ends every call that waits.
    */
   reset(ended: TunnelLink): void {
+    // Kept for the support report alone: nothing runs or is refused by it.
+    const seen = ended.connection.seen;
+    if (seen || this.stateFrom === ended) this.past = this.known(seen);
     this.ended = ended;
     this.bound = this.stateFrom = this.watching = null;
     this.state = idle;
@@ -207,6 +226,33 @@ export class SecureMcpConnectorRuntime {
           runtimeGeneration,
         })
       : null;
+  }
+
+  /**
+   * The tunnel for the support report. It is current only where the core that
+   * answers has shown it; otherwise it is what was last known, and says of
+   * running only that it was. Null where no core ever showed it.
+   */
+  lastKnown(): SupportedTunnel | null {
+    const core = this.dependencies.core();
+    const shown =
+      core !== this.ended &&
+      (this.seen() !== undefined || (!!core && this.stateFrom === core));
+    const known = shown ? this.known(this.seen()) : this.past;
+    if (!known) return null;
+    const { running, ...rest } = known;
+    return shown && core?.backendAvailable
+      ? { current: true, running, ...rest }
+      : { current: false, wasRunning: running, ...rest };
+  }
+
+  private known(seen: TunnelLink["connection"]["seen"]): Known {
+    const { exit } = this.state;
+    return {
+      running: seen?.running ?? this.state.running,
+      unresolved: this.state.unresolved || seen?.unresolved === true,
+      ...(exit ? { exit } : {}),
+    };
   }
 
   // As Go's owner of the starts shows it; what the tunnel last said stands
