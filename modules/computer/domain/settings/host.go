@@ -55,8 +55,7 @@ func bumped(d *document.Object) *document.Object { return d.With("revision", d.C
 
 // relying reports a Task route of the current host generation, which alone can
 // be used. A route of an earlier one is set aside: the owner's choice is kept
-// and nothing is granted by it until a proven host of the same file takes it
-// back.
+// and nothing is granted by it until a proven host takes it back.
 func relying(d *document.Object) bool {
 	route := d.At("nativeHosts.taskRoute")
 	if route == nil {
@@ -74,10 +73,9 @@ func verification(profile string, revision uint64, workspaceID any, runtime, bui
 
 // RecordHost saves a checked host. A host or evidence that differs moves the
 // host generation and drops what the previous one proved. The Task route is the
-// owner's choice for one file: a version of it whose Task source is not proven
-// sets the route aside, and the next proven one takes it back, within the time
-// the owner approved. A proven host that replaces a proven one in use drops it,
-// and so does a check of another file.
+// owner's choice: a version whose Task source is not proven sets it aside, and
+// the next proven one takes it back, within the time the owner approved. A
+// proven host that replaces a proven one in use drops it.
 func RecordHost(host Host, now string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		previous := d.At("nativeHosts.codex")
@@ -111,7 +109,7 @@ func RecordHost(host Host, now string) Change {
 			agentCheck = previous.At("agentVerification")
 		}
 		switch {
-		case route == nil || previous.Text("executablePath") != host.ExecutablePath:
+		case route == nil:
 		case !supported:
 			kept = route
 		case !current:
