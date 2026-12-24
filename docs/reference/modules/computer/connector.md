@@ -970,9 +970,10 @@ a member to leave.
   marker. A cut `active-` marker, which only an earlier release published, is
   history like any other: a member holds the shared `lifetime.lock` before it
   writes its marker and for as long as it lives, and member markers are read only
-  under the exclusive one. Any other content is refused, and so is a cut
-  `prepared-` marker, which admits nobody: one that an earlier release published
-  still refuses the start.
+  under the exclusive one. A cut `prepared-` marker, which only an earlier
+  release published, admits nobody and no member joins over it. A revocation,
+  which runs under the exclusive lock, takes it as it takes a whole one, so that
+  it does not close the start. Any other content is refused.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
   what its writer left. Where the write failed, a `prepared-` or `active-` marker
