@@ -11,6 +11,7 @@ import {
   connectorVerificationInFlight,
   setupStepCheck,
   setupProves,
+  unknownOwner,
 } from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
@@ -154,6 +155,26 @@ const actionNames: Readonly<Record<string, string>> = {
   "connector.verify-separate-app": "Checking the ChatGPT app",
   "support.export": "Exporting the support file",
 };
+const attachmentKinds = [
+  "connector.verify-app",
+  "connector.verify-separate-app",
+  "connector.check-attachment",
+  "connector.select-chatgpt-app",
+];
+// The Setup step that holds the control a refused action is made with.
+function stepOf(kind: string) {
+  if (attachmentKinds.includes(kind)) return "attachment";
+  if (kind.startsWith("computer.")) return "folders";
+  if (kind.startsWith("connector.")) return "connection";
+  return undefined;
+}
+// What a finished setup still names when something needs its owner.
+const problemNames = {
+  folders: "workspace",
+  connection: "connection",
+  attachment: "ChatGPT app",
+  state: "connection",
+};
 const deepTestNames: Readonly<Record<string, string>> = {
   run: "The Full check",
   status: "Reading the Full check results",
@@ -166,27 +187,65 @@ export function Home({ snapshot, facade }: Props) {
   const checklist = setupChecklist(snapshot, false, local);
   const computer = computerSetup(snapshot);
   const connection = connectionPresentation(snapshot, local);
-  const first = checklist.entries.find(
-    (entry) =>
-      entry.liveState !== "verified" &&
-      !(
-        checklist.completed &&
-        computer.localConnectionCurrent &&
-        entry.step === "attachment"
-      ),
-  );
+  // One unconfirmed action holds every step; only its own step can end it.
+  const owner = unknownOwner(snapshot, local);
+  const stepEntry = (step: string) =>
+    checklist.entries.find((item) => item.step === step);
+  const first =
+    (!checklist.completed && owner ? stepEntry(owner) : undefined) ??
+    checklist.entries.find(
+      (item) =>
+        item.liveState !== "verified" &&
+        !(
+          checklist.completed &&
+          computer.localConnectionCurrent &&
+          item.step === "attachment"
+        ),
+    );
   const working =
     !snapshot.independentSession &&
     snapshot.configuration?.status === "ready" &&
     snapshot.configuration.settings.setup.journey.dismissed &&
     (checklist.ready || (computer.localConnectionCurrent && !first));
-  // A workspace step that needs attention is a workspace problem, not a
-  // connection problem, unless the transport itself needs attention.
-  const foldersRefused =
-    setupStepCheck(snapshot, "folders", false, local).state === "refused";
-  const workspaceFocus =
-    !connection.transportNeedsAttention &&
-    (connection.connected || foldersRefused);
+  // The one thing a finished setup asks for first. A broken connection comes
+  // before everything; a refused workspace check is a workspace problem even
+  // while nothing is connected.
+  const problem =
+    !checklist.completed || working
+      ? null
+      : connection.transportNeedsAttention
+        ? "connection"
+        : owner === "folders" ||
+            setupStepCheck(snapshot, "folders", false, local).state ===
+              "refused"
+          ? "folders"
+          : snapshot.status !== "current" || snapshot.runtime !== "ready"
+            ? "state"
+            : !connection.connected &&
+                (owner === "connection" ||
+                  stepEntry("connection")?.liveState !== "verified")
+              ? "connection"
+              : // An unconfirmed connect leaves the other steps unread.
+                owner !== "connection" &&
+                  (first?.step === "folders" || first?.step === "attachment")
+                ? first.step
+                : connection.connected
+                  ? null
+                  : "connection";
+  // The transport's own words, where the connection step still reads as done.
+  const problemCause =
+    problem === "state"
+      ? "Farol's current state has not been read, so nothing here is confirmed."
+      : problem === "connection" &&
+          connection.transportNeedsAttention &&
+          stepEntry("connection")?.liveState === "verified"
+        ? snapshot.connectionStatus?.detail
+        : problem
+          ? stepEntry(problem)?.description.replace(
+              "Completed during setup. ",
+              "",
+            )
+          : undefined;
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const unresolved = unresolvedActions(snapshot, local).filter(
@@ -339,65 +398,46 @@ export function Home({ snapshot, facade }: Props) {
           checking={checking}
           facade={facade}
         />
-      ) : !down &&
-        checklist.completed &&
-        !working &&
-        !checking &&
-        !snapshot.independentSession ? (
+      ) : !down && problem && !checking && !snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
           aria-label={
-            workspaceFocus
+            problem === "folders"
               ? "Workspace needs attention"
-              : "Connection needs attention"
+              : problem === "attachment"
+                ? "ChatGPT app needs attention"
+                : "Connection needs attention"
           }
           role="status"
         >
           <div>
             <h2>
-              {connection.connected
-                ? "Connected · workspace needs attention"
-                : workspaceFocus
-                  ? "Setup complete · workspace needs attention"
-                  : "Setup complete · connection needs attention"}
+              {connection.connected ? "Connected" : "Setup complete"}
+              {` · ${problemNames[problem]} needs attention`}
             </h2>
             <p>
               {connection.connected
                 ? "The tunnel is live. "
                 : "Your setup is saved. "}
-              {first?.description.replace("Completed during setup. ", "") ??
-                (connection.connected
-                  ? "Review workspace access when you need folders or commands."
-                  : "Checking the current connection.")}
+              {problemCause}
             </p>
           </div>
           <button
-            onClick={() =>
-              facade.navigate({
-                area: "setup",
-                setupStep:
-                  first?.step ??
-                  (connection.connected
-                    ? "attachment"
-                    : workspaceFocus
-                      ? "folders"
-                      : "connection"),
-              })
-            }
+            onClick={() => {
+              if (problem === "state") void facade.refresh();
+              else facade.navigate({ area: "setup", setupStep: problem });
+            }}
           >
-            {connection.connected
-              ? first?.step === "attachment"
+            {problem === "state"
+              ? "Refresh state"
+              : problem === "folders"
                 ? "Review workspaces"
-                : "Review setup"
-              : workspaceFocus
-                ? "Review workspaces"
-                : "Review connection"}
+                : problem === "attachment"
+                  ? "Review ChatGPT app"
+                  : "Review connection"}
           </button>
         </section>
-      ) : !down &&
-        !working &&
-        !checking &&
-        !(snapshot.independentSession && checklist.completed) ? (
+      ) : !down && !checklist.completed && !checking ? (
         <section className="home-setup-card" aria-labelledby="home-setup-title">
           <h2 id="home-setup-title">Finish setup</h2>
           <p>Complete these four steps to connect ChatGPT to this Mac.</p>
@@ -552,106 +592,114 @@ export function Home({ snapshot, facade }: Props) {
               )}
             </section>
           )}
-          {(actionable.length > 0 ||
-            tasks.length > 0 ||
-            refused.length > 0) && (
-            <section
-              className="home-attention"
-              aria-labelledby="home-attention-title"
-            >
-              <h2 id="home-attention-title">Needs attention</h2>
-              {actionable.map((item) => (
+        </>
+      )}
+      {!progress &&
+        !snapshot.independentSession &&
+        (checklist.completed || working || down) &&
+        (actionable.length > 0 || tasks.length > 0 || refused.length > 0) && (
+          <section
+            className="home-attention"
+            aria-labelledby="home-attention-title"
+          >
+            <h2 id="home-attention-title">Needs attention</h2>
+            {actionable.map((item) => (
+              <button
+                className="home-row"
+                key={item.id}
+                onClick={() => facade.overlay("unresolved-actions")}
+              >
+                <span className="home-row-label">
+                  {/* While the engine is down a row names no action. */}
+                  {(!down && item.id.startsWith("settings:")
+                    ? actionNames[item.id.split(":")[1]!]
+                    : undefined) ?? item.label}
+                  <small>
+                    {item.state === "unknown"
+                      ? "Its result is unconfirmed"
+                      : "Waiting for its result"}
+                  </small>
+                </span>
+                <span className="home-link">Review</span>
+              </button>
+            ))}
+            {tasks.map((task) => (
+              <button
+                className="home-row"
+                key={`${task.taskId}:${task.turnId}`}
+                onClick={() => {
+                  const latest = facade.getSnapshot();
+                  const match = latest.tasks.tasks.find(
+                    (item) =>
+                      item.taskId === task.taskId &&
+                      item.turnId === task.turnId,
+                  );
+                  if (
+                    latest.status === "current" &&
+                    latest.runtime === "ready" &&
+                    match &&
+                    match.agent?.observation !== "unavailable"
+                  )
+                    facade.navigate({
+                      area: "chatgpt",
+                      taskId: match.taskId,
+                    });
+                  else facade.navigate({ area: "activity" });
+                }}
+              >
+                <span className="home-row-label">
+                  {task.label}
+                  <small>{taskStatus(task)}</small>
+                </span>
+                <span className="home-link">Review</span>
+              </button>
+            ))}
+            {refused.map((intent) => {
+              const [group, kind = ""] = intent.id.split(":");
+              const ping = group === "connection-test";
+              const action =
+                group === "deep-test" ? deepTestNames[kind] : actionNames[kind];
+              const step = action ? stepOf(kind) : undefined;
+              // The click goes where the row's words point.
+              const inSetup =
+                !ping &&
+                (!action || /^(computer|connector|chatgpt)\./u.test(kind));
+              const keySaved = intent.connectorSetup?.credentials === "saved";
+              return (
                 <button
                   className="home-row"
-                  key={item.id}
-                  onClick={() => facade.overlay("unresolved-actions")}
+                  key={intent.id}
+                  onClick={() =>
+                    facade.navigate(
+                      inSetup
+                        ? {
+                            area: "setup",
+                            ...(step ? { setupStep: step } : {}),
+                          }
+                        : { area: "activity" },
+                    )
+                  }
                 >
                   <span className="home-row-label">
-                    {item.label}
+                    {ping
+                      ? "Ping did not go through"
+                      : "An action could not finish"}
                     <small>
-                      {item.state === "unknown"
-                        ? "Its result is unconfirmed"
-                        : "Waiting for its result"}
+                      {ping
+                        ? pingRefusalText(intent.code)
+                        : keySaved
+                          ? "The key is saved, but Farol did not connect."
+                          : action
+                            ? `${action} did not go through.`
+                            : "Review setup before trying again"}
                     </small>
                   </span>
                   <span className="home-link">Review</span>
                 </button>
-              ))}
-              {tasks.map((task) => (
-                <button
-                  className="home-row"
-                  key={`${task.taskId}:${task.turnId}`}
-                  onClick={() => {
-                    const latest = facade.getSnapshot();
-                    const match = latest.tasks.tasks.find(
-                      (item) =>
-                        item.taskId === task.taskId &&
-                        item.turnId === task.turnId,
-                    );
-                    if (
-                      latest.status === "current" &&
-                      latest.runtime === "ready" &&
-                      match &&
-                      match.agent?.observation !== "unavailable"
-                    )
-                      facade.navigate({
-                        area: "chatgpt",
-                        taskId: match.taskId,
-                      });
-                    else facade.navigate({ area: "activity" });
-                  }}
-                >
-                  <span className="home-row-label">
-                    {task.label}
-                    <small>{taskStatus(task)}</small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              ))}
-              {refused.map((intent) => {
-                const [group, kind = ""] = intent.id.split(":");
-                const ping = group === "connection-test";
-                const action =
-                  group === "deep-test"
-                    ? deepTestNames[kind]
-                    : actionNames[kind];
-                // The click goes where the row's words point.
-                const inSetup =
-                  !ping &&
-                  (!action || /^(computer|connector|chatgpt)\./u.test(kind));
-                const keySaved = intent.connectorSetup?.credentials === "saved";
-                return (
-                  <button
-                    className="home-row"
-                    key={intent.id}
-                    onClick={() =>
-                      facade.navigate({
-                        area: inSetup ? "setup" : "activity",
-                      })
-                    }
-                  >
-                    <span className="home-row-label">
-                      {ping
-                        ? "Ping did not go through"
-                        : "An action could not finish"}
-                      <small>
-                        {ping
-                          ? pingRefusalText(intent.code)
-                          : keySaved
-                            ? "The key is saved, but Farol did not connect."
-                            : action
-                              ? `${action} did not go through.`
-                              : "Review setup before trying again"}
-                      </small>
-                    </span>
-                    <span className="home-link">Review</span>
-                  </button>
-                );
-              })}
-            </section>
-          )}
-        </>
-      )}
+              );
+            })}
+          </section>
+        )}
       {(working || recent.length > 0) && (
         <section className="home-recent" aria-labelledby="home-recent-title">
           <div className="home-section-title">
