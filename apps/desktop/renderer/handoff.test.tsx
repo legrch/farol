@@ -239,6 +239,26 @@ describe("the list of started tasks", () => {
     );
   });
 
+  it("says that Codex reported an end and offers no stop", async () => {
+    const { port } = fakeHandoff({
+      tasks: [
+        handoffTask(1, { reportedLifecycle: "completed", canStop: false }),
+        handoffTask(2, {
+          lifecycle: "outcome_unknown",
+          reportedLifecycle: "interrupted",
+          canStop: false,
+        }),
+      ],
+    });
+    const w = await handoffWindow({ port });
+    await w.go(activity);
+    expect(w.rows()[0]).toContain("ProjectCodex reported it finished");
+    expect(w.rows()[1]).toContain("ProjectCodex reported it stopped");
+    expect(w.main().textContent).not.toContain("cannot tell");
+    expect(w.main().textContent).not.toContain("Stop it in Codex.");
+    expect(w.main().querySelectorAll(".handoff-tasks button")).toHaveLength(0);
+  });
+
   it("stops once and tells asked, taken and ended apart", async () => {
     vi.useFakeTimers();
     const { port, state } = fakeHandoff({ tasks: [handoffTask(1)] });

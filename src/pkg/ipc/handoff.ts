@@ -37,6 +37,11 @@ export const HandoffTaskSchema = z.strictObject({
   cancelRequested: z.boolean(),
   /** A stop would be asked of Codex now. */
   canStop: z.boolean(),
+  /**
+   * The end Codex reported of the current turn while nobody looked: the
+   * lifecycle may still say running.
+   */
+  reportedLifecycle: z.enum(["completed", "failed", "interrupted"]).optional(),
   /** The path the task writes to. */
   folder: z.string().min(1).max(4096),
   /** The first and the last report of Codex that the journal retains. */

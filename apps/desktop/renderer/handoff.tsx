@@ -24,11 +24,20 @@ const states: Record<HandoffTask["lifecycle"], string> = {
   outcome_unknown: "Unknown",
   refused: "Not started",
 };
+/** What Codex reported of a turn that nobody has looked at since. */
+const reports: Record<NonNullable<HandoffTask["reportedLifecycle"]>, string> = {
+  completed: "Codex reported it finished",
+  failed: "Codex reported it failed",
+  interrupted: "Codex reported it stopped",
+};
 const running = (task: HandoffTask) =>
-  task.lifecycle === "running" || task.lifecycle === "needs_input";
+  !task.reportedLifecycle &&
+  (task.lifecycle === "running" || task.lifecycle === "needs_input");
+/** The task may still be at work and Farol cannot tell. */
+const unclear = (task: HandoffTask) =>
+  !task.reportedLifecycle && task.lifecycle === "outcome_unknown";
 /** A task that may still be at work. */
-const live = (task: HandoffTask) =>
-  running(task) || task.lifecycle === "outcome_unknown";
+const live = (task: HandoffTask) => running(task) || unclear(task);
 
 function clock(at: string): string {
   const date = new Date(at);
@@ -293,7 +302,11 @@ function HandoffRow({
   return (
     <li aria-label={`Task in ${folder}`}>
       <strong title={task.folder}>{folder}</strong>
-      <span>{states[task.lifecycle]}</span>
+      <span>
+        {task.reportedLifecycle
+          ? reports[task.reportedLifecycle]
+          : states[task.lifecycle]}
+      </span>
       {times.length > 0 && <small>{times.join(" · ")}</small>}
       {asked && (
         <p className="description">
@@ -302,7 +315,7 @@ function HandoffRow({
           {!task.cancelRequested && !ended ? ", not confirmed yet" : ""}.
         </p>
       )}
-      {task.lifecycle === "outcome_unknown" && (
+      {unclear(task) && (
         <p className="description">
           Farol cannot tell whether this task is running. Look in Codex. No new
           task starts in this folder meanwhile.
