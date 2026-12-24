@@ -143,14 +143,16 @@ func newAttempt(owner capability.Slot, generation uint64, command AuditCommand) 
 // original is the operation's attempt as the owner of a child, and whether
 // this root owns the operation at all. The caller holds the ledger Gate.
 func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool) {
-	attempt, exists := held.Attempt(operation)
-	if attempt != nil && attempt.earlier {
+	if held.Entry(operation).Earlier {
 		return nil, false
 	}
-	return attempt, exists
+	return held.Attempt(operation)
 }
 
 // Read accessors; the caller holds the ledger Gate.
+
+// Earlier reports that the journal held the operation before this attempt.
+func (p *Attempt) Earlier() bool { return p != nil && p.earlier }
 
 // Generation is the Computer generation the attempt was admitted under.
 func (p *Attempt) Generation() uint64 { return p.generation }

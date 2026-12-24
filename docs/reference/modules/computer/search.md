@@ -40,11 +40,11 @@ still answer nothing.
 
 `ResultLimited` and `ScanLimited` are independent. Neither a partial result nor
 an empty partial result proves absence. A file or directory below the selected
-path that changes while it is searched, or that the account cannot open, sets
-`ScanLimited` and nothing read from it is returned. The same change of the
-selected path itself, or a replaced root, refuses the search, so no text is
-returned that was not proven current when it was read. Explicit exclusions and
-mandatory path
+path that changes while it is searched, or that the account cannot open, or a
+directory it can list but not enter, sets `ScanLimited` and nothing read from it
+is returned. The same change of the selected path itself, or a replaced root,
+refuses the search, so no text is returned that was not proven current when it
+was read. Explicit exclusions and mandatory path
 rules apply before reading content or ignore metadata. The traversal uses the
 existing descriptor and no-follow checks; it is not an atomic snapshot of a tree.
 

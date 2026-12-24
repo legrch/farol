@@ -366,9 +366,10 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			continue
 		}
 		var listed unix.Stat_t
-		if unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
-			if err := refusal("WORKSPACE_RACE_DETECTED"); !s.gap(err) {
-				return err
+		if err := unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			// A directory that cannot be entered is a gap as a whole.
+			if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) || !s.gap(refusal("WORKSPACE_RACE_DETECTED")) {
+				return traversalError(err, "WORKSPACE_RACE_DETECTED")
 			}
 			continue
 		}
@@ -409,6 +410,16 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// traversalError is the refusal of code for a failed look into a directory,
+// except where the account may not look: below the selected path gap passes
+// over that.
+func traversalError(err error, code string) error {
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+		return pathRefusal("target", permissionDenied)
+	}
+	return refusal(code)
 }
 
 // searchStore is a repository's own directory met by the walk.
@@ -550,7 +561,7 @@ func (s *searchScan) names(reader nameReader) ([]string, bool, error) {
 			break
 		}
 		if err != nil {
-			return nil, false, refusal("WORKSPACE_PATH_REFUSED")
+			return nil, false, traversalError(err, "WORKSPACE_PATH_REFUSED")
 		}
 	}
 	s.entries += len(names)
