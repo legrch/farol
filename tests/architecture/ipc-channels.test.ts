@@ -35,11 +35,40 @@ const mentions = (text: string, name: string) =>
 // with the renderer's subscription; nothing may join it.
 const unsent = ["channels.runtimeEvent"];
 
+// Channels whose push has one end only: the sender in main and the listener in
+// the preload are compared as calls, not as mentions of a name.
+const oneEnded = (from: string, to: string) =>
+  names.filter(
+    (name) =>
+      calls(to, "ipcRenderer\\s*\\.on", name) !==
+      calls(from, "webContents\\s*\\.send", name),
+  );
+
 describe("IPC channels", () => {
-  it("has a main side and a preload side for each", () => {
+  it("is used by main and by the preload, each", () => {
     expect(
       names.filter((name) => !mentions(bridge, name) || !mentions(main, name)),
     ).toEqual(unsent);
+  });
+
+  it("sends from main what the preload listens to, and the reverse", () => {
+    expect(oneEnded(main, bridge)).toEqual(unsent);
+  });
+
+  it("notices a sender or a listener that was taken away", () => {
+    const without = (text: string, call: RegExp) => text.replace(call, "gone(");
+    expect(
+      oneEnded(
+        without(main, /webContents\s*\.send\(\s*(?=channels\.layout\b)/gu),
+        bridge,
+      ),
+    ).toContain("channels.layout");
+    expect(
+      oneEnded(
+        main,
+        without(bridge, /ipcRenderer\s*\.on\(\s*(?=channels\.tasksState\b)/gu),
+      ),
+    ).toContain("channels.tasksState");
   });
 
   it("registers in main what the preload calls, and the reverse", () => {

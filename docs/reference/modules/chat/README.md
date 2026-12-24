@@ -1071,8 +1071,8 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 | `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                              | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
 
 The queue deliberately adds waiting where the current registry returns capacity.
-The Go Turn also rejects previously used Computer call IDs, strengthening the
-legacy domain primitive's correlation fence without changing its TypeScript callers.
+The Go Turn also rejects previously used Computer call IDs, which the hunt model
+in `tests/hunt/turn.ts` does not.
 The synthetic lifecycle fixture declares provider outcomes; it performs no browser,
 HTTP, native host or filesystem durability observation. It is not live acceptance.
 
