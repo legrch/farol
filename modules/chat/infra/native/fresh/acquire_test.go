@@ -133,7 +133,7 @@ func TestAcquireOwnsNewChatRootUntilClose(t *testing.T) {
 		t.Fatal("released claim verified", err)
 	}
 	allFree(t, root, claims...)
-	// Generation names are exclusive for ever; another one is admitted.
+	// The name of a session that is still there is taken; another one is admitted.
 	acquireRefused(t, root, "generation-1")
 	allFree(t, root, claims...)
 	next, err := Acquire(context.Background(), root, "generation-2")
@@ -249,16 +249,21 @@ func TestAcquireRefusesUnsafeOriginal(t *testing.T) {
 	}
 }
 
+// earlierSessions are sessions that hold something, so that no start removes them.
 func earlierSessions(t *testing.T, path string, n int) {
 	t.Helper()
 	for i := range n {
-		if err := os.Mkdir(filepath.Join(path, fmt.Sprintf("fresh-%064d", i)), 0700); err != nil {
+		session := filepath.Join(path, fmt.Sprintf("fresh-%064d", i))
+		if err := os.Mkdir(session, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(session, "note"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-// Every fresh start leaves its directory for ever, so a long-used profile must
+// A session that holds something keeps its directory, so a long-used profile must
 // keep starting: no number of earlier sessions is a ceiling.
 func TestAcquireStartsAgainOnALongUsedProfile(t *testing.T) {
 	root := claimRoot(t)
@@ -267,6 +272,9 @@ func TestAcquireStartsAgainOnALongUsedProfile(t *testing.T) {
 		s, err := Acquire(context.Background(), root, generation)
 		if err != nil {
 			t.Fatal(generation, err)
+		}
+		if kept, err := filepath.Glob(filepath.Join(root.Path, "fresh-*", "note")); err != nil || len(kept) != 1023 {
+			t.Fatal(generation, "met or left another root:", len(kept), err)
 		}
 		if err = s.Close(); err != nil {
 			t.Fatal(err)

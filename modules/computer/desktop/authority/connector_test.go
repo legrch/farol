@@ -23,7 +23,6 @@ type owners struct {
 	asked  app.HaltCommand
 	idle   app.StopIdleResult
 	err    error
-	holds  int
 	// idling runs inside StopIdle.
 	idling func()
 }
@@ -40,10 +39,6 @@ func (o *owners) StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleRe
 		o.idling()
 	}
 	return &o.idle, o.err
-}
-func (o *owners) HoldResume(context.Context, app.HoldResumeCommand) (*app.HoldResumeResult, error) {
-	o.holds++
-	return &app.HoldResumeResult{}, o.err
 }
 func (o *owners) Binding() (domain.Binding, bool) {
 	return domain.Binding{RuntimeID: "runtime"}, true

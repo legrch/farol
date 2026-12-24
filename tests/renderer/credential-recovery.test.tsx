@@ -78,8 +78,7 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     (flag) => {
       const current = snapshot(flag);
       expect(commandAllowed(current, "connector.save-and-connect")).toBe(true);
-      for (const kind of ["connector.start", "connector.configure"] as const)
-        expect(commandAllowed(current, kind), kind).toBe(false);
+      expect(commandAllowed(current, "connector.start")).toBe(false);
     },
   );
 
@@ -117,11 +116,9 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     expect(commandAllowed(current, "connector.save-and-connect")).toBe(true);
     expect(commandAllowed(current, "connector.stop")).toBe(true);
     for (const kind of [
-      "connector.configure",
       "connector.start",
       "connector.repair",
       "connector.discover-client",
-      "connector.select-client",
       "connector.check-health",
       "computer.choose-workspace",
     ] as const)
@@ -455,11 +452,12 @@ function setupReply(
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
-      chatGptAttachmentTask: idle,
       workspaceEdit: idle,
       codexAgent: idle,
       hostCheck: idle,
       connectorStart: idle,
+      engineRestart: idle,
+      engineDown: idle,
     }),
     setStartInFlight: () => {},
     operationsStore: () => ({ record() {} }) as never,

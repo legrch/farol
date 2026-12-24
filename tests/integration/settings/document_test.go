@@ -203,7 +203,8 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 }
 
 // Served is not part of the recorded calls.
-func (d *desktop) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (d *desktop) Hold(context.Context) error { return nil }
 
 func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
 	if d.step.Fault == "publish" {
@@ -440,12 +441,18 @@ func (d *desktop) replace(ctx context.Context) string {
 		return n
 	}
 	expected := change.Expected
+	// The rows were recorded before the slot said that a folder has passed its
+	// check. What they expected of it is what the document held.
+	var shown settings.Slot
+	if held, _ := d.snapshot(ctx); held != nil {
+		shown, _ = settings.Project(held, scope)
+	}
 	return publications[answered(d.service.Replace(ctx, service.ReplaceCommand{
 		Scope: scope,
 		Expected: settings.Slot{Revision: number(expected.Revision), ProfileID: expected.Current.ProfileID,
 			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
 			Generation: number(expected.Current.Generation), Pending: pending(d.t, expected.Pending),
-			Invalidated: expected.VerificationInvalidated},
+			Invalidated: expected.VerificationInvalidated, Checked: shown.Checked},
 		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
 	})).Publication]
 }
@@ -670,11 +677,37 @@ func TestDocumentRows(t *testing.T) {
 			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources), dropped: map[string]bool{}}
 			ctx := t.Context()
 			last := d.fileDigest()
+			stopped := false
 			for at, step := range c.Steps {
+				if stopped = stopped && step.M != "initialize"; stopped {
+					continue
+				}
 				d.step, d.events, d.plain, d.armed = step, nil, nil, false
+				var before []byte
+				if step.Fault == "withdraw" {
+					if before, err = os.ReadFile(filepath.Join(d.root, "config.json")); err != nil {
+						t.Fatal(err)
+					}
+				}
 				got, answered := d.run(ctx)
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
+				if strings.Join(d.events, " ") == "withdraw-failed" {
+					// After a failed withdrawal the desktop showed no settings and
+					// wrote nothing before its next start. Go shows them, and saves
+					// what only takes access away: the replay goes on at that start,
+					// from the file as it was.
+					saved := got == "ok" && file != last && (step.M == "updateComputerCommands" && d.text(0) == "none" ||
+						step.M == "recordComputerMutationOutcomeUnknown")
+					if held, fault := d.snapshot(ctx); held == nil || !saved && (got != step.R || file != last) {
+						t.Fatalf("%s: answered %s, the desktop %s; the file %s then %s; shown %q", where, got, step.R, last, file, fault)
+					}
+					if err := os.WriteFile(filepath.Join(d.root, "config.json"), before, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					stopped = true
+					continue
+				}
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
 				}

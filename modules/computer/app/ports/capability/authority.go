@@ -22,6 +22,9 @@ type AuthorityRecords interface {
 	// Stop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
 	Stop(context.Context, StoppedPublication) (Recorded, journal.StopSettingsReceipt)
+	// Missed tells that owner of a command of the computer's owner that is
+	// refused before its change reaches the settings.
+	Missed(context.Context)
 }
 
 // StoppedPublication is what the stopped document is written over.
@@ -117,9 +120,6 @@ type ExecutionConnector interface {
 	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
 	// not confirmed.
 	StopIdle(context.Context) (asked bool, err error)
-	// HoldResume keeps every start but the owner's own off: a change which takes
-	// access away was not written, so the settings still give it.
-	HoldResume(context.Context)
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key

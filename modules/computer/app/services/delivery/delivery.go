@@ -181,7 +181,7 @@ func (d *Delivery) FreezeForRetirement(ctx context.Context, _ FreezeForRetiremen
 	if err := d.initialize(ctx); err != nil {
 		return nil, err
 	}
-	if err := d.service.freeze(); err != nil {
+	if err := d.service.freeze(ctx); err != nil {
 		return nil, err
 	}
 	return &FreezeForRetirementResult{}, nil

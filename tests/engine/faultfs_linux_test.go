@@ -12,8 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -88,6 +90,9 @@ type failure struct {
 	name  string
 	errno unix.Errno
 	lost  bool
+	// then, where it is set, runs while the step waits; without an errno the step
+	// is not failed.
+	then func(thread int)
 }
 
 var (
@@ -111,6 +116,11 @@ type disk struct {
 	fail    *step
 	how     failure
 	fired   bool
+	// slow is how long each call of a slow volume takes. An engine that left may
+	// still be served when it changes.
+	slow atomic.Int64
+	// served ends once no process of the engines holds the filter any more.
+	served sync.WaitGroup
 }
 
 func newDisk(t *testing.T, fx *fixture) *disk {
@@ -156,7 +166,7 @@ func (d *disk) wrap(t *testing.T, command *exec.Cmd) func() {
 		if err != nil {
 			t.Fatal("no filter for the engine: ", err)
 		}
-		go d.serve(listener)
+		d.served.Go(func() { d.serve(listener) })
 	}
 }
 
@@ -234,6 +244,7 @@ func (d *disk) serve(listener int) {
 		if errno := d.due(n); errno != 0 {
 			reply = verdict{ID: n.ID, Error: -int32(errno)}
 		}
+		time.Sleep(time.Duration(d.slow.Load()))
 		// A signal that met the lock left the caller unanswered.
 		for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
 		}
@@ -345,6 +356,10 @@ func (d *disk) due(n notice) unix.Errno {
 		return 0
 	}
 	d.fired = true
+	if d.how.then != nil {
+		d.how.then(int(n.Process))
+		return d.how.errno
+	}
 	if d.how.lost {
 		if err := c.carryOut(); err != nil {
 			fmt.Fprintln(os.Stderr, "faults: the call was not carried out:", at, err)

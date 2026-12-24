@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	connectionsvc "github.com/legrch/farol/modules/computer/app/services/connection"
@@ -13,6 +15,7 @@ import (
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
@@ -25,11 +28,35 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
+	workspacerpc "github.com/legrch/farol/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/netgex/rpc"
 )
+
+// openTypedCalls builds the registry of the typed contracts, which has no
+// listener, and opens the listed procedures for the desktop. A procedure that is
+// registered and not listed here is served nowhere. An interceptor given to the
+// server runs once around each call.
+func openTypedCalls() (connectordesktop.Typed, error) {
+	server := connect.NewServer()
+	workspacerpc.Register(server)
+	opened, err := rpc.Bind(server, workspacerpc.OuterName,
+		computerv1connect.WorkspaceServiceReadProcedure,
+		computerv1connect.WorkspaceServiceListProcedure,
+		computerv1connect.WorkspaceServiceSearchProcedure,
+		computerv1connect.WorkspaceServiceCatalogueProcedure,
+		computerv1connect.WorkspaceServiceBootstrapProcedure,
+	)
+	if err != nil {
+		return connectordesktop.Typed{}, err
+	}
+	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
+		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
+}
 
 // connectionOwners are the owners of the connection's life and of the
 // authority, with their desktop routes. A launch without a state directory has

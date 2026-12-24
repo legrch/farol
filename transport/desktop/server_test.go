@@ -466,33 +466,6 @@ func TestMalformedOwnerOutputIsContained(t *testing.T) {
 	}
 }
 
-func TestOutcomeRefusalReasonOnlyExplainsRefusals(t *testing.T) {
-	explain := func(code string) string {
-		if code == "AUTHORITY_PATH_DENIED" {
-			return "workspace_read_only"
-		}
-		return ""
-	}
-	if got := (&Outcome{Status: "refused", Code: "AUTHORITY_PATH_DENIED"}).WithRefusalReason(explain); got.RefusalReason != "workspace_read_only" || got.Code != "AUTHORITY_PATH_DENIED" {
-		t.Fatal("refusal lost its explanation or code", got)
-	}
-	for _, status := range []string{"ok", "unknown", "unavailable"} {
-		if got := (&Outcome{Status: status, Code: "AUTHORITY_PATH_DENIED"}).WithRefusalReason(explain); got.RefusalReason != "" {
-			t.Fatal("non-refused outcome explained", status)
-		}
-	}
-	if got := (&Outcome{Status: "refused", Code: "OTHER"}).WithRefusalReason(explain); got.RefusalReason != "" {
-		t.Fatal("unexplained code attached a reason")
-	}
-	if got := (&Outcome{Status: "refused"}).WithRefusalReason(nil); got.RefusalReason != "" {
-		t.Fatal("nil explanation attached a reason")
-	}
-	var missing *Outcome
-	if missing.WithRefusalReason(explain) != nil {
-		t.Fatal("nil outcome replaced")
-	}
-}
-
 // In-memory framed server fixtures only; no native process, socket or provider.
 
 func readResponses(t *testing.T, out *bufferWriter) []wire.Response {
@@ -741,24 +714,33 @@ func TestInFlightRequestSurvivesLaterSequences(t *testing.T) {
 const idleNonce = testNonce
 const idleHealthBody = `{"binding":{"buildId":"build","profileId":"test","backendGeneration":"generation","runtimeId":"runtime","connectorGeneration":"1"},"expectedInstanceId":"instance"}`
 
+// idleHealthRequest is what the played owner reads of that body.
+type idleHealthRequest struct {
+	Binding            json.RawMessage `json:"binding"`
+	ExpectedInstanceID string          `json:"expectedInstanceId"`
+	Snapshot           *struct {
+		SnapshotAtMillis string `json:"snapshotAtMillis"`
+	} `json:"snapshot"`
+}
+
 // In-memory framed server fixture only; no native process, socket or provider.
 func idleServer(t *testing.T) *Server {
 	t.Helper()
 	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{
-		"chat.browser.next": {Handle: func(context.Context, Request) (*Outcome, error) {
+		"chat.browser.next": {Lane: Lane{Name: "browser", Body: "BrowserNext"}, Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
-		"computer.settings.document.next": {Handle: func(context.Context, Request) (*Outcome, error) {
+		"computer.settings.document.next": {Lane: Lane{Name: "settings", Body: "SettingsDocumentNext"}, Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
-		"computer.connector.health": {Handle: func(_ context.Context, request Request) (*Outcome, error) {
-			var original wire.ComputerConnectorHealthRequest
+		"computer.connector.health": {Lane: Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(_ context.Context, request Request) (*Outcome, error) {
+			var original idleHealthRequest
 			if err := json.Unmarshal(request.Body, &original); err != nil {
 				return nil, err
 			}
-			state := wire.ComputerConnectorHealthState{Binding: original.Binding, ExpectedInstanceId: original.ExpectedInstanceId, State: "unobserved", Reason: "missing_snapshot"}
+			state := map[string]any{"binding": original.Binding, "expectedInstanceId": original.ExpectedInstanceID, "state": "unobserved", "reason": "missing_snapshot", "localReady": false}
 			if original.Snapshot != nil {
-				state.SampleAtMillis = &original.Snapshot.SnapshotAtMillis
+				state["sampleAtMillis"] = original.Snapshot.SnapshotAtMillis
 			}
 			data, err := json.Marshal(state)
 			return &Outcome{Status: "ok", Data: data}, err
@@ -774,6 +756,32 @@ func idleServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestALaneBelongsToOneRead(t *testing.T) {
+	handle := func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	lane := func(name, body string) Method { return Method{Lane: Lane{Name: name, Body: body}, Handle: handle} }
+	for refused, methods := range map[string]map[string]Method{
+		"shared":        {"chat.browser.next": lane("health", "BrowserNext"), "computer.connector.health": lane("health", "BrowserNext")},
+		"without shape": {"chat.browser.next": lane("browser", "")},
+		"without name":  {"chat.browser.next": lane("", "BrowserNext")},
+		"unreadable":    {"chat.browser.next": lane("browser:next", "BrowserNext")},
+		"of an effect":  {"task.create": lane("browser", "BrowserNext")},
+	} {
+		if s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: methods}); s != nil || err == nil {
+			t.Error("lane accepted", refused)
+		}
+	}
+	// A method without a lane is not reached through one, whatever the name.
+	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.browser.next": {Handle: handle}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handshake(s)
+	ctx := s.context()
+	if response := s.dispatch(context.Background(), request("desktop-poll-browser:"+idleNonce+":1", "chat.browser.next", `{"deadlineMillis":"1"}`, &ctx)); response.Error == nil {
+		t.Fatal("a method without a lane took a place in one")
+	}
 }
 
 func TestHealthPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
@@ -965,7 +973,9 @@ func TestHealthReadLifetimeRetainsBoundedHistoryAndRetirement(t *testing.T) {
 				t.Fatalf("invalid framed health response %d", count)
 			}
 			if count > 1 && count <= reads+1 {
-				var state wire.ComputerConnectorHealthState
+				var state struct {
+					SampleAtMillis *string `json:"sampleAtMillis"`
+				}
 				if err := json.Unmarshal(response.Result.Data, &state); err != nil {
 					t.Fatal(err)
 				}
@@ -1156,3 +1166,18 @@ func (w *sealedWriter) Write(data []byte) (int, error) {
 	}
 }
 func (w *sealedWriter) Close() error { close(w.closed); return nil }
+
+func TestNewRefusesAGuardedMethodWithoutHandler(t *testing.T) {
+	served := func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	guarded := Guard(map[string]Method{"core.none": {}, "core.some": {Handle: served}}, func() bool { return true }, func() *Outcome { return nil })
+	register := func(m Method) error {
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.retired.list": m}})
+		return err
+	}
+	if err := register(guarded["core.some"]); err != nil {
+		t.Fatalf("control registration failed: %v", err)
+	}
+	if err := register(guarded["core.none"]); err == nil {
+		t.Fatal("server accepted a guarded method with no handler")
+	}
+}

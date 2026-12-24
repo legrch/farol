@@ -15,6 +15,21 @@ func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 	})
 }
 
+func TestWithheldAccessAdmitsNoStart(t *testing.T) {
+	gate := StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "reconciled"}, Withheld: true}
+	for _, repair := range []bool{false, true} {
+		gate.Repair, gate.Running = repair, repair
+		if err := AdmitStart(Settings{}, gate); err != error(RefusedWithheld) {
+			t.Error(repair, err)
+		}
+	}
+	// What may still run is told first.
+	gate.Unresolved = true
+	if err := AdmitStart(Settings{}, gate); err != error(RefusedUnknown) {
+		t.Error(err)
+	}
+}
+
 func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
 	// The start asks AdmitStart first; a repair asks this one again later.
 	if err := AdmitLaunch(Settings{Connect: Readiness{OutcomeUnknown: true}}); err != error(RefusedUnknown) {

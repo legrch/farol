@@ -3,6 +3,11 @@
 // whole sequence to its recorded end. Every answer is done, refused (nothing was
 // sent or written) or unknown, which also covers a start that failed after it
 // had an effect: the code says how it ended. Nothing is retried by itself.
+// Two refusals come after a write. An automatic start over a released stop first
+// saves the stop of a runtime that an earlier run left saved as running: that
+// sends nothing, and the start is still one that never ran. A recovery refused
+// for the starts made lately has already stopped the lost connector and recorded
+// that: only its new start is not sent.
 //
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited
@@ -84,8 +89,11 @@ type Evidence struct {
 
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
-	Status   Status
-	Code     string
+	Status Status
+	Code   string
+	// RetryAt is set on a start refused for the number made lately: when one is
+	// admitted again.
+	RetryAt  time.Time
 	Document *document.Object
 	Attempt  *Attempt
 	Evidence *Evidence
@@ -109,6 +117,9 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
+	// Held reports that a client, or what it started, holds the client's lock.
+	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
+	Held func() bool
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
@@ -148,9 +159,6 @@ type Service struct {
 	// abandoned says that the pipe to the desktop ended, with or without a Quit
 	// before it.
 	abandoned bool
-	// heldResume keeps Farol's own starts off (HoldResume). This process alone
-	// knows it.
-	heldResume bool
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
 	// the signals which closed this service.
 	left   []func(halting)
@@ -162,10 +170,13 @@ type Service struct {
 	// The supervision: its counting, the check under way with the epoch it began
 	// in, whether one more is owed, and what a sleeping recovery waits on.
 	supervision connector.Supervision
-	checking    chan struct{}
-	checkingAt  connector.Epoch
-	again       bool
-	wake        chan struct{}
+	// succeeds says that the next automatic start is made in the place of one
+	// that a lost core ran: it counts as the recovery of a lost connector does.
+	succeeds   bool
+	checking   chan struct{}
+	checkingAt connector.Epoch
+	again      bool
+	wake       chan struct{}
 	// turn admits one halt at a time.
 	turn gate
 }
@@ -173,6 +184,8 @@ type Service struct {
 type underway struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// recovers says that this attempt is the recovery of a lost transport.
+	recovers bool
 	// halted is what the latest halt since the client was sent came to, none as 0.
 	halted halting
 }
@@ -245,10 +258,29 @@ func (s *Service) starting() bool {
 	return s.running != nil
 }
 
+// recovery marks the attempt under way, its caller's own, as a recovery.
+func (s *Service) recovery() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.running.recovers = true
+}
+
+func (s *Service) recovering() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.running != nil && s.running.recovers && s.stop == nil
+}
+
 func (s *Service) keepsStopping() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.gaveUp
+}
+
+func (s *Service) restarts() connector.Restarts {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.supervision.Restarts()
 }
 
 func (s *Service) lose() {

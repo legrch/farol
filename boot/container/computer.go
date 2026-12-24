@@ -83,6 +83,7 @@ type ComputerIngress struct {
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
 	route               *connectordesktop.Holder
+	typed               connectordesktop.Typed // the calls of the typed contract
 	taskCurrentSource   taskpublication.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
@@ -135,7 +136,11 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector(a.owned.launch.members()), a.owned.store, a.owned.store)
+		dial, err := dialConnector(a.owned.launch.members())
+		if err != nil {
+			return nil, err
+		}
+		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.store, a.owned.store)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +189,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
+	typed, err := openTypedCalls()
+	if err != nil {
+		return nil, err
+	}
+	s := &ComputerIngress{typed: typed, store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
 	root, err := computerRoot(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -351,7 +360,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
 			return root.codexMethods(connector.Lifetime, slot)
 		},
-		Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		Typed: root.typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
 	})
 	return connector, err
@@ -371,7 +380,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
-	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
+	maps.Copy(methods, connectordesktop.Selected(s.peer, s.typed, s.route.Selected))
 	return methods
 }
 

@@ -18,12 +18,16 @@ type StateResult struct {
 	// Starting: a start, a recovery or the record of an unknown transport is
 	// under way.
 	Starting bool
+	// Recovering: that is a recovery, and no Stop has been taken over it.
+	Recovering bool
 	// RuntimeGeneration names the tunnel this process owns, empty where none.
 	RuntimeGeneration string
 	// Session is the session that belongs to exactly what the rest says.
 	Session connector.Session
 	// KeepsStopping: Farol no longer starts the lost connector again by itself.
 	KeepsStopping bool
+	// Restarts are the starts of a lost connector that count against its limit.
+	Restarts connector.Restarts
 }
 
 // State waits for nothing that is under way. A session is opened before its
@@ -33,8 +37,9 @@ func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := &StateResult{
-			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
+			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(), Recovering: s.recovering(),
 			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session, KeepsStopping: s.keepsStopping(),
+			Restarts: s.restarts(),
 		}
 		after := s.deps.Session.Last()
 		if after == session {

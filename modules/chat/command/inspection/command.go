@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // State runs one native state inspection; it has the signature of
@@ -72,7 +72,7 @@ func (d Dependencies) confirmation() (Confirmation, error) {
 	if d.Confirmation != nil {
 		return d.Confirmation()
 	}
-	pipe, err := cli.Claim(receiptDescriptor, "farol-terminal-receipt")
+	pipe, err := pipe.Claim(receiptDescriptor, "farol-terminal-receipt")
 	if err != nil {
 		return nil, err
 	}

@@ -42,6 +42,12 @@ type Store struct {
 	currentContinuity *activeContinuity
 	currentActivating bool
 	poisoned, closed  bool
+
+	// earlier names the participants that were already saved when this store
+	// opened: an earlier holder of its lock admitted them, and that holder ended.
+	earlier map[string]bool
+	// removed names the participants this holder removed to make room.
+	removed map[string]bool
 }
 
 var _ repo.AccessRepository = (*Store)(nil)
@@ -144,6 +150,10 @@ func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDis
 	}
 	if s.current, err = decodeState(b, raw); err != nil {
 		return fail(err)
+	}
+	s.earlier, s.removed = map[string]bool{}, map[string]bool{}
+	for id := range s.current.Participants {
+		s.earlier[id] = true
 	}
 	// An unknown publication cannot lose its fence merely because visible bytes
 	// can be decoded. Restore must qualify those exact bytes before activation.

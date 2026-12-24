@@ -47,6 +47,8 @@ type world struct {
 	asked []string
 	// save fails before the replacement, submit after it.
 	save, submit, withdraw, publish, tasks error
+	// hold is the engine's own stop of serving.
+	hold error
 	// loads fails that many of the next readings.
 	loads   int
 	moved   bool
@@ -162,6 +164,17 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	return w, nil
 }
 
+// Hold stops serving in memory alone, so nothing that fails a withdrawal fails
+// it unless a test says so.
+func (w *world) Hold(context.Context) error {
+	w.asked = append(w.asked, "hold")
+	if w.hold != nil {
+		return w.hold
+	}
+	w.served = false
+	return nil
+}
+
 // Served names each publication by the order it was made in.
 func (w *world) Served() peer.Served {
 	if !w.served {
@@ -264,6 +277,16 @@ func answer(t *testing.T) func(any, error) {
 func change(t *testing.T, s *Service, command ChangeCommand) Outcome {
 	t.Helper()
 	result, err := s.Change(context.Background(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Outcome
+}
+
+// owned is change made by the owner.
+func owned(t *testing.T, s *Service, command ChangeCommand) Outcome {
+	t.Helper()
+	result, err := s.Change(ByOwner(context.Background()), command)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3979,6 +3979,22 @@
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
+    "SettingsDocumentPublish": {
+      "type": "object",
+      "fields": {
+        "withheld": {
+          "type": "boolean",
+          "description": "The engine before this one withheld a change that nobody can name.",
+          "optional": true
+        },
+        "unanswered": {
+          "type": "SettingsDocumentChange[]",
+          "description": "The owner's changes that engine gave no answer to, or withheld.",
+          "maxItems": 32,
+          "optional": true
+        }
+      }
+    },
     "SettingsDocumentNext": {
       "type": "object",
       "fields": {
@@ -3993,6 +4009,15 @@
         "sequence": { "type": "decimal" },
         "document": { "type": "string", "maxBytes": 524288, "optional": true },
         "error": { "type": "text", "optional": true },
+        "held": {
+          "type": "text",
+          "values": [
+            "SETTINGS_SAVED_ACCESS_HELD",
+            "SETTINGS_SAVED_ACCESS_UNPROVEN"
+          ],
+          "optional": true
+        },
+        "withheld": { "type": "boolean", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",
@@ -5565,6 +5590,10 @@
         },
         "authorityLost": {
           "type": "boolean"
+        },
+        "endedLeftRunning": {
+          "type": "boolean",
+          "optional": true
         }
       }
     },
@@ -8043,7 +8072,9 @@
       "type": "object",
       "fields": {
         "revision": { "type": "string" },
+        "names": { "type": "string" },
         "unchanged": { "type": "boolean" },
+        "since": { "type": "string", "optional": true },
         "entries": { "type": "json" },
         "next": { "type": "string", "optional": true },
         "diagnostics": { "type": "json", "optional": true },
@@ -8134,6 +8165,11 @@
           "maxBytes": 8192,
           "optional": true,
           "description": "The retained address a start opens."
+        },
+        "setAside": {
+          "type": "boolean",
+          "optional": true,
+          "description": "A record that could never be used was set aside, by this start or one that ended before the owner was told; absent otherwise."
         },
         "dismissed": {
           "type": "string",
@@ -8820,11 +8856,6 @@
           "type": "boolean",
           "description": "A drain wrote the stopped settings, whatever became of the change."
         },
-        "unconfirmed": {
-          "type": "boolean",
-          "description": "A change which takes access away tried to stop the connector and could not confirm it.",
-          "optional": true
-        },
         "state": { "type": "SettingsDocumentState" },
         "heldBy": {
           "type": "text",
@@ -8918,6 +8949,11 @@
       "fields": {
         "status": { "type": "text", "values": ["done", "refused", "unknown"] },
         "code": { "type": "text", "optional": true },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
+        },
         "state": { "type": "SettingsDocumentState" },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
         "clientGone": { "type": "boolean", "optional": true },
@@ -8927,7 +8963,10 @@
     "ComputerConnectorStop": {
       "type": "object",
       "fields": {
-        "kind": { "type": "text", "values": ["owner", "quit", "update"] },
+        "kind": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "renewed"]
+        },
         "deadlineMillis": { "type": "decimal", "optional": true }
       }
     },
@@ -8967,6 +9006,11 @@
             "complete"
           ],
           "description": "The step the status is of. Those before it are done."
+        },
+        "retryAtMillis": {
+          "type": "text",
+          "optional": true,
+          "description": "Where the start was refused for the number made lately: when one is admitted again."
         },
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
@@ -9014,6 +9058,7 @@
         "starting": { "type": "boolean" },
         "busy": { "type": "boolean" },
         "reserved": { "type": "boolean" },
+        "restoring": { "type": "boolean" },
         "runtimeGeneration": { "type": "text", "optional": true },
         "session": { "type": "ComputerConnectorSession", "optional": true },
         "folder": {
@@ -9027,7 +9072,14 @@
           "optional": true
         },
         "keepsStopping": { "type": "boolean" },
+        "restarts": { "type": "ComputerConnectorRestart[]", "maxItems": 3 },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
+      }
+    },
+    "ComputerConnectorRestart": {
+      "type": "object",
+      "fields": {
+        "atMillis": { "type": "decimal" }
       }
     },
     "ComputerConnectorSignal": {
@@ -9052,7 +9104,12 @@
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
         "settled": { "type": "boolean" },
-        "successor": { "type": "boolean", "optional": true }
+        "successor": { "type": "boolean", "optional": true },
+        "restarts": {
+          "type": "ComputerConnectorRestart[]",
+          "maxItems": 3,
+          "optional": true
+        }
       }
     },
     "ComputerResumeSignal": {

@@ -2,9 +2,11 @@ package resume
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -92,6 +94,95 @@ func TestAWriteBetweenThePlanAndTheFirstCheckEndsTheResume(t *testing.T) {
 		t.Fatalf("%s after %d reads", got, reads)
 	}
 	w.expect("")
+}
+
+// A start refused for the number made lately sent nothing: it is owed, and goes
+// on once the window has moved.
+func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
+	w := compose(t, older(ready()))
+	limited := true
+	w.start = func(context.Context) capability.ResumeAnswer {
+		if limited {
+			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: capability.CodeStartLimit}
+		}
+		return stopped
+	}
+	if got := w.launch(); got != Waiting || !w.restoring() {
+		t.Fatal(got, w.restoring())
+	}
+	until(t, func() bool { return w.pending() == 1 })
+	w.events()
+	w.set(func() { limited = false })
+	w.fire()
+	if events := w.events(); !strings.HasSuffix(events, "start") {
+		t.Fatal(events)
+	}
+	// Given back: nothing is left to restore.
+	if w.restoring() {
+		t.Fatal("a connection that came back is still restored")
+	}
+}
+
+// Farol says that it is restoring from the run that starts until the connection
+// is back or it will not try by itself.
+func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
+	refused := func(code string) capability.ResumeAnswer {
+		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: code}
+	}
+	t.Run("while the start is under way", func(t *testing.T) {
+		w := compose(t, ready())
+		under := false
+		w.start = func(context.Context) capability.ResumeAnswer {
+			under = w.restoring()
+			return refused(string(connector.RefusedStart))
+		}
+		if w.restoring() {
+			t.Fatal("restoring before the launch")
+		}
+		if got := w.launch(); got != StartRefused || !under || w.restoring() {
+			t.Fatal(got, under, w.restoring())
+		}
+	})
+	t.Run("not where nothing may resume", func(t *testing.T) {
+		w := compose(t, ready())
+		crashed := func(command *LaunchCommand) { command.PreviousRunClean = false }
+		if got := w.launch(crashed); got != Skipped || w.restoring() {
+			t.Fatal(got, w.restoring())
+		}
+	})
+	t.Run("not after the owner's Stop", func(t *testing.T) {
+		w := compose(t, ready())
+		w.start = func(context.Context) capability.ResumeAnswer {
+			return refused(string(connector.RefusedRunning))
+		}
+		if got := w.launch(); got != Waiting || !w.restoring() {
+			t.Fatal(got, w.restoring())
+		}
+		w.stopTaken()
+		if w.restoring() {
+			t.Fatal("restoring under the owner's Stop")
+		}
+		w.stopAnswered()
+		w.idle()
+		if w.restoring() {
+			t.Fatal("restoring after the owner's Stop")
+		}
+	})
+	t.Run("while the folder of a mark is waited for", func(t *testing.T) {
+		w := compose(t, marked(ready()))
+		w.taken["slot"] = true
+		if got := w.launch(); got != Waiting || !w.restoring() {
+			t.Fatal(got, w.restoring())
+		}
+	})
+	t.Run("not for a mark over a run that did not end cleanly", func(t *testing.T) {
+		w := compose(t, marked(ready()))
+		w.taken["slot"] = true
+		crashed := func(command *LaunchCommand) { command.PreviousRunClean = false }
+		if got := w.launch(crashed); got != Waiting || w.restoring() {
+			t.Fatal(got, w.restoring())
+		}
+	})
 }
 
 func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {

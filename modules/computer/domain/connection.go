@@ -357,6 +357,11 @@ func connectionFailure(poll *ControlPlaneHealth) (ConnectionState, ConnectionRea
 	if category == "timeout" || category == "network_error" {
 		return ConnectionStateUnavailable, ConnectionReasonTransportUnavailable
 	}
+	// Any other refusal of the server: Farol does not know its cause, and it
+	// never reads as connected.
+	if details.HTTPStatus != nil && *details.HTTPStatus >= 400 && *details.HTTPStatus < 500 {
+		return ConnectionStateUnavailable, ConnectionReasonFailureUnobserved
+	}
 	return ConnectionStateUnobserved, ConnectionReasonFailureUnobserved
 }
 

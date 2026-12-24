@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -97,5 +98,9 @@ func TestAnAnswerCarriesItsAttemptAndEvidence(t *testing.T) {
 		Evidence: evidence(&capability.ConnectionEvidence{RuntimeGeneration: id, ComputerGeneration: 3, BuildID: id})}, nil)
 	if err != nil || !strings.Contains(string(outcome.Data), `"computerGeneration":"3"`) || !strings.Contains(string(outcome.Data), `"unknown":true`) {
 		t.Fatal(outcome, err)
+	}
+	// The time of the next start crosses as milliseconds, absent where none is.
+	if at := millis(time.UnixMilli(1900000600000)); at == nil || *at != "1900000600000" || millis(time.Time{}) != nil {
+		t.Fatal(at)
 	}
 }

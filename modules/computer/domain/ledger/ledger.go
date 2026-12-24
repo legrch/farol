@@ -1,12 +1,14 @@
 // Package ledger holds the rules of the Computer operation ledger: the
-// bounded set of original mutation, process and scratch attempts of one
-// backend lifetime. It knows record phases, the ceiling, which admissions a
-// ledger refuses and how settled it is for a connector recovery. It holds no
-// records and takes no lock; the operation service owns both.
+// original mutation, process and scratch attempts of one backend lifetime. It
+// knows record phases, the ceiling on those in memory and which may leave it,
+// which admissions a ledger refuses and how settled it is for a connector
+// recovery. It holds no records and takes no lock; the operation service owns
+// both.
 package ledger
 
-// Capacity is the most records one ledger keeps, settled ones included. It
-// stays until mutation-history retention bounds the on-disk inventory.
+// Capacity is the most records one ledger keeps in memory. A record that Rests
+// leaves it when a new one needs the place, so only records the journal cannot
+// answer for fill it.
 const Capacity = 4096
 
 // Full reports that a ledger holding size records admits no other.
@@ -83,6 +85,8 @@ type Process struct {
 	// CollectionFailed: its collection ended uncertain. CancelUnknown: its
 	// cancellation is uncertain.
 	CollectionFailed, CancelUnknown bool
+	// Released: its published output left memory for the store.
+	Released bool
 	// GroupConfirmed and DescendantConfirmed: its captured result confirmed
 	// the process group's and the descendants' cleanup. Write: the captured
 	// result's seal allowed writes.
@@ -113,6 +117,10 @@ type Entry struct {
 	// Earlier: the journal held the operation before the record's attempt,
 	// which therefore owns nothing of it.
 	Earlier bool
+	// Rested: the record left memory. It keeps no attempt, and at most the
+	// refusal that ran nothing; the journal answers for the rest, as for an
+	// Earlier one.
+	Rested bool
 	// Edit is the identity of a Settings edit record, nil for every
 	// connector-scoped record.
 	Edit *Edit
@@ -120,3 +128,24 @@ type Entry struct {
 
 // Entries yields entries until yield returns false.
 type Entries func(yield func(Entry) bool)
+
+// Rests reports that a record may leave memory: it is settled and the journal
+// answers every later question about it. An edit or a scratch attempt stays,
+// as does a process that is busy, uncertain, or still holds a result the
+// journal has not acknowledged or its output in memory.
+func Rests(e Entry) bool {
+	if e.Missing || e.Phase != Settled || e.Scratch || e.Edit != nil {
+		return false
+	}
+	p := e.Process
+	switch {
+	case p == nil:
+		return true
+	case p.Unknown || p.Busy:
+		return false
+	case !p.Result && !p.Service:
+		return true
+	default:
+		return p.Published && p.Released
+	}
+}

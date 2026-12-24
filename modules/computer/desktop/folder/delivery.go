@@ -43,7 +43,9 @@ func (s Slots) Load(ctx context.Context) (delivery.Snapshot, error) {
 		}
 		return delivery.Snapshot{}, absent
 	}
-	return loaded(result.Slot), nil
+	snapshot := loaded(result.Slot)
+	snapshot.Folders = result.Folders
+	return snapshot, nil
 }
 
 // CompareAndSet replaces the record over exactly the expected one. Only the
@@ -60,7 +62,7 @@ func (s Slots) CompareAndSet(ctx context.Context, change delivery.Change) (deliv
 	result, err := s.Settings.Replace(ctx, app.ReplaceCommand{Scope: s.Scope, Next: next, Invalidate: change.InvalidateVerification,
 		Expected: settings.Slot{Revision: change.Expected.Revision, ProfileID: current.ProfileID, OwnerID: current.OwnerID,
 			ComputerID: current.ComputerID, Generation: current.Generation, Pending: before,
-			Invalidated: change.Expected.VerificationInvalidated}})
+			Invalidated: change.Expected.VerificationInvalidated, Checked: change.Expected.Checked}})
 	switch {
 	case err != nil || result == nil:
 		return unknown, err
@@ -85,7 +87,7 @@ func stored(held *delivery.Pending) (*settings.Pending, bool) {
 }
 
 func loaded(slot settings.Slot) delivery.Snapshot {
-	snapshot := delivery.Snapshot{Revision: slot.Revision, VerificationInvalidated: slot.Invalidated,
+	snapshot := delivery.Snapshot{Revision: slot.Revision, VerificationInvalidated: slot.Invalidated, Checked: slot.Checked,
 		Current: delivery.Identity{ProfileID: slot.ProfileID, OwnerID: slot.OwnerID, ComputerID: slot.ComputerID, Generation: slot.Generation}}
 	if held := slot.Pending; held != nil {
 		snapshot.Pending = &delivery.Pending{Backend: backend, OperationID: held.OperationID, ProfileID: held.ProfileID,

@@ -141,7 +141,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 	}
 	parts.Route = route
 	id := c.Identify()
-	methods := route.Methods(peerOf(id))
+	methods := route.Methods(peerOf(id), c.Typed)
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = func(ctx context.Context) error {
 		return c.refresh(ctx, publication.RefreshCommand{Renewal: renewal})
@@ -160,7 +160,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 		}
 	}
 	if c.Log != nil {
-		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization()))
+		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization(c.Typed)))
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil

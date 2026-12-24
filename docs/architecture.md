@@ -179,20 +179,22 @@ Go neighbors still cross module boundaries only through `infra/peer` to the
 owning module's published contracts. Contracts cannot import infrastructure,
 boot, executable hosts, or neighbor internals. The Go import gate enforces these
 edges; source review verifies delegation, independent DTO signatures, absence
-of implementation aliases and explicit mappings. The common Desktop transport depends on published module
-contracts, never module app/domain/infra; it may also use kernel domain/app, `pkg/ipc`,
+of implementation aliases and explicit mappings. The shared desktop server imports
+no module, not even its contracts; it uses kernel domain/app, `pkg/ipc`,
 the generated wire and flat `pkg` kits. Under
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md) each module's
 desktop handlers move into its own `modules/<module>/desktop/<feature>`
 adapter, which may also use its own application services; the common transport
-remains the shared server. `boot` owns concrete composition and lifetimes and
+remains the shared server. A call with a protobuf contract is served by
+`modules/<module>/rpc/<feature>` instead, the only module layer that may import
+the contract libraries ([Typed contracts](desktop-core.md#typed-contracts)). `boot` owns concrete composition and lifetimes and
 holds no logic.
 
 `boot/boot.go` holds the build identity, the command table and the exit code.
 The table holds each command's name, taken from its module, and a root; the
 root builds the command's dependencies only when that command runs. Every
 composition is in `boot/container`, one area per file
-([ADR-0005](decisions/0005-assembly-container.md), proposed): a typed getter per
+([ADR-0005](decisions/0005-assembly-container.md)): a typed getter per
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
 Settings and Task areas; it records each owner in the runtime, which keeps no

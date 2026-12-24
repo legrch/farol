@@ -51,6 +51,9 @@ type Slot struct {
 	// Invalidated says the folder verification was withdrawn while Farol checks
 	// folder access.
 	Invalidated bool
+	// Checked is the folder that passed its check, empty where none did or that
+	// was withdrawn.
+	Checked string
 }
 
 // Same compares two slots by value.
@@ -69,6 +72,9 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 			d.Text("setup.computer.reachable") == "unknown" && d.Flag("setup.computer.outcomeUnknown") &&
 			d.Get("setup.computer.unavailable") == nil && d.Text("setup.computer.needsAction") == checkingNeeds,
 	}
+	if d.Text("setup.computer.reachable") == "reachable" && !d.Flag("setup.computer.outcomeUnknown") {
+		slot.Checked = d.Text("setup.computer.verified.workspaceId")
+	}
 	if !profile.MatchString(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
 		return Slot{}, Unsupported
 	}
@@ -86,6 +92,18 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 		}
 	}
 	return slot, nil
+}
+
+// FolderChecks is every approved folder with when it last passed its check, empty
+// where no check of it stands.
+func FolderChecks(d *document.Object) map[string]string {
+	checks := map[string]string{}
+	for _, member := range d.List("computer.workspaces") {
+		if folder, ok := member.(*document.Object); ok {
+			checks[folder.Text("workspaceId")] = folder.Text("accessCheck.verifiedAt")
+		}
+	}
+	return checks
 }
 
 // The largest revision the desktop can count past.

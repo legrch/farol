@@ -5,7 +5,11 @@ import { createPageNotice } from "./notice";
 function subject() {
   let time = 0;
   const notice = createPageNotice(() => time);
-  const effects = { openExternal: vi.fn(), again: vi.fn(() => true) };
+  const effects = {
+    openExternal: vi.fn(),
+    again: vi.fn(() => true),
+    told: vi.fn(),
+  };
   const published: unknown[] = [];
   notice.follow((next) => published.push(next));
   const now = (action: string, id?: number) =>
@@ -125,6 +129,38 @@ describe("what the page asks for by itself", () => {
     expect(h.notice.current()).toBeNull();
     h.notice.left();
     expect(h.published).toHaveLength(2);
+  });
+});
+
+describe("a saved conversation that was set aside", () => {
+  it("is said until dismissed, whatever document takes the page's place", () => {
+    const h = subject();
+    h.notice.conversationSetAside();
+    h.notice.left();
+    h.notice.refused("https://ads.example.net/", false);
+    const said = h.notice.current()!;
+    expect(PageNoticeSchema.parse(said)).toEqual({
+      id: said.id,
+      kind: "conversation-set-aside",
+    });
+    expect(h.effects.told).not.toHaveBeenCalled();
+    h.answer("dismiss", said.id);
+    expect(h.notice.current()).toBeNull();
+    expect(h.effects.openExternal).not.toHaveBeenCalled();
+    expect(h.effects.told).toHaveBeenCalledOnce();
+  });
+
+  it("is told of once the window reads it, and not by another notice", () => {
+    const h = subject();
+    h.answer("read");
+    h.notice.signInFailed();
+    h.answer("read");
+    h.answer("dismiss", h.notice.current()!.id);
+    expect(h.effects.told).not.toHaveBeenCalled();
+    h.notice.conversationSetAside();
+    expect(h.effects.told).not.toHaveBeenCalled();
+    h.answer("read");
+    expect(h.effects.told).toHaveBeenCalledOnce();
   });
 });
 

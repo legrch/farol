@@ -140,6 +140,7 @@ func question(yes func() bool) func(context.Context) error {
 }
 
 // end answers code: refused while nothing was sent or written, unknown after.
+// The package comment names the one record that does not count (withdrawSaved).
 func (a *attempt) end(code connector.Refusal) Outcome {
 	status := Refused
 	if a.effected {
@@ -241,8 +242,8 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// crosses it.
 	stops, err := deps.Stops.Status(a.kept)
 	if err != nil || stops.Pending() {
-		// The owner is told what ends a pending one, as a key change tells him:
-		// the reservation is held, so no change is under way that would.
+		// The reservation is held, so no change is under way that would finish a
+		// pending one: the owner is told what does.
 		if stops.Pending() && !resume && a.from == nil {
 			return a.end(codeStopUnfinished)
 		}
@@ -250,11 +251,9 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	// Unfinished and not pending is released: it binds no owner. The change it
 	// cut short was his, and whether the connector runs over what it left,
-	// nothing but his own start decides. So too where he took something back
-	// that the settings do not say (HoldResume).
+	// nothing but his own start decides.
 	released := stops.Unfinished()
-	own := resume || a.from != nil
-	if own && (released || s.resumeHeld()) {
+	if released && (resume || a.from != nil) {
 		a.withdrawSaved()
 		return a.end(connector.RefusedStopUnconfirmed)
 	}
@@ -272,11 +271,29 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
-		OriginalStopClear: true, Unresolved: s.unresolved(), Fence: deps.Desktop.Fence(),
+		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: deps.Desktop.Fence(),
 		Running: deps.Tunnel.State().Running, Repair: repair,
 	})
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
+	}
+	// Asked before anything is stopped, so that the limit is a certain refusal:
+	// also where a recovery already stopped what it lost, and recorded that.
+	// The question may wait behind the session's work: a Stop ends the wait.
+	reopens, reached := deps.Session.LimitReached(a.ctx)
+	if !a.permitted() {
+		return a.withdrawn()
+	}
+	if reached {
+		answer := s.answer(a.kept, Refused, capability.CodeStartLimit)
+		answer.RetryAt = reopens
+		return answer
+	}
+	// The connector may be what ends the core each time. What the lost one ran
+	// does not run any more, and only the owner starts it again.
+	if resume && !s.succession() {
+		a.withdrawSaved()
+		return a.end(connector.RefusedRecovery)
 	}
 	// A repair ends what is there; so does a start over the session which one
 	// with a client that is gone left open.
@@ -348,9 +365,6 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if released && outcome.Status == Done {
 		// A write that fails closes the store; the entry then stays.
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
-	}
-	if !own && outcome.Status == Done {
-		s.hold(false)
 	}
 	return outcome
 }

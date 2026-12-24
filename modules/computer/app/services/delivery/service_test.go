@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +41,20 @@ func (m *memoryStore) CompareAndSet(ctx context.Context, c Change) (SaveResult, 
 	}
 	return m.commit(c), nil
 }
+
+// check is what a passed check of the folder leaves.
+func (m *memoryStore) check(folder string) {
+	m.snapshot.Revision++
+	m.snapshot.VerificationInvalidated, m.snapshot.Checked = false, folder
+	m.snapshot.Folders = maps.Clone(m.snapshot.Folders)
+	m.snapshot.Folders[folder] = strconv.FormatUint(m.snapshot.Revision, 10)
+}
+
+// approved are the folders of the tests, none of them checked.
+func approved() map[string]string {
+	return map[string]string{fixtureID("workspace"): "", fixtureID("elsewhere"): ""}
+}
+
 func (m *memoryStore) commit(c Change) SaveResult {
 	if !sameSnapshot(c.Expected, m.snapshot) {
 		return SaveResult{Publication: NotWritten}
@@ -46,6 +62,9 @@ func (m *memoryStore) commit(c Change) SaveResult {
 	m.snapshot.Revision++
 	m.snapshot.Pending = clonePending(c.Next)
 	m.snapshot.VerificationInvalidated = m.snapshot.VerificationInvalidated || c.InvalidateVerification
+	if c.InvalidateVerification {
+		m.snapshot.Checked = ""
+	}
 	readback := cloneSnapshot(m.snapshot)
 	return SaveResult{Publication: Committed, Readback: &readback}
 }
@@ -87,7 +106,7 @@ func fixtureID(label string) string {
 func setup(t *testing.T) (*Service, *memoryStore, *outcomePort) {
 	t.Helper()
 	identity := Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	store := &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity}, unrelated: "preserved"}
+	store := &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity, Folders: approved()}, unrelated: "preserved"}
 	outcomes := &outcomePort{}
 	service, err := New(identity, store, outcomes, fixedClock{}, &sync.Mutex{})
 	if err != nil {
@@ -257,7 +276,7 @@ func TestBeginRefusesExistingAndStaleCAS(t *testing.T) {
 				if s.publicationFence {
 					t.Fatal("proven refusal classified unknown")
 				}
-				if err := s.freeze(); err != nil {
+				if err := s.freeze(context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -308,7 +327,7 @@ func TestBeginPublicationAmbiguityNeverPermitsExecution(t *testing.T) {
 			requireError(t, err, ErrFenced)
 			_, err = s.execute(context.Background(), p)
 			requireError(t, err, ErrConsumed)
-			requireError(t, s.freeze(), ErrFenced)
+			requireError(t, s.freeze(context.Background()), ErrFenced)
 			if store.loads != loads || store.saves != 1 || o.executes != 0 {
 				t.Fatal("uncertain publication was reloaded/retried/dispatched")
 			}
@@ -434,7 +453,7 @@ func TestOfferAndACKExactReceipt(t *testing.T) {
 	if again != r || out.Receipt.RelativePath != "file.txt" || store.loads != loads || store.saves != saves || store.saves != 2 || store.unrelated != "new unrelated value" {
 		t.Fatal("known ACK replay reread/saved or changed unrelated configuration")
 	}
-	if err = s.freeze(); err != nil {
+	if err = s.freeze(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -501,12 +520,14 @@ func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 	requireError(t, s.ack(context.Background(), r), ErrFenced)
 	_, err := s.begin(context.Background(), selected(s, "next"), request())
 	requireError(t, err, ErrFenced)
-	requireError(t, s.freeze(), ErrFenced)
+	requireError(t, s.freeze(context.Background()), ErrFenced)
 	if store.loads != loads || store.saves != 2 || o.executes != 1 {
 		t.Fatal("lost ACK retried or reread to success")
 	}
 }
 
+// The fence of an uncertain edit stands until its receipt was acknowledged and
+// the folder was checked after that. The edit itself stays what it was.
 func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 	for _, mode := range []string{"memory-completed", "memory-failed", "durable-unknown", "memory-unknown", "missing", "error"} {
 		t.Run(mode, func(t *testing.T) {
@@ -560,11 +581,188 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			if store.snapshot.Pending != nil || !store.snapshot.VerificationInvalidated {
 				t.Fatal("uncertainty UI delivery or invalidation lost")
 			}
-			_, err = s.begin(context.Background(), selected(s, "next"), request())
-			requireError(t, err, ErrEffectUnsettled)
-			requireError(t, s.freeze(), ErrEffectUnsettled)
+			fenced := func(when string) {
+				t.Helper()
+				if _, err := s.begin(context.Background(), selected(s, "next"), request()); !errors.Is(err, ErrEffectUnsettled) {
+					t.Fatal(when, err)
+				}
+				if err := s.freeze(context.Background()); !errors.Is(err, ErrEffectUnsettled) {
+					t.Fatal(when, err)
+				}
+				s.retired = false // The next look is another run of the same.
+			}
+			fenced("before the folder's check")
+			// A check that failed takes the mark away too, and proves nothing.
+			store.snapshot.VerificationInvalidated = false
+			fenced("after a check that failed")
+			store.check(request().WorkspaceID)
+			_, err = s.begin(context.Background(), selected(s, "op"), request())
+			requireError(t, err, ErrConsumed)
+			next := begin(t, s, "next")
+			// Its own result is judged alone, and the first one is not touched.
+			settled := offered(t, s, o, next)
+			if err = s.ack(context.Background(), settled); err != nil {
+				t.Fatal(err)
+			}
+			if out, err = s.observe(context.Background(), p.Binding()); err != nil || !reflect.DeepEqual(out, exact) {
+				t.Fatal("the uncertain edit became known", out, err)
+			}
+			if o.executes != 2 || o.selected.OperationID != fixtureID("next") {
+				t.Fatal("the uncertain edit was sent again", o.executes)
+			}
+			if err = s.freeze(context.Background()); err != nil {
+				t.Fatal("retirement after the folder's check:", err)
+			}
 		})
 	}
+}
+
+// A check of the folder settles nothing that the window was not told or did not
+// acknowledge.
+func TestAFolderCheckLiftsNoFenceOfAnUnreadOutcome(t *testing.T) {
+	for _, read := range []bool{false, true} {
+		s, store, o := setup(t)
+		p := begin(t, s, "op")
+		o.out = unknownResult(p.Binding())
+		if _, err := s.execute(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+		if read {
+			if _, err := s.offer(context.Background(), p.Binding()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		store.check(request().WorkspaceID)
+		_, err := s.begin(context.Background(), selected(s, "next"), request())
+		requireError(t, err, ErrEffectUnsettled)
+		requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
+		if o.executes != 1 {
+			t.Fatal(read, "a second edit was sent")
+		}
+	}
+}
+
+// A passed check speaks for its own folder alone: beside an uncertain edit in one
+// folder, the check of another lets an edit into that other, but none into the
+// first, and no retirement passes for a clean one.
+func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
+	s, store, o := setup(t)
+	p := begin(t, s, "op")
+	o.out = unknownResult(p.Binding())
+	if _, err := s.execute(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.offer(context.Background(), p.Binding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	store.check(fixtureID("elsewhere"))
+	_, err = s.begin(context.Background(), selected(s, "same folder"), request())
+	requireError(t, err, ErrEffectUnsettled)
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
+	s.retired = false // The next look is another run of the same.
+	elsewhere := request()
+	elsewhere.WorkspaceID = fixtureID("elsewhere")
+	other, err := s.begin(context.Background(), selected(s, "other folder"), elsewhere)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), offered(t, s, o, other)); err != nil {
+		t.Fatal(err)
+	}
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
+	s.retired = false
+	store.check(p.Binding().WorkspaceID)
+	if err = s.freeze(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lost is an edit of unknown outcome in a folder, acknowledged by the window.
+func lost(t *testing.T, s *Service, o *outcomePort, id, folder string) {
+	t.Helper()
+	edit := request()
+	edit.WorkspaceID = folder
+	p, err := s.begin(context.Background(), selected(s, id), edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.out = unknownResult(p.Binding())
+	if _, err = s.execute(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.offer(context.Background(), p.Binding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Two edits were lost in two folders. Each folder settles its own edit once it is
+// checked, whichever came last, or once it is no longer approved.
+func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
+	first, second := fixtureID("workspace"), fixtureID("elsewhere")
+	remove := func(m *memoryStore, folder string) {
+		m.snapshot.Revision++
+		m.snapshot.Folders = maps.Clone(m.snapshot.Folders)
+		delete(m.snapshot.Folders, folder)
+	}
+	for name, row := range map[string]struct {
+		after func(*memoryStore)
+		clean bool
+	}{
+		"both checked, the first one first": {func(m *memoryStore) { m.check(first); m.check(second) }, true},
+		"both checked, the first one last":  {func(m *memoryStore) { m.check(second); m.check(first) }, true},
+		"one checked, the other removed":    {func(m *memoryStore) { m.check(second); remove(m, first) }, true},
+		"both removed":                      {func(m *memoryStore) { remove(m, second); remove(m, first) }, true},
+		"only the second checked":           {func(m *memoryStore) { m.check(second) }, false},
+		"only the first removed":            {func(m *memoryStore) { remove(m, first) }, false},
+	} {
+		s, store, o := setup(t)
+		lost(t, s, o, "one", first)
+		// The check of the second folder admits an edit there.
+		store.check(second)
+		lost(t, s, o, "two", second)
+		row.after(store)
+		executes, saves := o.executes, store.saves
+		if err := s.freeze(context.Background()); (err == nil) != row.clean {
+			t.Error(name, err)
+		}
+		// Their owner judges its records after this, so each is read once more.
+		read := 0
+		if row.clean {
+			read = 2
+		}
+		if o.observes != read || o.executes != executes || store.saves != saves {
+			t.Error(name, o.observes, o.executes, store.saves)
+		}
+	}
+}
+
+// Retirement that cannot read whether the folder was checked is not a clean one.
+func TestAnUnreadFolderCheckKeepsRetirementFenced(t *testing.T) {
+	s, store, o := setup(t)
+	p := begin(t, s, "op")
+	o.out = unknownResult(p.Binding())
+	if _, err := s.execute(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.offer(context.Background(), p.Binding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	store.check(request().WorkspaceID)
+	ctx, cancel := context.WithCancel(context.Background())
+	store.loadHook = func(context.Context) { cancel() }
+	requireError(t, s.freeze(ctx), context.Canceled)
 }
 
 func TestRestoredMissingRecordUnknownNotAdmissionProof(t *testing.T) {
@@ -639,7 +837,7 @@ func TestMalformedOutcomeCannotOfferOrClear(t *testing.T) {
 				t.Fatal("malformed result did not require uncertainty invalidation")
 			}
 			requireError(t, s.ack(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
-			requireError(t, s.freeze(), ErrEffectUnsettled)
+			requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 			if store.saves != 2 || store.snapshot.Pending == nil {
 				t.Fatal("malformed outcome cleared pending")
 			}
@@ -700,7 +898,7 @@ func TestCancellationBeforeAndAfterPossiblePublication(t *testing.T) {
 					}
 				case "after-commit":
 					requireError(t, err, ErrFenced)
-					requireError(t, s.freeze(), ErrFenced)
+					requireError(t, s.freeze(context.Background()), ErrFenced)
 				}
 			})
 		}
@@ -731,7 +929,7 @@ func TestExecutionCancellationConsumesWithoutRetry(t *testing.T) {
 				if o.executes != 1 {
 					t.Fatal("missing dispatch")
 				}
-				requireError(t, s.freeze(), ErrEffectUnsettled)
+				requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 			} else if o.executes != 0 {
 				t.Fatal("cancelled attempt dispatched")
 			}
@@ -823,7 +1021,7 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 	if !store.snapshot.VerificationInvalidated || store.snapshot.Pending != nil || store.unrelated != "preserved" {
 		t.Fatal("ACK widened verification or changed unrelated configuration")
 	}
-	requireError(t, s.freeze(), ErrEffectUnsettled)
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 	if calls != 2 {
 		t.Fatal("invalidation or ACK repeated")
 	}
@@ -939,7 +1137,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 				saves := store.saves
 				_, err = s.offer(context.Background(), p.Binding())
 				requireError(t, err, ErrFenced)
-				requireError(t, s.freeze(), ErrFenced)
+				requireError(t, s.freeze(context.Background()), ErrFenced)
 				if store.saves != saves {
 					t.Fatal("unknown invalidation was retried")
 				}
@@ -1010,7 +1208,7 @@ func TestLateCancelledExecutionRequiresInvalidationBeforeDelivery(t *testing.T) 
 	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	requireError(t, s.freeze(), ErrEffectUnsettled)
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 }
 
 func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
@@ -1031,7 +1229,7 @@ func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
 	if store.saves != saves || store.snapshot.Pending == nil {
 		t.Fatal("warning ACK erased pending without confirmed invalidation")
 	}
-	requireError(t, s.freeze(), ErrEffectUnsettled)
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 	_, err = s.offer(context.Background(), p.Binding())
 	requireError(t, err, ErrEffectUnsettled)
 	if store.saves != saves {

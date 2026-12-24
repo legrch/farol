@@ -24,8 +24,11 @@ const (
 	RefusedClientUnsafe Refusal = "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
 
 	// Why a start stops.
-	RefusedRunning         Refusal = "CONNECTOR_ALREADY_RUNNING"
-	RefusedFence           Refusal = "COMPUTER_FENCE_UNHELD"
+	RefusedRunning Refusal = "CONNECTOR_ALREADY_RUNNING"
+	RefusedFence   Refusal = "COMPUTER_FENCE_UNHELD"
+	// RefusedWithheld: a change of the access is not known as saved, so nothing
+	// is served until the owner makes it again.
+	RefusedWithheld        Refusal = "SETTINGS_CHANGE_NOT_SAVED"
 	RefusedConfigure       Refusal = "CONNECTOR_CONFIGURE_FAILED"
 	RefusedCredential      Refusal = "CONNECTOR_CREDENTIAL_REQUIRED"
 	RefusedCredentialStore Refusal = "CONNECTOR_CREDENTIAL_STORE_FAILED"

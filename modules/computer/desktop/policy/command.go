@@ -66,6 +66,11 @@ func hasHost(held *document.Object) bool { return held.At("nativeHosts.codex") !
 
 // edits are the kinds the write makes itself, from the parsed input.
 var edits = map[string]func(input *document.Object, now string) (service.ChangeCommand, error){
+	// The owner's word that the saved settings are what he wants.
+	"keep": func(*document.Object, string) (service.ChangeCommand, error) {
+		same := func(held *document.Object) (*document.Object, error) { return held, nil }
+		return service.ChangeCommand{Rule: same, SkipUnchanged: true}, nil
+	},
 	"general": func(in *document.Object, _ string) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.General(in)}, nil
 	},
@@ -177,4 +182,37 @@ func Command(asked Asked) (Run, error) {
 		}
 		return result.Outcome, nil
 	}, nil
+}
+
+// decided takes one change off its owner: it is compared and never written.
+type decided struct{ change settings.Change }
+
+func (d *decided) Change(_ context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	if d.change = command.Rule; d.change == nil {
+		d.change = command.Edit
+	}
+	return &service.ChangeResult{}, nil
+}
+
+// Route puts the route itself into the document: when it was approved, and over
+// which revision, is no part of what it gives.
+func (d *decided) Route(_ context.Context, command service.RouteCommand) (*service.RouteResult, error) {
+	d.change = func(held *document.Object) (*document.Object, error) {
+		return held.With("nativeHosts.taskRoute", command.Route), nil
+	}
+	return &service.RouteResult{}, nil
+}
+
+// Decided is what a change makes of a document, without the revision it was
+// asked over.
+func Decided(asked Asked) (settings.Change, error) {
+	run, err := Command(asked)
+	if err != nil {
+		return nil, err
+	}
+	taken := &decided{}
+	if _, err := run(context.Background(), taken); err != nil {
+		return nil, err
+	}
+	return taken.change, nil
 }

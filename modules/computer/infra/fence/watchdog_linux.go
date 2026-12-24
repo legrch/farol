@@ -141,22 +141,25 @@ func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, r
 	deadline := time.After(budget)
 	// asked and killed are the children that have the one or the other signal.
 	asked, killed := map[int]bool{}, map[int]bool{}
+	// over asks for the end of the command, ordered also for an answer. Both wait
+	// for the reaping, which tells whether the command has ended by itself.
+	over, ordered := false, false
 	for {
-		alone, moved := false, false
+		empty, moved := false, false
 		for {
 			var status unix.WaitStatus
 			pid, err := unix.Wait4(-1, &status, unix.WNOHANG|unix.WALL, nil)
 			if err == unix.EINTR {
 				continue
 			}
-			alone = err == unix.ECHILD
+			empty = err == unix.ECHILD
 			if err != nil || pid == 0 {
 				break
 			}
 			delete(asked, pid)
 			delete(killed, pid)
 			if pid == root && !t.exited {
-				t.exited = true
+				t.end()
 				r := report{State: reportExited}
 				if status.Signaled() {
 					r.Signal = int(status.Signal())
@@ -167,10 +170,16 @@ func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, r
 				send(r)
 			}
 		}
-		switch t.next(time.Now(), alone) {
+		if over {
+			if t.stop(time.Now()) && ordered {
+				send(report{State: reportStopping})
+			}
+			over, ordered = false, false
+		}
+		switch t.next(time.Now(), empty) {
 		case clean:
 			if !t.told {
-				send(report{State: reportSettled, Clean: true})
+				send(report{State: reportSettled, Clean: true, Left: t.left})
 			}
 			return 0
 		case abandoned:
@@ -198,14 +207,14 @@ func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, r
 		select {
 		case <-reaped:
 		case order, open := <-orders:
-			t.stop(time.Now())
+			over = true
 			if !open {
 				orders = nil // The engine is gone.
-			} else if order == controlStop {
-				send(report{State: reportStopping})
+			} else {
+				ordered = order == controlStop
 			}
 		case <-deadline:
-			t.stop(time.Now())
+			over = true
 		case <-time.After(pause):
 		}
 	}

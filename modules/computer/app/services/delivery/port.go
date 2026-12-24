@@ -76,6 +76,12 @@ type Snapshot struct {
 	// True only for verified=null, reachable=unknown, outcomeUnknown=true
 	// and the fixed "checking folder access" guidance, not merely verified=null.
 	VerificationInvalidated bool
+	// The folder that passed its check, empty for none. An invalidation withdraws
+	// that, so after one it names the folder that was checked again.
+	Checked string
+	// Every approved folder, with when it last passed its check, empty where no
+	// check of it stands. Only a Load gives them.
+	Folders map[string]string
 }
 
 type Change struct {

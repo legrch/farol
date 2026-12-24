@@ -145,11 +145,47 @@ describe("startup recovery", () => {
 
   it("gives a later engine its own steps and none of the run's", async () => {
     const { log, args } = setup();
-    const [, done, , , proceed] = args;
-    await expect(recoverEngineRecords(...args)).resolves.toBe(retained);
+    const [base, done, admission, configuration, proceed] = args;
+    // The later engine's own reads stand in for the two of the first.
+    const reads = {
+      ledger: {
+        recover: async (deep: boolean) => {
+          log.push(`later.ledger deep=${deep}`);
+          return { status: "done" as const, value: [] };
+        },
+      },
+      conversation: {
+        recover: async () => {
+          log.push("later.conversation");
+          return null;
+        },
+      },
+    };
+    await expect(
+      recoverEngineRecords(
+        base,
+        done,
+        reads,
+        admission,
+        configuration,
+        proceed,
+      ),
+    ).resolves.toBeNull();
     await recoverEngineContext(done, proceed);
     expect(log).toEqual([
-      ...records,
+      "custody.settle",
+      "proceed",
+      "later.ledger deep=false",
+      "task.publish",
+      "proceed",
+      "later.ledger deep=true",
+      "deeptests.publish",
+      "deeptests.ready",
+      "proceed",
+      "prepared.recover",
+      "proceed",
+      "later.conversation",
+      "proceed",
       "context.controller",
       "proceed",
       "context.reconcile",
@@ -173,6 +209,40 @@ describe("startup recovery", () => {
     const [, done, , , proceed] = args;
     await recoverEngineContext(done, proceed);
     expect(log).toEqual(["context.fence", "proceed", "context.leave"]);
+  });
+
+  // A wait of the recovery can end after its engine was given up on, and then
+  // another one may be there.
+  it.each([
+    ["custody.settle", []],
+    ["ledger.recover deep=false fresh=true", []],
+    ["observation.record", ["task.publish"]],
+    ["ledger.recover deep=true fresh=true", ["task.publish", "observation"]],
+  ])("publishes nothing after it was given up on at %s", async (at, before) => {
+    const { log, args } = setup();
+    const [base, done, admission, configuration, proceed] = args;
+    await expect(
+      recoverEngineRecords(
+        base,
+        done,
+        {
+          ledger: done.operationLedger,
+          conversation: done.retainedConversation,
+        },
+        admission,
+        configuration,
+        proceed,
+        () => {
+          if (log.includes(at)) throw new Error("GIVEN_UP");
+        },
+      ),
+    ).rejects.toThrow("GIVEN_UP");
+    expect(log.filter((step) => step !== "proceed").at(-1)).toBe(at);
+    expect(
+      log
+        .filter((step) => step.includes("publish"))
+        .map((step) => step.replace("observation.publish", "observation")),
+    ).toEqual(before);
   });
 
   it("opens the route at home when nothing is retained", async () => {

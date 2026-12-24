@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -306,6 +307,67 @@ func TestFencedCommandIsCancelledAndBounded(t *testing.T) {
 	}
 	if out := finished(t, child); !out.OutputLimitReached || out.StdoutBytes+out.StderrBytes != process.MaximumOutput || !out.CancelRequested || out.GroupCleanup != process.CleanupConfirmed {
 		t.Fatalf("%v %v %+v", out.StdoutBytes, out.OutputLimitReached, out.GroupCleanup)
+	}
+}
+
+type lateClock struct {
+	port.Clock
+	late *atomic.Bool
+}
+
+func (c lateClock) Now() time.Time {
+	if c.late.Load() {
+		return c.Clock.Now().Add(time.Hour)
+	}
+	return c.Clock.Now()
+}
+
+// The command has ended and its leftover, which ignores TERM, is being ended.
+func TestNothingStopsAFencedCommandThatHasEnded(t *testing.T) {
+	for _, stop := range []string{"cancel", "deadline", "authority"} {
+		selected, request, _ := realFence(t, `trap "" TERM; sleep 300 & echo $$; exit 0`, "", false)
+		var late, revoked atomic.Bool
+		selected.policy.config.Clock = lateClock{selected.policy.config.Clock, &late}
+		request.Check = func(context.Context) error {
+			if revoked.Load() {
+				return errors.New("revoked")
+			}
+			return nil
+		}
+		child, err := selected.Spawn(context.Background(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for limit := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			out, err := child.Read(context.Background(), client.Window{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pid := strings.TrimSpace(string(out.Stdout)); pid != "" {
+				if _, err := os.Stat("/proc/" + pid); os.IsNotExist(err) {
+					break // It was reaped.
+				}
+			}
+			if time.Now().After(limit) {
+				t.Fatal("the command did not end")
+			}
+		}
+		switch stop {
+		case "cancel":
+			if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != client.AlreadyTerminal {
+				t.Fatal(receipt, err)
+			}
+		case "deadline":
+			late.Store(true)
+			revoked.Store(true)
+		case "authority":
+			revoked.Store(true)
+		}
+		out := finished(t, child)
+		if out.CancelRequested || out.TimedOut || out.AuthorityLost || !out.EndedLeftRunning || out.ExitCode == nil || *out.ExitCode != 0 ||
+			out.GroupCleanup != process.CleanupConfirmed || out.Completed() != process.Exited {
+			t.Fatalf("%s: %+v", stop, out)
+		}
 	}
 }
 

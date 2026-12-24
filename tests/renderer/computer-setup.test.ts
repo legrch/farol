@@ -242,7 +242,6 @@ describe("current Computer setup projection", () => {
         "model.status",
         "chatgpt.open-browser",
         "chatgpt.present-browser",
-        "chatgpt.toggle-sidebar",
       ]) {
         const id = `settings:${kind}:`;
         const next = {

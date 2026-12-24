@@ -13,7 +13,7 @@ import (
 	"time"
 
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 )
 
 // Name is the exact first argument that selects the command.
@@ -37,8 +37,8 @@ type Dependencies struct {
 // text. A completed swap exits 0 and writes its success line; that line is
 // best effort, and a failed write does not change the exit code. Standard
 // input is not used.
-func New(dependencies Dependencies) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func New(dependencies Dependencies) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		f := flag.NewFlagSet(Name, flag.ContinueOnError)
 		f.SetOutput(diagnostics)
 		var cmd installapp.SwapCommand

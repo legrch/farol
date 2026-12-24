@@ -65,7 +65,7 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 			!slices.Equal(w.calls(), wholeStop) {
 			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
 		}
-		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended()}}) {
+		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended(), ClientGone: true}}) {
 			t.Fatal(owner, w.orders)
 		}
 		// Quit asks again after an owner's Stop: nothing open is no error.
@@ -77,7 +77,7 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 
 // Under an original stop nothing is withdrawn and nothing is sent.
 func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
-	for _, answer := range []string{"restricted", "fail"} {
+	for _, answer := range []string{"restricted"} {
 		w, s := newWorld(t, "stopped")
 		var refused Outcome
 		w.hooks["open"] = func() {
@@ -94,7 +94,7 @@ func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 }
 
 // Where no change is under way, waiting ends nothing: the owner is told so. A
-// Quit and a journal that cannot be read are answered as before.
+// Quit is answered as before.
 func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing.T) {
 	for name, row := range map[string]struct {
 		journal string
@@ -102,12 +102,9 @@ func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing
 		held    bool
 		code    connector.Refusal
 	}{
-		"the owner":                 {"restricted", StopCommand{Owner: true}, false, codeStopUnfinished},
-		"a change under way":        {"restricted", StopCommand{Owner: true}, true, connector.RefusedStopUnconfirmed},
-		"a Quit":                    {"restricted", StopCommand{}, false, connector.RefusedStopUnconfirmed},
-		"an unreadable journal":     {"fail", StopCommand{Owner: true}, false, connector.RefusedStopUnconfirmed},
-		"a journal left unwritable": {"poisoned", StopCommand{Owner: true}, false, codeStopUnfinished},
-		"a Quit over it":            {"poisoned", StopCommand{}, false, connector.RefusedStopUnconfirmed},
+		"the owner":          {"restricted", StopCommand{Owner: true}, false, codeStopUnfinished},
+		"a change under way": {"restricted", StopCommand{Owner: true}, true, connector.RefusedStopUnconfirmed},
+		"a Quit":             {"restricted", StopCommand{}, false, connector.RefusedStopUnconfirmed},
 	} {
 		w, s := connected(t)
 		w.answers["original-stop"], w.reserved = row.journal, row.held
@@ -130,9 +127,25 @@ func TestTheStopGoesOnWhereTheChangeEndedMeanwhile(t *testing.T) {
 	}
 }
 
-// A journal that can no longer be read after a start was withdrawn leaves an
-// unknown Stop, not a refused one: something did happen.
-func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {
+// What cannot be read forbids no Stop, the owner's or Quit's, also where the
+// journal last knew of an original stop: what runs is stopped and closed, and a
+// close that the dead store does not take leaves the Stop unconfirmed.
+func TestAJournalThatCannotBeReadHoldsNoStop(t *testing.T) {
+	for _, journal := range []string{"fail", "poisoned"} {
+		for _, owner := range []bool{true, false} {
+			w, s := connected(t)
+			w.answers["original-stop"], w.answers["close-session"] = journal, "fail"
+			unconfirmedStop(t, journal, stop(t, s, context.Background(), StopCommand{Owner: owner}))
+			if w.running || !w.called("begin-stop") || !w.called("close-session") {
+				t.Fatal(journal, owner, w.running, w.calls())
+			}
+		}
+	}
+}
+
+// A journal that can no longer be read after a start was withdrawn holds the
+// Stop back no more than one that never could.
+func TestAJournalLostAfterTheWithdrawalStillHalts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		var stopped <-chan Outcome
@@ -144,9 +157,8 @@ func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {
 		}
 		run(t, s, StartCommand{})
 		outcome := <-stopped
-		unconfirmedStop(t, "a lost journal", outcome)
-		if w.called("begin-stop") || w.called("close-session") {
-			t.Fatal(w.calls())
+		if outcome.Status != Done || !w.called("begin-stop") || !w.called("close-session") {
+			t.Fatal(outcome.Status, outcome.Code, w.calls())
 		}
 	})
 }
@@ -441,7 +453,7 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	// The journal restricts by itself: it is not read for its own stop.
 	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
 		!slices.Equal(w.calls(), wholeStop[2:]) ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got, w.calls(), w.orders)
 	}
 }
@@ -484,18 +496,15 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		{"tunnel-stop", false, failed(whole[:6])},
 		{"close-session", false, failed(whole[:6])},
 		{"confirm-stop", false, failed(whole)},
-		{"original-stop", false, whole[:1]},
+		{"original-stop", true, whole},
 	} {
 		w, s := newWorld(t, "ready")
 		if c.fails != "" {
 			w.answers[c.fails] = "fail"
 		}
-		// A ledger that restricts, or cannot be read, leaves everything untouched.
 		want := haltUnconfirmed
 		if c.stopped {
 			want = haltConfirmed
-		} else if c.fails == "original-stop" {
-			want = haltUntouched
 		}
 		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
 			t.Fatal(c.fails, end, w.calls())
@@ -513,23 +522,116 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
+		// The close is told that the endpoint has no reader left, however the
+		// session came to halt.
+		if len(w.orders) != 1 || !w.orders[0].ClientGone {
+			t.Fatal(running, w.orders)
+		}
+	}
+}
+
+// A halt which is not the ordinary Stop asks nothing of the tunnel: the client's
+// lock alone says whether the endpoint's files have a reader, and no file goes
+// over an unresolved tunnel. Its own end does not hang on either.
+func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
+	for name, arrange := range map[string]func(*world){
+		"a client that holds the lock": func(w *world) { w.held = true },
+		"an unresolved tunnel":         func(w *world) { w.unresolved = true },
+	} {
+		w, s := newWorld(t, "ready")
+		w.fresh = true
+		arrange(w)
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed ||
+			!slices.Equal(w.calls(), []string{"original-stop", "close-session"}) {
+			t.Fatal(name, end, w.calls())
+		}
+		if len(w.orders) != 1 || w.orders[0].ClientGone {
+			t.Fatal(name, w.orders)
+		}
+	}
+}
+
+// The close is told that the endpoint has no reader left only when the members
+// have left and the tunnel's owner has proven its client gone.
+func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
+	for _, step := range []string{"wait-stop", "tunnel-stop"} {
+		w, s := connected(t)
+		w.answers[step] = "fail"
+		unconfirmedStop(t, step, stop(t, s, context.Background(), StopCommand{Owner: true}))
+		if len(w.orders) != 1 || w.orders[0].ClientGone {
+			t.Fatal(step, w.orders)
+		}
 	}
 }
 
 // A fresh session owns no tunnel, and yet an earlier run may have left a client:
 // only the tunnel's owner can say that it ended.
 func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
+	for source, command := range map[string]StopCommand{
+		capability.LogOwner: {Owner: true}, capability.LogFarol: {Owner: true, Renewed: true},
+	} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = true, "held"
+		result, err := s.Stop(context.Background(), command)
+		if err != nil || !result.Left || !w.called("tunnel-stop") || !w.called("close-session") ||
+			result.Status != Unknown || result.Code != client.TunnelEarlierClient {
+			t.Fatal(source, result, err, w.calls())
+		}
+		w.wrote(t, opened(source, capability.LogStop),
+			closed(capability.LogStop, capability.ConnectorEnd{Code: client.TunnelEarlierClient, Lost: true}))
+		clear(w.answers)
+		// It binds no start of the owner, which asks the client's lock itself.
+		if made := run(t, s, StartCommand{}); made.Status != Done {
+			t.Fatal(source, made.Status, made.Code, w.calls())
+		}
+	}
+}
+
+// The Stop that finishes it has its row, although nothing runs in this process.
+func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.answers["tunnel-stop"] = true, "held"
+	first, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || !first.Left {
+		t.Fatal(first, err, w.calls())
+	}
+	clear(w.answers)
+	w.rows = nil
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &first.Begun}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+}
+
+// A lock that could not be asked says nothing about a client that was left: the
+// Stop binds the starts until a later one is confirmed.
+func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.answers["tunnel-stop"] = true, "fail"
-	unconfirmedStop(t, "left", stop(t, s, context.Background(), StopCommand{Owner: true}))
-	if !w.called("tunnel-stop") || !w.called("close-session") {
-		t.Fatal(w.calls())
+	result, err := s.Stop(context.Background(), StopCommand{Owner: true})
+	if err != nil || result.Left || s.confirmed(context.Background()) {
+		t.Fatal(result, err, w.calls())
 	}
+	unconfirmedStop(t, "not asked", result.Outcome)
 	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
 		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
 	clear(w.answers)
-	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// An unresolved start of this process is no client that was left: its Stop binds
+// the starts after it.
+func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
+	for answer, code := range map[string]string{"fail": string(connector.RefusedStopUnconfirmed), "held": client.TunnelEarlierClient} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = true, answer
+		s.lose()
+		result, err := s.Stop(context.Background(), StopCommand{Owner: true})
+		if err != nil || result.Left || s.confirmed(context.Background()) || result.Status != Unknown || result.Code != code {
+			t.Fatal(answer, result, err, w.calls())
+		}
 	}
 }
 
@@ -550,7 +652,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 		w.wrote(t, row(capability.LogOwner)...)
-		// The next Stop runs the whole way, and is done once the client is gone.
+		// The next Stop is done once the client is gone.
 		clear(w.answers)
 		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
@@ -754,9 +856,49 @@ func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
 	}
 }
 
+const farols = "Setup connection.stop pending"
+
+// Farol's Stop that the owner joins has the owner's row. Where its own is open
+// already, his is beside it and ends as it does.
+func TestTheOwnerWhoJoinsFarolsStopHasARow(t *testing.T) {
+	for _, one := range []struct {
+		name, held, fails string
+		second            StopCommand
+		rows              []string
+	}{
+		{"before the row", "original-stop", "", StopCommand{Owner: true}, []string{stopRow, stopDone}},
+		{"after it", "tunnel-stop", "", StopCommand{Owner: true}, []string{farols, stopRow, stopDone, stopDone}},
+		{"after it, not confirmed", "tunnel-stop", "close-session", StopCommand{Owner: true}, []string{farols, stopRow, stopUnanswered, stopUnanswered}},
+		{"asked anew by Farol", "tunnel-stop", "", StopCommand{Owner: true, Renewed: true}, []string{farols, stopDone}},
+		{"Farol's own", "original-stop", "", StopCommand{}, []string{farols, stopDone}},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w, s := connected(t)
+				if one.fails != "" {
+					w.answers[one.fails] = "fail"
+				}
+				release := make(chan struct{})
+				w.hooks[one.held] = func() { <-release }
+				first := stopAside(t, s, context.Background(), StopCommand{})
+				synctest.Wait()
+				second := stopAside(t, s, context.Background(), one.second)
+				synctest.Wait()
+				third := stopAside(t, s, context.Background(), one.second)
+				synctest.Wait()
+				close(release)
+				if a, b, c := <-first, <-second, <-third; a.Status != b.Status || a.Status != c.Status || w.count("close-session") != 1 {
+					t.Fatal(a.Status, b.Status, c.Status, w.calls())
+				}
+				synctest.Wait()
+				w.wrote(t, one.rows...)
+			})
+		})
+	}
+}
+
 // Quit's Stop and a recovery's halt are Farol's own.
 func TestQuitAndARecoveryHaveARowOfFarols(t *testing.T) {
-	const farols = "Setup connection.stop pending"
 	w, s := connected(t)
 	stop(t, s, context.Background(), StopCommand{})
 	w.wrote(t, farols, stopDone)
@@ -817,7 +959,7 @@ func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
 	w.fresh, w.reserved, w.claimed = true, true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got.Confirmed, w.calls(), w.orders)
 	}
 }

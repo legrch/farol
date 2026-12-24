@@ -104,6 +104,7 @@ var rules = map[Command]Rule{
 	"computer.update-git-history":           guarded,
 	"computer.update-commands":              drained,
 	"computer.update-file-policy":           drained,
+	"computer.keep-settings":                stopped,
 	"computer.check-folder":                 free,
 	"computer.verify-workspace":             guarded,
 	"computer.list-workspace":               free,
@@ -146,6 +147,7 @@ var applied = map[Command][]string{
 	"computer.update-git-history":  {"history"},
 	"computer.update-commands":     {"commands"},
 	"computer.update-file-policy":  {"policy"},
+	"computer.keep-settings":       {"keep"},
 }
 
 // The commands whose change is made by the owner of the folders. VerifyFolder
@@ -171,9 +173,10 @@ func Applied(change string) bool {
 }
 
 // Reduces reports a command that only takes access away: a folder, the right to
-// write in one, or the commands.
+// write in one, the commands, or the chosen Codex.
 func Reduces(command Command, access, commands string) bool {
-	return Revokes(command, access) || command == "computer.update-commands" && commands == "none"
+	return Revokes(command, access) || command == "computer.update-commands" && commands == "none" ||
+		command == "host.remove-codex"
 }
 
 // Revokes reports a command that takes a folder, or the writing in one, away.

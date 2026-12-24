@@ -15,7 +15,6 @@ import {
   assertActivationDrained,
 } from "../../tooling/promotion-obligations.mjs";
 import { assertPromotionDestination } from "../../tooling/promotion-destination.mjs";
-import { createPromotionFence } from "../../apps/desktop/host/fence.ts";
 
 const roleChildScript = fileURLToPath(
   new URL("./fixtures/promotion-role-child.mjs", import.meta.url),
@@ -201,19 +200,16 @@ describe("promotion flow: lease held from the drain check through placement", ()
   it("S35-03/2 the admission role's own wiring refuses while a live promotion holds the lease, and admits again once it is released", async () => {
     const homeRoot = await home();
     const userData = userDataOf(homeRoot);
-    const fence = createPromotionFence({
-      acquireForAdmission: async () => {
-        const handle = await acquirePromotionLease(
-          userData,
-          "app-gen",
-          "admission",
-        );
-        if (!handle) return null;
-        return { release: () => releasePromotionLease(handle) };
-      },
-    });
-    const admit = () => fence.withPromotionLease(async () => undefined);
-    await expect(admit()).resolves.toMatchObject({ ok: true });
+    const admit = async () => {
+      const handle = await acquirePromotionLease(
+        userData,
+        "app-gen",
+        "admission",
+      );
+      if (handle) await releasePromotionLease(handle);
+      return handle !== null;
+    };
+    await expect(admit()).resolves.toBe(true);
 
     // Impersonates a separate promotion process: pid 1 always exists and is
     // never this test's own pid, so a real, live-checked acquire sees a
@@ -224,12 +220,12 @@ describe("promotion flow: lease held from the drain check through placement", ()
     });
     expect(lease).not.toBeNull();
     try {
-      await expect(admit()).resolves.toEqual({ ok: false });
+      await expect(admit()).resolves.toBe(false);
     } finally {
       await releasePromotionLease(lease);
     }
 
-    await expect(admit()).resolves.toMatchObject({ ok: true });
+    await expect(admit()).resolves.toBe(true);
   });
 
   function spawnRoleChild(userData, role, generation, ...files) {

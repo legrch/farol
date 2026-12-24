@@ -176,6 +176,7 @@ function fixture() {
         hasUnresolvedEffect: () => false,
       },
       desktopGoCore: {
+        backendAvailable: true,
         observeComputerConnectorVerification: readGo,
         expectComputerConnectorStatusCheck: vi.fn(async () => {}),
       },

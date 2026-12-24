@@ -20,6 +20,7 @@ type look struct {
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Restoring      bool
 	Earlier        connector.EarlierClient
 	reported       uint64
 }
@@ -29,12 +30,14 @@ type WatchQuery struct{ After uint64 }
 
 // WatchResult is that state: the connector process with its session, whether
 // somebody holds its slot or the authority, what the window says about an unknown file mark and
-// about an earlier client, and the last recoveries. The settings carry the rest.
+// about an earlier client, whether Farol is giving the saved connection back by
+// itself, and the last recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64
 	capability.ConnectionState
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
+	Restoring      bool
 	Earlier        connector.EarlierClient
 	Reports        []Report
 }
@@ -66,19 +69,24 @@ func (s *Service) Watch(ctx context.Context, query WatchQuery) (*WatchResult, er
 // changed was taken before the asking and ends the wait then.
 func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool) {
 	s.mu.lock()
-	changed := s.changed
+	changed, launching := s.changed, s.launching
 	s.mu.unlock()
-	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken(),
-		Folder: s.deps.Resume.View(context.WithoutCancel(ctx))}
+	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
+	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
+	if launching && !seen.Restoring {
+		s.launched()
+	}
 	s.mu.lock()
 	defer s.mu.unlock()
 	seen.reported, seen.Earlier = s.reported, s.earlier()
+	// A recovery gives the connection back by itself too.
+	seen.Restoring = seen.Restoring || seen.Recovering && s.stopping == 0
 	if s.sequence == 0 || seen != s.shown {
 		s.sequence++
 		s.shown = seen
 	}
 	return &WatchResult{Sequence: s.sequence, ConnectionState: s.shown.ConnectionState, Busy: s.shown.Busy,
-		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Earlier: s.shown.Earlier,
+		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring, Earlier: s.shown.Earlier,
 		Reports: slices.Clone(s.reports)}, changed, s.closed
 }
 

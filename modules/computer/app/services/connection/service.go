@@ -120,6 +120,8 @@ type Service struct {
 	stopping   int
 	starts     map[*begun]struct{}
 	connecting bool
+	// launching says that a start of the launch is still to come.
+	launching bool
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string
@@ -146,8 +148,10 @@ func New(deps Dependencies) *Service {
 
 // Outcome is the answer to one command.
 type Outcome struct {
-	Status   Status
-	Code     string
+	Status Status
+	Code   string
+	// RetryAt is when a start refused for the number made lately is admitted again.
+	RetryAt  time.Time
 	Attempt  *capability.ConnectionAttempt
 	Evidence *capability.ConnectionEvidence
 	// Gone: the client of a start is proven gone, and that is recorded.
@@ -157,7 +161,7 @@ type Outcome struct {
 func refused(code connector.Refusal) Outcome { return Outcome{Status: Refused, Code: string(code)} }
 
 func answered(answer capability.ConnectionAnswer) Outcome {
-	return Outcome{Status: answer.Status, Code: answer.Code, Attempt: answer.Attempt, Evidence: answer.Evidence,
+	return Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
 		Gone: answer.Gone}
 }
 

@@ -305,7 +305,8 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Binding() (connector.Binding, bool)           { return s.d.Binding() }
+func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}

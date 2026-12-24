@@ -114,3 +114,33 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 		t.Fatalf("a lost withdrawal: %v %+v", err, a.Served())
 	}
 }
+
+// Holding asks nothing of the protected store: none is shown served and the
+// root's fence is withdrawn. Without one nothing can be proven.
+func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
+	var cuts int
+	a := &Authority{Cut: func(context.Context) error { cuts++; return nil }}
+	a.serve(peer.Served{Kind: peer.ServedGranted})
+	if err := a.Hold(t.Context()); err != nil || cuts != 1 || a.Served().Kind != peer.ServedNone {
+		t.Fatal(err, cuts, a.Served().Kind)
+	}
+	if err := (&Authority{}).Hold(t.Context()); err == nil {
+		t.Fatal("a hold without a fence reads as proven")
+	}
+	a.Cut = func(context.Context) error { return errors.New("exhausted") }
+	if err := a.Hold(t.Context()); err == nil {
+		t.Fatal("a failed hold reads as proven")
+	}
+}
+
+// What the owner holds travels with its state, and only where it holds anything.
+func TestAStateCarriesWhatIsHeld(t *testing.T) {
+	none := peer.Served{Kind: peer.ServedNone}
+	held := "SETTINGS_SAVED_ACCESS_HELD"
+	if got := state(1, nil, "", held, false, none); got.Held == nil || *got.Held != held {
+		t.Fatal(got.Held)
+	}
+	if got := state(1, nil, "", "", false, none); got.Held != nil {
+		t.Fatal(*got.Held)
+	}
+}

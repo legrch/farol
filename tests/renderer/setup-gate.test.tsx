@@ -54,7 +54,7 @@ it("reports an unavailable bundled helper without asking for a separate installa
 });
 it("says that a refused step saved nothing", async () => {
   const h = await mount({ step: "connection" });
-  const id = "settings:connector.configure:";
+  const id = "settings:connector.save-and-connect:";
   const snapshot = syntheticSnapshot(
     h.c.getSnapshot(),
     "connection",
@@ -91,7 +91,7 @@ it.each([
   "says what had happened before a refused write (%s)",
   async (code, cause) => {
     const h = await mount({ step: "connection" });
-    const id = "settings:connector.configure:";
+    const id = "settings:connector.save-and-connect:";
     const snapshot = syntheticSnapshot(
       h.c.getSnapshot(),
       "connection",
@@ -104,11 +104,52 @@ it.each([
     expect(result.actionError?.cause).toBe(cause);
   },
 );
-// The newest answer is the owner's: an older refusal held before it does not
-// speak for it, whichever of the two the window holds first.
+it("says when a start refused for the number made lately can be tried again", async () => {
+  const h = await mount({ step: "connection" });
+  // Nothing connected: a start that was refused leaves no check to stand on.
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "missing",
+  );
+  const id = "settings:connector.start:synthetic";
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: { id, state: "refused", code: "CONNECTOR_START_LIMIT" },
+      },
+    },
+    "connection",
+  );
+  expect(result.state).toBe("refused");
+  expect(result.cause).toContain("Wait up to ten minutes");
+  // With the time Go named, rounded up to the minute, it says when.
+  const at = Date.UTC(2030, 0, 1, 12, 4, 30);
+  const timed = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: {
+          id,
+          state: "refused",
+          code: "CONNECTOR_START_LIMIT",
+          retryAtMillis: String(at),
+        },
+      },
+    },
+    "connection",
+  );
+  const shown = new Date(at + 30_000).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  expect(timed.cause).toContain(`Connect again at ${shown} or later.`);
+});
+// Whichever of the two the window holds first.
 it.each([
   [
-    "settings:connector.configure:",
+    "settings:connector.save-and-connect:",
     "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
   ],
   [
@@ -117,7 +158,7 @@ it.each([
   ],
 ])("says the newest of two refusals (%s)", async (newest, cause) => {
   const h = await mount({ step: "connection" });
-  const configured = "settings:connector.configure:";
+  const keyed = "settings:connector.save-and-connect:";
   const started = "settings:connector.start:";
   const snapshot = syntheticSnapshot(
     h.c.getSnapshot(),
@@ -128,11 +169,7 @@ it.each([
     {
       ...snapshot,
       intents: {
-        [configured]: {
-          id: configured,
-          state: "refused",
-          code: "SETTINGS_NOT_SAVED",
-        },
+        [keyed]: { id: keyed, state: "refused", code: "SETTINGS_NOT_SAVED" },
         [started]: {
           id: started,
           state: "refused",
@@ -140,7 +177,7 @@ it.each([
         },
       },
       setupCheckOrder: {
-        [configured]: newest === configured ? 1002 : 1001,
+        [keyed]: newest === keyed ? 1002 : 1001,
         [started]: newest === started ? 1002 : 1001,
       },
     },
@@ -150,7 +187,6 @@ it.each([
 });
 it.each([
   ["settings:connector.save-and-connect:", "enter the key again"],
-  ["settings:connector.configure:", "enter the key again"],
   ["settings:connector.start:", "connect again"],
   ["settings:connector.repair:", "connect again"],
 ])("says what ends an unfinished stop to %s", async (id, next) => {
@@ -1267,5 +1303,69 @@ describe("a refused ChatGPT check on the last step", () => {
     expect(cause).toBe(
       "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
     );
+  });
+});
+
+describe("a saved caveat and what came after it", () => {
+  const remove = `settings:computer.remove-workspace:${workspaceId}`;
+  const add = "settings:computer.add-workspace:";
+  const stop = "settings:connector.stop:";
+  const unstopped =
+    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.";
+  const held =
+    "Saved. Farol stopped serving the earlier access but could not record that.";
+  type Row = readonly [
+    id: string,
+    state: "applied" | "refused",
+    code: string | null,
+  ];
+  const saved: Row = [remove, "applied", "CONNECTOR_STOP_UNCONFIRMED"];
+  const refused: Row = [add, "refused", "WORKSPACE_LIMIT_REACHED"];
+  const stopped: Row = [stop, "applied", null];
+  // What the folders step says of these, in the order they were answered.
+  async function said(...rows: readonly Row[]) {
+    const h = await mount({ step: "folders" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "folders",
+      "success-current",
+    );
+    const result = setupStepCheck(
+      {
+        ...snapshot,
+        intents: Object.fromEntries(
+          rows.map(([id, state, code]) => [id, { id, state, code }]),
+        ),
+        setupCheckOrder: Object.fromEntries(
+          rows.map(([id], at) => [id, at + 1]),
+        ),
+      },
+      "folders",
+    );
+    return result.actionError?.cause ?? result.cause;
+  }
+
+  it("says a later refusal, and the caveat over an earlier one", async () => {
+    const alone = await said(refused);
+    expect(alone).not.toBe(unstopped);
+    expect(await said(saved, refused)).toBe(alone);
+    expect(await said(refused, saved)).toBe(unstopped);
+  });
+
+  it("drops an unconfirmed stop that a later Stop answered, not an earlier", async () => {
+    expect(await said(saved, stopped)).not.toBe(unstopped);
+    expect(await said(stopped, saved)).toBe(unstopped);
+  });
+
+  it("says the newest of two caveats", async () => {
+    const before: Row = [
+      `settings:computer.update-access:${workspaceId}`,
+      "applied",
+      "SETTINGS_SAVED_ACCESS_HELD",
+    ];
+    expect(await said(before, saved)).toBe(unstopped);
+    expect(await said(saved, before)).toContain(held);
+    // A Stop answers the unconfirmed stop and no access that is still held.
+    expect(await said(before, saved, stopped)).toContain(held);
   });
 });

@@ -168,7 +168,6 @@ func (a around) Busy() bool                                     { return a.slot.
 func (a around) Claim() (func(), bool)                          { return a.slot.Claim() }
 func (around) EndChecks()                                       {}
 func (around) StopIdle(context.Context) (bool, error)           { return true, nil }
-func (around) HoldResume(context.Context)                       {}
 func (around) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil

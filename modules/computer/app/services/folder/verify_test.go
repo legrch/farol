@@ -24,6 +24,22 @@ func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
 	}
 }
 
+// A check that began before a file effect of unknown outcome says nothing about
+// it: the mark stays until a check that began after it.
+func TestACheckEndsNoMarkThatWasMadeDuringIt(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.during = func() { w.MarkUnknown(context.Background(), folderA) }
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeVerification)
+	if !w.doc.Flag("setup.computer.outcomeUnknown") || w.called("withdraw") != 0 {
+		t.Fatal("the mark went", w.calls)
+	}
+	w.during = nil
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "")
+	if w.doc.Flag("setup.computer.outcomeUnknown") {
+		t.Fatal("the mark stands after a check that began under it")
+	}
+}
+
 func TestTheAdmissionIsAskedAgainBeforeTheWrite(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.during = func() { w.running = true }
@@ -57,6 +73,12 @@ func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
 	delete(w.disk, "/farol-folders/a")
 	w.recorded["withdraw"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Unknown, rules.CodeWriteFailed)
+}
+
+func TestACheckThatIsSavedWithACaveatCarriesIt(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.recorded["verify"] = capability.Recorded{Status: Done, Code: "SETTINGS_SAVED_ACCESS_HELD"}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "SETTINGS_SAVED_ACCESS_HELD")
 }
 
 func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {

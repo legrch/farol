@@ -71,11 +71,11 @@ func (q quiet) Claim() (func(), bool)       { return q.slot.Claim() }
 func (q quiet) EndChecks()                  { q.slot.EndChecks() }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
-func (quiet) HoldResume(context.Context)                       {}
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (quiet) Missed(context.Context) {}
 func (quiet) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }

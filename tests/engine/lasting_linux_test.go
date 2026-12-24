@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,13 +17,10 @@ import (
 )
 
 // An engine that lives for weeks may not keep, for each thing it was asked, a
-// descriptor, a process, a command's private directory or a file of state that
-// holds no history. The log, the mutation records and the markers of past
-// sessions are history and are not counted here; soak_linux_test.go measures all
-// of it over a long run. One thing is left out on purpose: the private directory
-// of each connector session, /tmp/farol-mcp-*, stays after its Stop, since the
-// endpoint closes its socket and removes nothing by its path
-// (transport/desktop/system.go).
+// descriptor, a process, a private directory of a command or of a connector
+// session, or a file of state that holds no history. The log, the mutation
+// records and the markers of past sessions are history and are not counted here;
+// soak_linux_test.go measures all of it over a long run.
 func TestAnEngineKeepsNothingOpenForWhatItWasAsked(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("NOT RUN: the fence refuses root")
@@ -135,6 +133,21 @@ func TestAnEngineKeepsNothingOpenForWhatItWasAsked(t *testing.T) {
 	})
 	if now := files(); now != kept {
 		t.Fatalf("%v files of state after the first turn, %v after five more", kept, now)
+	}
+	// A confirmed Stop takes its connector session's private directory with it;
+	// only the session that is still open has one.
+	contracts := slices.Compact(fx.contracts(t))
+	if len(contracts) < 2 {
+		t.Fatal("no connector session was stopped:", contracts)
+	}
+	for n, contract := range contracts {
+		private := filepath.Dir(contract)
+		if !strings.HasPrefix(private, "/tmp/farol-mcp-") {
+			t.Fatal("a connector session's private directory:", private)
+		}
+		if _, err := os.Lstat(private); errors.Is(err, fs.ErrNotExist) != (n < len(contracts)-1) {
+			t.Fatalf("the private directory of session %d of %d: %v", n+1, len(contracts), err)
+		}
 	}
 	// Every command's private directory is gone with it: these are this run's.
 	named, err := os.ReadFile(filepath.Join(fx.workspace, "scratches"))

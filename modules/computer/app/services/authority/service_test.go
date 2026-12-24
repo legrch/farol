@@ -66,11 +66,11 @@ type world struct {
 
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
-	holds                                              int
 	claimed, open                                      bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
+	missed     int
 	stopped    journal.StopRequest
 }
 
@@ -87,6 +87,8 @@ func (w *world) reached(point string) error {
 }
 
 func (w *world) Current(context.Context) *document.Object { return w.saved }
+
+func (w *world) Missed(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
@@ -179,9 +181,6 @@ func (w *world) Binding() (connector.Binding, bool) {
 
 // Halt is the one owner of the connector's stops, whose order its own package
 // keeps: the stop is recorded under its turn, then it runs as one step.
-// HoldResume is counted apart from the calls: the recording has none of it.
-func (w *world) HoldResume(context.Context) { w.holds++ }
-
 // StopIdle stands for the owner of the stops, which begins and confirms one.
 func (w *world) StopIdle(context.Context) (bool, error) {
 	if w.failures["idle"] {

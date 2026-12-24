@@ -65,6 +65,7 @@
 {"name":"computer.update-git-history","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"computer.update-commands","changes":true,"drained":true,"refusals":["","","CONNECTOR_STOP_REQUIRED","","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"computer.update-file-policy","changes":true,"drained":true,"refusals":["","","CONNECTOR_STOP_REQUIRED","","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
+{"name":"computer.keep-settings","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED"]},
 {"name":"computer.check-folder","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"computer.verify-workspace","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"computer.list-workspace","changes":false,"drained":false,"refusals":["","","","","","","",""]},

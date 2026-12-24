@@ -118,8 +118,9 @@ just before may still be written. A guarded edit and the updater
 exclude each other through the kernel lock of `promotion.lease` in the state
 directory.
 
-`computer.settings.policy` remains a read, for what may be resumed after a
-launch or an abandoned update (`configuration/policy.ts`).
+`computer.settings.policy` remains a read of these rules over facts the caller
+sends. The desktop asks nothing of it: only the contract tests do, to replay the
+recorded rows over the wire.
 
 The approval derivation and consent digest are not on this wire: they change no
 record.
@@ -221,7 +222,14 @@ nothing and is a failed check for the owner.
   the window has seen its result delivery recorded, its receipt fences nothing:
   what is left is the mark, which holds everything but the folder check and Stop.
   A receipt without a recorded delivery, or of another unknown outcome, fences as
-  before.
+  before. The owner of the edits (`app/services/delivery`) admits the next edit
+  after that, under an ID of its own, into the folder which has passed the last
+  check. It lets Quit be a clean one where that is the folder of the unknown edit:
+  the check of another folder clears the mark, but says nothing about this one.
+  A check that began before the mark ends no fence and no mark: it is refused as
+  failed, and the owner checks again.
+  The engine that sent the edit itself keeps its record in the ledger unsettled
+  all the same, and its Quit is not confirmed.
 
 ## The owner of the document
 
@@ -251,6 +259,9 @@ Go differs on purpose, in a Task route set aside and in the sentence for an
 unsupported version, `settings-document-differs.json` beside it lists each such
 row with a digest of what Go does there; such a row must still be the recorded
 one once those two differences are undone.
+The rows after a failed withdrawal no longer hold: the desktop then showed no
+settings, where Go shows them and saves what only takes access away. The replay
+checks that and goes on at the next recorded start.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that
@@ -273,15 +284,30 @@ the approval stays withdrawn over later refused writes, over the writes Farol
 makes itself and over `publish`, which the desktop also asks on its own. It ends
 with a change the owner makes (`computer.authority.change`), also one that
 changes nothing served, since the file is then what they last confirmed, or when
-the core starts anew. A check of a folder (`computer.verify-workspace`) and the
+the app starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
-The hold is in the core's memory alone. Nothing stored says that a change was
-refused, so a core started after it reads the file, which still grants what the
-owner asked to take away, and serves it. Nothing tells the owner then, and a core
-may be started anew without their doing anything. They are told when the change
-is refused and only then: a command of the authority that was refused for its
+The hold is in the core's memory alone, and the state says it (`withheld`).
+Nothing is stored about it: after a relaunch of the app the core serves the saved
+settings, also what the owner asked to take away, and says nothing of it.
+
+A core that takes the place of a lost one in the same run of the app is told
+more. `publish` names the owner's changes that the lost one gave no answer to,
+or withheld (`unanswered`, at most 32). Each is applied to the saved document and
+compared, and nothing is written. One that takes nothing away from it was saved,
+or gave access: nothing is held for it and nothing is said. One that still takes
+something away is held as if this core had refused it, and so is one that cannot
+be decided. Where the desktop cannot name them all it says `withheld` alone, and
+the whole approval is held. What a living core answered as unknown is not named
+to the next one, unless that core withheld it: its own state speaks. A change of
+Farol's own, such as the record of an edit or a page visit, is held by no next
+core.
+
+The owner ends a hold by making the change again or by using the settings as they
+are (`computer.keep-settings`, the change `keep`): a write of the unchanged
+document, which publishes it. They are told when the change
+is refused: a command of the authority that was refused for its
 write reads "This change was not saved. Make it again." on whatever page or setup
 step the owner is, or, where it had stopped the connection, says that it did and
 that the change is to be made again.
@@ -302,8 +328,35 @@ closed.
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
 that a pending original Stop refused, which its refusal names, is no such
-failure. A
-Task source that a host check saw move stays out of what is published.
+failure.
+
+Whatever ended a change that takes something away, the state says `withheld` from
+then on where the change is not known as saved and published and the approval is
+no longer served: also over a withdrawal that failed, where the change was mixed
+and so not saved, and over a lost writer, where nothing is left to compare the
+change with. A command that is refused in its drain over a lost writer, before it
+reaches the settings, counts as well. Only a change of the owner does over a lost
+writer: a record that Farol makes itself takes nothing away there. To forget the
+chosen Codex takes something away, although no comparison of approvals shows it.
+
+Where the withdrawal itself fails, the engine stops serving by itself: it
+withdraws the root's fence in memory, with nothing read or written
+(`DocumentAuthority.Hold`). A write that only takes away is then saved all the
+same: the computer keeps its name, the chosen Codex stays or is forgotten, and
+either the document shows what was taken (`domain/settings.Narrows`) or the one
+before it `Covers` it and not the other way, a forgotten Codex included. It is
+saved unpublished, and held back until the owner writes. It answers done with
+`SETTINGS_SAVED_ACCESS_HELD`: the earlier access is no longer served, but Farol
+could not record that. Where not even the engine can say so, it answers unknown
+`SETTINGS_SAVED_ACCESS_UNPROVEN`. From that write on the settings state carries
+the same code (`held`) until the core ends, and the window says it on Home and
+on every setup step, whatever a later press answers. A write that gives access,
+or takes nothing away, is refused and writes nothing. The writer is not fenced
+by a failed withdrawal: it saves every later write that only takes away or moves
+nothing that a publication holds, asks the authority for nothing more in this
+core's life and refuses each other write that would have asked it. A failed
+publication still fences it, since it may serve. A Task source that a host check
+saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
 

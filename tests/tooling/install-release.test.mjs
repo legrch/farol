@@ -452,6 +452,31 @@ test("isolated recycled PID cannot reuse an older startup proof", () => {
   });
 });
 
+test("isolated slow start is waited for and said to go on", () => {
+  isolatedInstall("slow-start", (result, root) => {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.split("Farol is still starting.").length, 2);
+    assert.match(result.stdout, /Installed and running: Farol 1\.2\.3/);
+    assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
+  });
+});
+
+for (const [scenario, message] of [
+  ["late-exit", /exited before startup confirmation/],
+  ["replaced-primary", /startup unconfirmed/],
+  ["unidentified-primary", /startup unconfirmed/],
+]) {
+  test(`isolated ${scenario} ends the longer wait`, () => {
+    isolatedInstall(scenario, (result, root) => {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, message);
+      assert.doesNotMatch(result.stdout, /Installed and running/);
+      assert.match(result.stderr, /Recovery files retained at: /);
+      assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
+    });
+  });
+}
+
 test("isolated modal startup failure retains recovery evidence", () => {
   isolatedInstall("modal-no-proof", (result, root, log) => {
     assert.notEqual(result.status, 0);
@@ -560,6 +585,15 @@ test("isolated occupied slot is refused before download or replacement", () => {
   });
 });
 
+// The second of the wait for the startup proof at which these begin.
+const waitedFrom = {
+  "slow-start": 58,
+  "late-exit": 58,
+  "replaced-primary": 44,
+  "unidentified-primary": 44,
+  "modal-no-proof": 599,
+};
+
 function isolatedInstall(scenario, callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
   try {
@@ -642,17 +676,29 @@ else if (cmd === 'swap') {
   if (fs.existsSync(installed)) fs.renameSync(installed, path.join(evidence, 'previous.app'));
   fs.renameSync(staged, installed);
 }
-else if (cmd === 'sleep') { if (process.env.SCENARIO === 'early-exit' && fs.existsSync(path.join(root, 'launched'))) fs.rmSync(path.join(root, 'running'), {force:true}); }
+else if (cmd === 'sleep') {
+  if (fs.existsSync(path.join(root, 'launched'))) {
+    if (['early-exit', 'late-exit'].includes(process.env.SCENARIO)) fs.rmSync(path.join(root, 'running'), {force:true});
+    if (process.env.SCENARIO === 'replaced-primary') fs.writeFileSync(path.join(root, 'replaced'), 'yes');
+    if (process.env.SCENARIO === 'slow-start') {
+      fs.appendFileSync(path.join(root, 'slept'), '.');
+      if (fs.statSync(path.join(root, 'slept')).size === 3) fs.renameSync(path.join(root, 'late-proof'), fs.readFileSync(path.join(root, 'late-target'), 'utf8'));
+    }
+  }
+}
 else if (cmd === 'open') {
   log('open ' + args.join(' '));
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
   fs.writeFileSync(path.join(root, 'launched'), 'yes');
   fs.writeFileSync(path.join(root, 'running'), 'yes');
-  if (!['early-exit', 'modal-no-proof'].includes(process.env.SCENARIO)) {
+  if (!['early-exit', 'late-exit', 'replaced-primary', 'unidentified-primary', 'modal-no-proof'].includes(process.env.SCENARIO)) {
     const request = args.find(x => x.startsWith('--farol-install-proof='));
     if (!request) process.exit(2);
     const [suffix, nonce] = request.slice('--farol-install-proof='.length).split(':');
-    fs.writeFileSync(path.join(root, 'release.' + suffix, 'startup-proof.json'), JSON.stringify({
+    const target = path.join(root, 'release.' + suffix, 'startup-proof.json');
+    const late = process.env.SCENARIO === 'slow-start';
+    if (late) fs.writeFileSync(path.join(root, 'late-target'), target);
+    fs.writeFileSync(late ? path.join(root, 'late-proof') : target, JSON.stringify({
       schema: 'farol.install-startup-proof/1', nonce,
       buildId: 'a'.repeat(64), version: process.env.SCENARIO === 'wrong-proof' ? '1.2.4' : '1.2.3', pid: 42,
     }), {mode: 0o600});
@@ -761,7 +807,7 @@ try:`,
             return profile + '/' + 'a' * 32 + '/launch-Farol.app/Contents/Resources/app/farol-backend'
         return installed + '/Contents/Resources/app/farol-backend'
     if pid == 42:
-        if os.environ['SCENARIO'] == 'wrong-main-title':
+        if os.environ['SCENARIO'] in ('wrong-main-title', 'unidentified-primary'):
             return '/tmp/unrelated'
         if os.environ['SCENARIO'] in ('private-only', 'private-and-public', 'helper', 'stubborn') and not os.path.exists(os.path.join(os.environ['FIXTURE_ROOT'], 'launched')):
             return profile + '/' + 'a' * 32 + '/launch-Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
@@ -787,6 +833,8 @@ try:`,
       "found = False\ntry:",
       `def process_instance(pid):
     start = 3000000000 if os.environ['SCENARIO'] == 'reused-primary' else 1000000000
+    if os.path.exists(os.path.join(os.environ['FIXTURE_ROOT'], 'replaced')):
+        start += 1
     return f'{pid}:{start}:0'
 found = False
 try:`,
@@ -795,12 +843,9 @@ try:`,
       "birth = getattr(before, 'st_birthtime', None)",
       "birth = 2000000000  # isolated fixture clock",
     );
-    if (scenario === "modal-no-proof") {
-      // Exercise the deadline boundary without 44 expensive fixture process polls.
-      const proofWaitStart = `count=0
-while [ ! -e "$proof" ]; do
-  check_stopped main && fail 'Farol exited before startup confirmation; inspect retained recovery files'
-  [ "$count" -lt 45 ] || fail 'Farol startup unconfirmed; inspect retained recovery files'`;
+    if (scenario in waitedFrom) {
+      // Reach the boundary without a fixture process poll for each second.
+      const proofWaitStart = "count=0\nstarting=\n";
       assert.equal(
         copy.split(proofWaitStart).length,
         2,
@@ -808,7 +853,7 @@ while [ ! -e "$proof" ]; do
       );
       copy = copy.replace(
         proofWaitStart,
-        proofWaitStart.replace("count=0", "count=44"),
+        `count=${waitedFrom[scenario]}\nstarting=\n`,
       );
     }
     const copyPath = path.join(root, "isolated-installer.sh");

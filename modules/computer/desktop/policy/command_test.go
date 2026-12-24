@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
 // seen keeps the command a change reached the owner as.
@@ -51,6 +52,7 @@ func TestCommandRefusesBeforeTheOwner(t *testing.T) {
 		{"observeChatGpt", `{"observation":{"state":"signed_out","profile":"p"},"preserve":false}`},
 		{"codexHostFailure", `{"failure":"failed"}`},
 		{"clearCodexHost", `{"also":1}`},
+		{"keep", `{"also":1}`},
 		{"codexRoute", `{}`},
 	} {
 		if run, err := Command(Asked{Kind: row.kind, Input: []byte(row.input)}); err == nil || run != nil {
@@ -79,6 +81,14 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			func(c *service.ChangeCommand) bool { return c.Edit != nil && c.Finishing && c.Proof(nil) }},
 		{"journey", `{"currentStep":"verify","dismissed":false,"complete":false}`,
 			func(c *service.ChangeCommand) bool { return !c.Finishing && !c.Proof(nil) }},
+		{"keep", `{}`, func(c *service.ChangeCommand) bool {
+			held, err := document.Default("00000000-0000-4000-8000-000000000001")
+			if err != nil {
+				return false
+			}
+			next, err := c.Rule(held)
+			return c.SkipUnchanged && next == held && err == nil
+		}},
 		{"clearCodexHost", `{}`, func(c *service.ChangeCommand) bool { return c.Host }},
 	} {
 		run, err := Command(Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)})

@@ -677,6 +677,180 @@ describe("Setup Folders page", () => {
     },
   );
 
+  // Saved, with something after it that was not confirmed: the folder page says
+  // it, whatever its step shows.
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (["confirmed", "unconfirmed"] as const).flatMap((step) =>
+        (
+          [
+            [
+              "CONNECTOR_STOP_UNCONFIRMED",
+              "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+            ],
+            [
+              "SETTINGS_SAVED_ACCESS_HELD",
+              "Saved. Farol stopped serving the earlier access but could not record that.",
+            ],
+          ] as const
+        ).map(([code, said]) => [change_, step, code, said] as const),
+      ),
+    ),
+  )(
+    "says what a saved %s on a %s folder step left open (%s)",
+    async (change_, step, code, said) => {
+      const value = reducible();
+      if (step === "unconfirmed")
+        value.computer.workspaces[0]!.accessCheck = null;
+      const h = await folders(value);
+      h.reply(async () => ({
+        ok: true,
+        caveat: code,
+        snapshot: h.configuration(),
+      }));
+      if (change_ === "read only") await change(controls(h).readOnly, "read");
+      else await h.click("Remove scratch");
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
+  // Go says it with its state until its core ends or the next change, so no later answer takes the
+  // sentence away: not a check that fails and withdraws what it had.
+  it.each([
+    [
+      "SETTINGS_SAVED_ACCESS_HELD",
+      "Saved. Farol stopped serving the earlier access but could not record that.",
+    ],
+    [
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+      "Saved, but Farol cannot confirm that the earlier access has ended.",
+    ],
+    [
+      "SETTINGS_CHANGE_NOT_SAVED",
+      "your last change of access may not have been saved. Look at the folders and their access. Make the change again, or use these settings as they are.",
+    ],
+  ] as const)("keeps saying %s until the next core", async (held, said) => {
+    const home = await mount({
+      shell: true,
+      value: reducible(),
+      accessHeld: held,
+    });
+    await act(async () => home.c.navigate({ area: "home" }));
+    expect(home.host.textContent!.split(said)).toHaveLength(2);
+    await home.dispose();
+    const value = reducible();
+    value.computer.workspaces[1]!.accessCheck = null;
+    const h = await mount({ step: "folders", value, accessHeld: held });
+    const once = () => expect(h.host.textContent!.split(said)).toHaveLength(2);
+    once();
+    h.reply(async () => ({
+      ok: false,
+      error: "WORKSPACE_VERIFICATION_FAILED",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.f.api.configure).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "computer.verify-workspace" }),
+      ),
+    );
+    once();
+  });
+
+  const USE = "Use these settings";
+  const maySave = "your last change of access may not have been saved. ";
+  const unheld = () => ({
+    ok: true,
+    snapshot: { status: "ready", settings: reducible() },
+  });
+
+  it.each([
+    ["folder", "The folder scratch is still allowed."],
+    ["writing", "Writing in the folder scratch is still allowed."],
+  ] as const)(
+    "names the %s that stays allowed, and uses the settings on Home",
+    async (allowed, said) => {
+      const h = await mount({
+        shell: true,
+        value: reducible(),
+        accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+        accessStays: { allowed, folder: "scratch" },
+      });
+      await act(async () => h.c.navigate({ area: "home" }));
+      expect(h.host.textContent).toContain(maySave + said);
+      h.reply(async () => ({
+        ok: false,
+        error: "AUTHORITY_CHANGE_IN_PROGRESS",
+        snapshot: h.configuration(),
+      }));
+      await h.click(USE);
+      await vi.waitFor(() =>
+        expect(h.host.textContent).toContain(
+          "Not changed: another change in Farol is not finished.",
+        ),
+      );
+      h.reply(async () => unheld());
+      await h.click(USE);
+      await vi.waitFor(() => expect(h.button(USE)).toBeUndefined());
+      expect(h.f.api.configure).toHaveBeenLastCalledWith({
+        kind: "computer.keep-settings",
+      });
+      expect(h.host.textContent).not.toContain(maySave);
+    },
+  );
+
+  // The step that refuses Connect says what Home says, and has the same way out.
+  it("refuses Connect with the words of the card, until the settings are used", async () => {
+    const h = await mount({
+      step: "connection",
+      value: reducible(),
+      accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+      accessStays: { allowed: "folder", folder: "scratch" },
+    });
+    h.reply(async () => ({
+      ok: false,
+      error: "SETTINGS_CHANGE_NOT_SAVED",
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure(
+        { kind: "connector.start" },
+        "settings:connector.start:",
+      );
+    });
+    const said = `${maySave}The folder scratch is still allowed.`;
+    await vi.waitFor(() =>
+      expect(h.host.textContent!.split(said)).toHaveLength(2),
+    );
+    expect(h.host.textContent).not.toContain("This change was not saved.");
+    h.reply(async () => unheld());
+    await h.click(USE);
+    await vi.waitFor(() => expect(h.host.textContent).not.toContain(maySave));
+    expect(h.button(USE)).toBeUndefined();
+  });
+
+  it("does not call a refusal the last action once a later change was applied", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => ({
+      ok: false,
+      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Remove scratch");
+    const headline = () =>
+      h.host.querySelector(".setup-gate-status strong")?.textContent;
+    await vi.waitFor(() => expect(headline()).toBe("An action was refused"));
+    h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+    await change(controls(h).grant, "write");
+    const applied = reducible();
+    applied.computer.workspaces[0]!.access = "write";
+    await h.publish(applied);
+    expect(h.sent().at(-1)).toMatchObject({ kind: "computer.update-access" });
+    expect(headline()).toBe("An action was refused");
+  });
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({
@@ -838,6 +1012,71 @@ describe("Setup Folders page after a release whose first read failed", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Setup Folders page after a folder is removed from a connected Mac", () => {
+  // What ChatGPT is told when its connection stops for a change of access rests
+  // on this: nobody presses Connect.
+  it("checks the folders that stay and connects again by itself", async () => {
+    const h = await folders(twoFolders());
+    let saved = h.configuration();
+    const change = (edit: (settings: typeof saved.settings) => void) => {
+      const settings = structuredClone(saved.settings);
+      settings.revision += 1;
+      edit(settings);
+      saved = { status: "ready" as const, settings };
+      return { ok: true as const, snapshot: saved };
+    };
+    const runtime = saved.settings.connectors.secureMcp.runtime!;
+    h.reply(async (command) => {
+      if (command.kind === "computer.remove-workspace")
+        return change((s) => {
+          s.computer.generation += 1;
+          s.computer.workspaces = s.computer.workspaces.filter(
+            (w) => w.workspaceId !== command.workspaceId,
+          );
+          s.connectors.secureMcp.runtime = null;
+          s.connectors.secureMcp.challenge = null;
+        });
+      if (
+        command.kind === "computer.verify-workspace" ||
+        command.kind === "computer.check-folder"
+      )
+        return change((s) => {
+          const folder = s.computer.workspaces.find(
+            (w) => w.workspaceId === command.workspaceId,
+          )!;
+          folder.accessCheck = {
+            ...folder.accessCheck!,
+            checkId: command.checkId!,
+            computerGeneration: s.computer.generation,
+          };
+          s.setup.computer.verified = {
+            ...s.setup.computer.verified!,
+            workspaceId: command.workspaceId,
+            configRevision: s.computer.generation,
+          };
+        });
+      if (command.kind === "connector.start")
+        return change((s) => {
+          s.connectors.secureMcp.runtime = {
+            ...runtime,
+            computerGeneration: s.computer.generation,
+            runtimeGeneration: "e".repeat(64),
+          };
+        });
+      return { ok: true, snapshot: saved };
+    });
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.sent().map((command) => command.kind)).toEqual([
+        "computer.remove-workspace",
+        "computer.verify-workspace",
+        "connector.start",
+      ]),
+    );
+    expect(h.host.textContent).not.toContain("still stopped");
   });
 });
 

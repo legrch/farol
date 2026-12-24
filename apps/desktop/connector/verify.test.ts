@@ -213,11 +213,12 @@ function build(options: Options = {}) {
     {
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
-      chatGptAttachmentTask: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     facts,
   );
@@ -740,8 +741,14 @@ describe("the claim and the single message", () => {
     },
   );
 
-  it("does not claim, and so does not send, when the binding moves before dispatch", async () => {
+  it("sends nothing when Go refuses the claim of a binding that moved before dispatch", async () => {
     const f = fresh();
+    f.claim.mockImplementation(async () =>
+      f.answered(
+        { code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" },
+        "refused",
+      ),
+    );
     f.live.route!.runReadonlyTask.mockImplementation(
       async (_prompt, _files, hooks) => {
         f.connector.generation++;
@@ -754,7 +761,8 @@ describe("the claim and the single message", () => {
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
-    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.claim).toHaveBeenCalledTimes(1);
+    expect(f.owner.configuration!.clear).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -1108,6 +1116,12 @@ describe("owners are read at the moment of use, after every await", () => {
   it("reads the settings service afresh in the document check and in dispatch", async () => {
     const f = fresh();
     const later = f.makeConfiguration();
+    later.claim.mockImplementation(async () =>
+      f.answered(
+        { code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" },
+        "refused",
+      ),
+    );
     later.snapshot.mockImplementation(() => ({
       status: "ready" as const,
       settings: {
@@ -1123,11 +1137,11 @@ describe("owners are read at the moment of use, after every await", () => {
         return { ready: true };
       },
     );
-    await f.verifySecureMcpApp();
-    // Dispatch read the replacement too: its binding is stale, so no claim.
     expect(await f.verifySecureMcpApp()).toMatchObject({
-      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
+    // Dispatch asked the replacement too, which refuses the stale binding.
+    expect(later.claim).toHaveBeenCalledTimes(1);
     expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
     expect(later.snapshot).toHaveBeenCalled();

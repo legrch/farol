@@ -63,6 +63,7 @@ func (a *around) Quiet() (func(), bool)         { panic("a check takes no quiet"
 func (a *around) Current(ctx context.Context) *document.Object {
 	return folder.Records{Settings: a.owner}.Current(ctx)
 }
+func (a *around) Missed(context.Context) {}
 func (a *around) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }

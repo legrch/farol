@@ -63,11 +63,12 @@ function folderCommands(
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
-      chatGptAttachmentTask: idle,
       workspaceEdit: idle,
       codexAgent: idle,
       hostCheck: idle,
       connectorStart: idle,
+      engineRestart: () => false,
+      engineDown: () => false,
     }),
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",

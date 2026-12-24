@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -93,5 +94,102 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, asked, err)
 		}
 		stop()
+	}
+}
+
+func derivedResponse() *sourcect.Response {
+	effort := "effort"
+	return &sourcect.Response{Status: "available", Source: &sourcect.CodexSource{
+		ProjectID: "project-id", WorkspaceID: "workspace-id",
+		Project:    sourcect.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project-git"},
+		Writer:     sourcect.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/writer-git"},
+		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config",
+		ExecutablePath: "/executable", ExecutableSHA256: "executable-sha", Protocol: "protocol",
+		BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
+		Followup:   &sourcect.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
+		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
+		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
+		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
+		Access: "access", ProjectBoundCreateStatus: true,
+	}, Read: &sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}}
+}
+
+func TestTaskCurrentSourceDerivationMapsEveryWireField(t *testing.T) {
+	response := derivedResponse()
+	var asked sourcect.Request
+	resolver := resolverFunc(func(_ context.Context, in sourcect.Request) (*sourcect.Response, error) {
+		asked = in
+		return response, nil
+	})
+	facts := &wire.TaskCurrentSourceFacts{Snapshot: "snapshot", NowMillis: "-9007199254740991"}
+	source, read, err := Derive(context.Background(), resolver, facts)
+	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
+		t.Fatal("owner was not asked with the transported facts", asked, err)
+	}
+	effort := "effort"
+	want := &wire.TaskCodexSource{
+		ProjectId: "project-id", WorkspaceId: "workspace-id",
+		Project:    wire.TaskSourceRoot{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project-git"},
+		Writer:     wire.TaskSourceRoot{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/writer-git"},
+		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config",
+		ExecutablePath: "/executable", ExecutableSha256: "executable-sha", Protocol: "protocol",
+		BaseSchemaSha256: "base", HandoffSchemaSha256: "handoff",
+		Followup:   &wire.TaskSourceFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSha256: "followup-base", SchemaSha256: "followup-schema"},
+		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
+		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
+		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceId: "verified", VerifiedComputerGeneration: "9",
+		Access: "access", ProjectBoundCreateStatus: true,
+	}
+	if !reflect.DeepEqual(source, want) || read == nil || *read != (wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}) {
+		t.Fatalf("source = %+v read = %+v", source, read)
+	}
+	*response.Source.Effort, response.Source.Followup.Kind, response.Read.ThreadID = "changed", "changed", "changed"
+	if *source.Effort != "effort" || source.Followup.Kind != "kind" || read.ThreadId != "thread" {
+		t.Fatal("wire value aliases the owner's response")
+	}
+	response.Source.Effort, response.Source.Followup, response.Read = nil, nil, nil
+	source, read, err = Derive(context.Background(), resolver, facts)
+	if err != nil || source.Effort != nil || source.Followup != nil || read != nil {
+		t.Fatal("absent optional values were invented", source, read, err)
+	}
+}
+
+func TestTaskCurrentSourceDerivationRefusesAnIncoherentOwnerAnswer(t *testing.T) {
+	answer := func(r *sourcect.Response) resolverFunc {
+		return func(context.Context, sourcect.Request) (*sourcect.Response, error) { return r, nil }
+	}
+	available := derivedResponse()
+	cases := map[string]resolverFunc{
+		"nil response":   answer(nil),
+		"absent source":  answer(&sourcect.Response{Status: "absent", Source: available.Source}),
+		"absent read":    answer(&sourcect.Response{Status: "absent", Read: available.Read}),
+		"available bare": answer(&sourcect.Response{Status: "available"}),
+		"unknown status": answer(&sourcect.Response{Status: "other", Source: available.Source}),
+		"owner error": func(context.Context, sourcect.Request) (*sourcect.Response, error) {
+			return derivedResponse(), errors.New("owner")
+		},
+	}
+	facts := &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "0"}
+	for name, resolver := range cases {
+		t.Run(name, func(t *testing.T) {
+			source, read, err := Derive(context.Background(), resolver, facts)
+			if !errors.Is(err, task.ErrUnavailable) || source != nil || read != nil {
+				t.Fatal("incoherent answer derived metadata", source, read, err)
+			}
+		})
+	}
+	empty := answer(&sourcect.Response{Status: "absent"})
+	if source, read, err := Derive(context.Background(), empty, facts); err != nil || source != nil || read != nil {
+		t.Fatal("absence was not empty", source, read, err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, ctx := range map[string]context.Context{"nil": nil, "canceled": canceled} {
+		if _, _, err := Derive(ctx, empty, facts); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal(name, "context admitted", err)
+		}
+	}
+	if source, read, err := Derive(canceled, nil, nil); err != nil || source != nil || read != nil {
+		t.Fatal("omitted facts asked for an owner", err)
 	}
 }

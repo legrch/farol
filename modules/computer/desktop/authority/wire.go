@@ -242,9 +242,6 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	answer := read.answer
 	answer.Status, answer.Code = names[result.Status], optional(result.Code)
 	answer.Stopped, answer.Recorded = result.ConnectorStopped, result.SettingsStopped
-	if result.Unconfirmed {
-		answer.Unconfirmed = &result.Unconfirmed
-	}
 	answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
 	return c.changed(ctx, answer)
 }

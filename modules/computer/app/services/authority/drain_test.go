@@ -138,6 +138,10 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 		if got := change(t, s, w, folders); got.Status != Refused || got.Code != codeUnavailable || slices.Contains(w.asked, "admit") || w.claimed {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
+		// Only settings that show nothing may hide what was to be taken away.
+		if (w.missed == 1) != (w.saved == nil) {
+			t.Error(name, "told to the owner of the settings", w.missed)
+		}
 	}
 	for name, given := range map[string]func(*world){
 		"busy":       func(w *world) { w.on["unconfirmed"] = func() { w.busy = true } },

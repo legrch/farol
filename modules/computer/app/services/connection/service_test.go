@@ -24,6 +24,8 @@ type world struct {
 	state  capability.ConnectionState
 	busy   bool
 	taken  bool
+	// restoring: Farol is giving the saved connection back by itself.
+	restoring bool
 	// earlier says that an earlier client still holds its lock; again is the
 	// answer to the Stop Farol asks by itself.
 	earlier  bool
@@ -33,10 +35,12 @@ type world struct {
 	saves *document.Object
 
 	start, stop capability.ConnectionAnswer
-	key         capability.KeyAnswer
-	stopped     capability.RecordStatus
-	unsaved     string
-	receipts    error
+	// left says of stop that only the client of an earlier run is not confirmed.
+	left     bool
+	key      capability.KeyAnswer
+	stopped  capability.RecordStatus
+	unsaved  string
+	receipts error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
 	// waited is the Begun of a start of Farol's own that met that client, until
@@ -50,6 +54,8 @@ type world struct {
 	resumeHeld bool
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
+	// haltTaken says that a Stop has taken the two.
+	haltTaken bool
 	// withheld counts the Stops that let no check begin.
 	withheld int
 	run      string
@@ -144,31 +150,33 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 	return s.world.start
 }
 
-func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capability.ConnectionStopped {
 	if asked.Since != nil {
 		s.note(fmt.Sprintf("stop again owner=%v since=%d", asked.Owner, *asked.Since))
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.world.again
+		return capability.ConnectionStopped{ConnectionAnswer: s.world.again}
 	}
 	switch asked {
 	case capability.ConnectionStop{Owner: true}:
 		s.note("stop owner")
+	case capability.ConnectionStop{Owner: true, Renewed: true}:
+		s.note("stop renewed")
 	case capability.ConnectionStop{Update: true}:
 		s.note("stop update")
 	default:
 		s.note("stop")
 	}
 	s.mu.Lock()
-	halting := s.halting
-	s.halting = nil
+	waits := s.halting != nil && !s.haltTaken
+	s.haltTaken = true
 	s.mu.Unlock()
 	// Only the first of two Stops waits.
-	if halting != nil {
-		close(halting)
+	if waits {
+		close(s.halting)
 		<-s.halted
 	}
-	return s.stop
+	return capability.ConnectionStopped{ConnectionAnswer: s.stop, Left: s.left}
 }
 
 func (s starts) Observe(ctx context.Context) []capability.ConnectionReport {
@@ -184,7 +192,13 @@ func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
-func (s starts) HoldResume(context.Context) { s.note("hold") }
+func (s starts) Inherit(restarts connector.Restarts, successor bool) {
+	if successor || restarts != (connector.Restarts{}) {
+		s.note("inherit")
+	}
+}
+
+func (s starts) Launched() { s.note("launched") }
 
 func (s starts) Waited() uint64 {
 	s.mu.Lock()
@@ -221,8 +235,10 @@ func (r resumes) Stopped() {
 }
 func (r resumes) Suspend() { r.note("suspend") }
 func (r resumes) Wake()    { r.note("wake") }
-func (r resumes) View(context.Context) connector.FolderCheck {
-	return ""
+func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return "", r.restoring
 }
 func (r resumes) Close(context.Context) error { r.note("resume close"); return nil }
 

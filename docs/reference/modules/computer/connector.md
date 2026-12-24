@@ -130,25 +130,29 @@ TurnCorrelation rather than admitting a new participant. The same generation
 means the exact connector generation and Settings consent receipt, and a
 participant seal derived from current approval that equals the retained one;
 RuntimeId, launch digest and challenge may change. Any other Open revokes the
-retained participant once before admitting a new one, and an unacknowledged
-revocation refuses every later Open. `owner_stop`, an original Stop, a failed
+retained participant before admitting a new one. An Open whose revocation is not
+acknowledged is refused, and the participant is not resumed again. A later Open
+reads the journal first: where it no longer reads the participant it goes on,
+and where it still does, which proves that nothing was written, it asks one
+revocation more. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
-minutes, a rate limit and not a count cap. Each Open and each Close claims
+minutes, a rate limit and not a count cap
+([how a start answers it](#the-go-owner-of-a-start)): it keeps a storm of starts
+from filling what every Open leaves behind for the backend lifetime. Each Open and each Close claims
 one ingress operation ID. The claim set keeps every ID for the whole backend
 lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
 read-intent withdrawal and authority Deactivate need no reserved slots (a
 durable operation-ID record is deferred; a restart empties the set as before).
-The connector mutation, process, Settings and scratch ledgers also keep every
-operation for the lifetime. Their admission refusals include a reused
-operation ID, a frozen ledger, a recovery reservation, a pending scratch
-admission, a draining process owner, the scratch stage checks (missing
-staging baseline, expired lifetime, closed stage, prior retirement error), and a ceiling of 4,096 entries (reported as the existing UNKNOWN outcome). That
-ceiling stays until mutation-history retention (doc 39) bounds the on-disk
-inventory: each entry can be a durable mutation file, and a lifetime that
-wrote more would leave the next fresh-session startup unable to confirm
-process safety. A command whose operation ID the journal already holds, from an
+The connector mutation, process, Settings and scratch ledgers refuse a reused
+operation ID for the whole lifetime. Their other admission refusals are a frozen
+ledger, a recovery reservation, a pending scratch admission, a draining process
+owner, the scratch stage checks (missing staging baseline, expired lifetime,
+closed stage, prior retirement error) and a full ledger (reported as the existing
+UNKNOWN outcome). A ledger keeps at most 4,096 records in memory, and a lifetime
+runs any number of operations: [settled records leave it](#records-that-left-memory).
+A command whose operation ID the journal already holds, from an
 earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
 attempt owns no child: it leaves nothing for retirement or recovery to settle,
 and a later read still finds the stored result of the original. A file edit that
@@ -173,6 +177,35 @@ answers while the journal's writer is fenced by an unrelated uncertain write; th
 fence stays, and a cold read of a result stays behind it. An unpublished command
 keeps its output, and nothing caps what the store holds on disk.
 
+### Records that left memory
+
+When a ledger holds 4,096 records and another operation arrives, the oldest
+record the journal can answer for leaves memory: a settled mutation, a settled
+command whose result is published and whose output went to the store, a command
+refused before it started, or a repeat that owned nothing. What stays is the
+operation ID, a mark that it left and, for a mutation refused before its engine,
+that refusal. The ID is still claimed and the ledger still knows it, so it is refused
+as before and nothing runs twice. Retirement and recovery owe such a record
+nothing. A writable command without confirmed descendant cleanup still withholds
+the optional self-test.
+
+A later observation or output read asks the journal, as for an operation of an
+earlier session: it answers the durable record, and it stays behind a fenced
+writer. What only memory held is gone with the record: a command's audit details
+are no longer offered, and a Cancel of it answers as for a command the session
+does not own.
+
+Never leaving: Settings edits, self-test records, running work and unknown
+outcomes. A ledger full of those refuses the next operation.
+
+Memory still grows linearly with the operations of a backend lifetime: about 250
+bytes for each one that left, its claimed ID included. The store on disk is not
+bounded by this; only the journal's retention can do that, and a fresh start
+reads the whole store within its handshake time, 15 s from the desktop. On a
+hosted Linux runner with the files cached that reading took about 0.15 ms for
+each operation without output and 0.9 ms for a command which left 32 KiB of it:
+some 100,000 of the first or 16,000 of the second use the whole time up.
+
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
@@ -194,9 +227,21 @@ catalogue/bootstrap/read/search and guarded create/edit/conflict/readback eviden
 This does not qualify installed routing, shell or provider tasks.
 
 The Darwin transport uses a new private 0700 directory, same-user peer credentials
-and one random per-launch token. It does not chmod, unlink or reclaim a socket
-pathname after creation. Known Close settles exact handles and retains the small
-inert endpoint path; filesystem retirement is a separate unqualified boundary.
+and one random per-launch token. It does not chmod or reclaim a socket pathname
+after creation. Known Close settles exact handles and keeps the endpoint's two
+files: a tunnel client that still lives holds the launch file's path.
+
+The directory is removed where nothing reads it again: the tunnel's owner has
+proven its client gone. In a fresh session with no tunnel running, a halt which
+is not the ordinary Stop asks the owner nothing and looks at the client's lock:
+the look waits for nothing and signals nothing, nothing goes over an unresolved
+tunnel, and the halt's own end does not hang on it. The listener removes only the socket and the launch file
+it made itself, told by device and inode, inside the directory it made and holds
+by descriptor, and the directory only when that leaves it empty; another's file,
+a replacement or a directory put in its place stays. A directory also stays after
+a halt without that proof, an end of the backend without one, and a close that
+fails until the owner's Stop settles it; the operating system clears it with its
+temporary files.
 
 Go publishes the launch envelope once with descriptor-relative exclusive creation
 in the captured private directory. It checks inode, ownership, mode, link count,
@@ -293,7 +338,8 @@ It settles more than the client. A configuration of unknown outcome is a profile
 that may be partly written, which the next start writes anew; an open of unknown
 outcome is a session of the core that asked it. A process that holds either, or a
 launch that came to no answer, keeps refusing until it ends, and its Stop settles
-nothing. A client that runs and never got ready is ended by the Stop. An unknown
+nothing, but for an open: the owner's Stop lets go of that session where it can
+prove that nothing of it is live ([an open that failed](#an-open-that-failed)). A client that runs and never got ready is ended by the Stop. An unknown
 runtime that could not be recorded is held in memory and is none of this.
 
 The writer refuses every other write over an unknown outcome as before: `Settle`
@@ -451,8 +497,8 @@ the key port over `app/services/custody`, which the tunnel's configuration alrea
 asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
-and close of the backend goes through it, and only the session's own refusal
-before publication is classified. The composer gives it the publication of a
+and close of the backend goes through it, and what the session says
+[published nothing](#an-open-that-failed) is refused. The composer gives it the publication of a
 Computer generation and the launch folder. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
@@ -491,13 +537,34 @@ slot](#the-task-slot-in-checks-and-verifications).
   start a connector. A later one still records the lost one stopped, then answers
   `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
   again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
-  Home and Setup tell the owner why nothing is started.
+  Home and Setup tell the owner why nothing is started. The limit is one for all
+  engines of an app run: `observe` tells the times of the starts that count
+  (`restarts`), the desktop hands them to the engine that takes the place of a lost
+  one, and the start by which that engine gives the connection back counts too.
+  Where none is left it is refused with the same code, and the runtime saved as
+  running is saved as stopped.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+One refusal writes. An automatic start, a resume or a recovery, which is refused
+with `CONNECTOR_STOP_UNCONFIRMED` over a released stop may first have saved the
+stop of the runtime that an earlier run left saved as ready: it does not run, and
+the window then offers Connect. Nothing is sent, and the answer stays `refused`.
+
+A start asks the session before it stops or writes anything whether the
+[limit of Opens](#bounded-external-computer-connector-owner) is reached. It waits
+a second at most for the answer, and not past a Stop: without one it goes on, and
+the Open decides. Where the limit is reached it answers refused with
+`CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
+recorded unknown, and the next start after the window moved is a start like any
+other. The answer names the time from which one is admitted (`retryAtMillis`),
+and the window says it. An automatic resume refused this way is owed and asked
+again. A recovery is refused too, but only after it has stopped and recorded what
+it lost.
 
 A start whose client is proven gone, with `unreachable` recorded, also says
 `clientGone`: the doctor failed, the configuration was refused before the client
@@ -507,6 +574,31 @@ owner is told why and may connect again. The session such a start opened is
 ended by the next start, before it opens its own. A client that ran `init` and failed, one
 that published its health and never became ready, and an end that is not proven
 say nothing of it.
+
+### An open that failed
+
+Every failure of an Open before the first possible participant publication is
+`Unpublished` (`app/services/session`): the settings are not current, the
+approval was not refreshed, the limit is reached, a slot is already there, the
+participant owner was not made. `StartSession` answers each as never sent, with
+the failure's own code or `connector_open_refused_before_publication`, and holds
+nothing back: the next open is asked like any other.
+
+Any other failure may have published: the publication itself or a step after it,
+an answer without its launch contract, a close that was not acknowledged.
+`StartSession` then asks no further open or close of this backend, since neither
+is asked twice. The owner's Stop is the way out. It asks the session to settle
+the slot, and a slot whose close was never asked is closed, once. After a close
+that did not come to its end, the endpoint's handlers and the lease renewal are
+only awaited: a slot where either still lives is kept. The endpoint of a failed
+start has no listener and nothing to await. Once that is done, a participant the
+authority journal still reads is revoked, for a close that ran out of time never
+wrote that, and the journal is read back; the three have 3 s of their own, which
+the wait cannot use up. The slot is let go where the journal reads back no live
+participant, its guard being closed already. A live participant, a journal that
+cannot be read or a pending original stop keeps the slot, and the Stop stays
+`CONNECTOR_STOP_UNCONFIRMED`; the next one reads again, and revokes where it
+reads the participant live. No recovery starts from a settled slot.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
@@ -553,15 +645,22 @@ the revision of that Stop. A step that fails ends the confirmation, not the halt
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
 - `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
-  nothing withdrawn or sent, while an original stop restricts. The owner's is
-  answered `AUTHORITY_STOP_UNFINISHED` where no holder has the reservation: only
-  a restart of Farol gets past it. Quit's and an update's, a Stop beside a change
-  under way and one over a journal that cannot be read and holds no such stop are
-  answered `CONNECTOR_STOP_UNCONFIRMED`. Otherwise it withdraws the start under way, waits for its end
+  nothing withdrawn or sent, while the journal reads that an original stop
+  restricts. The owner's is answered `AUTHORITY_STOP_UNFINISHED` where no holder
+  has the reservation: only a restart of Farol gets past it. Quit's and an
+  update's and a Stop beside a change under way are answered
+  `CONNECTOR_STOP_UNCONFIRMED`. A journal that cannot be read holds no Stop
+  back, also where it last knew of such a stop: nobody can finish what is pending
+  in it, and stopping only takes away. The halt runs, the tunnel is stopped and
+  the session closed; what the dead store does not record leaves the Stop
+  unconfirmed. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
-  about a client that was left and closes only its own session. A `Stop` whose
+  about a client that was left and closes only its own session. Where only the end
+  of such a client is not confirmed, the answer is unknown and the process is not
+  bound by it: a plain start takes the client's lock itself, and the owner's Stop
+  still takes back the runtime an earlier run saved. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
   unknown. It records nothing of the runtime and clears no receipt: the command
   that asks it does. Where only a left client's
@@ -574,7 +673,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   close. An admitted one always takes the whole halt.
 - `StopIdle` is the lifecycle's Stop of a change of the authority that finds no
   tunnel running, begun and confirmed under the same turn.
-- A halt that was not confirmed is remembered by the process until one is: a
+- Any other halt that was not confirmed is remembered by the process until one is: a
   Stop that could not be marked leaves nothing for the lifecycle to tell.
 - A halt which waits for another gives up once its start is withdrawn.
 
@@ -601,7 +700,8 @@ is never sent again.
 Where Go differs from the desktop, on purpose:
 
 - A second Stop joins the first. The desktop runs both, and only the close is
-  joined.
+  joined. The owner's Stop that joins one of Farol's makes its row the owner's,
+  and has a row beside it where that one is open already.
 - After Quit's deadline the tunnel is still stopped and the session closed. The
   desktop leaves both to the retirement of the core.
 - A repair, a withdrawn challenge and an original stop write no
@@ -830,8 +930,14 @@ update that was called off.
 - The desktop can say that a core is the successor of one that was lost in the
   same run of the app and whose end it saw. That launch resumes although the run
   did not end cleanly; consent, the running record and every other rule still
-  apply. A new core cannot see a Stop that the lost one never recorded, so the
-  desktop does not say it while such a Stop has no answer
+  apply. A new core cannot see a Stop that the lost one never recorded. While
+  such a Stop, or a change that stops the connector, has no answer, the desktop
+  asks the new core for an owner's Stop of its own (kind `renewed`, a row of
+  Farol's in the operations log) before it tells the launch,
+  and after an unclean end always (`apps/desktop/connector/stops.ts`). Nothing
+  has to run for it: done, it leaves no runtime saved that a launch or a later
+  look could resume. Where it is not done, the launch is told as one after an
+  unclean end, without a settled folder check
   ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.
@@ -857,6 +963,10 @@ update that was called off.
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once. It is refused, and the drain kept, while Go still takes the
   desktop as closed: the desktop then tells its facts again and asks once more.
+- `View` also says whether Farol is restoring the saved connection: a run is
+  about to start it, a refused start is owed, or the check of a file mark keeps
+  one back that Farol gives back after it. An owner's Stop ends it at once.
+  [What the window says](#connected-means-observed-running) rests on it.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
@@ -894,21 +1004,39 @@ Where Go differs, on purpose:
   is answered once.
 - Looks after several commands coalesce into one.
 
-### What was taken back and not written
+### Connected means observed running
 
-The saved settings may still give what the owner took back: the write of a
-change which [takes access away](authority.md#taking-access-away) was tried and
-did not land, his Disconnect was not confirmed, or its record was not written.
-The core then holds back every start of Farol's own, the launch's resume, a
-resume after sleep or a called-off update and a recovery. Each is refused with
-`CONNECTOR_STOP_UNCONFIRMED` and first takes back the runtime saved as running,
-so the window offers Connect. The owner's own Start connects, and once it is
-done the hold ends. A change refused before a write was tried, as over a stale
-revision or an invalid request, holds nothing.
+A runtime saved as `ready` is what Farol wants to restore, no more: it stays
+saved across a force quit, a skipped or held resume and a restart. The window,
+the sidebar, the setup pages and the menu bar say "Connected" only of a runtime
+that this core observes running. The observation carries `running`, `starting`
+and `restoring`, and the desktop reads them as one of four. `running` is true from
+the moment the client is this core's process, before it has reported, so it says a
+connection only once `starting` is over. `restoring` is true
+from before the resume starts anything until it ends, and while a lost connector
+is recovered; a Stop of the owner ends it.
 
-A restart of the core loses the hold: nothing of it is stored. The next launch
-resumes from the saved settings, which still give what the owner took back,
-unless they were written since.
+| The desktop reads | When                                                      | The window                                                                                                |
+| ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `running`         | the client runs and no start is under way                 | "Connected", as the transport observation allows                                                          |
+| `resuming`        | otherwise, Go says `restoring`                            | "Connecting again…" with Disconnect, and nothing is asked of the owner, whatever is saved                 |
+| `restoring`       | the launch has not yet asked for the resume, or Go starts | the same over a saved runtime, which is about to be given back; over none, the start's own command speaks |
+| `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
+
+One function reads these with the transport observation
+(`apps/desktop/renderer/tone.ts`). Home, the rail light, Connect, the setup
+overview, the menu bar icon and the tray say what it says, so a connection in
+doubt is never calm in one of them and in attention in another. The main process
+and the window hand it what each knows and it alone says what counts: a limited
+session holds and checks nothing, and a check does not bring a stopped saved
+connection back.
+
+The saved runtime cannot tell this by itself: the start that the resume or a
+recovery makes clears it first, and it is saved again only once the connector
+runs. A core that ends tells the window to read again.
+
+After a crash of the whole app the launch does not resume, so it writes nothing:
+the saved runtime reads `stopped`. Nothing new is stored for any of this.
 
 ## Launch root owners
 
@@ -987,6 +1115,14 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
+Of the methods that all connections share, the core serves on this socket only
+those that a module publishes for it. `Published` of the module's desktop package
+names them, `boot` joins the lists, and a shared method on none of them opens no
+socket. Each connection also serves three methods of its own, which the lists do
+not check: `computer.member.join`, `computer.member.leave` and
+`computer.member.observe`. The names of the socket's folder
+and files, its greeting and its refusals belong to the connector package.
+
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
 of one connection run beside each other, eight at a time. A ninth waits its turn,
 and nothing sent after it but the member's waiting read starts before. Each still
@@ -1003,7 +1139,7 @@ the member's log calls. The host pipe serves the five reads one at a time.
 The member's waiting read waits for none of these. The core reads the connection
 beside its calls, up to 32 that wait for their turn, which is as many as the
 process leaves unanswered, and starts that read as soon as it arrives
-(`Method.Ahead` in `transport/desktop/server.go`). What waits keeps its order.
+(`Method.Ahead` in `transport/desktop/envelope.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,
@@ -1167,6 +1303,36 @@ and the owed Stop.
 replaced. They are frozen: the Go package replays them and nothing records them
 again.
 
+### Causes Farol cannot tell
+
+Of a failed server poll the client's health report gives a category and at most
+an HTTP status, no error text. 401, 403 and 404 ask the owner for the tunnel and
+the key; 429, 5xx, a timeout and a network error are retried. Any other 4xx reads
+as unavailable, of an unknown cause, never as connected.
+
+Open points, none guessed at meanwhile:
+
+- **Name resolution** is one `network_error` among the others. Telling it apart
+  takes a lookup of Farol's own, which is network behaviour it does not have
+  today. Recommended if the owner wants it: after a `network_error` only, one
+  lookup of the server's name by the system resolver, with no request to the
+  server.
+- **A clock that is far off** is not told. Go gets no answer from a remote server
+  while it connects, so it has no `Date` header to compare with, and a clock so
+  far off that certificates fail ends the handshake before any answer. Recommended:
+  leave it open.
+- **A proxy** does not reach the client. It gets a closed environment (`PATH`,
+  `HOME`, `TMPDIR`, its state directory, terminal and locale words), so no
+  `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY` of the owner's, and Farol passes no
+  proxy argument. The client of the pinned version would honour those variables,
+  `TUNNEL_CLIENT_HTTP_PROXY` and the per-target `CONTROL_PLANE_`, `MCP_` and
+  `HARPOON_HTTP_PROXY`, and the flags `--http-proxy`,
+  `--control-plane.http-proxy`, `--mcp.http-proxy` and `--harpoon.http-proxy`
+  (a URL or `env:NAME`); nothing was found that reads the macOS system proxy.
+  Behind a mandatory proxy the connection therefore fails as a network error.
+  Recommended: an owner setting of one proxy URL, refused when it carries a user
+  or a password, given to the client as `--control-plane.http-proxy`.
+
 ### The desktop calls
 
 `modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
@@ -1192,8 +1358,9 @@ was lost. A Stop whose answer was lost is not sent again: what became of it is
 read. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
-Whether a launch resumes, and which folders it checks first, is the
-`computer.settings.policy` command `resume`; after the check of an unknown file
-mark's folder it names only the other folders still checked by another build.
-Before Farol stops a running connector for that check, the command `resumable`
-says whether the saved connection could be given back.
+Whether a launch resumes, and which folders it checks first, is `Plan` of
+`domain/connector`; after the check of an unknown file mark's folder it names only
+the other folders still checked by another build. Before Farol stops a running
+connector for that check, `Resumable` says whether the saved connection could be
+given back. Go asks both itself; the `computer.settings.policy` commands `resume`
+and `resumable` put the same two questions for the tests.

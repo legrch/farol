@@ -30,7 +30,12 @@ export const BrowserRouteStatusSchema = z.strictObject({
  * address stays in the main process. */
 export const PageNoticeSchema = z.strictObject({
   id: z.number().int().positive(),
-  kind: z.enum(["link-refused", "address-refused", "sign-in-failed"]),
+  kind: z.enum([
+    "link-refused",
+    "address-refused",
+    "sign-in-failed",
+    "conversation-set-aside",
+  ]),
   origin: z.string().max(270).optional(),
 });
 export type PageNotice = z.infer<typeof PageNoticeSchema>;

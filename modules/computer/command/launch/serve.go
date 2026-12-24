@@ -7,8 +7,10 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/progress"
 )
 
 // Name is the exact first argument that selects the command.
@@ -41,10 +43,21 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 // read pair and invalid Shell metadata. Descriptor 3 is read only after every
 // flag check and only when asked for. A server failure exits 1 with its error;
 // a finished server exits 0. Stdout belongs to the server.
-func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		return serve(dependencies, shellDescriptor, args, in, out, diagnostics)
+func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
 	}}
+}
+
+// telling serves under a context whose long reads are reported on the
+// diagnostics, so that the desktop waits for a start that still reads its
+// history. A desktop that does not know the line leaves it unread.
+func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], diagnostics io.Writer) Dependencies[F, P, R, S] {
+	next := dependencies.Serve
+	dependencies.Serve = func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error {
+		return next(progress.To(ctx, diagnostics), profileID, launch, in, out)
+	}
+	return dependencies
 }
 
 // serve takes the descriptor the Shell payload is read from; the flag that asks
@@ -114,7 +127,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	// The desktop may be gone with both ends of its pipe. A reply or the
 	// diagnostic line then fails as a write and does not end the process before
 	// serve has saved and closed what it owns.
-	defer cli.BrokenPipeIsAnError()()
+	defer pipe.BrokenPipeIsAnError()()
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1

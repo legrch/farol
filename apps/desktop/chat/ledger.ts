@@ -38,13 +38,6 @@ export type OperationLedger = Readonly<
      */
     operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
     /**
-     * A call of another owner of Go that writes this ledger, counted and waited
-     * for as one of its own. Refused unsent once nothing more is taken.
-     */
-    owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
-    /** An owed call that keeps a known result: a refusal of it is lost. */
-    kept<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
-    /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
      */
@@ -56,9 +49,13 @@ export type OperationLedger = Readonly<
      * so that nothing of the old one is counted or recovered over later, the new
      * one recovers both journals. Only two done answers end what was unproven
      * before them, not what a call leaves while they are asked; what Quit
-     * claimed stays claimed.
+     * claimed stays claimed. `current` throws once the engine it was made for
+     * was given up on: nothing is asked or ended then.
      */
-    reopen(fresh: boolean): Promise<
+    reopen(
+      fresh: boolean,
+      current: () => void,
+    ): Promise<
       Readonly<{
         task: LedgerAnswer<readonly OperationRecord[]>;
         deep: LedgerAnswer<readonly OperationRecord[]>;
@@ -213,14 +210,15 @@ export function createOperationLedger(
     },
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
-    owed: (send) => count(send, true),
-    kept,
     recover,
-    reopen: async (fresh) => {
+    reopen: async (fresh, current) => {
       await idle();
+      current();
       const before = { unknowns, refusals };
       const task = await recover(false, fresh);
+      current();
       const deep = await recover(true, fresh);
+      current();
       if (task.status === "done" && deep.status === "done") {
         unknownsEnded = before.unknowns;
         refusalsEnded = before.refusals;

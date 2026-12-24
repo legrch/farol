@@ -35,6 +35,20 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	}
 }
 
+// A client over nothing served would end as one of unknown outcome: no start,
+// the owner's included, reaches it before the change is made again.
+func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a start": {}, "a repair": {Repair: true}, "a resume": {Resume: true}} {
+		w, s := newWorld(t, "stopped")
+		w.withheld = true
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedWithheld) || len(w.opened) != 0 ||
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+	}
+}
+
 // A released Stop binds the owner's own start in nothing, and every other one
 // entirely: nothing but his click connects over what it left.
 func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
@@ -590,30 +604,34 @@ func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 	}
 }
 
-// What the owner took back and the settings do not say keeps every start but his
-// own off, until a start of his is done.
-func TestOnlyTheOwnersStartConnectsOverAHeldResume(t *testing.T) {
-	const state = "connectors.secureMcp.runtime.state"
-	w, s := newWorld(t, "stopped")
-	if outcome := run(t, s, StartCommand{}); outcome.Status != Done {
-		t.Fatal("nothing was connected:", outcome.Status, outcome.Code)
+// An exhausted limit is a certain refusal: nothing is stopped, sent or written,
+// and the next start is a start like any other.
+func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a start": {}, "a resume": {Resume: true}} {
+		w, s := newWorld(t, "stopped")
+		w.answers["limit"] = "reached"
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+		delete(w.answers, "limit")
+		if outcome = run(t, s, command); outcome.Status != Done {
+			t.Fatal(name, "the start after the window:", outcome.Status, outcome.Code)
+		}
 	}
-	w.running, w.opened = false, nil
-	if _, err := s.HoldResume(context.Background(), HoldResumeCommand{}); err != nil {
-		t.Fatal(err)
+	w, s, _ := lost(t)
+	w.answers["limit"] = "reached"
+	outcome := run(t, s, StartCommand{Repair: true})
+	if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
+		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
 	}
-	outcome := run(t, s, StartCommand{Resume: true, Repair: true})
-	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
-		len(w.opened) != 0 || w.document.Text(state) != "" {
-		t.Fatal(outcome.Status, outcome.Code, w.document.Text(state))
-	}
-	if outcome = run(t, s, StartCommand{}); outcome.Status != Done || s.resumeHeld() {
-		t.Fatal("the owner's own start:", outcome.Status, outcome.Code, s.resumeHeld())
-	}
+	// A recovery stops what it lost first: that is recorded, and the start after
+	// it is refused all the same.
 	w, s, original := lost(t)
-	_, _ = s.HoldResume(context.Background(), HoldResumeCommand{})
+	w.answers["limit"] = "reached"
 	recovered := recovery(t, s, RecoverCommand{Original: original})
-	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
+	if recovered.Status != Refused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }

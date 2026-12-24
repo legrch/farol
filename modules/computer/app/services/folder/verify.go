@@ -48,6 +48,8 @@ type verification struct {
 	bound    *authority.RootIdentity
 	evidence settings.Observation
 	drift    rules.Drift
+	// unmarked: no unknown file effect was marked as the check began.
+	unmarked bool
 	// wrote: the folder was bound, so nothing that follows is a refusal.
 	wrote bool
 }
@@ -78,7 +80,9 @@ func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	// The saved evidence moved on: the refusal itself stands.
 	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
 		return v.refuse(code)
-	case recorded.Status != Done:
+	// A save with a code says what of it could not be recorded, which the owner
+	// is told over the folder's own refusal.
+	case recorded.Status != Done || recorded.Code != "":
 		return v.answer(passed(recorded))
 	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
 		return v.refuse(code)
@@ -118,7 +122,7 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if !shown || w == nil {
 		return v.refuse(rules.CodeNotFound), nil
 	}
-	v.bound = w.RootIdentity
+	v.bound, v.unmarked = w.RootIdentity, !state.Step.OutcomeUnknown
 	// Binding a folder is the owner's act: an unattended check only confirms.
 	if command.Confirms != nil && v.bound == nil {
 		return v.refuse(rules.CodeUnverified), nil
@@ -194,14 +198,15 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if code := v.admission(); code != "" {
 		return v.refuse(code), nil
 	}
-	recorded, valid := s.record(ctx, command, *w, generation, *measured, seen)
+	recorded, valid := v.record(ctx, *w, generation, *measured, seen)
 	switch {
 	case !valid:
 		return v.refuse(rules.CodeInput), nil
 	case recorded.Status != Done:
 		return v.answer(passed(recorded)), nil
 	}
-	out := v.answer(done())
+	// A record that is done with a code says what of it could not be confirmed.
+	out := v.answer(passed(recorded))
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
 }
@@ -211,8 +216,9 @@ func sameLayout(saved, seen *authority.GitMetadata) bool {
 }
 
 // record writes one verification, false for values the document cannot carry.
-func (s *Service) record(ctx context.Context, command VerifyCommand, w snapshot.Workspace, generation uint64,
+func (v *verification) record(ctx context.Context, w snapshot.Workspace, generation uint64,
 	measured authority.RootIdentity, seen capability.FolderInspection) (capability.Recorded, bool) {
+	s, command := v.s, v.command
 	runtime := command.Runtime
 	if runtime == "" {
 		runtime = "runtime-offline"
@@ -236,7 +242,7 @@ func (s *Service) record(ctx context.Context, command VerifyCommand, w snapshot.
 			WorkspaceID: w.WorkspaceID, Profile: "computer.local." + string(w.Access) + "/1", RuntimeGeneration: runtime,
 			BuildID: s.deps.BuildID, Protocol: protocol, CheckID: command.CheckID, CheckedAt: at, VerifiedAt: at,
 			RootIdentity: measured, WritableByOthers: seen.WritableByOthers,
-			GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root,
+			GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root, Unmarked: v.unmarked,
 		},
 	}), true
 }

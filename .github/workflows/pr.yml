@@ -69,7 +69,7 @@ jobs:
   # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
   # is `task ci:cloud`. The two `ci:portable:*` tasks and `checks` above run all
   # of the first (tooling/portable-test-plan.mjs divides the test files), and
-  # the three `test:core:*` parts together are `task test:core`
+  # the five `test:core:*` parts together are `task test:core`
   # (tooling/core-test-plan.mjs). The Darwin core gate, `task test:core:native`, tests only
   # the Go packages that differ by platform; Linux tests every package. It stays
   # in `native` because it reuses the Go build cache that the native selection
@@ -187,6 +187,50 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+  portable_core_engine:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable core gate
+        run: task test:core:engine
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  portable_core_lasting:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable core gate
+        run: task test:core:lasting
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
   portable_core_rest:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -218,6 +262,8 @@ jobs:
         changes,
         portable_core_computer,
         portable_core_modules,
+        portable_core_engine,
+        portable_core_lasting,
         portable_core_rest,
       ]
     if: always() && needs.changes.outputs.docs_only != 'true'
@@ -229,11 +275,15 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           COMPUTER: ${{ needs.portable_core_computer.result }}
           MODULES: ${{ needs.portable_core_modules.result }}
+          ENGINE: ${{ needs.portable_core_engine.result }}
+          LASTING: ${{ needs.portable_core_lasting.result }}
           REST: ${{ needs.portable_core_rest.result }}
         run: |
           test "$CHANGES" = success
           test "$COMPUTER" = success
           test "$MODULES" = success
+          test "$ENGINE" = success
+          test "$LASTING" = success
           test "$REST" = success
 
   native:

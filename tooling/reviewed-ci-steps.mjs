@@ -144,10 +144,14 @@ export const REVIEWED_JOBS = {
   }),
   portable_core_computer: corePart("computer"),
   portable_core_modules: corePart("modules"),
+  portable_core_engine: corePart("engine"),
+  portable_core_lasting: corePart("lasting"),
   portable_core_rest: corePart("rest"),
   portable_core: aggregate("Require every part of the core gate", {
     COMPUTER: "portable_core_computer",
     MODULES: "portable_core_modules",
+    ENGINE: "portable_core_engine",
+    LASTING: "portable_core_lasting",
     REST: "portable_core_rest",
   }),
   native: {
@@ -225,6 +229,10 @@ export const SETUP_CI = {
       description: "Install the pinned Linux x64 Electron runtime",
       default: "false",
     },
+    "gate-tools": {
+      description: "Build task and gitleaks, which the gate jobs run",
+      default: "true",
+    },
   },
   using: "composite",
   steps: [
@@ -289,7 +297,8 @@ export const SETUP_CI = {
     {
       name: "Install gate tools and resolve Go inputs",
       shell: "bash",
-      run: 'go install github.com/go-task/task/v3/cmd/task@v3.44.1\ngo install github.com/zricethezav/gitleaks/v8@v8.28.0\necho "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\ngo mod download\n(cd resources/native/go && go mod download)\n',
+      env: { GATE_TOOLS: "${{ inputs.gate-tools }}" },
+      run: 'if [ "$GATE_TOOLS" != false ]; then\n  go install github.com/go-task/task/v3/cmd/task@v3.44.1\n  go install github.com/zricethezav/gitleaks/v8@v8.28.0\n  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\nfi\ngo mod download\n(cd resources/native/go && go mod download)\n',
     },
     {
       name: "Save the npm downloads for main",

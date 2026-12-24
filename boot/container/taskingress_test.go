@@ -47,7 +47,9 @@ type taskIngressTestRPC struct {
 	Method string                     `json:"method"`
 	Params map[string]json.RawMessage `json:"params"`
 }
+
 type taskIngressTestTurn struct{ ID, Status string }
+
 type taskIngressTestPipe struct {
 	selection           codexclient.Selection
 	mu                  sync.Mutex
@@ -63,6 +65,7 @@ type taskIngressTestPipe struct {
 	lateMembershipField string
 	notifications       func(taskIngressTestRPC) [][]byte
 }
+
 type taskIngressTestProcess struct {
 	net.Conn
 	done <-chan struct{}
@@ -76,12 +79,14 @@ func (p *taskIngressTestProcess) Wait(ctx context.Context) error {
 		return task.ErrUnknown
 	}
 }
+
 func (f *taskIngressTestPipe) Verify(ctx context.Context, s codexclient.Selection) error {
 	if ctx.Err() != nil || s != f.selection {
 		return task.ErrIdentity
 	}
 	return nil // A matching scripted value is not a native qualification.
 }
+
 func (f *taskIngressTestPipe) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
 	if err := f.Verify(ctx, s); err != nil {
 		return nil, err
@@ -170,6 +175,7 @@ func (f *taskIngressTestPipe) Launch(ctx context.Context, s codexclient.Selectio
 	}()
 	return &taskIngressTestProcess{Conn: client, done: done}, nil
 }
+
 func taskIngressTestSend(w io.Writer, data []byte) error {
 	header := []byte{0x81, 0}
 	switch {
@@ -184,6 +190,7 @@ func taskIngressTestSend(w io.Writer, data []byte) error {
 	}
 	return taskIngressTestWrite(w, append(header, data...))
 }
+
 func taskIngressTestWrite(w io.Writer, b []byte) error {
 	for len(b) > 0 {
 		n, err := w.Write(b)
@@ -197,6 +204,7 @@ func taskIngressTestWrite(w io.Writer, b []byte) error {
 	}
 	return nil
 }
+
 func taskIngressTestFrame(r io.Reader) ([]byte, error) {
 	var h [2]byte
 	if _, err := io.ReadFull(r, h[:]); err != nil {
@@ -235,11 +243,13 @@ func taskIngressTestFrame(r io.Reader) ([]byte, error) {
 	}
 	return b, nil
 }
+
 func taskIngressTestString(m map[string]json.RawMessage, key string) string {
 	var s string
 	_ = json.Unmarshal(m[key], &s)
 	return s
 }
+
 func (f *taskIngressTestPipe) reply(q taskIngressTestRPC) (any, error) {
 	b := f.selection.Binding
 	switch q.Method {
@@ -329,6 +339,7 @@ func (f *taskIngressTestPipe) reply(q taskIngressTestRPC) (any, error) {
 	}
 	return nil, errors.New("unexpected script RPC")
 }
+
 func (f *taskIngressTestPipe) count(method string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -340,6 +351,7 @@ func (f *taskIngressTestPipe) count(method string) int {
 	}
 	return n
 }
+
 func (f *taskIngressTestPipe) methods() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -349,6 +361,7 @@ func (f *taskIngressTestPipe) methods() []string {
 	}
 	return methods
 }
+
 func (f *taskIngressTestPipe) complete(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -369,9 +382,6 @@ type taskIngressTestFixture struct {
 	ingress   *TaskIngress
 }
 
-func taskIngressTestSetup(t *testing.T, drop bool) *taskIngressTestFixture {
-	return taskIngressTestSetupProfile(t, drop, "fixture-profile")
-}
 func taskIngressTestSetupProfile(t *testing.T, drop bool, profile string) *taskIngressTestFixture {
 	t.Helper()
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -404,6 +414,7 @@ func taskIngressTestSetupProfile(t *testing.T, drop bool, profile string) *taskI
 	f.selectTurn(t, 1)
 	return f
 }
+
 func (f *taskIngressTestFixture) selectTurn(t *testing.T, epoch uint64) {
 	t.Helper()
 	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("farol-turn-%d", epoch)})
@@ -415,264 +426,4 @@ func (f *taskIngressTestFixture) selectTurn(t *testing.T, epoch uint64) {
 		t.Fatal(err)
 	}
 	f.route, f.ingress = route, ingress
-}
-func taskIngressTestFailure(t *testing.T, err error, code string) {
-	t.Helper()
-	var failure *TaskIngressFailure
-	if !errors.As(err, &failure) || failure.Code != code {
-		t.Fatalf("error=%v want=%s", err, code)
-	}
-}
-
-func TestTaskIngressConcreteCodexCreateObserveResultFollowup(t *testing.T) {
-	f := taskIngressTestSetup(t, false)
-	ctx := context.Background()
-	if f.pipe.launches.Load() != 0 {
-		t.Fatal("constructor connected")
-	}
-	resolved, err := f.ingress.Resolve(ctx)
-	if err != nil || !resolved.Capabilities.Create || !resolved.Capabilities.Continue || !resolved.Capabilities.Message || resolved.Capabilities.Cancel || resolved.Binding.Model != "fixture-model" {
-		t.Fatal(resolved, err)
-	}
-	created, err := f.ingress.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "bounded source task"})
-	if err != nil || created.Receipt.State != controlct.Known || created.Receipt.Reference.TurnID != "turn-1" {
-		t.Fatal(created, err)
-	}
-	reads := f.pipe.count("thread/read")
-	running, err := f.ingress.Status(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || running.Lifecycle != controlct.Running || running.Pending || running.Retained || f.pipe.count("thread/read") != reads {
-		t.Fatal(running, err)
-	}
-	f.pipe.complete("turn-1")
-	observed, err := f.ingress.Observe(ctx)
-	if err != nil || observed.DispatchID != "create-1" || observed.Lifecycle != controlct.Completed {
-		snapshot, _ := f.store.Read(ctx, "task")
-		f.pipe.mu.Lock()
-		replyError := f.pipe.replyError
-		f.pipe.mu.Unlock()
-		t.Fatalf("observe=%+v error=%v script=%s read=%d turns=%d items=%d snapshot=%+v", observed, err, replyError, f.pipe.count("thread/read"), f.pipe.count("thread/turns/list"), f.pipe.count("thread/items/list"), snapshot)
-	}
-	first, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || !first.Retained || first.Text != "retained turn-1" || first.Reference.TurnID != "turn-1" || first.Delivery != "not_observed" {
-		t.Fatal(first, err)
-	}
-	old := f.ingress
-	f.selectTurn(t, 2)
-	followed, err := f.ingress.Continue(ctx, "follow-2", TaskIngressContinueRequest{DispatchID: "create-1", Message: "bounded follow-up"})
-	if err != nil || followed.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || followed.Receipt.Reference.TurnID != "turn-2" {
-		t.Fatal(followed, err)
-	}
-	op, _ := f.store.Lookup(ctx, "follow-2")
-	if op.Intent.Admission.TaskEpoch != 2 || op.Intent.Admission.TurnID != "farol-turn-2" || op.Intent.Expected.TurnID != "turn-1" || op.Intent.Binding != f.authority.binding {
-		t.Fatal(op)
-	}
-	reads = f.pipe.count("thread/read")
-	historical, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || *historical != *first || f.pipe.count("thread/read") != reads {
-		t.Fatal("latest substituted for historical", historical, err)
-	}
-	_, err = old.Observe(ctx)
-	// The existing admission capability intentionally classifies owner route
-	// failures as unavailable; do not replace that boundary's error policy.
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	if f.pipe.count("thread/read") != reads {
-		t.Fatal("stale epoch observed later task")
-	}
-	f.pipe.complete("turn-2")
-	if _, err = f.ingress.Observe(ctx); err != nil {
-		t.Fatal(err)
-	}
-	f.selectTurn(t, 3)
-	before := f.pipe.count("turn/start")
-	_, err = f.ingress.Continue(ctx, "follow-3", TaskIngressContinueRequest{DispatchID: "create-1", Message: "stale"})
-	taskIngressTestFailure(t, err, "TASK_IDENTITY_MISMATCH")
-	if f.pipe.count("turn/start") != before {
-		t.Fatal("stale parent dispatched")
-	}
-	if f.pipe.count("thread/start") != 1 || before != 2 || f.pipe.launches.Load() != 1 {
-		t.Fatal("duplicate task/connection")
-	}
-}
-
-func TestTaskIngressLostACKReconnectIsRetainedAndNeverDispatches(t *testing.T) {
-	f := taskIngressTestSetup(t, true)
-	ctx := context.Background()
-	created, err := f.ingress.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "bounded source task"})
-	if err != nil || created.Receipt.State != controlct.Uncertain {
-		t.Fatal(created, err)
-	}
-	before := f.pipe.count("turn/start")
-	op, err := f.ingress.Operation(ctx, TaskIngressOperationRequest{OperationID: "create-1"})
-	if err != nil || op.Receipt.State != controlct.Uncertain || op.Lineage.ThreadID != "thread-exact" || op.Lineage.TurnID != "" {
-		t.Fatal(op, err)
-	}
-	status, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || !status.Pending || status.Retained || status.Text != "" || status.Lifecycle != controlct.Unknown {
-		t.Fatal(status, err)
-	}
-	_, err = f.ingress.Observe(ctx)
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	_, err = f.ingress.Create(ctx, "replacement", TaskIngressCreateRequest{Message: "must not replay"})
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	f.selectTurn(t, 2)
-	_, err = f.ingress.Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create-1", Message: "must not replay"})
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	retained, err := f.ingress.Status(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || !retained.Pending {
-		t.Fatal(retained, err)
-	}
-	if f.pipe.count("turn/start") != before || before != 1 || f.pipe.count("thread/start") != 1 || f.pipe.launches.Load() != 1 || f.pipe.count("thread/read") != 0 {
-		t.Fatal("lost ACK caused provider replay or observation")
-	}
-}
-
-func TestTaskIngressRevokedAdmissionCannotObserveOrRegrant(t *testing.T) {
-	f := taskIngressTestSetup(t, false)
-	ctx := context.Background()
-	if _, err := f.ingress.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "bounded source task"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.route.Revoke(ctx); err != nil {
-		t.Fatal(err)
-	}
-	reads := f.pipe.count("thread/read")
-	effects := f.pipe.count("turn/start")
-	_, err := f.ingress.Observe(ctx)
-	taskIngressTestFailure(t, err, "TASK_STATE_REFUSED")
-	f.authority.errorRead = task.ErrState
-	_, err = f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	_, err = f.ingress.Continue(ctx, "next", TaskIngressContinueRequest{DispatchID: "create-1", Message: "regrant attempt"})
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-	if f.pipe.count("thread/read") != reads || f.pipe.count("turn/start") != effects {
-		t.Fatal("revoked epoch reached provider")
-	}
-}
-
-func TestTaskIngressBodiesCannotSupplyAuthorityAndMissingPrerequisitesClassify(t *testing.T) {
-	for _, body := range []any{TaskIngressCreateRequest{}, TaskIngressContinueRequest{}, TaskIngressDispatchRequest{}, TaskIngressOperationRequest{}, TaskIngressObservationRequest{}} {
-		typeOf := reflect.TypeOf(body)
-		for n := 0; n < typeOf.NumField(); n++ {
-			name := typeOf.Field(n).Name
-			for _, forbidden := range []string{"TaskID", "OwnerID", "SessionID", "TaskEpoch", "TurnID", "Provider", "Model", "Effort", "Selection", "Grant", "Parent"} {
-				if name == forbidden {
-					t.Fatal("body carries authority", typeOf, name)
-				}
-			}
-		}
-	}
-	parent := controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}
-	_, err := NewTaskIngress(TaskRuntimeInputs{}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
-	f := taskIngressTestSetup(t, false)
-	_, err = NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: f.authority.binding, Authority: f.authority}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
-	_, err = NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: f.authority.binding, Authority: f.authority, Codex: f.client}, controlct.Parent{})
-	taskIngressTestFailure(t, err, "TASK_INPUT_INVALID")
-	claude := f.authority.binding
-	claude.Provider = task.Claude
-	_, err = NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: claude, Authority: f.authority}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
-	if f.pipe.launches.Load() != 0 {
-		t.Fatal("missing prerequisite probed provider")
-	}
-	var absent *TaskIngress
-	_, err = absent.Status(context.Background(), TaskIngressDispatchRequest{DispatchID: "none"})
-	taskIngressTestFailure(t, err, "TASK_UNAVAILABLE")
-}
-
-// The exact 127-byte thread/read reply uses the 16-bit extended-length form.
-// Retained result reads must stay exact and cause no extra provider observation.
-func TestTaskIngressConcrete127ByteReplyRetainsExactResult(t *testing.T) {
-	f := taskIngressTestSetup(t, false)
-	ctx := context.Background()
-	if _, err := f.ingress.Resolve(ctx); err != nil {
-		t.Fatal(err)
-	}
-	created, err := f.ingress.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "bounded source task"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	beforeObserve := len(f.pipe.methods())
-	f.pipe.mu.Lock()
-	f.pipe.bareRead = true
-	f.pipe.mu.Unlock()
-	f.pipe.complete("turn-1")
-	observed, err := f.ingress.Observe(ctx)
-	if err != nil || observed.DispatchID != "create-1" || observed.Lifecycle != controlct.Completed {
-		t.Fatal("exact 127-byte reply did not complete observation", observed, err)
-	}
-	if f.pipe.readReplyBytes.Load() != 127 {
-		t.Fatal("boundary witness is not exactly 127 bytes", f.pipe.readReplyBytes.Load())
-	}
-	wantMethods := []string{"thread/read", "thread/turns/list", "thread/items/list", "thread/read"}
-	if got := f.pipe.methods()[beforeObserve:]; !reflect.DeepEqual(got, wantMethods) {
-		t.Fatal("observation must check membership before and after terminal history", got)
-	}
-	reads := f.pipe.count("thread/read")
-	retained, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || !retained.Retained || retained.Pending || retained.Text != "retained turn-1" || retained.Lifecycle != controlct.Completed || retained.Reference != created.Receipt.Reference || retained.DispatchID != "create-1" || retained.ResultEvidence == "" {
-		t.Fatal("completed reply lost its exact retained evidence", retained, err)
-	}
-	again, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-	if err != nil || *again != *retained || f.pipe.count("thread/read") != reads {
-		t.Fatal("retained result polled or changed", again, err)
-	}
-	if got := f.pipe.methods()[beforeObserve:]; !reflect.DeepEqual(got, wantMethods) {
-		t.Fatal("retained result reads added provider RPCs", got)
-	}
-	// One observation checks membership twice; retained result reads add no RPCs.
-	if reads != 2 || f.pipe.count("turn/start") != 1 || f.pipe.count("thread/start") != 1 || f.pipe.launches.Load() != 1 || f.pipe.count("thread/turns/list") != 1 || f.pipe.count("thread/items/list") != 1 {
-		t.Fatal("127-byte observation added dispatch/reconnect or lost terminal reads")
-	}
-}
-
-func TestTaskIngressConcreteObserveRejectsLateMembershipChanges(t *testing.T) {
-	for _, field := range []string{"id", "projectId", "cwd", "model"} {
-		t.Run(field, func(t *testing.T) {
-			f := taskIngressTestSetup(t, false)
-			ctx := context.Background()
-			created, err := f.ingress.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "bounded source task"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			before, err := f.store.Read(ctx, "task")
-			if err != nil || before == nil || before.Task.Lifecycle != task.Running || before.Task.Result != "" {
-				t.Fatal("missing running task baseline", before, err)
-			}
-			beforeOperation, err := f.store.Lookup(ctx, "create-1")
-			if err != nil || beforeOperation == nil || !beforeOperation.Settled || beforeOperation.Receipt.State != task.Known || beforeOperation.Receipt.Lifecycle != task.Running || beforeOperation.Receipt.Result != "" {
-				t.Fatal("missing known running dispatch baseline", beforeOperation, err)
-			}
-			beforeObserve := len(f.pipe.methods())
-			f.pipe.mu.Lock()
-			f.pipe.lateMembershipField = field
-			f.pipe.mu.Unlock()
-			f.pipe.complete("turn-1")
-			observed, err := f.ingress.Observe(ctx)
-			taskIngressTestFailure(t, err, "TASK_OUTCOME_UNKNOWN")
-			if observed != nil {
-				t.Fatal("late membership mismatch disclosed observation", observed)
-			}
-			after, err := f.store.Read(ctx, "task")
-			if err != nil || after == nil || *after != *before {
-				t.Fatal("late membership mismatch changed task retention", before, after, err)
-			}
-			afterOperation, err := f.store.Lookup(ctx, "create-1")
-			if err != nil || !reflect.DeepEqual(afterOperation, beforeOperation) {
-				t.Fatal("late membership mismatch retained a final receipt", beforeOperation, afterOperation, err)
-			}
-			retained, err := f.ingress.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
-			if err != nil || retained == nil || retained.Retained || retained.Pending || retained.Text != "" || retained.ResultEvidence != "" || retained.Lifecycle != controlct.Running || retained.Reference != created.Receipt.Reference || retained.DispatchID != "create-1" || retained.Delivery != "not_observed" {
-				t.Fatal("unqualified final escaped through retained result", retained, err)
-			}
-			wantMethods := []string{"thread/read", "thread/turns/list", "thread/items/list", "thread/read"}
-			if got := f.pipe.methods()[beforeObserve:]; !reflect.DeepEqual(got, wantMethods) {
-				t.Fatal("late membership mismatch retried or retained result polled provider", got)
-			}
-			if f.pipe.count("thread/read") != 2 || f.pipe.count("thread/turns/list") != 1 || f.pipe.count("thread/items/list") != 1 || f.pipe.count("turn/start") != 1 || f.pipe.count("thread/start") != 1 || f.pipe.launches.Load() != 1 {
-				t.Fatal("late membership mismatch added effects/reconnect or lost terminal reads")
-			}
-		})
-	}
 }

@@ -52,6 +52,15 @@ func value(text *string) string {
 	return *text
 }
 
+// millis is a time as the wire spells it, absent where there is none.
+func millis(at time.Time) *string {
+	if at.IsZero() {
+		return nil
+	}
+	text := desktop.Decimal(uint64(at.UnixMilli()))
+	return &text
+}
+
 // proven is a flag the wire carries only where it holds.
 func proven(holds bool) *bool {
 	if !holds {
@@ -88,6 +97,27 @@ func session(held connector.Session) *wire.ComputerConnectorSession {
 	return &wire.ComputerConnectorSession{Binding: binding(held.Binding), Open: held.Open, Ended: optional(string(held.Ended))}
 }
 
+func restarts(taken connector.Restarts) []wire.ComputerConnectorRestart {
+	told := make([]wire.ComputerConnectorRestart, 0, len(taken))
+	for _, at := range taken {
+		if at > 0 {
+			told = append(told, wire.ComputerConnectorRestart{AtMillis: desktop.Decimal(uint64(at))})
+		}
+	}
+	return told
+}
+
+// restarted reads them back. The shape bounds their number.
+func restarted(told *[]wire.ComputerConnectorRestart) (taken connector.Restarts) {
+	if told == nil {
+		return taken
+	}
+	for number, one := range (*told)[:min(len(*told), len(taken))] {
+		taken[number] = int64(min(desktop.Uint(one.AtMillis), math.MaxInt64))
+	}
+	return taken
+}
+
 // shown is the document an answer carries. The command is over, so a request that
 // ended meanwhile does not take its answer away.
 func (c Calls) shown(ctx context.Context) (wire.SettingsDocumentState, error) {
@@ -101,7 +131,7 @@ func (c Calls) start(ctx context.Context, body wire.ComputerConnectorStart) (*de
 	}
 	state, err := c.shown(ctx)
 	return desktop.ShapedResult("ComputerConnectorStarted", wire.ComputerConnectorStarted{Status: statuses[result.Status],
-		Code: optional(result.Code), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
+		Code: optional(result.Code), RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
 		ClientGone: proven(result.Gone)}, err)
 }
 
@@ -139,7 +169,7 @@ func (c Calls) connect(ctx context.Context, body wire.ComputerConnectorConnect) 
 	}
 	state, err := c.shown(ctx)
 	answer := wire.ComputerConnectorConnected{Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
-		State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), ClientGone: proven(result.Gone)}
+		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), ClientGone: proven(result.Gone)}
 	if held := result.Recovery; held != nil {
 		answer.Recovery = &wire.ComputerCustodyRecovery{Generation: desktop.Decimal(held.Generation), Revision: desktop.Decimal(held.Revision), TunnelId: held.TunnelID}
 	}
@@ -167,7 +197,8 @@ func (c Calls) observe(ctx context.Context, body wire.ComputerConnectorObserve) 
 	return desktop.ShapedResult("ComputerConnectorObserved", wire.ComputerConnectorObserved{Sequence: desktop.Decimal(seen.Sequence),
 		Running: seen.Running, Unresolved: seen.Unresolved, Starting: seen.Starting, Busy: seen.Busy, Reserved: seen.Reserved,
 		RuntimeGeneration: optional(seen.Runtime), Session: session(seen.Session), Folder: optional(string(seen.Folder)),
-		EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping, Reports: reports}, nil)
+		Restoring: seen.Restoring, EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping,
+		Restarts: restarts(seen.Restarts), Reports: reports}, nil)
 }
 
 func (c Calls) signal(ctx context.Context, body wire.ComputerConnectorSignal) (*desktop.Outcome, error) {
@@ -190,7 +221,7 @@ func (c Calls) resume(ctx context.Context, body wire.ComputerResumeSignal) (*des
 	done := app.Outcome{Status: app.Done}
 	switch body.Kind {
 	case "launch":
-		result, err := c.Connection.Launch(ctx, app.LaunchCommand{ConnectionLaunch: capability.ConnectionLaunch{
+		result, err := c.Connection.Launch(ctx, app.LaunchCommand{Restarts: restarted(body.Launch.Restarts), ConnectionLaunch: capability.ConnectionLaunch{
 			Environment: body.Launch.Environment, BuildEnvironment: body.Launch.BuildEnvironment,
 			PreviousRunClean: body.Launch.PreviousRunClean, Settled: body.Launch.Settled,
 			Successor: body.Launch.Successor != nil && *body.Launch.Successor}})

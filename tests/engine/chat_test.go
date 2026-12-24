@@ -4,6 +4,8 @@ package engine
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -56,13 +58,19 @@ func serve[T any](p *page, kind string, reply func(T) any) {
 // observe is one read of the conversation on the page: it reports one fact.
 func (p *page) observe(handle, kind string) {
 	p.e.t.Helper()
-	id := p.e.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}, "observe-"+kind)
+	p.observes(handle, kind, "turn")
+}
+
+// observes is observe for a run of more than one turn, which turn names.
+func (p *page) observes(handle, kind, turn string) {
+	p.e.t.Helper()
+	id := p.e.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}, "observe-"+turn+"-"+kind)
 	serve(p, "observe", func(asked wire.BrowserObserve) any {
 		sequence, err := strconv.ParseUint(asked.AfterSequence, 10, 64)
 		must(p.e.t, err)
 		fact := wire.BrowserObservation{Binding: asked.Binding, Sequence: strconv.FormatUint(sequence+1, 10), ObservedAtMillis: soon(0), Kind: kind,
 			UserTurnId: "user-" + asked.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + asked.Binding.Lease.Identity.TurnId}
-		if kind == "accepted" {
+		if kind == "accepted" && asked.Binding.ProviderState == "home" {
 			fact.ProviderConversationId = conversation
 		}
 		if kind == "answer-delta" {
@@ -233,9 +241,9 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 
 // A Send the page did not answer is not proven: the turn stays unknown, nothing
 // is read into it and the message is never sent again, in this run or the next.
-// A repeated dispatch answers what the first did, in process in
-// boot.TestNativeCLIChatUnknownAcceptanceCannotSendAgain; the turn itself refuses
-// a second Send in lifecycle.TestLostSendReplyIsStickyAndNeverResends.
+// That a repeated dispatch answers what the first did, byte for byte, is
+// TestNativeCLIChatUnknownAcceptanceCannotSendAgain; the turn itself refuses a
+// second Send in lifecycle.TestLostSendReplyIsStickyAndNeverResends.
 func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
@@ -266,5 +274,57 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	next.forgets(turn.HandleId, "send-after-restart")
 	if p.sends+next.sends != 1 {
 		t.Fatalf("%d sends", p.sends+next.sends)
+	}
+}
+
+// A saved conversation that no run could use does not close the profile: the
+// start sets the file aside as it was, says so until the desktop has asked
+// again and serves a new conversation, and the turns of other tasks are
+// untouched.
+func TestADamagedSavedConversationIsSetAsideAndAnotherStarts(t *testing.T) {
+	t.Parallel()
+	const damaged = `{"schema":1,"state":"retained","operationId":"cut`
+	fx := newFixture(t)
+	directory := filepath.Join(fx.state, "chatgpt-conversation")
+	must(t, os.MkdirAll(directory, 0o700))
+	must(t, os.WriteFile(filepath.Join(directory, "chatgpt-conversation.json"), []byte(damaged), 0o600))
+
+	recover := func(e *engine, operation string) wire.ChatSaved {
+		t.Helper()
+		return data[wire.ChatSaved](t, "ChatSaved", e.ok("chat.conversation.recover", wire.ChatSavedRecover{}, operation))
+	}
+	told := func(saved wire.ChatSaved) bool { return saved.SetAside != nil && *saved.SetAside }
+	kept := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil || string(raw) != damaged {
+			t.Fatalf("set aside: %q %v", raw, err)
+		}
+	}
+
+	// The app dies before it could show what the first answer said.
+	e := fx.start(t)
+	first := recover(e, "recover")
+	if first.View != "new" || first.Refusal != nil || !told(first) {
+		t.Fatalf("recovered: %+v", first)
+	}
+	kept("chatgpt-conversation.set-aside-1.untold.json")
+	e.ok("chat.history.list", wire.ChatHistoryListRequest{}, "")
+	e.kill(t)
+
+	// The next run says it, and keeps that it was once it is asked again.
+	next := fx.start(t)
+	if again := recover(next, "recover-next"); again.View != "new" || !told(again) {
+		t.Fatalf("after the kill: %+v", again)
+	}
+	recover(next, "shown")
+	kept("chatgpt-conversation.set-aside-1.json")
+	next.ok("chat.conversation.remove", wire.Empty{}, "reset")
+	// A run that began after a kill offers no retirement: it just ends.
+	next.end(t)
+
+	last := fx.start(t)
+	if after := recover(last, "recover-last"); after.View != "new" || told(after) {
+		t.Fatalf("told twice: %+v", after)
 	}
 }

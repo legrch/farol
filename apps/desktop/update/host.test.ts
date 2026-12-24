@@ -44,11 +44,12 @@ function fixture(
   const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
+    engineDown: () => false,
   });
   const transition = new ScriptedReservation();
   const tasks = new TaskMutationGate();
@@ -107,6 +108,7 @@ function fixture(
     authority: openAuthority(transition),
     taskMutations: () => tasks,
     connection: () => connection as never,
+    stopsAnswered: vi.fn(() => true),
     routes: () => [],
     saved: async () => true,
     launchRoot: () => "/scripted/launch",
@@ -528,6 +530,18 @@ describe("installed update host", () => {
         `update-abort-connector-resume-${word}`,
       );
       expect(h.connection.resume).toHaveBeenCalledOnce();
+    });
+
+    it("stays stopped while a Stop of the owner has no done answer", async () => {
+      const h = await admitted(done);
+      vi.mocked(h.ports.stopsAnswered).mockReturnValue(false);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await result.release();
+      expect(h.connection.resume).not.toHaveBeenCalled();
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resume-refused",
+      );
     });
 
     // Go keeps the drain of a desktop that it still takes as closed.

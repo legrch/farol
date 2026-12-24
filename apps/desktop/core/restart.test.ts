@@ -284,6 +284,36 @@ describe("restart waits", () => {
     expect(policy.look()).toEqual(wait);
   });
 
+  it("looks once more in the tick of the spawn", () => {
+    const { policy } = setup();
+    expect(policy.spawning()).toEqual(wait);
+    expect(policy.lost(true)).toEqual(start);
+    expect(policy.spawning()).toEqual(start);
+    expect(policy.started()).toEqual(wait);
+  });
+
+  it.each(["updating", "leaseHeld"] as const)(
+    "gives a start back, uncounted, when %s came before the spawn",
+    (held) => {
+      const { policy, state, follow } = setup();
+      expect(policy.lost(true)).toEqual(start);
+      state[held] = true;
+      expect(policy.spawning()).toEqual({ kind: "after", ms: 1_000 });
+      state[held] = false;
+      // Still the first start of the window: no delay.
+      expect(follow(policy.look())).toEqual({ ...start, waited: 0 });
+      expect(policy.spawning()).toEqual(start);
+    },
+  );
+
+  it("spawns nothing once Quit has begun after the start was allowed", () => {
+    const { policy, state } = setup();
+    expect(policy.lost(true)).toEqual(start);
+    state.quitting = true;
+    expect(policy.spawning()).toEqual(wait);
+    expect(policy.look()).toEqual(wait);
+  });
+
   it("does not start while another holds the promotion lease", () => {
     const { policy, state } = setup();
     state.leaseHeld = true;

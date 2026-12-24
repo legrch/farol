@@ -88,7 +88,7 @@ func erases(before, candidate *document.Object, proven bool) bool {
 	// A new file mark, and access taken away, move only the runtime's Computer
 	// generation: the same uncertain write is still recorded.
 	identity := func(value any) string {
-		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || narrows(before, candidate)) {
+		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || Narrows(before, candidate)) {
 			value = held.With("computerGeneration", 0.0)
 		}
 		return string(document.Compact(value))

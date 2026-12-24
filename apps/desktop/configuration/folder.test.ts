@@ -409,6 +409,37 @@ describe("a folder check", () => {
   });
 });
 
+describe("a folder command saved over access that is held", () => {
+  const caveat = "SETTINGS_SAVED_ACCESS_HELD";
+  const held: Reply = {
+    status: "done",
+    code: caveat,
+    answer: { status: "done", code: caveat, workspaceId },
+  };
+
+  // Also what a check answers where it failed and withdrew the folder's
+  // evidence, so nothing claims an inspection beside it.
+  it("is saved with its caveat: a check, a verification and an add", async () => {
+    const f = fixture({ change: held, check: held });
+    const verified = await f.run({
+      kind: "computer.verify-workspace",
+      workspaceId,
+    });
+    expect(verified).toMatchObject({ ok: true, caveat });
+    expect(verified).not.toHaveProperty("evidence");
+    await expect(
+      f.run({ kind: "computer.check-folder", workspaceId }),
+    ).resolves.toMatchObject({ ok: true, caveat });
+    await expect(
+      f.run({ kind: "computer.add-workspace", selectionId: operationId }),
+    ).resolves.toMatchObject({
+      ok: true,
+      caveat,
+      evidence: { kind: "computer.workspace-selection", workspaceId },
+    });
+  });
+});
+
 describe("reading a folder", () => {
   it("shows the entries and matches Go names", async () => {
     const f = fixture({

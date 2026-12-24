@@ -1,0 +1,291 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+extend google.protobuf.MethodOptions {
+  // The name a method has for the desktop. Naming a method publishes nothing:
+  // boot lists the procedures it opens.
+  string outer_name = 51001;
+}
+
+// The calls on approved workspaces. IDs name the binding a call expects and
+// grant nothing. There is no listener: boot opens the methods on its own pipe.
+//
+// api/desktop/v1/schema.json still decides which bodies are admitted. It runs
+// before a request is decoded and after a response is encoded, so a field here
+// must have the JSON name and form it has there.
+service WorkspaceService {
+  // Reads one text file, whole or in part.
+  rpc Read(ReadRequest) returns (ReadResponse) {
+    option (outer_name) = "computer.workspace.read";
+  }
+  // Names what one folder holds, without looking into its folders.
+  rpc List(ListRequest) returns (ListResponse) {
+    option (outer_name) = "computer.workspace.list";
+  }
+  // Finds a text in the files of one folder and the folders below it.
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option (outer_name) = "computer.workspace.search";
+  }
+  // Names the workspaces the caller may use, and those whose folder is refused.
+  rpc Catalogue(CatalogueRequest) returns (CatalogueResponse) {
+    option (outer_name) = "computer.workspace.catalogue";
+  }
+  // Reads the instructions that apply in one folder: its own and those of every
+  // folder above it, up to the root.
+  rpc Bootstrap(BootstrapRequest) returns (BootstrapResponse) {
+    option (outer_name) = "computer.workspace.bootstrap";
+  }
+}
+
+message ReadRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  // Without a range the whole file is read.
+  ReadRange range = 11;
+}
+
+message ReadRange {
+  uint64 offset = 1;
+  uint32 length = 2;
+}
+
+message ReadResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string text = 11;
+  uint64 bytes = 12;
+  // Empty when only a part was read.
+  string sha256 = 13;
+  // The digest of the whole file, when the read established it.
+  optional string file_sha256 = 14;
+  ReadPage page = 15;
+}
+
+message ReadPage {
+  uint64 offset = 1;
+  uint64 size = 2;
+  // Absent on the last page.
+  optional uint64 next_offset = 3;
+}
+
+message ListRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+}
+
+message ListResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  // At most 500 names, each once. The name of a folder ends with a slash.
+  repeated string entries = 11;
+  // The folder holds more than the entries.
+  bool truncated = 12;
+  // Absent when nothing was passed over.
+  Unshown unshown = 13;
+}
+
+// How much was met and left out, by kind.
+message Unshown {
+  uint32 links = 1;
+  uint32 hard_links = 2;
+  uint32 special = 3;
+  uint32 unnamed = 4;
+  uint32 too_large = 5;
+  uint32 not_text = 6;
+  // It stopped at its time or byte budget before every file.
+  bool stopped_early = 7;
+}
+
+message SearchRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string pattern = 11;
+}
+
+message SearchResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  string pattern = 11;
+  // At most 100.
+  repeated SearchMatch matches = 12;
+  // There are more matches than these.
+  bool result_limited = 13;
+  // Not every file was looked at.
+  bool scan_limited = 14;
+  // Absent when nothing was passed over.
+  Unshown unshown = 15;
+}
+
+message SearchMatch {
+  // From the root of the workspace.
+  string path = 1;
+  // Counted from one.
+  uint64 line = 2;
+  string text = 3;
+  // The line is longer than the text.
+  bool truncated = 4;
+}
+
+message CatalogueRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+}
+
+message CatalogueResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  // At most 32.
+  repeated CatalogueEntry workspaces = 9;
+  string consistency = 10;
+  string next = 11;
+}
+
+// A workspace with its verified root, or with the refusal of its folder.
+message CatalogueEntry {
+  string workspace_id = 1;
+  // Absent in a refused entry: no root was verified.
+  optional string root = 2;
+  ApprovedRoot approved_root = 3;
+  // Present, and true, when other users of the computer can write to the root.
+  optional bool writable_by_others = 4;
+  CatalogueEntryRefusal refusal = 5;
+}
+
+message CatalogueEntryRefusal {
+  string code = 1;
+  string source = 2;
+  optional string stage = 3;
+  optional string reason = 4;
+}
+
+message ApprovedRoot {
+  string path = 1;
+  uint64 device = 2;
+  uint64 inode = 3;
+}
+
+message BootstrapRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_directory = 10;
+}
+
+message BootstrapResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_directory = 10;
+  string root = 11;
+  ApprovedRoot approved_root = 12;
+  string scope = 13;
+  // Every instruction was read or is not there.
+  bool complete = 14;
+  // At most 33, from the root down.
+  repeated Instruction instructions = 15;
+  string coverage = 16;
+  string consistency = 17;
+  string precedence = 18;
+}
+
+// What became of one instruction file. The name of the outcome is its status on
+// the wire.
+message Instruction {
+  oneof outcome {
+    InstructionRead read = 1;
+    InstructionMissing not_found = 2;
+    InstructionUnavailable unavailable = 3;
+  }
+}
+
+message InstructionRead {
+  string relative_path = 1;
+  string text = 2;
+  uint64 bytes = 3;
+}
+
+message InstructionMissing {
+  string relative_path = 1;
+}
+
+message InstructionUnavailable {
+  string relative_path = 1;
+  string code = 2;
+}

@@ -22,6 +22,7 @@ const kinds = [
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
+  "computer.keep-settings",
   "computer.verify-workspace",
   "host.select-codex",
   "host.select-discovered-codex",
@@ -36,9 +37,20 @@ export type AuthorityCommand = Extract<
   { kind: (typeof kinds)[number] }
 >;
 
+/** What the command is to Go is Go's to say; this only names its route. */
+export function changesComputerAuthority(kind: string): boolean {
+  return (kinds as readonly string[]).includes(kind);
+}
+
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 
 const codes = ProductConfigurationResultSchema.options[1].shape.error;
+const caveats = ProductConfigurationResultSchema.options[0].shape.caveat;
+
+/** What a done answer says was saved without being confirmed or recorded. */
+export function caveatOf(code: string | undefined) {
+  return caveats.safeParse(code).data;
+}
 
 /**
  * The code of an answer that is not plainly done, as the window knows it. One
@@ -60,14 +72,11 @@ export function authorityFailure(
           ? "SETTINGS_NOT_SAVED_FOLDER_SAVED"
           : code;
     if (refused !== "SETTINGS_NOT_SAVED") return refused;
-    // What the change stopped stays stopped, and the window has to say so, as
-    // it has to where it tried to stop and cannot tell. A refused change of the
-    // authority says on every page that it is to be made again: what it was to
-    // take away is served again by a later core.
-    if (reply.answer?.stopped || reply.answer?.recorded)
-      return "SETTINGS_NOT_SAVED_CONNECTION_STOPPED";
-    return reply.answer?.unconfirmed
-      ? "SETTINGS_NOT_SAVED_CONNECTION_MAY_RUN"
+    // What the change stopped stays stopped, and the window has to say so.
+    // A refused change of the authority says on every page that it is to be
+    // made again: what it was to take away is served again by a later core.
+    return reply.answer?.stopped || reply.answer?.recorded
+      ? "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
       : "SETTINGS_CHANGE_NOT_SAVED";
   }
   return unrecordedEffect(
@@ -99,12 +108,14 @@ export function createAuthorityCommands(ports: AuthorityCommandPorts) {
       },
     };
     const reply = await ports.authority.change(command, effect);
-    return reply.status === "done"
-      ? ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: ports.configuration()!.snapshot(),
-        })
-      : ports.configurationFailure(authorityFailure(reply));
+    if (reply.status !== "done")
+      return ports.configurationFailure(authorityFailure(reply));
+    const caveat = caveatOf(reply.code);
+    return ProductConfigurationResultSchema.parse({
+      ok: true,
+      snapshot: ports.configuration()!.snapshot(),
+      ...(caveat ? { caveat } : {}),
+    });
   }
 
   return Object.freeze({ change });

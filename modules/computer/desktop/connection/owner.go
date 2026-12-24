@@ -25,11 +25,12 @@ func (s Starts) State() capability.ConnectionState {
 		return capability.ConnectionState{Unresolved: true}
 	}
 	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
-		Runtime: held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping}
+		Recovering: held.Recovering,
+		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping, Restarts: held.Restarts}
 }
 
 func answered(outcome start.Outcome) capability.ConnectionAnswer {
-	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, Begun: outcome.Begun, Gone: outcome.Gone}
+	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, RetryAt: outcome.RetryAt, Begun: outcome.Begun, Gone: outcome.Gone}
 	if attempt := outcome.Attempt; attempt != nil {
 		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}
@@ -56,18 +57,21 @@ func (s Starts) Start(ctx context.Context, repair, held bool) capability.Connect
 }
 
 // Stop is the ordinary Stop.
-func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capability.ConnectionStopped {
 	result, err := s.Owner.Stop(ctx, start.StopCommand(asked))
 	if err != nil {
-		return lost(connector.RefusedStopUnconfirmed)
+		return capability.ConnectionStopped{ConnectionAnswer: lost(connector.RefusedStopUnconfirmed)}
 	}
-	return answered(result.Outcome)
+	return capability.ConnectionStopped{ConnectionAnswer: answered(result.Outcome), Left: result.Left}
 }
 
-// HoldResume keeps Farol's own starts off.
-func (s Starts) HoldResume(ctx context.Context) {
-	// It answers nothing that could be refused.
-	_, _ = s.Owner.HoldResume(ctx, start.HoldResumeCommand{})
+// Launched ends the launch. It changes the owner's memory alone.
+func (s Starts) Launched() { _, _ = s.Owner.Launched(context.Background(), start.LaunchedCommand{}) }
+
+// Inherit counts what the cores before this one started. It changes the owner's
+// memory alone.
+func (s Starts) Inherit(restarts connector.Restarts, successor bool) {
+	_, _ = s.Owner.Inherit(context.Background(), start.InheritCommand{Restarts: restarts, Successor: successor})
 }
 
 // Waited takes what a resume's start left to settle.
@@ -153,14 +157,15 @@ func (r Resume) Stop(ctx context.Context) error {
 	return err
 }
 
-// View is what the window says about a file mark. One that cannot be told is
-// shown as failed, with its ordinary action.
-func (r Resume) View(ctx context.Context) connector.FolderCheck {
+// View is what the window says about a file mark and the saved connection. A
+// mark that cannot be told is shown as failed, with its ordinary action, and
+// nothing is then said to be restored.
+func (r Resume) View(ctx context.Context) (connector.FolderCheck, bool) {
 	seen, err := r.Owner.View(ctx, resume.ViewQuery{})
 	if err != nil {
-		return connector.FailedFolder
+		return connector.FailedFolder, false
 	}
-	return seen.Check
+	return seen.Check, seen.Restoring
 }
 
 // Close ends every run.

@@ -118,6 +118,16 @@ func TestAdmissionAnswers(t *testing.T) {
 		"the same after an unconfirmed stop": {`{"kind":"computer.update-commands"}`,
 			func(w *world) { w.unconfirmed, w.pending, w.failures["status"] = true, true, true },
 			Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
+		// Forgetting the chosen Codex takes a route away: what cannot be read
+		// or finished does not hold it, and a running connector still does.
+		"a Codex removed over an unread journal": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed over an unfinished stop": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.pending = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed beside a connector": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"another Codex over an unread journal": {`{"kind":"host.select-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Unknown, codeUnconfirmed, []string{"status"}},
 		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
 			Refused, codeTransition, []string{"status"}},
 		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },
@@ -212,7 +222,7 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 		t.Fatal("over a journal that cannot be read", refused.Code)
 	}
 	w.failures["status"] = false
-	w.pending, w.busy = false, true
+	w.busy = true
 	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeRunning {
 		t.Fatal("beside a connector task", refused.Code)
 	}
@@ -472,7 +482,11 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 		// extends is what a change which gives access is answered.
 		extends []any
 	}{
-		"an unconfirmed Stop": {func(w *world) { w.unconfirmed = true }, unconfirmed},
+		"an unconfirmed Stop":           {func(w *world) { w.unconfirmed = true }, unconfirmed},
+		"a journal that cannot be read": {func(w *world) { w.failures["status"] = true }, unconfirmed},
+		"a journal left unwritable over its stop": {func(w *world) { w.pending, w.failures["status"] = true, true },
+			[]any{Refused, codeStopUnfinished}},
+		"an idle Stop that is not asked": {func(w *world) { w.failures["idle"] = true }, refused},
 		"an unconfirmed Stop over a connector": {func(w *world) {
 			w.unconfirmed, w.running, w.failures["halt"] = true, true, true
 		}, unconfirmed},
@@ -494,7 +508,10 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 				granted(w)
 			}
 			got := apply(t, s, w, text)
-			if got.Status != Done || !got.Applied || w.claimed ||
+			// The success names the stop that nothing confirmed, where the halt
+			// did not confirm one.
+			if got.Status != Done || got.Code != codeUnconfirmed && !(got.Code == "" && got.ConnectorStopped) ||
+				!got.Applied || w.claimed ||
 				slices.Contains(w.asked, "admit") || slices.Contains(w.asked, "begin") {
 				t.Error(name, text, got.Status, got.Code, w.asked)
 			}
@@ -524,17 +541,15 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 	for name, row := range map[string]struct {
 		given         func(*world)
 		stopped, kept bool
-		// tried says that a stop was tried and not confirmed.
-		tried bool
 	}{
-		"stopped":            {func(w *world) { w.running = true }, true, false, false},
-		"its stop fails":     {func(w *world) { w.running, w.failures["halt"] = true, true }, false, true, true},
-		"then stopped":       {func(w *world) { w.running, w.unconfirmed = true, true }, true, false, false},
-		"an effect outlives": {func(w *world) { w.running, w.unresolved = true, true }, true, true, false},
-		"an unconfirmed Stop with nothing running": {func(w *world) { w.unconfirmed = true }, false, true, false},
-		"an original stop that restricts":          {func(w *world) { w.pending = true }, false, true, false},
-		"an idle Stop that fails":                  {func(w *world) { w.failures["confirm"] = true }, false, true, true},
-		"an idle Stop":                             {func(*world) {}, false, false, false},
+		"stopped":            {func(w *world) { w.running = true }, true, false},
+		"its stop fails":     {func(w *world) { w.running, w.failures["halt"] = true, true }, false, true},
+		"then stopped":       {func(w *world) { w.running, w.unconfirmed = true, true }, true, false},
+		"an effect outlives": {func(w *world) { w.running, w.unresolved = true, true }, true, true},
+		"an unconfirmed Stop with nothing running": {func(w *world) { w.unconfirmed = true }, false, true},
+		"an original stop that restricts":          {func(w *world) { w.pending = true }, false, true},
+		"an idle Stop that fails":                  {func(w *world) { w.failures["confirm"] = true }, false, true},
+		"an idle Stop":                             {func(*world) {}, false, false},
 	} {
 		for _, text := range []string{removal, readOnly, noShell} {
 			s, w := open(t)
@@ -542,7 +557,10 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 			granted(w)
 			got := apply(t, s, w, text)
 			runtime := w.saved.Get("connectors.secureMcp.runtime")
-			if got.Status != Done || got.ConnectorStopped != row.stopped || got.SettingsStopped || got.Unconfirmed != row.tried ||
+			if code := map[bool]string{true: codeUnconfirmed}[row.kept]; got.Code != code {
+				t.Error(name, text, got.Code, "want", code)
+			}
+			if got.Status != Done || got.ConnectorStopped != row.stopped || got.SettingsStopped ||
 				(w.saved.Text("connectors.secureMcp.runtime.state") == "outcome_unknown") != row.kept ||
 				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") ||
 				slices.Contains(w.asked, "clear") != row.stopped {
@@ -552,35 +570,26 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 	}
 }
 
-// A reduction whose write did not land leaves settings which still give what the
-// owner took back: nothing of Farol's own connects over them. One refused before
-// a write was tried holds nothing.
-func TestAReductionThatWasNotWrittenHoldsTheResume(t *testing.T) {
+// What the settings owner says of its success is kept, except where a connector
+// that ran was not confirmed stopped: that is what the owner is told then.
+func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
+	const held = "SETTINGS_SAVED_ACCESS_HELD"
 	for name, row := range map[string]struct {
-		text    string
-		written capability.RecordStatus
-		code    string
-		holds   int
+		given func(*world)
+		code  string
 	}{
-		"written":                     {removal, Done, "", 0},
-		"not saved":                   {removal, Refused, codeWrite, 1},
-		"lost":                        {noShell, Unknown, codeWrite, 1},
-		"a stale revision":            {removal, Refused, codeTransition, 0},
-		"an invalid request":          {readOnly, Refused, codeInput, 0},
-		"a change which gives access": {writable, Refused, codeWrite, 0},
+		"nothing ran":          {func(w *world) { w.unconfirmed = true }, held},
+		"stopped":              {func(w *world) { w.running = true }, held},
+		"a stop not confirmed": {func(w *world) { w.running, w.failures["halt"] = true, true }, codeUnconfirmed},
 	} {
 		s, w := open(t)
-		granted(w)
-		w.running = true
-		if row.text == writable {
-			w.running = false
-		}
-		got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, row.text),
+		row.given(w)
+		result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, removal),
 			Apply: func(context.Context) (capability.Recorded, error) {
-				return capability.Recorded{Status: row.written, Code: row.code}, nil
+				return capability.Recorded{Status: capability.RecordDone, Code: held}, nil
 			}})
-		if err != nil || got.Status != row.written || got.Code != row.code || w.holds != row.holds {
-			t.Error(name, got.Status, got.Code, w.holds, w.asked)
+		if err != nil || result.Status != Done || result.Code != row.code {
+			t.Error(name, result, err)
 		}
 	}
 }

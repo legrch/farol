@@ -864,6 +864,13 @@ async function handleResponses(
     refusal(response, 422, "FAROL_MODEL_UNAVAILABLE");
     return;
   }
+  // An owner that is not there is asked nothing: its lost answer would leave
+  // unknown what was certainly not done.
+  if (!options.ready()) {
+    onRefusal("TASK_STATE_UNAVAILABLE");
+    refusal(response, 503, "TASK_STATE_UNAVAILABLE");
+    return;
+  }
   const identity = identityFromRequest(parsed.data);
   const key = turnKey(identity);
   const answerMs = options.answerMs ?? ANSWER_MS;

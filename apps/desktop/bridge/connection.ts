@@ -94,6 +94,7 @@ export class ConnectionBridge {
   private wake: (() => void) | undefined;
   private signals: Promise<unknown> = Promise.resolve();
   private held: Readonly<ComputerConnectorSession> | undefined;
+  private wanted: boolean | undefined;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
@@ -134,6 +135,15 @@ export class ConnectionBridge {
     return this.held;
   }
 
+  /**
+   * Whether the connector ran under this core and no Stop of the owner was done
+   * since. It stays true while a lost client is recovered. Undefined where the
+   * core ran none and stopped none.
+   */
+  get ran(): boolean | undefined {
+    return this.wanted;
+  }
+
   // Shows every newer state and each recovery report once, from now on.
   follow(
     changed: (seen: ConnectionSeen) => void,
@@ -172,12 +182,15 @@ export class ConnectionBridge {
     );
   }
 
-  /** A deadline bounds only the waiting: the halt runs all the same. */
-  stop(
-    kind: "owner" | "quit" | "update",
+  /**
+   * A deadline bounds only the waiting: the halt runs all the same. A renewed
+   * one is the owner's, asked by Farol for a Stop of his without an answer.
+   */
+  async stop(
+    kind: "owner" | "quit" | "update" | "renewed",
     deadlineAt?: number,
   ): Promise<ConnectionReply<ComputerConnectorStopped>> {
-    return this.command(
+    const reply = await this.command<ComputerConnectorStopped>(
       "computer.connector.stop",
       {
         kind,
@@ -189,6 +202,13 @@ export class ConnectionBridge {
       "ComputerConnectorStopped",
       deadlineAt,
     );
+    if (
+      (kind === "owner" || kind === "renewed") &&
+      reply.status === "done" &&
+      !this.shown?.running
+    )
+      this.wanted = false;
+    return reply;
   }
 
   /** Saves what was entered and connects. The key crosses once. */
@@ -397,6 +417,7 @@ export class ConnectionBridge {
     if (sequence <= this.sequence) return false;
     this.sequence = sequence;
     const shown = (this.shown = Object.freeze(seen));
+    if (shown.running) this.wanted = true;
     told(() => this.listener?.changed(shown));
     return true;
   }

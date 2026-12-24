@@ -1,0 +1,67 @@
+// Command operations-log is a controlled test peer, never an application entry.
+// It serves the real operations log methods over the real service and files,
+// composed as boot composes them, so that the desktop's store and window reader
+// can be held to them where `farol serve` cannot start: its native profile is
+// macOS only. No window, provider or installed profile is opened.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	service "github.com/legrch/farol/modules/computer/app/services/audit"
+	desktopadapter "github.com/legrch/farol/modules/computer/desktop/audit"
+	"github.com/legrch/farol/modules/computer/domain/audit"
+	repository "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+const fixtureBuild = "operations-log-cpu"
+
+func compose(profile, directory string) (*desktop.Server, error) {
+	if !filepath.IsAbs(directory) {
+		return nil, fmt.Errorf("state directory")
+	}
+	// Every run is a backend of its own.
+	generation, err := desktop.NewID()
+	if err != nil {
+		return nil, err
+	}
+	log := service.New(service.Dependencies{Repository: repository.New(filepath.Join(directory, "operations"), audit.Kept, time.Now),
+		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
+	return desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: desktopadapter.New(log, nil).Host()})
+}
+
+// option is the value of one launch argument. The client passes the whole list
+// of a native launch; the fixture takes only what it serves with.
+func option(args []string, name string) string {
+	i := slices.Index(args, name)
+	if i < 0 || i+1 >= len(args) {
+		return ""
+	}
+	return args[i+1]
+}
+
+func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	server, err := compose(option(args, "--profile"), option(args, "--state-directory"))
+	if err != nil {
+		fmt.Fprintln(diagnostic, "fixture_composition_failed")
+		return 2
+	}
+	if err := server.Serve(ctx, in, out); err != nil {
+		fmt.Fprintln(diagnostic, "fixture_server_failed")
+		return 1
+	}
+	return 0
+}
+
+func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }

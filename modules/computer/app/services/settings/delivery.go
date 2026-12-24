@@ -21,6 +21,8 @@ type ReadQuery struct{ Scope settings.Scope }
 type ReadResult struct {
 	Status string
 	Slot   settings.Slot
+	// Folders is every approved folder with when it last passed its check.
+	Folders map[string]string
 }
 
 // Read answers the slot only while the file still holds what is current.
@@ -47,7 +49,7 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	case err != nil:
 		return &ReadResult{Status: "unsupported"}, nil
 	}
-	return &ReadResult{Status: "ok", Slot: slot}, nil
+	return &ReadResult{Status: "ok", Slot: slot, Folders: settings.FolderChecks(current)}, nil
 }
 
 // ReplaceCommand replaces the slot over exactly the expected one.
@@ -72,6 +74,7 @@ func publication(p repo.DocumentPublication) *ReplaceResult { return &ReplaceRes
 func (s *Service) Replace(ctx context.Context, command ReplaceCommand) (*ReplaceResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	defer s.judge()
 	return s.replace(ctx, command), nil
 }
 
@@ -90,6 +93,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	if !ok {
 		return publication(repo.DocumentNotWritten)
 	}
+	before := s.floored(original)
 	beginning := original.At("computer.pendingEdit") == nil && candidate.At("computer.pendingEdit") != nil
 	var lease peer.DocumentLease
 	kept, called := false, false
@@ -121,15 +125,19 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, err
 		}
 		var publisher peer.DocumentPublisher
-		defer func() { s.owe(publisher, s.floored(original), candidate) }()
+		defer func() { s.owe(publisher, before, candidate) }()
 		if changed && s.authority != nil {
+			// A withdrawal that failed is not asked again.
+			if s.doubted != nil {
+				return publication(repo.DocumentNotWritten), nil
+			}
 			if publisher, err = s.withdraw(ctx); err != nil {
 				if refusedByStop(err) {
-					s.keep(s.floored(original), candidate)
+					s.keep(before, candidate)
 					return publication(repo.DocumentNotWritten), nil
 				}
 				// The call may have completed: the uncertainty is kept, not retried.
-				s.distrust(err)
+				s.doubt(err)
 				return publication(repo.DocumentUnknown), nil
 			}
 			s.withdrawn = true

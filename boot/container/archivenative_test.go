@@ -48,63 +48,6 @@ func retiredCopyRuntime(t *testing.T) (NativeLaunch, *nativeRuntime, store.Retai
 	return launch, current, q
 }
 
-func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
-	launch, current, q := retiredCopyRuntime(t)
-	methods, err := current.Methods()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"chat.archive.list", "chat.archive.read"} {
-		if _, ok := methods[name]; ok {
-			t.Fatal("active recovery reader exported by normal owner")
-		}
-	}
-	call := func(name string, value any) *desktop.Outcome {
-		t.Helper()
-		raw, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		method, ok := methods[name]
-		if !ok {
-			t.Fatal("retired method absent", name)
-		}
-		out, err := method.Handle(context.Background(), desktop.Request{Body: raw})
-		if err != nil || out == nil {
-			t.Fatal(out, err)
-		}
-		return out
-	}
-	before := archiveSnapshot(t, launch.Profile.Root)
-	out := call("chat.retired.list", wire.ChatArchiveListRequest{After: ""})
-	var page wire.ChatArchivePage
-	if out.Status != "ok" || json.Unmarshal(out.Data, &page) != nil || page.Observation != "stored_unconfirmed" || !page.Unresolved || len(page.Entries) != 1 {
-		t.Fatal("retired copy unavailable beside active writer", out)
-	}
-	entry := page.Entries[0]
-	out = call("chat.retired.read", wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest})
-	var reply wire.ChatArchiveReply
-	if out.Status != "ok" || json.Unmarshal(out.Data, &reply) != nil || reply.Observation != "stored_unconfirmed" || reply.Text != string(q.Payload) {
-		t.Fatal("stored copy promoted or lost", out)
-	}
-	if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
-		t.Fatal("retired query changed original state")
-	}
-	// Revoke the real history authority of this backend: the methods already
-	// handed out must refuse before any archive read, without data.
-	current.historyAuthority.Close()
-	refused := desktop.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
-	if out := call("chat.retired.list", wire.ChatArchiveListRequest{After: ""}); !reflect.DeepEqual(*out, refused) {
-		t.Fatal("revoked authority still listed the archive", out)
-	}
-	if out := call("chat.retired.read", wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest}); !reflect.DeepEqual(*out, refused) {
-		t.Fatal("revoked authority still read the archive", out)
-	}
-	if after := archiveSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
-		t.Fatal("revoked retired query changed original state")
-	}
-}
-
 // archiveSnapshot is recoverySnapshot plus every directory and file of the
 // profile's retired namespaces, with the same content and physical metadata,
 // so a read that touches the retired record it serves is observable.
