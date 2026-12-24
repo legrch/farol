@@ -5,6 +5,7 @@ import type { AuthorityCommands } from "../configuration/authority";
 import type { CodexHostCommand } from "../configuration/host";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import { codexRefusal } from "../operations/codex";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -133,10 +134,14 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
       }
       const unsupported = code === "CODEX_HOST_INCOMPATIBLE";
+      const version = codexRefusal(error)?.version;
       const recorded = await authorityCommands().change(
         command,
         "codexHostFailure",
-        { failure: unsupported ? "unsupported" : "unreachable" },
+        {
+          failure: unsupported ? "unsupported" : "unreachable",
+          ...(version ? { version } : {}),
+        },
       );
       if (!recorded.ok) return recorded;
       if (code === "CODEX_HOST_SELECTION_INVALID") {

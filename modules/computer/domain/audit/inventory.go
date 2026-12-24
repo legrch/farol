@@ -103,6 +103,9 @@ farol_connector_verify
 farol_connector_verify_catalogue
 general.update
 host.clear-codex-tasks
+host.codex-base-schema
+host.codex-followup-schema
+host.codex-handoff-schema
 host.configure-codex-tasks
 host.discover-codex
 host.refresh-codex-task-models

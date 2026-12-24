@@ -40,6 +40,10 @@ export type CodexHostContract = Readonly<{
   }>;
 }>;
 
+/** What `codex --version` prints; the capture is the version. */
+export const CODEX_VERSION_OUTPUT =
+  /^codex-cli ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)\s*$/u;
+
 async function inspectBaseHostSnapshot(
   root: string,
   versionOutput: string,
@@ -64,10 +68,7 @@ async function inspectBaseHostSnapshot(
     contractError("CODEX_HOST_SCHEMA_UNSAFE");
   }
 
-  const versionMatch =
-    /^codex-cli ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)\s*$/u.exec(
-      versionOutput,
-    );
+  const versionMatch = CODEX_VERSION_OUTPUT.exec(versionOutput);
   if (!versionMatch?.[1]) contractError("CODEX_HOST_VERSION_INVALID");
 
   const entries = await Promise.all(

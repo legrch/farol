@@ -32,6 +32,7 @@ import type { ProductConfigurationService } from "./product";
 import type { runRouteBHostCheck } from "../runtime/check";
 import type { ROUTE_B_MODEL, RouteBRuntime } from "../runtime/route";
 import type { DesktopAdmission } from "../host/admission";
+import { codexRefusal } from "../operations/codex";
 import type { DesktopGoCore } from "../core/host";
 
 // The retired live smoke command is refused at admission and never arrives.
@@ -710,16 +711,20 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           const probe = await probeCodexHost({
             executablePath: selected.executablePath,
             scratchRoot: statePaths().codexHostProbe,
-          }).catch(() => null);
+          }).catch((error: unknown) => ({ failed: codexRefusal(error) }));
           if (
-            probe === null ||
+            "failed" in probe ||
             probe.executableSha256 !== selected.executableSha256 ||
             probe.schemaSha256 !== selected.schemaSha256 ||
             probe.version !== selected.version ||
             probe.protocol !== selected.protocol
           ) {
-            const invalidated =
-              await configuration()!.recordCodexHostFailure("unreachable");
+            const refusal = "failed" in probe ? probe.failed : null;
+            const invalidated = await configuration()!.recordCodexHostFailure(
+              ...(refusal
+                ? (["unsupported", refusal.version] as const)
+                : (["unreachable"] as const)),
+            );
             if (!invalidated.ok) {
               return ProductConfigurationResultSchema.parse(invalidated);
             }
