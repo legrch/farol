@@ -261,9 +261,12 @@ func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 	for name, test := range map[string]struct {
 		owner   byte
 		refused bool
-	}{"no search": {owner: 6}, "no read": {owner: 3, refused: true}} {
+	}{"no search": {owner: 6}, "no write": {owner: 5}, "no read": {owner: 3, refused: true}} {
 		t.Run(name, func(t *testing.T) {
 			d, path := noteFixture(t)
+			if err := unix.Setxattr(path, "user.xdg.tags", []byte("shared"), 0); err != nil {
+				t.Fatal(err)
+			}
 			list := accessList(65534)
 			list[6] = test.owner
 			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
@@ -279,6 +282,9 @@ func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 			}
 			if content, err := os.ReadFile(path); err != nil || string(content) != want {
 				t.Fatalf("content %q %v", content, err)
+			}
+			if string(attribute(t, path, "user.xdg.tags")) != "shared" {
+				t.Fatal("the tag was lost")
 			}
 			names, err := os.ReadDir(d.Root)
 			if err != nil {
