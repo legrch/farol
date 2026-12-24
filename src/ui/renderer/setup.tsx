@@ -291,6 +291,11 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
           >
             Read the setup guide
           </button>
+          {snapshot.intents["setup:guide"]?.state === "refused" && (
+            <p role="alert">
+              Farol could not open the setup guide in your browser.
+            </p>
+          )}
         </section>
       )}
       {/* Preserve connection drafts and unresolved receipts across step navigation. */}
