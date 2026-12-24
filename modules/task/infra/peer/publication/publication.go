@@ -1,6 +1,6 @@
 // Package publication adapts Computer's published publication to Task: the
 // current selection of one host and scratch, the exact read of the same visit,
-// and the origin of the publication. Only Kept remembers a read, for the owner's
+// and the origin of the publication. Only Retained remembers a read, for the owner's
 // stop.
 package publication
 

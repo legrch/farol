@@ -91,7 +91,7 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 // schema, and its verifier measures the file at every use.
 func (o Owners) cut(binding task.Binding) (codexclient.AuthoritySnapshot, error) {
 	var none codexclient.AuthoritySnapshot
-	read, from, ok := o.Grants.Kept.of(binding, o.Grants.Now())
+	read, from, ok := o.Grants.Retained.of(binding, o.Grants.Now())
 	if !ok {
 		return none, task.ErrUnavailable
 	}

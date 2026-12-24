@@ -39,7 +39,7 @@ func approved(t *testing.T, proven bool) *stopping {
 	}
 	g, scratch, verifier := grants(source)
 	s := &stopping{source: source, carried: carried, scratch: scratch, verifier: verifier, at: time.Unix(1000, 0)}
-	g.See, g.Kept, g.Now = false, new(Kept), func() time.Time { return s.at }
+	g.See, g.Retained, g.Now = false, new(Retained), func() time.Time { return s.at }
 	s.way = Owners{Grants: g}
 	s.binding = carried.Codex.Selection.Binding
 	s.binding.HostID = "host"
@@ -198,20 +198,20 @@ func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
 	s.only(t, s.binding)
 }
 
-func TestKeptIsBounded(t *testing.T) {
-	var k Kept
+func TestRetainedIsBounded(t *testing.T) {
+	var k Retained
 	read := func(n int) codexclient.AuthoritySnapshot {
 		var s codexclient.AuthoritySnapshot
 		s.Selection.Binding.ProjectID = strconv.Itoa(n)
 		return s
 	}
-	for n := range keptRoutes + 1 {
-		k.keep(read(n))
-		k.keep(read(n))
+	for n := range retainedRoutes + 1 {
+		k.retain(read(n))
+		k.retain(read(n))
 	}
 	_, _, oldest := k.of(read(0).Selection.Binding, time.Unix(1, 0))
-	_, _, latest := k.of(read(keptRoutes).Selection.Binding, time.Unix(1, 0))
-	if len(k.routes) != keptRoutes || oldest || !latest {
+	_, _, latest := k.of(read(retainedRoutes).Selection.Binding, time.Unix(1, 0))
+	if len(k.routes) != retainedRoutes || oldest || !latest {
 		t.Fatal(len(k.routes), oldest, latest)
 	}
 }

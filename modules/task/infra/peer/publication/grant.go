@@ -23,8 +23,8 @@ type Grants struct {
 	// See and Control are the rights the owner turned on. The publication gives
 	// none of them.
 	See, Control bool
-	// Kept remembers what was read for the owner's stop. Nil remembers nothing.
-	Kept *Kept
+	// Retained remembers what was read for the owner's stop. Nil remembers nothing.
+	Retained *Retained
 }
 
 var _ capability.HandoffGrants = Grants{}
@@ -60,7 +60,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
-	g.Kept.keep(snapshot)
+	g.Retained.retain(snapshot)
 	return &capability.HandoffGrant{
 		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,

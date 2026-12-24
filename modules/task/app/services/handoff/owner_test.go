@@ -173,7 +173,7 @@ func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
 	way := &ownerWay{e: e}
 	o := e.switchedOff().owner(way)
 	rows, err := o.List(context.Background())
-	if err != nil || len(rows) != 1 || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || way.asked != 0 {
+	if err != nil || len(rows) != 1 || rows[0].TaskID != id || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || way.asked != 0 {
 		t.Fatal(rows, err, way.asked)
 	}
 }

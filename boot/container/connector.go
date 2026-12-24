@@ -118,7 +118,7 @@ func (a *taskArea) handoff() *handoffdesktop.Ingress {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: current.taskPublication(), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
-		Kept: new(publicationpeer.Kept)}
+		Retained: new(publicationpeer.Retained)}
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
 	over := func(p *TaskProfile) handoffsvc.Dependencies {
