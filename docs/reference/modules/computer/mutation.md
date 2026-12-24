@@ -84,6 +84,10 @@ are preserved. Result bytes are bounded. The app validates receipt kind/path,
 preimage hash, replacement bounds and SHA shapes; the native producer computes the
 actual pre/post digest and final observation.
 
+A file that is not UTF-8 or holds a NUL byte is not text: an edit refuses it as
+`WORKSPACE_NOT_TEXT`, as a read does, so that nothing is changed that could not be
+read. That covers UTF-16 with and without a byte-order mark.
+
 A write stores exactly its content, while a read's text leaves out a leading
 byte-order mark. The read answer ChatGPT gets says `byteOrderMark: true` for such a
 file, and the tool description says that content beginning with U+FEFF keeps it.
