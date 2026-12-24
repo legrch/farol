@@ -41,3 +41,9 @@ describe("fullCheckNotSent", () => {
       );
   });
 });
+
+it("names the unread earlier result and the step that clears it", () => {
+  expect(fullCheckNotSent("CHATGPT_TASK_RESULT_UNREAD")).toBe(
+    "Full check was not sent: the result of an earlier ChatGPT task was never read. Clear it, then choose Full check again.",
+  );
+});

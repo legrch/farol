@@ -244,7 +244,7 @@ describe("runManualDeepTest", () => {
       ],
       [
         "recoverable task",
-        inProgress,
+        refusal("CHATGPT_TASK_RESULT_UNREAD"),
         (f) => void (f.state.recoverableTask = { recoverable: true }),
       ],
       [

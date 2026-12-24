@@ -192,10 +192,12 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       desktopAdmission.occupied("connector-task") ||
       pendingChatGptReadonlyTask() !== null ||
       pendingChatGptAttachmentTask() !== null ||
-      recoverableChatGptTask() !== null ||
       connectorStartInFlight() !== null
     )
       return refuse("CHATGPT_TASK_IN_PROGRESS");
+    // It does not end by itself: the owner clears it from the refusal.
+    if (recoverableChatGptTask() !== null)
+      return refuse("CHATGPT_TASK_RESULT_UNREAD");
     if (
       !owner ||
       !core ||

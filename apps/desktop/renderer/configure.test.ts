@@ -1178,6 +1178,31 @@ describe("configurationIntent", () => {
       deepTestRetained: true,
     }));
 
+  it("carries which earlier task's result was read", () =>
+    expect(
+      configurationIntent(
+        "i",
+        { kind: "chatgpt.recover-task-result" },
+        answeredResult({
+          evidence: {
+            kind: "chatgpt.task-recovery",
+            operationId: op,
+            taskKind: "readonly",
+            state: "outcome_unknown",
+            code: null,
+            deltaCount: 0,
+            observedCharacters: 0,
+            attachmentCount: 0,
+            totalBytes: 0,
+            stagingCleanup: null,
+            conversationContinuity: "not_observed",
+            redelivered: true,
+            deliveryAckRequired: true,
+          },
+        }),
+      ),
+    ).toMatchObject({ retainedTask: op }));
+
   it("carries the connector setup receipt", () =>
     expect(
       configurationIntent(

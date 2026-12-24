@@ -1304,7 +1304,7 @@ describe("chatgpt.reset-conversation", () => {
     const deep = await deepFixture();
     deep.state.recoverableTask = s.state.recoverable as never;
     expect(await deep.run()).toMatchObject({
-      error: "CHATGPT_TASK_IN_PROGRESS",
+      error: "CHATGPT_TASK_RESULT_UNREAD",
     });
     expect(failureOf(await s.run(inspect))).toBe("CHATGPT_TASK_IN_PROGRESS");
 

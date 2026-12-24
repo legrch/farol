@@ -4,6 +4,8 @@ const connect = "Use Connect this Mac in Setup, then choose Full check again.";
 const reopen = "Quit and reopen Farol, then choose Full check again.";
 // What stopped a Full check, and the one thing to do about it.
 const causes: Readonly<Record<string, string>> = {
+  CHATGPT_TASK_RESULT_UNREAD:
+    "the result of an earlier ChatGPT task was never read. Clear it, then choose Full check again.",
   CHATGPT_TASK_IN_PROGRESS:
     "another ChatGPT task or check is still running. Try again when it finishes.",
   CONNECTION_CHECK_RUNTIME_NOT_RUNNING: `the connection to this Mac is not running. ${connect}`,

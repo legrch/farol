@@ -145,6 +145,8 @@ export type Intent = Readonly<{
   >;
   /** A Full check's result is retained until the window acknowledges it. */
   deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<

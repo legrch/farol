@@ -207,12 +207,15 @@ export function ConnectionTestButton({
   primary = false,
   toolbar = false,
   manualFeedback = "",
+  manualStep,
 }: {
   facade: RendererFacade;
   disabled?: boolean;
   primary?: boolean;
   toolbar?: boolean;
   manualFeedback?: string;
+  // The one step that the feedback above asks for, where the window has it.
+  manualStep?: Readonly<{ label: string; run(): void }> | undefined;
 }) {
   const test = useConnectionTest(facade);
   const snapshot = facade.getSnapshot();
@@ -243,6 +246,11 @@ export function ConnectionTestButton({
         <span role="status" className="connection-test-feedback">
           {manualFeedback}
         </span>
+      )}
+      {toolbar && manualStep && (
+        <button type="button" className="subtle" onClick={manualStep.run}>
+          {manualStep.label}
+        </button>
       )}
       <button
         className={primary ? "primary" : undefined}

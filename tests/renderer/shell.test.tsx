@@ -3513,3 +3513,52 @@ it("keeps a live workspace chooser out of attention until its result is unknown"
   ).toBeUndefined();
   expect(host.querySelector(".notification-count")).toBeNull();
 });
+
+it("clears an unread earlier result from the toolbar that refused over it", async () => {
+  const data = completedBootstrap();
+  const { f, c, host } = await mount(data);
+  const operationId = "66666666-6666-4666-8666-666666666666";
+  vi.mocked(f.api.configure).mockImplementation(async (command) => {
+    const snapshot = data.configuration;
+    if (command.kind === "chatgpt.run-deep-test")
+      return { ok: false, error: "CHATGPT_TASK_RESULT_UNREAD", snapshot };
+    return command.kind === "chatgpt.recover-task-result"
+      ? {
+          ok: true,
+          snapshot,
+          evidence: {
+            kind: "chatgpt.task-recovery",
+            operationId,
+            taskKind: "readonly",
+            state: "outcome_unknown",
+            code: null,
+            deltaCount: 0,
+            observedCharacters: 0,
+            attachmentCount: 0,
+            totalBytes: 0,
+            stagingCleanup: null,
+            conversationContinuity: "not_observed",
+            redelivered: true,
+            deliveryAckRequired: true,
+          },
+        }
+      : { ok: true, snapshot };
+  });
+  await act(async () => c.navigate({ area: "chatgpt" }));
+  await act(async () => c.overlay("connection-tests"));
+  await act(async () => button(host, "Full check").click());
+  expect(host.textContent).toContain("was never read");
+  await act(async () => button(host, "Clear earlier result").click());
+  expect(
+    vi
+      .mocked(f.api.configure)
+      .mock.calls.slice(-2)
+      .map(([command]) => command),
+  ).toEqual([
+    { kind: "chatgpt.recover-task-result" },
+    { kind: "chatgpt.ack-task-result", operationId },
+  ]);
+  expect(host.textContent).toContain(
+    "The earlier result is cleared. Choose Full check again.",
+  );
+});

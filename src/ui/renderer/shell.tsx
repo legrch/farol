@@ -51,6 +51,40 @@ export function Shell() {
   const stage = useRef<HTMLElement>(null);
   const deepTestMenuItem = useRef<HTMLButtonElement>(null);
   const deepTestBusy = useRef(false);
+  // A Full check refused over an earlier task's unread result: reading it and
+  // saying so is the owner's one step. Kept for that refusal only.
+  const [earlierResult, setEarlierResult] = useState<{
+    refusal: string;
+    state: "clearing" | "cleared" | "kept";
+  } | null>(null);
+  const earlier =
+    earlierResult?.refusal === deepTestIntent?.id ? earlierResult : null;
+  const unreadResult =
+    deepTestIntent?.state === "refused" &&
+    deepTestIntent.code === "CHATGPT_TASK_RESULT_UNREAD";
+  const clearEarlierResult = async (refusal: string) => {
+    setEarlierResult({ refusal, state: "clearing" });
+    let cleared = false;
+    try {
+      const read = await facade.configure(
+        { kind: "chatgpt.recover-task-result" },
+        `chat-task:recover:${crypto.randomUUID()}`,
+      );
+      if (read.state === "applied" && read.retainedTask) {
+        const acknowledged = await facade.configure(
+          {
+            kind: "chatgpt.ack-task-result",
+            operationId: read.retainedTask,
+          },
+          `chat-task:ack:${read.retainedTask}`,
+        );
+        cleared = acknowledged.state === "applied";
+      }
+    } catch {
+      // Neither call is repeated by itself.
+    }
+    setEarlierResult({ refusal, state: cleared ? "cleared" : "kept" });
+  };
   const activityHeading = useRef<HTMLHeadingElement>(null);
   const preferenceLoaded = useRef(false);
   const scrollPositions = useRef(
@@ -285,9 +319,24 @@ export function Shell() {
                     ? "Preparing Full check…"
                     : deepTestIntent.state === "unknown"
                       ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
-                      : deepTestIntent.state === "refused"
-                        ? fullCheckNotSent(deepTestIntent.code)
-                        : "Full check sent. View ChatGPT."
+                      : earlier?.state === "cleared"
+                        ? "The earlier result is cleared. Choose Full check again."
+                        : earlier?.state === "kept"
+                          ? "The earlier result could not be cleared. Quit and reopen Farol, then choose Full check again."
+                          : deepTestIntent.state === "refused"
+                            ? fullCheckNotSent(deepTestIntent.code)
+                            : "Full check sent. View ChatGPT."
+              }
+              manualStep={
+                unreadResult && (!earlier || earlier.state === "clearing")
+                  ? {
+                      label: "Clear earlier result",
+                      run: () => {
+                        if (!earlier)
+                          void clearEarlierResult(deepTestIntent.id);
+                      },
+                    }
+                  : undefined
               }
             />
           )}
