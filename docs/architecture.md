@@ -179,8 +179,8 @@ Go neighbors still cross module boundaries only through `infra/peer` to the
 owning module's published contracts. Contracts cannot import infrastructure,
 boot, executable hosts, or neighbor internals. The Go import gate enforces these
 edges; source review verifies delegation, independent DTO signatures, absence
-of implementation aliases and explicit mappings. The shared desktop server depends on
-no module's app, domain or infra; it uses kernel domain/app, `pkg/ipc`,
+of implementation aliases and explicit mappings. The shared desktop server imports
+no module, not even its contracts; it uses kernel domain/app, `pkg/ipc`,
 the generated wire and flat `pkg` kits. Under
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md) each module's
 desktop handlers move into its own `modules/<module>/desktop/<feature>`

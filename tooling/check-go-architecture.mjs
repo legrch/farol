@@ -1884,9 +1884,8 @@ function localRule(from, to, target, source) {
       ? null
       : "GO_KIT_DEPENDENCY";
   if (from.kind === "transport")
-    return (["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) ||
+    return (["kernel", "ipc", "generated", "kit"].includes(to.kind) ||
       (to.kind === "transport" && to.kit)) &&
-      !(to.kind === "module" && to.layer !== "contracts") &&
       !(to.kind === "kernel" && to.layer === "infra")
       ? null
       : "GO_TRANSPORT_DEPENDENCY";
@@ -2029,7 +2028,7 @@ export function checkGoArchitecture(root, options = {}) {
   // filenames do not end in _test.go. They are not production architecture.
   // Root dist preserves historical generated output; nested source dist stays scanned.
   const skip = new Set([".git", "node_modules", "_output", "dist", "tests"]);
-  const held = new Set();
+  const held = [];
   let childWorktrees = new Set();
   try {
     childWorktrees = registeredChildWorktrees(root);
@@ -2075,7 +2074,7 @@ export function checkGoArchitecture(root, options = {}) {
         bootTestdata.push(name);
       if (!entry.isDirectory())
         for (const folder of transportRoots)
-          if (name.startsWith(`${folder}/`)) held.add(folder);
+          if (name.startsWith(`${folder}/`)) held.push(name);
       if (entry.isDirectory()) walk(absolute, name);
       else if (entry.name === "go.mod" && relative)
         add(
@@ -2087,10 +2086,11 @@ export function checkGoArchitecture(root, options = {}) {
     }
   }
   walk(root);
-  for (const folder of held)
+  // Each file has its own row, so the folder can lose files and gain none.
+  for (const file of held)
     report(
       "GO_TRANSPORT_ROOT",
-      folder,
+      file,
       "Inbound adapters live in modules, shared mechanics in kits",
     );
   const production = files.filter((file) => !file.endsWith("_test.go"));

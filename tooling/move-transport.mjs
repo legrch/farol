@@ -141,7 +141,7 @@ const edits = {
       "the desktop one in `pkg/envelope`.",
     ],
     [
-      "The code they are for still stands\nin `transport/desktop`. That folder only gets smaller: `GO_TRANSPORT_ROOT` holds\none row for it, and refuses a `transport` under `apps/engine`.",
+      "The code they are for still stands\nin `transport/desktop`. That folder only gets smaller: `GO_TRANSPORT_ROOT` holds\none row for each file of it, and refuses a `transport` under `apps/engine`.",
       "`GO_TRANSPORT_ROOT`\nrefuses a `transport` at the root and under `apps/engine`.",
     ],
   ],

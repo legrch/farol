@@ -150,9 +150,7 @@ describe("the executable root Go architecture boundary", () => {
     const result = check({
       "cmd/farol/main.go": source(prefix + "boot"),
       "boot/main.go": source(prefix + "transport/desktop"),
-      "transport/desktop/server.go": source(
-        prefix + "modules/task/contracts/task",
-      ),
+      "transport/desktop/server.go": source(prefix + "pkg/ipc"),
       "modules/task/contracts/task/contract.go": source(
         prefix + "modules/task/app/services/task",
       ),
@@ -805,35 +803,36 @@ describe("the executable root Go architecture boundary", () => {
       }).status,
     ).toBe(0);
   });
-  it("lets the root transport only get empty", () => {
+  it("lets the root transport only lose files", () => {
+    const file = "transport/desktop/server.go";
     const row = {
       code: "GO_TRANSPORT_ROOT",
-      file: "transport",
+      file,
       detail: "Inbound adapters live in modules, shared mechanics in kits",
     };
-    const files = { "transport/desktop/server.go": "package desktop\n" };
-    const lasting = check({
-      ...files,
-      [enforcementFile]: enforcement({ baseline: [row] }),
-    });
+    const files = { [file]: "package desktop\n" };
+    const baseline = enforcement({ baseline: [row] });
+    const lasting = check({ ...files, [enforcementFile]: baseline });
     expect(lasting.status, JSON.stringify(lasting.report)).toBe(0);
-    // Without its row a transport is new, whatever stands in it.
-    for (const file of [
-      "transport/desktop/server.go",
+    // A file without its row is new, also beside one that has it.
+    for (const extra of [
+      "transport/desktop/extra.go",
+      "transport/desktop/notes.md",
       "transport/README.md",
       "apps/engine/transport/notes.md",
     ])
       denied(
-        check({ [file]: source(), [enforcementFile]: enforcement() }),
+        check({
+          ...files,
+          [extra]: "package desktop\n",
+          [enforcementFile]: baseline,
+        }),
         "GO_REPORT_NEW",
-        file.slice(0, file.indexOf("transport") + "transport".length),
+        extra,
       );
-    // Once it is empty the row goes, and with the scope migrated it stays so.
-    denied(
-      check({ [enforcementFile]: enforcement({ baseline: [row] }) }),
-      "GO_BASELINE_STALE",
-      "transport",
-    );
+    // A file that left takes its row along, and with the scope migrated the
+    // empty folder stays so.
+    denied(check({ [enforcementFile]: baseline }), "GO_BASELINE_STALE", file);
     denied(
       check({
         ...files,
@@ -842,7 +841,7 @@ describe("the executable root Go architecture boundary", () => {
         }),
       }),
       "GO_TRANSPORT_ROOT",
-      "transport",
+      file,
     );
   });
   it("admits the names of a generator only in generated contracts", () => {
@@ -1297,16 +1296,18 @@ var timestamp = time.Parse
       }),
       "GO_PURE_IMPORT",
     ));
-  it.each(["app/services/task", "domain/task", "infra/peer/computer"])(
-    "rejects transport bypass of module contracts: %s",
-    (layer) => {
-      const result = check({
-        "transport/desktop/server.go": source(prefix + "modules/task/" + layer),
-        ["modules/task/" + layer + "/target.go"]: source(),
-      });
-      denied(result, "GO_TRANSPORT_DEPENDENCY");
-    },
-  );
+  it.each([
+    "contracts/task",
+    "app/services/task",
+    "domain/task",
+    "infra/peer/computer",
+  ])("rejects an import of a module by the shared transport: %s", (layer) => {
+    const result = check({
+      "transport/desktop/server.go": source(prefix + "modules/task/" + layer),
+      ["modules/task/" + layer + "/target.go"]: source(),
+    });
+    denied(result, "GO_TRANSPORT_DEPENDENCY");
+  });
 });
 
 // Checked-in synthetic snippets exercise lexical rules, not Go compilation,

@@ -321,7 +321,7 @@ of a desktop call, its framed server and the private socket. They import no
 module, no `boot` and, of the generated wire, only the envelope; a module's name
 in a text of theirs is `GO_KIT_NAMES_MODULE`. The code they are for still stands
 in `transport/desktop`. That folder only gets smaller: `GO_TRANSPORT_ROOT` holds
-one row for it, and refuses a `transport` under `apps/engine`.
+one row for each file of it, and refuses a `transport` under `apps/engine`.
 
 Package names that shadow a Go predeclared identifier or a standard-library
 package, such as `error` or `json`, are discouraged even though the shared word
@@ -364,7 +364,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                            |
 | `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                        |
 | `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                   |
-| `GO_TRANSPORT_ROOT`       | A folder of transports at the root or under `apps/engine`.                                                          |
+| `GO_TRANSPORT_ROOT`       | A file in a folder of transports, at the root or under `apps/engine`.                                               |
 
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its
 top-level directory (`boot`, `cmd`, `gen`, `pkg`, `transport`). The
