@@ -66,6 +66,29 @@ const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
   ],
 };
 
+/** Whether every setup step after sign-in that counts this action passes. */
+export function setupStepsPassed(
+  intent: Intent,
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): boolean {
+  const steps = (["folders", "connection", "attachment"] as const).filter(
+    (step) =>
+      commands[step].some((command) =>
+        intent.id.startsWith(
+          `settings:${command}${command.endsWith(".") ? "" : ":"}`,
+        ),
+      ),
+  );
+  return (
+    steps.length > 0 &&
+    steps.every(
+      (step) =>
+        setupStepCheck(snapshot, step, false, local).state === "success",
+    )
+  );
+}
+
 export function connectorVerificationInFlight(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
