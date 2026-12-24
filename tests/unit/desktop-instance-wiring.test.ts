@@ -152,7 +152,7 @@ describe("single-instance host wiring in main", () => {
     );
     const primary = await readFile(primarySource, "utf8");
     expect(primary).toContain(
-      '`${secondInstanceResultPrefix}${ports.instance().isPrimaryReady() ? "primary-started" : "reopen-failed"}\\n`',
+      '`${secondInstanceResultPrefix}${ports.instance().isStartupComplete() ? "primary-started" : "reopen-failed"}\\n`',
     );
   });
 

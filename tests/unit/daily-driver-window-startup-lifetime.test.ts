@@ -310,6 +310,9 @@ function host({
   };
 }
 
+// The task pages load after the window's opening has ended.
+const pages = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 const stages = ["shell", "view", "selected"] as const;
 const withdrawals = ["close", "replace", "quit", "update"] as const;
 
@@ -325,8 +328,13 @@ it.each(
     const withdrawnHost = h.context.window;
     h.finish();
     await creating;
+    await pages();
     expect(h.context.window).toBe(withdrawnHost);
-    expect(h.context.windowPresentationReady).toBe(false);
+    // The window is presented before its pages load; only a host that is gone
+    // loses that.
+    expect(h.context.windowPresentationReady).toBe(
+      stage === "selected" && (action === "quit" || action === "update"),
+    );
     for (const kind of [
       "view-create",
       "view-load",
@@ -365,6 +373,7 @@ it.each(
     await h.reached(creating);
     h.finish();
     await creating;
+    await pages();
     expect(h.context.window).toBe(h.captured());
     expect(h.context.windowPresentationReady).toBe(true);
     expect(h.count("view-load")).toBe(2);
@@ -374,18 +383,17 @@ it.each(
   },
 );
 
-it("shows the window while the selected task's page still loads", async () => {
+it("ends the opening with the window shown, not with its pages loaded", async () => {
   const h = host({ stage: "selected" });
-  const creating = h.create();
-  await h.reached(creating);
-  expect(h.count("show")).toBe(1);
-  // Nothing that waits for the whole window goes on yet.
-  expect(h.context.windowPresentationReady).toBe(false);
-  expect(h.count("background-open")).toBe(0);
-  h.finish();
-  await creating;
+  await h.create();
   expect(h.count("show")).toBe(1);
   expect(h.context.windowPresentationReady).toBe(true);
+  // The other pages wait for the selected one.
+  expect(h.count("background-open")).toBe(0);
+  h.finish();
+  await pages();
+  expect(h.count("background-open")).toBe(1);
+  expect(h.count("show")).toBe(1);
 });
 
 it("presents a demo window without task views while still starting", async () => {
@@ -530,11 +538,11 @@ it("rechecks before each background route dispatch", async () => {
   await h.reached(creating);
   h.finish();
   await creating;
+  await pages();
   expect(h.count("background-open")).toBe(1);
   // Shown before the update arrived, and not again after it.
   expect(h.count("show")).toBe(1);
   expect(h.count("show", true)).toBe(0);
-  expect(h.context.windowPresentationReady).toBe(false);
 });
 
 it.each(["preview", "owner-preview", "dev"] as const)(

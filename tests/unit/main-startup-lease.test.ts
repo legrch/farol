@@ -120,13 +120,16 @@ describe("main startup update ordering", () => {
     inOrder(
       source.slice(source.indexOf("export async function startDesktop(")),
       [
+        "quitOnLastWindow(",
+        "await app.whenReady();",
+        "presentLaunch({",
         "await admitStartup(",
         "armQuit(",
         "await openConfiguration(",
         "await startOwners(",
         "await recoverChat(",
         "await presentDesktop(",
-        "followWindow(",
+        "warmBrowser(",
         "armSignals(",
         "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
         "resumeConnector(",
@@ -140,12 +143,16 @@ describe("main startup update ordering", () => {
       quit.indexOf("export function armQuit("),
       quit.indexOf("export function armSignals("),
     );
+    // The window is followed from before it is first shown.
+    inOrder(
+      readFileSync(path.resolve("apps/desktop/boot/present.ts"), "utf8"),
+      ["followMainWindow({", "done.ensureWindow);"],
+    );
     // Quit is armed before the window; signals keep waiting for it.
     expect(armed).toContain("assembleQuit({");
     expect(armed).not.toContain("quitSignals");
     inOrder(quit.slice(quit.indexOf("export function armSignals(")), [
       'cells.quit.tracePhase.set("running");',
-      "quitOnLastWindow(",
       "quitSignals.ready();",
       "void done.installedUpdates.initialize();",
     ]);

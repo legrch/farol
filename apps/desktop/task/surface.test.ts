@@ -307,6 +307,26 @@ describe("openLiveTaskSurface", () => {
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("failed");
   });
 
+  // Quit disposes the route under a load that is still going.
+  it.each(["ends unreachable", "rejects"] as const)(
+    "records no failure for a page that %s after admission closed",
+    async (end) => {
+      const h = build();
+      const saved = h.admit();
+      const { pending } = h.route(saved.taskId);
+      const opening = h.subject.openLiveTaskSurface(saved.taskId);
+      h.state.closed = true;
+      if (end === "rejects") pending.reject(new Error("ROUTE_DISPOSED"));
+      else pending.resolve(unreachable);
+      expect(await opening).toBe(false);
+      await h.owner.saved();
+      expect(h.registry.get(saved.taskId)?.lifecycle).toBe("idle");
+      expect(h.failures.size).toBe(0);
+      expect(h.statuses).toEqual([]);
+      expect(h.persist).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses without opening when admission is closed", async () => {
     const h = build({ closed: true });
     const saved = h.admit();
