@@ -456,15 +456,15 @@ describe("Setup Add to ChatGPT page", () => {
       "Waiting for confirmation",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "This Mac has not received confirmation. Check the saved result, or compare the app’s tunnel ID with the connection shown above.",
+      // Farol reads the saved result itself; only the app's own setting is
+      // the owner's to check.
+      "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above.",
     );
     expect(texts(status, "button")).toEqual(["Refresh status"]);
     const test = h.button("Test in ChatGPT")!;
     expect(test.disabled).toBe(true);
     expect(test.getAttribute("aria-describedby")).toBe("setup-test-blocked");
-    expect(test.title).toBe(
-      "Check the saved result first. The earlier test has no confirmed outcome.",
-    );
+    expect(test.title).toBe("The earlier test has no confirmed outcome yet.");
     expect(h.host.querySelector("#setup-test-blocked")?.textContent).toBe(
       "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result.",
     );

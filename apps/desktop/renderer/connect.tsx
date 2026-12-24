@@ -333,7 +333,7 @@ export function AddToChatGPT({
       }
       title={
         waitingForConfirmation && !showSavedSetup
-          ? "Check the saved result first. The earlier test has no confirmed outcome."
+          ? "The earlier test has no confirmed outcome yet."
           : undefined
       }
       onClick={() => void test()}
@@ -487,7 +487,7 @@ export function AddToChatGPT({
                 ? "Add the app above, then run the check once."
                 : waitingForConfirmation
                   ? unconfirmedTest
-                    ? "This Mac has not received confirmation. Check the saved result, or compare the app’s tunnel ID with the connection shown above."
+                    ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
                     : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
                   : gate.cause}
           </p>
