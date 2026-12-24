@@ -61,8 +61,9 @@ type InstallPlacement interface {
 	ParentIdentity() (installdomain.Identity, error)
 	// VerifyStage verifies the staged tree against the manifest.
 	VerifyStage(ctx context.Context, m installdomain.Manifest) error
-	// Prepare prepares the one rename of staged.app into the slot. A fence
-	// refusal becomes a certain move refusal before the namespace effect.
+	// Prepare flushes the staged tree to the disk and prepares the one rename
+	// of staged.app into the slot. A fence refusal becomes a certain move
+	// refusal before the namespace effect.
 	Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (InstallMove, error)
 	// VerifyInstalled verifies the installed tree and its signatures.
 	VerifyInstalled(ctx context.Context, slot string, m installdomain.Manifest) error

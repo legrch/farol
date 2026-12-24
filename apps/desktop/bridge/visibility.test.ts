@@ -461,6 +461,11 @@ function desktopFixture() {
     recordSignInOutcome: () => undefined,
     blocked: { record: () => undefined },
     applyLayout: () => layout.applyLayout(),
+    notice: {
+      refused: () => undefined,
+      signInFailed: () => undefined,
+      left: () => undefined,
+    },
     writeError: () => undefined,
   }).onLoadStateChanged!;
   windows.bindWindowLifetime(context.window as unknown as BrowserWindow);

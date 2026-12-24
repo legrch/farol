@@ -8,12 +8,21 @@ const releaseRetryMs = 250;
  * What the desktop asks of the Computer launch root, which the core owns: the
  * execution fence that an update holds alone, and what the start of the core
  * found. The one thing kept is which core was asked: another one is not asked in
- * its place.
+ * its place, until that one is known to be gone.
  */
 export class ComputerLifetime {
   private bound: LifetimeBridge | null = null;
 
   constructor(private readonly core: () => LifetimeBridge | null) {}
+
+  /**
+   * Once the engine is gone: the fence it held went with its process, so an
+   * update may ask the next one. What an update did under the lost fence is not
+   * said here; its own release still fails.
+   */
+  engineReplaced(): void {
+    this.bound = null;
+  }
 
   /** Whether the fresh start of this core found an interrupted shell command. */
   async hasInterruptedShellHistory(): Promise<boolean> {

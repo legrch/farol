@@ -1,6 +1,7 @@
 import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
+import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
 import {
   Activity,
   type ActivityFilter,
@@ -17,7 +18,6 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
@@ -38,9 +38,6 @@ import { title } from "../../../apps/desktop/renderer/heading";
 import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
 import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
-export function connection(snapshot: WindowSnapshot) {
-  return computerSetup(snapshot).label;
-}
 export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;
@@ -544,6 +541,14 @@ export function Shell() {
           });
         }}
       >
+        {destination.area === "chatgpt" &&
+          !destination.taskId &&
+          state.pageNotice && (
+            <PageNoticeBar
+              notice={state.pageNotice}
+              onAnswer={(action, id) => facade.answerPageNotice?.(action, id)}
+            />
+          )}
         <EngineStopped snapshot={state} facade={facade} />
         {/* The engine explains a stale window only when it was just read. */}
         {state.status !== "current" &&

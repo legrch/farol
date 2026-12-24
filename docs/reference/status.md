@@ -40,6 +40,8 @@ Electron/Node and the Go backend are packaged. In Go-aware builds the installed 
 
 The [first-install checklist](install-readiness.md) covers signing/notarization, native runtime prerequisites, recipient adoption and a clean-Mac successor update. There is no current Developer ID Application signing identity; actual signing/notary qualification requires the owner-managed Apple enrollment and credentials as well as the remaining source work.
 
+A direct conversation does not outlive its engine in the window. After the engine was replaced, the window still shows the old conversation as open and holds a new one off until it is loaded again ([what a lost engine leaves](../desktop-core.md)). Still to build before a shipped build opens the direct conversation: the owner begins a new one without a reload, and the old transcript stays readable, marked as ended.
+
 A downloaded ZIP or manually copied app does not create a trusted updater baseline. The working `/Applications/Farol.app` installation and legacy alpha paths must be reconciled by the existing Release owner. [Documentation verification](documentation-verification.md) records this refresh's evidence and limits; [acceptance history](acceptance-history.md) retains older observations.
 
 [Technical references](README.md) · [Documentation](../README.md)

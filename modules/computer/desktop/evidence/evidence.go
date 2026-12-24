@@ -134,5 +134,19 @@ func command(body wire.SupportExportRequest) service.PublishCommand {
 	for _, lifecycle := range body.ActiveLifecycles {
 		out.Active = append(out.Active, lifecycle.Id)
 	}
+	out.Facts.OSVersion, out.Facts.EngineSHA256 = body.OsVersion, body.EngineSha256
+	if u := body.Update; u != nil {
+		out.Facts.Update = &evidence.Update{Phase: u.Phase, Code: u.Code, BlockedBy: u.BlockedBy, Version: u.Version}
+	}
+	if t := body.Tunnel; t != nil {
+		out.Facts.Tunnel = &evidence.Tunnel{Current: t.Current, Running: t.Running, WasRunning: t.WasRunning,
+			Unresolved: t.Unresolved, Exited: t.Exited, ExitCode: t.ExitCode, Signal: t.Signal}
+	}
+	if body.Ends != nil {
+		for _, e := range *body.Ends {
+			out.Facts.Ends = append(out.Facts.Ends, evidence.End{At: e.At, Source: e.Source, Phase: e.Phase, Event: e.Event,
+				Code: e.Code, State: e.State, ExitCode: e.ExitCode, Signal: e.Signal, Forced: e.Forced})
+		}
+	}
 	return out
 }

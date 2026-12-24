@@ -37,16 +37,6 @@ export type ConfigurationOutcome =
     };
 
 /**
- * Shown for every `unconfirmed` outcome. It must never say or imply that
- * nothing happened: the command may already have been admitted and applied
- * before the reply failed to parse or the IPC promise rejected, so the only
- * honest statement is that the outcome is unknown and the current state
- * should be checked before retrying.
- */
-export const UNCONFIRMED_CONFIGURATION_MESSAGE =
-  "The settings result could not be confirmed. The action may already have taken effect. Check the current state before trying again.";
-
-/**
  * Classifies one configuration transport outcome. A rejected transport is
  * unconfirmed without inspecting a value; a fulfilled transport is parsed
  * with the same `ProductConfigurationResultSchema` the caller already
@@ -94,6 +84,7 @@ export function configurationEffectOutcome(
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
     "CONNECTOR_STOP_UNCONFIRMED",
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_SETUP_STEP_UNCONFIRMED",
     "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
     "SETTINGS_WRITE_FAILED",

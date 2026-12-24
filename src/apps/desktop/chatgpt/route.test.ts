@@ -581,4 +581,26 @@ describe("the embedded page when something goes wrong", () => {
     await h.route.retryFailedOpen();
     expect(h.page().loadURL).toHaveBeenCalledWith("https://chatgpt.com/");
   });
+
+  it("is loaded anew by Try again within a sign-in", async () => {
+    const h = embeddedPage();
+    await h.route.openForSignIn("Sign in");
+    h.page().crash();
+    expect(h.route.reloadPage()).toBe(true);
+    await vi.waitFor(() => expect(h.surfaces).toHaveLength(2));
+    expect(h.route.pageLost()).toBe(false);
+  });
+
+  it.each(["updateAdmission", "taskInFlight"])(
+    "says Try again did nothing and keeps the page while %s",
+    async (field) => {
+      const h = embeddedPage();
+      await h.route.open();
+      h.page().crash();
+      Object.assign(h.route, { [field]: true });
+      expect(h.route.reloadPage()).toBe(false);
+      expect(h.page().destroy).not.toHaveBeenCalled();
+      expect(h.surfaces).toHaveLength(1);
+    },
+  );
 });

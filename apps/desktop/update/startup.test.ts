@@ -1355,6 +1355,15 @@ describe("observeSharedSlotStartup", () => {
       await rejectsWith(f.observe(), "UPDATE_ADOPTION_RECORD_UNWRITTEN");
     });
 
+    it("keeps a full disk its own failure when the record cannot be written", async () => {
+      const f = fixture();
+      f.builds.set(app, target);
+      f.observation.writeRecord.mockRejectedValueOnce(
+        Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }),
+      );
+      await expect(f.observe()).rejects.toMatchObject({ code: "ENOSPC" });
+    });
+
     it("adopts alongside a plain retained download, but not a malformed one", async () => {
       const ok = fixture();
       ok.builds.set(app, target);

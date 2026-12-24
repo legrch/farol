@@ -233,7 +233,11 @@ claim is refused before Chat is asked.
 
 `tests/fixtures/settings-document-cases.json` holds calls of the former
 TypeScript writer with their answers, the order of the serving calls and the
-digest of the file. It is frozen; `tests/integration/settings` replays it.
+digest of the file. It is frozen; `tests/integration/settings` replays it. Where
+Go differs on purpose, in a Task route set aside and in the sentence for an
+unsupported version, `settings-document-differs.json` beside it lists each such
+row with a digest of what Go does there; such a row must still be the recorded
+one once those two differences are undone.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that

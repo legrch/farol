@@ -21,6 +21,11 @@ type fakeNode struct {
 	children map[string]*fakeNode
 }
 type fakeMutationFS struct {
+	inspectFault, keepFault, sealFault error
+	privateFault                       error
+	// privated holds how many entries each directory had when it was made
+	// private.
+	privated                      []int
 	rootNode, work                *fakeNode
 	handles                       map[int]*fakeNode
 	nextFD                        int
@@ -148,6 +153,13 @@ func (f *fakeMutationFS) chmod(fd int, mode uint32) error {
 	n.v.ctime++
 	return nil
 }
+func (f *fakeMutationFS) inspect(int) (keptMetadata, error) { return keptMetadata{}, f.inspectFault }
+func (f *fakeMutationFS) keep(int, keptMetadata) error      { return f.keepFault }
+func (f *fakeMutationFS) private(fd int) error {
+	f.privated = append(f.privated, len(f.handles[fd].children))
+	return f.privateFault
+}
+func (f *fakeMutationFS) seal(int, keptMetadata) error { return f.sealFault }
 func (f *fakeMutationFS) sync(fd int) error {
 	if f.onSync != nil {
 		return f.onSync(f.handles[fd])
