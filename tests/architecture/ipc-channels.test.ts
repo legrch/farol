@@ -3,7 +3,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { channels, updatesChannels } from "../../src/pkg/ipc/channels";
+import { updatesChannels } from "../../apps/desktop/renderer/updates/contract";
+import { channels } from "../../src/pkg/ipc/channels";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const preload = "src/apps/desktop/preload.ts";
