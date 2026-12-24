@@ -238,13 +238,27 @@ func encodeState(b Binding, s state) ([]byte, error) {
 }
 
 // encodeNextState encodes a write of next over previous. Only a write that
-// keeps a count already above the 0.5.24 bound, without growing it, skips the
-// write bounds; it stays within the read guard and canonical.
+// adds nothing to a snapshot already above a 0.5.24 bound skips the write
+// bounds, so that a revocation or a renewal is never refused there: it keeps a
+// count above the bound, or adds neither a participant nor a byte beside its
+// revision number. It stays within the read guard and canonical.
 func encodeNextState(b Binding, previous, next state) ([]byte, error) {
-	if len(next.Participants) > maxParticipants && len(next.Participants) <= len(previous.Participants) {
+	kept := len(next.Participants) <= len(previous.Participants)
+	if kept && len(next.Participants) > maxParticipants {
 		return marshalDocument(stateDocument(b, next))
 	}
-	return encodeState(b, next)
+	raw, err := encodeState(b, next)
+	if err == nil || !kept {
+		return raw, err
+	}
+	measured := next
+	measured.Revision = previous.Revision
+	was, wasErr := marshalDocument(stateDocument(b, previous))
+	now, nowErr := marshalDocument(stateDocument(b, measured))
+	if wasErr != nil || nowErr != nil || len(now) > len(was) {
+		return nil, err
+	}
+	return marshalDocument(stateDocument(b, next))
 }
 func decodeState(b Binding, raw []byte) (state, error) {
 	s := state{Participants: map[string]retainedParticipant{}}

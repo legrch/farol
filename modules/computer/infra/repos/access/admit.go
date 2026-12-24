@@ -60,6 +60,11 @@ func (s *Store) updateApproval(ctx context.Context, revision uint64, value autho
 	n.Approval = &value
 	n.Generation = value.Generation
 	n.SeenApproval = true
+	// A larger approval can pass the bounds by itself, and no connection admits
+	// anyone before it is saved.
+	if _, err := encodeNextState(s.binding, s.current, n); err != nil {
+		s.makeRoom(&n)
+	}
 	return s.commitWithPublication(ctx, n, withPublication)
 }
 func (s *Store) RevokeApproval(ctx context.Context, revision uint64) error {
@@ -128,18 +133,29 @@ func (s *Store) Admit(ctx context.Context, revision uint64, input authority.Admi
 	return &out, nil
 }
 
-// insert adds a new participant to the next snapshot. Only when that would pass
-// the write bounds, it first removes every participant that is provably gone: a
-// revoked one, and one that an earlier holder of this store admitted. A holder
-// keeps the participants it works with in memory only, so none of the latter
-// can be used again, and an unfinished effect carries its own binding in its
-// journal. The parents of a participant that stays, stay with it. What this
-// holder admitted and did not revoke is never removed: at that bound it refuses.
+// insert adds a new participant to the next snapshot, making room where only
+// that lets it be written.
 func (s *Store) insert(n *state, value authority.Participant) error {
 	n.Participants[value.ParticipantID] = retainedParticipant{Value: value}
 	if _, err := encodeState(s.binding, *n); err == nil {
 		return nil
 	}
+	s.makeRoom(n)
+	if len(n.Participants) > maxParticipants {
+		return unavailable()
+	}
+	return nil
+}
+
+// makeRoom removes from the next snapshot, one that would pass the write
+// bounds, every participant that is provably gone: a revoked one, and one that
+// an earlier holder of this store admitted. A holder keeps the participants it
+// works with in memory only, so none of the latter can be used again, and an
+// unfinished effect carries its own binding in its journal. The parents of a
+// participant that stays, stay with it. What this holder admitted and did not
+// revoke is never removed: at that bound the write refuses. Only a write that
+// needs the room calls it: a withdrawal reads its revoked entries back.
+func (s *Store) makeRoom(n *state) {
 	stays := map[string]bool{}
 	for id, p := range n.Participants {
 		if p.Revoked || s.earlier[id] {
@@ -155,10 +171,6 @@ func (s *Store) insert(n *state, value authority.Participant) error {
 			s.removed[id] = true
 		}
 	}
-	if len(n.Participants) > maxParticipants {
-		return unavailable()
-	}
-	return nil
 }
 func (s *Store) Delegate(ctx context.Context, revision uint64, parentID string, input authority.Delegation) (*authority.Participant, error) {
 	s.mutex.Lock()

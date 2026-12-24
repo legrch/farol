@@ -53,13 +53,16 @@ The Go methods below are privileged composition methods, not wire methods:
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
 | `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
 | `RevokeApproval(ctx, revision)`                   | Remove approval and retain its last generation. Cached approval at that generation cannot restore it.                                                                              |
-| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until an admission needs their room.                                                                                                |
+| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until a later write needs their room.                                                                                               |
 
 Revisions are optimistic concurrency checks inside native serialization. A stale
 revision cannot overwrite a newer revocation. They are not stable operation IDs
-or a second journal/claim engine. Tombstones prevent stale admission or startup
-restore from silently resurrecting consent. Reapproval requires a later owner
-approval generation; it is an explicit owner update, not renewal.
+or a second journal/claim engine. The approval generation is kept durably, so
+startup restore cannot silently resurrect consent. A participant's revocation
+lasts while the participant is saved; once it is removed to make room it is
+remembered for the current backend lifetime, and later lifetimes rely on freshly
+minted participant identities. Reapproval requires a later owner approval
+generation; it is an explicit owner update, not renewal.
 
 The existing `authority.Derive`, `Create`, `Delegate`, `Narrow` and authorization
 rules remain the policy mechanism. Raw participants cannot be put into this
@@ -82,33 +85,35 @@ replaced by this adapter. The current-view format is a versioned canonical JSON
 document. Counters are decimal strings; expiry preserves the existing positive
 safe Unix-millisecond representation. Domain and public wire DTOs are unchanged.
 
-Writes are bounded to 1 MiB and 256 retained participant identities, the
-bounds of the 0.5.24 reader, so the retained predecessor opens every snapshot
-this build writes from one within them. After a rollback from a later release,
-a snapshot already above 256 may still be rewritten without growing, so
-revocation and approval renewal are never blocked; an admission first makes room
-as below, which brings the snapshot within the bounds. Reads have no
-participant count limit, only a 16 MiB corruption guard, so a later release's
-larger snapshot opens here. The write bound is lifted in the release after next,
-once the rollback predecessor reads larger snapshots. Connector reconnects within
-one backend lifetime and connector generation resume one participant, so the
-bound counts generations, backend lifetimes and other admissions, not
-reconnects. Workspace, exclusion and exact-path bounds retain the existing
-admission limits.
+Writes are bounded to 1 MiB and 256 retained participant identities, the bounds
+of the 0.5.24 reader, so the retained predecessor opens every snapshot this
+build writes from one within them. After a rollback from a later release, a
+write that adds nothing to a snapshot already above either bound still passes:
+one that keeps a count above 256 without growing it, or that adds no
+participant and no byte beside the revision number. So revocation and approval
+renewal are never blocked; an admission first makes room as below, which brings
+the snapshot within the bounds. Reads have no participant count limit, only a
+16 MiB corruption guard, so a later release's larger snapshot opens here. The
+write bound is lifted in the release after next, once the rollback predecessor
+reads larger snapshots. Connector reconnects within one backend lifetime and
+connector generation resume one participant, so the bound counts generations,
+backend lifetimes and other admissions, not reconnects. Workspace, exclusion
+and exact-path bounds retain the existing admission limits.
 
-Participants are kept until an admission or a delegation would pass a write
-bound. Only then are the ones that are provably gone removed, in the same
-commit: a revoked participant, and one that was already saved when this backend
-opened the Store. The Store's lock is held for the backend lifetime, and a
-backend keeps the participants it works with in memory only, so none saved by an
-earlier one can be used again. An unfinished effect loses nothing: its journal
-carries its whole binding, and every access check reads the current caller's
-participant, not the recorded one. The parents of a participant that stays, stay
-with it. Within the backend lifetime a removed participant answers as a revoked
-one: it reads as absent, its identity is not admitted again and a revocation of
-it succeeds. What the running backend admitted and did not revoke is never
-removed; with 256 of those, admission fails closed before publication.
-Exclusions are never dropped.
+Participants are kept until an admission, a delegation or an approval would
+pass a write bound. A larger approval can do so by itself, and no connection
+admits anyone before it is saved. Only then are the ones that are provably gone
+removed, in the same commit: a revoked participant, and one that was already
+saved when this backend opened the Store. The Store's lock is held for the
+backend lifetime, and a backend keeps the participants it works with in memory
+only, so none saved by an earlier one can be used again. An unfinished effect
+loses nothing: its journal carries its whole binding, and every access check
+reads the current caller's participant, not the recorded one. The parents of a
+participant that stays, stay with it. Within the backend lifetime a removed
+participant answers as a revoked one: it reads as absent, its identity is not
+admitted again and a revocation of it succeeds. What the running backend
+admitted and did not revoke is never removed; where those alone fill a bound,
+the write fails closed before publication. Exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
 
