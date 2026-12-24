@@ -152,8 +152,10 @@ export function writtenRefusal(result: Intent): string | null {
     connectorRefusal(result.code) ??
     folderLimitRefusal(result.code) ??
     (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
-      ? (workspaceRootChangeRemedy(result.code) ??
-        workspaceCheckRefusalReason(result.code))
+      ? workspaceRootChangeRemedy(result.code)
+      : null) ??
+    (/^computer\./u.test(kind)
+      ? workspaceCheckRefusalReason(result.code)
       : null) ??
     (/^connector\.(?:verify|test)/u.test(kind)
       ? chatGptPreSubmitRemedy(result.code)

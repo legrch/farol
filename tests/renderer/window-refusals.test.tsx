@@ -105,6 +105,14 @@ function refusal(
 
 const GENERAL =
   "The action could not be completed. Check the setup guide before trying again.";
+// Whose sentence another command may borrow: a check's words, a Ping's and an
+// opening's are about that act alone.
+const donors = kinds.filter(
+  (kind) =>
+    !/^(?:chatgpt\.|connector\.(?:verify|test)|computer\.(?:verify-workspace|check-folder))/u.test(
+      kind,
+    ),
+);
 // Surfaces that say a code in their own words.
 const ownWords =
   /Full check was not sent|ChatGPT is busy with another check or task/u;
@@ -482,7 +490,7 @@ describe("a refusal from main", () => {
           const elsewhere =
             !sentence &&
             said.includes(GENERAL) &&
-            kinds.some((other) => written(other, code));
+            donors.some((other) => written(other, code));
           // A dialog the owner closed is their own choice: nothing to say.
           if (!said) {
             if (!dismissedDialogs.has(code)) hole("silent");
@@ -587,6 +595,9 @@ describe("an opening of ChatGPT refused on the sign-in step", () => {
       await h.c.configure({ kind: "chatgpt.open-browser" }, id);
     });
     await settle();
+    expect(h.c.getSnapshot().intents[id]?.code).toBe(
+      "CHATGPT_ROUTE_UNAVAILABLE",
+    );
     return h;
   }
   const said = (host: HTMLElement) =>
@@ -604,6 +615,7 @@ describe("an opening of ChatGPT refused on the sign-in step", () => {
 
   it("goes once a later sign-in was opened", async () => {
     const h = await refused("unknown");
+    expect(said(h.host)).toBeDefined();
     await act(async () => {
       await h.c.configure(
         { kind: "chatgpt.open-sign-in" },
