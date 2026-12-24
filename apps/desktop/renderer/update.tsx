@@ -19,6 +19,7 @@ import {
   updateHoldMessage,
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
+import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
 import { retainedSetupIntents } from "./intents";
 import { unresolvedActions } from "./actions";
 import { Overlay } from "./overlay";
@@ -145,9 +146,12 @@ export function Update({
                   : update.phase === "idle" && update.checkedAt !== null
                     ? "You’re up to date"
                     : update.phase === "failed" &&
-                        update.code === "UPDATE_NETWORK_FAILURE"
-                      ? "Update network request failed"
-                      : updateSheetTitles[update.phase]
+                        updateOutcomeUnresolved(update.code)
+                      ? "Update result not confirmed"
+                      : update.phase === "failed" &&
+                          update.code === "UPDATE_NETWORK_FAILURE"
+                        ? "Update network request failed"
+                        : updateSheetTitles[update.phase]
       }
       onClose={() => facade.overlay("none")}
       dismissible={update.phase !== "applying" || snapshot.engine === "stopped"}
