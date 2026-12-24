@@ -264,7 +264,7 @@ func TestStopAsksTheLockWhereItOwnsNothing(t *testing.T) {
 	defer held.Close()
 	h.supervisor.limits.held = 200 * time.Millisecond
 	for range 2 {
-		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 			t.Fatalf("beside a client: %v", err)
 		}
 	}

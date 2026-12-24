@@ -25,7 +25,8 @@ var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
 // configuration refuses: there is no group whose end would settle it. A Stop
 // that ended unknown is final: every later one answers the same and signals
 // nothing. A client this supervisor does not own is another matter: while one
-// holds the client's lock the answer is unknown, and a later Stop asks again.
+// holds the client's lock the answer is errClientHeld, and a later Stop asks
+// again.
 func (s *Supervisor) Stop() error {
 	s.stopping.Lock()
 	defer s.stopping.Unlock()
@@ -54,6 +55,9 @@ func (s *Supervisor) awaitLeft() error {
 		return nil
 	}
 	lock, err := s.awaitLock(context.Background(), nil, nil)
+	if errors.Is(err, errClientHeld) {
+		return errClientHeld
+	}
 	if err != nil {
 		return errStopUnconfirmed
 	}

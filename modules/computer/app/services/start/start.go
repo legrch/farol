@@ -225,7 +225,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		case haltYielded:
 			return a.withdrawn()
 		default:
-			return a.unknown(connector.RefusedStopUnconfirmed)
+			return a.unknown(end.unconfirmed())
 		}
 	}
 	// A drained runtime holds no live proof, and it is what a start that is
@@ -526,6 +526,9 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	})
 	recorded := a.record(outcome.Runtime, started.RuntimeGeneration, computer)
 	if outcome.Runtime == connector.RuntimeUnknown {
+		if earlierClient(err) {
+			return a.unknown(refusedEarlierClient)
+		}
 		return a.unknown(connector.RefusedUnknown)
 	}
 	if recorded.Status != capability.RecordDone {
@@ -548,7 +551,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		case haltYielded:
 			return a.withdrawn()
 		default:
-			return a.unknown(connector.RefusedStopUnconfirmed)
+			return a.unknown(end.unconfirmed())
 		}
 		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
 		if withdrawn.Status != capability.RecordDone {
