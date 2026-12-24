@@ -86,7 +86,7 @@ func TestARefusedRemovalOutlivesRelaunches(t *testing.T) {
 			fx := refusedRemoval(t)
 			next, answer := fx.relaunched(t)
 			closed(t, answer)
-			next.stop(t)
+			next.end(t)
 			next, answer = fx.relaunched(t)
 			closed(t, answer)
 			made := next.authority("settles", row.does(t, next))

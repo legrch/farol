@@ -322,7 +322,8 @@ held and nobody can say what.
   serves nothing of it, a restart of Farol may give the access back, and the
   owner is asked to make the change again.
 - A mark that cannot be removed or written is tried again with the next change,
-  and beside the window's `next` after 30 seconds. That is no failure of the
+  with the restore of an owed approval, and beside the window's `next` after 30
+  seconds. That is no failure of the
   change: a start compares what is left of it with the saved settings.
 - An earlier release reads `config.json` by its name and leaves the mark where it
   is: it serves the saved settings.

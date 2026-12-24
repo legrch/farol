@@ -295,6 +295,8 @@ func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save, w.mark.write = errPort, errPort
 	outcome(t, owned(t, s, removal), Refused, codeNotSavedHeldHere)
+	// The restore that the refused write left owed tries it once more.
+	asked(t, s)
 	w.save, w.mark.write, w.mark.asked = nil, nil, nil
 	asked(t, s)
 	if len(w.mark.asked) != 0 {
