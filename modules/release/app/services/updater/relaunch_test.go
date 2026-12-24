@@ -177,3 +177,15 @@ func TestExecuteRemembersThatAnExchangeOrALaunchWasAsked(t *testing.T) {
 		})
 	}
 }
+
+// An app slower to quit than the wait is still asked about while the helper has
+// time left to reopen it.
+func TestLiveHelperKeepsAskingAfterTheWaitEnded(t *testing.T) {
+	f, out := liveRelaunch(t, "apply"), &reopened{}
+	f.waitErr = errors.New("still running at the end of the wait")
+	until := time.Now().Add(600 * time.Second)
+	liveEntryLine(context.Background(), until, relaunching(f, out))
+	if want := until.Add(-180 * time.Second); f.count("gone") != 1 || !f.waitUntil.Equal(want) || len(out.builds) != 1 {
+		t.Fatal(f.waitUntil.Sub(want), out.builds, f.events)
+	}
+}

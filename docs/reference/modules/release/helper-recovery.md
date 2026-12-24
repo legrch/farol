@@ -271,8 +271,9 @@ its app back. An attempt that asked for neither an exchange nor a launch (a
 journal write on a full disk, a `ps` that timed out, a preflight that changed its
 mind) opens the installed app once: the source of an apply with the hint phase
 `rollback_completed`, the target of a rollback with `completed`. It does so only
-on certainty: the wait saw the process gone, or signal zero answers ESRCH within
-the same wait bound; the promotion lease and the Quit observation succeed; the
+on certainty: the wait saw the process gone, or signal zero answers ESRCH later.
+An app slower to quit than `waitSeconds` is asked about until 180 s before the
+original bound, which leaves room for the lease, the digest and the open; the promotion lease and the Quit observation succeed; the
 custody check passes; and the slot's tree digest is the expected build's. It
 reads and writes no journal, so startup settles the operation as after any
 interrupted helper, and it leaves the terminal outcome unchanged. A frame that

@@ -270,7 +270,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 			// No custody check between the frame and the observed exit: the
 			// desktop quits on the frame, and its marker is expected to vanish.
 			waitUntil := updaterdomain.WaitUntil(until, deps.now(), request.WaitSeconds)
-			left := departure{until: waitUntil}
+			left := departure{until: updaterdomain.GoneUntil(until, waitUntil)}
 			err = func() error {
 				logTo(borrow, "waiting_for_exit", "")
 				if err := admission.Wait(effective, waitUntil); err != nil {

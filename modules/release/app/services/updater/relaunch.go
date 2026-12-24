@@ -11,6 +11,7 @@ import (
 
 // departure is what the attempt knows of the predecessor after the frame.
 type departure struct {
+	// until bounds asking whether the old process has left.
 	until time.Time
 	// asked and held: the wait observed the exit, so the Quit was asked for,
 	// and whether it answered. lost: a custody check failed after it.
