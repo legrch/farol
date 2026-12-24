@@ -100,13 +100,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "preparedTasks"
       | "retainedConversation"
     > &
-    Pick<
-      Computer,
-      | "verifiedProductWorkspace"
-      | "compiledGoCore"
-      | "verificationWorkspaceAction"
-      | "workspaceCommandFailure"
-    > &
+    Pick<Computer, "compiledGoCore"> &
     Pick<
       FolderCommandPorts,
       | "selectedWorkspace"
@@ -283,10 +277,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationFailure,
       folders: folderCommands(),
       authority: ports.authorityCommands,
-      verifiedProductWorkspace: ports.verifiedProductWorkspace,
       compiledGoCore: ports.compiledGoCore,
-      verificationWorkspaceAction: ports.verificationWorkspaceAction,
-      workspaceCommandFailure: ports.workspaceCommandFailure,
     }));
   }
   let configurationComputerCache: ReturnType<

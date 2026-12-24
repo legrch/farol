@@ -270,14 +270,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     pattern: ProductSearchPatternSchema,
   }),
   z.strictObject({
-    kind: z.literal("computer.run-git-status"),
-    workspaceId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.run-git-head"),
-    workspaceId: IdentifierSchema,
-  }),
-  z.strictObject({
     kind: z.literal("computer.prepare-workspace-edit"),
     workspaceId: IdentifierSchema,
   }),

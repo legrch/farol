@@ -1,4 +1,3 @@
-import type { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
 import type { ConfigurationAssemblyPorts } from "../configuration/assembly";
 import type { createInstalledUpdateHost } from "../update/host";
 import type { createShellWorkspace } from "../shell/workspace";
@@ -10,10 +9,7 @@ import type { TaskAssemblyPorts } from "../task/assembly";
 
 type Updates = Parameters<typeof createInstalledUpdateHost>[0];
 
-export type DesktopWorkspace = Parameters<
-  typeof createVerificationWorkspaceAction
->[0] &
-  TaskAssemblyPorts["nativeWorkspace"] &
+export type DesktopWorkspace = TaskAssemblyPorts["nativeWorkspace"] &
   Parameters<typeof createShellWorkspace>[0]["nativeWorkspace"];
 
 export type DesktopParts = Readonly<

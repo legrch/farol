@@ -23,9 +23,6 @@ export function configurationOperation(
     kind,
     target: {
       ...("workspaceId" in value ? { workspace: value.workspaceId } : {}),
-      ...(kind.startsWith("computer.run-git-")
-        ? { command: "git", relativePath: "." }
-        : {}),
       ...("relativePath" in value && typeof value.relativePath === "string"
         ? { relativePath: value.relativePath }
         : {}),
@@ -47,9 +44,6 @@ export function configurationResultTarget(
       : {}),
     ...("relativePath" in evidence && typeof evidence.relativePath === "string"
       ? { relativePath: evidence.relativePath }
-      : {}),
-    ...(evidence.kind === "computer.workspace-command"
-      ? { command: "git", relativePath: "." }
       : {}),
   };
 }

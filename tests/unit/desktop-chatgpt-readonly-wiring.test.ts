@@ -154,7 +154,6 @@ describe("ChatGPT read-only host wiring in main", () => {
     for (const lent of [
       "chatGptReadonlyTaskPreview",
       "discardPreparedReadonlyTask",
-      "verificationWorkspaceAction",
     ]) {
       expect(composition("configuration")).toContain(
         `\n  ${lent}: done.${lent},\n`,

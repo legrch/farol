@@ -160,8 +160,6 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "computer.verify-workspace": "held",
   "computer.list-workspace": "held",
   "computer.search-workspace": "held",
-  "computer.run-git-status": "held",
-  "computer.run-git-head": "held",
   "computer.prepare-workspace-edit": "held",
   "computer.apply-workspace-edit": "held",
   "computer.cancel-workspace-edit": "held",

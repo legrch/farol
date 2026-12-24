@@ -13,19 +13,11 @@ import {
   stands,
 } from "../../../tests/support/prepared";
 import { createPreparedTasks, type PreparedBridge } from "../chat/prepared";
-import { PreparedTaskBridge } from "../bridge/prepared";
 import { createCleanups } from "../host/cleanups";
-import { deepFixture } from "../../../tests/support/deep-test-fixture";
-import {
-  classifyConfigurationResponse,
-  configurationEffectOutcome,
-} from "../../../src/ui/outcome";
-import type { ConfigurationChatgptPorts } from "./chatgpt";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import { createRetainedConversation } from "../chat/retained";
 import { taskFacts } from "../chat/facts";
 import { createChatGptSession } from "../chat/session";
-import type { RetainedAnswer } from "../bridge/retained";
 import { createOperationLedger } from "../chat/ledger";
 import {
   fixtureBuildId,
@@ -45,7 +37,6 @@ import type {
   ChatReadonlyPrepared,
   ChatReadonlySubmitted,
   ChatStarted,
-  ChatTaskFinish,
   ChatTaskPage,
 } from "../bridge/wire";
 // <task-import>

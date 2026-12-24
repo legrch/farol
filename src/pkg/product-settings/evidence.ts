@@ -420,22 +420,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     scanLimited: z.boolean(),
   }),
   z.strictObject({
-    kind: z.literal("computer.workspace-command"),
-    workspaceId: IdentifierSchema,
-    command: z.enum(["git.status", "git.head"]),
-    exitCode: z.literal(0),
-    stdout: z.string().max(64 * 1_024),
-    stderr: z.literal(""),
-    outputBytes: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(64 * 1_024),
-    network: z.literal("none"),
-    coverage: z.enum(["tracked-files-only", "head-commit"]),
-    layout: z.enum(["primary", "linked-worktree"]),
-  }),
-  z.strictObject({
     kind: z.literal("computer.workspace-edit-preview"),
     operationId: IdentifierSchema,
     workspaceId: IdentifierSchema,
