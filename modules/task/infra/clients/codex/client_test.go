@@ -274,10 +274,10 @@ func journaledCreate(c *Client) tasksvc.CreateCommand {
 // A refusal before the write ran nothing and settles the operation: left
 // unsettled, it fences the task and a turn that just ended is never shown.
 func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
-	for _, action := range []task.Action{task.Create, task.Message, task.Continue} {
+	for _, action := range []task.Action{task.Create, task.Message, task.Continue, task.Cancel} {
 		t.Run(string(action), func(t *testing.T) {
 			c, f := newFixture(t)
-			c.followup = followupQualification(c.selection)
+			c.followup, c.interrupt = followupQualification(c.selection), interruptQualification(c.selection)
 			status := "inProgress"
 			f.handle = func(q fixtureRequest) (any, bool) {
 				v, drop := f.response(q)
@@ -314,6 +314,12 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 					t.Fatal(err)
 				}
 				receipt, code = sent.Receipt, "CODEX_ACTIVE_TURN_REQUIRED"
+			case task.Cancel:
+				stopped, err := service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task-exact", ExpectedDispatchID: "create", ExpectedReference: completeRef()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				receipt, code = stopped.Receipt, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Continue:
 				if seen, err := service.Status(ctx, tasksvc.StatusQuery{TaskID: "task-exact"}); err != nil || seen.Task.Lifecycle != task.Completed {
 					t.Fatal(seen, err)
@@ -338,7 +344,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 			if err != nil || seen.Task.Lifecycle != ended {
 				t.Fatal("end of the task hidden", seen, err)
 			}
-			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer")) != mutations {
+			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != mutations {
 				t.Fatal("refused operation reached the provider")
 			}
 		})

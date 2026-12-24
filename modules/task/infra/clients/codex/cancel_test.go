@@ -8,22 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
-	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/modules/task/infra/intent"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 func interruptQualification(s Selection) InterruptQualification {
@@ -393,6 +387,73 @@ func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 	}
 }
 
+// verifyHook runs before each verification of the fixture's boundary.
+type verifyHook struct {
+	Boundary
+	before func()
+}
+
+func (h verifyHook) Verify(ctx context.Context, s Selection) error {
+	h.before()
+	return h.Boundary.Verify(ctx, s)
+}
+
+// The end of a stopped turn usually follows the reply at once, while the
+// acknowledgement is still being verified. The journal records it and the
+// connection lives.
+func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
+	c, f := newCancelFixture(t)
+	status := "inProgress"
+	f.handle = func(q fixtureRequest) (any, bool) {
+		v, drop := cancelResponse(f, q)
+		if q.method == "thread/turns/list" {
+			v.(map[string]any)["data"].([]any)[0].(map[string]any)["status"] = status
+		}
+		return v, drop
+	}
+	var vendor net.Conn
+	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+		if q.method == "turn/interrupt" {
+			vendor = conn
+		}
+		return nil
+	}
+	service, route := journaledTask(t, c)(1, "farol-turn")
+	ctx := context.Background()
+	if created, err := service.Create(ctx, journaledCreate(c)); err != nil || created.Receipt.State != task.Known {
+		t.Fatal(created, err)
+	}
+	ended := false
+	c.boundary = verifyHook{c.boundary, func() {
+		// The acknowledgement is published: only its verification remains.
+		op, err := route.LookupRetained(ctx, "stop")
+		if ended || err != nil || op == nil || op.Lineage != completeRef() || op.Settled {
+			return
+		}
+		ended, status = true, "interrupted"
+		if err := sendEvent(vendor, "turn/completed", turnParams("turn-exact", "interrupted")); err != nil {
+			t.Error(err)
+		}
+		// The reader takes a second notice only once it has handled the first.
+		_ = sendEvent(vendor, "thread/status/changed", map[string]any{})
+	}}
+	stopped, err := service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task-exact", ExpectedDispatchID: "create", ExpectedReference: completeRef()})
+	if err != nil || !ended || stopped.Receipt.State != task.Known || !stopped.Receipt.CancelRequested {
+		t.Fatal(ended, stopped, err)
+	}
+	if c.connection.lost.Load() {
+		t.Fatal("end of the stopped turn ended the connection")
+	}
+	op, err := route.LookupRetained(ctx, "create")
+	if err != nil || len(op.Events.Events) != 1 || op.Events.Events[0].ReportedLifecycle != task.Interrupted {
+		t.Fatal("end of the stopped turn not recorded", op, err)
+	}
+	observed, err := service.Status(ctx, tasksvc.StatusQuery{TaskID: "task-exact"})
+	if err != nil || observed.Task.Lifecycle != task.Interrupted || !observed.Task.CancelRequested {
+		t.Fatal(observed, err)
+	}
+}
+
 // The producer under the real Task service, owner and journal keeps a stop as
 // three facts: requested, acknowledged and, only by observation, ended.
 func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
@@ -405,39 +466,9 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 		}
 		return v, drop
 	}
-	directory, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(directory, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	identity := info.Sys().(*syscall.Stat_t)
-	journal, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{ProfileID: c.selection.Binding.ProfileID, Path: directory, Device: uint64(identity.Dev), Inode: identity.Ino})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = journal.Close() })
-	owner, err := taskrepo.New(journal, "task-exact")
-	if err != nil {
-		t.Fatal(err)
-	}
-	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	authority := &eventAuthority{binding: c.selection.Binding}
-	c.recheck = authority.Recheck
-	service, err := tasksvc.NewOwned(route, authority, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, b := context.Background(), c.selection.Binding
-	created, err := service.Create(ctx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}})
+	service, route := journaledTask(t, c)(1, "farol-turn")
+	ctx := context.Background()
+	created, err := service.Create(ctx, journaledCreate(c))
 	if err != nil || created.Receipt.State != task.Known {
 		t.Fatal(created, err)
 	}
