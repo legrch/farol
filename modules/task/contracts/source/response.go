@@ -42,6 +42,7 @@ type CodexSource struct {
 	VerifiedComputerGeneration string    `json:"verifiedComputerGeneration"`
 	Access                     string    `json:"access"`
 	ProjectBoundCreateStatus   bool      `json:"projectBoundCreateStatus"`
+	Control                    bool      `json:"control,omitempty"`
 }
 type ReadReference struct {
 	ThreadID string `json:"threadId"`

@@ -94,13 +94,17 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 
 func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.TaskSourceModelSelection) *CodexSource {
 	r, h := f.NativeHosts.Route, f.NativeHosts.Host
-	if !closed(r, "transport socketPath expectedCodexHome workspaceId projectId projectRoot projectIdentity gitCommonDirectory execution harness computerGeneration hostGeneration approvedAt expiresAt", "observeThreadId observeTurnId writerIdentity") || text(r["transport"]) != "codex-shared-proxy/v1" || !validReference(r) {
+	if !closed(r, "transport socketPath expectedCodexHome workspaceId projectId projectRoot projectIdentity gitCommonDirectory execution harness computerGeneration hostGeneration approvedAt expiresAt", "observeThreadId observeTurnId writerIdentity control") || text(r["transport"]) != "codex-shared-proxy/v1" || !validReference(r) {
 		return nil
 	}
 	if !identifierPattern.MatchString(text(r["workspaceId"])) || !identifierPattern.MatchString(text(r["projectId"])) || !identity(r["projectIdentity"]) {
 		return nil
 	}
 	if _, present := r["writerIdentity"]; present && !identity(r["writerIdentity"]) {
+		return nil
+	}
+	control, stated := r["control"].(bool)
+	if _, present := r["control"]; present && !stated {
 		return nil
 	}
 	if !closed(h, "executablePath executableSha256 version protocol schemaSha256 localVerification", "verifiedAt taskSource liveVerification agentVerification") || !versionPattern.MatchString(text(h["version"])) || text(h["protocol"]) != protocol {
@@ -247,6 +251,7 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 		VerifiedComputerGeneration: strconv.FormatInt(verifiedComputer, 10),
 		Access:                     w.Access,
 		ProjectBoundCreateStatus:   true,
+		Control:                    control,
 	}
 	if model.Effort != nil {
 		effort := *model.Effort

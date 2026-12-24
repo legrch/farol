@@ -78,6 +78,7 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
       sandbox: CodexTaskSelectionSchema.shape.execution.shape.sandbox,
       approvalPolicy:
         CodexTaskSelectionSchema.shape.execution.shape.approvalPolicy,
+      control: CodexTaskSelectionSchema.shape.control,
     })
     .superRefine(validateCodexReadSelection),
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),

@@ -24,7 +24,9 @@ type TaskPublicationSource struct {
 	GrantHostGeneration, GrantComputerGeneration                    string
 	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
 	ProjectBoundCreateStatus                                        bool
-	Followup                                                        *TaskPublicationFollowup
+	// Control says that the owner approved the route for changing tasks too.
+	Control  bool
+	Followup *TaskPublicationFollowup
 	// Measured says that this run of the desktop read this executable's schema and
 	// found no message proof. Without it a missing one is not known to be lacking.
 	Measured           bool
@@ -73,7 +75,8 @@ type TaskPublication struct {
 	VerifiedComputerGeneration                                      uint64
 	VerifiedWorkspaceID, Access                                     string
 	Followup                                                        *TaskPublicationFollowup
-	// Measured is that of the source.
+	// Control and Measured are those of the source.
+	Control            bool
 	Measured           bool
 	Message, Interrupt *TaskPublicationControl
 }

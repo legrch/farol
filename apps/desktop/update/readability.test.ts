@@ -189,6 +189,10 @@ describe("originalPredecessorSettingsReadable", () => {
     // never stored, so no stored validator, default or dependency changed.
     // 2026-12-24: the only change since the previous hash is the optional
     // earlierClient of that same snapshot, never stored either.
+    // The next change of the closure: the only stored expansion is the optional
+    // taskRoute.control (the right to change tasks); beta3's strict route
+    // refuses it, so the predicate refuses any presence. No validator, default
+    // or dependency changed.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -205,7 +209,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "fbaa4f1179b8b71efa147e888058041a2136187efba96db9401d42688771eb4d",
+      "a29450c2554f3a661ba9562d80be6f7463603c3dd55548a00f6159f0af0a9350",
     );
     const continuity = readFileSync(
       new URL(
@@ -405,6 +409,19 @@ describe("originalPredecessorSettingsReadable", () => {
         writerIdentity !== null &&
         "device" in writerIdentity
       )
+        expect(ProductSettingsSchema.safeParse(value).success).toBe(true);
+      expect(originalPredecessorSettingsReadable(source, value)).toBe(false);
+      expect(value).toStrictEqual(before);
+    },
+  );
+
+  it.each([true, false, null, undefined])(
+    "refuses any stored route control presence: %s",
+    (control) => {
+      const value = fixture();
+      Object.assign(value.nativeHosts.taskRoute, { control });
+      const before = structuredClone(value);
+      if (typeof control === "boolean")
         expect(ProductSettingsSchema.safeParse(value).success).toBe(true);
       expect(originalPredecessorSettingsReadable(source, value)).toBe(false);
       expect(value).toStrictEqual(before);

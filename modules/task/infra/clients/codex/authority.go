@@ -47,10 +47,13 @@ type AuthoritySnapshot struct {
 	GrantHostGeneration, GrantComputerGeneration uint64
 	Approved                                     bool
 	Access                                       WorkspaceAccess
-	VerifiedWorkspaceID                          string
-	VerifiedComputerGeneration                   uint64
-	Handoff                                      HandoffQualification
-	Followup                                     FollowupQualification
+	// Control says that the owner approved the route for changing tasks, not
+	// only for seeing them.
+	Control                    bool
+	VerifiedWorkspaceID        string
+	VerifiedComputerGeneration uint64
+	Handoff                    HandoffQualification
+	Followup                   FollowupQualification
 	// Zero unless the publication carries the proof of the stop.
 	Interrupt InterruptQualification
 	// Zero unless the publication carries the proof of the message ID.

@@ -205,6 +205,9 @@ export const CodexTaskSelectionSchema = z
       approvalPolicy: z.enum(["untrusted", "on-request"]),
     }),
     harness: z.literal("codex"),
+    // The owner's right to change tasks, beside seeing them. Absent means see
+    // only.
+    control: z.boolean().optional(),
     computerGeneration: z.number().int().positive(),
     hostGeneration: z.number().int().positive(),
     approvedAt: CanonicalTimestampSchema,

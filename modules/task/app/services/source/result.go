@@ -57,6 +57,8 @@ type CodexSource struct {
 	VerifiedComputerGeneration string
 	Access                     string
 	ProjectBoundCreateStatus   bool
+	// Control is the route's: without it the owner approved seeing only.
+	Control bool
 }
 type ReadReference struct {
 	ThreadID string

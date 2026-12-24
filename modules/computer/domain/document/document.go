@@ -386,6 +386,8 @@ var taskRoute = strict(func(route *Object) bool {
 		field{"sandbox", oneOf("read-only", "workspace-write")},
 		field{"approvalPolicy", oneOf("untrusted", "on-request")})},
 	field{"harness", exactly("codex")},
+	// The owner's right to change tasks, beside seeing them. Absent means see only.
+	field{"control", optional(boolean())},
 	field{"computerGeneration", positive()},
 	field{"hostGeneration", positive()},
 	field{"approvedAt", timestamp},

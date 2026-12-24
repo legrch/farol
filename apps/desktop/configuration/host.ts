@@ -661,6 +661,9 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
                 approvalPolicy: command.approvalPolicy,
               },
               harness: "codex",
+              ...(command.control === undefined
+                ? {}
+                : { control: command.control }),
               computerGeneration: settings.computer.generation,
               hostGeneration: settings.nativeHosts.generation,
               approvedAt,

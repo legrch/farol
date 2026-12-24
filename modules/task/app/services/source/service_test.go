@@ -734,6 +734,29 @@ func TestRouteWriterWitnessReplacesStaleSavedPair(t *testing.T) {
 	}
 }
 
+// The owner's right to change tasks is the route's: a route that says nothing of
+// it, as every saved one does, is for seeing only.
+func TestRouteControlIsCarriedAsTheOwnerSavedIt(t *testing.T) {
+	old := resolve(t, fixture(t), now)
+	positive(t, old)
+	if old.Source.Control {
+		t.Fatal("a route without the field gave control")
+	}
+	for _, control := range []bool{false, true} {
+		f := fixture(t)
+		set(f, "nativeHosts.route.control", control)
+		out := resolve(t, f, now)
+		positive(t, out)
+		if out.Source.Control != control {
+			t.Fatal(control, out.Source.Control)
+		}
+	}
+	bad := fixture(t)
+	set(bad, "nativeHosts.route.control", "yes")
+	o, e := service().Resolve(context.Background(), app.ResolveQuery{Settings: raw(t, bad), NowMillis: now})
+	errorCode(t, o, e, "TASK_CURRENT_SOURCE_INVALID")
+}
+
 // Synthetic saved facts from the existing shared source vectors. This fixture
 // proves CPU value derivation only, never physical or provider authority.
 const fixtureJSON = `{

@@ -90,6 +90,7 @@ func mapSource(in *app.CodexSource) *CodexSource {
 		VerifiedComputerGeneration: in.VerifiedComputerGeneration,
 		Access:                     in.Access,
 		ProjectBoundCreateStatus:   in.ProjectBoundCreateStatus,
+		Control:                    in.Control,
 		Project:                    mapRoot(in.Project),
 		Writer:                     mapRoot(in.Writer),
 	}

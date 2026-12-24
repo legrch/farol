@@ -60,6 +60,7 @@ func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 		GrantHostGeneration: in.GrantHostGeneration, GrantComputerGeneration: in.GrantComputerGeneration,
 		VerifiedWorkspaceID: in.VerifiedWorkspaceId, VerifiedComputerGeneration: in.VerifiedComputerGeneration,
 		Access: in.Access, ProjectBoundCreateStatus: in.ProjectBoundCreateStatus,
+		Control: in.Control != nil && *in.Control,
 	}
 	if in.Effort != nil {
 		out.Effort = *in.Effort

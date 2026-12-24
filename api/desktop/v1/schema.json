@@ -1582,6 +1582,10 @@
         },
         "projectBoundCreateStatus": {
           "type": "boolean"
+        },
+        "control": {
+          "type": "boolean",
+          "optional": true
         }
       }
     },

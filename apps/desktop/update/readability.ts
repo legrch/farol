@@ -53,7 +53,8 @@ function isStoredJson(value: unknown, ancestors = new Set<object>()): boolean {
  * accessCheck.checkId, accessCheck.writableByOthers and nullable retained Secure MCP attachment workspaceId
  * (both attachment and lastVerifiedAttachment), and connector
  * appVerificationPending, workspace continuity evidence, and
- * nativeHosts.taskRoute.writerIdentity (path-bound live writer witness).
+ * nativeHosts.taskRoute.writerIdentity (path-bound live writer witness),
+ * nativeHosts.taskRoute.control (the right to change tasks).
  * Refuse their presence rather than removing them for the old strict reader.
  * Commands/results changes are not stored Settings; their checkId fields are
  * outside this closure. tasks was already unknown. Stored defaults and all
@@ -103,7 +104,8 @@ export function originalPredecessorSettingsReadable(
     if (
       route !== null &&
       (Object.hasOwn(route, "observeTurnId") ||
-        Object.hasOwn(route, "writerIdentity"))
+        Object.hasOwn(route, "writerIdentity") ||
+        Object.hasOwn(route, "control"))
     )
       return false;
     return parsed.data.computer.workspaces.every(

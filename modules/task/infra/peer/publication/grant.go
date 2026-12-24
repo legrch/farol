@@ -20,8 +20,8 @@ type Grants struct {
 	Scratch  store.SelectedDirectory
 	Verifier codexclient.SelectionVerifier
 	Now      func() time.Time
-	// See and Control are the rights the owner turned on. The publication gives
-	// none of them.
+	// See and Control are the rights the launch turned on. The publication gives
+	// none of them, and Control holds only for a route approved for it.
 	See, Control bool
 	// Retained remembers what was read for the owner's stop. Nil remembers nothing.
 	Retained *Retained
@@ -64,7 +64,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	return &capability.HandoffGrant{
 		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
-		See: g.See, Control: g.Control, Capabilities: proven(snapshot),
+		See: g.See, Control: g.Control && snapshot.Control, Capabilities: proven(snapshot),
 	}, nil
 }
 

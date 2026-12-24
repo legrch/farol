@@ -53,6 +53,31 @@ func grants(source *scripted) (Grants, *directory, *verified) {
 		Now: func() time.Time { return time.Unix(1000, 0) }, See: true}, opened, verifier
 }
 
+// The right to change needs the launch and the route both: neither gives it by
+// itself. The owner of the tasks needs neither.
+func TestControlNeedsTheLaunchAndTheRoute(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct{ launch, route, want bool }{
+		"both": {true, true, true}, "a route for seeing": {true, false, false}, "a launch for seeing": {false, true, false},
+	} {
+		source, carried := granting("on-request")
+		carried.Codex.Control = c.route
+		g, _, _ := grants(source)
+		g.Control = c.launch
+		grant, err := g.Current(ctx)
+		if err != nil || !grant.See || grant.Control != c.want {
+			t.Fatal(name, grant, err)
+		}
+		if err := grant.Authority.Recheck(ctx, grant.Selection.Binding()); err != nil {
+			t.Fatal(name, err)
+		}
+		carried.Codex.Control = !c.route
+		if err := grant.Authority.Recheck(ctx, grant.Selection.Binding()); err == nil {
+			t.Fatal(name, "a changed right kept the grant")
+		}
+	}
+}
+
 func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	ctx := context.Background()
 	source, carried := granting("on-request")

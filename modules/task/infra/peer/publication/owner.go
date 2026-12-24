@@ -60,6 +60,8 @@ func (o Owners) live(ctx context.Context, binding task.Binding) *capability.Hand
 	if err != nil || !grant.Selection.Binding().Same(binding) || !grants.Now().Before(grant.ExpiresAt) {
 		return nil
 	}
+	// The owner stops their own task under a route approved for seeing only.
+	grant.Control = true
 	return grant
 }
 

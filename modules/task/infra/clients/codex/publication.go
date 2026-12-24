@@ -22,7 +22,7 @@ func Published(in *peer.TaskPublication) *AuthoritySnapshot {
 		State: AuthorityReady, Selection: x,
 		HostGeneration: in.HostGeneration, ComputerGeneration: in.ComputerGeneration,
 		GrantHostGeneration: in.GrantHostGeneration, GrantComputerGeneration: in.GrantComputerGeneration,
-		Approved: true, Access: WorkspaceAccess(in.Access), Measured: in.Measured,
+		Approved: true, Access: WorkspaceAccess(in.Access), Control: in.Control, Measured: in.Measured,
 		VerifiedWorkspaceID: in.VerifiedWorkspaceID, VerifiedComputerGeneration: in.VerifiedComputerGeneration,
 		Handoff: HandoffQualification{ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 			Protocol: in.Protocol, SchemaSHA256: in.SchemaSHA256, HostGeneration: in.HostGeneration, ProjectBoundCreateStatus: true},

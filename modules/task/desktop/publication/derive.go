@@ -74,6 +74,10 @@ func wireSource(x *sourcect.CodexSource) *wire.TaskCodexSource {
 		VerifiedWorkspaceId: x.VerifiedWorkspaceID, VerifiedComputerGeneration: x.VerifiedComputerGeneration,
 		Access: x.Access, ProjectBoundCreateStatus: x.ProjectBoundCreateStatus,
 	}
+	if x.Control {
+		control := true
+		out.Control = &control
+	}
 	if x.Effort != nil {
 		value := *x.Effort
 		out.Effort = &value
