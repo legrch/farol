@@ -10,8 +10,8 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
 
-// Grants reads what the live publication of one host gives the handoff. It keeps
-// nothing of a read: every call visits the publication again.
+// Grants reads what the live publication of one host gives the handoff. No grant
+// comes from an earlier read: every call visits the publication again.
 type Grants struct {
 	Publication Publication
 	HostID      string
@@ -23,6 +23,8 @@ type Grants struct {
 	// See and Control are the rights the owner turned on. The publication gives
 	// none of them.
 	See, Control bool
+	// Retained remembers what was read for the owner's stop. Nil remembers nothing.
+	Retained *Retained
 }
 
 var _ capability.HandoffGrants = Grants{}
@@ -58,6 +60,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
+	g.Retained.retain(snapshot, g.Now())
 	return &capability.HandoffGrant{
 		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,

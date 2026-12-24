@@ -30,4 +30,13 @@ type ProfileJournal interface {
 type ProfileTask struct {
 	Snapshot Snapshot
 	Pending  task.Action
+	// Started and Seen are what the retained events of its operations tell, in
+	// Unix milliseconds: when the provider first and last reported of it. The
+	// journal keeps no other time, so zero is unknown, and Started is also once
+	// the first report of the create is no longer retained.
+	Started, Seen uint64
+	// Reported is the end Codex reported of the turn the task names now, empty
+	// without such a report. An event says it: nobody has to have looked, so the
+	// task itself may still be running.
+	Reported task.Lifecycle
 }

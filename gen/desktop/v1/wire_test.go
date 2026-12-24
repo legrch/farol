@@ -328,6 +328,9 @@ func TestTaskHandoffShapesAreClosedAndTyped(t *testing.T) {
 			t.Fatal("wrong effect classification", method)
 		}
 	}
+	if !KnownMethod("task.owner.list") || RequiresOperationID("task.owner.list") || !KnownMethod("task.owner.stop") || !RequiresOperationID("task.owner.stop") {
+		t.Fatal("wrong classification of the owner's methods")
+	}
 }
 
 func TestTaskHandoffShapeLimits(t *testing.T) {

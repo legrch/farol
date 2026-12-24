@@ -27,6 +27,7 @@ type proxy struct {
 	done      chan struct{}
 	mu        sync.Mutex
 	nextID    uint64
+	stopOnly  bool // set before connect, for a selection that only stops
 	pendingID uint64
 	pending   chan reply
 }
@@ -75,6 +76,17 @@ func allowed(method string) bool {
 	}
 	return false
 }
+
+// stopping are the calls of a selection that only stops: its own qualification,
+// where a turn stands, and the interrupt. None starts or steers a turn, and none
+// reads an item of one.
+func stopping(method string) bool {
+	switch method {
+	case "initialize", "model/list", "project/list", "thread/read", "thread/turns/list", "turn/interrupt":
+		return true
+	}
+	return false
+}
 func mutationMethod(method string) bool {
 	return method == "thread/start" || method == "turn/start" || method == "turn/steer" || method == "turn/interrupt"
 }
@@ -86,7 +98,7 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 	if mutationMethod(method) && beforeWrite == nil {
 		return nil, task.ErrUnsupported
 	}
-	if !allowed(method) || ctx.Err() != nil || p.lost.Load() {
+	if !allowed(method) || p.stopOnly && !stopping(method) || ctx.Err() != nil || p.lost.Load() {
 		return nil, task.ErrUnavailable
 	}
 	p.mu.Lock()

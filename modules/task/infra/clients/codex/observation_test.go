@@ -18,6 +18,8 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "text-not-a-string", "oversized-result", "oversized-page", "unending-items"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
+			// As a handed off task reads: few items at a time.
+			c.message = messageQualification(c.selection)
 			turnPages, itemPages := 0, 0
 			f.handle = func(q fixtureRequest) (any, bool) {
 				v, drop := f.response(q)

@@ -24,6 +24,9 @@ type steerWitness struct {
 // The trusted handoff schema selection covers turn/steer and its expectedTurnId
 // precondition; unlike Continue, it needs no descending-history schema witness.
 func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+	if c.selection.StopOnly {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+	}
 	i := d.Intent
 	params := map[string]any{
 		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,

@@ -3,16 +3,21 @@
 The `handoff` application service lets the participant of a granted connector see
 the owner's coding tasks that no Chat turn started, start one, steer it, follow
 it up and stop it. It adds no store and no provider engine: tasks, operations and
-receipts are those of the Task journal. Composition builds it only where a launch
-turns it on, and no launch can yet: there is no flag and no setting for it.
+receipts are those of the Task journal. The connector's methods are registered
+only where a launch turns the rights on, which no launch can yet: there is no
+flag and no setting for it. The owner's methods come with every launch that
+carries the selected Codex read, and no desktop code calls them yet.
 
 ## Where it is composed
 
 A launch with the selected Codex read carries the two rights of the handoff,
-`see` and `control`. Both are off. Without `see` no method is registered and
-nothing of the handoff is built; a call answers `capability_unavailable`.
+`see` and `control`. Both are off. Without `see` no connector method is
+registered; a call answers `capability_unavailable`. The owner's own methods are
+registered on the host pipe with every such launch, and are told under
+[The owner](#the-owner).
 
-- The methods are registered on a connector slot only, never on the host pipe.
+- The connector's methods are registered on a connector slot only, never on the
+  host pipe.
   `see` registers catalogue, list, status, result and operation; `control` adds
   create, message, continue and stop.
 - Every call takes a lease of its slot and asks that the slot still has a
@@ -229,6 +234,55 @@ stop that is refused before that gives nothing up. An acknowledged stop is not s
 time. A turn that is not known cannot be stopped here. A journal that cannot tell
 whether its last write arrived takes no stop until the engine is started again.
 
+## The owner
+
+The owner of the tasks has two methods on the host pipe, `task.owner.list` and
+`task.owner.stop`. They ask no right, lease or publication of a slot, and the
+connector cannot be configured with either.
+
+- **List** reads the journal and asks no provider. It has every task of the owner
+  that has no Chat parent, whatever folder or model is granted now, at most 50:
+  those that may be at work first, then the last heard of. A row has the folder
+  the task writes to, `startedAt`, `seenAt` and `canStop`. `reportedLifecycle`
+  is the end Codex reported of the current turn while nobody looked. It stands
+  only beside a `lifecycle` of `running` with no create, continue or resume
+  pending, and `canStop` is then false.
+- **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
+  new operation ID for every press. It is the stop described above, with the same
+  proofs of the task and the same rules for a lost answer. A stop that is stored
+  is never sent again. It is told as refused only when its stored receipt is a
+  refusal; when the answer cannot be shown it is `TASK_OUTCOME_UNKNOWN`.
+
+`startedAt` and `seenAt` are the first and last reports of Codex that the journal
+retains. It stores no other time, so either may be missing, and rows without one
+come last in the order of their IDs.
+
+A stop needs a way to Codex, which `HandoffOwners` gives. It is no permission.
+While a current route names the folder, model and policy of the task and carries
+the interrupt proof, it is the live publication under both rights. Where no
+current route gives that, because none names the task or the one that does ran
+out, is refused or carries no interrupt proof, it is a selection that can only
+stop:
+
+- it is of the binding stored with the task, with the Codex file, socket and
+  private folder that a grant of this run was read with while its route was live;
+  a late read of an older route replaces nothing;
+- the file is measured again at every use, and the interrupt proof is the one of
+  that read, or of the running measurement where composition supplies one;
+- it looks where a turn stands and interrupts it. It sends no call that starts or
+  steers a turn and reads no item of one. The connector's grants never come from
+  it, and it has no expiry of the route.
+
+A task stored under other device or inode numbers than the route was read with,
+as after a volume was renumbered, has no way once the route is gone, and
+`canStop` is false: Codex is written to only under the binding the task was
+started with.
+
+It takes no answer, so a turn that completed by itself stays `running` in the
+journal until a current route reads it. Nothing of it is saved. Without a grant
+read in this run, as after a restart of the engine with the route already gone,
+there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
+
 ## What the grant offers
 
 Create and continue need the message proof of the published Codex, stop needs its
@@ -246,6 +300,12 @@ for either, and the work of an ended turn is not read.
   settled the lost operation before it as never known, though the turn runs on.
   The turn can still be stopped, and takes no message, as after every lost
   answer.
+- A way to Codex for the owner's stop after a restart of the engine with the
+  route gone: nothing saved names the socket of the task.
+- A running measurement of the interrupt for the owner's stop. Composition
+  supplies none, so only a proof that a publication carried counts, and a
+  publication carries one only in a launch that may control tasks.
+- A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.
 - A check of the host that the desktop runs by itself after a start.

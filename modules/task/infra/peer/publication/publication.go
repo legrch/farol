@@ -1,6 +1,7 @@
 // Package publication adapts Computer's published publication to Task: the
 // current selection of one host and scratch, the exact read of the same visit,
-// and the origin of the publication. It keeps none of them.
+// and the origin of the publication. Only Retained remembers a read, for the owner's
+// stop.
 package publication
 
 import (
@@ -46,6 +47,24 @@ func (p Publication) Origin() client.ProfileOrigin {
 		return client.ProfileOrigin{}
 	}
 	return client.ProfileOrigin{ProfileID: served.ProfileID, BackendGeneration: served.BackendGeneration, OwnerID: served.OwnerID}
+}
+
+// Names reports that the publication as it is now selects this binding for the
+// host. It takes no scratch directory, so it opens none.
+func (p Publication) Names(ctx context.Context, hostID string, binding task.Binding) bool {
+	if p.published == nil || ctx == nil || ctx.Err() != nil {
+		return false
+	}
+	named := false
+	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
+		if carried := Selected(held.Carried); carried.Codex != nil {
+			selected := carried.Codex.Selection.Binding
+			selected.HostID = hostID
+			named = selected.Same(binding)
+		}
+		return nil
+	})
+	return err == nil && named
 }
 
 // Current copies the selection and the exact read in ONE visit of the

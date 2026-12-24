@@ -3,6 +3,7 @@ package task
 import (
 	"bytes"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -111,5 +112,43 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, task.ErrBusy) || !taken && err != nil {
 			t.Fatal(taken, err)
 		}
+	}
+}
+
+// The times are those of the retained events: of the create for the start, and
+// the last of any operation for what was heard last. A task without one has none.
+func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 0 || rows[0].Seen != 0 {
+		t.Fatal(rows, err)
+	}
+	for n, at := range []uint64{300, 500} {
+		event := retainedEvent(running, uint64(n+1))
+		event.EventID, event.TimestampMillis = "event-"+strconv.Itoa(n), at
+		if err := j.RecordEvent(filesystemCtx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 300 || rows[0].Seen != 500 {
+		t.Fatal(rows, err)
+	}
+}
+
+// The end Codex reported of a turn is told beside the task, which nobody looked
+// at since.
+func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != "" {
+		t.Fatal(rows, err)
+	}
+	ended := retainedEvent(running, 1)
+	ended.Kind, ended.ReportedLifecycle, ended.ItemID = task.ProviderTerminal, task.Interrupted, ""
+	if err := j.RecordEvent(filesystemCtx, ended); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(rows, err)
 	}
 }

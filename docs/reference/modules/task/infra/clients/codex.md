@@ -391,6 +391,14 @@ so does a refusal at the write boundary, except for a handed off task. A client 
 uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
 turn keeps its original event sink.
 
+A `Selection` with `StopOnly` only stops. The owner's way makes one where no
+route gives a stop, as [the owner's methods](../../handoff.md#the-owner) tell.
+`New` refuses it with a follow-up or message witness, `Supports` reports at most
+Cancel, and Create, Continue and Message are refused. Its connection sends only
+`initialize`, `model/list`, `project/list`, `thread/read`, `thread/turns/list`
+and `turn/interrupt`. It reads no item of a turn, so `Observe` of a completed
+turn is unknown, and Evidence and a lookup of a lost operation fail.
+
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
 join Message through the existing exact Task admission and active-reference owner.

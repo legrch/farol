@@ -22,6 +22,9 @@ type Selection struct {
 	// ScratchDevice and ScratchInode name the directory whose scratch owner
 	// qualified ScratchRoot. Both zero means composition qualified none.
 	ScratchDevice, ScratchInode uint64
+	// StopOnly is a selection over which a turn is only looked at and
+	// interrupted: nothing starts or steers a turn, and no item of one is read.
+	StopOnly bool
 }
 
 func canonical(s string) bool {
