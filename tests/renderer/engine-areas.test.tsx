@@ -91,7 +91,7 @@ async function window_(dismissed: boolean) {
         ...task(),
         lifecycle: "failed",
         agent: {
-          phase: "running",
+          phase: "failed",
           workspaceId: "approved",
           parentDelivery: "not_applicable",
           workspaceEnforcement: "verified",
