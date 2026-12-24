@@ -1,12 +1,70 @@
 package settings
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
+
+// The desktop still asks three of these rules for the page and the receipt of an
+// app check: its own test replays the same rows (apps/desktop/connector).
+func TestAppScopesAnswerLikeTheDesktop(t *testing.T) {
+	raw, err := os.ReadFile("../../../../tests/fixtures/app-scope-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Document json.RawMessage            `json:"document"`
+		Scope    json.RawMessage            `json:"scope"`
+		Bases    map[string]json.RawMessage `json:"bases"`
+		Cases    []struct {
+			Name       string          `json:"name"`
+			Base       string          `json:"base"`
+			Set        json.RawMessage `json:"set"`
+			Attachment bool            `json:"attachment"`
+			Current    bool            `json:"current"`
+			Separate   bool            `json:"separate"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	var scope connector.AppScope
+	var separate connector.SeparateScope
+	if json.Unmarshal(table.Scope, &scope) != nil || json.Unmarshal(table.Scope, &separate) != nil || !separate.Valid() {
+		t.Fatal("scope")
+	}
+	if len(table.Cases) < 80 {
+		t.Fatal("rows are missing", len(table.Cases))
+	}
+	for _, row := range table.Cases {
+		saved := object(t, string(table.Document))
+		for _, set := range []json.RawMessage{table.Bases[row.Base], row.Set} {
+			changes := object(t, string(set))
+			for _, path := range changes.Keys() {
+				value, _ := changes.Member(path)
+				saved = saved.With(path, value)
+			}
+		}
+		held, err := Held(saved)
+		if err != nil {
+			t.Fatal(row.Name, err)
+		}
+		attachment := connector.CurrentAttachment(held, scope.BuildID, nil) != nil
+		if attachment != row.Attachment || scope.Current(held) != row.Current ||
+			Separately(saved, separate, scope.BuildID) != row.Separate {
+			t.Error(row.Name, attachment, scope.Current(held), Separately(saved, separate, scope.BuildID))
+		}
+		// What the desktop refused right before a claim, the claim refuses.
+		if !row.Current && scope.Claimable(held) {
+			t.Error(row.Name, "is claimable")
+		}
+	}
+}
 
 func TestASeparateCheckWaitsForEveryOtherUnknown(t *testing.T) {
 	base := rich(t).
