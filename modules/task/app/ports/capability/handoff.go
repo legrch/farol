@@ -55,7 +55,8 @@ type HandoffEffect struct {
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Observe reads one exact turn.
+	// Observe reads one exact turn. It and NewTurn leave their call the time to
+	// settle and to answer.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 	// NewTurn looks for the turn that a send without an answer started after
 	// known, which names no turn when its thread was new. MessageID is what that

@@ -88,7 +88,9 @@ func (b *Budget) Provider(selected client.Provider) client.Provider {
 	return bounded
 }
 
-func (b *Budget) execution(ctx context.Context) (context.Context, context.CancelFunc) {
+// Execution is the part of ctx that a provider may use. The rest stays to settle
+// and to answer in. Without a budget it is all of ctx.
+func (b *Budget) Execution(ctx context.Context) (context.Context, context.CancelFunc) {
 	if deadline, ok := ctx.Value(executionKey{}).(time.Time); ok {
 		return b.within(ctx, deadline)
 	}
@@ -107,7 +109,7 @@ func (b *Budget) expired(ctx context.Context) error {
 }
 
 func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if err := p.budget.expired(execution); err != nil {
 		return task.Capabilities{}, err
@@ -141,7 +143,7 @@ func (b *Budget) beforeDispatch(ctx, execution context.Context) (task.Receipt, e
 }
 
 func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err
@@ -150,7 +152,7 @@ func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progr
 }
 
 func (p *observedProvider) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err
