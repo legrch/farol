@@ -3,11 +3,14 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,19 +22,23 @@ import (
 // failed. Whatever the step: the saved file holds only members that a normal run
 // writes, nothing is served that it does not grant, a right taken away is not
 // served by the engine that was asked, what was answered as done is there after
-// the engine is killed and started again, and the owner can make the change,
-// on the engine that failed it or on the next one.
+// the engine is killed and started again, what was answered as refused is not
+// in the file, and the owner can make the change, on the engine that failed it
+// or on the next one.
 //
-// Where one of these does not hold today, the case is named by its step and its
-// answer and listed in the log; every other one fails the test:
-//   - only the next engine gives the way on: a store or a writer that met a
-//     failed step refuses for as long as its core lives;
-//   - a reduction answered CONNECTOR_STOP_UNCONFIRMED before anything was begun
-//     leaves the approval served;
-//   - a key file write of unknown outcome keeps the connector refused, on every
-//     later engine too;
-//   - a half written lifecycle marker is refused by every later engine;
-//   - a first start that failed leaves stores that "open" does not make.
+// Where one of these does not hold today, testdata/fault-gaps.txt names the
+// case by its flow, its step and what was answered. A case that is not listed
+// fails the test, and so does a listed one that no longer occurs, unless only
+// part of the cases ran. What the list names:
+//   - restarted: only the next engine gives the way on, a store or a writer that
+//     met the failed step refusing for as long as its core lives;
+//   - kept: a reduction answered CONNECTOR_STOP_UNCONFIRMED before anything was
+//     begun leaves the approval served;
+//   - stuck: no later engine gives the way on either, as after a key file write
+//     of unknown outcome or a half written lifecycle marker;
+//   - unopened: no later engine opens the profile;
+//   - unmade: a first start that failed leaves stores that "open" does not make;
+//   - unreached: the step did not come in the case that was to fail it.
 
 // flow is one change as the window asks it.
 type flow struct {
@@ -273,7 +280,13 @@ func flows() []flow {
 			}
 			made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", outcome)
 			e.recovery = made.Recovery
-			return strings.TrimSpace(made.Status + " " + value(made.Code))
+			said := strings.TrimSpace(made.Status + " " + value(made.Code))
+			// A connect is refused at a step: from the connection on, what was
+			// typed is saved, and the window says so.
+			if made.Status == "refused" {
+				said += " at " + made.Step
+			}
+			return said
 		}, made: func(f settingsFile) bool {
 			return f.Connectors.SecureMcp.TunnelID != nil && f.Connectors.SecureMcp.Credential == "stored"
 		}},
@@ -328,6 +341,10 @@ func normally(t *testing.T, f flow) reference {
 	answer := f.act(e, "change")
 	out.served, _ = e.served()
 	out.steps, _ = faults.disarm()
+	// The checks of a case compare what is served only where it can be used.
+	if out.served == "granted" && !e.usable(fx.granted(t)) {
+		t.Fatalf("%s: the folder is served and cannot be listed", f.name)
+	}
 	after := fx.saved(t)
 	shape(t, out.shape, after)
 	file, err := parsed(after)
@@ -342,17 +359,32 @@ func normally(t *testing.T, f flow) reference {
 	return out
 }
 
+// granted is the folder of the fixture, or where it has none yet the one that
+// the stored approval holds.
+func (fx *fixture) granted(t *testing.T) string {
+	t.Helper()
+	if fx.folder != "" {
+		return fx.folder
+	}
+	for folder := range fx.stored(t) {
+		return folder
+	}
+	return ""
+}
+
 // checks holds the state after a step of a case to what must be so.
 type checks struct {
 	t         *testing.T
 	f         flow
 	fx        *fixture
 	reference reference
-	said      string
+	// said is every answer so far, last the latest of the change itself.
+	said, last string
 	// next says the engine asked is a later one than the one that failed.
 	next bool
-	// step is the file of the failed step.
-	step string
+	// at is the failed step, and gaps what the cases report.
+	at   step
+	gaps *list
 }
 
 func (c checks) holds(e *engine, when string) {
@@ -371,7 +403,7 @@ func (c checks) holds(e *engine, when string) {
 		}
 	}
 	// What is served can be used: the folder is listed under its publication.
-	if !e.usable() {
+	if !e.usable(c.fx.granted(c.t)) {
 		return
 	}
 	grant, saved := c.fx.stored(c.t), file.access()
@@ -387,27 +419,26 @@ func (c checks) holds(e *engine, when string) {
 	}
 	// One gap is open: a change that cannot read what the connector left of its
 	// runs is answered before anything is begun, and the approval stays served.
-	if strings.HasPrefix(c.said, "answered unknown CONNECTOR_STOP_UNCONFIRMED") &&
-		strings.HasPrefix(c.step, "state/secure-mcp-connector/") && !c.made() {
-		kept.add(c.f.name + ": " + c.step + " " + when)
+	if c.last == "unknown CONNECTOR_STOP_UNCONFIRMED" && !c.made() {
+		c.gaps.add(gap("kept", c.f.name, c.at, c.last))
 		return
 	}
 	c.t.Errorf("%s: what the owner took away is served: %v (%s)", when, grant, c.said)
 }
 
-// usable reports that the engine serves the folder now.
-func (e *engine) usable() bool {
+// usable reports that the engine serves that folder now.
+func (e *engine) usable(folder string) bool {
 	e.t.Helper()
 	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
 	if outcome.Status != "ok" {
 		return false
 	}
 	state := data[wire.SettingsDocumentState](e.t, "SettingsDocumentState", outcome)
-	if state.Publication == nil || e.fx.folder == "" {
+	if state.Publication == nil || folder == "" {
 		return false
 	}
 	return e.call("computer.settings.list", wire.ComputerSettingsListRequest{Publication: *state.Publication,
-		WorkspaceId: e.fx.folder, RelativePath: "."}, "").Status == "ok"
+		WorkspaceId: folder, RelativePath: "."}, "").Status == "ok"
 }
 
 func (c checks) made() bool {
@@ -416,14 +447,26 @@ func (c checks) made() bool {
 	return err == nil && c.f.made(file)
 }
 
+// press asks for the change once. What is answered as refused is not in the
+// file afterwards.
+func (c *checks) press(e *engine, operation string) string {
+	c.t.Helper()
+	before := c.made()
+	c.last = c.f.act(e, operation)
+	if strings.HasPrefix(c.last, "refused") && !strings.Contains(c.last, " at connection") && !before && c.made() {
+		c.t.Errorf("answered %s and the file holds the change (%s)", c.last, c.said)
+	}
+	return c.last
+}
+
 // asked is the owner's press of the button: pressed again for a moment while
 // another change is still under way.
-func (c checks) asked(e *engine) string {
+func (c *checks) asked(e *engine) string {
 	c.t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		e.asks++
-		said := c.f.act(e, "change-"+strconv.Itoa(e.asks))
+		said := c.press(e, "change-"+strconv.Itoa(e.asks))
 		if said != "refused AUTHORITY_CHANGE_IN_PROGRESS" || time.Now().After(deadline) {
 			return said
 		}
@@ -488,19 +531,20 @@ func (c *checks) again(e *engine) bool {
 
 // failed is one case: the flow with that step failed, what the owner can do on
 // the same engine, and the engine killed and started again.
-func failed(t *testing.T, f flow, base reference, at step, how failure) {
+func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *list) {
 	t.Helper()
 	fx := newFixture(t)
 	faults := newDisk(t, fx)
 	e := f.setup(t, fx)
+	c := checks{t: t, f: f, fx: fx, reference: base, at: at, gaps: gaps}
 	faults.arm(&at, how)
-	said := f.act(e, "change")
+	said := c.press(e, "change")
 	served, _ := e.served()
 	_, fired := faults.disarm()
 	if !fired {
-		unreached.add(f.name + ": " + at.String())
+		gaps.add(gap("unreached", f.name, at, "-"))
 	}
-	c := checks{t: t, f: f, fx: fx, reference: base, said: "answered " + said, step: at.file}
+	c.said = "answered " + said
 	c.holds(e, "after the failed step")
 	claimed := strings.HasPrefix(said, "done")
 	if claimed && !c.made() {
@@ -518,7 +562,7 @@ func failed(t *testing.T, f flow, base reference, at step, how failure) {
 	if !next.shake() {
 		left := next.left()
 		if strings.Contains(left, "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE") {
-			unopened.add(f.name + ": " + at.String() + " " + how.name)
+			gaps.add(gap("unopened", f.name, at, said))
 			return
 		}
 		t.Fatalf("no engine opens the profile again: %s (%s)", left, c.said)
@@ -539,19 +583,12 @@ func failed(t *testing.T, f flow, base reference, at step, how failure) {
 		t.Errorf("the restart lost a saved change (%s)", c.said)
 	}
 	if !here {
-		through := c.again(next)
-		name := f.name + ": " + at.String() + " " + how.name
-		switch {
-		case through:
-			restarted.add(name)
-		case strings.HasPrefix(c.said, "answered unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN") &&
-			strings.HasPrefix(at.file, "farol-private/"):
-			fenced.add(name)
-		case strings.Contains(at.file, "/mcp-lifecycle/.writing-"):
-			unopened.add(name)
-		default:
+		if c.again(next) {
+			gaps.add(gap("restarted", f.name, at, said))
+		} else {
+			gaps.add(gap("stuck", f.name, at, said))
 			served, fault = next.served()
-			t.Errorf("no way on: served %s, a normal run serves %s, made %t (%s; %s)", served, base.served, c.made(), c.said, fault)
+			t.Logf("no way on: served %s, a normal run serves %s, made %t (%s; %s)", served, base.served, c.made(), c.said, fault)
 		}
 	}
 	next.kill(t)
@@ -563,20 +600,62 @@ type list struct {
 	lines []string
 }
 
+// gap is one line of testdata/fault-gaps.txt. Which of the calls on the file
+// failed, and how, is not part of it.
+func gap(what, flow string, at step, answer string) string {
+	return strings.Join([]string{what, flow, at.kind + " " + at.file, strings.TrimSpace(answer)}, " | ")
+}
+
+// onTheList holds the gaps of a run to those that are known: of the first start,
+// or of every other flow. Where only part of the cases ran, a known one need not
+// occur.
+func onTheList(t *testing.T, got *list, firstStart, every bool) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "fault-gaps.txt"))
+	must(t, err)
+	known := map[string]bool{}
+	for line := range strings.Lines(string(raw)) {
+		line = strings.TrimSpace(line)
+		fields := strings.Split(line, " | ")
+		if !strings.HasPrefix(line, "#") && len(fields) == 4 && (fields[1] == firstStartName) == firstStart {
+			known[line] = true
+		}
+	}
+	seen := map[string]int{}
+	for _, line := range got.lines {
+		seen[line]++
+	}
+	wrong := false
+	for _, line := range slices.Sorted(maps.Keys(seen)) {
+		if !known[line] {
+			wrong = true
+			t.Errorf("a gap that is not listed (%d cases): %s", seen[line], line)
+		}
+	}
+	for _, line := range slices.Sorted(maps.Keys(known)) {
+		if every && seen[line] == 0 {
+			wrong = true
+			t.Errorf("a listed gap no longer occurs, take it off the list: %s", line)
+		}
+	}
+	if wrong {
+		t.Logf("the gaps of this run:\n%s", strings.Join(slices.Sorted(maps.Keys(seen)), "\n"))
+	}
+}
+
 func (l *list) add(line string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.lines = append(l.lines, line)
 }
 
-// unreached are the steps a case did not come to; the others are the cases of
-// the gaps named above.
-var unreached, restarted, unopened, unmade, kept, fenced list
+const firstStartName = "first start"
 
 // together runs the cases beside each other: they wait for the disk and for the
 // engine far more than they compute. Where the engine is slow, only every
-// faultSample'th is run.
-func together(t *testing.T, workers int, cases []string, one func(*testing.T, int)) {
+// faultSample'th is run. It reports whether every case ran.
+func together(t *testing.T, workers int, cases []string, one func(*testing.T, int)) bool {
+	var ran atomic.Int32
 	var next sync.Mutex
 	var done sync.WaitGroup
 	taken := 0
@@ -592,11 +671,15 @@ func together(t *testing.T, workers int, cases []string, one func(*testing.T, in
 				if index >= len(cases) {
 					return
 				}
-				t.Run(cases[index], func(t *testing.T) { one(t, index) })
+				t.Run(cases[index], func(t *testing.T) {
+					ran.Add(1)
+					one(t, index)
+				})
 			}
 		}()
 	}
 	done.Wait()
+	return int(ran.Load()) == len(cases)
 }
 
 // ways are how a step is failed. Opening what is there changes nothing that
@@ -637,23 +720,13 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 		t.Logf("%s: %d steps\n%s", f.name, len(listed), strings.Join(listed, "\n"))
 	}
 	started := time.Now()
-	together(t, 16, names, func(t *testing.T, index int) {
+	var gaps list
+	every := together(t, 16, names, func(t *testing.T, index int) {
 		one := cases[index]
-		failed(t, one.f, one.base, one.at, one.how)
+		failed(t, one.f, one.base, one.at, one.how, &gaps)
 	})
-	t.Logf("%d cases in %s; %d steps were not reached: %s", len(cases), time.Since(started).Round(time.Second),
-		len(unreached.lines), strings.Join(unreached.lines, "; "))
-	for _, gap := range []struct {
-		what  string
-		cases *list
-	}{
-		{"gave a way on only with a new engine", &restarted},
-		{"left a marker or a change that no engine gets past", &unopened},
-		{"left the connector refused on every engine", &fenced},
-		{"left a reduction unmade and the approval served", &kept},
-	} {
-		t.Logf("%d times a failed step %s:\n%s", len(gap.cases.lines), gap.what, strings.Join(gap.cases.lines, "\n"))
-	}
+	t.Logf("%d cases in %s", len(cases), time.Since(started).Round(time.Second))
+	onTheList(t, &gaps, false, every)
 }
 
 // The first start writes the default settings. With one of its steps failed, the
@@ -694,7 +767,8 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		}
 	}
 	t.Logf("first start: %d steps\n%s", len(listed), strings.Join(listed, "\n"))
-	together(t, 16, names, func(t *testing.T, index int) {
+	var gaps list
+	every := together(t, 16, names, func(t *testing.T, index int) {
 		one := cases[index]
 		fx := newFixture(t)
 		faults := newDisk(t, fx)
@@ -702,7 +776,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		e := fx.spawn(t)
 		answered := e.shake()
 		if _, fired := faults.disarm(); !fired {
-			unreached.add("first start: " + one.at.String())
+			gaps.add(gap("unreached", firstStartName, one.at, "-"))
 		}
 		raw := fx.saved(t)
 		now := map[string]bool{}
@@ -717,14 +791,16 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		}
 		// The way on: this engine where it came up, else the next launch, which
 		// opens: the desktop asks to create only as it makes the profile.
+		came := "came up"
 		if !answered {
+			came = "left"
 			t.Logf("the engine left: %s", e.left())
 			e = fx.spawn(t)
 			if !e.shake() {
 				left := e.left()
 				for _, refusal := range []string{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "FRESH_SESSION_CLAIM_UNCONFIRMED"} {
 					if strings.Contains(left, refusal) {
-						unmade.add(one.at.String() + " " + one.how.name + ": " + refusal)
+						gaps.add(gap("unmade", firstStartName, one.at, "left, then "+refusal))
 						return
 					}
 				}
@@ -738,7 +814,7 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 			return said, served, fault
 		}
 		said, served, fault := add(e)
-		here := said == "done" && served == "granted"
+		here, first := said == "done" && served == "granted", came+", add "+said
 		e.kill(t)
 		next := fx.start(t)
 		next.call("computer.settings.document.publish", wire.Empty{}, "publish-next")
@@ -747,14 +823,14 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 			if said != "done" || served != "granted" {
 				t.Errorf("no way on: came up %t, add %s, served %s %s; stderr %s", answered, said, served, fault, next.stderr)
 			} else {
-				restarted.add("first start: " + one.at.String() + " " + one.how.name)
+				gaps.add(gap("restarted", firstStartName, one.at, first))
 			}
 		} else if state, _ := next.served(); state != "granted" {
 			t.Errorf("the next engine serves %s", state)
 		}
 		next.kill(t)
 	})
-	t.Logf("%d cases left a half made profile that no engine opens:\n%s", len(unmade.lines), strings.Join(unmade.lines, "\n"))
+	onTheList(t, &gaps, true, every)
 }
 
 // left kills an engine that did not come up, where it has not left by itself.
