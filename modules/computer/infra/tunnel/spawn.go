@@ -43,7 +43,9 @@ func spawn(anchor []string, run command) (*process, error) {
 	arguments := append(append(append([]string{}, anchor[1:]...), run.path), run.arguments...)
 	start := exec.Command(anchor[0], arguments...)
 	start.Dir, start.Env = run.directory, run.environment
-	start.ExtraFiles = []*os.File{write}
+	// The report's descriptor, then the lock's; a command without a lock has
+	// none there.
+	start.ExtraFiles = []*os.File{write, run.lock}
 	start.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The pipe stays open until reap. It closes when this process is lost,
 	// and the anchor then ends the group.

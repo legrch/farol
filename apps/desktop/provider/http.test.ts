@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   authorized,
   json,
@@ -94,6 +94,21 @@ describe("provider http", () => {
     await expect(
       readBody(request([Buffer.alloc(3 * MIB, "x")])),
     ).rejects.toThrow("FAROL_REQUEST_INVALID");
+  });
+
+  it("gives a request that may have it the larger bound, once asked", async () => {
+    const parts = () => [Buffer.from(`"${"x".repeat(4 * MIB)}"`)];
+    const enlarge = vi.fn(() => true);
+    await expect(
+      readBody(request(parts()), 8 * MIB, enlarge),
+    ).resolves.toHaveLength(4 * MIB);
+    expect(enlarge).toHaveBeenCalledOnce();
+    await expect(
+      readBody(request(parts()), 8 * MIB, () => false),
+    ).rejects.toThrow("FAROL_COMPACTION_BUSY");
+    await expect(readBody(request(parts()))).rejects.toThrow(
+      "FAROL_REQUEST_TOO_LARGE",
+    );
   });
 
   it("takes a history as large as the upload bound", async () => {

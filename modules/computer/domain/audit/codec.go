@@ -415,7 +415,7 @@ func Stored(line []byte, labels []Label) (Entry, bool) {
 		}
 	}
 	in["target"] = encoded(target)
-	return parse(in)
+	return parse(readable(in))
 }
 
 // Recorded reads one row that names no workspace: workspace is the identifier
@@ -480,7 +480,7 @@ func Time(line []byte) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	entry, ok := parse(in)
+	entry, ok := parse(readable(in))
 	return entry.At, ok
 }
 

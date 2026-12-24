@@ -31,17 +31,18 @@ func lines(data []byte) [][]byte {
 }
 
 // index reads one segment's index, from memory while the segment is unchanged,
-// and keeps the side file equal to it.
-func (r *Repository) index(name string) (audit.Retained, error) {
+// and keeps the side file equal to it. unwritten is why the side file could not
+// be: the index is good without it.
+func (r *Repository) index(name string) (kept audit.Retained, unwritten, err error) {
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
-		return audit.Retained{}, err
+		return audit.Retained{}, nil, err
 	}
 	defer file.Close()
-	kept := audit.Retained{Name: name, Size: info.Size()}
+	kept = audit.Retained{Name: name, Size: info.Size()}
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
 		// Too large to be read: only its bytes are known.
-		return kept, nil
+		return kept, nil, nil
 	}
 	known, ok := r.indexes[name]
 	if !ok || known.stamp != stampOf(info) {
@@ -49,7 +50,7 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 		if err != nil {
 			// It may read well another time, so it is not ordered as holding
 			// nothing: this pass deletes nothing.
-			return audit.Retained{}, err
+			return audit.Retained{}, nil, err
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {
@@ -76,10 +77,10 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 		}
 		previous.Close()
 		if bytes.Equal(held, serialized) {
-			return kept, nil
+			return kept, nil, nil
 		}
 	}
-	return kept, r.replace(side, serialized)
+	return kept, r.replace(side, serialized), nil
 }
 
 func (r *Repository) remove(name string) error {
@@ -102,17 +103,26 @@ func (r *Repository) Prune() error {
 	}
 	slices.Reverse(names)
 	var segments []audit.Retained
+	// A full disk refuses a side file, and only deleting frees it.
+	var unwritten []error
 	for _, name := range names {
 		if !audit.Segment(name) {
 			continue
 		}
-		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) {
+		// Not private: readers count it, and it stays. Its mode may not even
+		// let it be opened.
+		if info, err := os.Lstat(r.path(name)); err != nil || !owned(info) || info.Mode().Perm() != 0o600 {
 			continue
 		}
-		segment, err := r.index(name)
+		segment, side, err := r.index(name)
+		if errors.Is(err, errFile) {
+			// It stopped being private since.
+			continue
+		}
 		if err != nil {
 			return err
 		}
+		unwritten = append(unwritten, side)
 		segments = append(segments, segment)
 	}
 	audit.Order(segments)
@@ -144,5 +154,5 @@ func (r *Repository) Prune() error {
 			}
 		}
 	}
-	return nil
+	return errors.Join(unwritten...)
 }

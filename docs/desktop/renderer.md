@@ -232,6 +232,17 @@ stale even when local runtime status is ready, so cached permissions cannot enab
 commands. The component unavailable-projection regression and controller failed-
 read regression exercise these two distinct boundaries.
 
+The bootstrap also carries what became of the engine. While it is starting again
+or has been given up on, the window is stale, so changes are off; settings and
+tasks stay as they were last read. Main sends the configuration notice after each
+change. One line says that the engine is starting or runs again, and one message
+offers Try again, Quit and the support file when it keeps stopping. A finished
+restart is counted, so that a window says it once and only to someone who saw
+the window before it. While the engine is down no page judges a connection or a
+check, or offers an action that needs the engine. The message of a stopped
+engine takes the ChatGPT page's place, also after admission has closed. Until
+the restart is wired, main always says running.
+
 Pending/unknown intentions retain a SHA-256 payload digest rather than serialized
 commands, including credential-entry values. The latch is installed before
 hashing or transport; hashing failure refuses before admission, and eligibility

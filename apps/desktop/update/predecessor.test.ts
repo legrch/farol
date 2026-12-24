@@ -8,11 +8,13 @@ import { serializeQuitReceipt } from "../quit/receipt";
 const processFixture = vi.hoisted(() => ({
   alive: true,
   start: "selected-start",
+  utc: "selected-start",
 }));
 vi.mock("../../../src/apps/desktop/run-marker", async (original) => ({
   ...(await original<typeof import("../../../src/apps/desktop/run-marker")>()),
   processAlive: () => processFixture.alive,
-  readProcessStart: () => processFixture.start,
+  readProcessStart: (_pid: number, zone?: string) =>
+    zone ? processFixture.utc : processFixture.start,
   currentBootTimeMs: () => 1000,
 }));
 import { captureInstalledPredecessor } from "./predecessor";
@@ -31,6 +33,7 @@ const signal = vi.fn();
 beforeEach(async () => {
   processFixture.alive = true;
   processFixture.start = "selected-start";
+  processFixture.utc = "selected-start";
   signal.mockReset();
   home = await fs.mkdtemp(
     path.join(await fs.realpath(os.tmpdir()), "farol-predecessor-"),
@@ -68,6 +71,19 @@ async function closeFixture(
 }
 
 describe("installed predecessor (native files, process observations simulated)", () => {
+  it("hands on the start time as ps reads it now, after a zone change", async () => {
+    const written = { ...marker, processStart: "Mon Aug 31 23:59:58 2026" };
+    await fs.writeFile(
+      path.join(state, "running.json"),
+      JSON.stringify(written),
+      { mode: 0o600 },
+    );
+    processFixture.start = "Mon Aug 31 19:59:58 2026";
+    processFixture.utc = "Mon Aug 31 23:59:58 2026";
+    const control = await captureInstalledPredecessor();
+    expect(control.original.processStart).toBe(processFixture.start);
+  });
+
   it("requests ordinary Quit once and binds fresh closure to the original lifetime", async () => {
     const control = await captureInstalledPredecessor();
     expect(control.original).toEqual({

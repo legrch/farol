@@ -714,6 +714,21 @@ describe("access acknowledgement and revocation boundaries", () => {
     expect(f.run).toHaveBeenCalledTimes(1);
   });
 
+  it("releases a lost stop, and no other lost effect, once a later stop is confirmed", async () => {
+    const stopped = fixture();
+    stopped.run.mockResolvedValueOnce("unknown");
+    await stopped.controller.run(stopped.port, stopped.plan, stopped.consent);
+    stopped.controller.stopConfirmed();
+    expect(stopped.controller.requiresReadback()).toBe(false);
+
+    const written = fixture();
+    written.settings.connectors.secureMcp.runtime = null;
+    written.run.mockResolvedValueOnce("unknown");
+    await written.controller.run(written.port, written.plan, written.consent);
+    written.controller.stopConfirmed();
+    expect(written.controller.requiresReadback()).toBe(true);
+  });
+
   it("does not replay a write failure or accept an older generation as its readback", async () => {
     const f = fixture();
     f.settings.connectors.secureMcp.runtime = null;

@@ -20,6 +20,7 @@ type AdmittedInstallation interface {
 	client.HelperInstallationRuntime
 	client.HelperInstallationObservation
 	client.HelperRelaunchEffects
+	client.HelperRollbackRelaunchEffects
 }
 
 var _ AdmittedInstallation = (*runtime)(nil)
