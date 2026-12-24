@@ -49,7 +49,7 @@ const defaults: ConfigurationDeepPorts = {
   computerConnectorAdmission: fn("computerConnectorAdmission"),
   currentConnectorAttachment: fn("currentConnectorAttachment"),
   selectedConnectorApp: fn("selectedConnectorApp"),
-  connectorWorkspaceSelection: fn("connectorWorkspaceSelection"),
+  connectorCheckWorkspace: fn("connectorCheckWorkspace"),
   connectorAppBindingCurrent: fn("connectorAppBindingCurrent"),
 };
 

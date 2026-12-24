@@ -59,7 +59,7 @@ const desktopAdmission = new DesktopAdmission({
 }, facts);
 const chatGptConversationAdmissionFailure=()=>null;
 const connectorRuntimeUncertain=()=>false, computerConnectorAdmission=()=>({admissible:true});
-const connectorWorkspaceSelection=()=>null;
+const connectorCheckWorkspace=()=>null;
 const currentSurfaceLayout=()=>({pageVisible:shellOverlay==='none'}), currentConnectorAttachment=()=>({challengeSha256:'hash',workspaceId:null}), selectedConnectorApp=()=> ${JSON.stringify(productName)}, connectorAppBindingCurrent=()=>true;
 const configurationFailure=(error)=>({ok:false,error});
 const { runManualDeepTest } = createConfigurationDeep({
@@ -80,7 +80,7 @@ const { runManualDeepTest } = createConfigurationDeep({
   desktopAdmission, authority, operationLedger, buildIdentity, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,
   computerConnectorAdmission, currentConnectorAttachment, selectedConnectorApp,
-  connectorWorkspaceSelection, connectorAppBindingCurrent,
+  connectorCheckWorkspace, connectorAppBindingCurrent,
 });
 app.whenReady().then(async()=>{
   try {
