@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
 import {
   folderAccessChecked,
@@ -21,6 +21,11 @@ type FolderSetup = {
   // A folder check stopped the connection and did not put it back.
   stopped?: boolean;
   connectFailed?: boolean;
+  // A flow outlives the page that started it, and the window's snapshot need
+  // not change when it ends: a page hears of these fields here.
+  subscribe(listener: () => void): () => void;
+  revision(): number;
+  changed(): void;
 };
 export const folderSetupByWindow = new WeakMap<RendererFacade, FolderSetup>();
 
@@ -38,9 +43,22 @@ function connected(facade: RendererFacade): boolean {
 function folderSetup(facade: RendererFacade): FolderSetup {
   const known = folderSetupByWindow.get(facade);
   if (known) return known;
+  let revision = 0;
+  const listeners = new Set<() => void>();
   const made: FolderSetup = {
     access: new GuidedWorkspaceAccess(),
     busy: false,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    revision: () => revision,
+    changed() {
+      revision++;
+      listeners.forEach((listener) => listener());
+    },
   };
   // Once the connection is back, a later stop is not the folder check's. The
   // window hears of it whichever page is open.
@@ -53,13 +71,15 @@ function folderSetup(facade: RendererFacade): FolderSetup {
 
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
-  const [adding, setAdding] = useState(false);
-  const [, setConnects] = useState(0);
   const folderFlow = folderSetup(facade);
+  useSyncExternalStore(folderFlow.subscribe, folderFlow.revision);
+  function hold(busy: boolean) {
+    folderFlow.busy = busy;
+    folderFlow.changed();
+  }
   async function choose() {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
-    folderFlow.busy = true;
-    setAdding(true);
+    hold(true);
     try {
       const picking = facade.getSnapshot();
       const initialFacts = onboardingFacts(
@@ -165,8 +185,7 @@ export function Folders(props: PageProps) {
       // From before the pick: adding the folder may itself have stopped it.
       noteStopped(wasRunning);
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
   }
 
@@ -187,8 +206,7 @@ export function Folders(props: PageProps) {
       ),
     };
     let remaining: string | undefined;
-    folderFlow.busy = true;
-    setAdding(true);
+    hold(true);
     try {
       const result = await actions.run({
         kind: "computer.remove-workspace",
@@ -215,8 +233,7 @@ export function Folders(props: PageProps) {
           current.configuration.settings.computer.workspaces[0]?.workspaceId;
       }
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
     // The existing guarded flow checks every retained folder with its saved
     // access/commands, and keeps original unknown effects fenced.
@@ -251,8 +268,7 @@ export function Folders(props: PageProps) {
     previousRuntimeGeneration?: string,
   ) {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
-    folderFlow.busy = true;
-    setAdding(true);
+    hold(true);
     const current = facade.getSnapshot();
     try {
       const computer =
@@ -303,8 +319,7 @@ export function Folders(props: PageProps) {
       );
       noteStopped(wasRunning);
     } finally {
-      folderFlow.busy = false;
-      setAdding(false);
+      hold(false);
     }
   }
   function stillOwed() {
@@ -321,7 +336,7 @@ export function Folders(props: PageProps) {
     const result = await actions.run({ kind: "connector.start" });
     // An unknown start says so itself, and is not called a failure here.
     folderFlow.connectFailed = result?.state === "refused";
-    setConnects((count) => count + 1);
+    folderFlow.changed();
   }
   // A check whose record never came is read again once its bound has passed.
   const lapsesAt = folderFlow.access.checkLapsesAt();
@@ -343,13 +358,12 @@ export function Folders(props: PageProps) {
       clearTimeout(timer);
     };
   }, [lapsesAt, folderFlow]);
-  const paused =
-    adding || folderFlow.busy || folderFlow.access.requiresReadback();
+  const paused = folderFlow.busy || folderFlow.access.requiresReadback();
   const tooMany = folderLimitNotice(settings.computer.workspaces);
   // Each row says why it is paused; with no row the add button has to.
   const blocked =
     settings.computer.workspaces.length === 0 &&
-    !adding &&
+    !folderFlow.busy &&
     !engineDown(snapshot.engine)
       ? actions.computerPauseReason
       : null;
@@ -541,7 +555,7 @@ export function Folders(props: PageProps) {
         aria-describedby={blocked ? "workspace-add-blocked" : undefined}
         onClick={() => void choose()}
       >
-        {adding ? "Checking workspace…" : "+ Add workspace"}
+        {folderFlow.busy ? "Checking workspace…" : "+ Add workspace"}
       </button>
       {blocked && (
         <p className="description" id="workspace-add-blocked">
