@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
@@ -164,6 +165,22 @@ func TestCustodyWriteFailures(t *testing.T) {
 		}
 		if _, err := os.Lstat(filepath.Join(c.dir, "current.json")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("current.json written: %v", err)
+		}
+	})
+	// The directory is permanent and every installation uses its own name, so a
+	// temporary left by a failed write would stay for ever.
+	t.Run("flush refused", func(t *testing.T) {
+		c, err := Files{flush: func(*os.File) error { return syscall.ENOSPC }}.OpenCustody(filepath.Join(t.TempDir(), "custody"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		if err := c.Write(id, data); code(err) != "INSTALL_CUSTODY_UNAVAILABLE" {
+			t.Fatalf("error = %v", err)
+		}
+		entries, err := os.ReadDir(c.(*custody).dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "lock" {
+			t.Fatalf("left %v, %v", entries, err)
 		}
 	})
 	t.Run("missing directory", func(t *testing.T) {
