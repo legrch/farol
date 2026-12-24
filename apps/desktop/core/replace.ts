@@ -19,8 +19,9 @@ import {
 //   one: what was under way stays unknown.
 //
 // Quit and an update end it between two steps, and never leave two engines: a
-// step in flight runs to its end, which Quit waits for, and the engine it may
-// have started is in main's cell, where Quit collects it.
+// step in flight settles first, which Quit waits for, and the engine it may have
+// started is in main's cell, where Quit collects it. A start under way is given
+// up at once, as at a launch; see bridge/abandon.ts.
 
 /** What this needs of a core; see DesktopGoCore. */
 export type Engine = Readonly<{
@@ -40,9 +41,10 @@ export type ReplaceSteps<Core> = Readonly<{
   /**
    * Starts the next one as the first was. `spawning` is called in the tick of
    * the spawn, which its throw prevents; `exited` where the child is seen to
-   * end, also after a start that failed.
+   * end, also after a start that failed. Null where Quit gave the start up and
+   * nothing is left of it.
    */
-  start(spawning: () => void, exited: () => void): Promise<Core>;
+  start(spawning: () => void, exited: () => void): Promise<Core | null>;
   /** The cell every late reader asks; and what startup asks of a new engine. */
   put(next: Core): Promise<void>;
   /** The settings link; the records below are written through it. */
@@ -75,8 +77,8 @@ export type ReplacePorts<Core> = Readonly<{
 }>;
 
 export type Replacement<Core> = Readonly<{
-  /** The core startup put in the cell. */
-  follow(core: Core): void;
+  /** The core startup put in the cell; none where Quit gave its start up. */
+  follow(core: Core | null): void;
   /** Until then a loss is only noted, and nothing is started. */
   startupFinished(): void;
   /** The owner's one more start, of an engine that was given up on. */
@@ -213,6 +215,10 @@ export function createReplacement<Core extends Engine>(
           if (unseen) ended(true, decision);
         },
       );
+      if (!started) {
+        sequence.proceed();
+        throw new Error("restart_abandoned");
+      }
       const next = (fresh = follow(started, false));
       current = next;
       // Also where Quit has begun: it collects what is in the cell.
@@ -283,7 +289,7 @@ export function createReplacement<Core extends Engine>(
 
   return {
     follow: (core) => {
-      current = follow(core, true);
+      if (core) current = follow(core, true);
     },
     startupFinished: () => {
       policy.startupFinished();

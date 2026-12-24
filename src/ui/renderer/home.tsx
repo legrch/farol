@@ -237,7 +237,7 @@ export function Home({ snapshot, facade }: Props) {
   const problem =
     !checklist.completed || working
       ? null
-      : connection.transportNeedsAttention
+      : connection.notConnected || connection.transportNeedsAttention
         ? "connection"
         : owner === "folders" ||
             setupStepCheck(snapshot, "folders", false, local).state ===
@@ -326,6 +326,7 @@ export function Home({ snapshot, facade }: Props) {
   const checkingFolders =
     checklist.completed &&
     !connection.transportNeedsAttention &&
+    !connection.notConnected &&
     onlyFileMark(snapshot, local) &&
     folderCheck(snapshot) === "checking";
   const connectionPending = useMemo(
@@ -352,14 +353,16 @@ export function Home({ snapshot, facade }: Props) {
   // What the engine does or could do is not said while it is down: its own
   // line and message say that. What was last read of tasks stays.
   const down = engineDown(snapshot.engine);
-  // What is under way and will end soon. A folder check can wait for as long
-  // as an Agent works, so it does not take the other rows with it.
+  // What is under way and will end soon. A folder check, or Go giving the
+  // connection back, can wait for as long as an Agent works, so neither takes
+  // the other rows with it.
   const passing =
     updating ||
     restoring ||
     checking ||
-    snapshot.connectionChecking === true ||
-    appChecking ||
+    // A check brings no stopped connection back, so it does not stand over one.
+    (!connection.notConnected &&
+      (snapshot.connectionChecking === true || appChecking)) ||
     (checklist.completed && connectionPending);
   const progress =
     !down &&

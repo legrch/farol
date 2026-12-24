@@ -12,7 +12,10 @@ import { changesComputerAuthority, type AuthorityCommands } from "./authority";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
-import { connectorAppBindingCurrent } from "../connector/check";
+import {
+  connectorAppBindingCurrent,
+  connectorCheckWorkspace,
+} from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";
@@ -46,7 +49,6 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";
 import { createConfigurationConnector } from "./connector";
@@ -470,14 +472,14 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       operationLedger: ports.operationLedger,
       buildIdentity: ports.buildIdentity,
       configurationFailure,
-      chatGptConversationAdmissionFailure:
-        ports.chatGptConversationAdmissionFailure,
+      directChatStart: ports.directChatStart,
+      goReadonlyConversation: ports.goReadonlyConversation,
       currentSurfaceLayout: ports.currentSurfaceLayout,
       connectorRuntimeUncertain,
       computerConnectorAdmission,
       currentConnectorAttachment,
       selectedConnectorApp,
-      connectorWorkspaceSelection,
+      connectorCheckWorkspace,
       connectorAppBindingCurrent,
     }));
   }

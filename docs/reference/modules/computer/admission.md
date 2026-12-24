@@ -76,8 +76,8 @@ A constructor or new request cannot extend an old operation's fixed deadline.
 Turn/call/body generation correlation still belongs to the actual owning route;
 the peer's membership projection is not per-call dispatch permission.
 
-The typed read of `modules/computer/rpc/workspace` asks a factory for the
-contract of each operation. Registering a contract with one fixed lease for an
+Each typed call of `modules/computer/rpc/workspace` asks a factory for the
+contract of its operation. Registering a contract with one fixed lease for an
 entire connection would reuse one operation's admission/deadline. Core must
 supply operation-owned construction after parsing and trusted owner selection,
 preserving its existing schema and response mapping. It must also validate the

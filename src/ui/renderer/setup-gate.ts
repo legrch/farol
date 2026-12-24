@@ -390,8 +390,10 @@ export function setupStepCheck(
     (step !== "connection" && step !== "attachment") ||
     snapshot.connectionRuntime === "running";
   const held = connector?.runtime != null;
+  // A limited session gives nothing back.
   const restoring =
     !live &&
+    !snapshot.independentSession &&
     (snapshot.connectionRuntime === "resuming" ||
       (held && snapshot.connectionRuntime === "restoring"));
   const idle = !live && (held || restoring);

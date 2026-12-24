@@ -1,9 +1,11 @@
-package desktop
+package workspace
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,7 +18,103 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 )
+
+var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
+
+// lists answers with what fill adds to the identity that was asked for.
+func lists(fill func(*workspacesvc.ListResult)) answers {
+	return func(u *useCases) {
+		u.list = func(q workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+			out := &workspacesvc.ListResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
+				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath}
+			fill(out)
+			return out, nil
+		}
+	}
+}
+
+func listExchanges() map[string]exchange {
+	entries := func(names ...string) answers {
+		return lists(func(out *workspacesvc.ListResult) { out.Entries = names })
+	}
+	unshown := func(counts store.Unshown) answers {
+		return lists(func(out *workspacesvc.ListResult) { out.Entries, out.Unshown = []string{"one"}, counts })
+	}
+	many := make([]string, 501)
+	for i := range many {
+		many[i] = fmt.Sprintf("%03d%s", i, strings.Repeat("<", 252))
+	}
+	plain := entries("one", "two/")
+	given := map[string]answers{
+		"names and folders": entries("AGENTS.md", "one space.md", "日本語.md", "folder/", "<a> & \"b\"", "\u2028", "...", strings.Repeat("n", 255)+"/"),
+		"cut short": lists(func(out *workspacesvc.ListResult) {
+			out.Entries, out.Truncated = []string{"one"}, true
+		}),
+		"no entries":      entries(),
+		"an empty list":   entries([]string{}...),
+		"the most names":  entries(many[:500]...),
+		"a name too many": entries(many...),
+		"nothing but counts": lists(func(out *workspacesvc.ListResult) {
+			out.Unshown = store.Unshown{Links: 1, HardLinks: 2, Special: 3, Unnamed: 4, TooLarge: 5, NotText: 6, StoppedEarly: true}
+		}),
+		"one count":     unshown(store.Unshown{Unnamed: 4294967295}),
+		"stopped early": unshown(store.Unshown{StoppedEarly: true}),
+
+		"path for a name":      entries("nested/file"),
+		"path outside":         entries("../private"),
+		"this folder":          entries("."),
+		"the folder above":     entries("../"),
+		"no name":              entries(""),
+		"only a slash":         entries("/"),
+		"two slashes":          entries("folder//"),
+		"backslash":            entries(`a\b`),
+		"file and folder":      entries("a", "a/"),
+		"control character":    entries("bad\nname"),
+		"delete character":     entries("bad\x7fname"),
+		"name over its bound":  entries(strings.Repeat("🌊", 64)),
+		"name outside UTF-8":   entries("\xff"),
+		"broken after a name":  entries("good", "\xff"),
+		"another path":         lists(func(out *workspacesvc.ListResult) { out.RelativePath = "other" }),
+		"another workspace":    lists(func(out *workspacesvc.ListResult) { out.WorkspaceID = "other" }),
+		"identity left behind": lists(func(out *workspacesvc.ListResult) { *out = workspacesvc.ListResult{} }),
+	}
+	for _, field := range identityFields {
+		given["crossed "+field] = lists(func(out *workspacesvc.ListResult) { crossed(out, field) })
+	}
+	return joined(exchanges(listBody, plain), answered(listBody, given),
+		map[string]exchange{
+			"answer over the frame": {body: listBody, answer: plain, profile: strings.Repeat("p", ipc.MaxFrameBytes), admissions: 1, calls: 1},
+			"the whole workspace":   {body: naming(`"workspaceId":"workspace","relativePath":"."`), answer: plain, admissions: 1, calls: 1},
+		},
+		refusedBodies(plain, map[string]string{
+			"no path":       naming(`"workspaceId":"workspace","relativePath":""`),
+			"path left out": naming(`"workspaceId":"workspace"`),
+			"a pattern":     naming(`"workspaceId":"workspace","relativePath":".","pattern":"x"`),
+		}))
+}
+
+func TestListGivesTheRecordedAnswers(t *testing.T) {
+	serve := over(List(opened(t)))
+	matchRecords(t, "list.json", listExchanges(), func(t *testing.T, e exchange) recorded { return e.run(t, serve) })
+}
+
+// The use case is asked for exactly what the body named.
+func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
+	var asked workspacesvc.ListQuery
+	use := &useCases{list: func(query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+		asked = query
+		return nil, nil
+	}}
+	over(List(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(listBody)})
+	if want := (workspacesvc.ListQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
+		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
+		t.Fatalf("asked %+v", asked)
+	}
+}
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type listNativeFixture struct {
@@ -35,7 +133,7 @@ func (w *listNativeFixture) List(context.Context, store.ListRequest) (*store.Lis
 	}
 	return &w.result, nil
 }
-func listFixture(t *testing.T) (Method, *listNativeFixture, *accessrepo.Repository, wire.ComputerListRequest, *int) {
+func listFixture(t *testing.T) (desktop.Method, *listNativeFixture, *accessrepo.Repository, wire.ComputerListRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -53,7 +151,7 @@ func listFixture(t *testing.T) (Method, *listNativeFixture, *accessrepo.Reposito
 	native := &listNativeFixture{result: store.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
 	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
 	calls := new(int)
-	method := ListMethod(func(_ context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+	method := List(opened(t))(func(_ context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
 		*calls++
 		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
 			t.Fatal("counter narrowed")
@@ -114,7 +212,7 @@ func TestListWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 func TestListWireRejectsMalformedInputAndInvalidEntries(t *testing.T) {
 	for _, body := range []string{`{}`, `{"ownerId":"owner","ownerId":"other"}`, `{"root":"/outside"}`} {
 		method, native, _, _, calls := listFixture(t)
-		out, err := method.Handle(context.Background(), Request{RequestID: "r", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 			t.Fatal("invalid body reached owner")
 		}
@@ -123,7 +221,7 @@ func TestListWireRejectsMalformedInputAndInvalidEntries(t *testing.T) {
 		method, native, _, body, _ := listFixture(t)
 		native.result.Entries = entries
 		raw, _ := json.Marshal(body)
-		out, err := method.Handle(context.Background(), Request{RequestID: "r", Body: raw})
+		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
 		if err == nil || out != nil {
 			t.Fatalf("malformed entries disclosed: %q", entries)
 		}
@@ -134,18 +232,18 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, Request{RequestID: "r", Body: raw})
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "r", Body: raw})
 	if err != nil || out.Status != "refused" || *calls != 0 || native.calls != 0 {
 		t.Fatal("cancel reached owner")
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = ListMethod(func(context.Context, workspacect.ListRequest) (*workspacect.Contract, error) {
+	method = List(opened(t))(func(context.Context, workspacect.ListRequest) (*workspacect.Contract, error) {
 		attempts++
 		return nil, sentinel
 	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
-	out, err = method.Handle(context.Background(), Request{RequestID: "r", Body: raw})
-	if out != nil || err != sentinel || attempts != 1 {
+	out, err = method.Handle(context.Background(), desktop.Request{RequestID: "r", Body: raw})
+	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")
 	}
 }

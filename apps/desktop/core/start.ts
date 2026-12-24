@@ -1,4 +1,5 @@
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import { StartAbandoned } from "../bridge/abandon";
 import type { createInstalledUpdateHost } from "../update/host";
 import type {
   DesktopCoreSelection,
@@ -38,6 +39,8 @@ export type GoCoreStartPorts = Readonly<{
   >;
   stateRoot: string;
   home: () => string;
+  /** Says that a launch still reads; see the splash, which no restart has. */
+  reading?: () => void;
   settings: DesktopCoreSelection["settings"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
@@ -51,6 +54,8 @@ export type GoCoreStartPorts = Readonly<{
         withheld: boolean;
       }>
     | undefined;
+  /** Quit's signal: a start under way is given up. */
+  abandon: AbortSignal;
 }>;
 
 function startObservedDesktopGoCore(
@@ -79,10 +84,17 @@ export function coreArtifactRoot(
   );
 }
 
-export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
+/**
+ * The started core, or null when Quit gave the start up and nothing is left of
+ * it. A start given up that may have left something is a failed one.
+ */
+export function startGoCore(
+  ports: GoCoreStartPorts,
+): Promise<DesktopGoCore | null> {
   const fresh = ports.freshStartup();
   const { watch, reportOwnedBackendLifecycle } = ports;
   return startObservedDesktopGoCore(ports, {
+    abandon: ports.abandon,
     compiledArtifact: ports.compiledArtifact,
     compiledResources: ports.compiledResources,
     // Legacy preview entrypoints retain File tools, but never qualify Shell
@@ -106,6 +118,7 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
     artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
+    ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
     settings: ports.settings,
     onLifecycleObservation: watch
       ? (observation) => {
@@ -120,5 +133,8 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
       : {}),
     browser: ports.browser,
     ...(watch ? { beforeSpawn: watch.spawning, withheld: watch.withheld } : {}),
+  }).catch((error: unknown) => {
+    if (error instanceof StartAbandoned && error.clean) return null;
+    throw error;
   });
 }

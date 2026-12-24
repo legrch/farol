@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineState } from "../../../src/pkg/ipc/runtime";
+import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/client";
 import { createCell } from "../host/cell";
 import { createSequence } from "../host/sequence";
@@ -47,6 +48,8 @@ function build() {
   // What happens inside a step, once.
   const during = new Map<Step, () => void>();
   let exited: () => void = () => undefined;
+  // A start that goes on until it is told what came of it.
+  let slow: Promise<unknown> | null = null;
 
   function engine(): Made {
     const id = engines.length + 1;
@@ -112,6 +115,7 @@ function build() {
         exited = onExited;
         step("start");
         spawning();
+        if (slow) return (await slow) as null;
         return engine().core;
       },
       put: async (next) => step("put", next.id),
@@ -130,6 +134,7 @@ function build() {
   return {
     replacement,
     sequence,
+    slowly: (start: Promise<unknown> | null) => void (slow = start),
     engine,
     log,
     engines,
@@ -432,6 +437,34 @@ describe("a step that fails", () => {
   });
 });
 
+// The client gives an engine that still reads its time again, so the start only
+// takes long; see bridge/reading.ts.
+it("counts a successor that reads for long as one start and no failure", async () => {
+  const h = build();
+  const first = h.up();
+  let settle!: (value: unknown) => void;
+  h.slowly(new Promise((resolve) => (settle = resolve)));
+  first.lose();
+  first.end();
+  await h.after(5 * 60_000);
+  expect(h.state()).toBe("restarting");
+  const next = h.engine();
+  settle(next.core);
+  await h.after(0);
+  expect(h.state()).toBe("restarted");
+  expect(h.starts()).toBe(1);
+  expect(h.restarts()).toBe(1);
+  // The next loss waits as after one start.
+  h.slowly(null);
+  next.lose();
+  next.end();
+  await h.after(1_999);
+  expect(h.starts()).toBe(1);
+  await h.after(1);
+  expect(h.state()).toBe("restarted");
+  expect(h.starts()).toBe(2);
+});
+
 describe("Quit and an update", () => {
   // Nothing can come during `forget`, which does not wait.
   it.each(STEPS.slice(1))(
@@ -454,6 +487,27 @@ describe("Quit and an update", () => {
       expect(h.sequence.confirmed()).toBe(true);
     },
   );
+
+  it.each([
+    ["with nothing left", null, true],
+    ["with something that may be left", new StartAbandoned(false), false],
+  ])("end a start that was given up %s", async (_name, failure, confirmed) => {
+    const h = build();
+    const first = h.up();
+    let settle!: (value: unknown) => void;
+    h.slowly(new Promise((resolve) => (settle = resolve)));
+    first.lose();
+    first.end();
+    expect((await h.after(60_000)).at(-1)).toBe("start");
+    h.flags.quitting = true;
+    settle(failure && Promise.reject(failure));
+    // Nothing is put in the cell, and no time passes.
+    expect(await h.after(0)).toEqual([]);
+    expect(h.sequence.running()).toBe(false);
+    expect(h.sequence.confirmed()).toBe(confirmed);
+    expect(await h.after(600_000)).toEqual([]);
+    expect(h.starts()).toBe(1);
+  });
 
   it("puts an engine in the cell that came up under a Quit", async () => {
     const h = build();

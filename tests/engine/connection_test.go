@@ -994,27 +994,43 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	e.end(t)
 }
 
-// outlives takes the tunnel's lock the moment the running client lets it go, as
-// a process that got out of the client's group keeps it. The answered function
-// waits for that.
-func (fx *fixture) outlives(t *testing.T) func() *os.File {
-	t.Helper()
-	held, err := os.OpenFile(filepath.Join(fx.state, "secure-mcp-connector", "client.lock"), os.O_RDWR, 0)
-	must(t, err)
-	t.Cleanup(func() { _ = held.Close() })
-	taken := make(chan error, 1)
-	go func() { taken <- syscall.Flock(int(held.Fd()), syscall.LOCK_EX) }()
-	time.Sleep(200 * time.Millisecond)
-	return func() *os.File {
-		t.Helper()
-		select {
-		case err := <-taken:
-			must(t, err)
-		case <-time.After(answerBound):
-			t.Fatal("the client kept its lock")
-		}
-		return held
+// heldLock is the client's lock in the hands of a child the client left behind.
+type heldLock struct {
+	t    *testing.T
+	home string
+}
+
+// Close ends the child and returns once the lock is free.
+func (l heldLock) Close() error {
+	l.t.Helper()
+	if err := os.Remove(filepath.Join(l.home, childName)); err != nil {
+		return err
 	}
+	l.stands(false)
+	return nil
+}
+
+func (l heldLock) stands(wanted bool) {
+	l.t.Helper()
+	for end := time.Now().Add(answerBound); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Lstat(filepath.Join(l.home, childReady)); (err == nil) == wanted {
+			return
+		}
+		if time.Now().After(end) {
+			l.t.Fatal("the client's child holds the lock:", !wanted)
+		}
+	}
+}
+
+// outlives lets the running client leave a child outside its group, which keeps
+// the client's lock from before the client ends until it is closed.
+func (fx *fixture) outlives(t *testing.T) heldLock {
+	t.Helper()
+	held := heldLock{t, fx.home}
+	must(t, os.WriteFile(filepath.Join(fx.home, childName), nil, 0600))
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(fx.home, childName)) })
+	held.stands(true)
+	return held
 }
 
 // A recovery that meets a client which was left is settled like a start: Farol
@@ -1025,9 +1041,8 @@ func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
 	health, _ := e.reads(e.session(""))
 	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
 	must(t, err)
-	taken := fx.outlives(t)
+	held := fx.outlives(t)
 	must(t, syscall.Kill(pid, syscall.SIGKILL))
-	held := taken()
 	for end, number := time.Now().Add(answerBound), 0; value(e.connection().EarlierClient) != "closing"; number++ {
 		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
 		if time.Now().After(end) {
@@ -1069,11 +1084,10 @@ func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 			e.push(client, false)
 			e.choose(client)
 			e.connects("connect")
-			taken := fx.outlives(t)
+			held := fx.outlives(t)
 			if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
 				t.Fatal("the stop beside the client:", got)
 			}
-			held := taken()
 			if _, document := e.publish("publish-held"); !strings.Contains(string(document), "outcome_unknown") {
 				t.Fatal("the held stop left the runtime as it was")
 			}

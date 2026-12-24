@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/pkg/progress"
 	"github.com/legrch/farol/transport/cli"
 )
 
@@ -43,8 +44,19 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 // a finished server exits 0. Stdout belongs to the server.
 func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) cli.Command {
 	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		return serve(dependencies, shellDescriptor, args, in, out, diagnostics)
+		return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
 	}}
+}
+
+// telling serves under a context whose long reads are reported on the
+// diagnostics, so that the desktop waits for a start that still reads its
+// history. A desktop that does not know the line leaves it unread.
+func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], diagnostics io.Writer) Dependencies[F, P, R, S] {
+	next := dependencies.Serve
+	dependencies.Serve = func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error {
+		return next(progress.To(ctx, diagnostics), profileID, launch, in, out)
+	}
+	return dependencies
 }
 
 // serve takes the descriptor the Shell payload is read from; the flag that asks

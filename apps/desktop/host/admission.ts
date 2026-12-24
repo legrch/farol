@@ -32,6 +32,7 @@ export type DesktopPendingWork = Readonly<{
 
 export class DesktopAdmission {
   private quitting = false;
+  private readonly quit = new AbortController();
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
@@ -64,6 +65,7 @@ export class DesktopAdmission {
 
   beginQuit(): void {
     this.quitting = true;
+    this.quit.abort();
     this.hurry();
     void this.facts.changed();
   }
@@ -75,6 +77,11 @@ export class DesktopAdmission {
 
   get quitInProgress(): boolean {
     return this.quitting;
+  }
+
+  /** Fires once when Quit begins, for what Quit can end early. */
+  get quitSignal(): AbortSignal {
+    return this.quit.signal;
   }
 
   get installedUpdateAdmission(): boolean {

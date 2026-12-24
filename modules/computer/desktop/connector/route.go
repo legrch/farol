@@ -190,21 +190,49 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 
 // ReadAuthorization checks the route's current authority over one read and opens
 // nothing. It is no method of a connection: the operations log answers a
-// diagnostic lookup under it.
-func (r *Route) ReadAuthorization() desktop.Method {
-	return desktop.ReadDiagnosticAuthorizationMethod(r.readContract)
+// diagnostic lookup under it, and finds none where composition gave none.
+func (r *Route) ReadAuthorization(typed Typed) desktop.Method {
+	if typed.ReadAuthorization == nil {
+		return desktop.Method{}
+	}
+	return typed.ReadAuthorization(r.readContract)
 }
 
-// readContract selects the workspace contract of one read.
-func (r *Route) readContract(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
-	in := op.Input
+// readContract takes the lease of one read.
+func (r *Route) readContract(ctx context.Context, in workspacect.ReadRequest) (*workspacect.Contract, error) {
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+}
+
+// listContract takes the lease of one list.
+func (r *Route) listContract(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
+}
+
+// searchContract takes the lease of one search.
+func (r *Route) searchContract(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
+}
+
+// catalogueContract takes the lease of one catalogue.
+func (r *Route) catalogueContract(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
+	return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
+}
+
+// bootstrapContract takes the lease of one bootstrap.
+func (r *Route) bootstrapContract(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
 	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 }
 
 // Typed are the calls composition opened on the module's typed contract. One it
 // did not open is nil and is not offered.
 type Typed struct {
-	Read func(desktop.ReadFactory, wire.Context) desktop.Method
+	Read      func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method
+	List      func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
+	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
+	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method
+	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktop.Method
+	// ReadAuthorization is the check beside the read, which no connection offers.
+	ReadAuthorization func(workspacect.Factory[workspacect.ReadRequest]) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
@@ -212,22 +240,21 @@ type Typed struct {
 // Each is a read with its own lease, so one connection runs them beside each
 // other; Selected, the host pipe's, serves them one at a time.
 func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Method {
-	methods := map[string]desktop.Method{
-		"computer.workspace.search": desktop.SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
-		}, peer),
-		"computer.workspace.list": desktop.ListMethod(func(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
-		}, peer),
-		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
-			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
-		}, peer),
-		"computer.workspace.bootstrap": desktop.BootstrapMethod(func(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
-		}, peer),
-	}
+	methods := map[string]desktop.Method{}
 	if typed.Read != nil {
 		methods["computer.workspace.read"] = typed.Read(r.readContract, peer)
+	}
+	if typed.List != nil {
+		methods["computer.workspace.list"] = typed.List(r.listContract, peer)
+	}
+	if typed.Search != nil {
+		methods["computer.workspace.search"] = typed.Search(r.searchContract, peer)
+	}
+	if typed.Catalogue != nil {
+		methods["computer.workspace.catalogue"] = typed.Catalogue(r.catalogueContract, peer)
+	}
+	if typed.Bootstrap != nil {
+		methods["computer.workspace.bootstrap"] = typed.Bootstrap(r.bootstrapContract, peer)
 	}
 	for name, method := range methods {
 		method.Shared = true

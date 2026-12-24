@@ -323,6 +323,9 @@ func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
 		}
 		t.Fatal("same generation was reopened")
 	}
+	if !maps.Equal(abandoned, recoverySnapshot(t, launch.Profile.Root)) {
+		t.Fatal("a refused start changed the abandoned generation")
+	}
 	next, err := NewNativeRuntime(context.Background(), launch, "independent-session", BuildID)
 	if err != nil {
 		t.Fatal(err)
@@ -336,9 +339,20 @@ func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
 			t.Fatal("original history changed", key)
 		}
 	}
+	// Nothing was said in the abandoned session: a later start removes it whole
+	// and changes nothing else.
+	session := "/chat/fresh-" + fmt.Sprintf("%x", sha256.Sum256([]byte("abandoned-session")))
+	if _, stood := abandoned[session+"/chat/chat-lifecycle.json"]; !stood {
+		t.Fatal("the abandoned generation left no journal")
+	}
 	for key, value := range abandoned {
-		if after[key] != value {
-			t.Fatal("abandoned generation changed", key)
+		now, stands := after[key]
+		if key == session || strings.HasPrefix(key, session+"/") {
+			if stands {
+				t.Fatal("a part of the abandoned generation stayed", key)
+			}
+		} else if now != value {
+			t.Fatal("the abandoned generation's start or its removal changed", key)
 		}
 	}
 }

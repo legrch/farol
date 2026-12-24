@@ -299,6 +299,7 @@ function startPorts(
     browser: (() => {
       throw Error("NOT_CALLED");
     }) as never,
+    abandon: new AbortController().signal,
   };
 }
 

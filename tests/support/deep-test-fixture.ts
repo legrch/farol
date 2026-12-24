@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
+import { connectorCheckWorkspace } from "../../apps/desktop/connector/check";
 import type { OperationRecord } from "../../apps/desktop/bridge/operation";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { memoryLedger } from "./ledger";
@@ -60,7 +61,8 @@ export async function deepFixture() {
     connectorStart: null as Promise<void> | null,
     fenceAdmissible: true,
     runtimeUncertain: false,
-    conversationFailure: null as unknown,
+    directStart: null as object | null,
+    readonlyConversation: null as object | null,
     pageVisible: true,
     bindingCurrent: true,
     appName: "Farol" as string | null,
@@ -170,8 +172,8 @@ export async function deepFixture() {
     operationLedger,
     buildIdentity: { buildId: fixtureBuildId },
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,
-    chatGptConversationAdmissionFailure: () =>
-      state.conversationFailure as never,
+    directChatStart: () => state.directStart,
+    goReadonlyConversation: () => state.readonlyConversation,
     currentSurfaceLayout: () => ({ pageVisible: state.pageVisible }),
     connectorRuntimeUncertain: (() => state.runtimeUncertain) as never,
     computerConnectorAdmission: (() => ({
@@ -179,7 +181,10 @@ export async function deepFixture() {
     })) as never,
     currentConnectorAttachment: (() => state.attachment) as never,
     selectedConnectorApp: (() => state.appName) as never,
-    connectorWorkspaceSelection: (() => state.workspaceSelection) as never,
+    connectorCheckWorkspace: (settings) =>
+      state.workspaceSelection === undefined
+        ? connectorCheckWorkspace(settings)
+        : state.workspaceSelection,
     connectorAppBindingCurrent: bindingCurrent,
   });
   const deep = createConfigurationDeep(ports);

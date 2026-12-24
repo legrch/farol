@@ -45,11 +45,17 @@ func openTypedCalls() (connectordesktop.Typed, error) {
 	workspacerpc.Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
 		computerv1connect.WorkspaceServiceReadProcedure,
+		computerv1connect.WorkspaceServiceListProcedure,
+		computerv1connect.WorkspaceServiceSearchProcedure,
+		computerv1connect.WorkspaceServiceCatalogueProcedure,
+		computerv1connect.WorkspaceServiceBootstrapProcedure,
 	)
 	if err != nil {
 		return connectordesktop.Typed{}, err
 	}
-	return connectordesktop.Typed{Read: workspacerpc.Read(opened)}, nil
+	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
+		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
 }
 
 // connectionOwners are the owners of the connection's life and of the

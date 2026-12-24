@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsDocuments, SettingsPolicyBridge } from "./settings.ts";
+import { SettingsDocuments } from "./settings.ts";
 import {
   BridgeError,
   ReadExpiredError,
@@ -557,50 +557,6 @@ describe("the settings document bridge", () => {
     expect(h.documents.state).toBe("stopped");
     expect(h.call("document.next")).toHaveLength(1);
     expect(() => h.follow()).toThrow("host_settings_store_unavailable");
-  });
-});
-
-describe("SettingsPolicyBridge", () => {
-  const ask = (answer: Partial<Outcome>) =>
-    new SettingsPolicyBridge({
-      verifiedContext: peer,
-      request: (async (
-        _method: string,
-        _body: unknown,
-        options: { id: string },
-      ) => ({
-        requestId: options.id,
-        context: peer,
-        ...answer,
-      })) as Client["request"],
-    }).decide(7, "{}", "{}");
-  const ok = (revision = "7") => ({
-    status: "ok" as const,
-    data: { revision, patch: '{"revision":8}' },
-  });
-
-  it("takes an answer for the asked revision", async () => {
-    await expect(ask(ok())).resolves.toEqual({
-      status: "answered",
-      patch: '{"revision":8}',
-    });
-  });
-
-  it("never hands on a patch of another revision", async () => {
-    await expect(ask(ok("6"))).rejects.toMatchObject({ state: "unknown" });
-  });
-
-  it("takes a rule's refusal as an answer and nothing else", async () => {
-    await expect(
-      ask({ status: "refused", code: "WORKSPACE_NOT_FOUND" }),
-    ).resolves.toEqual({ status: "refused", code: "WORKSPACE_NOT_FOUND" });
-    for (const status of ["unavailable", "unknown"] as const)
-      await expect(ask({ status })).rejects.toMatchObject({
-        state: "unavailable",
-      });
-    await expect(ask({ ...ok(), requestId: "another" })).rejects.toMatchObject({
-      state: "unknown",
-    });
   });
 });
 

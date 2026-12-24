@@ -34,7 +34,7 @@ import type { Admission } from "./steps";
 
 /**
  * Starts the engine over the profile and the state of this launch, the first
- * time and, with `watch`, in place of a lost one.
+ * time and, with `watch`, in place of a lost one. Null where Quit gave it up.
  */
 export function startEngine(
   base: DesktopBase,
@@ -42,7 +42,7 @@ export function startEngine(
   admission: Admission,
   settings: GoCoreStartPorts["settings"],
   watch?: GoCoreStartPorts["watch"],
-): Promise<DesktopGoCore> {
+): Promise<DesktopGoCore | null> {
   const { cells, directory, declarations } = base;
   const {
     buildIdentity,
@@ -53,6 +53,7 @@ export function startEngine(
   const { stateRoot, freshStartup, previousHostAdmissionReady } = admission;
   return startGoCore({
     startDesktopGoCore,
+    abandon: done.desktopAdmission.quitSignal,
     operationsStore: done.operationsStore,
     compiledArtifact: declarations.compiledGoCore,
     compiledResources: declarations.compiledGoResources,
@@ -67,6 +68,7 @@ export function startEngine(
     installedUpdates: done.installedUpdates,
     stateRoot,
     home: () => app.getPath("home"),
+    reading: done.startupReading,
     settings,
     reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
     watch,
@@ -117,7 +119,7 @@ export async function startOwners(
   done: DesktopSteps,
   admission: Admission,
   configuration: ProductConfigurationService,
-  follow: (core: DesktopGoCore) => void,
+  follow: (core: DesktopGoCore | null) => void,
   proceed: () => void,
 ) {
   const { cells, declarations } = base;

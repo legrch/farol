@@ -56,6 +56,7 @@ const host = vi.hoisted(() => {
     userData: "",
     core: null as null | Promise<unknown>,
     menuQuit: null as null | (() => void),
+    abandon: null as null | AbortSignal,
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
     connected: false,
@@ -190,7 +191,9 @@ vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: (ports: {
     watch?: { spawning(): void; withheld: boolean };
     freshStartup(): boolean;
+    abandon: AbortSignal;
   }) => {
+    host.state.abandon = ports.abandon;
     host.state.log.push(
       ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
     );
@@ -974,6 +977,40 @@ describe("Quit during startup", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
 
+  it.each([
+    ["a clean", false],
+    ["an unclean", true],
+  ])(
+    "gives the core start up at once and judges the marker after %s previous run",
+    async (_, unclean) => {
+      if (unclean)
+        await writeRunMarker(root, {
+          pid: 2_147_000_000,
+          now: 0,
+          bootTime: null,
+          processStart: null,
+        });
+      const core = deferred<unknown>();
+      const f = fixture({ core: core.promise });
+      f.run();
+      await until(logged("core-starting"));
+      // What the real start answers once nothing is left of a given up one.
+      host.state.abandon!.addEventListener("abort", () => core.resolve(null));
+      host.app.quit();
+      // No time of the drain's budget passes.
+      await until(exited);
+      // An unclean previous run stays so: no core ever excluded its owners.
+      expect(await f.receipt()).toMatchObject({
+        drained: !unclean,
+        unconfirmed: unclean ? ["startup"] : [],
+      });
+      expect(await f.marked()).toBe(unclean);
+      expect(host.state.log).not.toContain("window");
+      expect(f.dialog).not.toHaveBeenCalled();
+      expect(f.stderr).toEqual([]);
+    },
+  );
+
   it("closes a Go core that finishes opening during Quit exactly once", async () => {
     const core = deferred<unknown>();
     const f = fixture({ core: core.promise });
@@ -1656,6 +1693,23 @@ describe("a core that is lost", () => {
       1,
     );
     expect(f.cells.run.engine.get()).toBe("restarting");
+  });
+
+  it("gives the start of the next engine up at once when Quit comes", async () => {
+    const f = fixture();
+    await f.start();
+    await until(logged("transport-watch"));
+    const next = deferred<unknown>();
+    host.state.core = next.promise;
+    f.lose();
+    await until(logged("core-again:true"));
+    host.state.abandon!.addEventListener("abort", () => next.resolve(null));
+    host.app.quit();
+    // No time of the drain's budget passes.
+    await until(exited);
+    expect(host.state.log).not.toContain("settings-again");
+    // Without a successor the lost engine is the one Quit closes.
+    expect(f.coreClose).toHaveBeenCalledOnce();
   });
 
   it("leaves one engine to a Quit that comes while the next one starts", async () => {

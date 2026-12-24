@@ -4,8 +4,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import type { SettingsChange } from "../../apps/desktop/configuration/policy";
-import { settingsCommand } from "../../apps/desktop/configuration/policy";
 import { goSettingsRules } from "../support/rules";
 
 type Json = Record<string, unknown>;
@@ -25,7 +23,7 @@ async function ask(facts: Json, kind: string, input: Json) {
   return goSettingsRules(
     facts.revision as number,
     JSON.stringify(facts),
-    settingsCommand({ kind, now: NOW, input } as SettingsChange),
+    JSON.stringify({ kind, now: NOW, input }),
   );
 }
 

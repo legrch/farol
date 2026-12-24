@@ -1,4 +1,11 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  ProductSettings,
+  SeparateAppVerificationScope,
+} from "../../../src/pkg/product-settings/contract";
+import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
+import { currentConnectorAttachment } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import {
   fixtureBuildId,
@@ -289,6 +296,60 @@ const publications = (f: Fixture) => f.owner.attach.mock.calls.length;
 afterEach(() => {
   vi.restoreAllMocks();
   run.impl = null;
+});
+
+type Json = Record<string, unknown>;
+
+// Go judges the binding of an app check before the claim; what this process
+// still asks of it for the page and the receipt has to answer the same.
+// `modules/computer/domain/settings/binding_test.go` replays these rows too.
+describe("the binding rules this process shares with Go", () => {
+  const table = JSON.parse(
+    readFileSync(
+      new URL("../../../tests/fixtures/app-scope-cases.json", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    document: Json;
+    scope: ConnectorAppVerificationBinding & { appName: string };
+    bases: Record<string, Json>;
+    cases: {
+      name: string;
+      base: string;
+      set: Json;
+      attachment: boolean;
+      current: boolean;
+      separate: boolean;
+    }[];
+  };
+
+  it.each(table.cases)("$name", ({ base, set, ...answer }) => {
+    const settings = structuredClone(table.document);
+    for (const [path, value] of [
+      ...Object.entries(table.bases[base]!),
+      ...Object.entries(set),
+    ]) {
+      const names = path.split(".");
+      const last = names.pop()!;
+      const at = names.reduce((held, name) => held[name] as Json, settings);
+      at[last] = structuredClone(value);
+    }
+    const saved = settings as unknown as ProductSettings;
+    const separate: SeparateAppVerificationScope = {
+      ...table.scope,
+      ownerAuthorized: true,
+    };
+    const { buildId } = table.scope;
+    expect({
+      attachment: currentConnectorAttachment(saved, buildId) !== null,
+      current: connectorAppBindingCurrent(saved, table.scope),
+      separate: separateAppVerificationScopeCurrent(saved, separate, buildId),
+    }).toEqual({
+      attachment: answer.attachment,
+      current: answer.current,
+      separate: answer.separate,
+    });
+  });
 });
 
 describe("connectorAppBindingCurrent", () => {

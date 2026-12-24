@@ -174,7 +174,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
     const passed = leftOut(data);
     return [
       data.truncated
-        ? "Partial: the folder holds more than is listed here. List a subfolder or search it."
+        ? "Partial: the folder holds more than is listed here. List a subfolder, search it for text, or find a name with a command."
         : undefined,
       // A listing that stopped at its bound did not look at the rest.
       passed &&
@@ -220,7 +220,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
 export function explainAnswer<T extends Answer>(
   tool: string,
   answer: T,
-  write = false,
+  { write = false, resent = false } = {},
 ): T | (T & { message?: string; data?: Fields }) {
   if (answer.message !== undefined) return answer;
   const data = answer.data as Fields | undefined;
@@ -235,6 +235,7 @@ export function explainAnswer<T extends Answer>(
     notes = [
       explainFailure(tool, answer.status, String(answer.code), {
         write,
+        resent,
         recorded: data !== undefined,
         reason: String(answer.nativeRefusalReason),
       }),
