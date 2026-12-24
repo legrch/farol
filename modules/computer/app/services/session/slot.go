@@ -72,7 +72,7 @@ type Participant struct {
 	Admission   authority.Admission
 	Identity    authority.ParticipantAdmission
 	Seal        authority.Participant
-	revokeErr   error // one revocation attempt was not acknowledged; never retried
+	revokeErr   error // a revocation was not acknowledged; only a later Open that reads the participant live asks one more
 }
 
 // Closed is the correlation for one successful Close in this backend

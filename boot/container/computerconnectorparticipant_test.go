@@ -297,7 +297,8 @@ func (j *resumableJournalFixture) WithdrawConnector(ctx context.Context, id stri
 }
 
 // An unacknowledged revocation of the retained participant at a generation
-// change is never retried: that Open, every later Open and shutdown refuse.
+// change refuses that Open. A later Open that still reads the participant live
+// asks one more; shutdown never does.
 func TestComputerConnectorUnknownRetainedRevocationIsAskedAgainOnlyByAnOpen(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
 	r := &resumableJournalFixture{connectorJournalFixture: j}
