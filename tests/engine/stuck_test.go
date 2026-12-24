@@ -417,7 +417,7 @@ func TestTheStopAfterACrashRunsOverAStopNobodyFinished(t *testing.T) {
 	t.Parallel()
 	fx, e, client := changing(t, false)
 	address := fx.runs(t)[0]
-	e.start("computer.authority.change", fx.takeAway(), "take-away")
+	e.start("computer.authority.change", fx.another(t), "add")
 	e.killOnce(func() bool { return fx.unfinished(t) != "" })
 	gone(t, address)
 	left := fx.unfinished(t)
