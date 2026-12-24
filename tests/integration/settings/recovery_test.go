@@ -246,7 +246,7 @@ func compose(t *testing.T) *composed {
 
 	d := &desktop{t: t}
 	var reservation authorityroute.Reservation
-	c.owner = service.New(service.Dependencies{Documents: c.file, History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
 		Now:  func() time.Time { return time.Now().Add(c.later) }})
@@ -293,7 +293,7 @@ func compose(t *testing.T) *composed {
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authorityroute.Reservation{Authority: c.authority}
 	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldPublication}
-	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Desktop: beside,
+	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Announced: c.window.Announced, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
 		State: c.window.Shown, Claim: c.window.Claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{

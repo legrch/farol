@@ -55,6 +55,9 @@ type writer struct {
 	begin func(t *testing.T, fx *fixture) (e *engine, client tunnel, send func() (*peer, string))
 }
 
+// removes says that the write takes a folder away.
+func (w writer) removes() bool { return strings.HasPrefix(w.name, "folder remove") }
+
 // connected is an engine whose connector serves one folder.
 func connected(t *testing.T, fx *fixture) (*engine, tunnel) {
 	t.Helper()
@@ -155,14 +158,15 @@ func (fx *fixture) temporaries(t *testing.T) []string {
 // recovers is the next start over what a writer left, which the closed
 // profile's recovery reads as it stands: it serves, none of the
 // writes' temporaries is left, and the owner adds a folder, starts the
-// connector, takes the folder away and stops.
-func (fx *fixture) recovers(t *testing.T, client tunnel) {
+// connector, takes the folder away and stops. removed says that the writer took
+// a folder away, which is withheld there where it was not saved.
+func (fx *fixture) recovers(t *testing.T, client tunnel, removed bool) {
 	t.Helper()
 	if err := fx.recovery(t); err != nil {
 		t.Error("the recovery refuses what was left:", err, fx.remains(t))
 	}
 	next := fx.start(t)
-	state, _ := next.publish("publish-next")
+	state, _ := next.publishesNext(removed)
 	if found := fx.temporaries(t); len(found) != 0 {
 		t.Error("temporaries after the next start:", found)
 	}
@@ -218,7 +222,7 @@ func TestAWriterKilledAtAnyChangeIsRecovered(t *testing.T) {
 				fx.starter = nil
 				if nth > 0 {
 					t.Logf("killed before: %s; answered: %t; left: %s", last, answered, fx.remains(t))
-					fx.recovers(t, client)
+					fx.recovers(t, client, writer.removes())
 				}
 				return made
 			}
@@ -249,7 +253,7 @@ func TestAWriterOverAFileSizeLimitIsRecovered(t *testing.T) {
 				answered := to.settled(id)
 				e.dropped(t)
 				t.Logf("limit %d; answered: %t; left: %s", size, answered, fx.remains(t))
-				fx.recovers(t, client)
+				fx.recovers(t, client, writer.removes())
 			})
 		}
 	}

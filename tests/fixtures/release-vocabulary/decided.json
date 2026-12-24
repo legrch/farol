@@ -700,10 +700,12 @@
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+        "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
         "SETTINGS_NOT_SAVED_KEY_SAVED",
         "SETTINGS_POLICY_REQUEST_INVALID",
         "SETTINGS_SAVED_ACCESS_HELD",
         "SETTINGS_SAVED_ACCESS_UNPROVEN",
+        "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
         "SHELL_LAUNCH_METADATA_INVALID",
         "SUMMARY_CHECKPOINT_REFUSED",
         "SUMMARY_CHECK_REFUSED",
@@ -1809,6 +1811,10 @@
     {
       "why": "The name of a saved conversation that was set aside and not yet told of. The release reads only the record's own name and leaves this file where it is.",
       "added": [".untold.json"]
+    },
+    {
+      "why": "The mark of access that the owner took away and that is not known as saved. It is stored beside config.json as a version, a flag and copies of the settings document. The release opens config.json by its own name, neither reads nor removes this file, and copies it with its folder in a backup.",
+      "added": ["resume-held"]
     }
   ],
   "computer-fence": [

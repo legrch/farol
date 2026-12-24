@@ -17,6 +17,7 @@ import {
   STOP_INTENT,
   STOP_UNCONFIRMED,
   takesAway,
+  toMakeAgain,
   unconfirmedStop,
 } from "./command-eligibility";
 import {
@@ -103,10 +104,16 @@ export function Settings({
     commandAllowed(current, kind, workspaceId, retained(current), reduces);
   const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
     permitted(snapshot, kind, workspaceId, reduces);
+  const holding: Intent[] = [];
   const computerFences = dependencyFences(
     snapshot,
     "computer",
     retained(snapshot),
+    false,
+    false,
+    false,
+    false,
+    (intent) => holding.push(intent),
   );
   // Once Farol's check of a saved unknown file outcome has failed, the folders
   // hold no check, like every folder that has not passed one, and nothing here
@@ -130,7 +137,11 @@ export function Settings({
           unconfirmedStop,
         )
           ? STOP_UNCONFIRMED
-          : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
+          : !feedback.unretained &&
+              holding.length > 0 &&
+              holding.every(toMakeAgain)
+            ? "Refresh status before you give more access."
+            : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -368,7 +379,9 @@ export function Settings({
     : !said?.result
       ? undefined
       : unconfirmedStop(said.result) ||
-          (said.result.state === "unknown" && !fencesNothing(said.result.id))
+          (said.result.state === "unknown" &&
+            !fencesNothing(said.result.id) &&
+            !toMakeAgain(said.result))
         ? "Farol could not confirm the last action; do not repeat it."
         : said.text;
   if (!displayedSettings)

@@ -45,7 +45,7 @@ func filtered() {
 			return err
 		}
 		program := noticing(unix.SYS_OPENAT, unix.SYS_WRITE, unix.SYS_PWRITE64, unix.SYS_FSYNC, unix.SYS_FDATASYNC,
-			unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2)
+			unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2, unix.SYS_UNLINKAT)
 		table := unix.SockFprog{Len: uint16(len(program)), Filter: &program[0]}
 		// Killable waits only: a signal of the Go runtime would otherwise start
 		// an interrupted call again, after it was already answered for.
@@ -251,6 +251,9 @@ func (d *disk) serve(listener int) {
 	}
 }
 
+// heldMark is the mark of access that was taken away and may not be saved.
+const heldMark = "state/resume-held"
+
 // varying are the parts of a file's name that differ between runs.
 var varying = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|host-[0-9a-z]+|[0-9a-f]{12,}|[0-9]{4,}`)
 
@@ -315,6 +318,8 @@ func (c trapped) what() (kind, file string) {
 			return "dirsync", file
 		}
 		return "sync", file
+	case unix.SYS_UNLINKAT:
+		return "remove", c.named(0, 1)
 	}
 	return "rename", c.named(2, 3)
 }
@@ -346,7 +351,8 @@ func (d *disk) due(n notice) unix.Errno {
 	}
 	kind, file := c.what()
 	name, own := d.own(file)
-	if !own {
+	// Of the removals only that of the mark is a step: the others are not faulted.
+	if !own || kind == "remove" && name != heldMark {
 		return 0
 	}
 	d.seen[kind+" "+name]++
@@ -406,6 +412,8 @@ func (c trapped) carryOut() error {
 			return err
 		}
 		return errors.Join(unix.Fsync(fd), unix.Close(fd))
+	case unix.SYS_UNLINKAT:
+		return unix.Unlinkat(unix.AT_FDCWD, c.named(0, 1), int(c.Arguments[2]))
 	}
 	var flags uint
 	if uintptr(c.Call) == unix.SYS_RENAMEAT2 {

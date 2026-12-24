@@ -20,8 +20,9 @@ import (
 
 // The settings flows a shipped window reaches, each with exactly one file step
 // failed. Whatever the step: the saved file holds only members that a normal run
-// writes, nothing is served that it does not grant, a right taken away is not
-// served by the engine that was asked, what was answered as done is there after
+// writes, nothing is served that it does not grant, a right taken away is served
+// neither by the engine that was asked nor by a later start that is told nothing
+// of it, unless the owner asks for it, what was answered as done is there after
 // the engine is killed and started again, what was answered as refused is not
 // in the file, and the owner can make the change, on the engine that failed it
 // or on the next one.
@@ -199,8 +200,11 @@ func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }
 
-func codexChoice() wire.ComputerAuthorityChange {
-	return command("host.select-codex", "codexHost", map[string]any{"executablePath": "/usr/bin/true",
+func codexChoice() wire.ComputerAuthorityChange { return codexAt("/usr/bin/true") }
+
+// codexAt is the owner's choice of that Codex file.
+func codexAt(path string) wire.ComputerAuthorityChange {
+	return command("host.select-codex", "codexHost", map[string]any{"executablePath": path,
 		"executableSha256": digest("codex"), "version": "1.2.3", "protocol": "codex-app-server/v2",
 		"schemaSha256": digest("schema"), "buildId": buildID, "taskSource": nil})
 }
@@ -377,8 +381,6 @@ type checks struct {
 	fx        *fixture
 	reference reference
 	said      string
-	// next says the engine asked is a later one than the one that failed.
-	next bool
 }
 
 func (c checks) holds(e *engine, when string) {
@@ -406,9 +408,9 @@ func (c checks) holds(e *engine, when string) {
 			c.t.Errorf("%s: %s is served where the file says %q (%s)", when, right, saved[folder], c.said)
 		}
 	}
-	// A reduction that was not saved is withdrawn all the same while the engine
-	// that was asked lives. A later one knows of it nothing and serves the file.
-	if c.f.takes == nil || c.next && !c.made() || c.f.takes(c.fx, grant) {
+	// A reduction that was not saved is withdrawn all the same, by the engine that
+	// was asked and by every later one.
+	if c.f.takes == nil || c.f.takes(c.fx, grant) {
 		return
 	}
 	c.t.Errorf("%s: what the owner took away is served: %v (%s)", when, grant, c.said)
@@ -576,7 +578,6 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 		}
 		t.Fatalf("no engine opens the profile again: %s (%s)", left, c.said)
 	}
-	c.next = true
 	answer := next.call("computer.settings.document.publish", wire.Empty{}, "publish-next")
 	if answer.Status != "ok" {
 		t.Errorf("the next engine publishes nothing: %s %s (%s)", answer.Status, value(answer.Code), c.said)
@@ -584,7 +585,9 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 	// The desktop tells a new engine of itself: until then nothing is changed.
 	next.push(fx.standIn(t), false)
 	served, fault := next.served()
-	if served == "none" {
+	// What is neither saved nor served any more is withheld, until it is asked
+	// again.
+	if served == "none" && (f.takes == nil || c.made() || !next.withholds()) {
 		t.Errorf("the next engine serves nothing (%s; %s)", c.said, fault)
 	}
 	c.holds(next, "after the next start")
@@ -831,6 +834,11 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 		add := func(e *engine) (string, string, string) {
 			e.push(fx.standIn(t), false)
 			said := e.commanded("add", e.addition(fx.workspace, "read"))
+			// A mark that could not be read holds everything until his word.
+			if e.withholds() {
+				t.Logf("add %s, and withheld", said)
+				said = e.commanded("keep", keeping())
+			}
 			served, fault := e.served()
 			return said, served, fault
 		}

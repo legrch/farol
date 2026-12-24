@@ -267,9 +267,8 @@ const SAID_ON_EVERY_STEP: readonly {
     id,
     said: "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again. If this stays, export a diagnostic for support.",
   })),
-  // Nothing says later that a refused narrowing or removal was not saved, and a
-  // later core serves again what it was to take away: a confirmed step says it
-  // too.
+  // A confirmed step says too that a narrowing or removal was not saved: the owner
+  // has to make it again. Access is withheld for it only where the state says so.
   {
     code: "SETTINGS_CHANGE_NOT_SAVED",
     said: "This change was not saved. Make it again.",
@@ -278,10 +277,15 @@ const SAID_ON_EVERY_STEP: readonly {
     code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
     said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
   },
+  {
+    code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+    said: "This change was not saved. Farol stopped serving your files now, but a restart of Farol would give back the access you took away. Make the change again.",
+  },
 ];
-// What a change that was saved still has to say: something after it was not
-// confirmed or not recorded. Told as the rows above are, over anything else the
-// step says.
+const MAY_NOT_OUTLIVE = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART";
+// What a change that was saved, or may have been, still has to say: something of
+// it was not confirmed or not recorded. Told as the rows above are, over anything
+// else the step says.
 const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
   CONNECTOR_STOP_UNCONFIRMED:
     "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
@@ -289,15 +293,28 @@ const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
     "Saved. Farol stopped serving the earlier access but could not record that. Quit Farol and open it again. If this stays, export a diagnostic for support.",
   SETTINGS_SAVED_ACCESS_UNPROVEN:
     "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
+  [MAY_NOT_OUTLIVE]:
+    "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again.",
 };
 export function savedCaveat(result: Intent | null | undefined): string | null {
-  // Unproven access is no success; the others are told of one.
+  // Unproven access and an unproven save are no success; the others are told of
+  // one.
   const state =
-    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ? "unknown" : "applied";
+    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ||
+    result?.code === MAY_NOT_OUTLIVE
+      ? "unknown"
+      : "applied";
   if (result?.state !== state) return null;
   return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
 }
 const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
+// What the answers to a change of access say that Go withholds since, each until
+// the owner keeps what is saved.
+const WITHHELD_SINCE: ReadonlySet<string> = new Set([
+  CHANGE_NOT_SAVED,
+  "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+  MAY_NOT_OUTLIVE,
+]);
 // A change that was refused, and one that a lost core never answered: whether the
 // second was saved is not known. What stays allowed is named where Farol knows.
 const heldChange = (stays: string) =>
@@ -549,7 +566,7 @@ export function setupStepCheck(
       !intent.cancelled &&
       !outlived(intent) &&
       !(
-        intent.code === CHANGE_NOT_SAVED &&
+        WITHHELD_SINCE.has(intent.code ?? "") &&
         (snapshot.setupCheckOrder?.[intent.id] ?? 0) <
           (refusedOverChange(intent) ? changedAt : keptAt)
       ) &&
@@ -658,7 +675,13 @@ export function setupStepCheck(
   const caveated = intents.filter(
     (intent) =>
       savedCaveat(intent) &&
-      !(intent.code === "CONNECTOR_STOP_UNCONFIRMED" && ended > order(intent)),
+      !(
+        intent.code === "CONNECTOR_STOP_UNCONFIRMED" && ended > order(intent)
+      ) &&
+      !(
+        intent.code === MAY_NOT_OUTLIVE &&
+        (order(intent) < keptAt || (intent.savedValueRead && !unsaved))
+      ),
   );
   const newest = caveated.reduce<Intent | undefined>(
     (held, intent) => (held && order(held) >= order(intent) ? held : intent),
@@ -666,15 +689,16 @@ export function setupStepCheck(
   );
   // A refusal after the newest of them says the cause. What Go still holds is
   // said until its core ends.
-  const withheld = heldSaid(snapshot);
-  const caveat =
-    // The refusal of that same change says it better.
-    (unsaved && refusals.some((intent) => intent.code === CHANGE_NOT_SAVED)
+  const caveatNow =
+    newest && refusals.some((intent) => order(intent) > order(newest))
       ? null
-      : withheld) ??
-    (newest && refusals.some((intent) => order(intent) > order(newest))
-      ? null
-      : savedCaveat(newest));
+      : savedCaveat(newest);
+  // The answer to the change that is withheld says it better.
+  const saidByAnswer =
+    unsaved &&
+    (refusals.some((intent) => WITHHELD_SINCE.has(intent.code ?? "")) ||
+      (caveatNow !== null && newest?.code === MAY_NOT_OUTLIVE));
+  const caveat = (saidByAnswer ? null : heldSaid(snapshot)) ?? caveatNow;
   const refusalCause =
     always ??
     (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??

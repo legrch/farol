@@ -189,8 +189,9 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   and, where that is one folder or the writing in one, what is still allowed. A
   start of the connector is refused in the same words: its client would find
   nothing served. The owner makes the change again or chooses Use these settings.
-  A relaunch of the app serves the saved settings; see
-  [settings](reference/modules/computer/settings.md).
+  A relaunch of the app withholds the same: a mark beside the settings holds what
+  was to be taken away, also where the app went with its engine; see
+  [settings](reference/modules/computer/settings.md#the-mark-beside-the-settings).
 - The reading of the records is given up after 60 seconds, for the owner to
   start again. What of it still waits then asks and writes nothing.
 - Work the window admitted before the loss is waited for, for 30 seconds. A

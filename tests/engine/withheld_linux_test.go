@@ -12,7 +12,7 @@ import (
 )
 
 // What the owner took away, and is not known as saved and published, is served
-// by no engine that takes the place of this one until he writes again.
+// by no engine that takes the place of this one until he settles it.
 
 // A change withdraws the approval, then saves the settings and then writes the
 // next approval.
@@ -32,7 +32,7 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 }
 
 // succeeded has the engine after a killed one serve nothing until the owner
-// writes. left is the change that the desktop names to it.
+// settles it. left is the change that the desktop names to it.
 func (fx *fixture) succeeded(t *testing.T, left, write wire.ComputerAuthorityChange) {
 	t.Helper()
 	next := fx.start(t)
@@ -83,6 +83,47 @@ func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 		}) && more
 	}
 	if withheld == 0 {
+		t.Fatal("no read was the withdrawal's")
+	}
+}
+
+// The withdrawal of a removal fails and then so does the rename of its settings,
+// which the writer counts as sent. The old file still grants the folder, and
+// neither this engine nor the next one serves it.
+func TestARemovalWhoseWithdrawalAndSaveFailStaysHeld(t *testing.T) {
+	t.Parallel()
+	both := 0
+	for nth, more := 1, true; more; nth++ {
+		more = t.Run("read "+strconv.Itoa(nth), func(t *testing.T) {
+			fx := newFixture(t)
+			faults := newDisk(t, fx)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			saved, read := string(fx.saved(t)), false
+			first := ioError
+			// The next step to fail takes the place of the one that came.
+			first.then = func(int) { read, faults.fail, faults.how, faults.fired = true, &saving, ioError, false }
+			faults.arm(&step{"open", "state/go-core/computer/computer-access.json", nth}, first)
+			made := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
+			_, fired := faults.disarm()
+			more = read
+			t.Logf("%s %s, serves %s", made.Status, value(made.Code), made.State.Served)
+			e.kill(t)
+			if !read || !fired {
+				return
+			}
+			if string(fx.saved(t)) != saved || made.Status == "done" || made.State.Withheld == nil || fx.marked(t) == "" {
+				t.Fatalf("%s %s, %+v, the mark %q", made.Status, value(made.Code), made.State, fx.marked(t))
+			}
+			if fx.stored(t)[fx.folder] != "" {
+				both++
+			}
+			next, answer := fx.relaunched(t)
+			closed(t, answer)
+			next.end(t)
+		}) && more
+	}
+	if both == 0 {
 		t.Fatal("no read was the withdrawal's")
 	}
 }
@@ -149,7 +190,7 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 	for name, write := range map[string]func(*fixture) wire.ComputerAuthorityChange{
 		"made again": (*fixture).takeAway,
 		"kept": func(*fixture) wire.ComputerAuthorityChange {
-			return command("computer.keep-settings", "keep", map[string]any{})
+			return keeping()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

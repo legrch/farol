@@ -858,7 +858,7 @@ func opensComputer(d *document.Object) (*document.Object, error) {
 
 // The state says that a refused narrowing is held, for as long as it is, and the
 // next engine is told: it withdraws what the last one may have left published,
-// and goes on until the owner writes.
+// and goes on until the owner keeps what is saved.
 func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 	saved := verified(t)
 	s, w := open(t, saved)
@@ -955,11 +955,11 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 	}
 }
 
-// owners is a write of the owner that changes nothing: it publishes what is held
-// back, also for a rule that would otherwise write nothing.
+// owners is the owner's word that the saved settings are what he wants: it
+// publishes what is held back, also for a rule that would otherwise write nothing.
 func owners(t *testing.T, s *Service, w *world) {
 	t.Helper()
-	got, err := s.Change(ByOwner(t.Context()), ChangeCommand{SkipUnchanged: true,
+	got, err := s.Change(ByOwner(t.Context()), ChangeCommand{SkipUnchanged: true, Keep: true,
 		Rule: func(d *document.Object) (*document.Object, error) { return d, nil }})
 	if err != nil || got.Status != Done {
 		t.Fatal(got, err)
@@ -986,7 +986,7 @@ func route(t *testing.T, project string) *document.Object {
 // A Stop left unfinished refuses every withdrawal. That is no doubt about the
 // document: a delivering writer keeps it, serves nothing and writes nothing that
 // would move the approval. What a write refused meanwhile was to take away
-// stays held once the Stop is released, until the owner writes.
+// stays held once the Stop is released, until the owner settles it.
 func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	saved := verified(t)
 	s, w := open(t, saved)
@@ -1134,10 +1134,10 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 	}
 }
 
-// The owner's write which a Stop leaves unpublished is still what they last
-// confirmed: what an earlier refused write was to take away is no longer held,
-// and a publication once none restricts gives this document.
-func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
+// The owner's reduction that a Stop leaves unpublished is saved, and ends nothing
+// of what an earlier refused one was to take away. His word for the saved
+// settings does, and a publication once none restricts gives that document.
+func TestTheOwnersWordUnderAStopEndsWhatWasHeld(t *testing.T) {
 	marked := ByOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
 	written, err := access("write")(verified(t))
 	if err != nil {
@@ -1152,7 +1152,12 @@ func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
 	}}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.withdraw, w.restricted = nil, errStop, true
 	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
-	if err != nil || got.Status != Done {
+	if err != nil || got.Status != Done || !got.Withheld {
+		t.Fatal(got, err)
+	}
+	got, err = s.Change(marked, ChangeCommand{Keep: true, SkipUnchanged: true,
+		Rule: func(d *document.Object) (*document.Object, error) { return d, nil }})
+	if err != nil || got.Status != Done || got.Withheld {
 		t.Fatal(got, err)
 	}
 	w.withdraw, w.restricted, w.asked = nil, false, nil
@@ -1171,7 +1176,7 @@ func failedWithdrawal(t *testing.T) (*Service, *world) {
 
 // What takes access away is saved whatever the withdrawal came to: the engine
 // stops serving by itself, the answer says that it was not recorded, and nothing
-// is published again before the owner writes.
+// is published again by this engine.
 func TestAReductionIsSavedWhereTheWithdrawalFails(t *testing.T) {
 	s, w := failedWithdrawal(t)
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Done, "SETTINGS_SAVED_ACCESS_HELD")
@@ -1343,9 +1348,6 @@ func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
 			paths = append(paths, "/a/x"+strconv.Itoa(n))
 		}
 		return with(t, func(f *document.Object) *document.Object { return f.With("excludedPaths", paths) })
-	}
-	routed := func(t *testing.T) *document.Object {
-		return chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1"))
 	}
 	for name, row := range map[string]struct {
 		saved func(*testing.T) *document.Object
