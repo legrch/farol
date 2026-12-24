@@ -137,6 +137,17 @@ func effected(request desktop.Request, shape string, into any) bool {
 	return request.OperationID != "" && desktop.DecodeBody(request, shape, into) == nil
 }
 
+// written makes one change and keeps what it says was proven of the host only if
+// the record was written.
+func (d Document) written(ctx context.Context, asked Asked, run Run) (service.Outcome, error) {
+	undo := d.Measured.read(asked)
+	outcome, err := run(ctx, d.Owner)
+	if err != nil || outcome.Status != service.Done {
+		undo()
+	}
+	return outcome, err
+}
+
 // Applied reads one change of the settings for the owner of the authority, which
 // makes it once it is admitted. It reads only what a command of the authority
 // applies. Its error is an input that is no change: nothing was asked of the
@@ -155,8 +166,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		return nil, errInput
 	}
 	return func(ctx context.Context) (capability.Recorded, error) {
-		d.Measured.read(asked)
-		outcome, err := run(ctx, d.Owner)
+		outcome, err := d.written(ctx, asked, run)
 		if err != nil {
 			return capability.Recorded{}, err
 		}
@@ -182,8 +192,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	if err != nil || !recordable[asked.Kind] {
 		return d.refused(ctx)
 	}
-	d.Measured.read(asked)
-	outcome, err := run(ctx, d.Owner)
+	outcome, err := d.written(ctx, asked, run)
 	if err != nil {
 		return nil, err
 	}
