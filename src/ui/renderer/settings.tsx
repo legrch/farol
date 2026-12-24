@@ -25,6 +25,7 @@ import {
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { Connection } from "../../../apps/desktop/renderer/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
@@ -96,22 +97,26 @@ export function Settings({
   // pauses their ordinary check.
   const fileMarkOnly =
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
-  const computerPauseReason = fileMarkOnly
-    ? folderCheck(snapshot) === "checking"
-      ? "Farol is checking folder access."
-      : folderCheck(snapshot) === "stop-unconfirmed"
-        ? "The connection stop is not confirmed, so folder access is not checked."
-        : null
-    : feedback.unretained || computerFences.unknown
-      ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
-      : computerFences.pending
-        ? "Wait for the current check to finish."
-        : snapshot.status !== "current" ||
-            snapshot.runtime !== "ready" ||
-            !snapshot.buildId ||
-            configuration?.status !== "ready"
-          ? "Farol could not read the current status. Refresh it before continuing."
-          : null;
+  // An engine that is down says so itself; no page asks for a refresh then.
+  const down = engineDown(snapshot.engine);
+  const computerPauseReason = down
+    ? ""
+    : fileMarkOnly
+      ? folderCheck(snapshot) === "checking"
+        ? "Farol is checking folder access."
+        : folderCheck(snapshot) === "stop-unconfirmed"
+          ? "The connection stop is not confirmed, so folder access is not checked."
+          : null
+      : feedback.unretained || computerFences.unknown
+        ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+        : computerFences.pending
+          ? "Wait for the current check to finish."
+          : snapshot.status !== "current" ||
+              snapshot.runtime !== "ready" ||
+              !snapshot.buildId ||
+              configuration?.status !== "ready"
+            ? "Farol could not read the current status. Refresh it before continuing."
+            : null;
   const actions: Actions = {
     async refresh() {
       const owner = refreshOwner.current;
@@ -304,13 +309,17 @@ export function Settings({
     return (
       <div className="settings-page">
         {!setupStep && <h2>Settings</h2>}
-        <p className="notice">
-          Settings are unavailable. Refresh the current state before making
-          changes.
-        </p>
-        <button className="subtle" onClick={() => void actions.refresh()}>
-          Refresh status
-        </button>
+        {!down && (
+          <>
+            <p className="notice">
+              Settings are unavailable. Refresh the current state before making
+              changes.
+            </p>
+            <button className="subtle" onClick={() => void actions.refresh()}>
+              Refresh status
+            </button>
+          </>
+        )}
         {!setupStep && <SupportGroup actions={actions} />}
         {feedback.pages[feedbackPage(snapshot.destination)] && (
           <p className="description" role="status">
@@ -330,15 +339,16 @@ export function Settings({
     setupTestActionHost,
   };
   const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
-  const gate = setupStep
-    ? setupStepCheck(
-        snapshot,
-        setupStep,
-        setupInputsChanged &&
-          (setupStep === "connection" || setupStep === "attachment"),
-        retainedSetupIntents(facade, snapshot),
-      )
-    : null;
+  const gate =
+    setupStep && !down
+      ? setupStepCheck(
+          snapshot,
+          setupStep,
+          setupInputsChanged &&
+            (setupStep === "connection" || setupStep === "attachment"),
+          retainedSetupIntents(facade, snapshot),
+        )
+      : null;
   return (
     <div
       className="settings-page"
@@ -349,7 +359,7 @@ export function Settings({
         composing.current = false;
       }}
     >
-      {!setupStep && configuration?.status !== "ready" ? (
+      {!setupStep && !down && configuration?.status !== "ready" ? (
         <div className="notice" role="status">
           <p>Farol could not read the current settings.</p>
           <button

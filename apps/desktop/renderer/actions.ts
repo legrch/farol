@@ -1,5 +1,6 @@
 import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export type UnresolvedAction = Readonly<{
   id: string;
@@ -110,6 +111,8 @@ export function unresolvedActions(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings
       : null;
+  // Nothing is offered to read while the engine is down.
+  const down = engineDown(snapshot.engine);
   if (settings) {
     for (const [step, value] of Object.entries(settings.setup)) {
       if (!("outcomeUnknown" in value && value.outcomeUnknown)) continue;
@@ -135,8 +138,9 @@ export function unresolvedActions(
           id: `setup:${step}`,
           label: step === "chatgpt" ? "ChatGPT sign-in" : "Connection check",
           state: "unknown",
-          cause:
-            "The saved setup check has no confirmed outcome. Refresh status to inspect available evidence; this does not repeat the check.",
+          cause: down
+            ? "The saved setup check has no confirmed outcome."
+            : "The saved setup check has no confirmed outcome. Refresh status to inspect available evidence; this does not repeat the check.",
         });
     }
     if (settings.connectors.secureMcp.runtime?.state === "outcome_unknown")
@@ -144,8 +148,9 @@ export function unresolvedActions(
         id: "connection-runtime",
         label: "Local connection",
         state: "unknown",
-        cause:
-          "The connection operation has no confirmed result. Refresh status before taking another action.",
+        cause: down
+          ? "The connection operation has no confirmed result."
+          : "The connection operation has no confirmed result. Refresh status before taking another action.",
       });
   }
   for (const operationId of new Set(

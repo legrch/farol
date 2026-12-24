@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
@@ -239,7 +240,7 @@ function ConnectMac({
             ? "Key saved on this Mac. Paste a new key only to replace it."
             : "Your key is saved privately on this Mac."}
         </p>
-        {!connected && recovering && (
+        {!connected && recovering && !engineDown(snapshot.engine) && (
           <p className="description connection-recovery-hint" role="status">
             {recovering.tunnelId === null
               ? "The last key change did not finish saving. Enter the same key again to complete it."
@@ -302,11 +303,15 @@ function ConnectMac({
         </p>
       )}
 
-      {!connected && !failed && !helperMissing && !busy && (
-        <p className="description">
-          Enter your tunnel ID and key, then connect.
-        </p>
-      )}
+      {!connected &&
+        !failed &&
+        !helperMissing &&
+        !busy &&
+        !engineDown(snapshot.engine) && (
+          <p className="description">
+            Enter your tunnel ID and key, then connect.
+          </p>
+        )}
     </>
   );
 }
@@ -320,7 +325,7 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
   ).allowed;
   return (
     <section aria-label="ChatGPT sign-in">
-      {verified ? null : (
+      {verified || engineDown(snapshot.engine) ? null : (
         <>
           <p className="description">
             {signIn.pending

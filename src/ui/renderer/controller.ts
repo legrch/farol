@@ -98,6 +98,7 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -632,6 +633,10 @@ export class WindowController implements RendererFacade {
   }
   async refresh(): Promise<void> {
     await this.refreshReadback();
+  }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
   }
   refreshSignInStatus(): void {
     if (
@@ -1376,7 +1381,9 @@ export class WindowController implements RendererFacade {
   presentation(): void {
     if (this.disposed) return;
     const state = this.state;
-    if (state.update.phase === "applying") {
+    // An update being applied holds the window still, but the page must not
+    // stay over the message of an engine that keeps stopping.
+    if (state.update.phase === "applying" && state.engine !== "stopped") {
       this.presentationDeferred = true;
       return;
     }
