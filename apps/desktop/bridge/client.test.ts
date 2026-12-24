@@ -76,18 +76,21 @@ async function connected(release?: () => void) {
   });
   const context = { profileId: "profile", backendGeneration: "backend" };
   const sent: Request[] = [];
-  const reply = (request: Request, data: Json = {}) => {
+  const reply = (
+    request: Request,
+    data: Json = {},
+    refusal?: Readonly<{ status: "unavailable"; code: string }>,
+  ) => {
     const { operationId } = request.params;
     child.stdout.write(
       frame({
         jsonrpc: "2.0",
         id: request.id,
         result: {
-          status: "ok",
+          ...(refusal ?? { status: "ok", data }),
           requestId: request.id,
           context,
           ...(operationId === undefined ? {} : { operationId }),
-          data,
         },
       }),
     );
@@ -140,13 +143,6 @@ afterEach(() => {
 
 describe("a read that is not answered in time", () => {
   const read = "task.registry.read";
-  const effect = (client: Client, id: string) =>
-    client.request(
-      "core.fresh.close",
-      {},
-      { operationId: id, timeoutMs: 30000 },
-    );
-
   it("ends alone, and its late answer changes nothing", async () => {
     vi.useFakeTimers();
     const f = await connected();
@@ -193,7 +189,8 @@ describe("a read that is not answered in time", () => {
     const f = await connected();
     const received = vi.fn();
     const expired = failure(f.client.request(read, {}, { late: received }));
-    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    // With a receiver the caller's own limit holds, here the ordinary 2 s.
+    await vi.advanceTimersByTimeAsync(2000);
     expect(await expired).toBeInstanceOf(ReadExpiredError);
     await vi.advanceTimersByTimeAsync(behindSaveMillis - 1);
     expect(f.client.verifiedContext).toBeDefined();
@@ -218,28 +215,102 @@ describe("a read that is not answered in time", () => {
     expect(f.client.verifiedContext.backendGeneration).toBe("backend");
   });
 
-  it("keeps its slot until its answer comes, and the question needs none", async () => {
+  it("asks after a lost effect too, if its caller takes a late answer", async () => {
     vi.useFakeTimers();
     const f = await connected();
-    const expired = failure(f.client.request(read, {}));
-    const others = Array.from({ length: 31 }, (_, index) =>
-      effect(f.client, `effect-${index}`),
+    const received = vi.fn();
+    const expired = failure(
+      f.client.request(
+        "core.fresh.close",
+        {},
+        { id: "mine", operationId: "effect", late: received },
+      ),
     );
-    await vi.advanceTimersByTimeAsync(behindSaveMillis);
-    await expired;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
     expect(f.asked("core.status")).toHaveLength(1);
-    f.reply(f.asked("core.status")[0]!);
+    f.reply(f.asked("core.fresh.close")[0]!);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis - 1);
+    expect(received).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ requestId: "mine", operationId: "effect" }),
+    );
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+  });
+
+  it("shuts out only its own method when it is never answered", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const next = "computer.settings.document.next";
+    const wait = () =>
+      f.client.request(
+        next,
+        { after: "0", deadlineMillis: "1" },
+        { timeoutMs: 100, late: () => {} },
+      );
+    for (let index = 0; index < 16; index += 1) {
+      const expired = failure(wait());
+      await vi.advanceTimersByTimeAsync(101);
+      expect(await expired).toBeInstanceOf(ReadExpiredError);
+      f.reply(f.asked("core.status").at(-1)!);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await expect(wait()).rejects.toMatchObject({ code: "backpressure" });
+    const other = f.client.request(
+      "computer.connector.observe",
+      {},
+      { late: () => {} },
+    );
+    f.reply(f.asked("computer.connector.observe")[0]!);
+    await expect(other).resolves.toMatchObject({ status: "ok" });
+    f.reply(f.asked(next)[0]!, { sequence: "1", served: "none" });
     await vi.advanceTimersByTimeAsync(0);
+    const admitted = wait();
+    f.reply(f.asked(next).at(-1)!, { sequence: "1", served: "none" });
+    await expect(admitted).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it.each(["its timer ran", "its timer was held up"])(
+    "still takes a quiet answer to a poll with a receiver after %s",
+    async (order) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const next = "computer.settings.document.next";
+      const late = vi.fn();
+      const waited = f.client.request(
+        next,
+        { after: "0", deadlineMillis: "1" },
+        { timeoutMs: 100, late },
+      );
+      if (order === "its timer ran") vi.advanceTimersByTime(100);
+      else vi.setSystemTime(Date.now() + 100);
+      const quiet = {
+        status: "unavailable",
+        code: "settings_document_quiet",
+      } as const;
+      f.reply(f.asked(next)[0]!, {}, quiet);
+      await expect(waited).resolves.toMatchObject(quiet);
+      expect(late).not.toHaveBeenCalled();
+      expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+    },
+  );
+
+  it("is asked after even while the pipe takes nothing else", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const write = f.child.stdin.write.bind(f.child.stdin);
+    vi.spyOn(f.child.stdin, "write").mockImplementation(((bytes: Buffer) => {
+      write(bytes);
+      return false;
+    }) as typeof write);
+    const expired = failure(f.client.request(read, {}));
     await expect(f.client.request(read, {})).rejects.toMatchObject({
       code: "backpressure",
     });
-    f.reply(f.asked(read)[0]!);
-    await vi.advanceTimersByTimeAsync(0);
-    const admitted = f.client.request(read, {});
-    for (const request of f.sent.slice(1))
-      if (request.method !== "core.status") f.reply(request);
-    await expect(admitted).resolves.toMatchObject({ status: "ok" });
-    await Promise.all(others);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    await expired;
+    expect(f.asked("core.status")).toHaveLength(1);
   });
 });
 

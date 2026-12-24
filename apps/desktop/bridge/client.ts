@@ -70,17 +70,25 @@ export {
   RequestNotSentError,
 } from "./errors.ts";
 
+// What an expired call costs is decided here alone. A pure read (lane.ts), and
+// any call whose caller takes a late answer, costs itself. The answer of every
+// other call is final for somebody, so losing it ends the client. An engine is
+// taken for silent only once it leaves the question after such an expiry
+// unanswered too.
+//
 // Go reads one request after the other, so any request may wait behind a whole
-// save. A read that expires alone is given longer than a save is, whatever less
-// its caller asked for; only an absolute host deadline cuts it shorter.
+// save. A read whose late answer nobody takes is given longer than a save is,
+// whatever less its caller asked for; an absolute host deadline still holds.
 export const behindSaveMillis = 15_000;
+// So many expired calls of one method are awaited at most. Another method has
+// its own, so that one that is never answered cannot shut the others out.
+const awaitedPerMethod = 16;
 // How long an owned child has to end by itself once its input is closed, and by
 // when its end must have been seen.
 const exitMillis = 5_000;
 const exitSeenMillis = 6_000;
 
-// Reads expire alone. The question is the client's own: whether the engine that
-// left a read unanswered answers at all.
+// The question is the client's own: whether the engine answers at all.
 type CallKind = "call" | "read" | "question";
 
 type Pending = {
@@ -128,11 +136,12 @@ export class Client {
   // its correlation. At capacity only new diagnostics backpressure; ordinary
   // requests stay independent.
   private expiredDiagnostics = new Map<string, DiagnosticObservation>();
-  // Requests that expired alone and are still awaited, so that a late answer is
+  // Calls that expired alone and are still awaited, so that a late answer is
   // known for what it is. At capacity only new ones backpressure.
-  private expiredReads = new Map<
+  private expiredCalls = new Map<
     string,
     Readonly<{
+      method: string;
       callerId: string;
       operationId?: string | undefined;
       late?: ((outcome: Outcome) => void) | undefined;
@@ -452,22 +461,17 @@ export class Client {
     // Pure observations have a separate bounded allowance. Keep all 32
     // original request slots available even while diagnostics await replies.
     // Active ordinary calls plus active/expired diagnostics total at most 64.
-    // A read that expired without a receiver keeps its ordinary slot until its
-    // answer comes. The one question goes out even when nothing else may.
-    const expiredReads = [...this.expiredReads.values()];
+    // The one question goes out even when nothing else may.
+    const awaited = [...this.expiredCalls.values()].filter(
+      (item) => item.method === method,
+    ).length;
     if (
       kind !== "question" &&
       (this.writerBusy ||
         (readLane === "health" || pollingObservation
           ? this.expiredDiagnostics.size + pendingDiagnostics >= 32
-          : this.pending.size -
-              pendingDiagnostics +
-              expiredReads.filter((item) => !item.late).length >=
-            32) ||
-        (late &&
-          [...expiredReads, ...this.pending.values()].filter(
-            (item) => item.late,
-          ).length >= 16))
+          : this.pending.size - pendingDiagnostics >= 32) ||
+        awaited >= awaitedPerMethod)
     )
       return Promise.reject(new RequestNotSentError());
     if (reservedRequestId(id))
@@ -510,7 +514,9 @@ export class Client {
       return Promise.reject(new BridgeError("refused", "oversized_request"));
     }
     const waitMs =
-      kind === "read" ? Math.max(timeoutMs, behindSaveMillis) : timeoutMs;
+      kind === "read" && !late
+        ? Math.max(timeoutMs, behindSaveMillis)
+        : timeoutMs;
     // Framing consumes the original host budget. Refuse before write without
     // consuming the caller ID or stopping this Client when no time remains.
     const remainingMs =
@@ -537,7 +543,8 @@ export class Client {
         const diagnostic = diagnosticObservation(pending);
         this.pending.delete(wireId);
         if (pending.late || kind === "read") {
-          this.expiredReads.set(wireId, {
+          this.expiredCalls.set(wireId, {
+            method,
             callerId: pending.callerId,
             operationId: pending.operationId,
             late: pending.late,
@@ -547,7 +554,7 @@ export class Client {
               ? new ReadExpiredError()
               : new BridgeError("unknown", "response_timeout"),
           );
-          if (kind === "read") this.askWhetherAlive();
+          this.askWhetherAlive();
           return;
         }
         if (diagnostic) {
@@ -631,7 +638,7 @@ export class Client {
       }
     });
   }
-  // A read that expired met a slow engine or a silent one. One bounded question
+  // A call that expired met a slow engine or a silent one. One bounded question
   // at a time tells which: any answer keeps the client, none ends it.
   private askWhetherAlive(): void {
     if (this.asking) return;
@@ -669,7 +676,7 @@ export class Client {
     }
     const response = value as Response;
     const overdue = response.id
-      ? this.expiredReads.get(response.id)
+      ? this.expiredCalls.get(response.id)
       : undefined;
     if (overdue) {
       const result = response.result;
@@ -685,7 +692,7 @@ export class Client {
         this.fail("crossed_response_context");
         return;
       }
-      this.expiredReads.delete(response.id!);
+      this.expiredCalls.delete(response.id!);
       try {
         overdue.late?.({ ...result, requestId: overdue.callerId });
       } catch {
@@ -720,8 +727,11 @@ export class Client {
     }
     const pending = this.pending.get(response.id);
     if (!pending) return;
+    // A poll with a receiver for its late answer hands out no command: what comes
+    // before its expiry ran is still its answer, whatever it says.
     const latePoll =
       pending.poll !== undefined &&
+      pending.late === undefined &&
       (pending.timeoutCheck !== undefined ||
         Date.now() >= pending.poll.deadlineMillis);
     const lateObservation =
@@ -845,7 +855,7 @@ export class Client {
     }
     this.pending.clear();
     this.expiredDiagnostics.clear();
-    this.expiredReads.clear();
+    this.expiredCalls.clear();
     if (!this.owned) {
       for (const detach of this.detachStreams) detach();
       this.detachStreams = [];
