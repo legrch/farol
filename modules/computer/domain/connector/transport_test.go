@@ -3,6 +3,7 @@ package connector
 import (
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestTransportVerdictAnswersLikeTheDesktop(t *testing.T) {
@@ -73,5 +74,23 @@ func TestARuntimeIsActedOnOnceAndAFullRecordRefuses(t *testing.T) {
 	}
 	if s.Fresh("second") || s.Spend("second") || s.Fresh("first") {
 		t.Fatal("a full record admits no runtime and forgets none")
+	}
+}
+
+// A runtime that keeps being lost is started again three times in ten minutes
+// and then no more.
+func TestSupervisionRestartsAreBounded(t *testing.T) {
+	supervision, start := Supervision{}, time.Unix(1_000, 0)
+	for number := range 3 {
+		if !supervision.Restart(start.Add(time.Duration(number) * time.Minute)) {
+			t.Fatal("restart", number+1)
+		}
+	}
+	if supervision.Restart(start.Add(9 * time.Minute)) {
+		t.Fatal("a fourth restart within ten minutes")
+	}
+	// A refused one is not counted.
+	if !supervision.Restart(start.Add(10*time.Minute)) || supervision.Restart(start.Add(10*time.Minute)) {
+		t.Fatal("ten minutes after the first")
 	}
 }

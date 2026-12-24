@@ -1,4 +1,7 @@
-import { unresolvedStageCodes } from "../modules/release/contract/installed";
+import {
+  unresolvedStageCodes,
+  updateOutcomeUnresolved,
+} from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
@@ -141,6 +144,9 @@ export function updateResultMessage(
   }
   // Recovery verifies the retained package again, at the next start.
   if (code === "UPDATE_DISK_FULL") return messages[code]!;
+  // What is not known is not repeated: the next start reads it again.
+  if (!recoveryRequired && updateOutcomeUnresolved(code))
+    return "Farol could not confirm the update result. Quit Farol and open it again before updating.";
   return recoveryRequired
     ? "The update result needs recovery. Farol checks it again the next time it starts."
     : "The update did not finish. Check for updates to try again.";

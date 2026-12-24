@@ -31,7 +31,12 @@ that it cannot fill the result before the sources are read.
 A folder search leaves out what the `.gitignore` files exclude. A folder that the
 request names is searched although it, or a folder above it, is excluded, and so is
 everything in it that no rule excludes by its own name or path; a named file is
-searched whatever the rules say.
+searched whatever the rules say. A rule that excludes every name directly in the
+named folder (`*`, `dist/*`, `build/**`) is passed over too when the folder or one
+above it is excluded, when such a rule of a folder above names it, or when the
+folder's own `.gitignore` has one and no exception, as a Python virtual
+environment's does. In any other folder `*` with its `!` exceptions stays, as the
+list of what to search.
 
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,

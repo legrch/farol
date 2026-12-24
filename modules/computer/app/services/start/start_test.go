@@ -469,6 +469,18 @@ func TestALostDoctorAnswerIsNotAnUnknownRuntime(t *testing.T) {
 	}
 }
 
+// A step that failed before the client was started leaves no client: the start
+// says so beside its answer, which is unknown after the open.
+func TestAFailedStepBeforeTheClientSaysItIsGone(t *testing.T) {
+	for step, code := range map[string]connector.Refusal{"configure": connector.RefusedConfigure, "doctor": connector.RefusedDoctor} {
+		w, s := newWorld(t, "stopped")
+		w.answers[step] = "refused"
+		if outcome := run(t, s, StartCommand{}); outcome.Status != Unknown || outcome.Code != string(code) || !outcome.Gone {
+			t.Fatal(step, outcome.Status, outcome.Code, outcome.Gone, w.calls())
+		}
+	}
+}
+
 func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 	for _, answer := range []string{"bare", "crossed"} {
 		w, s := newWorld(t, "stopped")

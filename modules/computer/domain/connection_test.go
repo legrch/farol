@@ -302,7 +302,8 @@ func TestObserveConnectionLatestFailure(t *testing.T) {
 		{"canceled with older HTTP detail", connectionTestString("canceled"), connectionTestMillis(503), ConnectionStateChecking, ConnectionReasonFailureCanceled},
 		{"request error", connectionTestString("request_error"), nil, ConnectionStateUnobserved, ConnectionReasonRequestUnobserved},
 		{"unknown category", connectionTestString("raw-provider-error"), connectionTestMillis(503), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
-		{"unclassified HTTP", connectionTestString("http_error"), connectionTestMillis(404), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
+		{"a tunnel the server does not know", connectionTestString("http_error"), connectionTestMillis(404), ConnectionStateActionRequired, ConnectionReasonAuthorizationRequired},
+		{"unclassified HTTP", connectionTestString("http_error"), connectionTestMillis(418), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 		{"no failure detail", nil, nil, ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 		{"HTTP 200 is not connected", connectionTestString("http_error"), connectionTestMillis(200), ConnectionStateUnobserved, ConnectionReasonFailureUnobserved},
 	}

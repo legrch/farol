@@ -5,6 +5,8 @@ import {
   automaticUpdateEnabled,
   updateCheckAllowed,
 } from "../../../src/ui/renderer/update-eligibility";
+import { updateResultMessage } from "../../../src/ui/update-block-message";
+import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { Group, Command, type Actions, type PageProps } from "./page";
 
 // Also shown where the settings were never read and no page can stand.
@@ -37,6 +39,18 @@ function codexNotice({ nativeHosts, setup }: PageProps["settings"]) {
   return host && handoff?.status === "unavailable" && unproven.has(handoff.code)
     ? `This Codex version (${host.version}) is not supported yet.`
     : setup.hosts.unavailable;
+}
+
+// The reason the check gave, as the update sheet says it.
+function refusedCheck(update: WindowSnapshot["update"]) {
+  return update.phase === "failed"
+    ? updateResultMessage(
+        "failed",
+        update.recoveryRequired,
+        update.code,
+        update.retryAt,
+      )
+    : "The update check could not be completed.";
 }
 
 export function General({ snapshot, settings, facade, actions }: PageProps) {
@@ -139,7 +153,7 @@ export function General({ snapshot, settings, facade, actions }: PageProps) {
                       ? "Update check completed."
                       : result.state === "unknown"
                         ? "The update check could not be confirmed. Do not repeat it."
-                        : "The update check could not be completed.",
+                        : refusedCheck(facade.getSnapshot().update),
                   );
                 } finally {
                   setChecking(false);
