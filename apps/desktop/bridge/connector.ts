@@ -5,6 +5,7 @@ import { createConnection } from "node:net";
 import { BridgeError, RequestNotSentError } from "./client.ts";
 import { connectorProcessMethods } from "./process.ts";
 import { Decoder, frame } from "./frame.ts";
+import { leaseAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -293,7 +294,7 @@ export class SocketConnectorClient {
       method,
       body,
       options.id ?? randomUUID(),
-      options.timeoutMs ?? 2000,
+      options.timeoutMs ?? leaseAnswerMillis,
       options.operationId,
     );
   }

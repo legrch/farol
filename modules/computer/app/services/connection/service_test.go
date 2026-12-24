@@ -150,7 +150,7 @@ func (s starts) Observe(ctx context.Context) []capability.ConnectionReport {
 }
 
 func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
-	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed"}[event])
+	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
 type resumes struct{ *world }
@@ -224,6 +224,15 @@ func expect(t *testing.T, w *world, calls ...string) {
 	if got := w.noted(); !slices.Equal(got, calls) {
 		t.Fatalf("asked %q, want %q", got, calls)
 	}
+}
+
+func TestADesktopThatIsGoneIsToldToTheStarts(t *testing.T) {
+	w := &world{}
+	s := serve(t, w)
+	if _, err := s.Abandon(context.Background(), AbandonCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, "abandoned")
 }
 
 func TestACloseJoinsTheChecksAndEndsTheWaits(t *testing.T) {
