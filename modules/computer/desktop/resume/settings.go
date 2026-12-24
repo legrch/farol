@@ -30,6 +30,27 @@ func (r Records) Current(ctx context.Context) *document.Object {
 	return shown.Document
 }
 
+// Reread reads the file again for a write whose outcome is unknown.
+func (r Records) Reread(ctx context.Context) *document.Object {
+	// What the read makes publishable is published first. Where that is refused
+	// or fails, the settings owner keeps what it then is.
+	if _, err := r.Settings.Restore(ctx, app.RestoreCommand{}); err != nil {
+		return nil
+	}
+	read, err := r.Settings.Reread(ctx, app.RereadQuery{})
+	if err != nil {
+		return nil
+	}
+	return read.Document
+}
+
+// Owed publishes an approval that a write left unpublished, where it may, and
+// reports whether one still is.
+func (r Records) Owed(ctx context.Context) bool {
+	restored, err := r.Settings.Restore(ctx, app.RestoreCommand{})
+	return err != nil || restored.Owed
+}
+
 var statuses = map[app.Status]capability.RecordStatus{
 	app.Done: capability.RecordDone, app.Refused: capability.RecordRefused, app.Unknown: capability.RecordUnknown,
 }

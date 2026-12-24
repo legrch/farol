@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { launchCodexAppServer } from "./process";
 
@@ -132,9 +132,124 @@ lines.on("line", (line) => {
       "-c",
       'model_provider="farol"',
       "-c",
-      'model_providers.farol={ name = "Farol", base_url = "http://127.0.0.1:43123/v1", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000 }',
+      'model_providers.farol={ name = "Farol", base_url = "http://127.0.0.1:43123/v1", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000, capabilities = { remote_compaction = "v2" } }',
     ]);
     await client.close();
+  });
+
+  it("starts a Codex that refuses the compaction capability without it", async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "farol-codex-old-process-"),
+    );
+    roots.push(root);
+    const executablePath = path.join(root, "codex-fixture.cjs");
+    await fs.writeFile(
+      executablePath,
+      `#!${process.execPath}
+if (process.argv.join(" ").includes("remote_compaction")) process.exit(1);
+const lines = require("node:readline").createInterface({ input: process.stdin });
+lines.on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "initialize") {
+    process.stdout.write(JSON.stringify({ id: message.id, result: {} }) + "\\n");
+  } else if (message.method === "model/list") {
+    process.stdout.write(JSON.stringify({ id: message.id, result: { args: process.argv.slice(2) } }) + "\\n");
+  }
+});
+`,
+      { mode: 0o700 },
+    );
+    const client = await launchCodexAppServer({
+      executablePath,
+      cwd: root,
+      homePath: root,
+      tempPath: os.tmpdir(),
+      clientVersion: "0.1.0-preview.0",
+      providerRoute: {
+        baseUrl: "http://127.0.0.1:43123/v1",
+        token: "private-route-token",
+      },
+    });
+    const { args } = (await client.request("model/list", {})) as {
+      args: string[];
+    };
+    expect(args.join(" ")).toContain("model_providers.farol=");
+    expect(args.join(" ")).not.toContain("remote_compaction");
+    expect(client.remoteCompaction).toBe(false);
+    await client.close();
+  });
+
+  it("does not start a second time after a start that failed otherwise", async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "farol-codex-failed-process-"),
+    );
+    roots.push(root);
+    const executablePath = path.join(root, "codex-fixture.cjs");
+    const starts = path.join(root, "starts");
+    await fs.writeFile(
+      executablePath,
+      `#!${process.execPath}
+require("node:fs").appendFileSync(${JSON.stringify(starts)}, "x");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id } = JSON.parse(line);
+  process.stdout.write(JSON.stringify({ id, error: { code: -1, message: "no" } }) + "\\n");
+});
+`,
+      { mode: 0o700 },
+    );
+    await expect(
+      launchCodexAppServer({
+        executablePath,
+        cwd: root,
+        homePath: root,
+        tempPath: os.tmpdir(),
+        clientVersion: "0.1.0-preview.0",
+        providerRoute: {
+          baseUrl: "http://127.0.0.1:43123/v1",
+          token: "private-route-token",
+        },
+      }),
+    ).rejects.toThrow("CODEX_APP_SERVER_START_FAILED");
+    await expect(fs.readFile(starts, "utf8")).resolves.toBe("x");
+  });
+
+  it("does not start a second time after a start that never answered", async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "farol-codex-silent-process-"),
+    );
+    roots.push(root);
+    const executablePath = path.join(root, "codex-fixture.cjs");
+    const starts = path.join(root, "starts");
+    await fs.writeFile(
+      executablePath,
+      `#!${process.execPath}
+require("node:fs").appendFileSync(${JSON.stringify(starts)}, "x");
+process.stdin.resume();
+`,
+      { mode: 0o700 },
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const failed = expect(
+        launchCodexAppServer({
+          executablePath,
+          cwd: root,
+          homePath: root,
+          tempPath: os.tmpdir(),
+          clientVersion: "0.1.0-preview.0",
+          providerRoute: {
+            baseUrl: "http://127.0.0.1:43123/v1",
+            token: "private-route-token",
+          },
+        }),
+      ).rejects.toThrow("CODEX_APP_SERVER_START_FAILED");
+      await vi.waitFor(() => fs.readFile(starts, "utf8"), { timeout: 20_000 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect(fs.readFile(starts, "utf8")).resolves.toBe("x");
   });
 
   it("attests a native Agent process with built-in tools and ambient MCP disabled before readiness", async () => {

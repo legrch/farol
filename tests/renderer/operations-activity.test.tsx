@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "../../apps/desktop/renderer/operations-view";
 import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
+import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
@@ -1091,4 +1092,45 @@ it("retains historical shell observations without hiding unknown command outcome
   } finally {
     c.dispose();
   }
+});
+it("promises a later result only for work that is still running", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const show = (row: ActivityEntry) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{ ...c.getSnapshot(), activity: [row] }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  try {
+    await show({ ...entries[2]!, inFlight: true });
+    expect(host.textContent).toContain("Waiting for the result");
+    // A start this window cannot vouch for: the core's own work never has
+    // inFlight, and an untrusted snapshot names no active lifecycle.
+    const id = "11111111-2222-4333-8444-555555555555";
+    await show({ ...entries[2]!, lifecycle: { id, phase: "started" } });
+    expect(host.textContent).not.toContain("Waiting for the result");
+    expect(host.textContent).not.toContain("No final result is recorded");
+    expect(host.textContent).toContain("The operation may still be running");
+    await show({ ...entries[2]!, lifecycle: { id, phase: "observed" } });
+    expect(host.textContent).toContain("No final result is recorded");
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+it("finds a row by the name it is shown under", () => {
+  expect(
+    activitySearchText({
+      ...entries[0]!,
+      kind: "computer_shell_start",
+      label: "Interrupted command: outcome unknown",
+    }),
+  ).toContain("interrupted command");
 });

@@ -45,10 +45,16 @@ func authorizeOwner(a Approval, workspaceID, path string, now time.Time, capabil
 	return authorizePolicy(approvalPolicy(a), Action{Operation: Operation{Kind: capability, WorkspaceID: workspaceID, Path: path, Write: capability == Write}}, now, string(ComputerApprovalSource))
 }
 
+// The most folders one approval holds, and excluded paths in all of them.
+const (
+	ApprovedWorkspaces = 32
+	ApprovedExclusions = 32
+)
+
 func ownerApprovalValid(a Approval) bool {
 	ms := a.ExpiresAt.UnixMilli()
 	if !a.FilePolicy.Valid() || ms <= 0 || ms > 9007199254740991 || !a.ExpiresAt.Equal(time.UnixMilli(ms)) ||
-		len(a.Workspaces) > 32 || len(a.Capabilities) > 7 ||
+		len(a.Workspaces) > ApprovedWorkspaces || len(a.Capabilities) > 7 ||
 		!networkIncludes(a.Network, a.Network) || !commandsInclude(a.Commands, a.Commands) {
 		return false
 	}

@@ -146,7 +146,7 @@ func TestFreshHistoryPastOldBoundsPreservesRecords(t *testing.T) {
 func TestFreshHistoryLatePageReplacementRefuses(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 257)
 	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(context.Background(), root, false)
 	if err != nil {
 		t.Fatal(err)
 	}

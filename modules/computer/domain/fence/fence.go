@@ -42,6 +42,8 @@ var (
 	ErrRecord  = failure.New(failure.Refused, "EXECUTION_FENCE_RECORD_INVALID")
 	ErrActive  = failure.New(failure.Refused, "COMPUTER_SUMMARY_PHASE_ACTIVE")
 	ErrUnread  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
+	// ErrDraining ends a call that only reads, for an update's drain.
+	ErrDraining = failure.New(failure.Refused, "COMPUTER_UPDATE_DRAIN_ACTIVE")
 	// ErrRelease: the effect ran and its admission could not be given up.
 	ErrRelease   = failure.New(failure.Unknown, "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 	codeFiles    = "EXECUTION_FENCE_UNAVAILABLE"

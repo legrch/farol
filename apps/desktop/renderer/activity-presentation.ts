@@ -51,6 +51,7 @@ export function activityResult(row: ActivityEntry): {
 
 export function activitySearchText(row: ActivityEntry): string {
   return [
+    row.label,
     row.kind,
     row.source,
     row.outcome,

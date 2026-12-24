@@ -75,7 +75,7 @@ func inspectBoundedNative(ctx context.Context, root Root, count int, observe fun
 		return unavailable()
 	}
 	// Existing owner only: no O_CREAT, mkdir, repair, sync or publication.
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(ctx, root, false)
 	if err != nil {
 		return err
 	}

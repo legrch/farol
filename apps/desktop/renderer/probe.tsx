@@ -1,5 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { RendererFacade, Intent } from "../../../src/ui/renderer/contract";
+import type {
+  RendererFacade,
+  Intent,
+  WindowSnapshot,
+} from "../../../src/ui/renderer/contract";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
 import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
 
@@ -10,6 +14,8 @@ type State = Readonly<{
   operationId: string | null;
   // What the Ping did at each best-effort step; only for a Ping that ran now.
   steps?: Steps | undefined;
+  // The connection a Ping was made on; its success speaks of no other.
+  connection?: string;
 }>;
 const idle: State = { phase: "idle", code: null, operationId: null };
 
@@ -38,6 +44,20 @@ function owner(facade: RendererFacade) {
     owners.set(facade, value);
   }
   return value;
+}
+// What a Ping reaches: the app, the tunnel, its running client and the folders.
+function connectionOf(snapshot: WindowSnapshot) {
+  if (snapshot.configuration?.status !== "ready") return "";
+  const { computer, connectors } = snapshot.configuration.settings;
+  const connector = connectors.secureMcp;
+  return JSON.stringify([
+    connector.chatgptApp?.name ?? null,
+    connector.tunnelId,
+    connector.generation,
+    connector.runtime?.state ?? null,
+    connector.runtime?.runtimeGeneration ?? null,
+    computer.generation,
+  ]);
 }
 const text = (state: State): string => {
   if (state.phase === "preparing" || state.phase === "testing")
@@ -104,6 +124,7 @@ export async function runExplicitConnectionTest(
     };
   }
   active.running = true;
+  const connection = connectionOf(snapshot);
   const operationId = crypto.randomUUID();
   const intentId = `connection-test:run:${operationId}`;
   publish({ phase: "preparing", code: null, operationId });
@@ -130,6 +151,7 @@ export async function runExplicitConnectionTest(
           : "refused",
       code: result.code ?? null,
       operationId,
+      connection,
       steps:
         result.state === "applied" ? result.connectionCheck?.steps : undefined,
     });
@@ -169,10 +191,14 @@ export function useConnectionTest(facade: RendererFacade) {
   );
   // Keep refused/done/unknown copy until the next Ping. Clearing it while
   // Connected hid the only explanation when Send was refused in one second.
+  // Only a success is withdrawn, once the connection it reached is gone.
+  const outdated =
+    state.phase === "done" &&
+    state.connection !== connectionOf(facade.getSnapshot());
   return {
     state,
     busy: state.phase === "preparing" || state.phase === "testing",
-    message: text(state),
+    message: outdated ? "" : text(state),
   };
 }
 export function ConnectionTestButton({
@@ -181,12 +207,15 @@ export function ConnectionTestButton({
   primary = false,
   toolbar = false,
   manualFeedback = "",
+  manualStep,
 }: {
   facade: RendererFacade;
   disabled?: boolean;
   primary?: boolean;
   toolbar?: boolean;
   manualFeedback?: string;
+  // The one step that the feedback above asks for, where the window has it.
+  manualStep?: Readonly<{ label: string; run(): void }> | undefined;
 }) {
   const test = useConnectionTest(facade);
   const snapshot = facade.getSnapshot();
@@ -217,6 +246,11 @@ export function ConnectionTestButton({
         <span role="status" className="connection-test-feedback">
           {manualFeedback}
         </span>
+      )}
+      {toolbar && manualStep && (
+        <button type="button" className="subtle" onClick={manualStep.run}>
+          {manualStep.label}
+        </button>
       )}
       <button
         className={primary ? "primary" : undefined}
