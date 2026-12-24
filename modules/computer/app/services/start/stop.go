@@ -31,7 +31,8 @@ func (c StopCommand) ended() connector.SessionEnd {
 }
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
-// while an original stop restricts and nothing was withdrawn or sent.
+// while an original stop restricts and nothing was withdrawn or sent. The
+// owner's Stop is told where no change is under way that would finish it.
 type StopResult struct{ Outcome }
 
 // stopping is the ordinary Stop under way. outcome is read once done is closed.
@@ -88,8 +89,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
-	if !s.stopClear(kept) {
-		return s.refused(kept, connector.RefusedStopUnconfirmed)
+	if code := s.barred(kept, command.Owner); code != "" {
+		return s.refused(kept, code)
 	}
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
@@ -123,6 +124,26 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 }
 
+// barred is why an original stop refuses this Stop, empty where none does. What
+// the journal last knew words the owner's refusal, also where it cannot be read.
+func (s *Service) barred(ctx context.Context, owner bool) connector.Refusal {
+	if s.stopClear(ctx) {
+		return ""
+	}
+	if !owner || s.deps.Reservation.Held(ctx) {
+		return connector.RefusedStopUnconfirmed
+	}
+	// No change is under way now. One may have ended between the two looks, so
+	// the journal is read again.
+	switch ledger, err := s.deps.Stops.Status(ctx); {
+	case ledger.Pending():
+		return codeStopUnfinished
+	case err != nil:
+		return connector.RefusedStopUnconfirmed
+	}
+	return ""
+}
+
 // doubt saves a runtime that still reads as running as one of unknown outcome,
 // after a halt that only an earlier client keeps from being confirmed. Nothing
 // gives such a runtime back, and a Stop that finds the client gone settles it.
@@ -139,10 +160,12 @@ func (s *Service) doubt(ctx context.Context) {
 	}, s.deps.Now())
 }
 
-// HaltCommand stops the running connector under an original stop. Admit records
-// that stop. It is asked with the turn of the halt taken, so that no other halt
-// runs between the record and the close; false asks nothing more. The caller
-// holds the reservation and the slot.
+// HaltCommand stops the running connector for a change of the authority. With
+// Parent and Admit it is an original stop: Admit records it. It is asked with
+// the turn of the halt taken, so that no other halt runs between the record and
+// the close; false asks nothing more. With neither it is the ordinary halt,
+// which an original stop restricts. The caller holds the reservation and the
+// slot.
 type HaltCommand struct {
 	Parent string
 	Admit  func(context.Context) bool
@@ -156,11 +179,11 @@ type HaltResult struct {
 	Closure   capability.SessionClosure
 }
 
-// Halt runs the halt under the original stop. Once begun it runs to its end.
+// Halt runs that halt. Once begun it runs to its end.
 func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
+	if (command.Parent == "") != (command.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
 		return result, nil
 	}
 	s.turn.lock()

@@ -127,6 +127,45 @@ func TestASetupSaveNamesTheRecoveryItSettles(t *testing.T) {
 	want(t, configure(t, s, otherKey, &Setup{Recovery: held}).Outcome, Refused, "CONNECTOR_RECOVERY_STALE")
 }
 
+// A client an earlier core left would go on with the old key: no way to a new
+// one begins, stores or settles anything beside it. A tunnel alone is no key.
+func TestNoKeyIsChangedBesideAClientThatWasLeft(t *testing.T) {
+	for name, retains := range map[string]func(*fake){
+		"no fence":              nil,
+		"a retained settlement": func(f *fake) { f.answers["complete"] = capability.RecordRefused },
+		"a retained release":    func(f *fake) { f.storeErr, f.answers["release"] = repo.CredentialKept, capability.RecordUnknown },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f := service(t)
+			var held *Recovery
+			if retains != nil {
+				retains(f)
+				if held = configure(t, s, otherKey, nil).Recovery; held == nil {
+					t.Fatal("nothing is retained")
+				}
+			}
+			f.storeErr, f.answers, f.calls = nil, map[string]capability.RecordStatus{}, nil
+			before, key := f.document, f.key
+			f.left = true
+			for _, setup := range []*Setup{nil, {Recovery: held}} {
+				out := configure(t, s, otherKey, setup)
+				want(t, out.Outcome, Refused, "CONNECTOR_ALREADY_RUNNING")
+				if !out.Recovery.same(held) {
+					t.Fatal("what is retained changed", out.Recovery)
+				}
+			}
+			if len(f.calls) != 0 || f.document != before || f.key != key {
+				t.Fatal("something was written", f.calls)
+			}
+			if held == nil {
+				want(t, configure(t, s, "", nil).Outcome, Done, "")
+			}
+			f.left = false
+			want(t, configure(t, s, otherKey, nil).Outcome, Done, "")
+		})
+	}
+}
+
 func TestAKeyChangeOutlivesItsCaller(t *testing.T) {
 	s, f := service(t)
 	ctx, cancel := context.WithCancel(context.Background())

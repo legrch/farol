@@ -58,6 +58,8 @@ const (
 	codeWrite        = "SETTINGS_WRITE_FAILED"
 	codeAppUnknown   = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
 	codeStopRequired = "CONNECTOR_STOP_REQUIRED"
+	// The authority's word for an original stop that this core cannot finish.
+	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
 )
 
 // gate is a lock held by filling it.
